@@ -1,7 +1,8 @@
 -- =============================================================================
 -- Telecaller weekly performance (20270312000300): call attribution through the mappings, duplicate provider rows, working-day adjusted targets
 -- (leave, half day, holiday, midweek joining), missing target / mapping / sync, categories, preliminary -> final, recalculation, the review policy
--- (off by default), automatic review meetings (one per concern), pending scheduling, reports, improvement plans and who sees what.
+-- (off by default), automatic review meetings (one per concern), pending scheduling, reports, improvement plans and who sees what (each role's
+-- scope: Telecaller, Team Lead, Department Head, CEO, HR), the list filters, target history and the review / plan functions of the API.
 -- Dates: the week of Monday 2 Nov 2026 (in the past for the test clock).
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -25,6 +26,13 @@ update profiles set status = 'ACTIVE', sales_sub_role = 'TELECALLER' where id in
 delete from employee_personal_details where profile_id in (select id from test.users where name like 'tp\_%');
 insert into employee_personal_details (profile_id, joining_date) select id, date '2026-01-01' from test.users where name in ('tp_a', 'tp_b', 'tp_c', 'tp_d');
 insert into employee_personal_details (profile_id, joining_date) values (test.id('tp_new'), date '2026-11-05');   -- joined on the Thursday
+-- a re-run starts clean (the review meetings, invitations, reports and plans of an earlier run)
+delete from meetings where source_type = 'performance_review'
+   and (source_id in (select w.id from telecaller_weekly_performance w where w.profile_id in (select id from test.users where name like 'tp\_%'))
+     or not exists (select 1 from telecaller_weekly_performance w where w.id = meetings.source_id));
+delete from hr_email_events where kind = 'PERFORMANCE_REVIEW_MEETING' and profile_id in (select id from test.users where name like 'tp\_%');
+delete from performance_improvement_plans where profile_id in (select id from test.users where name like 'tp\_%');
+delete from performance_review_reports where profile_id in (select id from test.users where name like 'tp\_%');
 delete from telecaller_weekly_performance where profile_id in (select id from test.users where name like 'tp\_%');
 delete from telecaller_targets where department_id = test.dept('whatsbox') or profile_id in (select id from test.users where name like 'tp\_%');
 delete from crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_TPTEST';
@@ -243,6 +251,199 @@ select test.check((select (c ->> 'low')::int >= 1 and (c ->> 'achieved')::int >=
   'HR''s cards count the categories');
 select test.check((select bool_and(r -> 'unavailable' ? 'dispositions') from jsonb_array_elements(tc_performance_list('{"weekStart":"2026-11-02"}') -> 'rows') r),
   'what Crocodial does not provide is marked unavailable, not zero');
+\echo '   scope isolation: Team Lead, Department Head, CEO, the Telecaller'
+reset role;
+-- tp_s: a Telecaller in a second Whatsbox Sales team (same department, another team; a Telecaller is always in a Sales team);
+-- tp_dig: a Telecaller in Digitree (another department)
+insert into teams (department_id, name, division) select test.dept('whatsbox'), 'TP Sales Two', 'SALES'
+ where not exists (select 1 from teams where department_id = test.dept('whatsbox') and name = 'TP Sales Two');
+do $$
+begin
+  if not exists (select 1 from test.users where name = 'tp_s') then
+    perform test.create_auth_user('tp_s', 'tp_s@tp.example', '{"full_name":"TP S"}',
+      jsonb_build_object('provisioned_by', test.id('dh_wbx'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('whatsbox', 'TP Sales Two')));
+    perform test.create_auth_user('tp_dig', 'tp_dig@tp.example', '{"full_name":"TP Dig"}',
+      jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('digitree', 'Sales')));
+  end if;
+  if not exists (select 1 from test.users where name = 'rv_ceo') then
+    perform test.create_auth_user('rv_ceo', 'rv.ceo@amuwa.com', '{"full_name":"RV Whatsbox CEO"}', jsonb_build_object('provisioned_by', test.id('sa'),
+      'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.dept('whatsbox'), 'provisioned_head_division', 'SALES', 'provisioned_operations_head', true));
+  end if;
+end $$;
+update profiles set team_id = test.team('whatsbox', 'TP Sales Two') where id = test.id('tp_s');
+update profiles set status = 'ACTIVE', sales_sub_role = 'TELECALLER' where id in (test.id('tp_s'), test.id('tp_dig'));
+select test.check((select count(*) = 2 from profiles where id in (test.id('tp_s'), test.id('tp_dig')) and sales_sub_role = 'TELECALLER'), 'the two extra Telecallers are in Sales teams');
+update profiles set status = 'ACTIVE', is_operations_head = true where id = test.id('rv_ceo');
+insert into operations_head_departments (profile_id, department_id, division) values (test.id('rv_ceo'), test.dept('whatsbox'), 'SALES') on conflict do nothing;
+delete from telecaller_weekly_performance where profile_id in (test.id('tp_s'), test.id('tp_dig'));
+insert into telecaller_weekly_performance (profile_id, week_start, week_end, department_id, team_id, status, category, eligible_days, adjusted_target, actual_calls, achievement, finalized_at)
+values (test.id('tp_s'), date '2026-11-02', date '2026-11-08', test.dept('whatsbox'), test.team('whatsbox', 'TP Sales Two'), 'FINAL', 'LOW_PERFORMANCE', 5, 500, 200, 40.0, now()),
+       (test.id('tp_s'), date '2026-10-26', date '2026-11-01', test.dept('whatsbox'), test.team('whatsbox', 'TP Sales Two'), 'FINAL', 'LOW_PERFORMANCE', 5, 500, 250, 50.0, now()),
+       (test.id('tp_dig'), date '2026-11-02', date '2026-11-08', test.dept('digitree'), test.team('digitree', 'Sales'), 'FINAL', 'ON_TRACK', 5, 500, 450, 90.0, now());
+create or replace function test.tp_rows(f jsonb default '{"weekStart":"2026-11-02"}') returns text[] language sql as
+  $$ select coalesce(array_agg(r ->> 'name' order by r ->> 'name'), '{}') from jsonb_array_elements(public.tc_performance_list(f) -> 'rows') r where r ->> 'name' like 'TP %' $$;
+create or replace function test.tp_week(p text, d date) returns uuid language sql security definer as
+  $$ select id from telecaller_weekly_performance where profile_id = test.id(p) and week_start = d $$;
+grant execute on all functions in schema test to authenticated;
+set role authenticated;
+select test.login('th_wbx');
+select test.check('TP A' = any (test.tp_rows()) and not 'TP S' = any (test.tp_rows()) and not 'TP Dig' = any (test.tp_rows()),
+  'a Team Lead sees their own team''s Telecallers, not another team of the same department');
+select test.must_fail($$select tc_performance_profile(test.id('tp_s'))$$, 'nor opens another team''s Telecaller', 'NOT_FOUND');
+select test.login('th_wab');
+select test.check(cardinality(test.tp_rows()) = 0, 'a Team Lead of another department sees none of them');
+select test.login('dh_wbx');
+select test.check('TP S' = any (test.tp_rows()) and 'TP A' = any (test.tp_rows()) and not 'TP Dig' = any (test.tp_rows()),
+  'the Department Head sees every team of their department, not another department');
+select test.login('rv_ceo');
+select test.check('TP A' = any (test.tp_rows()) and not 'TP Dig' = any (test.tp_rows()), 'the CEO sees the Telecallers in their scope only');
+-- Department HR (their department only, read only) is checked in the API test: earlier suites here re-run older migrations whose profile rules
+-- clear the Department HR role.
+select test.login('tp_a');
+select test.check(test.tp_rows() = array['TP A'], 'a Telecaller sees only themselves');
+select test.check((tc_my_performance() ->> 'profileId')::uuid = test.id('tp_a') and (tc_my_performance() ->> 'isSelf')::boolean, 'their own dashboard is their own profile');
+select test.check(tc_my_performance() ? 'remainingToday' and tc_my_performance() ? 'adjustments' and tc_my_performance() ? 'monthly' and tc_my_performance() ? 'target',
+  'with today''s remaining calls, the leave / holiday adjustments, the monthly trend and the target');
+select test.check(not exists (select 1 from jsonb_array_elements(tc_my_performance() -> 'adjustments') a where (a ->> 'scheduled')::boolean and a ->> 'leave' is null and a ->> 'holiday' is null),
+  'the adjustments list only days off, leave and holidays');
+select test.must_fail($$select tc_policy_get()$$, 'a Telecaller does not see the review policy', 'FORBIDDEN');
+select test.check(tc_performance_list('{}') -> 'policy' = 'null'::jsonb, 'nor its thresholds in their list');
+select test.must_fail($$select tc_targets_list()$$, 'nor the targets', 'FORBIDDEN');
+select test.must_fail($$select tc_review_get(test.tp_week('tp_s', date '2026-11-02'))$$, 'nor a colleague''s review', 'NOT_FOUND');
+select test.login('tm_c');
+select test.must_fail($$select tc_my_performance()$$, 'someone who is not a Telecaller has no own figures', 'NOT_FOUND');
+
+\echo '   list filters: range, campaign, category, meeting status'
+select test.login('hr_head');
+select test.check(test.tp_rows(('{"from":"2026-10-26","to":"2026-11-08","profileId":"' || test.id('tp_s') || '"}')::jsonb) = array['TP S', 'TP S'],
+  'a date range returns every week in it');
+select test.check((tc_performance_list('{"from":"2026-10-26","to":"2026-11-08"}') ->> 'from') = '2026-10-26' and (tc_performance_list('{"from":"2026-10-26","to":"2026-11-08"}') ->> 'to') = '2026-11-08',
+  'the range is whole weeks, Monday to Sunday');
+select test.must_fail($$select tc_performance_list('{"from":"2026-01-05","to":"2026-11-08"}')$$, 'at most 26 weeks', '26 weeks');
+select test.must_fail($$select tc_performance_list('{"from":"2026-11-08"}')$$, 'a range needs both dates', 'both');
+select test.must_fail($$select tc_performance_list('{"campaign":"Diwali"}')$$, 'calls carry no campaign: the filter is unavailable', 'unavailable');
+select test.check((tc_performance_list('{}') -> 'campaign' ->> 'available')::boolean = false, 'and the list says so');
+select test.check(test.tp_rows(('{"weekStart":"2026-11-02","category":"ON_TRACK","departmentId":"' || test.dept('digitree') || '"}')::jsonb) = array['TP Dig'], 'category and department filters');
+select test.check(test.tp_rows('{"weekStart":"2026-11-02","reviewStatus":"CANCELLED"}') = array['TP D'], 'the meeting status filter');
+select test.check((select bool_and(o ->> 'id' is not null) and count(*) >= 2 from jsonb_array_elements(tc_performance_list('{}') -> 'options' -> 'telecallers') o), 'the filter choices are listed');
+select test.login('th_wbx');
+select test.check(not exists (select 1 from jsonb_array_elements(tc_performance_list('{}') -> 'options' -> 'telecallers') o where o ->> 'name' in ('TP S', 'TP Dig')),
+  'and limited to what the caller may see');
+
+\echo '   targets: scope, history, finalised weeks'
+reset role;
+delete from telecaller_targets where department_id = test.dept('digitree');
+set role authenticated;
+select test.login('th_wbx');
+select test.check(exists (select 1 from jsonb_array_elements(tc_targets_list()) t where (t ->> 'departmentId')::uuid = test.dept('whatsbox') and not (t ->> 'canManage')::boolean),
+  'a Team Lead reads their department''s targets (read only)');
+select test.login('th_wab');
+select test.check(not exists (select 1 from jsonb_array_elements(tc_targets_list()) t where (t ->> 'departmentId')::uuid = test.dept('whatsbox') or t ->> 'employee' like 'TP %'),
+  'a Team Lead of another department does not see them');
+select test.login('dh_wab');
+select test.must_fail($$select tc_target_update((select (t ->> 'id')::uuid from jsonb_array_elements(tc_targets_list()) t limit 1), '{"dailyCalls":1,"effectiveFrom":"2026-12-01"}')$$,
+  'nobody changes a target they cannot see', 'NOT_FOUND|null');
+reset role;
+create or replace function test.tp_dept_target() returns uuid language sql security definer as
+  $$ select id from telecaller_targets where scope_type = 'DEPARTMENT' and department_id = test.dept('whatsbox') and effective_to is null $$;
+grant execute on function test.tp_dept_target() to authenticated;
+set role authenticated;
+select test.login('dh_wab');
+select test.must_fail($$select tc_target_update(test.tp_dept_target(), '{"dailyCalls":1,"effectiveFrom":"2026-12-01"}')$$, 'another department''s head cannot change it', 'NOT_FOUND');
+select test.login('th_wbx');
+select test.must_fail($$select tc_target_update(test.tp_dept_target(), '{"dailyCalls":1,"effectiveFrom":"2026-12-01"}')$$, 'nor the Team Lead', 'FORBIDDEN');
+select test.login('dh_wbx');
+select test.must_fail($$select tc_target_set(jsonb_build_object('scopeType', 'DEPARTMENT', 'departmentId', test.dept('whatsbox'), 'dailyCalls', 80, 'effectiveFrom', '2026-09-01'))$$,
+  'a new target cannot replace one that finalised weeks were calculated with', 'CONFLICT');
+select test.check((select count(*) = 2 from jsonb_array_elements(tc_target_update(test.tp_dept_target(), '{"dailyCalls":120,"effectiveFrom":"2026-12-01"}')) t
+                    where (t ->> 'departmentId')::uuid = test.dept('whatsbox') and t ->> 'scopeType' = 'DEPARTMENT'
+                      and ((t ->> 'effectiveTo') = '2026-11-30' and (t ->> 'dailyCalls')::int = 100 or t ->> 'effectiveTo' is null and (t ->> 'dailyCalls')::int = 120)),
+  'the Department Head changes the target from a date: the old one ends the day before (history)');
+reset role;
+select test.check((test.wk('tp_b')).daily_target = 100 and (select daily_calls = 100 from telecaller_targets where id = (test.wk('tp_b')).target_id),
+  'finalised weeks keep the target they were calculated with');
+select test.check((select count(*) >= 2 from audit_logs where action = 'TELECALLER_TARGET_SET' and department_id = test.dept('whatsbox')), 'target changes are audited');
+set role authenticated;
+select test.login('hr_head');
+select test.must_fail($$select tc_target_set(jsonb_build_object('scopeType', 'TEAM', 'dailyCalls', 80, 'effectiveFrom', '2026-12-01'))$$, 'a team target needs the team', 'VALIDATION_ERROR');
+
+\echo '   policy: management only; switched on only explicitly'
+select test.login('th_wbx');
+select test.check(not (tc_policy_get() ->> 'canEdit')::boolean, 'a Team Lead reads the policy but cannot change it');
+select test.login('hr_head');
+select test.check(not (tc_policy_set('{"reviewBelowPct":65}') ->> 'enabled')::boolean, 'a change that does not say "enabled" leaves the automatic reviews off');
+select test.must_fail($$select tc_policy_set(jsonb_build_object('enabled', false, 'hrReviewerId', test.id('tp_a')))$$, 'the HR reviewer must be in HR', 'HR reviewer');
+select test.check((tc_policy_set('{"enabled":false,"reviewBelowPct":70}') ->> 'review_below_pct')::numeric = 70, 'HR puts the threshold back');
+
+\echo '   recalculation only of a finalised week'
+reset role;
+select private.tc_compute_week(test.id('tp_a'), private.tc_week_of(private.office_today()));
+set role authenticated;
+select test.login('hr_head');
+select test.must_fail($$select tc_recalculate(test.tp_week('tp_a', private.tc_week_of(private.office_today())), 'Late call logs')$$, 'a preliminary week is not recalculated by hand', 'CONFLICT');
+select test.login('dh_wab');
+select test.must_fail($$select tc_recalculate(test.tp_week('tp_s', date '2026-11-02'), 'Late call logs')$$, 'out of scope: not found', 'NOT_FOUND');
+
+\echo '   review meetings: list, pending queue, one open review per person, withdraw'
+reset role;
+update telecaller_weekly_performance set review_status = 'PENDING_SCHEDULING', review_reason = 'Achievement 40%' where id = test.tp_week('tp_s', date '2026-11-02');
+set role authenticated;
+select test.login('hr_head');
+select test.check(exists (select 1 from jsonb_array_elements(tc_reviews_list('{"status":"PENDING_SCHEDULING"}') -> 'rows') r where r ->> 'name' = 'TP S')
+                    and not exists (select 1 from jsonb_array_elements(tc_reviews_list('{"status":"PENDING_SCHEDULING"}') -> 'rows') r where r ->> 'reviewStatus' <> 'PENDING_SCHEDULING'),
+  'HR''s Pending scheduling queue');
+select test.check((tc_reviews_list('{}') -> 'counts' ->> 'pendingScheduling')::int >= 1, 'with the counts');
+select test.must_fail($$select tc_reviews_list('{"status":"LATER"}')$$, 'unknown statuses are refused', 'VALIDATION_ERROR');
+select test.must_fail($$select tc_review_schedule(test.tp_week('tp_s', date '2026-10-26'), date_trunc('hour', now() + interval '5 days') + interval '11 hours')$$,
+  'no second review while one is open for the same Telecaller', 'CONFLICT');
+select test.login('th_wbx');
+select test.check(exists (select 1 from jsonb_array_elements(tc_reviews_list('{}') -> 'rows') r where r ->> 'name' = 'TP D')
+                    and not exists (select 1 from jsonb_array_elements(tc_reviews_list('{}') -> 'rows') r where r ->> 'name' = 'TP S'),
+  'a Team Lead sees their team''s reviews only');
+select test.check(jsonb_array_length(tc_review_get((test.wk('tp_b')).id) -> 'reports') = 1, 'and the meeting report of their team''s Telecaller');
+select test.login('dh_wab');
+select test.check(not exists (select 1 from jsonb_array_elements(tc_reviews_list('{}') -> 'rows') r where r ->> 'name' like 'TP %'), 'another department''s head sees none');
+select test.must_fail($$select tc_review_get((test.wk('tp_b')).id)$$, 'nor opens one', 'NOT_FOUND');
+select test.login('tp_b');
+select test.check((select jsonb_array_length(x -> 'reports') = 0 and x -> 'meetingDetail' ->> 'title' = 'Performance Review Meeting — TP B' from (select tc_review_get((test.wk('tp_b')).id) x) y),
+  'the Telecaller sees their meeting, never HR''s report');
+select test.must_fail($$select tc_review_report((test.wk('tp_b')).id, '{"outcome":"CONCERN_RESOLVED","fields":{"performanceGap":"xxxxx","hrObservations":"xxxxx"}}')$$,
+  'a Telecaller cannot write the report', 'FORBIDDEN');
+select test.login('hr_head');
+select test.check(tc_review_schedule(test.tp_week('tp_s', date '2026-11-02'), null, true, 'Discussed already') ->> 'reviewStatus' = 'CANCELLED', 'HR withdraws a request still waiting for a time');
+select test.must_fail($$select tc_review_schedule(test.tp_week('tp_s', date '2026-11-02'), null, true)$$, 'twice is refused', 'CONFLICT');
+select test.must_fail($$select tc_review_report(test.tp_week('tp_s', date '2026-10-26'), '{"outcome":"LOW_PERFORMER","fields":{"performanceGap":"xxxxx","hrObservations":"xxxxx"}}')$$,
+  'a report needs an open review', 'CONFLICT');
+
+\echo '   improvement plans: create, update, one open per person, close'
+select test.must_fail($$select tc_plan_save(jsonb_build_object('profileId', test.id('tp_a'), 'targets', 'Reach 90%', 'startDate', '2026-12-10', 'deadline', '2026-12-01'))$$,
+  'the deadline is not before the start', 'deadline');
+select test.check((select p -> 'plans' -> 0 ->> 'status' = 'OPEN' and p -> 'plans' -> 0 ->> 'commitments' = 'Call list ready by 10:00'
+                     from (select tc_plan_save(jsonb_build_object('profileId', test.id('tp_a'), 'targets', 'Reach 90% of the adjusted target', 'commitments', 'Call list ready by 10:00',
+                                                                  'startDate', '2026-11-02', 'deadline', '2026-12-31', 'followUpDate', '2026-12-15')) p) x),
+  'HR opens a plan directly (targets, commitments, start, deadline, follow-up)');
+select test.must_fail($$select tc_plan_save(jsonb_build_object('profileId', test.id('tp_a'), 'targets', 'Another plan', 'deadline', '2026-12-31'))$$,
+  'no overlapping plan for the same Telecaller', 'CONFLICT');
+select test.check((select jsonb_array_length(p -> 'plans' -> 0 -> 'weeks') >= 1 and p -> 'plans' -> 0 ->> 'support' = 'Daily coaching'
+                     from (select tc_plan_save(jsonb_build_object('id', test.open_plan('tp_a'), 'support', 'Daily coaching')) p) x),
+  'HR updates it; the plan tracks the weekly results since it started');
+select test.check(exists (select 1 from jsonb_array_elements_text(tc_performance_profile(test.id('tp_a')) -> 'followUps') d where d = '2026-12-15')
+                    or private.office_today() > date '2026-12-15', 'the follow-up date is on the profile');
+select test.login('dh_wbx');
+select test.must_fail($$select tc_plan_save(jsonb_build_object('id', test.open_plan('tp_a'), 'support', 'x'))$$, 'a Department Head does not change plans', 'FORBIDDEN');
+select test.login('tp_a');
+select test.must_fail($$select tc_plan_save(jsonb_build_object('id', test.open_plan('tp_a'), 'commitments', 'none'))$$, 'nor the Telecaller', 'FORBIDDEN');
+select test.check((tc_my_performance() -> 'plans' -> 0 ->> 'commitments') = 'Call list ready by 10:00', 'who sees their own plan');
+select test.login('dh_wab');
+select test.must_fail($$select tc_plan_close(test.open_plan('tp_a'), 'Closed by someone else')$$, 'out of scope: not found', 'NOT_FOUND');
+select test.login('hr_head');
+select test.check((tc_plan_close(test.open_plan('tp_a'), 'Reached 90% for three weeks') -> 'plans' -> 0 ->> 'status') = 'CLOSED', 'HR closes it');
+reset role;
+select test.check((select count(*) >= 3 from audit_logs where action in ('IMPROVEMENT_PLAN_CREATED', 'IMPROVEMENT_PLAN_UPDATED', 'IMPROVEMENT_PLAN_CLOSED')
+                     and entity_id in (select id from performance_improvement_plans where profile_id = test.id('tp_a'))), 'every plan change is audited');
+delete from telecaller_weekly_performance where profile_id in (test.id('tp_s'), test.id('tp_dig'));
+delete from telecaller_targets where department_id = test.dept('whatsbox') and effective_from = date '2026-12-01';
+update telecaller_targets set effective_to = null, ended_by = null where department_id = test.dept('whatsbox') and scope_type = 'DEPARTMENT' and effective_to = date '2026-11-30';
 reset role;
 update telecaller_review_policy set enabled = false, approved_at = null, approved_by = null where id;
 delete from crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_TPTEST';

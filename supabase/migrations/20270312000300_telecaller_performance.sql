@@ -162,6 +162,11 @@ create table if not exists public.performance_improvement_plans (
   check (review_deadline >= start_date)
 );
 create index if not exists performance_improvement_plans_profile_idx on public.performance_improvement_plans (profile_id, status);
+-- the employee's commitments, the next follow-up and who last changed the plan (a plan is edited while it is open; closing keeps it as it was)
+alter table public.performance_improvement_plans add column if not exists commitments text check (commitments is null or length(commitments) <= 4000);
+alter table public.performance_improvement_plans add column if not exists follow_up_date date;
+alter table public.performance_improvement_plans add column if not exists updated_by uuid references public.profiles (id) on delete set null;
+alter table public.performance_improvement_plans add column if not exists updated_at timestamptz;
 alter table public.performance_improvement_plans enable row level security;
 revoke all on public.performance_improvement_plans from public, anon, authenticated;
 
@@ -184,13 +189,15 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.tc_is_telecaller(uuid) from public, anon, authenticated;
 
--- the Telecaller themselves; HR staff; the Super Admin; their Team Lead; the Department Head covering them; the CEO whose scope covers them
+-- the Telecaller themselves; HR staff; the Super Admin; their Team Lead; the Department Head covering them; the CEO whose scope covers them;
+-- Department HR for their own department (read only: HR's actions stay with HR staff)
 create or replace function private.tc_can_view(p uuid)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(p = auth.uid() or private.is_hr_staff() or exists (
     select 1 from public.profiles me, public.profiles x
      where me.id = auth.uid() and me.status = 'ACTIVE' and x.id = p
        and ((me.role = 'TEAM_HEAD' and (private.direct_lead_of(x.id) = me.id or (x.team_id is not null and me.team_id = x.team_id)))
+         or (private.department_hr_scope() is not null and private.base_department(x.department_id) = private.base_department(private.department_hr_scope()))
          or (me.role = 'DEPARTMENT_HEAD' and not me.is_operations_head and private.head_covers(me.id, private.base_department(x.department_id), x.team_id))
          or (me.role = 'DEPARTMENT_HEAD' and me.is_operations_head and private.scope_covers(me.id, x.department_id, 'SALES')))), false)
 $$;
@@ -243,7 +250,7 @@ returns public.telecaller_targets language sql stable security definer set searc
        or (t.scope_type = 'DESIGNATION' and t.department_id = private.base_department(x.department_id)
            and lower(t.designation) = lower(coalesce(nullif(x.position, ''), (select d.designation from public.employee_personal_details d where d.profile_id = x.id), 'Telecaller')))
        or (t.scope_type = 'DEPARTMENT' and t.department_id = private.base_department(x.department_id)))
-   order by case t.scope_type when 'EMPLOYEE' then 1 when 'TEAM' then 2 when 'DESIGNATION' then 3 else 4 end, t.effective_from desc
+   order by case t.scope_type when 'EMPLOYEE' then 1 when 'TEAM' then 2 when 'DESIGNATION' then 3 else 4 end, t.effective_from desc, t.created_at desc
    limit 1
 $$;
 revoke all on function private.tc_target_for(uuid, date) from public, anon, authenticated;
@@ -586,10 +593,13 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.tc_row_json(public.telecaller_weekly_performance) from public, anon, authenticated;
 
--- f: { weekStart, departmentId, teamId, profileId, category, reviewStatus }. Scope: HR all; others the Telecallers they may see.
+-- f: { weekStart | from + to (a range of whole weeks, at most 26), departmentId, teamId, profileId, campaign, category, reviewStatus }.
+-- Scope: HR all; others the Telecallers they may see (private.tc_can_view). Calls carry no campaign, so a campaign filter is refused (unavailable).
 create or replace function public.tc_performance_list(f jsonb default '{}'::jsonb)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
+  v_from date := case when f ->> 'from' ~ '^\d{4}-\d{2}-\d{2}$' then private.tc_week_of((f ->> 'from')::date) end;
+  v_to date := case when f ->> 'to' ~ '^\d{4}-\d{2}-\d{2}$' then private.tc_week_of((f ->> 'to')::date) end;
   v_week date := coalesce(case when f ->> 'weekStart' ~ '^\d{4}-\d{2}-\d{2}$' then private.tc_week_of((f ->> 'weekStart')::date) end, private.tc_week_of(private.office_today()) - 7);
   v_dept uuid := case when f ->> 'departmentId' ~* '^[0-9a-f-]{36}$' then (f ->> 'departmentId')::uuid end;
   v_team uuid := case when f ->> 'teamId' ~* '^[0-9a-f-]{36}$' then (f ->> 'teamId')::uuid end;
@@ -601,65 +611,139 @@ declare
   v_sync jsonb;
 begin
   if auth.uid() is null then raise exception 'FORBIDDEN: Sign in first.' using errcode = '42501'; end if;
+  if nullif(btrim(coalesce(f ->> 'campaign', '')), '') is not null then
+    raise exception 'VALIDATION_ERROR: Campaign is unavailable: the Crocodial calls the CRM stores carry no campaign.' using errcode = 'P0001';
+  end if;
+  if (v_from is null) <> (v_to is null) then raise exception 'VALIDATION_ERROR: Choose both the From and the To date.' using errcode = 'P0001'; end if;
+  if v_from is not null and (v_to < v_from or v_to - v_from > 25 * 7) then
+    raise exception 'VALIDATION_ERROR: Choose a range of 1 to 26 weeks, From before To.' using errcode = 'P0001';
+  end if;
+  if v_from is null then v_from := v_week; v_to := v_week; end if;
   with vis as (
-    select w.* from public.telecaller_weekly_performance w join public.profiles p on p.id = w.profile_id
-     where w.week_start = v_week and private.tc_can_view(w.profile_id)
+    select w.* from public.telecaller_weekly_performance w
+     where w.week_start between v_from and v_to and private.tc_can_view(w.profile_id)
        and (v_dept is null or w.department_id = private.base_department(v_dept)) and (v_team is null or w.team_id = v_team)
        and (v_person is null or w.profile_id = v_person)
   )
-  select (select coalesce(jsonb_agg(private.tc_row_json(v) order by v.achievement nulls last, p.full_name), '[]'::jsonb)
+  select (select coalesce(jsonb_agg(private.tc_row_json(v) order by v.week_start desc, v.achievement nulls last, p.full_name), '[]'::jsonb)
             from vis v join public.profiles p on p.id = v.profile_id where (v_cat is null or v.category = v_cat) and (v_rev is null or v.review_status = v_rev)),
-         (select jsonb_build_object('telecallers', (select count(*) from public.profiles p where p.status = 'ACTIVE' and p.sales_sub_role = 'TELECALLER' and p.role = 'TEAM_MEMBER' and private.tc_can_view(p.id)),
-                   'evaluated', count(*) filter (where v.achievement is not null), 'achieved', count(*) filter (where v.category = 'TARGET_ACHIEVED'),
+         (select jsonb_build_object('telecallers', (select count(*) from public.profiles p where p.status = 'ACTIVE' and p.sales_sub_role = 'TELECALLER' and p.role = 'TEAM_MEMBER'
+                                                       and private.tc_can_view(p.id) and (v_dept is null or private.base_department(p.department_id) = private.base_department(v_dept))
+                                                       and (v_team is null or p.team_id = v_team) and (v_person is null or p.id = v_person)),
+                   'employeeWeeks', count(*), 'evaluated', count(*) filter (where v.achievement is not null and v.category not in ('NOT_EVALUATED', 'INSUFFICIENT_DATA', 'SYNC_PENDING', 'DATA_PENDING', 'EXEMPT')),
+                   'achieved', count(*) filter (where v.category = 'TARGET_ACHIEVED'),
                    'onTrack', count(*) filter (where v.category = 'ON_TRACK'), 'needsImprovement', count(*) filter (where v.category = 'NEEDS_IMPROVEMENT'),
                    'low', count(*) filter (where v.category = 'LOW_PERFORMANCE'), 'insufficient', count(*) filter (where v.category in ('INSUFFICIENT_DATA', 'SYNC_PENDING', 'NOT_EVALUATED', 'DATA_PENDING')),
-                   'average', round(avg(v.achievement), 1),
+                   'exempt', count(*) filter (where v.category = 'EXEMPT'),
+                   'average', round(avg(v.achievement) filter (where v.category not in ('NOT_EVALUATED', 'INSUFFICIENT_DATA', 'SYNC_PENDING', 'DATA_PENDING', 'EXEMPT')), 1),
                    'pendingMeetings', (select count(*) from public.telecaller_weekly_performance z where z.review_status in ('PENDING_SCHEDULING', 'SCHEDULED') and private.tc_can_view(z.profile_id)),
+                   'pendingScheduling', (select count(*) from public.telecaller_weekly_performance z where z.review_status = 'PENDING_SCHEDULING' and private.tc_can_view(z.profile_id)),
                    'completedMeetings', (select count(*) from public.telecaller_weekly_performance z where z.review_status = 'COMPLETED' and private.tc_can_view(z.profile_id)))
             from vis v)
     into v_rows, v_cards;
   select jsonb_agg(jsonb_build_object('connection', c.name, 'lastOkAt', s.last_ok_at, 'error', s.last_error)) into v_sync
     from public.crocodial_connections c left join public.crocodial_sync_state s on s.connection_id = c.id and s.resource = 'call-logs';
-  return jsonb_build_object('weekStart', v_week, 'weekEnd', v_week + 6, 'rows', v_rows, 'cards', v_cards, 'sync', coalesce(v_sync, '[]'::jsonb),
+  return jsonb_build_object('weekStart', v_from, 'weekEnd', v_to + 6, 'from', v_from, 'to', v_to + 6, 'rows', v_rows, 'cards', v_cards, 'sync', coalesce(v_sync, '[]'::jsonb),
+    'campaign', jsonb_build_object('available', false, 'reason', 'The Crocodial calls the CRM stores carry no campaign.'),
+    -- the filter choices: only what the caller may see
+    'options', (select jsonb_build_object(
+        'departments', coalesce(jsonb_agg(distinct jsonb_build_object('id', d.id, 'name', d.name)) filter (where d.id is not null), '[]'::jsonb),
+        'teams', coalesce(jsonb_agg(distinct jsonb_build_object('id', t.id, 'name', t.name, 'departmentId', t.department_id)) filter (where t.id is not null), '[]'::jsonb),
+        'telecallers', coalesce(jsonb_agg(distinct jsonb_build_object('id', p.id, 'name', p.full_name, 'departmentId', private.base_department(p.department_id), 'teamId', p.team_id, 'active', p.status = 'ACTIVE')), '[]'::jsonb))
+      from public.profiles p left join public.departments d on d.id = private.base_department(p.department_id) left join public.teams t on t.id = p.team_id
+     where p.role = 'TEAM_MEMBER' and p.sales_sub_role = 'TELECALLER' and private.tc_can_view(p.id)),
+    -- the thresholds for management only (as tc_policy_get): a Telecaller sees their category, not the review rule
     'policy', (select jsonb_build_object('enabled', pol.enabled, 'approvedAt', pol.approved_at, 'achievedPct', pol.achieved_pct, 'onTrackPct', pol.on_track_pct,
-                 'needsImprovementPct', pol.needs_improvement_pct, 'reviewBelowPct', pol.review_below_pct) from public.telecaller_review_policy pol where pol.id),
+                 'needsImprovementPct', pol.needs_improvement_pct, 'reviewBelowPct', pol.review_below_pct) from public.telecaller_review_policy pol
+                where pol.id and (private.is_hr_staff() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role in ('DEPARTMENT_HEAD', 'TEAM_HEAD')))),
     'canManage', private.tc_can_manage(v_dept) or private.is_hr_staff(), 'isHr', private.is_hr_staff(),
     'lastRun', (select value from public.hr_automation_state where key = 'telecaller_weekly'));
 end $$;
 revoke all on function public.tc_performance_list(jsonb) from public, anon;
 grant execute on function public.tc_performance_list(jsonb) to authenticated;
 
--- one Telecaller: daily calls (this week, live), the weekly history, reviews, reports and plans
+-- HR's meeting report (for HR and the managers who may see the Telecaller; never shown to the Telecaller)
+create or replace function private.tc_report_json(r public.performance_review_reports)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', r.id, 'performanceId', r.performance_id, 'meetingId', r.meeting_id, 'profileId', r.profile_id,
+    'weekStart', (select w.week_start from public.telecaller_weekly_performance w where w.id = r.performance_id),
+    'outcome', r.outcome, 'fields', r.fields, 'actionItems', r.action_items, 'followUpDate', r.follow_up_date,
+    'by', (select full_name from public.profiles where id = r.reviewer_id), 'at', r.created_at)
+$$;
+revoke all on function private.tc_report_json(public.performance_review_reports) from public, anon, authenticated;
+
+-- an improvement plan, with the weekly results since it started (tracking); the Telecaller does not see HR's closing remarks
+create or replace function private.tc_plan_json(ip public.performance_improvement_plans, p_hide_notes boolean)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', ip.id, 'profileId', ip.profile_id, 'reportId', ip.report_id, 'targets', ip.targets, 'support', ip.support, 'commitments', ip.commitments,
+    'startDate', ip.start_date, 'deadline', ip.review_deadline, 'followUpDate', ip.follow_up_date, 'status', ip.status,
+    'closedRemarks', case when p_hide_notes then null else ip.closed_remarks end, 'closedAt', ip.closed_at,
+    'createdBy', (select full_name from public.profiles where id = ip.created_by), 'createdAt', ip.created_at, 'updatedAt', ip.updated_at,
+    'weeks', coalesce((select jsonb_agg(jsonb_build_object('weekStart', w.week_start, 'status', w.status, 'category', w.category, 'achievement', w.achievement,
+                         'actualCalls', w.actual_calls, 'adjustedTarget', w.adjusted_target) order by w.week_start)
+                         from public.telecaller_weekly_performance w
+                        where w.profile_id = ip.profile_id and w.week_end >= ip.start_date and w.week_start <= coalesce(ip.closed_at::date, ip.review_deadline)), '[]'::jsonb))
+$$;
+revoke all on function private.tc_plan_json(public.performance_improvement_plans, boolean) from public, anon, authenticated;
+
+-- one Telecaller: daily calls (live), the weekly history and monthly trend, the target and how it was adjusted (leave, holidays, weekly offs),
+-- reviews, meetings, reports and plans
 create or replace function public.tc_performance_profile(p uuid, p_weeks integer default 12)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
+  v_today date := private.office_today();
   v_week date := private.tc_week_of(private.office_today());
   v_self boolean := p = auth.uid();
   v_hr boolean := private.is_hr_staff();
+  v_hide boolean;
   t public.telecaller_targets;
+  v_today_calls integer;
 begin
-  if not private.tc_can_view(p) or not private.tc_is_telecaller(p) then raise exception 'NOT_FOUND: Telecaller not found.' using errcode = 'P0001'; end if;
-  t := private.tc_target_for(p, private.office_today());
+  if p is null or not private.tc_can_view(p) or not private.tc_is_telecaller(p) then raise exception 'NOT_FOUND: Telecaller not found.' using errcode = 'P0001'; end if;
+  -- the Telecaller sees their own figures, meetings, plans and action items, never HR's meeting notes
+  v_hide := v_self and not v_hr;
+  t := private.tc_target_for(p, v_today);
+  v_today_calls := coalesce((select c.outgoing from private.tc_calls(p, v_today, v_today) c), 0);
   return jsonb_build_object(
     'profileId', p, 'name', (select full_name from public.profiles where id = p), 'isSelf', v_self, 'isHr', v_hr,
-    'today', private.office_today(), 'dailyTarget', t.daily_calls, 'weeklyTarget', t.weekly_calls,
-    'todayCalls', coalesce((select c.outgoing from private.tc_calls(p, private.office_today(), private.office_today()) c), 0),
+    'department', (select d.name from public.profiles x join public.departments d on d.id = private.base_department(x.department_id) where x.id = p),
+    'team', (select tm.name from public.profiles x join public.teams tm on tm.id = x.team_id where x.id = p),
+    'today', v_today, 'dailyTarget', t.daily_calls, 'weeklyTarget', t.weekly_calls,
+    'target', case when t.id is null then null else jsonb_build_object('id', t.id, 'scopeType', t.scope_type, 'dailyCalls', t.daily_calls, 'weeklyCalls', t.weekly_calls,
+                    'effectiveFrom', t.effective_from, 'effectiveTo', t.effective_to) end,
+    'todayCalls', v_today_calls,
+    'remainingToday', case when t.id is null then null else greatest(0, t.daily_calls - v_today_calls) end,
     'thisWeek', (select private.tc_row_json(w) from public.telecaller_weekly_performance w where w.profile_id = p and w.week_start = v_week),
-    'days', coalesce((select jsonb_agg(jsonb_build_object('day', c.day, 'calls', c.outgoing, 'connected', c.connected, 'talkSeconds', c.talk_seconds) order by c.day)
-                        from private.tc_calls(p, v_week - 21, private.office_today()) c), '[]'::jsonb),
+    'days', coalesce((select jsonb_agg(jsonb_build_object('day', c.day, 'calls', c.outgoing, 'connected', c.connected, 'notConnected', c.not_connected,
+                        'incoming', c.incoming, 'missed', c.missed, 'talkSeconds', c.talk_seconds) order by c.day)
+                        from private.tc_calls(p, v_week - 21, v_today) c), '[]'::jsonb),
+    -- the days that lower (or do not count towards) the target in the last four weeks: approved leave, half days, holidays, weekly offs, before joining
+    'adjustments', coalesce((select jsonb_agg(jsonb_build_object('day', r.day, 'status', r.status, 'scheduled', r.scheduled, 'leave', r.leave, 'holiday', r.holiday) order by r.day)
+                        from private.att_day_rows(v_week - 21, least(v_week + 6, v_today), array[p]) r
+                       where not r.scheduled or r.leave is not null or r.holiday is not null), '[]'::jsonb),
     'weeks', coalesce((select jsonb_agg(private.tc_row_json(w) order by w.week_start desc) from (select * from public.telecaller_weekly_performance z
                         where z.profile_id = p order by z.week_start desc limit least(52, greatest(1, p_weeks))) w), '[]'::jsonb),
-    -- meeting reports and plans: HR and the managers who may see this Telecaller; the Telecaller sees their own plans and meetings, not HR's notes
-    'reports', case when v_self and not v_hr then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'meetingId', r.meeting_id, 'outcome', r.outcome,
-                   'fields', r.fields, 'actionItems', r.action_items, 'followUpDate', r.follow_up_date, 'by', (select full_name from public.profiles where id = r.reviewer_id),
-                   'at', r.created_at) order by r.created_at desc) from public.performance_review_reports r where r.profile_id = p), '[]'::jsonb) end,
-    'plans', coalesce((select jsonb_agg(jsonb_build_object('id', ip.id, 'targets', ip.targets, 'support', ip.support, 'startDate', ip.start_date, 'deadline', ip.review_deadline,
-                   'status', ip.status, 'closedRemarks', case when v_self and not v_hr then null else ip.closed_remarks end, 'closedAt', ip.closed_at) order by ip.created_at desc)
+    'monthly', coalesce((select jsonb_agg(jsonb_build_object('month', m.month, 'actualCalls', m.calls, 'adjustedTarget', m.target,
+                        'achievement', case when m.target > 0 then round(m.calls * 100.0 / m.target, 1) end, 'weeks', m.weeks) order by m.month desc)
+                        from (select to_char(z.week_start, 'YYYY-MM') as month, sum(z.actual_calls)::int as calls, sum(z.adjusted_target) filter (where z.achievement is not null)::int as target,
+                                     count(*)::int as weeks
+                                from public.telecaller_weekly_performance z where z.profile_id = p and z.week_start >= v_week - 7 * 26 group by 1) m), '[]'::jsonb),
+    'reviews', coalesce((select jsonb_agg(jsonb_build_object('id', z.id, 'weekStart', z.week_start, 'reviewStatus', z.review_status, 'reviewReason', z.review_reason,
+                        'meetingId', z.meeting_id) order by z.week_start desc)
+                        from public.telecaller_weekly_performance z where z.profile_id = p and z.review_status <> 'NONE'), '[]'::jsonb),
+    -- meeting reports: HR and the managers who may see this Telecaller; the Telecaller sees their own plans and meetings, not HR's notes
+    'reports', case when v_hide then '[]'::jsonb else coalesce((select jsonb_agg(private.tc_report_json(r) order by r.created_at desc)
+                 from public.performance_review_reports r where r.profile_id = p), '[]'::jsonb) end,
+    'plans', coalesce((select jsonb_agg(private.tc_plan_json(ip, v_hide) order by ip.created_at desc)
                  from public.performance_improvement_plans ip where ip.profile_id = p), '[]'::jsonb),
-    'meetings', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'startsAt', m.starts_at, 'status', m.status) order by m.starts_at desc)
+    'meetings', coalesce((select jsonb_agg(jsonb_build_object('id', m.id, 'title', m.title, 'startsAt', m.starts_at, 'endsAt', m.ends_at, 'status', m.status) order by m.starts_at desc)
                  from public.meetings m where m.source_type = 'performance_review' and m.source_id in (select id from public.telecaller_weekly_performance where profile_id = p)), '[]'::jsonb),
     'actionItems', coalesce((select jsonb_agg(a) from public.performance_review_reports r, jsonb_array_elements(r.action_items) a
-                 where r.profile_id = p and r.created_at > now() - interval '90 days'), '[]'::jsonb));
+                 where r.profile_id = p and r.created_at > now() - interval '90 days'), '[]'::jsonb),
+    'followUps', coalesce((select jsonb_agg(distinct x.d order by x.d) from (
+                   select r.follow_up_date d from public.performance_review_reports r where r.profile_id = p and r.follow_up_date >= v_today
+                   union select ip.follow_up_date from public.performance_improvement_plans ip where ip.profile_id = p and ip.status = 'OPEN' and ip.follow_up_date >= v_today) x
+                  where x.d is not null), '[]'::jsonb));
 end $$;
 revoke all on function public.tc_performance_profile(uuid, integer) from public, anon;
 grant execute on function public.tc_performance_profile(uuid, integer) to authenticated;
@@ -687,6 +771,17 @@ begin
   if not private.tc_can_manage(v_check) then raise exception 'FORBIDDEN: Only the department''s head, its CEO, the HR Department Head or the Super Admin set call targets.' using errcode = '42501'; end if;
   if v_from is null or v_from < private.office_today() - 365 then raise exception 'VALIDATION_ERROR: Choose the date the target starts.' using errcode = 'P0001'; end if;
   if v_scope = 'EMPLOYEE' and not private.tc_is_telecaller(v_person) then raise exception 'VALIDATION_ERROR: Choose a Telecaller.' using errcode = 'P0001'; end if;
+  if v_scope = 'TEAM' and v_team is null or v_scope in ('DEPARTMENT', 'DESIGNATION') and v_dept is null then
+    raise exception 'VALIDATION_ERROR: Choose the department or team the target applies to.' using errcode = 'P0001';
+  end if;
+  -- a target that starts on or after that date and was already used by a finalised week stays (that week keeps its result): start later instead
+  if exists (select 1 from public.telecaller_targets x
+              where x.scope_type = v_scope and x.effective_from >= v_from and x.department_id is not distinct from case when v_scope in ('DEPARTMENT', 'DESIGNATION') then v_dept end
+                and x.team_id is not distinct from case when v_scope = 'TEAM' then v_team end and x.profile_id is not distinct from case when v_scope = 'EMPLOYEE' then v_person end
+                and lower(coalesce(x.designation, '')) = lower(coalesce(case when v_scope = 'DESIGNATION' then p ->> 'designation' end, ''))
+                and exists (select 1 from public.telecaller_weekly_performance w where w.target_id = x.id and w.status = 'FINAL')) then
+    raise exception 'CONFLICT: A target from that date was already used for finalised weeks. Choose a later start date (or recalculate those weeks).' using errcode = 'P0001';
+  end if;
   update public.telecaller_targets x set effective_to = v_from - 1, ended_by = auth.uid()
    where x.scope_type = v_scope and x.department_id is not distinct from case when v_scope in ('DEPARTMENT', 'DESIGNATION') then v_dept end
      and x.team_id is not distinct from case when v_scope = 'TEAM' then v_team end and x.profile_id is not distinct from case when v_scope = 'EMPLOYEE' then v_person end
@@ -705,35 +800,76 @@ begin
   perform private.write_audit('TELECALLER_TARGET_SET', 'telecaller_target', t.id, v_check, v_team,
     jsonb_build_object('scope', v_scope, 'daily', t.daily_calls, 'weekly', t.weekly_calls, 'from', v_from));
   return public.tc_targets_list();
-exception when check_violation or invalid_text_representation then
-  raise exception 'VALIDATION_ERROR: The daily target is a number of calls (1 to 2000).' using errcode = 'P0001';
+exception when check_violation or invalid_text_representation or not_null_violation or numeric_value_out_of_range then
+  raise exception 'VALIDATION_ERROR: The daily target is a number of calls (1 to 2000); a weekly target 1 to 14000.' using errcode = 'P0001';
 end $$;
 revoke all on function public.tc_target_set(jsonb) from public, anon;
 grant execute on function public.tc_target_set(jsonb) to authenticated;
 
+-- the targets (current and past: the history) the caller may see: HR staff all; a Department Head / CEO those of the departments they manage;
+-- a Team Lead (read only) those that apply to their team (the team's, their department's and designation defaults, their members' overrides)
+create or replace function private.tc_target_dept(t public.telecaller_targets)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select coalesce(t.department_id, (select x.department_id from public.teams x where x.id = t.team_id), (select x.department_id from public.profiles x where x.id = t.profile_id))
+$$;
+revoke all on function private.tc_target_dept(public.telecaller_targets) from public, anon, authenticated;
+
+create or replace function private.tc_target_visible(t public.telecaller_targets)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.is_hr_staff() or private.tc_can_manage(private.tc_target_dept(t)) or exists (
+    select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role = 'TEAM_HEAD'
+       and ((t.scope_type = 'TEAM' and t.team_id = me.team_id)
+         or (t.scope_type in ('DEPARTMENT', 'DESIGNATION') and t.department_id = private.base_department(me.department_id))
+         or (t.scope_type = 'EMPLOYEE' and private.tc_can_view(t.profile_id))))
+$$;
+revoke all on function private.tc_target_visible(public.telecaller_targets) from public, anon, authenticated;
+
 create or replace function public.tc_targets_list()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  if not (private.is_hr_staff() or private.tc_can_manage(null) or exists (select 1 from public.profiles me where me.id = auth.uid() and me.role in ('DEPARTMENT_HEAD', 'TEAM_HEAD'))) then
-    raise exception 'FORBIDDEN: Not allowed.' using errcode = '42501';
+  if not (private.is_hr_staff() or private.tc_can_manage(null) or exists (select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role in ('DEPARTMENT_HEAD', 'TEAM_HEAD'))) then
+    raise exception 'FORBIDDEN: Only HR and management see the call targets.' using errcode = '42501';
   end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'scopeType', t.scope_type, 'department', (select d.name from public.departments d where d.id = t.department_id),
+  return coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'scopeType', t.scope_type, 'departmentId', t.department_id, 'teamId', t.team_id, 'profileId', t.profile_id,
+            'department', (select d.name from public.departments d where d.id = t.department_id),
             'team', (select x.name from public.teams x where x.id = t.team_id), 'designation', t.designation, 'employee', (select x.full_name from public.profiles x where x.id = t.profile_id),
             'dailyCalls', t.daily_calls, 'weeklyCalls', t.weekly_calls, 'effectiveFrom', t.effective_from, 'effectiveTo', t.effective_to, 'note', t.note,
+            'current', t.effective_from <= private.office_today() and (t.effective_to is null or t.effective_to >= private.office_today()),
             'by', (select x.full_name from public.profiles x where x.id = t.created_by), 'at', t.created_at,
-            'canManage', private.tc_can_manage(coalesce(t.department_id, (select x.department_id from public.teams x where x.id = t.team_id), (select x.department_id from public.profiles x where x.id = t.profile_id))))
-          order by (t.effective_to is null) desc, t.effective_from desc)
-     from public.telecaller_targets t), '[]'::jsonb);
+            'endedBy', (select x.full_name from public.profiles x where x.id = t.ended_by),
+            'usedByFinalWeeks', (select count(*) from public.telecaller_weekly_performance w where w.target_id = t.id and w.status = 'FINAL'),
+            'canManage', private.tc_can_manage(private.tc_target_dept(t)))
+          order by (t.effective_to is null) desc, t.effective_from desc, t.created_at desc)
+     from public.telecaller_targets t where private.tc_target_visible(t)), '[]'::jsonb);
 end $$;
 revoke all on function public.tc_targets_list() from public, anon;
 grant execute on function public.tc_targets_list() to authenticated;
+
+-- change a target: new figures from a date, for the same scope (the old row ends the day before and stays as history; finalised weeks keep theirs)
+create or replace function public.tc_target_update(p_id uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  t public.telecaller_targets;
+begin
+  select * into t from public.telecaller_targets where id = p_id;
+  if t.id is null or not private.tc_target_visible(t) then raise exception 'NOT_FOUND: Target not found.' using errcode = 'P0001'; end if;
+  if not private.tc_can_manage(private.tc_target_dept(t)) then
+    raise exception 'FORBIDDEN: Only the department''s head, its CEO, the HR Department Head or the Super Admin change call targets.' using errcode = '42501';
+  end if;
+  if t.effective_to is not null and t.effective_to < private.office_today() then raise exception 'CONFLICT: This target has ended; set a new one instead.' using errcode = 'P0001'; end if;
+  return public.tc_target_set(jsonb_build_object('scopeType', t.scope_type, 'departmentId', t.department_id, 'teamId', t.team_id, 'designation', t.designation, 'profileId', t.profile_id,
+    'dailyCalls', coalesce(p -> 'dailyCalls', to_jsonb(t.daily_calls)), 'weeklyCalls', case when p ? 'weeklyCalls' then p -> 'weeklyCalls' else to_jsonb(t.weekly_calls) end,
+    'effectiveFrom', p ->> 'effectiveFrom', 'note', p ->> 'note'));
+end $$;
+revoke all on function public.tc_target_update(uuid, jsonb) from public, anon;
+grant execute on function public.tc_target_update(uuid, jsonb) to authenticated;
 
 -- the review policy (HR Department Head, a CEO or the Super Admin). Switching the automatic meetings on records who approved the thresholds.
 create or replace function public.tc_policy_set(p jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   pol public.telecaller_review_policy;
-  v_on boolean := coalesce((p ->> 'enabled')::boolean, false);
+  v_on boolean := coalesce((p ->> 'enabled')::boolean, false);   -- switched on only when the request says so; any other change leaves it off
 begin
   if not (private.rv_can_decide_exception() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role = 'DEPARTMENT_HEAD' and me.is_operations_head)) then
     raise exception 'FORBIDDEN: Only the HR Department Head, a CEO or the Super Admin approve the performance review policy.' using errcode = '42501';
@@ -751,10 +887,17 @@ begin
     enabled = v_on, approved_by = case when v_on then auth.uid() else approved_by end, approved_at = case when v_on then now() else approved_at end,
     updated_by = auth.uid(), updated_at = now()
    where id returning * into pol;
+  if pol.hr_reviewer_id is not null and not exists (select 1 from public.profiles x join public.departments d on d.id = x.department_id
+                                                     where x.id = pol.hr_reviewer_id and x.status = 'ACTIVE' and d.slug = 'hr') then
+    raise exception 'VALIDATION_ERROR: The HR reviewer must be an active member of HR.' using errcode = 'P0001';
+  end if;
   perform private.write_audit('TELECALLER_POLICY_SET', 'telecaller_policy', null, null, null, to_jsonb(pol) - 'excluded_profiles');
   return to_jsonb(pol);
-exception when check_violation then
-  raise exception 'VALIDATION_ERROR: The thresholds must go down: achieved >= on track >= needs improvement.' using errcode = 'P0001';
+exception
+  when check_violation then
+    raise exception 'VALIDATION_ERROR: The thresholds must go down (achieved >= on track >= needs improvement) and stay within their limits.' using errcode = 'P0001';
+  when invalid_text_representation or foreign_key_violation or numeric_value_out_of_range then
+    raise exception 'VALIDATION_ERROR: Check the policy values.' using errcode = 'P0001';
 end $$;
 revoke all on function public.tc_policy_set(jsonb) from public, anon;
 grant execute on function public.tc_policy_set(jsonb) to authenticated;
@@ -762,7 +905,10 @@ grant execute on function public.tc_policy_set(jsonb) to authenticated;
 create or replace function public.tc_policy_get()
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
-  if auth.uid() is null then raise exception 'FORBIDDEN: Sign in first.' using errcode = '42501'; end if;
+  -- management only (HR staff, Department Heads and CEOs, Team Leads): a Telecaller sees their own results, not the review thresholds
+  if not (private.is_hr_staff() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role in ('DEPARTMENT_HEAD', 'TEAM_HEAD'))) then
+    raise exception 'FORBIDDEN: Only HR and management see the performance review policy.' using errcode = '42501';
+  end if;
   return (select to_jsonb(pol) || jsonb_build_object('approvedByName', (select full_name from public.profiles where id = pol.approved_by),
             'canEdit', private.rv_can_decide_exception() or exists (select 1 from public.profiles me where me.id = auth.uid() and me.status = 'ACTIVE' and me.role = 'DEPARTMENT_HEAD' and me.is_operations_head))
             from public.telecaller_review_policy pol where pol.id);
@@ -781,6 +927,7 @@ begin
   if w.id is null or not private.tc_can_view(w.profile_id) then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
   if not (private.is_hr_staff() or private.tc_can_manage(w.department_id)) then raise exception 'FORBIDDEN: Only HR or the department''s head recalculate a week.' using errcode = '42501'; end if;
   if length(btrim(coalesce(p_reason, ''))) < 5 then raise exception 'VALIDATION_ERROR: Say why the week is recalculated.' using errcode = 'P0001'; end if;
+  if w.status <> 'FINAL' then raise exception 'CONFLICT: Only a finalised week is recalculated; a preliminary week updates with each run.' using errcode = 'P0001'; end if;
   v_before := private.tc_row_json(w);
   w := private.tc_compute_week(w.profile_id, w.week_start, true);
   update public.telecaller_weekly_performance set recalc_count = recalc_count + 1 where id = w.id returning * into w;
@@ -799,14 +946,21 @@ declare
   v_hr uuid := auth.uid();
 begin
   select * into w from public.telecaller_weekly_performance where id = p_id for update;
-  if w.id is null then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
+  if w.id is null or not private.tc_can_view(w.profile_id) then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
   if not private.is_hr_staff() then raise exception 'FORBIDDEN: Only HR schedules performance review meetings.' using errcode = '42501'; end if;
   if w.review_status = 'COMPLETED' then raise exception 'CONFLICT: This review was completed.' using errcode = 'P0001'; end if;
   if p_cancel then
-    if w.meeting_id is null then raise exception 'CONFLICT: There is no meeting to cancel.' using errcode = 'P0001'; end if;
-    perform private.tc_meeting_write(w, (select host_id from public.meetings where id = w.meeting_id), (select starts_at from public.meetings where id = w.meeting_id), 'CANCELLED');
+    if w.review_status not in ('SCHEDULED', 'PENDING_SCHEDULING') then raise exception 'CONFLICT: There is no open review to cancel.' using errcode = 'P0001'; end if;
+    -- a scheduled meeting is cancelled in the meetings engine (the same meeting, everyone told); a request still waiting for a time is withdrawn
+    if w.meeting_id is not null then
+      perform private.tc_meeting_write(w, (select host_id from public.meetings where id = w.meeting_id), (select starts_at from public.meetings where id = w.meeting_id), 'CANCELLED');
+    end if;
     update public.telecaller_weekly_performance set review_status = 'CANCELLED' where id = w.id returning * into w;
   else
+    -- one review per concern: not a second one while another week of the same person is still open
+    if exists (select 1 from public.telecaller_weekly_performance z where z.profile_id = w.profile_id and z.id <> w.id and z.review_status in ('PENDING_SCHEDULING', 'SCHEDULED')) then
+      raise exception 'CONFLICT: This Telecaller already has an open performance review. Schedule or cancel that one.' using errcode = 'P0001';
+    end if;
     if p_starts_at is null or p_starts_at < now() then raise exception 'VALIDATION_ERROR: Choose a future time.' using errcode = 'P0001'; end if;
     if private.mtg_host_conflict(v_hr, p_starts_at, p_starts_at + make_interval(mins => (select meeting_minutes from public.telecaller_review_policy where id)), w.meeting_id) is not null then
       raise exception 'CONFLICT: You already have a meeting at that time.' using errcode = 'P0001';
@@ -814,12 +968,13 @@ begin
     if w.review_reason is null then
       update public.telecaller_weekly_performance set review_reason = coalesce(nullif(left(btrim(coalesce(p_note, '')), 300), ''), 'Weekly call target review (opened by HR).') where id = w.id returning * into w;
     end if;
+    if p_starts_at > now() + interval '120 days' then raise exception 'VALIDATION_ERROR: Choose a time within the next four months.' using errcode = 'P0001'; end if;
     perform private.tc_meeting_write(w, v_hr, p_starts_at, 'SCHEDULED');
     update public.telecaller_weekly_performance set review_status = 'SCHEDULED',
            meeting_id = (select id from public.meetings where source_type = 'performance_review' and source_id = w.id) where id = w.id returning * into w;
   end if;
   perform private.write_audit(case when p_cancel then 'PERFORMANCE_REVIEW_CANCELLED' else 'PERFORMANCE_REVIEW_SCHEDULED' end, 'telecaller_performance', w.id, w.department_id, w.team_id,
-    jsonb_build_object('startsAt', p_starts_at));
+    jsonb_build_object('startsAt', p_starts_at, 'meetingId', w.meeting_id, 'note', left(btrim(coalesce(p_note, '')), 300)));
   return private.tc_row_json(w);
 end $$;
 revoke all on function public.tc_review_schedule(uuid, timestamptz, boolean, text) from public, anon;
@@ -835,9 +990,13 @@ declare
   v_plan jsonb := p -> 'plan';
 begin
   select * into w from public.telecaller_weekly_performance where id = p_id for update;
-  if w.id is null then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
+  if w.id is null or not private.tc_can_view(w.profile_id) then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
   if not private.is_hr_staff() then raise exception 'FORBIDDEN: Only HR submits the performance review report.' using errcode = '42501'; end if;
   if w.review_status not in ('SCHEDULED', 'PENDING_SCHEDULING') then raise exception 'CONFLICT: There is no open review for this week.' using errcode = 'P0001'; end if;
+  if v_out not in ('PERFORMANCE_REVIEWED', 'TRAINING_REQUIRED', 'TECHNICAL_ISSUE', 'TARGET_ADJUSTMENT_RECOMMENDED', 'COACHING_REQUIRED', 'IMPROVEMENT_PLAN', 'FOLLOW_UP_MEETING',
+                   'CONCERN_RESOLVED', 'MANAGEMENT_DISCUSSION') then
+    raise exception 'VALIDATION_ERROR: Choose the meeting outcome.' using errcode = 'P0001';
+  end if;
   if length(btrim(coalesce(p -> 'fields' ->> 'performanceGap', ''))) < 5 or length(btrim(coalesce(p -> 'fields' ->> 'hrObservations', ''))) < 5 then
     raise exception 'VALIDATION_ERROR: Record the performance gap and your observations.' using errcode = 'P0001';
   end if;
@@ -851,14 +1010,24 @@ begin
     if v_plan is null or length(btrim(coalesce(v_plan ->> 'targets', ''))) < 5 or coalesce(v_plan ->> 'deadline', '') !~ '^\d{4}-\d{2}-\d{2}$' then
       raise exception 'VALIDATION_ERROR: An improvement plan needs the agreed targets and the review deadline.' using errcode = 'P0001';
     end if;
-    insert into public.performance_improvement_plans (profile_id, report_id, targets, support, start_date, review_deadline, created_by)
-    values (w.profile_id, v_report, left(v_plan ->> 'targets', 4000), nullif(left(coalesce(v_plan ->> 'support', ''), 4000), ''),
-            coalesce(case when v_plan ->> 'startDate' ~ '^\d{4}-\d{2}-\d{2}$' then (v_plan ->> 'startDate')::date end, private.office_today()), (v_plan ->> 'deadline')::date, auth.uid());
+    if (v_plan ->> 'deadline')::date < coalesce(case when v_plan ->> 'startDate' ~ '^\d{4}-\d{2}-\d{2}$' then (v_plan ->> 'startDate')::date end, private.office_today()) then
+      raise exception 'VALIDATION_ERROR: The plan''s review deadline must not be before its start.' using errcode = 'P0001';
+    end if;
+    if exists (select 1 from public.performance_improvement_plans ip where ip.profile_id = w.profile_id and ip.status = 'OPEN') then
+      raise exception 'CONFLICT: An improvement plan is already open for this Telecaller. Update that plan instead.' using errcode = 'P0001';
+    end if;
+    insert into public.performance_improvement_plans (profile_id, report_id, targets, support, commitments, start_date, review_deadline, follow_up_date, created_by)
+    values (w.profile_id, v_report, left(v_plan ->> 'targets', 4000), nullif(left(coalesce(v_plan ->> 'support', ''), 4000), ''), nullif(left(coalesce(v_plan ->> 'commitments', ''), 4000), ''),
+            coalesce(case when v_plan ->> 'startDate' ~ '^\d{4}-\d{2}-\d{2}$' then (v_plan ->> 'startDate')::date end, private.office_today()), (v_plan ->> 'deadline')::date,
+            case when v_plan ->> 'followUpDate' ~ '^\d{4}-\d{2}-\d{2}$' then (v_plan ->> 'followUpDate')::date end, auth.uid());
   end if;
   perform private.write_audit('PERFORMANCE_REVIEW_REPORTED', 'telecaller_performance', w.id, w.department_id, w.team_id, jsonb_build_object('outcome', v_out));
   return public.tc_performance_profile(w.profile_id);
-exception when check_violation then
-  raise exception 'VALIDATION_ERROR: Choose the meeting outcome.' using errcode = 'P0001';
+exception
+  when check_violation then
+    raise exception 'VALIDATION_ERROR: The report is too long or a value is not allowed.' using errcode = 'P0001';
+  when invalid_datetime_format or datetime_field_overflow then
+    raise exception 'VALIDATION_ERROR: Check the dates.' using errcode = 'P0001';
 end $$;
 revoke all on function public.tc_review_report(uuid, jsonb) from public, anon;
 grant execute on function public.tc_review_report(uuid, jsonb) to authenticated;
@@ -868,9 +1037,12 @@ returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   ip public.performance_improvement_plans;
 begin
+  select * into ip from public.performance_improvement_plans where id = p_plan for update;
+  if ip.id is null or not private.tc_can_view(ip.profile_id) then raise exception 'NOT_FOUND: Improvement plan not found.' using errcode = 'P0001'; end if;
   if not private.is_hr_staff() then raise exception 'FORBIDDEN: Only HR closes an improvement plan.' using errcode = '42501'; end if;
   if length(btrim(coalesce(p_remarks, ''))) < 5 then raise exception 'VALIDATION_ERROR: Add closing remarks.' using errcode = 'P0001'; end if;
-  update public.performance_improvement_plans set status = 'CLOSED', closed_remarks = left(btrim(p_remarks), 4000), closed_by = auth.uid(), closed_at = now()
+  update public.performance_improvement_plans set status = 'CLOSED', closed_remarks = left(btrim(p_remarks), 4000), closed_by = auth.uid(), closed_at = now(),
+         updated_by = auth.uid(), updated_at = now()
    where id = p_plan and status = 'OPEN' returning * into ip;
   if ip.id is null then raise exception 'CONFLICT: Only an open plan can be closed.' using errcode = 'P0001'; end if;
   perform private.write_audit('IMPROVEMENT_PLAN_CLOSED', 'improvement_plan', ip.id, null, null, '{}'::jsonb);
@@ -878,5 +1050,138 @@ begin
 end $$;
 revoke all on function public.tc_plan_close(uuid, text) from public, anon;
 grant execute on function public.tc_plan_close(uuid, text) to authenticated;
+
+-- HR opens (p.id absent: p.profileId, optional p.reportId) or updates (p.id) an improvement plan: targets, support, the employee's commitments,
+-- start, review deadline, next follow-up. One open plan per Telecaller (no overlapping plan for the same concern). Audited. Nothing disciplinary.
+create or replace function public.tc_plan_save(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  ip public.performance_improvement_plans;
+  v_id uuid := case when p ->> 'id' ~* '^[0-9a-f-]{36}$' then (p ->> 'id')::uuid end;
+  v_person uuid := case when p ->> 'profileId' ~* '^[0-9a-f-]{36}$' then (p ->> 'profileId')::uuid end;
+  v_report uuid := case when p ->> 'reportId' ~* '^[0-9a-f-]{36}$' then (p ->> 'reportId')::uuid end;
+  v_start date;
+  v_deadline date;
+  v_follow date;
+begin
+  if v_id is not null then
+    select * into ip from public.performance_improvement_plans where id = v_id for update;
+    if ip.id is null or not private.tc_can_view(ip.profile_id) then raise exception 'NOT_FOUND: Improvement plan not found.' using errcode = 'P0001'; end if;
+    v_person := ip.profile_id;
+  elsif v_person is null or not private.tc_can_view(v_person) or not private.tc_is_telecaller(v_person) then
+    raise exception 'NOT_FOUND: Telecaller not found.' using errcode = 'P0001';
+  end if;
+  if not private.is_hr_staff() then raise exception 'FORBIDDEN: Only HR opens or changes an improvement plan.' using errcode = '42501'; end if;
+  if ip.id is not null and ip.status <> 'OPEN' then raise exception 'CONFLICT: A closed plan cannot be changed.' using errcode = 'P0001'; end if;
+  v_start := coalesce(case when p ->> 'startDate' ~ '^\d{4}-\d{2}-\d{2}$' then (p ->> 'startDate')::date end, ip.start_date, private.office_today());
+  v_deadline := coalesce(case when p ->> 'deadline' ~ '^\d{4}-\d{2}-\d{2}$' then (p ->> 'deadline')::date end, ip.review_deadline);
+  v_follow := case when p ? 'followUpDate' then case when p ->> 'followUpDate' ~ '^\d{4}-\d{2}-\d{2}$' then (p ->> 'followUpDate')::date end else ip.follow_up_date end;
+  if length(btrim(coalesce(p ->> 'targets', ip.targets, ''))) < 5 or v_deadline is null then
+    raise exception 'VALIDATION_ERROR: An improvement plan needs the agreed targets and the review deadline.' using errcode = 'P0001';
+  end if;
+  if v_deadline < v_start then raise exception 'VALIDATION_ERROR: The plan''s review deadline must not be before its start.' using errcode = 'P0001'; end if;
+  if v_follow is not null and (v_follow < v_start or v_follow > v_deadline + 30) then
+    raise exception 'VALIDATION_ERROR: The follow-up date must fall within the plan (up to 30 days after its deadline).' using errcode = 'P0001';
+  end if;
+  if ip.id is null then
+    if exists (select 1 from public.performance_improvement_plans x where x.profile_id = v_person and x.status = 'OPEN') then
+      raise exception 'CONFLICT: An improvement plan is already open for this Telecaller. Update that plan instead.' using errcode = 'P0001';
+    end if;
+    if v_report is not null and not exists (select 1 from public.performance_review_reports r where r.id = v_report and r.profile_id = v_person) then
+      raise exception 'VALIDATION_ERROR: That meeting report is not this Telecaller''s.' using errcode = 'P0001';
+    end if;
+    insert into public.performance_improvement_plans (profile_id, report_id, targets, support, commitments, start_date, review_deadline, follow_up_date, created_by)
+    values (v_person, v_report, left(btrim(p ->> 'targets'), 4000), nullif(left(btrim(coalesce(p ->> 'support', '')), 4000), ''),
+            nullif(left(btrim(coalesce(p ->> 'commitments', '')), 4000), ''), v_start, v_deadline, v_follow, auth.uid())
+    returning * into ip;
+    perform private.write_audit('IMPROVEMENT_PLAN_CREATED', 'improvement_plan', ip.id, null, null, jsonb_build_object('profileId', v_person, 'deadline', v_deadline));
+  else
+    update public.performance_improvement_plans set
+      targets = case when p ? 'targets' then left(btrim(p ->> 'targets'), 4000) else targets end,
+      support = case when p ? 'support' then nullif(left(btrim(coalesce(p ->> 'support', '')), 4000), '') else support end,
+      commitments = case when p ? 'commitments' then nullif(left(btrim(coalesce(p ->> 'commitments', '')), 4000), '') else commitments end,
+      start_date = v_start, review_deadline = v_deadline, follow_up_date = v_follow, updated_by = auth.uid(), updated_at = now()
+     where id = ip.id returning * into ip;
+    perform private.write_audit('IMPROVEMENT_PLAN_UPDATED', 'improvement_plan', ip.id, null, null, jsonb_build_object('profileId', v_person, 'deadline', v_deadline));
+  end if;
+  return public.tc_performance_profile(v_person);
+exception when invalid_datetime_format or datetime_field_overflow then
+  raise exception 'VALIDATION_ERROR: Check the dates.' using errcode = 'P0001';
+end $$;
+revoke all on function public.tc_plan_save(jsonb) from public, anon;
+grant execute on function public.tc_plan_save(jsonb) to authenticated;
+
+-- the review meetings the caller may see. f: { status (PENDING_SCHEDULING | SCHEDULED | COMPLETED | CANCELLED | OPEN = pending or scheduled),
+-- departmentId, teamId, profileId, from, to (the evaluated week) }. The Pending scheduling queue is status PENDING_SCHEDULING.
+create or replace function public.tc_reviews_list(f jsonb default '{}'::jsonb)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  v_status text := upper(coalesce(nullif(f ->> 'status', ''), 'ALL'));
+  v_dept uuid := case when f ->> 'departmentId' ~* '^[0-9a-f-]{36}$' then (f ->> 'departmentId')::uuid end;
+  v_team uuid := case when f ->> 'teamId' ~* '^[0-9a-f-]{36}$' then (f ->> 'teamId')::uuid end;
+  v_person uuid := case when f ->> 'profileId' ~* '^[0-9a-f-]{36}$' then (f ->> 'profileId')::uuid end;
+  v_from date := case when f ->> 'from' ~ '^\d{4}-\d{2}-\d{2}$' then (f ->> 'from')::date end;
+  v_to date := case when f ->> 'to' ~ '^\d{4}-\d{2}-\d{2}$' then (f ->> 'to')::date end;
+begin
+  if auth.uid() is null then raise exception 'FORBIDDEN: Sign in first.' using errcode = '42501'; end if;
+  if v_status not in ('ALL', 'OPEN', 'PENDING_SCHEDULING', 'SCHEDULED', 'COMPLETED', 'CANCELLED') then
+    raise exception 'VALIDATION_ERROR: Unknown review status.' using errcode = 'P0001';
+  end if;
+  return jsonb_build_object('isHr', private.is_hr_staff(),
+    'counts', (select jsonb_build_object('pendingScheduling', count(*) filter (where z.review_status = 'PENDING_SCHEDULING'), 'scheduled', count(*) filter (where z.review_status = 'SCHEDULED'),
+                 'completed', count(*) filter (where z.review_status = 'COMPLETED'), 'cancelled', count(*) filter (where z.review_status = 'CANCELLED'))
+                 from public.telecaller_weekly_performance z where z.review_status <> 'NONE' and private.tc_can_view(z.profile_id)),
+    'rows', coalesce((select jsonb_agg(private.tc_row_json(w) || jsonb_build_object('hasReport', exists (select 1 from public.performance_review_reports r where r.performance_id = w.id),
+                        'openPlan', exists (select 1 from public.performance_improvement_plans ip where ip.profile_id = w.profile_id and ip.status = 'OPEN'))
+                        order by case w.review_status when 'PENDING_SCHEDULING' then 0 when 'SCHEDULED' then 1 else 2 end, m.starts_at nulls first, w.week_start desc)
+       from public.telecaller_weekly_performance w left join public.meetings m on m.id = w.meeting_id
+      where w.review_status <> 'NONE' and private.tc_can_view(w.profile_id)
+        and (v_status = 'ALL' or w.review_status = v_status or (v_status = 'OPEN' and w.review_status in ('PENDING_SCHEDULING', 'SCHEDULED')))
+        and (v_dept is null or w.department_id = private.base_department(v_dept)) and (v_team is null or w.team_id = v_team) and (v_person is null or w.profile_id = v_person)
+        and (v_from is null or w.week_end >= v_from) and (v_to is null or w.week_start <= v_to)), '[]'::jsonb));
+end $$;
+revoke all on function public.tc_reviews_list(jsonb) from public, anon;
+grant execute on function public.tc_reviews_list(jsonb) to authenticated;
+
+-- one review (an evaluated week): its figures, the meeting and who is on it, HR's report (never to the Telecaller), the plan it opened,
+-- the recalculation history
+create or replace function public.tc_review_get(p_id uuid)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  w public.telecaller_weekly_performance;
+  v_hide boolean;
+begin
+  select * into w from public.telecaller_weekly_performance where id = p_id;
+  if w.id is null or not private.tc_can_view(w.profile_id) then raise exception 'NOT_FOUND: Week not found.' using errcode = 'P0001'; end if;
+  v_hide := w.profile_id = auth.uid() and not private.is_hr_staff();
+  return private.tc_row_json(w) || jsonb_build_object('isHr', private.is_hr_staff(),
+    'canRecalculate', w.status = 'FINAL' and (private.is_hr_staff() or private.tc_can_manage(w.department_id)),
+    'meetingDetail', (select jsonb_build_object('id', m.id, 'title', m.title, 'description', m.description, 'startsAt', m.starts_at, 'endsAt', m.ends_at, 'status', m.status,
+                        'host', (select full_name from public.profiles where id = m.host_id), 'version', m.version,
+                        'attendees', coalesce((select jsonb_agg(jsonb_build_object('profileId', a.profile_id, 'name', x.full_name, 'role', a.role) order by a.role desc, x.full_name)
+                                                 from public.meeting_attendees a left join public.profiles x on x.id = a.profile_id where a.meeting_id = m.id), '[]'::jsonb))
+                        from public.meetings m where m.id = w.meeting_id),
+    'reports', case when v_hide then '[]'::jsonb else coalesce((select jsonb_agg(private.tc_report_json(r) order by r.created_at desc)
+                 from public.performance_review_reports r where r.performance_id = w.id), '[]'::jsonb) end,
+    'plans', coalesce((select jsonb_agg(private.tc_plan_json(ip, v_hide) order by ip.created_at desc) from public.performance_improvement_plans ip
+                 where ip.report_id in (select r.id from public.performance_review_reports r where r.performance_id = w.id)), '[]'::jsonb),
+    'recalculations', case when v_hide then '[]'::jsonb else coalesce((select jsonb_agg(jsonb_build_object('reason', c.reason, 'by', (select full_name from public.profiles where id = c.recalculated_by),
+                 'at', c.created_at, 'before', jsonb_build_object('actualCalls', c.before -> 'actualCalls', 'adjustedTarget', c.before -> 'adjustedTarget', 'achievement', c.before -> 'achievement', 'category', c.before -> 'category'),
+                 'after', jsonb_build_object('actualCalls', c.after -> 'actualCalls', 'adjustedTarget', c.after -> 'adjustedTarget', 'achievement', c.after -> 'achievement', 'category', c.after -> 'category'))
+                 order by c.created_at desc) from public.telecaller_performance_recalcs c where c.performance_id = w.id), '[]'::jsonb) end);
+end $$;
+revoke all on function public.tc_review_get(uuid) from public, anon;
+grant execute on function public.tc_review_get(uuid) to authenticated;
+
+-- the signed-in Telecaller's own figures (their dashboard): the same profile, only ever their own
+create or replace function public.tc_my_performance()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'FORBIDDEN: Sign in first.' using errcode = '42501'; end if;
+  if not private.tc_is_telecaller(auth.uid()) then raise exception 'NOT_FOUND: Only a Telecaller has call targets.' using errcode = 'P0001'; end if;
+  return public.tc_performance_profile(auth.uid());
+end $$;
+revoke all on function public.tc_my_performance() from public, anon;
+grant execute on function public.tc_my_performance() to authenticated;
 
 notify pgrst, 'reload schema';

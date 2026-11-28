@@ -475,7 +475,26 @@ export const hrUpgradeController = {
   statementOptions: (async ctx => ok(await svc(ctx).hrUpgrade.statementOptions())) as Handler,
   exportPage: (async ctx => ok(await svc(ctx).hrUpgrade.exportPage(ctx.req.body))) as Handler,
   exportHistory: (async ctx => ok(await svc(ctx).hrUpgrade.exportHistory())) as Handler,
-  setBiometricId: (async ctx => ok(await svc(ctx).hrUpgrade.setBiometricId(ctx.req.body))) as Handler
+  setBiometricId: (async ctx => ok(await svc(ctx).hrUpgrade.setBiometricId(ctx.req.body))) as Handler,
+  // Phase 3: Telecaller performance (the database applies each role's scope)
+  telecallerPerformance: (async ctx => ok(await svc(ctx).hrUpgrade.telecallerPerformance(ctx.req.query))) as Handler,
+  myTelecallerPerformance: (async ctx => ok(await svc(ctx).hrUpgrade.myTelecallerPerformance())) as Handler,
+  telecallerProfile: (async ctx => ok(await svc(ctx).hrUpgrade.telecallerProfile(ctx.params.id, ctx.req.query))) as Handler,
+  recalculateWeek: (async ctx => ok(await svc(ctx).hrUpgrade.recalculateWeek(ctx.params.id, ctx.req.body))) as Handler,
+  telecallerTargets: (async ctx => ok(await svc(ctx).hrUpgrade.telecallerTargets())) as Handler,
+  setTelecallerTarget: (async ctx => ok(await svc(ctx).hrUpgrade.setTelecallerTarget(ctx.req.body))) as Handler,
+  updateTelecallerTarget: (async ctx => ok(await svc(ctx).hrUpgrade.updateTelecallerTarget(ctx.params.id, ctx.req.body))) as Handler,
+  reviewPolicy: (async ctx => ok(await svc(ctx).hrUpgrade.reviewPolicy())) as Handler,
+  setReviewPolicy: (async ctx => ok(await svc(ctx).hrUpgrade.setReviewPolicy(ctx.req.body))) as Handler,
+  performanceReviews: (async ctx => ok(await svc(ctx).hrUpgrade.performanceReviews(ctx.req.query))) as Handler,
+  pendingReviews: (async ctx => ok(await svc(ctx).hrUpgrade.pendingReviews())) as Handler,
+  performanceReview: (async ctx => ok(await svc(ctx).hrUpgrade.performanceReview(ctx.params.id))) as Handler,
+  scheduleReview: (async ctx => ok(await svc(ctx).hrUpgrade.scheduleReview(ctx.params.id, ctx.req.body))) as Handler,
+  cancelReview: (async ctx => ok(await svc(ctx).hrUpgrade.cancelReview(ctx.params.id, ctx.req.body))) as Handler,
+  submitReviewReport: (async ctx => ok(await svc(ctx).hrUpgrade.submitReviewReport(ctx.params.id, ctx.req.body))) as Handler,
+  createImprovementPlan: (async ctx => ok(await svc(ctx).hrUpgrade.createImprovementPlan(ctx.req.body))) as Handler,
+  updateImprovementPlan: (async ctx => ok(await svc(ctx).hrUpgrade.updateImprovementPlan(ctx.params.id, ctx.req.body))) as Handler,
+  closeImprovementPlan: (async ctx => ok(await svc(ctx).hrUpgrade.closeImprovementPlan(ctx.params.id, ctx.req.body))) as Handler
 };
 
 export const hrAwardsController = {

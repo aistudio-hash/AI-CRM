@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../shared/hrUpgrade.js';
+import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, PerformanceReviewDetail, PerformanceReviewList, ReviewDetail, ReviewList, ReviewQueue,
+  TelecallerPerformanceList, TelecallerProfile, TelecallerReviewPolicy, TelecallerTarget, TelecallerWeekRow } from '../../shared/hrUpgrade.js';
 import { unwrap } from './base.js';
 
 /**
@@ -32,4 +33,22 @@ export class HrUpgradeRepository {
   }
   exportHistory() { return this.rpc<unknown[]>('attendance_export_history', { p_limit: 50 }); }
   setBiometricId(profileId: string, biometricId: string | null) { return this.rpc<unknown>('hr_set_biometric_id', { p_profile: profileId, p_biometric: biometricId }); }
+  // Phase 3: Telecaller performance, targets, the review policy, review meetings, HR's reports and improvement plans
+  telecallerPerformance(f: Record<string, unknown>) { return this.rpc<TelecallerPerformanceList>('tc_performance_list', { f }); }
+  telecallerProfile(profileId: string, weeks: number) { return this.rpc<TelecallerProfile>('tc_performance_profile', { p: profileId, p_weeks: weeks }); }
+  myTelecallerPerformance() { return this.rpc<TelecallerProfile>('tc_my_performance'); }
+  telecallerTargets() { return this.rpc<TelecallerTarget[]>('tc_targets_list'); }
+  setTelecallerTarget(p: Record<string, unknown>) { return this.rpc<TelecallerTarget[]>('tc_target_set', { p }); }
+  updateTelecallerTarget(id: string, p: Record<string, unknown>) { return this.rpc<TelecallerTarget[]>('tc_target_update', { p_id: id, p }); }
+  reviewPolicy() { return this.rpc<TelecallerReviewPolicy>('tc_policy_get'); }
+  setReviewPolicy(p: Record<string, unknown>) { return this.rpc<TelecallerReviewPolicy>('tc_policy_set', { p }); }
+  recalculateWeek(id: string, reason: string) { return this.rpc<TelecallerWeekRow>('tc_recalculate', { p_id: id, p_reason: reason }); }
+  performanceReviews(f: Record<string, unknown>) { return this.rpc<PerformanceReviewList>('tc_reviews_list', { f }); }
+  performanceReview(id: string) { return this.rpc<PerformanceReviewDetail>('tc_review_get', { p_id: id }); }
+  scheduleReview(id: string, startsAt: string | null, cancel: boolean, note: string | null) {
+    return this.rpc<TelecallerWeekRow>('tc_review_schedule', { p_id: id, p_starts_at: startsAt, p_cancel: cancel, p_note: note });
+  }
+  submitReviewReport(id: string, p: Record<string, unknown>) { return this.rpc<TelecallerProfile>('tc_review_report', { p_id: id, p }); }
+  saveImprovementPlan(p: Record<string, unknown>) { return this.rpc<TelecallerProfile>('tc_plan_save', { p }); }
+  closeImprovementPlan(id: string, remarks: string) { return this.rpc<TelecallerProfile>('tc_plan_close', { p_plan: id, p_remarks: remarks }); }
 }

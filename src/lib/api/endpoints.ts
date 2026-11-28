@@ -3,7 +3,8 @@
  * they never call fetch() or Supabase tables directly.
  */
 import { registerUnifiedDepartments } from '../auth/departmentRoles';
-import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
+import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, PerformanceReviewDetail, PerformanceReviewList, ReviewDetail, ReviewList, ReviewQueue,
+  TelecallerPerformanceList, TelecallerProfile, TelecallerReviewPolicy, TelecallerTarget, TelecallerWeekRow } from '../../../shared/hrUpgrade';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
@@ -1240,4 +1241,36 @@ export const attendanceStatementApi = {
     api.post<AttendanceExportPage>('/hr/attendance-statement/export', body),
   history: () => api.get<{ id: number; by: string | null; type: string; format: string; from: string; to: string; rows: number; at: string }[]>('/hr/attendance-statement/exports'),
   setBiometricId: (profileId: string, biometricId: string) => api.post<unknown>('/hr/biometric-id', { profileId, biometricId })
+};
+
+// Telecaller performance (Phase 3). Every call is scoped by the database: a Telecaller gets only their own figures, a Team Lead their team,
+// a Department Head their department, a CEO their scope, HR and the Super Admin everyone.
+const definedOnly = (q: Record<string, string | undefined>) => Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>;
+export const telecallerPerformanceApi = {
+  list: (q: { weekStart?: string; from?: string; to?: string; departmentId?: string; teamId?: string; profileId?: string; campaign?: string; category?: string; reviewStatus?: string } = {}) =>
+    api.get<TelecallerPerformanceList>('/hr/telecaller-performance', definedOnly(q)),
+  mine: () => api.get<TelecallerProfile>('/hr/telecaller-performance/me'),
+  profile: (profileId: string, weeks?: number) => api.get<TelecallerProfile>(`/hr/telecaller-performance/people/${profileId}`, weeks ? { weeks: String(weeks) } : {}),
+  recalculate: (weekId: string, reason: string) => api.post<TelecallerWeekRow>(`/hr/telecaller-performance/weeks/${weekId}/recalculate`, { reason }),
+  targets: () => api.get<TelecallerTarget[]>('/hr/telecaller-targets'),
+  setTarget: (body: { scopeType: TelecallerTarget['scopeType']; departmentId?: string; teamId?: string; profileId?: string; designation?: string; dailyCalls: number;
+    weeklyCalls?: number | null; effectiveFrom: string; note?: string }) => api.post<TelecallerTarget[]>('/hr/telecaller-targets', body),
+  updateTarget: (id: string, body: { dailyCalls?: number; weeklyCalls?: number | null; effectiveFrom: string; note?: string }) =>
+    api.patch<TelecallerTarget[]>(`/hr/telecaller-targets/${id}`, body),
+  policy: () => api.get<TelecallerReviewPolicy>('/hr/telecaller-review-policy'),
+  setPolicy: (body: { enabled: boolean } & Record<string, unknown>) => api.post<TelecallerReviewPolicy>('/hr/telecaller-review-policy', body)
+};
+export const performanceReviewsApi = {
+  list: (q: { status?: string; departmentId?: string; teamId?: string; profileId?: string; from?: string; to?: string } = {}) =>
+    api.get<PerformanceReviewList>('/hr/performance-reviews', definedOnly(q)),
+  pending: () => api.get<PerformanceReviewList>('/hr/performance-reviews/pending'),
+  get: (weekId: string) => api.get<PerformanceReviewDetail>(`/hr/performance-reviews/${weekId}`),
+  schedule: (weekId: string, startsAt: string, note?: string) => api.post<TelecallerWeekRow>(`/hr/performance-reviews/${weekId}/schedule`, { startsAt, note }),
+  cancel: (weekId: string, reason?: string) => api.post<TelecallerWeekRow>(`/hr/performance-reviews/${weekId}/cancel`, reason ? { reason } : {}),
+  report: (weekId: string, body: Record<string, unknown>) => api.post<TelecallerProfile>(`/hr/performance-reviews/${weekId}/report`, body),
+  createPlan: (body: { profileId: string; reportId?: string; targets: string; support?: string; commitments?: string; startDate?: string; deadline: string; followUpDate?: string | null }) =>
+    api.post<TelecallerProfile>('/hr/improvement-plans', body),
+  updatePlan: (id: string, body: { targets?: string; support?: string; commitments?: string; startDate?: string; deadline?: string; followUpDate?: string | null }) =>
+    api.patch<TelecallerProfile>(`/hr/improvement-plans/${id}`, body),
+  closePlan: (id: string, remarks: string) => api.post<TelecallerProfile>(`/hr/improvement-plans/${id}/close`, { remarks })
 };
