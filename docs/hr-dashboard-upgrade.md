@@ -99,7 +99,7 @@ These are the phase requirements of the task. Each is ticked in **Progress** onl
 ## Risks and open points
 
 - **Holiday calendar:** it is new, and it changes `office_working_day`. A configured holiday stops reminders and stops being counted as an absence.
-- **Crocodial data:** call dispositions, campaigns, follow-up calls per Telecaller and quality data are not in the calls the CRM stores, so they are shown as *unavailable*. Calls carry no campaign, so the campaign filter is not offered.
+- **Crocodial data:** call dispositions, campaigns, follow-up calls per Telecaller and quality data are not in the calls the CRM stores, so they are shown as *unavailable*. Calls carry no campaign: the list says so (`campaign.available = false`), and a campaign filter is refused with a clear message instead of returning an empty list.
 - **Overnight shifts:** not supported by the existing attendance model, and that is unchanged.
 - **Biometric reconciliation:** the biometric columns are left blank. `hr_employees.data.biometricId` is read if HR has entered one. Nothing is imported.
 - **Automatic review meetings:** off until management approves the thresholds (policy `enabled = false`).
@@ -156,3 +156,42 @@ These are the phase requirements of the task. Each is ticked in **Progress** onl
 - There is no employee-specific probation length beyond extensions, because the CRM has no such field. The policy stays at 6 calendar months.
 - Other dashboards (unified, AI Studio, HR heads) reach their reviews through the notifications and e-mail links rather than a menu entry.
 
+### Phase 2: Attendance statement and export (migration `20270312000200_attendance_statement.sql`), verified
+
+**Checked against the brief:**
+
+- presets (Today to This year) and a custom range, both dates included, India calendar, cross-month / cross-year and leap years (`attendance_statement.test.ts`);
+- the filters (department, team, searchable multi-select employees that follow the department / team, inactive employees when chosen, designation, employment type, employee status, attendance status, shift), checked again in the database (`attendance_statement_test.sql`);
+- the statuses: Present, Absent, Late, Half day, Approved leave, Weekly off, Holiday, Missing punch-out, Early departure and Discrepancy, plus Before joining, In progress / Not started for today and Upcoming (never an absence). A "missing punch-in" cannot occur in the CRM (a Punch Out needs a Punch In), so a scheduled day without a punch is Absent;
+- the cards cover the whole filtered set and separate employee-days from unique employees; the detailed columns, the employee summary and the monthly register (with its legend); several breaks a day are summed; a missing Punch Out stays incomplete (no hours);
+- the exports (Excel / CSV): detailed, employee summary, monthly register, raw punch events, reconciliation, every filtered row, a header sheet (organisation, range, selection, generated on / by, time zone, legend), real date / time cells, codes kept as text, UTF-8 CSV with BOM, formula-safe cells, blank biometric columns; HR / Department HR only, scoped, audited (`attendance_export_log`), no file kept on the server.
+
+**Fixed in this pass:**
+
+- the brief's messages: Apply now says "Attendance report generated successfully." (or "No attendance records found for the selected dates."), a failure "Unable to generate attendance report. Please try again.", and a download "Attendance statement downloaded successfully.";
+- a **Complete workbook** export (Excel): Report Summary, Detailed Attendance, Employee Summary, Raw Punch Events and Biometric Reconciliation in one file; each part is fetched as its own export, so each is in the export log;
+- `telecaller_performance_test.sql` was not in `run.sh`; it is now;
+- `20270312000100` lists the Phase 3 e-mail kind too, so running it again after `20270312000300` no longer fails on queued review invitations.
+
+**Tests:** `attendance_statement_test.sql`, `attendance_statement.test.ts`, the API "attendance statement API" checks, `ui_attendance_statement` (desktop and phone, now with the messages and the complete workbook).
+
+### Phase 3: Telecaller weekly performance, API (migration `20270312000300_telecaller_performance.sql`)
+
+**Implemented and tested** (database functions, API, validation in `shared/hrUpgrade.ts`, client in `src/lib/api/endpoints.ts`). Every route is one database function that applies the caller's scope (`private.tc_can_view`): a Telecaller sees only themselves; a Team Lead their own team; a Department Head their department; a CEO their scope; Department HR their department (read only); HR staff and the Super Admin everyone. Out of scope is *not found*.
+
+| Route | What | Who may |
+| --- | --- | --- |
+| `GET /hr/telecaller-performance` | list and cards: week, or a range of whole weeks (at most 26), department, team, Telecaller, category, meeting status; campaign is unavailable (refused); sync state; the filter choices within scope; the review thresholds for management only | scoped |
+| `GET /hr/telecaller-performance/people/:id` | profile: daily activity, weekly history, monthly trend, current target, the leave / holiday / weekly-off adjustments, reviews, meetings, reports (not to the Telecaller), plans with their weekly tracking, action items, follow-up dates | scoped |
+| `GET /hr/telecaller-performance/me` | the Telecaller's own figures (today's target, calls, remaining, the week, previous weeks, invitations, plans, actions) | a Telecaller |
+| `POST /hr/telecaller-performance/weeks/:id/recalculate` | an authorised recalculation of a FINAL week, with a reason (before / after kept, audited) | HR, the department's head / CEO |
+| `GET / POST /hr/telecaller-targets`, `PATCH /hr/telecaller-targets/:id` | targets with history: a change ends the old one the day before; a target already used by finalised weeks cannot be replaced from an earlier date | read: HR, Department Heads / CEOs (their departments), Team Leads (their team, read only); write: the department's head, its CEO, the HR Department Head, the Super Admin |
+| `GET / POST /hr/telecaller-review-policy` | the review policy; the request must say `enabled`, so any other change leaves the automatic meetings off | read: management; write: HR Department Head, a CEO, the Super Admin |
+| `GET /hr/performance-reviews`, `GET /hr/performance-reviews/pending`, `GET /hr/performance-reviews/:id` | the reviews, the Pending scheduling queue, one review with its meeting, participants, report and plan | scoped (reports never to the Telecaller) |
+| `POST /hr/performance-reviews/:id/schedule`, `/cancel` | schedule or move the review meeting in the existing meetings module (the same meeting, a new version), or cancel it / withdraw a request still waiting; one open review per Telecaller | HR staff |
+| `POST /hr/performance-reviews/:id/report` | HR's meeting report: meeting date, participants, gap, employee explanation, observations, department feedback, technical challenges, training, workload, support, expectations, action items (responsible person, deadline), follow-up date, outcome (the brief's nine), remarks, attachments as links; an improvement plan when chosen | HR staff |
+| `POST /hr/improvement-plans`, `PATCH /hr/improvement-plans/:id`, `POST /hr/improvement-plans/:id/close` | open (one open plan per Telecaller), update (targets, support, commitments, dates, follow-up) and close with remarks; audited | HR staff |
+
+**Tests:** `telecaller_performance_test.sql` (scope isolation for Team Lead, Department Head, CEO and Telecaller; filters, target history, policy, recalculation, reviews, plans), the API "telecaller performance / targets / review policy / recalculation / review meetings / review report / improvement plan" checks (each route's success and its 403 / 404 / 409 / 422, Department HR's scope).
+
+**Not done yet:** the HR, Telecaller, Team Lead, Department Head, CEO screens for Phase 3.
