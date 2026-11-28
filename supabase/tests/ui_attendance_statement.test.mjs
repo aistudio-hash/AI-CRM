@@ -48,6 +48,13 @@ function api(req, res, body) {
     return ok(res, { from: body.from, to: body.to, view: body.view, timeZone: 'Asia/Kolkata', today: '2026-11-28', summary, total: rows.length, page: 1, pageSize: 50, rows });
   }
   if (p === '/hr/attendance-statement/export') {
+    if (body.type === 'RAW_PUNCHES') return ok(res, { type: body.type, total: 1, offset: body.offset, rows: body.offset === 0 ? [{ date: '2026-11-02', employeeCode: '0042', name: 'Asha Verma',
+      biometricId: 'B-7', event: 'PUNCH_IN', at: '2026-11-02T04:40:00Z', location: 'IN_OFFICE', recordedBy: 'Employee', note: null }] : [],
+      generatedAt: '2026-11-28T06:00:00Z', generatedBy: 'Payal HR', organization: 'Amuwa Corporation', timeZone: 'Asia/Kolkata' });
+    if (body.type === 'SUMMARY') return ok(res, { type: body.type, total: 1, offset: body.offset, rows: body.offset === 0 ? [{ profileId: 'p1', employeeCode: '0042', name: 'Asha Verma',
+      department: 'Wabastore', team: 'Sales', designation: 'Telecaller', employmentType: 'Full-Time', scheduledDays: 6, presentDays: 5, absentDays: 1, leaveDays: 0, halfDays: 0, lateArrivals: 0,
+      earlyDepartures: 0, missingPunches: 1, netMinutes: 2500, breakMinutes: 150, averageNetMinutes: 500 }] : [],
+      generatedAt: '2026-11-28T06:00:00Z', generatedBy: 'Payal HR', organization: 'Amuwa Corporation', timeZone: 'Asia/Kolkata' });
     const rows = body.offset === 0 ? ALL.slice(0, 5) : body.offset === 5000 ? ALL.slice(5) : [];
     return ok(res, { type: body.type, total: 7, offset: body.offset, rows, generatedAt: '2026-11-28T06:00:00Z', generatedBy: 'Payal HR', organization: 'Amuwa Corporation', timeZone: 'Asia/Kolkata' });
   }
@@ -93,6 +100,8 @@ try {
     await page.getByTestId('apply').click();
     await page.waitForFunction(() => true);
     await page.waitForTimeout(150);
+    await page.getByText('Attendance report generated successfully.').first().waitFor({ timeout: 5000 });
+    check(true, `${label}: Apply confirms "Attendance report generated successfully."`);
     const req = calls.filter(c => c.path === '/hr/attendance-statement').at(-1);
     check(req.body.from === '2026-11-01' && req.body.to === '2026-11-07' && req.body.profileIds.includes('p1') && req.body.view === 'DAILY', `${label}: Apply sends the dates and the employees`, req.body);
     check(/Missing/.test(await page.getByTestId('statement-table').innerText()), `${label}: a missing Punch Out is marked`);
@@ -101,6 +110,8 @@ try {
     check(calls.filter(c => c.path === '/hr/attendance-statement').at(-1).body.sort === 'hours', `${label}: sorting asks the server (whole data set)`);
     await page.getByRole('tab', { name: 'Monthly register' }).click();
     await page.getByText('Legend: P = Present').waitFor();
+    // the legend shows at once; the register's cells come with the server's answer
+    await page.locator('td[aria-label$=": Missing Punch"]').first().waitFor({ timeout: 5000 });
     check(await page.locator('td[aria-label$=": Missing Punch"]').count() === 1, `${label}: the register has accessible codes and a legend`);
     await page.getByRole('tab', { name: 'Employee summary' }).click();
     await page.getByText('41h 40m').first().waitFor();
@@ -119,7 +130,8 @@ try {
     check((sheet.match(/<row /g) || []).length === 8 && sheet.includes('>0042<') && sheet.includes(`'=HYPERLINK`) && sheet.includes('autoFilter'),
       `${label}: all 7 rows from both pages, the code kept as text, the formula neutralised, filterable headers`);
     check(calls.filter(c => c.path === '/hr/attendance-statement/export').length === 2, `${label}: the export fetched every page`);
-    await page.getByText(/downloaded successfully \(7 rows\)/).first().waitFor();
+    await page.getByText('Attendance statement downloaded successfully.').first().waitFor();
+    check(true, `${label}: the download is confirmed with the brief's message`);
     // CSV: reconciliation
     await page.getByRole('button', { name: 'Export Attendance' }).click();
     await page.getByLabel('CSV (.csv)').check();
@@ -131,6 +143,21 @@ try {
     const text = csv.toString('utf8');
     check(csv[0] === 0xef && csv[1] === 0xbb && csv[2] === 0xbf && /Biometric Employee ID/.test(text) && text.includes('0042,B-7,') && text.includes('10:10'),
       `${label}: the reconciliation CSV (UTF-8 BOM, biometric id, India times)`, text.slice(0, 300));
+    // the complete workbook: every sheet of the brief, each part fetched (and logged) by its own report type; Excel only
+    await page.getByRole('button', { name: 'Export Attendance' }).click();
+    await page.getByLabel(/Complete workbook/).check();
+    check(await page.getByLabel('CSV (.csv)').isDisabled() && await page.getByLabel('Excel (.xlsx)').isChecked(), `${label}: the complete workbook is Excel only`);
+    const before = calls.length;
+    const dl3 = page.waitForEvent('download');
+    await page.getByTestId('export-go').click();
+    await page.getByRole('dialog').filter({ hasText: 'Export the attendance?' }).getByRole('button', { name: 'Export', exact: true }).click();
+    const full = await dl3;
+    check(/^attendance-full-2026-11-01-to-2026-11-07\.xlsx$/.test(full.suggestedFilename()), `${label}: the complete workbook's file name`, full.suggestedFilename());
+    const wbFull = await (await JSZip.loadAsync(readFileSync(await full.path()))).file('xl/workbook.xml').async('string');
+    check(['Report Summary', 'Detailed Attendance', 'Employee Summary', 'Raw Punch Events', 'Biometric Reconciliation'].every(n => wbFull.includes(`name="${n}"`)),
+      `${label}: Summary, Detailed, Employee Summary, Raw Punch and Reconciliation sheets in one workbook`, wbFull);
+    const types = [...new Set(calls.slice(before).filter(c => c.path === '/hr/attendance-statement/export').map(c => `${c.body.type}:${c.body.format}`))];
+    check(['DETAILED:XLSX', 'SUMMARY:XLSX', 'RAW_PUNCHES:XLSX', 'RECONCILIATION:XLSX'].every(t => types.includes(t)), `${label}: each part is its own (audited) export`, types);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 1, `${label}: no sideways page scrolling (tables scroll in their box)`, wide);
     check(errors.length === 0, `${label}: no script errors and no browser dialogs`, errors);

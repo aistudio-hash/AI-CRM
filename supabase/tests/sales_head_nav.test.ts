@@ -33,14 +33,16 @@ const sorted = (a: string[]) => [...a].sort();
 
 let m = ids({});
 check(JSON.stringify(m.labels) === JSON.stringify([undefined, 'Leads', 'My Sales', 'Work', 'Income & Reports', 'Customers', 'Team', 'Communication']), 'the Department Head\'s menu reads in sections: Overview on top, then Leads, My Sales, Work, Income & Reports, Customers, Team, Communication', m.labels);
-check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted(OLD_TOP)), 'no entry of the old flat menu is lost, and the only one added is Assign Task', m.top);
+// HR dashboard upgrade, Phase 1 (docs/hr-dashboard-upgrade.md): Employee Confirmation Reviews is the one entry added since, under Team
+check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted([...OLD_TOP, 'employee-reviews'])), 'no entry of the old flat menu is lost; the only ones added are Assign Task and Employee Confirmation Reviews', m.top);
+check(m.groups.find(g => g.label === 'Team')?.items.some(i => i.id === 'employee-reviews'), 'Employee Confirmation Reviews sits in the Team section');
 check(new Set(m.all).size === m.all.length, 'no entry is listed twice (parents and their pages)');
 check(m.groups.every(g => g.items.length > 0), 'no section is empty');
 check(m.groups[0].items.map(i => i.id).join() === 'overview', 'Overview is alone on top (the shell adds Attendance and Meetings above it)');
 const section = (label: string) => m.groups.find(g => g.label === label)!.items.map(i => i.id);
 check(section('Leads').join() === 'leads,sheet-upload,telecaller-sheets,field-visits-group,lead-whatsapp', 'Leads holds the lead flow: Lead list / assign, Sheet Upload, Telecaller Sheets, Field Visits, Lead Welcome WhatsApp', section('Leads'));
 check(section('My Sales').join() === 'my-leads-group,my-income', 'My Sales holds the head\'s own leads and income');
-check(section('Team').join() === 'team,telecaller-group,business-associate-group', 'Team holds Team Members & Access and the role lists');
+check(section('Team').join() === 'team,employee-reviews,telecaller-group,business-associate-group', 'Team holds Team Members & Access, Employee Confirmation Reviews and the role lists');
 check(section('Communication').join() === 'raise-issue,chat,notifications', 'Communication holds Raise an Issue, Chat and the Notification Center');
 
 // every entry opens a page that exists (a parent only opens its list)
