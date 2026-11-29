@@ -99,3 +99,23 @@ select private.invoice_series_set_next('NON_GST', '26-27', 251);
 Every change is written to the audit log (`INVOICE_SERIES_SET_NEXT`, with the number before and after). Tests: `supabase/tests/invoice_numbering_requirements_test.sql` (52 checks),
 `invoice_series_test.sql` and `part_payment_invoice_number_test.sql` (existing), `invoice_series_validation.test.ts` (and `recharge_invoice_service.test.ts`, now also run by `npm run test:unit`), and the "Invoice numbering" block of `api_integration.test.ts`
 (25 connections taking numbers at the same moment, a rolled-back invoice, busy GST and Non-GST series).
+
+# Accounts Department from the Super Admin's Departments panel: real records only
+
+**Super Admin -> Departments -> Accounts Department** (`AccountsDepartmentPanel`) used to read `accountsStore`, a browser-only store seeded with
+sample figures (for example gross income 91,25,000), so it never agreed with **Super Admin -> Overview**, which reads the database. The panel now
+reads the same database functions as the Overview and as the Accounts team's own dashboard. Nothing financial is kept in the browser.
+
+| On the Accounts Department screen | Source (database function, through the existing `/accounts/finance/*` and `/dashboard/*` routes) |
+| --- | --- |
+| Overview: Total gross income / expenses / net, and the notes under them | `accounts_finance_summary()` (verified income via `private.verified_income_attributed()`, every expense once) |
+| Overview: "this month" strip (customers and leads, income, expenses, net, awaiting confirmation) | `dashboard_company_overview()`: the very component the Overview uses (`KpiStrip`); Super Admin only, not requested for anyone else |
+| Department Income | `accounts_finance_by_department()` (same screen as the Accounts team: `AccountsDepartmentIncome`) |
+| Expenses | `accounts_expenses_list()` and the expense functions (`AccountsExpenses`): expenses added here are now saved in the database |
+| Invoices & Quotations | `accounts_invoices()` (`AccountsInvoices`) |
+
+* Financial year and quarter are worked out from today's date (April to March). With no records every figure is 0 and an empty-state message is shown.
+* Permissions are unchanged: `private.require_accounts_staff()` (Accounts staff and the Super Admin) is checked in the database; another department's head is refused.
+* There is no Accounts-side quotation table; the tab keeps its name but lists invoices only.
+* Other departments' own billing screen (`DepartmentAccountsBillingView`) still uses `accountsStore`; it is a separate screen and was not changed.
+* No migration. Tests: `supabase/tests/accounts_overview_consistency_test.sql` (both screens' functions agree on the seeded records, after a new expense, after a verified payment, with no records; permissions) and `supabase/tests/ui_accounts_department.test.mjs` (browser: both screens side by side, a change updates both, nothing read from browser storage, empty state).

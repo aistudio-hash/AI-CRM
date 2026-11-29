@@ -1,49 +1,78 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  TrendingUp, TrendingDown, DollarSign, Receipt, FileText,
-  Building2, ShieldCheck, PieChart, Users, ArrowRight,
-  LayoutDashboard, FileCheck2, Sparkles, CheckCircle2, Lock,
-  ChevronRight, ArrowUpRight, BarChart3, Clock, Eye,
-  CreditCard, Coins
+  TrendingUp, DollarSign, Receipt, FileText,
+  ShieldCheck, LayoutDashboard
 } from 'lucide-react';
+import type { CompanyOverview, DepartmentFinance, FinanceSummary } from '../../../../shared/contracts';
 import { useAuth } from '../../../context/AuthContext';
 import { ActiveTab } from '../../layout/Sidebar';
-import { accountsStore, DepartmentInvoice } from '../../../services/accountsStore';
-import { IncomeView } from './IncomeView';
-import { ExpenseView } from './ExpenseView';
-import { InvoiceView } from './InvoiceView';
-import { InvoicePdfModal } from './InvoicePdfModal';
+import { dashboardApi, financeApi, invoicesApi } from '../../../lib/api/endpoints';
+import { userMessage } from '../../../lib/feedback/errors';
+import { ErrorBanner } from '../../support-member/SupportParts';
+import { money, SummaryCards, useFinanceRefresh } from '../../accounts/finance/FinanceBits';
+import { AccountsDepartmentIncome } from '../../accounts/finance/AccountsDepartmentIncome';
+import { AccountsExpenses } from '../../accounts/finance/AccountsExpenses';
+import { AccountsInvoices } from '../../accounts/AccountsInvoices';
 import { AccountsConfirmations } from '../../accounts/AccountsConfirmations';
+import { KpiStrip } from '../../superadmin/CompanyOverview';
 import { PartPaymentsView } from '../../payments/PartPaymentsView';
 
 interface AccountsDepartmentPanelProps {
   activeTab?: ActiveTab;
 }
 
+/** The Indian financial year (April to March) and quarter that today falls in. */
+function currentFinancialPeriod(now = new Date()) {
+  const month = now.getMonth(); // 0 = January
+  const startYear = month >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return {
+    year: `${startYear}-${String(startYear + 1).slice(2)}`,
+    quarter: Math.floor(((month + 9) % 12) / 3) + 1
+  };
+}
+
+/**
+ * Accounts Department as the Super Admin opens it from the Departments panel.
+ * Every figure comes from the same database functions as the Super Admin Overview and the Accounts staff
+ * dashboard (accounts_finance_summary, accounts_finance_by_department, dashboard_company_overview, the invoice list),
+ * so a payment or expense recorded anywhere shows up here and there. Nothing on this screen is stored in the browser.
+ */
 export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = ({
   activeTab = 'dashboard'
 }) => {
   const { user } = useAuth();
-  
+  const isSuperAdmin = user?.role === 'superadmin';
+
   // Internal tab state: 'overview' | 'income' | 'expense' | 'invoice'
   const [internalTab, setInternalTab] = useState<'overview' | 'income' | 'expense' | 'invoice'>('overview');
-  const [selectedDeptForInvoice, setSelectedDeptForInvoice] = useState<string | undefined>(undefined);
-  const [activeInvoiceForPdf, setActiveInvoiceForPdf] = useState<DepartmentInvoice | null>(null);
 
-  // Real-time synchronization listener for newly created invoices
-  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [departments, setDepartments] = useState<DepartmentFinance[] | null>(null);
+  const [invoiceCount, setInvoiceCount] = useState<number | null>(null);
+  // the Super Admin's own company figures: the very payload the Overview page shows (Super Admin only)
+  const [company, setCompany] = useState<CompanyOverview | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const handleInvoiceCreated = () => {
-      setRefreshTrigger(prev => prev + 1);
-    };
-    window.addEventListener('amuwa_crm_invoice_created', handleInvoiceCreated);
-    window.addEventListener('storage', handleInvoiceCreated);
-    return () => {
-      window.removeEventListener('amuwa_crm_invoice_created', handleInvoiceCreated);
-      window.removeEventListener('storage', handleInvoiceCreated);
-    };
-  }, []);
+  const load = useCallback(() => {
+    Promise.all([
+      financeApi.summary(),
+      financeApi.departments(),
+      invoicesApi.list({ pageSize: 1 }),
+      isSuperAdmin ? dashboardApi.company() : Promise.resolve(null)
+    ]).then(
+      ([s, d, inv, c]) => {
+        setSummary(s);
+        setDepartments(d);
+        setInvoiceCount(inv.total);
+        setCompany(c);
+        setError(null);
+      },
+      e => setError(userMessage(e))
+    );
+  }, [isSuperAdmin]);
+  useEffect(load, [load]);
+  // payments, expenses and invoices changed somewhere in the app, or the tab was shown again
+  useFinanceRefresh(load);
 
   // Sync with Sidebar activeTab
   useEffect(() => {
@@ -58,22 +87,8 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
     }
   }, [activeTab]);
 
-  const totals = accountsStore.getCompanyFinancialTotals();
-  const departmentMetrics = accountsStore.getDepartmentMetrics();
-  const allInvoices = accountsStore.getInvoices();
-
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      maximumFractionDigits: 0
-    }).format(amount);
-  };
-
-  const handleSelectDeptForInvoice = (deptId: string) => {
-    setSelectedDeptForInvoice(deptId);
-    setInternalTab('invoice');
-  };
+  const period = currentFinancialPeriod();
+  const noRecords = !!summary && summary.incomeCount === 0 && summary.expenseCount === 0;
 
   // Customers Sales sent to Accounts: business name list, details in a pop-up with the Confirm button.
   if (activeTab === 'confirmations') return <AccountsConfirmations />;
@@ -82,7 +97,7 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
 
   return (
     <div className="space-y-6 animate-fade-in font-sans">
-      
+
       {/* 1. CLEAN MODERN HEADER */}
       <div className="bg-white border border-slate-200/90 rounded-2xl p-5 shadow-xs relative overflow-hidden">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -138,9 +153,11 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
           >
             <TrendingUp className="w-3.5 h-3.5" />
             <span>Department Income</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
-              {departmentMetrics.length}
-            </span>
+            {departments && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
+                {departments.length}
+              </span>
+            )}
           </button>
 
           <button
@@ -156,10 +173,7 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
           </button>
 
           <button
-            onClick={() => {
-              setSelectedDeptForInvoice(undefined);
-              setInternalTab('invoice');
-            }}
+            onClick={() => setInternalTab('invoice')}
             className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shrink-0 cursor-pointer ${
               internalTab === 'invoice'
                 ? 'bg-blue-600 text-white shadow-xs'
@@ -168,22 +182,26 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
           >
             <FileText className="w-3.5 h-3.5" />
             <span>Invoices &amp; Quotations</span>
-            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
-              {allInvoices.length}
-            </span>
+            {invoiceCount !== null && (
+              <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
+                {invoiceCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
 
+      {error && <ErrorBanner message={error} onRetry={load} />}
+
       {/* 3. ACCOUNTS OVERVIEW: 2-TIER REVENUE INTELLIGENCE & RECENT ACTIVITY */}
       {internalTab === 'overview' && (
         <div className="space-y-6 animate-fade-in">
-          
+
           {/* TIER 1: CORPORATE REVENUE INTELLIGENCE BANNER */}
           <div className="bg-gradient-to-r from-white via-cyan-50/25 to-emerald-50/35 rounded-3xl border border-slate-200/90 p-6 sm:p-8 shadow-2xs relative overflow-hidden">
-            
-            {/* 3D Glass Analytics Graphic (as shown in Screenshot 1) */}
-            <div className="hidden lg:block absolute right-8 -bottom-1 pointer-events-none opacity-85 select-none">
+
+            {/* 3D Glass Analytics Graphic (decorative) */}
+            <div className="hidden lg:block absolute right-8 -bottom-1 pointer-events-none opacity-85 select-none" aria-hidden="true">
               <svg width="220" height="135" viewBox="0 0 220 135" fill="none" xmlns="http://www.w3.org/2000/svg">
                 {/* Bar 1 */}
                 <rect x="20" y="70" width="30" height="65" rx="8" fill="url(#bar-g1)" />
@@ -232,99 +250,44 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
                 </p>
               </div>
 
-              {/* Fiscal Year & Audit Badge */}
+              {/* Fiscal Year & Quarter (worked out from today's date) */}
               <div className="flex flex-col md:items-end gap-1.5 shrink-0">
                 <span className="text-[10px] font-mono font-semibold uppercase tracking-wider text-slate-400">
-                  FINANCIAL YEAR 2026-27
+                  FINANCIAL YEAR {period.year}
                 </span>
                 <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-mono font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 shadow-2xs">
-                  Quarter 3 Real-time Audit
+                  Quarter {period.quarter}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* 3 CLEAN PASTEL METRIC CARDS */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
-            
-            {/* Card 1: Total Gross Income */}
-            <div className="p-6 rounded-3xl bg-emerald-50/40 border border-emerald-100 shadow-2xs hover:shadow-xs transition-all space-y-4">
-              <div className="w-11 h-11 rounded-2xl bg-emerald-100/80 text-emerald-600 flex items-center justify-center">
-                <TrendingUp className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold font-mono tracking-wider text-slate-500 uppercase block mb-1">
-                  TOTAL GROSS INCOME
-                </span>
-                <h3 className="text-3xl font-extrabold font-heading text-emerald-600 tracking-tight">
-                  {formatCurrency(totals.totalGrossIncome)}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1.5">
-                  Across 6 business departments
-                </p>
-              </div>
-            </div>
+          {/* 3 CLEAN PASTEL METRIC CARDS: verified payments and recorded expenses, the whole company */}
+          <SummaryCards
+            summary={summary}
+            incomeNote={summary ? `${summary.incomeCount} verified payment${summary.incomeCount === 1 ? '' : 's'}${departments ? ` across ${departments.length} business department${departments.length === 1 ? '' : 's'}` : ''}` : ''}
+            expenseNote={summary ? `${summary.expenseCount} expense record${summary.expenseCount === 1 ? '' : 's'}${summary.expensesPending > 0 ? `, ${money(summary.expensesPending)} still pending` : ''}` : ''}
+            netNote="Total gross income minus total expenses"
+          />
 
-            {/* Card 2: Total Expenses */}
-            <div className="p-6 rounded-3xl bg-rose-50/40 border border-rose-100 shadow-2xs hover:shadow-xs transition-all space-y-4">
-              <div className="w-11 h-11 rounded-2xl bg-rose-100/80 text-rose-600 flex items-center justify-center">
-                <CreditCard className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold font-mono tracking-wider text-slate-500 uppercase block mb-1">
-                  TOTAL EXPENSES
-                </span>
-                <h3 className="text-3xl font-extrabold font-heading text-rose-600 tracking-tight">
-                  {formatCurrency(totals.totalExpenses)}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1.5">
-                  Departmental operations &amp; infrastructure
-                </p>
-              </div>
-            </div>
+          {noRecords && (
+            <p className="text-sm text-slate-500 bg-white border border-dashed border-slate-300 rounded-2xl px-5 py-4" role="status">
+              No financial records yet. Income appears here as soon as Accounts verifies a customer payment, and expenses as soon as they are added under Expenses.
+            </p>
+          )}
 
-            {/* Card 3: Total Net Earnings */}
-            <div className="p-6 rounded-3xl bg-blue-50/40 border border-blue-100 shadow-2xs hover:shadow-xs transition-all space-y-4">
-              <div className="w-11 h-11 rounded-2xl bg-blue-100/80 text-blue-600 flex items-center justify-center">
-                <Coins className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <div>
-                <span className="text-[11px] font-bold font-mono tracking-wider text-slate-500 uppercase block mb-1">
-                  TOTAL NET EARNINGS
-                </span>
-                <h3 className="text-3xl font-extrabold font-heading text-blue-600 tracking-tight">
-                  {formatCurrency(totals.totalNetEarnings)}
-                </h3>
-                <p className="text-xs text-slate-500 mt-1.5">
-                  Net retained corporate profit
-                </p>
-              </div>
-            </div>
-
-          </div>
+          {/* This month: the Super Admin Overview's own strip, from the same database call */}
+          {company && <KpiStrip d={company} />}
 
         </div>
       )}
 
-      {/* 4. SUB-VIEWS */}
-      {internalTab === 'income' && (
-        <IncomeView onSelectDepartmentForInvoice={handleSelectDeptForInvoice} />
-      )}
+      {/* 4. SUB-VIEWS: the same screens the Accounts team works in, on the real records */}
+      {internalTab === 'income' && <AccountsDepartmentIncome />}
 
-      {internalTab === 'expense' && (
-        <ExpenseView />
-      )}
+      {internalTab === 'expense' && <AccountsExpenses />}
 
-      {internalTab === 'invoice' && (
-        <InvoiceView initialDepartmentId={selectedDeptForInvoice} />
-      )}
-
-      {/* Interactive PDF Modal */}
-      <InvoicePdfModal
-        invoice={activeInvoiceForPdf}
-        isOpen={!!activeInvoiceForPdf}
-        onClose={() => setActiveInvoiceForPdf(null)}
-      />
+      {internalTab === 'invoice' && <AccountsInvoices />}
 
     </div>
   );
