@@ -80,6 +80,12 @@ begin
   if p.is_operations_head then
     ord := 4; level := 'OPERATIONS_HEAD'; profile_id := p.id; return next; return;
   end if;
+  -- Support: only the department's Support head and the members / leads of a Support team are on that side (Sales keeps its rules)
+  if p_function = 'SUPPORT' and (
+       (p.role = 'DEPARTMENT_HEAD' and private.incentive_function_head(p.department_id, 'SUPPORT') is distinct from p.id)
+       or (p.role in ('TEAM_MEMBER', 'TEAM_HEAD') and not exists (select 1 from public.teams t where t.id = p.team_id and t.division::text = 'SUPPORT'))) then
+    return;
+  end if;
   if p.role = 'DEPARTMENT_HEAD' then
     v_dh := p.id;
   else
@@ -149,3 +155,316 @@ language sql stable security definer set search_path = '' as $$
   select r.profile_id, r.full_name, r.level from private.incentive_reports_for(p_profile, 'SALES') r
 $$;
 revoke all on function private.incentive_reports(uuid) from public, anon, authenticated;
+
+
+-- ---------------------------------------------------------------------------
+-- 3. Rules and the pass-down: Support and custom rules (redefinitions of 20270119000100 / 20270121000100 with the side and CUSTOM)
+-- ---------------------------------------------------------------------------
+create or replace function private.incentive_rule_json(r public.incentive_rules)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', r.id, 'name', r.name, 'eventType', r.event_type, 'serviceCode', r.service_code,
+    'serviceName', (select s.name from public.crm_services s where s.code = r.service_code), 'amount', r.amount, 'targetUnits', r.target_units,
+    'scopeType', r.scope_type, 'scopeValue', r.scope_value, 'monthlyCap', r.monthly_cap, 'activeFrom', r.active_from, 'activeTo', r.active_to,
+    'endedAt', r.ended_at, 'active', private.incentive_rule_active(r, now()),
+    'departmentFunction', r.department_function, 'description', r.description)
+$$;
+revoke all on function private.incentive_rule_json(public.incentive_rules) from public, anon, authenticated;
+
+create or replace function public.incentive_rule_create(p jsonb)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles := private.require_incentive_admin();
+  v_event text := p ->> 'eventType';
+  v_scope text := p ->> 'scopeType';
+  v_value text := nullif(btrim(p ->> 'scopeValue'), '');
+  v_service text := nullif(btrim(p ->> 'serviceCode'), '');
+  v_amount numeric;
+  v_id uuid;
+  v_old public.incentive_rules;
+  v_function text := coalesce(nullif(btrim(p ->> 'departmentFunction'), ''), 'SALES');
+  v_description text := nullif(btrim(p ->> 'description'), '');
+begin
+  begin
+    v_amount := round((p ->> 'amount')::numeric, 2);
+  exception when others then
+    raise exception 'VALIDATION_ERROR: Enter the amount in rupees.' using errcode = 'P0001';
+  end;
+  if coalesce(length(btrim(p ->> 'name')), 0) not between 1 and 120 then
+    raise exception 'VALIDATION_ERROR: Give the rule a name.' using errcode = 'P0001';
+  end if;
+  if v_event is null or v_event not in ('SALE_PAID', 'DEMO_COMPLETED', 'VISIT_COMPLETED', 'CUSTOM') then
+    raise exception 'VALIDATION_ERROR: Choose what the incentive is for.' using errcode = 'P0001';
+  end if;
+  if v_function not in ('SALES', 'SUPPORT') then
+    raise exception 'VALIDATION_ERROR: Choose Sales or Support.' using errcode = 'P0001';
+  end if;
+  if v_function = 'SUPPORT' and v_event <> 'CUSTOM' then
+    raise exception 'VALIDATION_ERROR: Support incentives are custom: name what is rewarded.' using errcode = 'P0001';
+  end if;
+  if v_description is not null and length(v_description) > 2000 then
+    raise exception 'VALIDATION_ERROR: Keep the description under 2000 characters.' using errcode = 'P0001';
+  end if;
+  if v_amount is null or v_amount <= 0 or v_amount > 10000000 then
+    raise exception 'VALIDATION_ERROR: Enter an amount above zero.' using errcode = 'P0001';
+  end if;
+  if v_event = 'SALE_PAID' then
+    if v_service is null or not exists (select 1 from public.crm_services where code = v_service) or v_scope is distinct from 'OPERATIONS_HEAD'
+       or v_value is null or not exists (select 1 from public.profiles where id::text = v_value and is_operations_head and status = 'ACTIVE') then
+      raise exception 'VALIDATION_ERROR: A sales incentive needs a product and the Operations Head it is given to.' using errcode = 'P0001';
+    end if;
+  elsif v_event = 'CUSTOM' then
+    -- a custom (MD-defined) rule goes to a CEO, who passes amounts down (the cascade); a product is optional
+    if v_scope is distinct from 'OPERATIONS_HEAD' or v_value is null
+       or not exists (select 1 from public.profiles where id::text = v_value and is_operations_head and status = 'ACTIVE')
+       or (v_service is not null and not exists (select 1 from public.crm_services where code = v_service)) then
+      raise exception 'VALIDATION_ERROR: A custom incentive needs the CEO it is given to (and, if it is about a product, a valid product).' using errcode = 'P0001';
+    end if;
+  else
+    if v_scope is null or v_scope not in ('LEVEL', 'SUB_ROLE', 'DEPARTMENT', 'TEAM', 'PERSON') or v_value is null
+       or (v_scope = 'LEVEL' and v_value not in ('DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'))
+       or (v_scope = 'SUB_ROLE' and v_value not in ('TELECALLER', 'BUSINESS_ASSOCIATE', 'INFLUENCER', 'VISIT_SALES', 'BUSINESS_PARTNER'))
+       or (v_scope = 'DEPARTMENT' and not exists (select 1 from public.departments where id::text = v_value))
+       or (v_scope = 'TEAM' and not exists (select 1 from public.teams where id::text = v_value))
+       or (v_scope = 'PERSON' and not exists (select 1 from public.profiles where id::text = v_value)) then
+      raise exception 'VALIDATION_ERROR: Choose who the incentive is for.' using errcode = 'P0001';
+    end if;
+    v_service := null;
+  end if;
+  if v_event in ('SALE_PAID', 'CUSTOM') and nullif(p ->> 'replacesRuleId', '') is not null then
+    select * into v_old from public.incentive_rules where id::text = p ->> 'replacesRuleId';
+    if v_old.id is null or v_old.event_type <> v_event or v_old.department_function <> v_function or v_old.scope_value <> v_value
+       or v_old.service_code is distinct from v_service or not private.incentive_rule_active(v_old, now()) then
+      raise exception 'VALIDATION_ERROR: The rule to replace must be the rule in force for this Operations Head and product.' using errcode = 'P0001';
+    end if;
+    update public.incentive_rules set ended_at = now() where id = v_old.id;
+  end if;
+  if v_event = 'SALE_PAID' then
+    if exists (select 1 from public.incentive_rules x where x.event_type = 'SALE_PAID' and x.scope_value = v_value and x.service_code = v_service
+                and x.ended_at is null and (x.active_to is null or x.active_to >= private.office_today())) then
+      raise exception 'CONFLICT: A sales incentive for this product is already in force for this Operations Head. Replace it instead of adding a second one.' using errcode = 'P0001';
+    end if;
+  end if;
+  insert into public.incentive_rules (name, event_type, service_code, amount, target_units, scope_type, scope_value, monthly_cap, active_from, created_by,
+                                     department_function, description)
+  values (btrim(p ->> 'name'), v_event, v_service, v_amount, nullif(p ->> 'targetUnits', '')::integer, v_scope, v_value,
+          nullif(p ->> 'monthlyCap', '')::numeric, coalesce(nullif(p ->> 'activeFrom', '')::date, private.office_today()), me.id,
+          v_function, v_description)
+  returning id into v_id;
+  if v_old.id is not null then
+    insert into public.incentive_allocations (rule_id, recipient_id, amount, set_by, set_at)
+    select v_id, a.recipient_id, least(a.amount, v_amount), a.set_by, now() from public.incentive_allocations a where a.rule_id = v_old.id;
+  end if;
+  perform private.write_audit('INCENTIVE_RULE_CREATED', 'incentive_rule', v_id, null, null,
+    jsonb_build_object('name', btrim(p ->> 'name'), 'eventType', v_event, 'departmentFunction', v_function, 'amount', v_amount, 'scopeType', v_scope, 'scopeValue', v_value,
+                       'replacesRuleId', v_old.id));
+  return v_id;
+end $$;
+revoke all on function public.incentive_rule_create(jsonb) from public, anon;
+grant execute on function public.incentive_rule_create(jsonb) to authenticated;
+
+create or replace function public.incentive_rule_update(p_rule uuid, p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles := private.require_incentive_admin();
+  r public.incentive_rules;
+  before jsonb;
+  v_new uuid;
+  v_replace boolean;
+  v_spec jsonb;
+  v_amount numeric;
+  v_target integer;
+  v_cap numeric;
+  v_service text;
+  v_scope text;
+  v_value text;
+begin
+  -- only these can change; anything else (what it rewards, when it starts) is ignored
+  p := coalesce(p, '{}'::jsonb) - array(select k from jsonb_object_keys(coalesce(p, '{}'::jsonb)) k
+         where k not in ('name', 'description', 'amount', 'targetUnits', 'monthlyCap', 'serviceCode', 'scopeType', 'scopeValue'));
+  select * into r from public.incentive_rules where id = p_rule for update;
+  if r.id is null then
+    raise exception 'NOT_FOUND: This rule does not exist.' using errcode = 'P0001';
+  end if;
+  if not private.incentive_rule_current(r) then
+    raise exception 'CONFLICT: This rule has ended; create a new one instead.' using errcode = 'P0001';
+  end if;
+  before := private.incentive_rule_json(r);
+  begin
+    v_amount := case when p ? 'amount' then round((p ->> 'amount')::numeric, 2) else r.amount end;
+    v_target := case when p ? 'targetUnits' then nullif(btrim(p ->> 'targetUnits'), '')::integer else r.target_units end;
+    v_cap := case when p ? 'monthlyCap' then round(nullif(btrim(p ->> 'monthlyCap'), '')::numeric, 2) else r.monthly_cap end;
+  exception when others then
+    raise exception 'VALIDATION_ERROR: Enter the amount and the cap in rupees and the target as a whole number.' using errcode = 'P0001';
+  end;
+  if v_amount is null or v_amount <= 0 or v_amount > 10000000 then
+    raise exception 'VALIDATION_ERROR: Enter an amount above zero.' using errcode = 'P0001';
+  end if;
+  if (v_target is not null and v_target <= 0) or (v_cap is not null and v_cap <= 0) then
+    raise exception 'VALIDATION_ERROR: The target and the monthly cap must be above zero.' using errcode = 'P0001';
+  end if;
+  if p ? 'description' and length(coalesce(p ->> 'description', '')) > 2000 then
+    raise exception 'VALIDATION_ERROR: Keep the description under 2000 characters.' using errcode = 'P0001';
+  end if;
+  if p ? 'name' and coalesce(length(btrim(p ->> 'name')), 0) not between 1 and 120 then
+    raise exception 'VALIDATION_ERROR: Give the rule a name.' using errcode = 'P0001';
+  end if;
+  v_service := case when p ? 'serviceCode' then nullif(btrim(p ->> 'serviceCode'), '') else r.service_code end;
+  v_scope := case when p ? 'scopeType' then nullif(btrim(p ->> 'scopeType'), '') else r.scope_type end;
+  v_value := case when p ? 'scopeValue' then nullif(btrim(p ->> 'scopeValue'), '') else r.scope_value end;
+  if r.event_type not in ('SALE_PAID', 'CUSTOM') then v_service := null; end if;
+  v_replace := v_amount is distinct from r.amount or v_service is distinct from r.service_code
+            or v_scope is distinct from r.scope_type or v_value is distinct from r.scope_value;
+  if not v_replace then
+    begin
+      update public.incentive_rules
+         set name = case when p ? 'name' then btrim(p ->> 'name') else name end, target_units = v_target, monthly_cap = v_cap,
+             description = case when p ? 'description' then nullif(btrim(p ->> 'description'), '') else description end
+       where id = r.id returning * into r;
+    exception when check_violation or numeric_value_out_of_range then
+      raise exception 'VALIDATION_ERROR: Enter the target as a whole number above zero and the cap as an amount above zero.' using errcode = 'P0001';
+    end;
+    perform private.write_audit('INCENTIVE_RULE_UPDATED', 'incentive_rule', r.id, null, null,
+      jsonb_build_object('before', before, 'changes', p, 'replaced', false));
+    return private.incentive_rule_json(r);
+  end if;
+  -- a new amount / product / audience: the old version ends now and a new one starts (earnings already recorded stay as they were)
+  v_spec := jsonb_build_object('name', case when p ? 'name' then btrim(p ->> 'name') else r.name end, 'eventType', r.event_type,
+              'serviceCode', v_service, 'amount', v_amount, 'targetUnits', v_target, 'scopeType', v_scope, 'scopeValue', v_value, 'monthlyCap', v_cap,
+              'departmentFunction', r.department_function,
+              'description', case when p ? 'description' then nullif(btrim(p ->> 'description'), '') else r.description end);
+  begin
+    if r.event_type in ('SALE_PAID', 'CUSTOM') and v_value is not distinct from r.scope_value and v_service is not distinct from r.service_code then
+      -- same Operations Head and product: the amounts already passed down carry over (capped at the new amount)
+      v_new := public.incentive_rule_create(v_spec || jsonb_build_object('replacesRuleId', r.id));
+    else
+      -- a different product or Operations Head (amounts are passed down again), or an event reward
+      update public.incentive_rules set ended_at = now() where id = r.id;
+      v_new := public.incentive_rule_create(v_spec);
+    end if;
+  exception when invalid_text_representation or check_violation or numeric_value_out_of_range then
+    raise exception 'VALIDATION_ERROR: Check the amount, the target and the monthly cap.' using errcode = 'P0001';
+  end;
+  -- the same product for the same Operations Head (sales), or any event reward: the new version shares the old one's limits
+  if r.event_type not in ('SALE_PAID', 'CUSTOM') or (v_value is not distinct from r.scope_value and v_service is not distinct from r.service_code) then
+    update public.incentive_rules set replaces_rule_id = r.id where id = v_new;
+  end if;
+  perform private.write_audit('INCENTIVE_RULE_UPDATED', 'incentive_rule', r.id, null, null,
+    jsonb_build_object('before', before, 'changes', p, 'replaced', true, 'newRuleId', v_new));
+  return (select private.incentive_rule_json(x) from public.incentive_rules x where x.id = v_new);
+end $$;
+revoke all on function public.incentive_rule_update(uuid, jsonb) from public, anon;
+grant execute on function public.incentive_rule_update(uuid, jsonb) to authenticated;
+
+create or replace function public.incentive_allocation_set(p_rule uuid, p_recipient uuid, p_amount numeric)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  r public.incentive_rules;
+  v_parent uuid;
+  v_top uuid;
+  v_mine numeric;
+  v_amount numeric := round(p_amount, 2);
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null then
+    raise exception 'FORBIDDEN: Sign in with an active account.' using errcode = '42501';
+  end if;
+  select * into r from public.incentive_rules where id = p_rule;
+  if r.id is null or r.event_type not in ('SALE_PAID', 'CUSTOM') then
+    raise exception 'NOT_FOUND: This incentive does not exist.' using errcode = 'P0001';
+  end if;
+  if not private.incentive_rule_active(r, now()) then
+    raise exception 'CONFLICT: This incentive has ended; amounts can no longer be changed.' using errcode = 'P0001';
+  end if;
+  -- the recipient's next level up, and the top of their chain (must be the rule's Operations Head)
+  select c.profile_id into v_parent from private.incentive_chain_for(p_recipient, r.department_function) c where c.ord > coalesce(
+    (select c2.ord from private.incentive_chain_for(p_recipient, r.department_function) c2 where c2.profile_id = p_recipient), 0) order by c.ord limit 1;
+  select c.profile_id into v_top from private.incentive_chain_for(p_recipient, r.department_function) c order by c.ord desc limit 1;
+  if v_top is null or v_top::text <> r.scope_value or p_recipient::text = r.scope_value
+     or (v_parent is distinct from me.id and me.role <> 'SUPER_ADMIN') then
+    raise exception 'FORBIDDEN: You can only set the amount for the people directly below you.' using errcode = '42501';
+  end if;
+  v_mine := private.incentive_amount(p_rule, coalesce(v_parent, me.id));
+  if v_amount is null or v_amount < 0 or v_amount > v_mine then
+    raise exception 'VALIDATION_ERROR: The amount must be between 0 and %, what you get per unit (it cannot be more than you get).', v_mine using errcode = 'P0001';
+  end if;
+  insert into public.incentive_allocations (rule_id, recipient_id, amount, set_by, set_at) values (p_rule, p_recipient, v_amount, me.id, now())
+  on conflict (rule_id, recipient_id) do update set amount = excluded.amount, set_by = excluded.set_by, set_at = now();
+  perform private.write_audit('INCENTIVE_ALLOCATION_SET', 'incentive_rule', p_rule, me.department_id, me.team_id,
+    jsonb_build_object('recipientId', p_recipient, 'amount', v_amount));
+  return jsonb_build_object('ok', true, 'ruleId', p_rule, 'recipientId', p_recipient, 'amount', v_amount);
+end $$;
+revoke all on function public.incentive_allocation_set(uuid, uuid, numeric) from public, anon;
+grant execute on function public.incentive_allocation_set(uuid, uuid, numeric) to authenticated;
+
+-- The setup for one side (Sales or Support). A separate name, not an overload of incentive_setup(): two functions of the same name with a
+-- defaulted argument make a call without arguments ambiguous.
+create or replace function public.incentive_setup_for(p_function text)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  v_admin boolean;
+  v_rules jsonb;
+  v_fn text := coalesce(nullif(btrim(p_function), ''), 'SALES');
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null then
+    raise exception 'FORBIDDEN: Sign in with an active account.' using errcode = '42501';
+  end if;
+  v_admin := me.role = 'SUPER_ADMIN';
+  if v_fn not in ('SALES', 'SUPPORT') then
+    raise exception 'VALIDATION_ERROR: Choose Sales or Support.' using errcode = 'P0001';
+  end if;
+  select coalesce(jsonb_agg(x.j order by x.active desc, x.created_at desc), '[]'::jsonb) into v_rules from (
+    select r.created_at, private.incentive_rule_active(r, now()) as active, private.incentive_rule_json(r) || jsonb_build_object(
+      'myAmount', private.incentive_amount(r.id, me.id),
+      -- each person directly below, what they currently get, and what the caller keeps on their sales
+      'given', case when r.event_type in ('SALE_PAID', 'CUSTOM') then coalesce((
+        select jsonb_agg(jsonb_build_object('recipientId', t.profile_id, 'name', t.full_name, 'level', t.level,
+                 'amount', coalesce(a.amount, 0),
+                 'kept', private.incentive_amount(r.id, me.id) - coalesce(a.amount, 0)) order by t.full_name)
+          from private.incentive_reports_for(me.id, v_fn) t
+          left join public.incentive_allocations a on a.rule_id = r.id and a.recipient_id = t.profile_id), '[]'::jsonb) else '[]'::jsonb end,
+      'kept', private.incentive_amount(r.id, me.id) - coalesce((
+        select max(a.amount) from private.incentive_reports_for(me.id, v_fn) t join public.incentive_allocations a on a.rule_id = r.id and a.recipient_id = t.profile_id), 0),
+      'current', private.incentive_rule_current(r),
+      'earnedCount', case when v_admin then (select count(*) from public.earnings e where e.rule_id = r.id) end) as j
+      from public.incentive_rules r
+     where r.department_function = v_fn
+       and (v_admin or (r.event_type in ('SALE_PAID', 'CUSTOM') and private.incentive_rule_active(r, now()) and private.incentive_amount(r.id, me.id) > 0))) x;
+  return jsonb_build_object(
+    'rules', v_rules,
+    'reports', coalesce((select jsonb_agg(jsonb_build_object('profileId', t.profile_id, 'name', t.full_name, 'level', t.level) order by t.full_name)
+                           from private.incentive_reports_for(me.id, v_fn) t), '[]'::jsonb),
+    'split', (select jsonb_build_object('departmentId', me.department_id, 'telecallerPct', coalesce(s.telecaller_pct, 50))
+                from (select 1) one left join public.incentive_splits s on s.department_id = me.department_id),
+    'canSplit', v_admin or (me.role = 'DEPARTMENT_HEAD' and private.incentive_sales_head(me.department_id) = me.id),
+    'isAdmin', v_admin,
+    'function', v_fn,
+    -- the CEO (Operations Head) decides the custom claims of their departments; the Super Admin decides any
+    'canDecideClaims', v_admin or coalesce(me.is_operations_head, false),
+    'startAfterDays', (select start_after_days from public.incentive_settings where id),
+    -- what the Super Admin's rule form chooses from
+    'options', case when v_admin then jsonb_build_object(
+      'services', coalesce((select jsonb_agg(jsonb_build_object('code', s.code, 'name', s.name) order by s.sort_order) from public.crm_services s where s.is_active), '[]'::jsonb),
+      'operationsHeads', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name) order by p.full_name)
+                                     from public.profiles p where p.is_operations_head and p.status = 'ACTIVE'), '[]'::jsonb),
+      'departments', coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'name', d.name) order by d.name) from public.departments d), '[]'::jsonb),
+      'teams', coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'name', t.name, 'departmentId', t.department_id) order by t.name)
+                           from public.teams t where t.division::text = v_fn), '[]'::jsonb),
+      -- Sales staff and the heads (a Department Head often has no team); the server accepts any person
+    'people', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'name', p.full_name) order by p.full_name)
+                          from public.profiles p left join public.teams t on t.id = p.team_id
+                         where p.status = 'ACTIVE' and p.role <> 'SUPER_ADMIN'
+                           and (t.division::text = v_fn or p.role = 'DEPARTMENT_HEAD' or p.is_operations_head)), '[]'::jsonb)) end);
+end $$;
+revoke all on function public.incentive_setup_for(text) from public, anon;
+grant execute on function public.incentive_setup_for(text) to authenticated;
+
+-- The Sales setup, as the Sales screens call it today.
+create or replace function public.incentive_setup()
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select public.incentive_setup_for('SALES')
+$$;
+revoke all on function public.incentive_setup() from public, anon;
+grant execute on function public.incentive_setup() to authenticated;

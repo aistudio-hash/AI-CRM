@@ -133,7 +133,7 @@ select test.must_fail($$insert into incentive_rules (name, event_type, departmen
   - `IncentiveSetupData` adds `function: IncentiveFunction; canDecideClaims: boolean`
   - `export interface ClaimableRule { ruleId: string; name: string; description: string | null; departmentFunction: IncentiveFunction; myAmount: number }`
   - `export interface IncentiveClaim { id: string; rule: { id: string; name: string; description: string | null }; claimant?: { id: string; name: string; department: string | null }; note: string; occurredOn: string; evidenceFileId: string | null; status: 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'REVOKED'; createdAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; amount: number | null }`
-  - `incomeApi.setup(fn: IncentiveFunction = 'SALES')` → `rpc('incentive_setup', { p_function: fn })`
+  - `incomeApi.setup(fn: IncentiveFunction = 'SALES')` → `rpc('incentive_setup_for', { p_function: fn })` (ruling in Task 2: a separate name, not an overload)
   - `incomeApi.claimable()`, `claimSubmit(p: { ruleId: string; note: string; occurredOn: string; evidenceFileId?: string | null })`, `claimWithdraw(id)`, `claimsMine()`, `claimsToDecide(status: string, offset: number, limit = 10): Promise<{ total: number; items: IncentiveClaim[] }>`, `claimDecide(id, approve: boolean, note: string)`, `claimRevoke(id, reason)`
   - `export function claimNoteError(note: string): string | null` — `'Describe what you did.'` when trimmed length < 5, `'Keep it under 2000 characters.'` above 2000.
 

@@ -64,6 +64,9 @@ select test.check((select coalesce(array_agg(profile_id order by ord), '{}') fro
   'incentive_chain (one argument) is the sales chain, unchanged');
 select test.check((select array_agg(level order by ord) = array['TEAM_MEMBER', 'DEPARTMENT_HEAD'] from private.incentive_chain_for(test.id('isc3_tm'), 'SUPPORT')),
   'a department without a CEO and without a team lead: the missing levels are left out');
+select test.check((select count(*) = 0 from private.incentive_chain_for(test.id('isc_sales_tm'), 'SUPPORT'))
+                  and (select count(*) = 0 from private.incentive_chain_for(test.id('isc_sales_dh'), 'SUPPORT')),
+  'Sales people (a Sales team member, the Sales head) have no Support chain');
 select test.check((select count(*) = 1 from private.incentive_reports_for(test.id('isc_sup_dh'), 'SUPPORT') where profile_id = test.id('isc_sup_tl')),
   'the Support head passes down to the Support team lead');
 select test.check((select count(*) = 1 from private.incentive_reports_for(test.id('isc_oh'), 'SUPPORT') where profile_id = test.id('isc_sup_dh'))
@@ -78,3 +81,64 @@ select test.must_fail($$insert into incentive_rules (name, event_type, departmen
   values ('ISC custom person', 'CUSTOM', 'SALES', 10, 'PERSON', test.id('isc_sales_tm')::text, current_date)$$, 'a custom rule goes to a CEO (the cascade)', 'check');
 select test.check((select count(*) = 0 from incentive_rules where event_type = 'SALE_PAID' and (service_code is null or scope_type <> 'OPERATIONS_HEAD')),
   'existing sales rules still have a product and a CEO');
+
+\echo '   Support and custom rules, and the pass-down'
+create temp table isc (k text primary key, v text);
+grant all on isc to authenticated;
+set role authenticated;
+select test.login('sa');
+insert into isc select 'sup', incentive_rule_create(jsonb_build_object('name', 'ISC Upsell closed', 'eventType', 'CUSTOM', 'departmentFunction', 'SUPPORT',
+  'description', 'An add-on sold to an existing client', 'amount', 300, 'scopeType', 'OPERATIONS_HEAD', 'scopeValue', test.id('isc_oh')));
+reset role;
+select test.check((select department_function = 'SUPPORT' and event_type = 'CUSTOM' and description = 'An add-on sold to an existing client' and service_code is null
+                   from incentive_rules where id = (select v::uuid from isc where k = 'sup')), 'the MD creates a Support custom rule for a CEO');
+set role authenticated;
+select test.login('sa');
+select test.must_fail(format($$select incentive_rule_create(jsonb_build_object('name', 'ISC bad', 'eventType', 'SALE_PAID', 'departmentFunction', 'SUPPORT',
+  'serviceCode', %L, 'amount', 10, 'scopeType', 'OPERATIONS_HEAD', 'scopeValue', %L))$$, (select code from crm_services where is_active order by sort_order limit 1), test.id('isc_oh')),
+  'a Support rule must be custom', 'VALIDATION_ERROR');
+select test.must_fail($$select incentive_rule_create(jsonb_build_object('name', 'ISC bad', 'eventType', 'CUSTOM', 'amount', 10, 'scopeType', 'PERSON', 'scopeValue', test.id('isc_sup_tm')))$$,
+  'a custom rule needs the CEO it is given to', 'VALIDATION_ERROR');
+select test.must_fail($$select incentive_rule_create(jsonb_build_object('name', 'ISC bad', 'eventType', 'CUSTOM', 'departmentFunction', 'NONE', 'amount', 10, 'scopeType', 'OPERATIONS_HEAD', 'scopeValue', test.id('isc_oh')))$$,
+  'an unknown side is refused', 'VALIDATION_ERROR');
+insert into isc select 'salescustom', incentive_rule_create(jsonb_build_object('name', 'ISC Five-star review', 'eventType', 'CUSTOM',
+  'amount', 100, 'scopeType', 'OPERATIONS_HEAD', 'scopeValue', test.id('isc_oh')));
+reset role;
+select test.check((select department_function = 'SALES' from incentive_rules where id = (select v::uuid from isc where k = 'salescustom')),
+  'a custom rule without a side is a Sales rule');
+set role authenticated;
+select test.login('isc_oh');
+select test.check((select (incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sup_dh'), 200) ->> 'ok')::boolean), 'the CEO passes 200 to the Support head');
+select test.must_fail($$select incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sup_dh'), 400)$$, 'never more than the CEO holds', 'VALIDATION_ERROR');
+select test.must_fail($$select incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sales_dh'), 50)$$,
+  'a Support rule is not passed to the Sales head', 'FORBIDDEN');
+select test.login('isc_sup_dh');
+select test.check((select (incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sup_tl'), 120) ->> 'ok')::boolean), 'the Support head passes 120 to the Support lead');
+select test.login('isc_sup_tl');
+select test.check((select (incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sup_tm'), 50) ->> 'ok')::boolean), 'the Support lead passes 50 to the member');
+select test.login('isc_sales_dh');
+select test.must_fail($$select incentive_allocation_set((select v::uuid from isc where k = 'sup'), test.id('isc_sup_tl'), 10)$$, 'the Sales head cannot pass Support amounts', 'FORBIDDEN');
+select test.login('isc_sup_dh');
+select test.check((select (x ->> 'myAmount')::numeric = 200 and (x ->> 'kept')::numeric = 80 and x ->> 'departmentFunction' = 'SUPPORT' and x ->> 'description' is not null
+                   from jsonb_array_elements(incentive_setup_for('SUPPORT') -> 'rules') x where x ->> 'id' = (select v from isc where k = 'sup')),
+  'the Support head sees the rule: holds 200, keeps 80');
+select test.check((select incentive_setup_for('SUPPORT') ->> 'function' = 'SUPPORT'), 'the setup says which side it shows');
+select test.check((select count(*) = 0 from jsonb_array_elements(incentive_setup() -> 'rules') x where x ->> 'id' = (select v from isc where k = 'sup')),
+  'the Sales setup (no argument, as today) does not show Support rules');
+select test.login('isc_oh');
+select test.check((select (incentive_setup_for('SUPPORT') ->> 'canDecideClaims')::boolean), 'a CEO can decide claims');
+select test.login('isc_sup_dh');
+select test.check((select not (incentive_setup_for('SUPPORT') ->> 'canDecideClaims')::boolean), 'a Department Head cannot');
+-- changing the amount replaces the rule: it stays a Support custom rule with its description, and the amounts passed down carry over
+select test.login('sa');
+insert into isc select 'sup2', (incentive_rule_update((select v::uuid from isc where k = 'sup'), jsonb_build_object('amount', 350)) ->> 'id');
+reset role;
+select test.check((select department_function = 'SUPPORT' and event_type = 'CUSTOM' and description = 'An add-on sold to an existing client' and amount = 350
+                   from incentive_rules where id = (select v::uuid from isc where k = 'sup2')), 'a replaced Support rule stays a Support custom rule');
+select test.check((select amount = 200 from incentive_allocations where rule_id = (select v::uuid from isc where k = 'sup2') and recipient_id = test.id('isc_sup_dh')),
+  'and the amounts passed down carry over');
+set role authenticated;
+select test.login('sa');
+select test.check((select (incentive_rule_update((select v::uuid from isc where k = 'sup2'), jsonb_build_object('description', 'Any add-on')) ->> 'description') = 'Any add-on'),
+  'the description can be changed without replacing the rule');
+reset role;
