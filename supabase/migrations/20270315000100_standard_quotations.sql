@@ -586,18 +586,14 @@ revoke all on function public.quotations_expire_run() from public, anon, authent
 grant execute on function public.quotations_expire_run() to service_role;
 
 -- ---------------------------------------------------------------------------
--- 4. The price list for everyone who makes quotations: also a sales Team Member and a CEO (not a Telecaller). Unchanged otherwise.
+-- 4. The price list for everyone who makes quotations: also a Sales Team Member (not a Telecaller). Still the Sales side only.
 -- ---------------------------------------------------------------------------
-create or replace function public.service_prices_list()
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-begin
-  if not (private.is_business_associate() or private.my_role() in ('SUPER_ADMIN', 'DEPARTMENT_HEAD', 'TEAM_HEAD')
-          or (private.my_role() = 'TEAM_MEMBER'
-              and not exists (select 1 from public.profiles p where p.id = private.my_id() and p.sales_sub_role = 'TELECALLER'))) then
-    raise exception 'FORBIDDEN: You cannot open the price list.' using errcode = '42501';
-  end if;
-  return coalesce((select jsonb_agg(jsonb_build_object('serviceCode', s.code, 'name', s.name, 'category', s.category,
-            'unitLabel', p.unit_label, 'unitPrice', p.unit_price, 'gstRate', p.gst_rate, 'maxDiscountPct', p.max_discount_pct, 'isActive', coalesce(p.is_active, false),
-            'priced', p.service_code is not null) order by s.sort_order, s.name)
-          from public.crm_services s left join public.service_prices p on p.service_code = s.code where s.is_active), '[]'::jsonb);
-end $$;
+create or replace function private.can_read_service_prices()
+returns boolean language sql stable security definer set search_path = '' as $$
+  select private.is_business_associate()
+      or (private.my_role() in ('SUPER_ADMIN', 'DEPARTMENT_HEAD', 'TEAM_HEAD') and private.in_sales_section())
+      or (private.my_role() = 'TEAM_MEMBER' and private.in_sales_section()
+          and not exists (select 1 from public.profiles p where p.id = private.my_id() and p.sales_sub_role = 'TELECALLER'))
+$$;
+revoke all on function private.can_read_service_prices() from public, anon;
+grant execute on function private.can_read_service_prices() to authenticated, service_role;
