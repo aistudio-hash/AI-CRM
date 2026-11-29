@@ -597,6 +597,8 @@ begin
           p_start, v_end, 'ONLINE', 'Google Meet', v_ba, null, private.my_id(),
           p_service, lower(p_language), p_client_tz, private.my_id(), 'PIPELINE', case when not v_speaks and private.is_telecaller() then private.my_id() end, p_key)
   returning * into d;
+  -- the client's invitation and reminders show the client's time (the meeting mirror keeps this on later updates)
+  update public.meetings set timezone = p_client_tz where source_type = 'ba_demo' and source_id = d.id;
   insert into public.ba_demo_events (demo_id, kind, actor_id, data)
   values (d.id, 'BOOKED', private.my_id(), jsonb_build_object('ba', v_ba, 'language', lower(p_language), 'clientTimezone', p_client_tz, 'interpreter', not v_speaks, 'tried', to_jsonb(v_tried)));
   perform private.ba_event(c.id, 'DEMO', format('Demo booked for %s (client time %s).', to_char(d.starts_at at time zone 'Asia/Kolkata', 'DD Mon YYYY HH12:MI AM'),

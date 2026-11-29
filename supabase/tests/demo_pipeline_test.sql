@@ -153,6 +153,10 @@ select test.check((select (v::jsonb -> 'businessAssociate' ->> 'id') <> (select 
   'the same time goes to the other English speaker (the first is busy)');
 select test.check((select v::jsonb ->> 'clientLocalStart' from dm where k = 'b3') = to_char(test.dm_at('11:00') at time zone 'America/New_York', 'Dy DD Mon YYYY, HH12:MI AM'),
   'the booking shows the client''s local time');
+reset role;
+select test.check((select m.timezone from meetings m where m.source_type = 'ba_demo' and m.source_id = (select (v::jsonb ->> 'id')::uuid from dm where k = 'b3')) = 'America/New_York',
+  'the client''s invitation and reminders are in the client''s time zone');
+select test.login('dm_tc');
 -- least loaded: both English speakers have one demo this week; give one a second, the next booking goes to the other
 reset role;
 update ba_demos set starts_at = starts_at where false;
