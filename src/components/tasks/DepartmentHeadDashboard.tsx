@@ -21,6 +21,7 @@ import {
   Users,
   Clock3,
   ClipboardCheck,
+  SlidersHorizontal,
   FileText
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -64,6 +65,7 @@ import { HeadCustomersPage, supportTeamPeople } from '../department-head/HeadCus
 import { HeadInvoicesPage } from '../department-head/HeadInvoicesPage';
 import { RechargesPage } from '../recharges/RechargesPage';
 import { TeamAttendanceSummary } from '../attendance/TeamAttendance';
+import { IncentiveSetup } from '../income/IncentiveSetup';
 
 /**
  * Department Head dashboard (the design handoff): grouped navigation, a search bar, and these pages.
@@ -116,6 +118,8 @@ export const DepartmentHeadDashboard: React.FC = () => {
       work.push({ id: 'income', label: 'Department Income', icon: TrendingUp });
       // Telecaller Sheets and Service Prices are Sales pages: a Support Department Head does not get them (the Sales Department Head dashboard has them, and
       // the database refuses a Support head either way). A head of a whole department with no side set keeps them, as before.
+      // Support incentives (20270314000100): the Support head passes amounts down; a CEO also decides custom claims (Sales and Support)
+      if (supportSide || operationsHead) work.push({ id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal });
       if (!supportSide) {
         work.push({ id: 'telecaller-sheets', label: 'Telecaller Sheets', icon: FileSpreadsheet });
         work.push({ id: 'service-prices', label: 'Service Prices', icon: ReceiptIndianRupee });
@@ -242,6 +246,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'payments' && <AccountsConfirmations />}
       {nav === 'plans' && <AccountsPlans />}
       {nav === 'income' && <DepartmentIncome own />}
+      {nav === 'incentive-setup' && !isAccounts && (supportSide || operationsHead) && <IncentiveSetup side={operationsHead ? undefined : 'SUPPORT'} />}
       {nav === 'telecaller-sheets' && !supportSide && <ContactSheets />}
       {nav === 'service-prices' && !supportSide && <ServicePrices />}
       {nav === 'chat' && <ChatRoute />}

@@ -62,8 +62,12 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
   useOpenWorkUpdateRequest(React.useCallback(() => setNav('assigned-tasks'), []));
 
   const sales = profile?.team?.division === 'SALES';
+  // Support Team Leads pass Support incentive amounts down too (20270314000100); My Income stays a Sales page
+  const support = profile?.team?.division === 'SUPPORT';
   // a remembered Income page of a Team Lead who is not in Sales (or has moved) opens the overview instead of a blank page
-  React.useEffect(() => { if (profile && !sales && (nav === 'my-income' || nav === 'incentive-setup')) setNav('overview'); }, [profile, sales, nav]); // eslint-disable-line react-hooks/exhaustive-deps
+  React.useEffect(() => {
+    if (profile && ((!sales && nav === 'my-income') || (!sales && !support && nav === 'incentive-setup'))) setNav('overview');
+  }, [profile, sales, support, nav]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups: ShellNavGroup[] = useMemo(
     () => [
@@ -79,7 +83,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       ...(sales ? [{
         label: 'Income',
         items: [{ id: 'my-income', label: 'My Income', icon: IndianRupee }, { id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal }]
-      }] : []),
+      }] : support ? [{ label: 'Income', items: [{ id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal }] }] : []),
       ...(crocodial.self || crocodial.team ? [{
         // Crocodial (read-only calling app): the Team Lead's own activity and leads when they are connected, and the connected people they lead
         label: 'Crocodial',
@@ -110,7 +114,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         ]
       }
     ],
-    [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales]
+    [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales, support]
   );
 
   return (
@@ -160,7 +164,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
       {nav === 'my-income' && sales && <IncomePage />}
-      {nav === 'incentive-setup' && sales && <IncentiveSetup />}
+      {nav === 'incentive-setup' && (sales || support) && <IncentiveSetup side={support ? 'SUPPORT' : 'SALES'} />}
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}
       {nav === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
       {nav === 'crocodial-leads' && <CrocodialLeadsPanel title="My Crocodial Leads" hideWhenOff={false} />}
