@@ -5,7 +5,9 @@ import { getSupabase } from '../services/supabaseClient';
  * the database, which decides who may read and set what: a person reads only their own earnings; the Super Admin sets the rules; each sales
  * head and Team Lead sets the amount for the people directly below them.
  */
-export type IncentiveEvent = 'SALE_PAID' | 'DEMO_COMPLETED' | 'VISIT_COMPLETED';
+export type IncentiveEvent = 'SALE_PAID' | 'DEMO_COMPLETED' | 'VISIT_COMPLETED' | 'CUSTOM';
+/** Which side a rule belongs to (migration 20270314000100): Sales, or Support (custom rules only). */
+export type IncentiveFunction = 'SALES' | 'SUPPORT';
 export type IncentiveScope = 'OPERATIONS_HEAD' | 'LEVEL' | 'SUB_ROLE' | 'DEPARTMENT' | 'TEAM' | 'PERSON';
 export type EarningRole = 'CLOSER' | 'TELECALLER' | 'BUSINESS_ASSOCIATE' | 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'PARTICIPANT';
 
@@ -28,6 +30,7 @@ export interface IncentiveRule {
   id: string; name: string; eventType: IncentiveEvent; serviceCode: string | null; serviceName: string | null; amount: number;
   targetUnits: number | null; scopeType: IncentiveScope; scopeValue: string | null; monthlyCap: number | null;
   activeFrom: string; activeTo: string | null; endedAt: string | null; active: boolean;
+  departmentFunction?: IncentiveFunction; description?: string | null;
 }
 export interface GivenRow { recipientId: string; name: string; level: string; amount: number; kept: number }
 /** current: not stopped and not past its end date (a rule that starts later is current, though not yet active). */
@@ -45,14 +48,41 @@ export interface IncentiveSetupData {
   split: { departmentId: string | null; telecallerPct: number } | null;
   canSplit: boolean; isAdmin: boolean; startAfterDays: number;
   options: IncentiveOptions | null;
+  /** The side shown, and whether the caller (a CEO or the MD) decides custom claims. */
+  function?: IncentiveFunction; canDecideClaims?: boolean;
 }
 /** What the Super Admin's rule form sends (incentive_rule_create / incentive_rule_update). */
 export interface RuleInput {
   name: string; eventType: IncentiveEvent; serviceCode?: string | null; amount: number; targetUnits?: number | null;
   scopeType: IncentiveScope; scopeValue?: string | null; monthlyCap?: number | null;
+  departmentFunction?: IncentiveFunction; description?: string | null;
 }
 
-export const EVENT_LABEL: Record<IncentiveEvent, string> = { SALE_PAID: 'Sale paid', DEMO_COMPLETED: 'Demo completed', VISIT_COMPLETED: 'Field visit completed' };
+/** A custom incentive the signed-in person can claim (incentive_claimable_rules). */
+export interface ClaimableRule { ruleId: string; name: string; description: string | null; departmentFunction: IncentiveFunction; myAmount: number }
+export type ClaimStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'REVOKED';
+/** A claim (incentive_claim_json). amount: the viewer's credited share once approved, what the claimant would get while waiting. */
+export interface IncentiveClaim {
+  id: string; rule: { id: string; name: string; description: string | null; departmentFunction: IncentiveFunction };
+  claimant: { id: string; name: string; department: string | null }; note: string; occurredOn: string; evidenceFileId: string | null;
+  status: ClaimStatus; createdAt: string; decidedBy: string | null; decidedAt: string | null; decisionNote: string | null; amount: number | null;
+}
+
+/** The claim form's note check, the same limits the database applies (it checks again). */
+export function claimNoteError(note: string): string | null {
+  const t = note.trim();
+  if (t.length < 5) return 'Describe what you did.';
+  if (t.length > 2000) return 'Keep it under 2000 characters.';
+  return null;
+}
+
+export const EVENT_LABEL: Record<IncentiveEvent, string> = {
+  SALE_PAID: 'Sale paid', DEMO_COMPLETED: 'Demo completed', VISIT_COMPLETED: 'Field visit completed', CUSTOM: 'Custom (MD-defined)'
+};
+export const FUNCTION_LABEL: Record<IncentiveFunction, string> = { SALES: 'Sales', SUPPORT: 'Support' };
+export const CLAIM_STATUS_LABEL: Record<ClaimStatus, string> = {
+  PENDING: 'Waiting for the CEO', APPROVED: 'Approved', REJECTED: 'Rejected', WITHDRAWN: 'Withdrawn', REVOKED: 'Revoked'
+};
 export const ROLE_LABEL: Record<EarningRole, string> = {
   CLOSER: 'Your sale', TELECALLER: 'Telecaller share', BUSINESS_ASSOCIATE: 'Business Associate share', TEAM_LEAD: 'Team Lead share',
   DEPARTMENT_HEAD: 'Department Head share', OPERATIONS_HEAD: 'CEO share', PARTICIPANT: 'Reward'
@@ -84,7 +114,7 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 export const incomeApi = {
   summary: () => rpc<IncomeSummary>('income_summary'),
   earnings: (from: string, to: string, limit = 200) => rpc<Earning[]>('income_earnings', { p_from: from, p_to: to, p_limit: limit }),
-  setup: () => rpc<IncentiveSetupData>('incentive_setup'),
+  setup: (fn: IncentiveFunction = 'SALES') => rpc<IncentiveSetupData>('incentive_setup_for', { p_function: fn }),
   createRule: (r: RuleInput) => rpc<string>('incentive_rule_create', { p: r }),
   updateRule: (id: string, changes: Partial<RuleInput>) => rpc<IncentiveRule>('incentive_rule_update', { p_rule: id, p: changes }),
   endRule: (id: string) => rpc<IncentiveRule>('incentive_rule_end', { p_rule: id }),
@@ -93,6 +123,15 @@ export const incomeApi = {
     rpc<unknown>('incentive_allocation_set', { p_rule: ruleId, p_recipient: recipientId, p_amount: amount }),
   setSplit: (departmentId: string, telecallerPct: number) => rpc<{ departmentId: string; telecallerPct: number }>('incentive_split_set', { p_department: departmentId, p_telecaller_pct: telecallerPct }),
   setStartAfterDays: (days: number) => rpc<{ startAfterDays: number }>('incentive_settings_set', { p_days: days }),
+  // custom (MD-defined) incentives: the employee claims, the CEO of their department decides (20270314000100)
+  claimable: () => rpc<ClaimableRule[]>('incentive_claimable_rules'),
+  claimSubmit: (p: { ruleId: string; note: string; occurredOn: string; evidenceFileId?: string | null }) => rpc<IncentiveClaim>('incentive_claim_submit', { p }),
+  claimWithdraw: (id: string) => rpc<IncentiveClaim>('incentive_claim_withdraw', { p_claim: id }),
+  claimsMine: () => rpc<IncentiveClaim[]>('incentive_claims_mine'),
+  claimsToDecide: (status: 'PENDING' | 'DECIDED' | 'ALL', offset: number, limit = 10) =>
+    rpc<{ total: number; items: IncentiveClaim[] }>('incentive_claims_to_decide', { p_status: status, p_offset: offset, p_limit: limit }),
+  claimDecide: (id: string, approve: boolean, note: string) => rpc<IncentiveClaim>('incentive_claim_decide', { p_claim: id, p_approve: approve, p_note: note }),
+  claimRevoke: (id: string, reason: string) => rpc<IncentiveClaim>('incentive_claim_revoke', { p_claim: id, p_reason: reason }),
   setDemoAuthorised: (demoId: string, attended: boolean) =>
     rpc<{ id: string; status: string; authorisedPersonAttended: boolean }>('ba_demo_set_authorised', { p_demo: demoId, p_attended: attended })
 };
