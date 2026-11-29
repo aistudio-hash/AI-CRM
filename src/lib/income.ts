@@ -114,7 +114,10 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 export const incomeApi = {
   summary: () => rpc<IncomeSummary>('income_summary'),
   earnings: (from: string, to: string, limit = 200) => rpc<Earning[]>('income_earnings', { p_from: from, p_to: to, p_limit: limit }),
-  setup: (fn: IncentiveFunction = 'SALES') => rpc<IncentiveSetupData>('incentive_setup_for', { p_function: fn }),
+  // Sales through incentive_setup, which exists before and after migration 20270314000100 (afterwards it is incentive_setup_for('SALES')), so the
+  // Sales pages keep working between the deploy and the migration; Support needs the migration.
+  setup: (fn: IncentiveFunction = 'SALES') =>
+    fn === 'SALES' ? rpc<IncentiveSetupData>('incentive_setup') : rpc<IncentiveSetupData>('incentive_setup_for', { p_function: fn }),
   createRule: (r: RuleInput) => rpc<string>('incentive_rule_create', { p: r }),
   updateRule: (id: string, changes: Partial<RuleInput>) => rpc<IncentiveRule>('incentive_rule_update', { p_rule: id, p: changes }),
   endRule: (id: string) => rpc<IncentiveRule>('incentive_rule_end', { p_rule: id }),

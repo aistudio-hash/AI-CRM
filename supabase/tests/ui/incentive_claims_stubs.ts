@@ -22,8 +22,9 @@ const claim = (status: string) => ({
 const state: { mine: any[] } = { mine: [{ ...claim('APPROVED'), id: 'c0', note: 'Earlier upsell' }] };
 const answer = (fn: string, args: any): any => {
   switch (fn) {
+    case 'incentive_setup':
     case 'incentive_setup_for': {
-      const side = args?.p_function ?? 'SALES';
+      const side = fn === 'incentive_setup' ? 'SALES' : args?.p_function ?? 'SALES';
       if (role() === 'admin') return { rules: side === 'SUPPORT' ? [supportRule] : [], reports: [], split: null, canSplit: false, isAdmin: true, startAfterDays: 15,
                                        options, function: side, canDecideClaims: true };
       return { rules: side === 'SUPPORT' ? [supportRule] : [], reports: [], split: null, canSplit: false, isAdmin: false, startAfterDays: 15, options: null,

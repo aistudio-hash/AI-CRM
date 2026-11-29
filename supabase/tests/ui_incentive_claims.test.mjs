@@ -43,6 +43,8 @@ try {
   await page.goto(base);
   await page.evaluate(() => window.mount('admin'));
   await page.getByRole('heading', { name: 'Incentive setup' }).waitFor();
+  check((await calls('incentive_setup')).length === 1 && (await calls('incentive_setup_for')).length === 0,
+    'the Sales view loads through incentive_setup (it exists before the migration runs, so Sales keeps working until then)');
   await page.getByRole('tab', { name: 'Support' }).click();
   await page.getByText('Upsell closed').first().waitFor();
   check(await page.getByText('An add-on sold to an existing client').first().isVisible(), 'a Support rule shows its description');
