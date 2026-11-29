@@ -14625,7 +14625,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
     // the review meeting, the report and the improvement plan
     r = await api('a', 'POST', `/performance/weeks/${wk.id}/schedule`, { startsAt: future.toISOString() });
-    check(r.status === 403, 'telecaller performance API: only HR schedules a review meeting', r);
+    check(r.status === 404, 'telecaller performance API: an employee who may not see the Telecaller does not find the week (out of scope is not found)', r);
+    r = await api('tcl', 'POST', `/performance/weeks/${wk.id}/schedule`, { startsAt: future.toISOString() });
+    check(r.status === 403, 'telecaller performance API: only HR schedules a review meeting (the Telecaller sees the week, but may not)', r);
     r = await api('hr', 'POST', `/performance/weeks/${wk.id}/schedule`, {});
     check(r.status === 422, 'telecaller performance API: a meeting needs its time', r);
     r = await api('hr', 'POST', `/performance/weeks/${wk.id}/schedule`, { startsAt: future.toISOString(), note: 'Weekly call target review' });
