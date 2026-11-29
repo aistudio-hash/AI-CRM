@@ -156,7 +156,8 @@ const Kpi: React.FC<{ label: string; value: string; foot?: string; tone?: 'neutr
   </div>
 );
 
-const KpiStrip: React.FC<{ d: CompanyOverviewData }> = ({ d }) => {
+/** Also shown on the Accounts Department overview, so both screens show the same figures from the same database call. */
+export const KpiStrip: React.FC<{ d: CompanyOverviewData }> = ({ d }) => {
   const m = d.money;
   const inc = change(m.incomeThisMonth, m.incomeLastMonth);
   const net = m.incomeThisMonth - m.expensesThisMonth;
