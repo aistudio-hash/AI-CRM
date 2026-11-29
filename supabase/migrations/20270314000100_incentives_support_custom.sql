@@ -468,3 +468,303 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.incentive_setup() from public, anon;
 grant execute on function public.incentive_setup() to authenticated;
+
+-- ---------------------------------------------------------------------------
+-- 4. Claims: the employee claims a custom incentive, the CEO of their department decides, each level is credited its share
+-- ---------------------------------------------------------------------------
+-- The person at the top of someone's chain on a side (their department's CEO, when it has one).
+create or replace function private.incentive_top(p_profile uuid, p_function text)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select c.profile_id from private.incentive_chain_for(p_profile, p_function) c order by c.ord desc limit 1
+$$;
+revoke all on function private.incentive_top(uuid, text) from public, anon, authenticated;
+
+-- May this person decide this claim? The Super Admin any; an Operations Head the claims of people in the departments they own. Never
+-- one's own claim (an Operations Head's own claim goes to the Super Admin).
+create or replace function private.incentive_can_decide(me public.profiles, c public.incentive_claims)
+returns boolean language sql stable security definer set search_path = '' as $$
+  select me.id is not null and me.id <> c.claimant_id and (
+    me.role = 'SUPER_ADMIN'
+    or (me.is_operations_head and exists (
+          select 1 from public.profiles p join public.department_operations_owner o on o.department_id = p.department_id
+           where p.id = c.claimant_id and o.operations_head_id = me.id)))
+$$;
+revoke all on function private.incentive_can_decide(public.profiles, public.incentive_claims) from public, anon, authenticated;
+
+create or replace function private.incentive_claim_json(c public.incentive_claims, p_viewer uuid)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', c.id, 'note', c.note, 'occurredOn', c.occurred_on, 'evidenceFileId', c.evidence_file_id, 'status', c.status,
+    'createdAt', c.created_at, 'decidedAt', c.decided_at, 'decisionNote', c.decision_note,
+    'decidedBy', (select p.full_name from public.profiles p where p.id = c.decided_by),
+    'rule', (select jsonb_build_object('id', r.id, 'name', r.name, 'description', r.description, 'departmentFunction', r.department_function)
+               from public.incentive_rules r where r.id = c.rule_id),
+    'claimant', (select jsonb_build_object('id', p.id, 'name', p.full_name, 'department', d.name)
+                   from public.profiles p left join public.departments d on d.id = p.department_id where p.id = c.claimant_id),
+    -- what the viewer was credited for this claim (their share), or what the claimant would get when it is still waiting
+    'amount', case when c.status = 'APPROVED'
+                   then (select sum(e.amount) from public.earnings e where e.event_ref = 'CLAIM:' || c.id and e.profile_id = p_viewer and e.status = 'EARNED')
+                   when c.status = 'PENDING' then private.incentive_amount(c.rule_id, c.claimant_id) end)
+$$;
+revoke all on function private.incentive_claim_json(public.incentive_claims, uuid) from public, anon, authenticated;
+
+-- An approved claim pays like a sale of one unit: the claimant gets what reached them (within the rule's monthly cap), each level above
+-- what it holds minus what it passed down. Idempotent: earnings are unique per person, rule, event and role.
+create or replace function private.earn_claim(c public.incentive_claims)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  r public.incentive_rules;
+  v_ref text := 'CLAIM:' || c.id;
+  v_below numeric := 0;
+  v_first boolean := true;
+  v_amt numeric;
+  v_part numeric;
+  v_used numeric;
+  ch record;
+begin
+  select * into r from public.incentive_rules where id = c.rule_id;
+  if r.id is null then return; end if;
+  for ch in select * from private.incentive_chain_for(c.claimant_id, r.department_function) order by ord loop
+    v_amt := private.incentive_amount(r.id, ch.profile_id);
+    if v_first then
+      v_part := v_amt;
+      if r.monthly_cap is not null then
+        -- the cap is shared by every version of the rule, per office month (as for demo and visit rewards)
+        select coalesce(sum(amount), 0) into v_used from public.earnings
+         where profile_id = ch.profile_id and rule_id in (select l.id from private.incentive_lineage(r.id) l) and status = 'EARNED' and event_ref <> v_ref
+           and date_trunc('month', earned_at at time zone 'Asia/Kolkata') = date_trunc('month', now() at time zone 'Asia/Kolkata');
+        v_part := least(v_part, greatest(r.monthly_cap - v_used, 0));
+      end if;
+      perform private.earn(ch.profile_id, r.id, 'CUSTOM', v_ref, 'CLOSER', null, r.service_code, 1, v_part, c.occurred_on);
+      v_first := false;
+    else
+      perform private.earn(ch.profile_id, r.id, 'CUSTOM', v_ref, case ch.level when 'TEAM_HEAD' then 'TEAM_LEAD' else ch.level end,
+                           null, r.service_code, 1, greatest(v_amt - v_below, 0), c.occurred_on);
+    end if;
+    v_below := greatest(v_amt, v_below);
+  end loop;
+end $$;
+revoke all on function private.earn_claim(public.incentive_claims) from public, anon, authenticated;
+
+-- The custom incentives the caller can claim: in force, reaching them through their chain, with something for them.
+create or replace function public.incentive_claimable_rules()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  me public.profiles;
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null then
+    raise exception 'FORBIDDEN: Sign in with an active account.' using errcode = '42501';
+  end if;
+  return coalesce((
+    select jsonb_agg(jsonb_build_object('ruleId', r.id, 'name', r.name, 'description', r.description, 'departmentFunction', r.department_function,
+                                        'myAmount', private.incentive_amount(r.id, me.id)) order by r.name)
+      from public.incentive_rules r
+     where r.event_type = 'CUSTOM' and private.incentive_rule_active(r, now())
+       and private.incentive_top(me.id, r.department_function)::text = r.scope_value
+       and private.incentive_amount(r.id, me.id) > 0), '[]'::jsonb);
+end $$;
+revoke all on function public.incentive_claimable_rules() from public, anon;
+grant execute on function public.incentive_claimable_rules() to authenticated;
+
+-- p: ruleId, note, occurredOn (a date, not in the future, within the rule's period), evidenceFileId (optional).
+create or replace function public.incentive_claim_submit(p jsonb)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  r public.incentive_rules;
+  v_note text := btrim(coalesce(p ->> 'note', ''));
+  v_on date;
+  v_top uuid;
+  c public.incentive_claims;
+  v_admin uuid;
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null then
+    raise exception 'FORBIDDEN: Sign in with an active account.' using errcode = '42501';
+  end if;
+  select * into r from public.incentive_rules where id::text = p ->> 'ruleId' and event_type = 'CUSTOM';
+  if r.id is null then
+    raise exception 'NOT_FOUND: This incentive does not exist.' using errcode = 'P0001';
+  end if;
+  if not private.incentive_rule_active(r, now()) then
+    raise exception 'VALIDATION_ERROR: This incentive has ended.' using errcode = 'P0001';
+  end if;
+  v_top := private.incentive_top(me.id, r.department_function);
+  if v_top is null or v_top::text <> r.scope_value or private.incentive_amount(r.id, me.id) <= 0 then
+    raise exception 'FORBIDDEN: This incentive is not for you.' using errcode = '42501';
+  end if;
+  if length(v_note) < 1 or length(v_note) > 2000 then
+    raise exception 'VALIDATION_ERROR: Describe what you did (up to 2000 characters).' using errcode = 'P0001';
+  end if;
+  begin
+    v_on := coalesce(nullif(p ->> 'occurredOn', '')::date, private.office_today());
+  exception when others then
+    raise exception 'VALIDATION_ERROR: Enter the date it happened.' using errcode = 'P0001';
+  end;
+  if v_on > private.office_today() or v_on < r.active_from then
+    raise exception 'VALIDATION_ERROR: The date must be today or earlier, and not before the incentive started (%).', r.active_from using errcode = 'P0001';
+  end if;
+  if not private.incentive_eligible(me.id, v_on) then
+    raise exception 'VALIDATION_ERROR: Incentives start after your first days in the company.' using errcode = 'P0001';
+  end if;
+  begin
+    insert into public.incentive_claims (rule_id, claimant_id, note, evidence_file_id, occurred_on)
+    values (r.id, me.id, v_note, nullif(p ->> 'evidenceFileId', '')::uuid, v_on) returning * into c;
+  exception when unique_violation then
+    raise exception 'CONFLICT: You already claimed this.' using errcode = 'P0001';
+  end;
+  perform private.write_audit('INCENTIVE_CLAIM_SUBMITTED', 'incentive_claim', c.id, me.department_id, me.team_id,
+    jsonb_build_object('ruleId', r.id, 'occurredOn', v_on));
+  -- the decider: the CEO of the claimant's department; an Operations Head's own claim goes to the Super Admin(s)
+  if v_top <> me.id then
+    perform private.notify(v_top, 'INCENTIVE_CLAIM_SUBMITTED', 'Incentive claim to decide',
+      me.full_name || ' claims "' || r.name || '".', 'incentive_claim', c.id, jsonb_build_object('claimId', c.id));
+  else
+    for v_admin in select id from public.profiles where role = 'SUPER_ADMIN' and status = 'ACTIVE' loop
+      perform private.notify(v_admin, 'INCENTIVE_CLAIM_SUBMITTED', 'Incentive claim to decide',
+        me.full_name || ' claims "' || r.name || '".', 'incentive_claim', c.id, jsonb_build_object('claimId', c.id));
+    end loop;
+  end if;
+  return private.incentive_claim_json(c, me.id);
+end $$;
+revoke all on function public.incentive_claim_submit(jsonb) from public, anon;
+grant execute on function public.incentive_claim_submit(jsonb) to authenticated;
+
+create or replace function public.incentive_claim_withdraw(p_claim uuid)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  c public.incentive_claims;
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  select * into c from public.incentive_claims where id = p_claim for update;
+  if me.id is null or c.id is null or c.claimant_id <> me.id then
+    raise exception 'NOT_FOUND: This claim does not exist.' using errcode = 'P0001';
+  end if;
+  if c.status <> 'PENDING' then
+    raise exception 'CONFLICT: Only a waiting claim can be withdrawn.' using errcode = 'P0001';
+  end if;
+  update public.incentive_claims set status = 'WITHDRAWN', updated_at = now() where id = c.id returning * into c;
+  perform private.write_audit('INCENTIVE_CLAIM_WITHDRAWN', 'incentive_claim', c.id, me.department_id, me.team_id, '{}'::jsonb);
+  return private.incentive_claim_json(c, me.id);
+end $$;
+revoke all on function public.incentive_claim_withdraw(uuid) from public, anon;
+grant execute on function public.incentive_claim_withdraw(uuid) to authenticated;
+
+create or replace function public.incentive_claims_mine(p_limit integer default 200)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  me public.profiles;
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null then
+    raise exception 'FORBIDDEN: Sign in with an active account.' using errcode = '42501';
+  end if;
+  return coalesce((select jsonb_agg(private.incentive_claim_json(c, me.id) order by c.created_at desc)
+                     from (select * from public.incentive_claims where claimant_id = me.id order by created_at desc
+                            limit least(greatest(coalesce(p_limit, 200), 1), 500)) c), '[]'::jsonb);
+end $$;
+revoke all on function public.incentive_claims_mine(integer) from public, anon;
+grant execute on function public.incentive_claims_mine(integer) to authenticated;
+
+-- p_status: 'PENDING' (waiting), 'DECIDED' (approved, rejected or revoked) or 'ALL'. Paged in the database.
+create or replace function public.incentive_claims_to_decide(p_status text default 'PENDING', p_offset integer default 0, p_limit integer default 10)
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  v_total integer;
+  v_items jsonb;
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  if me.id is null or not (me.role = 'SUPER_ADMIN' or me.is_operations_head) then
+    raise exception 'FORBIDDEN: Only a CEO or the MD decides incentive claims.' using errcode = '42501';
+  end if;
+  with mine as (
+    select c.* from public.incentive_claims c
+     where private.incentive_can_decide(me, c)
+       and case coalesce(p_status, 'PENDING') when 'PENDING' then c.status = 'PENDING'
+                                              when 'DECIDED' then c.status in ('APPROVED', 'REJECTED', 'REVOKED')
+                                              else c.status <> 'WITHDRAWN' end)
+  select (select count(*) from mine),
+         coalesce((select jsonb_agg(private.incentive_claim_json(x, me.id) order by x.created_at desc)
+                     from (select * from mine order by created_at desc offset greatest(coalesce(p_offset, 0), 0)
+                            limit least(greatest(coalesce(p_limit, 10), 1), 100)) x), '[]'::jsonb)
+    into v_total, v_items;
+  return jsonb_build_object('total', v_total, 'items', v_items);
+end $$;
+revoke all on function public.incentive_claims_to_decide(text, integer, integer) from public, anon;
+grant execute on function public.incentive_claims_to_decide(text, integer, integer) to authenticated;
+
+create or replace function public.incentive_claim_decide(p_claim uuid, p_approve boolean, p_note text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles;
+  c public.incentive_claims;
+  r public.incentive_rules;
+  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+begin
+  select * into me from public.profiles where id = auth.uid() and status = 'ACTIVE';
+  -- the row lock makes two deciders at the same moment wait for each other: the second sees the decision and is refused
+  select * into c from public.incentive_claims where id = p_claim for update;
+  if me.id is null or c.id is null then
+    raise exception 'NOT_FOUND: This claim does not exist.' using errcode = 'P0001';
+  end if;
+  if not private.incentive_can_decide(me, c) then
+    raise exception 'FORBIDDEN: Only the CEO of the employee''s department (or the MD) decides this claim, and never their own.' using errcode = '42501';
+  end if;
+  if c.status <> 'PENDING' then
+    raise exception 'CONFLICT: This claim was already decided.' using errcode = 'P0001';
+  end if;
+  if p_approve is null then
+    raise exception 'VALIDATION_ERROR: Approve or reject the claim.' using errcode = 'P0001';
+  end if;
+  if not p_approve and v_note is null then
+    raise exception 'VALIDATION_ERROR: Add a note for the employee.' using errcode = 'P0001';
+  end if;
+  if v_note is not null and length(v_note) > 2000 then
+    raise exception 'VALIDATION_ERROR: Keep the note under 2000 characters.' using errcode = 'P0001';
+  end if;
+  update public.incentive_claims
+     set status = case when p_approve then 'APPROVED' else 'REJECTED' end, decided_by = me.id, decided_at = now(), decision_note = v_note, updated_at = now()
+   where id = c.id returning * into c;
+  if p_approve then
+    perform private.earn_claim(c);
+  end if;
+  select * into r from public.incentive_rules where id = c.rule_id;
+  perform private.write_audit(case when p_approve then 'INCENTIVE_CLAIM_APPROVED' else 'INCENTIVE_CLAIM_REJECTED' end, 'incentive_claim', c.id,
+    me.department_id, me.team_id, jsonb_build_object('ruleId', c.rule_id, 'claimantId', c.claimant_id, 'note', v_note));
+  perform private.notify(c.claimant_id, 'INCENTIVE_CLAIM_DECIDED', case when p_approve then 'Incentive claim approved' else 'Incentive claim rejected' end,
+    '"' || r.name || '"' || case when p_approve then ' was approved; it is in your wallet.' else ' was rejected: ' || v_note end,
+    'incentive_claim', c.id, jsonb_build_object('claimId', c.id, 'approved', p_approve));
+  return private.incentive_claim_json(c, me.id);
+end $$;
+revoke all on function public.incentive_claim_decide(uuid, boolean, text) from public, anon;
+grant execute on function public.incentive_claim_decide(uuid, boolean, text) to authenticated;
+
+-- The MD undoes an approval given by mistake: every share is reversed (the wallet shows the reversal).
+create or replace function public.incentive_claim_revoke(p_claim uuid, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  me public.profiles := private.require_incentive_admin();
+  c public.incentive_claims;
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+begin
+  select * into c from public.incentive_claims where id = p_claim for update;
+  if c.id is null then
+    raise exception 'NOT_FOUND: This claim does not exist.' using errcode = 'P0001';
+  end if;
+  if c.status <> 'APPROVED' then
+    raise exception 'CONFLICT: Only an approved claim can be revoked.' using errcode = 'P0001';
+  end if;
+  if v_reason is null or length(v_reason) > 2000 then
+    raise exception 'VALIDATION_ERROR: Give the reason (up to 2000 characters).' using errcode = 'P0001';
+  end if;
+  update public.incentive_claims set status = 'REVOKED', decision_note = v_reason, updated_at = now() where id = c.id returning * into c;
+  perform private.reverse_event('CLAIM:' || c.id);
+  perform private.write_audit('INCENTIVE_CLAIM_REVOKED', 'incentive_claim', c.id, null, null, jsonb_build_object('reason', v_reason));
+  perform private.notify(c.claimant_id, 'INCENTIVE_CLAIM_DECIDED', 'Incentive claim revoked', 'An approved claim was revoked: ' || v_reason,
+    'incentive_claim', c.id, jsonb_build_object('claimId', c.id, 'approved', false));
+  return private.incentive_claim_json(c, me.id);
+end $$;
+revoke all on function public.incentive_claim_revoke(uuid, text) from public, anon;
+grant execute on function public.incentive_claim_revoke(uuid, text) to authenticated;
