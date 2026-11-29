@@ -6845,6 +6845,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 404, 'business associate API: another Business Associate cannot generate its PDF', r);
   r = await api('ba1', 'GET', `/ba/quotations/${quoteId}/file`);
   check(r.status === 404, 'business associate API: there is no file before it is finalised', r);
+  // standard quotations: the 10 % discount needs the CEO's (here the MD's) approval before the PDF
+  r = await api('ba1', 'POST', `/ba/quotations/${quoteId}/finalize`, {});
+  check(r.status === 422 && /must approve/.test(r.json.error.message), 'business associate API: a discount is not finalised before it is approved', r);
+  r = await api('ba1', 'POST', `/quotations/${quoteId}/request-approval`, {});
+  check(r.status === 200 && r.json.data.approvalStatus === 'PENDING', 'business associate API: the Business Associate asks for the approval', r);
+  r = await api('sa', 'POST', `/quotations/${quoteId}/decide`, { approve: true });
+  check(r.status === 200 && r.json.data.approvalStatus === 'APPROVED', 'business associate API: the MD approves the discount', r);
   r = await api('ba1', 'POST', `/ba/quotations/${quoteId}/finalize`, {});
   check(r.status === 200 && r.json.data.status === 'FINAL' && r.json.data.hasPdf, 'business associate API: the quotation is finalised and its PDF generated', r);
   const qRow = (await db.query(`select pdf_bucket, pdf_path, pdf_provider, pdf_size, valid_until::text, status from ba_quotations where id = $1`, [quoteId])).rows[0];
@@ -6869,6 +6876,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.revision === 2 && r.json.data.number === quoteNo && r.json.data.status === 'DRAFT', 'business associate API: a revision is a new draft with the same number', r);
   const rev2 = r.json.data.id as string;
   r = await api('ba1', 'PATCH', `/ba/quotations/${rev2}`, { reviewed: true, validityDays: 20 });
+  await api('ba1', 'POST', `/quotations/${rev2}/request-approval`, {});
+  await api('sa', 'POST', `/quotations/${rev2}/decide`, { approve: true });
   r = await api('ba1', 'POST', `/ba/quotations/${rev2}/finalize`, {});
   check(r.status === 200 && r.json.data.revision === 2, 'business associate API: revision 2 is finalised', r);
   check(fake.objects.size === 2, 'business associate API: both revisions\' PDFs are kept', [...fake.objects.keys()]);
@@ -15000,6 +15009,87 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     await db.query(`delete from public.telecaller_targets where department_id = $1`, [wab.id]);
     await db.query(`update public.telecaller_review_policy set enabled = false, review_below_pct = 70 where id`);
     await db.query(`update public.profiles set status = 'SUSPENDED' where id = any($1::uuid[])`, [[tcA, tcB, tcD]]).catch(() => undefined);
+  }
+}
+
+// ---- Standard quotations (20270315000100): a Sales member's quotation for a lead, the CEO's (MD's) approval of the discount, the PDF,
+// sending by e-mail through a local mock provider, the client's answer. Telecallers make none; a missing e-mail leaves it final; two sends make one.
+{
+  console.log('--- standard quotations');
+  const envKeys = ['AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM', 'AUTOMATION_TEST_RECIPIENTS', 'STORAGE_PROVIDER', 'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET'];
+  const envBefore = Object.fromEntries(envKeys.map(k => [k, process.env[k]]));
+  const mails: any[] = [];
+  const mp = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', c => (raw += c));
+    req.on('end', () => {
+      mails.push(JSON.parse(raw || '{}'));
+      // a slow mail server: two clicks overlap
+      setTimeout(() => res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ id: `qmsg-${mails.length}` })), 150);
+    });
+  });
+  await new Promise<void>(rs => mp.listen(0, '127.0.0.1', rs));
+  const fake = await startFakeR2({ key: 'r2-q-key', secret: 'r2-q-secret', bucket: 'amuwa-files', cors: false });
+  Object.assign(process.env, {
+    AUTOMATION_MODE: 'live', EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_test_key', EMAIL_API_BASE_URL: `http://127.0.0.1:${(mp.address() as any).port}`,
+    EMAIL_FROM: 'Amuwa Corporation <meta@amuwa.com>', AUTOMATION_TEST_RECIPIENTS: 'quote.client@example.com',
+    STORAGE_PROVIDER: 'r2', R2_ENDPOINT: fake.endpoint, R2_ACCESS_KEY_ID: 'r2-q-key', R2_SECRET_ACCESS_KEY: 'r2-q-secret', R2_BUCKET: 'amuwa-files'
+  });
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  await db.query(`insert into public.service_prices (service_code, unit_label, unit_price, gst_rate, max_discount_pct, is_active) values ($1, 'one time', 10000, 18, 20, true)
+                  on conflict (service_code) do update set unit_price = 10000, gst_rate = 18, max_discount_pct = 20, is_active = true`, [svc]);
+  try {
+    r = await api('a', 'POST', '/pipeline/leads', { name: 'Quote Client', company: 'Quote Co', phone: '+91 98200 77001', leadSource: 'Instagram', services: [svc] });
+    check(r.status === 201, 'quotations API: the member adds a lead', r);
+    const lead = r.json.data.id as string;
+    const body = { customerId: lead, items: [{ serviceCode: svc, quantity: 1, unitPrice: 10000, discountPct: 10, gstRate: 18 }], gstApplicable: true, validityDays: 15, paymentTerms: '50% advance' };
+    r = await api('tcA', 'POST', '/quotations', body);
+    check(r.status === 403 || r.status === 404, 'quotations API: a Telecaller cannot make a quotation', r);
+    r = await api('a', 'POST', '/quotations', body);
+    check(r.status === 201 && /^QT-\d{4}-\d{5}$/.test(r.json.data.number) && r.json.data.needsApproval && r.json.data.total === 10620 && r.json.data.client.company === 'Quote Co',
+      'quotations API: the member makes a quotation for their lead in the standard format; the discount needs approval', r);
+    const id = r.json.data.id as string;
+    const no = r.json.data.number as string;
+    r = await api('a', 'POST', `/quotations/${id}/finalize`, {});
+    check(r.status === 422 && /must approve/.test(r.json.error.message), 'quotations API: no PDF before the CEO approves the discount', r);
+    r = await api('a', 'POST', `/quotations/${id}/request-approval`, {});
+    check(r.status === 200 && r.json.data.approvalStatus === 'PENDING', 'quotations API: approval is requested', r);
+    r = await api('a', 'POST', `/quotations/${id}/decide`, { approve: true });
+    check(r.status === 403, 'quotations API: the member cannot approve their own discount', r);
+    r = await api('sa', 'POST', `/quotations/${id}/decide`, { approve: false });
+    check(r.status === 422, 'quotations API: a refusal needs a note', r);
+    r = await api('sa', 'GET', '/quotations?approval=PENDING&pageSize=50');
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === id && x.canDecide), 'quotations API: it waits in the approvals list', r);
+    r = await api('sa', 'POST', `/quotations/${id}/decide`, { approve: true });
+    check(r.status === 200 && r.json.data.approvalStatus === 'APPROVED', 'quotations API: the MD approves', r);
+    r = await api('a', 'POST', `/quotations/${id}/finalize`, {});
+    check(r.status === 200 && r.json.data.status === 'FINAL' && r.json.data.hasPdf, 'quotations API: the PDF is generated', r);
+    const row = (await db.query(`select pdf_path from public.ba_quotations where id = $1`, [id])).rows[0];
+    check(fake.objects.has(`ba-documents/${row.pdf_path}`) && row.pdf_path.includes(`/customers/${lead}/quotation-${no}-r1.pdf`), 'quotations API: stored privately under the customer', row);
+    // no e-mail on the lead: nothing is sent, it stays final
+    r = await api('a', 'POST', `/quotations/${id}/send`, {});
+    check(r.status === 422 && /e-mail/.test(r.json.error.message) && mails.length === 0, 'quotations API: without the client\'s e-mail nothing is sent', r);
+    r = await api('a', 'GET', `/quotations/${id}`);
+    check(r.json.data.status === 'FINAL', 'quotations API: and the quotation stays final', r);
+    await db.query(`update public.customers set email = 'quote.client@example.com' where id = $1`, [lead]);
+    const [s1, s2] = await Promise.all([api('a', 'POST', `/quotations/${id}/send`, {}), api('a', 'POST', `/quotations/${id}/send`, {})]);
+    const okSends = [s1, s2].filter(x => x.status === 200 && x.json.data.delivery.email.outcome === 'SENT');
+    check(okSends.length === 1 && [s1, s2].some(x => x.status === 409) && mails.length === 1, 'quotations API: two clicks on Send send one e-mail', { s1: s1.json, s2: s2.json, mails: mails.length });
+    check(okSends[0].json.data.quotation.status === 'SENT' && mails[0].attachments?.[0]?.filename === `${no}-r1.pdf` && /Quotation QT-/.test(mails[0].subject),
+      'quotations API: the client gets the e-mail with the PDF; the quotation is sent', mails[0]?.subject);
+    r = await api('tcA', 'POST', `/quotations/${id}/outcome`, { outcome: 'ACCEPTED' });
+    check(r.status === 404 || r.status === 403, 'quotations API: a Telecaller cannot record the answer', r);
+    r = await api('a', 'POST', `/quotations/${id}/outcome`, { outcome: 'ACCEPTED', note: 'Signed on the call' });
+    check(r.status === 200 && r.json.data.status === 'ACCEPTED', 'quotations API: the client accepted', r);
+    r = await api('a', 'POST', `/quotations/${id}/outcome`, { outcome: 'REJECTED', note: 'x' });
+    check(r.status === 409, 'quotations API: the answer is recorded once', r);
+    r = await api('dh', 'GET', `/quotations?status=ACCEPTED&pageSize=50`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === id), 'quotations API: the Department Head sees the department\'s quotations', r);
+    r = await api('a', 'GET', `/quotations/${id}/file?action=download`);
+    check(r.status === 200 && r.json.data.fileName === `${no}-r1.pdf`, 'quotations API: the PDF of a sent quotation still downloads', r);
+  } finally {
+    for (const k of envKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
+    mp.close();
   }
 }
 
