@@ -45,6 +45,7 @@ import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { DashboardShell, type ShellNavGroup } from '../layout/shell';
 import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './head/HeadOverview';
+import { QuotationsPage } from '../quotations/QuotationsPage';
 import { HeadAssign } from './head/HeadAssign';
 import { MyReviews } from '../hr/reviews/MyReviews';
 import { HeadReports } from './head/HeadReports';
@@ -138,6 +139,8 @@ export const DepartmentHeadDashboard: React.FC = () => {
           ...(!isAccounts ? [{ id: 'leads', label: 'Leads', icon: UserPlus }] : []),
           { id: 'customers', label: 'Customers', icon: Users },
           ...(!isAccounts ? [{ id: 'invoices', label: 'Invoices', icon: FileText }] : []),
+          // standard quotations (20270315000100): a Sales head sees the department's; the CEO sees all of their departments' and approves discounts
+          ...(!isAccounts && (!supportSide || operationsHead) ? [{ id: 'quotations', label: 'Quotations', icon: FileText }] : []),
           // Panel / Message recharges of the Support side (the database decides which records a head sees)
           ...(supportSide && !isAccounts ? [{ id: 'recharges', label: 'Recharges', icon: Receipt }] : []),
           { id: 'import', label: 'Import Customers', icon: FileSpreadsheet },
@@ -220,6 +223,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'overview' && <div className="mb-6"><TeamAttendanceSummary /></div>}
       {nav === 'overview' && <HeadOverview data={data} go={go} onAddLead={() => { setAddLead(n => n + 1); go('leads'); }} />}
       {nav === 'operations' && operationsHead && <OperationsDashboard />}
+      {nav === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
       {nav === 'assign' && <HeadAssign data={data} query={taskQuery} />}
       {nav === 'work-updates' && <WorkUpdatesPanel />}
       {nav === 'reports' && <HeadReports data={data} />}

@@ -1,4 +1,4 @@
-import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileUp, Handshake, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
+import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
 import type { ShellNavGroup, ShellNavItem } from '../layout/shell';
 
 /**
@@ -68,6 +68,8 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
           { id: 'income', label: 'Department Income', icon: TrendingUp },
           // the amounts the head passes to the people below them
           { id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal },
+          // the department's quotations; the CEO approves their discounts (20270315000100)
+          { id: 'quotations', label: 'Quotations', icon: FileText },
           { id: 'reports', label: 'Sales Reports', icon: ReceiptIndianRupee },
           { ...o.reportsNav, badge: o.reportsBadge }
         ]
