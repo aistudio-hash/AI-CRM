@@ -4,7 +4,7 @@
  */
 import { registerUnifiedDepartments } from '../auth/departmentRoles';
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
-import type { TcPerformanceList, TcPolicy, TcProfile, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
+import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
@@ -1255,5 +1255,18 @@ export const telecallerPerformanceApi = {
   recalculate: (weekId: string, reason: string) => api.post<TcWeekRow>(`/performance/weeks/${weekId}/recalculate`, { reason }),
   schedule: (weekId: string, body: { startsAt?: string; cancel?: boolean; note?: string }) => api.post<TcWeekRow>(`/performance/weeks/${weekId}/schedule`, body),
   report: (weekId: string, body: Record<string, unknown>) => api.post<TcProfile>(`/performance/weeks/${weekId}/report`, body),
-  closePlan: (planId: string, remarks: string) => api.post<TcProfile>(`/performance/plans/${planId}/close`, { remarks })
+  closePlan: (planId: string, remarks: string) => api.post<TcProfile>(`/performance/plans/${planId}/close`, { remarks }),
+  /** the signed-in Telecaller's own figures */
+  mine: () => api.get<TcProfile>('/performance/telecallers/me'),
+  updateTarget: (id: string, body: { dailyCalls?: number; weeklyCalls?: number | null; effectiveFrom: string; note?: string }) =>
+    api.patch<TcTarget[]>(`/performance/telecallers/targets/${id}`, body),
+  reviews: (q: { status?: string; departmentId?: string; teamId?: string; profileId?: string; from?: string; to?: string } = {}) =>
+    api.get<TcReviewList>('/performance/reviews', Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>),
+  pendingReviews: () => api.get<TcReviewList>('/performance/reviews/pending'),
+  review: (weekId: string) => api.get<TcReviewDetail>(`/performance/weeks/${weekId}`),
+  cancel: (weekId: string, reason?: string) => api.post<TcWeekRow>(`/performance/weeks/${weekId}/cancel`, reason ? { reason } : {}),
+  createPlan: (body: { profileId: string; reportId?: string; targets: string; support?: string; commitments?: string; startDate?: string; deadline: string; followUpDate?: string | null }) =>
+    api.post<TcProfile>('/performance/plans', body),
+  updatePlan: (planId: string, body: { targets?: string; support?: string; commitments?: string; startDate?: string; deadline?: string; followUpDate?: string | null }) =>
+    api.patch<TcProfile>(`/performance/plans/${planId}`, body)
 };

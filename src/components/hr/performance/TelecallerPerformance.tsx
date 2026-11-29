@@ -195,11 +195,12 @@ export const TelecallerPerformance: React.FC<{ title?: string }> = ({ title = 'T
               <select aria-label="Department" className={selectCls} value={filters.departmentId ?? ''} onChange={e => setFilters(f => ({ ...f, departmentId: e.target.value || undefined }))}>
                 <option value="">All departments</option>{data.options.departments.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select>)}
           </div>
-          {!data.policy.enabled && <p className="text-xs rounded-xl bg-amber-50 text-amber-900 p-2">Automatic review meetings are off until management approves the thresholds (Review policy tab).</p>}
+          {data.policy && !data.policy.enabled && <p className="text-xs rounded-xl bg-amber-50 text-amber-900 p-2">Automatic review meetings are off until management approves the thresholds (Review policy tab).</p>}
           {syncIssue && <p className="text-xs rounded-xl bg-rose-50 text-rose-800 p-2">Crocodial call-log sync problem ({syncIssue.connection}): weeks stay "Call sync pending" until the logs are read again.</p>}
           {c && (
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2" data-testid="tc-cards">
               <StatCard label="Telecallers" value={c.telecallers} />
+              <StatCard label="Evaluated" value={c.evaluated} />
               <StatCard label="Average achievement" value={pctText(c.average)} />
               <StatCard label="Target achieved" value={c.achieved} active={filters.category === 'TARGET_ACHIEVED'} onClick={() => toggle('category', 'TARGET_ACHIEVED')} />
               <StatCard label="On track" value={c.onTrack} active={filters.category === 'ON_TRACK'} onClick={() => toggle('category', 'ON_TRACK')} />

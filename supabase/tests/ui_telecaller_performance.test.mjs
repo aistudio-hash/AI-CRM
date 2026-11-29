@@ -66,7 +66,7 @@ function api(req, res, body) {
   if (p === '/performance/weeks/w1/report') {
     if (body.outcome === 'IMPROVEMENT_PLAN' && !body.plan) return fail(res, 422, 'VALIDATION_ERROR', 'An improvement plan needs the agreed targets and the review deadline.');
     wk = { ...wk, reviewStatus: 'COMPLETED' };
-    reports = [{ id: 'r1', meetingId: 'm1', outcome: body.outcome, fields: body.fields, actionItems: [], followUpDate: null, by: 'Payal HR', at: '2026-11-28T06:00:00Z' }];
+    reports = [{ id: 'r1', meetingId: 'm1', outcome: body.outcome, fields: body.fields, actionItems: body.actionItems ?? [], followUpDate: null, by: 'Payal HR', at: '2026-11-28T06:00:00Z' }];
     if (body.plan) plans = [{ id: 'pl1', targets: body.plan.targets, support: null, startDate: '2026-11-28', deadline: body.plan.deadline, status: 'OPEN', closedRemarks: null, closedAt: null }];
     return ok(res, profile());
   }
@@ -135,10 +135,30 @@ try {
     await form.getByLabel('Outcome').selectOption('IMPROVEMENT_PLAN');
     await form.getByLabel('Agreed targets (required)').fill('80% of the adjusted target for three weeks');
     await form.getByLabel('Review deadline (required)').fill('2026-12-19');
+    await form.getByLabel('Employee commitments').fill('Call list ready by 10:00');
+    // an action item needs the responsible person and a deadline; an attachment is an https link
+    await form.getByRole('button', { name: 'Add action item' }).click();
+    await form.getByLabel('Action 1', { exact: true }).fill('Script training');
+    await form.getByRole('button', { name: 'Save report' }).click();
+    await page.getByText('Each action item needs the action, the responsible person and a deadline.').first().waitFor();
+    check(!calls.some(c => c.path === '/performance/weeks/w1/report'), `${label}: an incomplete action item is not sent`);
+    await form.getByLabel('Responsible person 1', { exact: true }).fill('Team Lead');
+    await form.getByLabel('Deadline 1', { exact: true }).fill('2026-12-05');
+    await form.getByRole('button', { name: 'Add attachment link' }).click();
+    await form.getByLabel('Attachment name 1', { exact: true }).fill('Call notes');
+    await form.getByLabel('Link 1', { exact: true }).fill('http://example.com/notes.pdf');
+    await form.getByRole('button', { name: 'Save report' }).click();
+    await page.getByText('Each attachment needs a name and an https link.').first().waitFor();
+    check(!calls.some(c => c.path === '/performance/weeks/w1/report'), `${label}: an http attachment is not sent`);
+    await form.getByLabel('Link 1', { exact: true }).fill('https://example.com/notes.pdf');
+    await form.getByLabel('Participants (comma separated)').fill('Payal HR, Asha Caller');
     await form.getByRole('button', { name: 'Save report' }).click();
     await page.getByText('Meeting report saved. The review is completed.').first().waitFor();
     const rep = calls.find(c => c.path === '/performance/weeks/w1/report');
     check(rep && rep.body.outcome === 'IMPROVEMENT_PLAN' && rep.body.plan.deadline === '2026-12-19' && rep.body.fields.hrObservations === 'Opening script needs work', `${label}: the report and plan are sent`, rep?.body);
+    check(rep.body.actionItems.length === 1 && rep.body.actionItems[0].owner === 'Team Lead' && rep.body.actionItems[0].due === '2026-12-05'
+      && rep.body.fields.attachments[0].url === 'https://example.com/notes.pdf' && rep.body.fields.participants.join() === 'Payal HR,Asha Caller'
+      && rep.body.plan.commitments === 'Call list ready by 10:00', `${label}: with the action item (person, deadline), the https attachment, the participants and the commitments`, rep?.body);
     await page.getByTestId('tc-plan').waitFor();
     check(/80% of the adjusted target/.test(await page.getByTestId('tc-plan').innerText()), `${label}: the improvement plan is listed`);
     await page.getByRole('button', { name: 'Close', exact: true }).click();

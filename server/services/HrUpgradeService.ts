@@ -1,6 +1,7 @@
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../shared/hrUpgrade.js';
 import { attendanceExportSchema, attendanceStatementSchema, biometricIdSchema, holidayQuerySchema, holidaySchema, reviewDecisionSchema, reviewEvaluationSchema, reviewListQuerySchema, reviewReassignSchema,
-  reviewReturnSchema, tcListQuerySchema, tcPlanCloseSchema, tcPolicySchema, tcProfileQuerySchema, tcRecalcSchema, tcReportSchema, tcScheduleSchema, tcTargetSchema } from '../../shared/hrUpgrade.js';
+  reviewReturnSchema, tcCancelSchema, tcListQuerySchema, tcPlanCloseSchema, tcPlanCreateSchema, tcPlanUpdateSchema, tcPolicySchema, tcProfileQuerySchema, tcRecalcSchema, tcReportSchema,
+  tcReviewListQuerySchema, tcScheduleSchema, tcTargetSchema, tcTargetUpdateSchema } from '../../shared/hrUpgrade.js';
 import { uuidSchema } from '../../shared/validation.js';
 import { sendHrCycleEmails } from '../automations/hrDispatcher.js';
 import { parse } from '../http/validate.js';
@@ -77,4 +78,15 @@ export class HrUpgradeService {
   }
   tcReport(id: string, body: unknown) { return this.repo.tcReport(parse(uuidSchema, id), parse(tcReportSchema, body)); }
   tcClosePlan(id: string, body: unknown) { return this.repo.tcClosePlan(parse(uuidSchema, id), parse(tcPlanCloseSchema, body).remarks); }
+  /** the signed-in Telecaller's own figures (anyone else: not found) */
+  tcMine() { return this.repo.tcMine(); }
+  tcUpdateTarget(id: string, body: unknown) { return this.repo.tcUpdateTarget(parse(uuidSchema, id), parse(tcTargetUpdateSchema, body)); }
+  tcReviews(query: unknown) { return this.repo.tcReviews(parse(tcReviewListQuerySchema, query ?? {})); }
+  /** HR's Pending scheduling queue */
+  tcPendingReviews() { return this.repo.tcReviews({ status: 'PENDING_SCHEDULING' }); }
+  tcReview(id: string) { return this.repo.tcReview(parse(uuidSchema, id)); }
+  /** cancels a scheduled meeting (the same meeting in the meetings engine) or withdraws a request still waiting for a time */
+  tcCancel(id: string, body: unknown) { return this.repo.tcSchedule(parse(uuidSchema, id), null, true, parse(tcCancelSchema, body ?? {}).reason?.trim() || null); }
+  tcCreatePlan(body: unknown) { return this.repo.tcSavePlan(parse(tcPlanCreateSchema, body)); }
+  tcUpdatePlan(id: string, body: unknown) { return this.repo.tcSavePlan({ ...parse(tcPlanUpdateSchema, body), id: parse(uuidSchema, id) }); }
 }

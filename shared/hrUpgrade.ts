@@ -248,32 +248,42 @@ export interface AttendanceExportPage { type: string; total: number; offset: num
 // ---------------------------------------------------------------------------
 // Phase 3: Telecaller performance, targets, review meetings, meeting reports, improvement plans (20270312000300)
 // ---------------------------------------------------------------------------
-export const TC_CATEGORIES = ['TARGET_ACHIEVED', 'ON_TRACK', 'NEEDS_IMPROVEMENT', 'LOW_PERFORMANCE', 'INSUFFICIENT_DATA', 'SYNC_PENDING', 'NOT_EVALUATED', 'DATA_PENDING'] as const;
+export const TC_CATEGORIES = ['TARGET_ACHIEVED', 'ON_TRACK', 'NEEDS_IMPROVEMENT', 'LOW_PERFORMANCE', 'INSUFFICIENT_DATA', 'SYNC_PENDING', 'NOT_EVALUATED', 'DATA_PENDING', 'EXEMPT'] as const;
 export const TC_REVIEW_STATUSES = ['NONE', 'PENDING_SCHEDULING', 'SCHEDULED', 'COMPLETED', 'CANCELLED', 'NOT_REQUIRED'] as const;
+// the brief's nine meeting outcomes (nothing disciplinary)
 export const TC_OUTCOMES = [
   { value: 'PERFORMANCE_REVIEWED', label: 'Performance reviewed' }, { value: 'TRAINING_REQUIRED', label: 'Training required' },
   { value: 'TECHNICAL_ISSUE', label: 'Technical issue identified' }, { value: 'TARGET_ADJUSTMENT_RECOMMENDED', label: 'Target adjustment recommended' },
-  { value: 'COACHING_REQUIRED', label: 'Coaching required' }, { value: 'IMPROVEMENT_PLAN', label: 'Improvement plan agreed' },
-  { value: 'FOLLOW_UP_MEETING', label: 'Follow-up meeting needed' }, { value: 'CONCERN_RESOLVED', label: 'Concern resolved' },
-  { value: 'MANAGEMENT_DISCUSSION', label: 'Management discussion required' }
+  { value: 'COACHING_REQUIRED', label: 'Coaching required' }, { value: 'IMPROVEMENT_PLAN', label: 'Improvement plan initiated' },
+  { value: 'FOLLOW_UP_MEETING', label: 'Follow-up meeting required' }, { value: 'CONCERN_RESOLVED', label: 'Performance concern resolved' },
+  { value: 'MANAGEMENT_DISCUSSION', label: 'Further management discussion required' }
 ] as const;
+// the text fields of HR's meeting report (the brief's list; meeting date, participants, action items and attachments have their own inputs)
 export const TC_REPORT_FIELDS = [
-  { key: 'performanceGap', label: 'Performance gap discussed', required: true }, { key: 'reasons', label: 'Reasons given by the Telecaller' },
-  { key: 'hrObservations', label: 'HR observations', required: true }, { key: 'supportNeeded', label: 'Support or training needed' },
-  { key: 'agreedActions', label: 'Agreed actions' }
+  { key: 'performanceGap', label: 'Performance gap discussed', required: true }, { key: 'employeeExplanation', label: 'Employee explanation' },
+  { key: 'hrObservations', label: 'HR observations', required: true }, { key: 'departmentFeedback', label: 'Department feedback' },
+  { key: 'technicalChallenges', label: 'Technical challenges' }, { key: 'trainingRequirements', label: 'Training requirements' },
+  { key: 'workloadConcerns', label: 'Workload concerns' }, { key: 'supportRequired', label: 'Support required' },
+  { key: 'improvementExpectations', label: 'Improvement expectations' }, { key: 'remarks', label: 'Remarks' }
 ] as const;
 
 const uuid = z.string().uuid();
+const longText = text(4000);
 export const tcListQuerySchema = z.object({
-  weekStart: isoDate.optional(), departmentId: uuid.optional(), teamId: uuid.optional(), profileId: uuid.optional(),
+  weekStart: isoDate.optional(), from: isoDate.optional(), to: isoDate.optional(),
+  departmentId: uuid.optional(), teamId: uuid.optional(), profileId: uuid.optional(),
+  // accepted so that the database can answer that the calls carry no campaign (unavailable, never zero)
+  campaign: text(80).optional(),
   category: z.enum(TC_CATEGORIES).optional(), reviewStatus: z.enum(TC_REVIEW_STATUSES).optional()
-}).strict();
+}).strict()
+  .refine(f => !f.from === !f.to, { message: 'Choose both the From and the To date.', path: ['from'] })
+  .refine(f => !f.from || !f.to || f.from <= f.to, { message: 'From Date must not be later than To Date.', path: ['from'] });
 export const tcProfileQuerySchema = z.object({ weeks: z.coerce.number().int().min(1).max(52).optional() }).strict();
 export const tcTargetSchema = z.object({
   scopeType: z.enum(['DEPARTMENT', 'TEAM', 'DESIGNATION', 'EMPLOYEE']),
   departmentId: uuid.optional(), teamId: uuid.optional(), profileId: uuid.optional(), designation: text(80).optional(),
   dailyCalls: z.number().int().min(1, 'The daily target is at least 1 call.').max(2000, 'The daily target is at most 2000 calls.'),
-  weeklyCalls: z.number().int().min(1).max(14000).optional(),
+  weeklyCalls: z.number().int().min(1).max(14000).nullable().optional(),
   effectiveFrom: isoDate, note: text(500).optional()
 }).strict().superRefine((t, ctx) => {
   const need = { DEPARTMENT: 'departmentId', TEAM: 'teamId', EMPLOYEE: 'profileId', DESIGNATION: 'designation' } as const;
@@ -281,9 +291,14 @@ export const tcTargetSchema = z.object({
   if (!t[key]) ctx.addIssue({ code: z.ZodIssueCode.custom, path: [key], message: 'Choose where the target applies.' });
   if (t.scopeType === 'DESIGNATION' && !t.departmentId) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['departmentId'], message: 'Choose the department of the designation.' });
 });
+// a change of an existing target: new figures from a date (the old row ends the day before and stays as history)
+export const tcTargetUpdateSchema = z.object({
+  dailyCalls: z.number().int().min(1, 'The daily target is at least 1 call.').max(2000, 'The daily target is at most 2000 calls.').optional(),
+  weeklyCalls: z.number().int().min(1).max(14000).nullable().optional(), effectiveFrom: isoDate, note: text(500).optional()
+}).strict();
 const pct = z.number().min(1).max(500);
 export const tcPolicySchema = z.object({
-  enabled: z.boolean(),
+  enabled: z.boolean(),   // explicit: the automatic review meetings stay off unless the request says true
   achievedPct: pct.optional(), onTrackPct: pct.optional(), needsImprovementPct: pct.optional(), reviewBelowPct: pct.optional(),
   minWorkingDays: z.number().min(0).max(7).optional(), consecutiveWeeks: z.number().int().min(1).max(8).optional(),
   minDaysBetweenReviews: z.number().int().min(0).max(180).optional(), maxAutoReviews: z.number().int().min(0).max(52).optional(),
@@ -296,15 +311,43 @@ export const tcRecalcSchema = z.object({ reason: text(1000).min(5, 'Say why the 
 export const tcScheduleSchema = z.object({
   startsAt: z.string().datetime({ offset: true }).optional(), cancel: z.boolean().default(false), note: text(300).optional()
 }).strict().refine(s => s.cancel || !!s.startsAt, { message: 'Choose the meeting time.', path: ['startsAt'] });
+export const tcCancelSchema = z.object({ reason: text(300).optional() }).strict();
+export const tcReviewListQuerySchema = z.object({
+  status: z.enum(['ALL', 'OPEN', 'PENDING_SCHEDULING', 'SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
+  departmentId: uuid.optional(), teamId: uuid.optional(), profileId: uuid.optional(), from: isoDate.optional(), to: isoDate.optional()
+}).strict();
+const planFields = {
+  targets: text(4000).min(5, 'Write the agreed targets.'), support: longText.optional(), commitments: longText.optional(),
+  startDate: isoDate.optional(), deadline: isoDate, followUpDate: isoDate.nullable().optional()
+};
+const tcPlanSchema = z.object(planFields).strict()
+  .refine(p => !p.startDate || p.startDate <= p.deadline, { message: 'The review deadline cannot be before the start date.', path: ['deadline'] });
+export const tcPlanCreateSchema = z.object({ profileId: uuid, reportId: uuid.optional(), ...planFields }).strict()
+  .refine(p => !p.startDate || p.startDate <= p.deadline, { message: 'The review deadline cannot be before the start date.', path: ['deadline'] });
+export const tcPlanUpdateSchema = z.object({
+  targets: planFields.targets.optional(), support: longText.optional(), commitments: longText.optional(),
+  startDate: isoDate.optional(), deadline: isoDate.optional(), followUpDate: isoDate.nullable().optional()
+}).strict().refine(p => Object.keys(p).length > 0, 'Change at least one field.');
+// HR's meeting report: the brief's fields; each action item names the action, the responsible person and the deadline; attachments are https links
+export const tcActionItemSchema = z.object({
+  action: text(500).min(3, 'Describe the action.'), owner: text(120).min(2, 'Name the responsible person.'), due: isoDate
+}).strict();
+export const tcAttachmentSchema = z.object({
+  name: text(200).min(1, 'Name the attachment.'), url: z.string().url('Use a full link.').max(1000).refine(u => /^https:\/\//i.test(u), 'Use an https link.')
+}).strict();
 export const tcReportSchema = z.object({
   outcome: z.enum(TC_OUTCOMES.map(o => o.value) as [string, ...string[]]),
-  fields: z.record(z.enum(TC_REPORT_FIELDS.map(f => f.key) as [string, ...string[]]), z.string().max(4000))
-    .refine(f => (f.performanceGap ?? '').trim().length >= 5 && (f.hrObservations ?? '').trim().length >= 5, 'Record the performance gap and your observations.'),
-  actionItems: z.array(z.object({ action: text(300).min(2), owner: text(120).optional(), due: isoDate.optional() }).strict()).max(20).default([]),
+  fields: z.object({
+    meetingDate: isoDate.optional(), participants: z.array(text(120).min(1)).max(20).optional(),
+    performanceGap: text(4000).min(5, 'Record the performance gap.'), employeeExplanation: longText.optional(),
+    hrObservations: text(4000).min(5, 'Record your observations.'), departmentFeedback: longText.optional(), technicalChallenges: longText.optional(),
+    trainingRequirements: longText.optional(), workloadConcerns: longText.optional(), supportRequired: longText.optional(),
+    improvementExpectations: longText.optional(), remarks: longText.optional(), attachments: z.array(tcAttachmentSchema).max(10).optional()
+  }).strict(),
+  actionItems: z.array(tcActionItemSchema).max(20).default([]),
   followUpDate: isoDate.optional(),
-  plan: z.object({ targets: text(4000).min(5, 'Write the agreed targets.'), support: text(4000).optional(), startDate: isoDate.optional(), deadline: isoDate }).strict().optional()
-}).strict().refine(r => r.outcome !== 'IMPROVEMENT_PLAN' || !!r.plan, { message: 'An improvement plan needs the agreed targets and the review deadline.', path: ['plan'] })
-  .refine(r => !r.plan || !r.plan.startDate || r.plan.startDate <= r.plan.deadline, { message: 'The review deadline cannot be before the start date.', path: ['plan', 'deadline'] });
+  plan: tcPlanSchema.optional()
+}).strict().refine(r => r.outcome !== 'IMPROVEMENT_PLAN' || !!r.plan, { message: 'An improvement plan needs the agreed targets and the review deadline.', path: ['plan'] });
 export const tcPlanCloseSchema = z.object({ remarks: text(4000).min(5, 'Add closing remarks.') }).strict();
 
 export type TcCategory = (typeof TC_CATEGORIES)[number];
@@ -316,29 +359,61 @@ export interface TcWeekRow {
   achievement: number | null; mappingOk: boolean; dataComplete: boolean; breakdown: Record<string, unknown>; computedAt: string; finalizedAt: string | null;
   recalcCount: number; reviewStatus: (typeof TC_REVIEW_STATUSES)[number]; reviewReason: string | null; meetingId: string | null;
   meeting: { id: string; startsAt: string; status: string } | null; previousAchievement: number | null; unavailable: string[];
+  /** in the review list only */
+  hasReport?: boolean; openPlan?: boolean;
 }
 export interface TcCards {
-  telecallers: number; evaluated: number; achieved: number; onTrack: number; needsImprovement: number; low: number; insufficient: number;
-  average: number | null; pendingMeetings: number; completedMeetings: number;
+  telecallers: number; employeeWeeks: number;
+  /** real categories only: Not evaluated, Insufficient data, Sync pending, Data pending and Exempt are not evaluated (nor in the average) */
+  evaluated: number; achieved: number; onTrack: number; needsImprovement: number; low: number; insufficient: number; exempt: number;
+  average: number | null; pendingMeetings: number; pendingScheduling: number; completedMeetings: number;
 }
 export interface TcPolicySummary { enabled: boolean; approvedAt: string | null; achievedPct: number; onTrackPct: number; needsImprovementPct: number; reviewBelowPct: number }
 export interface TcPerformanceList {
-  weekStart: string; weekEnd: string; rows: TcWeekRow[]; cards: TcCards; sync: { connection: string; lastOkAt: string | null; error: string | null }[];
-  policy: TcPolicySummary; canManage: boolean; isHr: boolean; lastRun: unknown;
+  weekStart: string; weekEnd: string; from: string; to: string; rows: TcWeekRow[]; cards: TcCards; sync: { connection: string; lastOkAt: string | null; error: string | null }[];
+  campaign: { available: boolean; reason: string };
+  /** null for a Telecaller: the thresholds are for management */
+  policy: TcPolicySummary | null; canManage: boolean; isHr: boolean; lastRun: unknown;
   options: { telecallers: { id: string; name: string; departmentId: string | null; teamId: string | null }[]; teams: { id: string; name: string; departmentId: string }[];
     departments: { id: string; name: string }[]; designations: string[] };
 }
-export interface TcReport { id: string; meetingId: string | null; outcome: string; fields: Record<string, string>; actionItems: { action: string; owner?: string; due?: string }[];
-  followUpDate: string | null; by: string | null; at: string }
-export interface TcPlan { id: string; targets: string; support: string | null; startDate: string; deadline: string; status: 'OPEN' | 'CLOSED'; closedRemarks: string | null; closedAt: string | null }
+export type TcActionItem = { action: string; owner: string; due: string };
+export interface TcReport {
+  id: string; performanceId: string | null; meetingId: string | null; profileId: string; weekStart: string | null; outcome: string;
+  fields: Record<string, unknown> & { participants?: string[]; attachments?: { name: string; url: string }[] }; actionItems: TcActionItem[];
+  followUpDate: string | null; by: string | null; at: string;
+}
+export interface TcPlan {
+  id: string; profileId: string; reportId: string | null; targets: string; support: string | null; commitments: string | null; startDate: string; deadline: string;
+  followUpDate: string | null; status: 'OPEN' | 'CLOSED'; closedRemarks: string | null; closedAt: string | null; createdBy: string | null; createdAt: string; updatedAt: string | null;
+  /** the weekly results since the plan started (tracking) */
+  weeks: { weekStart: string; status: string; category: string; achievement: number | null; actualCalls: number; adjustedTarget: number | null }[];
+}
 export interface TcProfile {
-  profileId: string; name: string; isSelf: boolean; isHr: boolean; today: string; dailyTarget: number | null; weeklyTarget: number | null; todayCalls: number;
-  thisWeek: TcWeekRow | null; days: { day: string; calls: number; connected: number; talkSeconds: number }[]; weeks: TcWeekRow[];
-  reports: TcReport[]; plans: TcPlan[]; meetings: { id: string; title: string; startsAt: string; status: string }[]; actionItems: { action: string; owner?: string; due?: string }[];
+  profileId: string; name: string; isSelf: boolean; isHr: boolean; department: string | null; team: string | null; today: string;
+  dailyTarget: number | null; weeklyTarget: number | null;
+  target: { id: string; scopeType: string; dailyCalls: number; weeklyCalls: number | null; effectiveFrom: string; effectiveTo: string | null } | null;
+  todayCalls: number; remainingToday: number | null; thisWeek: TcWeekRow | null;
+  days: { day: string; calls: number; connected: number; notConnected: number; incoming: number; missed: number; talkSeconds: number }[];
+  adjustments: { day: string; status: string; scheduled: boolean; leave: string | null; holiday: string | null }[];
+  weeks: TcWeekRow[]; monthly: { month: string; actualCalls: number; adjustedTarget: number | null; achievement: number | null; weeks: number }[];
+  reviews: { id: string; weekStart: string; reviewStatus: string; reviewReason: string | null; meetingId: string | null }[];
+  reports: TcReport[]; plans: TcPlan[]; meetings: { id: string; title: string; startsAt: string; endsAt: string; status: string }[];
+  actionItems: TcActionItem[]; followUps: string[];
 }
 export interface TcTarget {
-  id: string; scopeType: 'DEPARTMENT' | 'TEAM' | 'DESIGNATION' | 'EMPLOYEE'; department: string | null; team: string | null; designation: string | null; employee: string | null;
-  dailyCalls: number; weeklyCalls: number | null; effectiveFrom: string; effectiveTo: string | null; note: string | null; by: string | null; at: string; canManage: boolean;
+  id: string; scopeType: 'DEPARTMENT' | 'TEAM' | 'DESIGNATION' | 'EMPLOYEE'; departmentId: string | null; teamId: string | null; profileId: string | null;
+  department: string | null; team: string | null; designation: string | null; employee: string | null;
+  dailyCalls: number; weeklyCalls: number | null; effectiveFrom: string; effectiveTo: string | null; note: string | null; current: boolean; by: string | null; at: string;
+  endedBy: string | null; usedByFinalWeeks: number; canManage: boolean;
+}
+export interface TcReviewList { isHr: boolean; counts: { pendingScheduling: number; scheduled: number; completed: number; cancelled: number }; rows: TcWeekRow[] }
+export interface TcReviewDetail extends TcWeekRow {
+  isHr: boolean; canRecalculate: boolean;
+  meetingDetail: { id: string; title: string; description: string | null; startsAt: string; endsAt: string; status: string; host: string | null; version: number;
+    attendees: { profileId: string | null; name: string | null; role: string }[] } | null;
+  reports: TcReport[]; plans: TcPlan[];
+  recalculations: { reason: string; by: string | null; at: string; before: Record<string, unknown>; after: Record<string, unknown> }[];
 }
 export interface TcPolicy {
   enabled: boolean; achieved_pct: number; on_track_pct: number; needs_improvement_pct: number; review_below_pct: number; min_working_days: number;

@@ -33,7 +33,7 @@ export const HrUpgradeOverview: React.FC = () => {
   useEffect(() => {
     void load(hrReviewsApi.list({ type: 'PROBATION' }).then(r => r.cards), setConf);
     void load(hrReviewsApi.list({ type: 'INTERNSHIP' }).then(r => r.cards), setIntern);
-    void load(telecallerPerformanceApi.list().then(r => ({ cards: r.cards, weekStart: r.weekStart, enabled: r.policy.enabled })), setTc);
+    void load(telecallerPerformanceApi.list().then(r => ({ cards: r.cards, weekStart: r.weekStart, enabled: r.policy?.enabled ?? false })), setTc);
   }, []);
   const v = <T,>(x: Loaded<T>, f: (d: T) => number | string) => (x.state === 'ok' ? f(x.data) : null);
   const failed = [conf, intern, tc].every(x => x.state === 'error');

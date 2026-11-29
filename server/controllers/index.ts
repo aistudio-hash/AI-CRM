@@ -487,7 +487,15 @@ export const hrUpgradeController = {
   tcRecalculate: (async ctx => ok(await svc(ctx).hrUpgrade.tcRecalculate(ctx.params.id, ctx.req.body))) as Handler,
   tcSchedule: (async ctx => ok(await svc(ctx).hrUpgrade.tcSchedule(ctx.params.id, ctx.req.body))) as Handler,
   tcReport: (async ctx => ok(await svc(ctx).hrUpgrade.tcReport(ctx.params.id, ctx.req.body))) as Handler,
-  tcClosePlan: (async ctx => ok(await svc(ctx).hrUpgrade.tcClosePlan(ctx.params.id, ctx.req.body))) as Handler
+  tcClosePlan: (async ctx => ok(await svc(ctx).hrUpgrade.tcClosePlan(ctx.params.id, ctx.req.body))) as Handler,
+  tcMine: (async ctx => ok(await svc(ctx).hrUpgrade.tcMine())) as Handler,
+  tcUpdateTarget: (async ctx => ok(await svc(ctx).hrUpgrade.tcUpdateTarget(ctx.params.id, ctx.req.body))) as Handler,
+  tcReviews: (async ctx => ok(await svc(ctx).hrUpgrade.tcReviews(ctx.req.query))) as Handler,
+  tcPendingReviews: (async ctx => ok(await svc(ctx).hrUpgrade.tcPendingReviews())) as Handler,
+  tcReview: (async ctx => ok(await svc(ctx).hrUpgrade.tcReview(ctx.params.id))) as Handler,
+  tcCancel: (async ctx => ok(await svc(ctx).hrUpgrade.tcCancel(ctx.params.id, ctx.req.body))) as Handler,
+  tcCreatePlan: (async ctx => ok(await svc(ctx).hrUpgrade.tcCreatePlan(ctx.req.body))) as Handler,
+  tcUpdatePlan: (async ctx => ok(await svc(ctx).hrUpgrade.tcUpdatePlan(ctx.params.id, ctx.req.body))) as Handler
 };
 
 export const hrAwardsController = {

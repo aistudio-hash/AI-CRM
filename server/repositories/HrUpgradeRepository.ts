@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue, TcPerformanceList, TcPolicy, TcProfile, TcTarget,
-  TcWeekRow } from '../../shared/hrUpgrade.js';
+import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue, TcPerformanceList, TcPolicy, TcProfile,
+  TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../shared/hrUpgrade.js';
 import { unwrap } from './base.js';
 
 /**
@@ -46,4 +46,10 @@ export class HrUpgradeRepository {
   }
   tcReport(id: string, p: Record<string, unknown>) { return this.rpc<TcProfile>('tc_review_report', { p_id: id, p }); }
   tcClosePlan(id: string, remarks: string) { return this.rpc<TcProfile>('tc_plan_close', { p_plan: id, p_remarks: remarks }); }
+  tcMine() { return this.rpc<TcProfile>('tc_my_performance'); }
+  tcUpdateTarget(id: string, p: Record<string, unknown>) { return this.rpc<TcTarget[]>('tc_target_update', { p_id: id, p }); }
+  tcReviews(f: Record<string, unknown>) { return this.rpc<TcReviewList>('tc_reviews_list', { f }); }
+  tcReview(id: string) { return this.rpc<TcReviewDetail>('tc_review_get', { p_id: id }); }
+  /** p.id absent: a new plan (p.profileId); p.id: a change of an open plan */
+  tcSavePlan(p: Record<string, unknown>) { return this.rpc<TcProfile>('tc_plan_save', { p }); }
 }

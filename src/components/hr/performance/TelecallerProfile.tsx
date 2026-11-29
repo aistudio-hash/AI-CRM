@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CalendarClock, ClipboardList, Phone, RefreshCw, Target } from 'lucide-react';
-import { TC_OUTCOMES, TC_REPORT_FIELDS, type TcProfile, type TcWeekRow } from '../../../../shared/hrUpgrade';
+import { TC_OUTCOMES, TC_REPORT_FIELDS, type TcActionItem, type TcProfile, type TcWeekRow } from '../../../../shared/hrUpgrade';
 import { telecallerPerformanceApi } from '../../../lib/api/endpoints';
 import { confirmAction, promptInput, toast } from '../../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, Pill, selectCls, Spinner, type Tone } from '../../team-member/pipeline/shared';
@@ -10,7 +10,7 @@ import { fmtDate, fmtDateTime, StatCard } from '../reviews/reviewUi';
 export const CATEGORY: Record<string, [string, Tone]> = {
   TARGET_ACHIEVED: ['Target achieved', 'green'], ON_TRACK: ['On track', 'indigo'], NEEDS_IMPROVEMENT: ['Needs improvement', 'orange'],
   LOW_PERFORMANCE: ['Low performance', 'red'], INSUFFICIENT_DATA: ['Insufficient data', 'slate'], SYNC_PENDING: ['Call sync pending', 'slate'],
-  NOT_EVALUATED: ['Not evaluated', 'slate'], DATA_PENDING: ['Data pending', 'slate']
+  NOT_EVALUATED: ['Not evaluated', 'slate'], DATA_PENDING: ['Data pending', 'slate'], EXEMPT: ['Exempt', 'slate']
 };
 export const REVIEW: Record<string, [string, Tone]> = {
   NONE: ['–', 'slate'], PENDING_SCHEDULING: ['Pending scheduling', 'orange'], SCHEDULED: ['Meeting scheduled', 'indigo'], COMPLETED: ['Review completed', 'green'],
@@ -31,18 +31,36 @@ const OUTCOME_LABEL = Object.fromEntries(TC_OUTCOMES.map(o => [o.value, o.label]
 const ReportForm: React.FC<{ week: TcWeekRow; onDone: (p: TcProfile) => void; onCancel: () => void }> = ({ week, onDone, onCancel }) => {
   const [outcome, setOutcome] = useState('PERFORMANCE_REVIEWED');
   const [fields, setFields] = useState<Record<string, string>>({});
+  const [meetingDate, setMeetingDate] = useState('');
+  const [participants, setParticipants] = useState('');
+  const [items, setItems] = useState<TcActionItem[]>([]);
+  const [links, setLinks] = useState<{ name: string; url: string }[]>([]);
   const [followUp, setFollowUp] = useState('');
-  const [plan, setPlan] = useState({ targets: '', support: '', deadline: '' });
+  const [plan, setPlan] = useState({ targets: '', support: '', commitments: '', deadline: '', followUpDate: '' });
   const [busy, setBusy] = useState(false);
   const wantsPlan = outcome === 'IMPROVEMENT_PLAN';
+  const setItem = (i: number, k: keyof TcActionItem, v: string) => setItems(xs => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const setLink = (i: number, k: 'name' | 'url', v: string) => setLinks(xs => xs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   const submit = async () => {
     if ((fields.performanceGap ?? '').trim().length < 5 || (fields.hrObservations ?? '').trim().length < 5) { toast.error('Record the performance gap and your observations.'); return; }
+    const actionItems = items.filter(a => a.action.trim() || a.owner.trim() || a.due);
+    if (actionItems.some(a => a.action.trim().length < 3 || a.owner.trim().length < 2 || !a.due)) { toast.error('Each action item needs the action, the responsible person and a deadline.'); return; }
+    const attachments = links.filter(l => l.name.trim() || l.url.trim());
+    if (attachments.some(l => !l.name.trim() || !/^https:\/\/\S+$/i.test(l.url.trim()))) { toast.error('Each attachment needs a name and an https link.'); return; }
     if (wantsPlan && (plan.targets.trim().length < 5 || !plan.deadline)) { toast.error('An improvement plan needs the agreed targets and the review deadline.'); return; }
     setBusy(true);
     try {
-      const body: Record<string, unknown> = { outcome, fields: Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim())) };
+      const f: Record<string, unknown> = Object.fromEntries(Object.entries(fields).filter(([, v]) => v.trim()));
+      if (meetingDate) f.meetingDate = meetingDate;
+      const who = participants.split(',').map(x => x.trim()).filter(Boolean);
+      if (who.length) f.participants = who;
+      if (attachments.length) f.attachments = attachments.map(l => ({ name: l.name.trim(), url: l.url.trim() }));
+      const body: Record<string, unknown> = { outcome, fields: f, actionItems: actionItems.map(a => ({ action: a.action.trim(), owner: a.owner.trim(), due: a.due })) };
       if (followUp) body.followUpDate = followUp;
-      if (wantsPlan) body.plan = { targets: plan.targets, deadline: plan.deadline, ...(plan.support.trim() ? { support: plan.support } : {}) };
+      if (wantsPlan) {
+        body.plan = { targets: plan.targets, deadline: plan.deadline, ...(plan.support.trim() ? { support: plan.support } : {}),
+          ...(plan.commitments.trim() ? { commitments: plan.commitments } : {}), ...(plan.followUpDate ? { followUpDate: plan.followUpDate } : {}) };
+      }
       onDone(await telecallerPerformanceApi.report(week.id, body));
       toast.success('Meeting report saved. The review is completed.');
     } catch (e) { toast.error(errText(e, 'The report could not be saved.')); } finally { setBusy(false); }
@@ -50,10 +68,37 @@ const ReportForm: React.FC<{ week: TcWeekRow; onDone: (p: TcProfile) => void; on
   return (
     <div className="rounded-2xl border border-indigo-200 bg-indigo-50/40 p-3 space-y-2" data-testid="tc-report-form">
       <p className="text-sm font-bold text-slate-800">Meeting report: week of {fmtDate(week.weekStart)}</p>
+      <div className="grid sm:grid-cols-2 gap-2">
+        <label className="text-xs font-semibold text-slate-600">Meeting date
+          <input type="date" className={`${inputCls} mt-1`} value={meetingDate} onChange={e => setMeetingDate(e.target.value)} /></label>
+        <label className="text-xs font-semibold text-slate-600">Participants (comma separated)
+          <input className={`${inputCls} mt-1`} maxLength={1000} value={participants} onChange={e => setParticipants(e.target.value)} /></label>
+      </div>
       {TC_REPORT_FIELDS.map(f => (
         <label key={f.key} className="block text-xs font-semibold text-slate-600">{f.label}{'required' in f && f.required ? ' (required)' : ''}
           <textarea className={`${inputCls} mt-1`} rows={2} maxLength={4000} value={fields[f.key] ?? ''} onChange={e => setFields({ ...fields, [f.key]: e.target.value })} /></label>
       ))}
+      <fieldset className="space-y-1" data-testid="tc-action-items">
+        <legend className="text-xs font-semibold text-slate-600">Action items (each with the responsible person and a deadline)</legend>
+        {items.map((a, i) => (
+          <div key={i} className="grid sm:grid-cols-[2fr_1fr_auto_auto] gap-1.5 items-end">
+            <label className="text-[11px] text-slate-600">Action {i + 1}<input className={`${inputCls} mt-0.5`} maxLength={500} value={a.action} onChange={e => setItem(i, 'action', e.target.value)} /></label>
+            <label className="text-[11px] text-slate-600">Responsible person {i + 1}<input className={`${inputCls} mt-0.5`} maxLength={120} value={a.owner} onChange={e => setItem(i, 'owner', e.target.value)} /></label>
+            <label className="text-[11px] text-slate-600">Deadline {i + 1}<input type="date" className={`${inputCls} mt-0.5`} value={a.due} onChange={e => setItem(i, 'due', e.target.value)} /></label>
+            <button type="button" className={btn.secondary} aria-label={`Remove action ${i + 1}`} onClick={() => setItems(xs => xs.filter((_, j) => j !== i))}>Remove</button>
+          </div>))}
+        {items.length < 20 && <button type="button" className={btn.secondary} onClick={() => setItems(xs => [...xs, { action: '', owner: '', due: '' }])}>Add action item</button>}
+      </fieldset>
+      <fieldset className="space-y-1">
+        <legend className="text-xs font-semibold text-slate-600">Attachments (links to documents, https only)</legend>
+        {links.map((l, i) => (
+          <div key={i} className="grid sm:grid-cols-[1fr_2fr_auto] gap-1.5 items-end">
+            <label className="text-[11px] text-slate-600">Attachment name {i + 1}<input className={`${inputCls} mt-0.5`} maxLength={200} value={l.name} onChange={e => setLink(i, 'name', e.target.value)} /></label>
+            <label className="text-[11px] text-slate-600">Link {i + 1}<input type="url" className={`${inputCls} mt-0.5`} maxLength={1000} placeholder="https://" value={l.url} onChange={e => setLink(i, 'url', e.target.value)} /></label>
+            <button type="button" className={btn.secondary} aria-label={`Remove attachment ${i + 1}`} onClick={() => setLinks(xs => xs.filter((_, j) => j !== i))}>Remove</button>
+          </div>))}
+        {links.length < 10 && <button type="button" className={btn.secondary} onClick={() => setLinks(xs => [...xs, { name: '', url: '' }])}>Add attachment link</button>}
+      </fieldset>
       <div className="grid sm:grid-cols-2 gap-2">
         <label className="text-xs font-semibold text-slate-600">Outcome
           <select className={`${selectCls} w-full mt-1`} value={outcome} onChange={e => setOutcome(e.target.value)}>
@@ -67,8 +112,14 @@ const ReportForm: React.FC<{ week: TcWeekRow; onDone: (p: TcProfile) => void; on
             <textarea className={`${inputCls} mt-1`} rows={2} value={plan.targets} onChange={e => setPlan({ ...plan, targets: e.target.value })} /></label>
           <label className="text-xs font-semibold text-slate-600">Support offered
             <textarea className={`${inputCls} mt-1`} rows={2} value={plan.support} onChange={e => setPlan({ ...plan, support: e.target.value })} /></label>
-          <label className="text-xs font-semibold text-slate-600">Review deadline (required)
-            <input type="date" className={`${inputCls} mt-1`} value={plan.deadline} onChange={e => setPlan({ ...plan, deadline: e.target.value })} /></label>
+          <label className="text-xs font-semibold text-slate-600">Employee commitments
+            <textarea className={`${inputCls} mt-1`} rows={2} value={plan.commitments} onChange={e => setPlan({ ...plan, commitments: e.target.value })} /></label>
+          <div className="grid sm:grid-cols-2 gap-2">
+            <label className="text-xs font-semibold text-slate-600">Review deadline (required)
+              <input type="date" className={`${inputCls} mt-1`} value={plan.deadline} onChange={e => setPlan({ ...plan, deadline: e.target.value })} /></label>
+            <label className="text-xs font-semibold text-slate-600">Plan follow-up date
+              <input type="date" className={`${inputCls} mt-1`} value={plan.followUpDate} onChange={e => setPlan({ ...plan, followUpDate: e.target.value })} /></label>
+          </div>
         </div>
       )}
       <p className="text-[11px] text-slate-500">This is a supportive review record. Nothing disciplinary is created, and the Telecaller does not see HR's notes.</p>
@@ -185,7 +236,12 @@ export const TelecallerProfile: React.FC<{ profileId: string; canRecalc?: boolea
           <ul className="space-y-2">{p.reports.map(r => (
             <li key={r.id} className="rounded-xl border border-slate-200 bg-white p-3 text-sm">
               <p className="font-semibold">{OUTCOME_LABEL[r.outcome] ?? r.outcome} <span className="font-normal text-slate-500">· {r.by ?? 'HR'} · {fmtDateTime(r.at)}</span></p>
-              {TC_REPORT_FIELDS.filter(f => r.fields[f.key]).map(f => <p key={f.key} className="mt-1"><span className="text-slate-500">{f.label}:</span> {r.fields[f.key]}</p>)}
+              {typeof r.fields.meetingDate === 'string' && <p className="mt-1"><span className="text-slate-500">Meeting date:</span> {fmtDate(r.fields.meetingDate)}</p>}
+              {r.fields.participants?.length ? <p className="mt-1"><span className="text-slate-500">Participants:</span> {r.fields.participants.join(', ')}</p> : null}
+              {TC_REPORT_FIELDS.filter(f => typeof r.fields[f.key] === 'string' && r.fields[f.key]).map(f => <p key={f.key} className="mt-1"><span className="text-slate-500">{f.label}:</span> {String(r.fields[f.key])}</p>)}
+              {r.actionItems.length > 0 && <ul className="mt-1 list-disc pl-5">{r.actionItems.map((a, i) => <li key={i}>{a.action} · {a.owner} · by {fmtDate(a.due)}</li>)}</ul>}
+              {r.fields.attachments?.length ? <p className="mt-1"><span className="text-slate-500">Attachments:</span> {r.fields.attachments.map((l, i) => (
+                <a key={i} href={l.url} target="_blank" rel="noopener noreferrer" className="text-indigo-700 underline mr-2">{l.name}</a>))}</p> : null}
               {r.followUpDate && <p className="mt-1 text-slate-500">Follow-up: {fmtDate(r.followUpDate)}</p>}
             </li>))}</ul>
         </section>
@@ -202,6 +258,8 @@ export const TelecallerProfile: React.FC<{ profileId: string; canRecalc?: boolea
               </div>
               <p className="mt-1"><span className="text-slate-500">Targets:</span> {ip.targets}</p>
               {ip.support && <p className="mt-1"><span className="text-slate-500">Support:</span> {ip.support}</p>}
+              {ip.commitments && <p className="mt-1"><span className="text-slate-500">Commitments:</span> {ip.commitments}</p>}
+              {ip.followUpDate && <p className="mt-1"><span className="text-slate-500">Follow-up:</span> {fmtDate(ip.followUpDate)}</p>}
               {ip.closedRemarks && <p className="mt-1"><span className="text-slate-500">Closing remarks:</span> {ip.closedRemarks}</p>}
             </li>))}</ul>
         )}
