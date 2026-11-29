@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pencil, Plus, Square, Trash2 } from 'lucide-react';
 import {
-  EVENT_LABEL, LEVELS, SCOPE_LABEL, SUB_ROLES, incomeApi, rupees,
-  type GivenRow, type IncentiveEvent, type IncentiveOptions, type IncentiveScope, type IncentiveSetupData, type RuleInput, type SetupRule
+  EVENT_LABEL, FUNCTION_LABEL, LEVELS, SCOPE_LABEL, SUB_ROLES, incomeApi, rupees,
+  type GivenRow, type IncentiveEvent, type IncentiveFunction, type IncentiveOptions, type IncentiveScope, type IncentiveSetupData, type RuleInput, type SetupRule
 } from '../../lib/income';
+import { IncentiveClaimsToDecide } from './IncentiveClaimsToDecide';
 import { PageTitle } from '../layout/shell';
 import { confirmAction } from '../feedback/AppFeedback';
 
@@ -13,6 +14,8 @@ import { confirmAction } from '../feedback/AppFeedback';
  * - Operations Head / Department Head / Team Lead: for each sales rule, the amount each person directly below gets (never more than their
  *   own) and the share they keep.
  * - The Sales Department Head: the telecaller / Business Associate split.
+ * - Support (20270314000100): the same pass-down for Support rules, which are custom (MD-defined) only. The MD and the CEOs switch between
+ *   Sales and Support; a head or Team Lead sees their own side. Custom rules are earned by a claim the CEO approves (Claims to decide).
  * The database checks every change; its message is shown as it is.
  */
 const btn = {
@@ -53,25 +56,36 @@ export function scopeText(r: Pick<SetupRule, 'scopeType' | 'scopeValue'>, o: Inc
 // ---------------------------------------------------------------------------------------------------------------------------------
 // Super Admin: the rule form (create and edit)
 // ---------------------------------------------------------------------------------------------------------------------------------
-interface FormState { name: string; eventType: IncentiveEvent; serviceCode: string; amount: string; targetUnits: string; scopeType: IncentiveScope; scopeValue: string; monthlyCap: string }
-const blank: FormState = { name: '', eventType: 'SALE_PAID', serviceCode: '', amount: '', targetUnits: '', scopeType: 'OPERATIONS_HEAD', scopeValue: '', monthlyCap: '' };
+interface FormState { name: string; eventType: IncentiveEvent; serviceCode: string; amount: string; targetUnits: string; scopeType: IncentiveScope; scopeValue: string; monthlyCap: string; description: string }
+const blankFor = (side: IncentiveFunction): FormState => ({
+  name: '', eventType: side === 'SUPPORT' ? 'CUSTOM' : 'SALE_PAID', serviceCode: '', amount: '', targetUnits: '', scopeType: 'OPERATIONS_HEAD', scopeValue: '', monthlyCap: '', description: ''
+});
+/** Sales and custom rules go to a CEO, who passes amounts down; demo and visit rewards go straight to the people chosen. */
+const cascades = (e: IncentiveEvent) => e === 'SALE_PAID' || e === 'CUSTOM';
 const fromRule = (r: SetupRule): FormState => ({
   name: r.name, eventType: r.eventType, serviceCode: r.serviceCode ?? '', amount: String(r.amount), targetUnits: r.targetUnits == null ? '' : String(r.targetUnits),
-  scopeType: r.scopeType, scopeValue: r.scopeValue ?? '', monthlyCap: r.monthlyCap == null ? '' : String(r.monthlyCap)
+  scopeType: r.scopeType, scopeValue: r.scopeValue ?? '', monthlyCap: r.monthlyCap == null ? '' : String(r.monthlyCap), description: r.description ?? ''
 });
-const toInput = (f: FormState): RuleInput => ({
-  name: f.name.trim(), eventType: f.eventType, serviceCode: f.eventType === 'SALE_PAID' ? f.serviceCode || null : null, amount: Number(f.amount),
+const toInput = (f: FormState, side: IncentiveFunction): RuleInput => ({
+  name: f.name.trim(), eventType: f.eventType, serviceCode: cascades(f.eventType) ? f.serviceCode || null : null, amount: Number(f.amount),
   targetUnits: f.eventType === 'SALE_PAID' && f.targetUnits ? Number(f.targetUnits) : null,
-  scopeType: f.eventType === 'SALE_PAID' ? 'OPERATIONS_HEAD' : f.scopeType, scopeValue: f.scopeValue || null,
-  monthlyCap: f.eventType !== 'SALE_PAID' && f.monthlyCap ? Number(f.monthlyCap) : null
+  scopeType: cascades(f.eventType) ? 'OPERATIONS_HEAD' : f.scopeType, scopeValue: f.scopeValue || null,
+  monthlyCap: f.eventType !== 'SALE_PAID' && f.monthlyCap ? Number(f.monthlyCap) : null,
+  departmentFunction: side,
+  ...(f.eventType === 'CUSTOM' ? { description: f.description.trim() || null } : {})
 });
 
-const RuleForm: React.FC<{ rule?: SetupRule; options: IncentiveOptions; onCancel: () => void; onSaved: (note: string) => void }> = ({ rule, options, onCancel, onSaved }) => {
-  const [f, setF] = useState<FormState>(() => (rule ? fromRule(rule) : blank));
+const RuleForm: React.FC<{ rule?: SetupRule; side: IncentiveFunction; options: IncentiveOptions; onCancel: () => void; onSaved: (note: string) => void }> = ({ rule, side, options, onCancel, onSaved }) => {
+  const [f, setF] = useState<FormState>(() => (rule ? fromRule(rule) : blankFor(side)));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF(x => ({ ...x, [k]: v }));
-  const sale = f.eventType === 'SALE_PAID';
+  // 'sale' below: the rule goes to a CEO and is passed down (a sales rule or a custom one)
+  const sale = cascades(f.eventType);
+  const custom = f.eventType === 'CUSTOM';
+  const isSalePaid = f.eventType === 'SALE_PAID';
+  const events = (side === 'SUPPORT' ? ['CUSTOM'] : Object.keys(EVENT_LABEL)) as IncentiveEvent[];
+  const amountLabel = isSalePaid ? 'Amount per unit for the CEO (₹)' : custom ? 'Amount per approved claim for the CEO (₹)' : 'Amount per event (₹)';
   const scopeChoices: { value: string; label: string }[] = useMemo(() => {
     switch (sale ? 'OPERATIONS_HEAD' : f.scopeType) {
       case 'OPERATIONS_HEAD': return options.operationsHeads.map(p => ({ value: p.id, label: p.name }));
@@ -98,13 +112,14 @@ const RuleForm: React.FC<{ rule?: SetupRule; options: IncentiveOptions; onCancel
     setSaving(true); setError(null);
     try {
       if (rule) {
-        const next = toInput(f);
-        const changes: Partial<RuleInput> = sale ? { name: next.name, targetUnits: next.targetUnits } : { name: next.name, monthlyCap: next.monthlyCap };
+        const next = toInput(f, side);
+        const changes: Partial<RuleInput> = isSalePaid ? { name: next.name, targetUnits: next.targetUnits }
+          : custom ? { name: next.name, monthlyCap: next.monthlyCap, description: next.description ?? null } : { name: next.name, monthlyCap: next.monthlyCap };
         if (replaces) Object.assign(changes, { amount: next.amount, serviceCode: next.serviceCode, scopeType: next.scopeType, scopeValue: next.scopeValue });
         await incomeApi.updateRule(rule.id, changes);
         onSaved(replaces ? 'Saved. The new amount applies from now on; earnings already recorded keep the amount they were earned at.' : 'Saved.');
       } else {
-        await incomeApi.createRule(toInput(f));
+        await incomeApi.createRule(toInput(f, side));
         onSaved('Rule created.');
       }
     } catch (err) {
@@ -119,20 +134,20 @@ const RuleForm: React.FC<{ rule?: SetupRule; options: IncentiveOptions; onCancel
           <input className={input} aria-label="Name" value={f.name} maxLength={120} onChange={e => set('name', e.target.value)} required />
         </label>
         <label className="text-sm font-medium text-slate-700">For
-          <select className={input} aria-label="For" value={f.eventType} disabled={!!rule} onChange={e => { set('eventType', e.target.value as IncentiveEvent); set('scopeValue', ''); set('scopeType', e.target.value === 'SALE_PAID' ? 'OPERATIONS_HEAD' : 'LEVEL'); }}>
-            {(Object.keys(EVENT_LABEL) as IncentiveEvent[]).map(k => <option key={k} value={k}>{EVENT_LABEL[k]}</option>)}
+          <select className={input} aria-label="For" value={f.eventType} disabled={!!rule} onChange={e => { set('eventType', e.target.value as IncentiveEvent); set('scopeValue', ''); set('scopeType', cascades(e.target.value as IncentiveEvent) ? 'OPERATIONS_HEAD' : 'LEVEL'); }}>
+            {events.map(k => <option key={k} value={k}>{EVENT_LABEL[k]}</option>)}
           </select>
         </label>
         {sale && (
-          <label className="text-sm font-medium text-slate-700">Product
-            <select className={input} aria-label="Product" value={f.serviceCode} onChange={e => set('serviceCode', e.target.value)} required>
-              <option value="">Choose a product</option>
+          <label className="text-sm font-medium text-slate-700">{custom ? 'Product (optional)' : 'Product'}
+            <select className={input} aria-label={custom ? 'Product (optional)' : 'Product'} value={f.serviceCode} onChange={e => set('serviceCode', e.target.value)} required={!custom}>
+              <option value="">{custom ? 'Not about one product' : 'Choose a product'}</option>
               {serviceOptions.map(s => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
           </label>
         )}
-        <label className="text-sm font-medium text-slate-700">{sale ? 'Amount per unit for the CEO (₹)' : 'Amount per event (₹)'}
-          <input className={input} aria-label={sale ? 'Amount per unit for the CEO (₹)' : 'Amount per event (₹)'} type="number" inputMode="decimal" min="0.01" step="0.01" value={f.amount} onChange={e => set('amount', e.target.value)} required />
+        <label className="text-sm font-medium text-slate-700">{amountLabel}
+          <input className={input} aria-label={amountLabel} type="number" inputMode="decimal" min="0.01" step="0.01" value={f.amount} onChange={e => set('amount', e.target.value)} required />
         </label>
         {!sale && (
           <label className="text-sm font-medium text-slate-700">Who it is for
@@ -147,13 +162,19 @@ const RuleForm: React.FC<{ rule?: SetupRule; options: IncentiveOptions; onCancel
             {scopeOptions.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
           </select>
         </label>
-        {sale ? (
+        {isSalePaid ? (
           <label className="text-sm font-medium text-slate-700">Target units (optional, a goal only)
             <input className={input} aria-label="Target units (optional, a goal only)" type="number" inputMode="numeric" min="1" step="1" value={f.targetUnits} onChange={e => set('targetUnits', e.target.value)} />
           </label>
         ) : (
           <label className="text-sm font-medium text-slate-700">Monthly cap per person (₹, optional)
             <input className={input} aria-label="Monthly cap per person (₹, optional)" type="number" inputMode="decimal" min="0.01" step="0.01" value={f.monthlyCap} onChange={e => set('monthlyCap', e.target.value)} />
+          </label>
+        )}
+        {custom && (
+          <label className="text-sm font-medium text-slate-700 sm:col-span-2">What counts (shown to staff)
+            <textarea className={`${input} h-20 py-2`} aria-label="What counts (shown to staff)" maxLength={2000} value={f.description}
+              onChange={e => set('description', e.target.value)} placeholder="What the employee must have done, and what proof to attach" />
           </label>
         )}
       </div>
@@ -170,7 +191,7 @@ const RuleForm: React.FC<{ rule?: SetupRule; options: IncentiveOptions; onCancel
   );
 };
 
-const AdminRules: React.FC<{ data: IncentiveSetupData; reload: () => void }> = ({ data, reload }) => {
+const AdminRules: React.FC<{ data: IncentiveSetupData; side: IncentiveFunction; reload: () => void }> = ({ data, side, reload }) => {
   const [editing, setEditing] = useState<string | 'new' | null>(null);
   const [note, setNote] = useState<{ tone: 'error' | 'ok'; text: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -204,7 +225,9 @@ const AdminRules: React.FC<{ data: IncentiveSetupData; reload: () => void }> = (
   return (
     <Panel
       title="Incentive rules"
-      hint="Sales rules go to an CEO, who passes amounts down. Demo and field visit rewards go straight to the people you choose."
+      hint={side === 'SUPPORT'
+        ? 'Support incentives are custom: name what is rewarded and give it to a CEO, who passes amounts down. Staff claim it; the CEO approves.'
+        : 'Sales and custom rules go to a CEO, who passes amounts down. Demo and field visit rewards go straight to the people you choose.'}
       right={<div className="flex flex-wrap gap-2">
         <label className="flex items-center gap-2 text-sm text-slate-600"><input type="checkbox" checked={showEnded} onChange={e => setShowEnded(e.target.checked)} /> Show stopped rules</label>
         <button type="button" className={btn.primary} onClick={() => setEditing('new')}><Plus className="w-4 h-4" aria-hidden="true" /> New rule</button>
@@ -212,12 +235,12 @@ const AdminRules: React.FC<{ data: IncentiveSetupData; reload: () => void }> = (
     >
       <div className="space-y-3">
         {note && <Alert tone={note.tone}>{note.text}</Alert>}
-        {editing === 'new' && <RuleForm options={options} onCancel={() => setEditing(null)} onSaved={saved} />}
+        {editing === 'new' && <RuleForm side={side} options={options} onCancel={() => setEditing(null)} onSaved={saved} />}
         {rules.length === 0 && editing !== 'new' && <p className="py-6 text-center text-sm text-slate-500">No rules yet. Create the first one.</p>}
         <ul className="space-y-3">
           {rules.map(r => (
             <li key={r.id} className="rounded-xl border border-slate-200 p-3" data-testid="rule-row">
-              {editing === r.id ? <RuleForm rule={r} options={options} onCancel={() => setEditing(null)} onSaved={saved} /> : (
+              {editing === r.id ? <RuleForm rule={r} side={side} options={options} onCancel={() => setEditing(null)} onSaved={saved} /> : (
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-sm font-bold text-slate-900 break-words">
@@ -225,8 +248,9 @@ const AdminRules: React.FC<{ data: IncentiveSetupData; reload: () => void }> = (
                       {current(r) && !r.active && <span className="ml-1 rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">Starts {r.activeFrom}</span>}
                     </p>
                     <p className="text-xs text-slate-600">
-                      {EVENT_LABEL[r.eventType]}{r.serviceName ? ` · ${r.serviceName}` : ''} · <strong>{rupees(r.amount)}</strong>{r.eventType === 'SALE_PAID' ? ' per unit' : ' each'} · {scopeText(r, options)}
+                      {EVENT_LABEL[r.eventType]}{r.serviceName ? ` · ${r.serviceName}` : ''} · <strong>{rupees(r.amount)}</strong>{r.eventType === 'SALE_PAID' ? ' per unit' : r.eventType === 'CUSTOM' ? ' per approved claim' : ' each'} · {scopeText(r, options)}
                     </p>
+                    {r.description && <p className="text-xs text-slate-600 break-words">{r.description}</p>}
                     <p className="text-xs text-slate-500">
                       {r.targetUnits ? `Target ${r.targetUnits} units · ` : ''}{r.monthlyCap ? `Cap ${rupees(r.monthlyCap)} a month · ` : ''}From {r.activeFrom}{r.earnedCount ? ` · earned ${r.earnedCount} times` : ''}
                     </p>
@@ -303,16 +327,18 @@ const GivenEditor: React.FC<{ rule: SetupRule; row: GivenRow; reload: () => void
   );
 };
 
-const MyAllocations: React.FC<{ data: IncentiveSetupData; reload: () => void }> = ({ data, reload }) => {
-  const rules = data.rules.filter(r => r.eventType === 'SALE_PAID' && r.active && r.myAmount > 0);
+const MyAllocations: React.FC<{ data: IncentiveSetupData; side: IncentiveFunction; reload: () => void }> = ({ data, side, reload }) => {
+  const rules = data.rules.filter(r => cascades(r.eventType) && r.active && r.myAmount > 0);
   if (!rules.length) {
-    return <Panel title="Amounts for your team"><p className="py-4 text-center text-sm text-slate-500">No sales incentive reaches you yet. The Managing Director sets them.</p></Panel>;
+    return <Panel title="Amounts for your team"><p className="py-4 text-center text-sm text-slate-500">No {side === 'SUPPORT' ? 'Support' : 'sales'} incentive reaches you yet. The Managing Director sets them.</p></Panel>;
   }
   return (
     <>
       {rules.map(r => (
         <Panel key={r.id} title={r.serviceName ? `${r.serviceName}: ${r.name}` : r.name}
-          hint={`You get ${rupees(r.myAmount)} per unit. Set what each person below you gets; you keep the difference on their sales.`}>
+          hint={r.eventType === 'CUSTOM'
+            ? `You get ${rupees(r.myAmount)} per approved claim${r.description ? ` (${r.description})` : ''}. Set what each person below you gets; you keep the difference.`
+            : `You get ${rupees(r.myAmount)} per unit. Set what each person below you gets; you keep the difference on their sales.`}>
           {r.given.length === 0
             ? <p className="text-sm text-slate-500">Nobody reports to you directly, so you keep the whole amount on your own sales.</p>
             : <ul className="divide-y divide-slate-100">{r.given.map(g => <GivenEditor key={g.recipientId} rule={r} row={g} reload={reload} />)}</ul>}
@@ -346,25 +372,40 @@ const SplitForm: React.FC<{ split: { departmentId: string | null; telecallerPct:
   );
 };
 
-export const IncentiveSetup: React.FC = () => {
+/**
+ * side: the side this person works on (a Sales or Support head / Team Lead). Without it the MD and the CEOs get a Sales | Support switch;
+ * anyone else sees Sales, as before.
+ */
+export const IncentiveSetup: React.FC<{ side?: IncentiveFunction }> = ({ side: fixedSide }) => {
+  const [side, setSide] = useState<IncentiveFunction>(fixedSide ?? 'SALES');
   const [data, setData] = useState<IncentiveSetupData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => {
-    incomeApi.setup().then(d => { setData(d); setError(null); }).catch(err => setError(msg(err)));
-  }, []);
+    incomeApi.setup(side).then(d => { setData(d); setError(null); }).catch(err => setError(msg(err)));
+  }, [side]);
   useEffect(() => { load(); }, [load]);
+  const canSwitch = !fixedSide && !!data && (data.isAdmin || !!data.canDecideClaims);
 
   return (
     <div className="space-y-6">
       <PageTitle title="Incentive setup" subtitle={data?.isAdmin
         ? 'Create, change and stop the incentives sales staff earn. A change to an amount applies from now on.'
         : 'What each person below you earns per unit sold. You keep the difference.'} />
+      {canSwitch && (
+        <div role="tablist" aria-label="Department side" className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+          {(['SALES', 'SUPPORT'] as IncentiveFunction[]).map(k => (
+            <button key={k} type="button" role="tab" aria-selected={side === k} onClick={() => { if (k !== side) { setData(null); setSide(k); } }}
+              className={`h-9 px-4 rounded-lg text-sm font-semibold ${side === k ? 'bg-blue-600 text-white' : 'text-slate-700 hover:bg-slate-50'}`}>{FUNCTION_LABEL[k]}</button>
+          ))}
+        </div>
+      )}
       {error && <Alert tone="error">{error}</Alert>}
       {!data && !error && <p className="text-sm text-slate-500">Loading…</p>}
-      {data?.isAdmin && data.options && <AdminRules data={data} reload={load} />}
+      {data?.isAdmin && data.options && <AdminRules key={side} data={data} side={side} reload={load} />}
       {data?.isAdmin && <StartDays days={data.startAfterDays} reload={load} />}
-      {data && !data.isAdmin && <MyAllocations data={data} reload={load} />}
-      {data?.canSplit && data.split && !data.isAdmin && <SplitForm split={data.split} reload={load} />}
+      {data && !data.isAdmin && <MyAllocations data={data} side={side} reload={load} />}
+      {data?.canSplit && data.split && !data.isAdmin && side === 'SALES' && <SplitForm split={data.split} reload={load} />}
+      {data?.canDecideClaims && <IncentiveClaimsToDecide />}
     </div>
   );
 };
