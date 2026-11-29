@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { RefreshCw, Wallet } from 'lucide-react';
-import { rupees } from '../../lib/income';
+import { incomeApi, rupees } from '../../lib/income';
 import { payoutsApi, STATUS_LABEL as PAYOUT_LABEL, STATUS_TONE as PAYOUT_TONE, methodLine, type PayoutRequest } from '../../lib/payouts';
 import { TYPE_LABEL, monthLabel, walletApi, type TransactionType, type WalletMonth, type WalletSummary, type WalletTransaction } from '../../lib/wallet';
 import { PageTitle } from '../layout/shell';
@@ -8,6 +8,7 @@ import { WithdrawDialog } from '../income/WithdrawDialog';
 import { Empty, Notice, Section, Tile, TransactionList, dayText, timeText } from './walletParts';
 import { confirmAction } from '../feedback/AppFeedback';
 import { WalletPinGate } from './WalletPinGate';
+import { ClaimIncentive } from './ClaimIncentive';
 
 /**
  * The Wallet, in the side panel of every employee dashboard (20270207000100; docs/EMPLOYEE_WALLET.md). Every figure is read from the database for the
@@ -18,9 +19,9 @@ import { WalletPinGate } from './WalletPinGate';
 /** The wallet behind its PIN (20270222000100): nothing below is loaded until the PIN was entered in this sign-in. */
 export const WalletPage: React.FC = () => <WalletPinGate><WalletContent /></WalletPinGate>;
 
-type Tab = 'overview' | 'earnings' | 'incentives' | 'salary' | 'withdrawals' | 'transactions';
+type Tab = 'overview' | 'earnings' | 'incentives' | 'claims' | 'salary' | 'withdrawals' | 'transactions';
 const TABS: { id: Tab; label: string }[] = [
-  { id: 'overview', label: 'Overview' }, { id: 'earnings', label: 'Earnings' }, { id: 'incentives', label: 'Incentives' },
+  { id: 'overview', label: 'Overview' }, { id: 'earnings', label: 'Earnings' }, { id: 'incentives', label: 'Incentives' }, { id: 'claims', label: 'Claim an incentive' },
   { id: 'salary', label: 'Salary' }, { id: 'withdrawals', label: 'Withdrawals' }, { id: 'transactions', label: 'Transactions' }
 ];
 const TYPES = Object.keys(TYPE_LABEL) as TransactionType[];
@@ -30,6 +31,16 @@ const money = (n: number | null | undefined) => (n == null ? 'Not recorded' : ru
 
 const WalletContent: React.FC = () => {
   const [tab, setTab] = useState<Tab>('overview');
+  // Claim an incentive (20270314000100): shown to people an MD-defined incentive reaches, or who have claimed one before
+  const [canClaim, setCanClaim] = useState(false);
+  useEffect(() => {
+    let live = true;
+    Promise.all([incomeApi.claimable(), incomeApi.claimsMine()])
+      .then(([r, m]) => { if (live) setCanClaim(r.length > 0 || m.length > 0); })
+      .catch(() => undefined);
+    return () => { live = false; };
+  }, []);
+  const tabs = TABS.filter(t => t.id !== 'claims' || canClaim);
   const [summary, setSummary] = useState<WalletSummary | null>(null);
   const [months, setMonths] = useState<WalletMonth[] | null>(null);
   const [recent, setRecent] = useState<WalletTransaction[] | null>(null);
@@ -112,7 +123,7 @@ const WalletContent: React.FC = () => {
       </section>
 
       <div role="tablist" aria-label="Wallet sections" className="flex gap-1.5 overflow-x-auto pb-1">
-        {TABS.map(t => (
+        {tabs.map(t => (
           <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)} data-testid={`wallet-tab-${t.id}`}
             className={`h-9 shrink-0 rounded-xl border px-3.5 text-sm font-semibold ${tab === t.id ? 'border-blue-200 bg-blue-50 text-blue-700' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'}`}>{t.label}</button>
         ))}
@@ -234,6 +245,7 @@ const WalletContent: React.FC = () => {
       )}
 
       {tab === 'transactions' && <div role="tabpanel" aria-label="Transactions"><Transactions /></div>}
+      {tab === 'claims' && canClaim && <div role="tabpanel" aria-label="Claim an incentive"><ClaimIncentive /></div>}
 
       {dialog && <WithdrawDialog available={available} editOnly={dialog === 'details'} onClose={() => setDialog(null)}
         onDone={() => { setNotice(dialog === 'details' ? 'Payout details saved.' : 'Withdrawal requested. Accounts will review it; you will be notified.'); setDialog(null); void load(); }} />}

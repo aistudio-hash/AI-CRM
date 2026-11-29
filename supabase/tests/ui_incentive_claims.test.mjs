@@ -89,6 +89,30 @@ try {
   check(await page.getByRole('region', { name: 'Claims to decide' }).count() === 0, 'and no claims to decide');
   check((await calls('incentive_setup_for')).at(-1)?.args?.p_function === 'SUPPORT', 'their side is loaded');
 
+  // 4. a member claims an incentive (the Wallet's Claim an incentive)
+  await page.goto(base);
+  await page.evaluate(() => window.mountClaim());
+  await page.getByText('Upsell closed').first().waitFor();
+  check(await page.getByText(/₹50 per approved claim/).isVisible(), 'the claimable rule shows what the member gets');
+  await page.getByRole('button', { name: 'Claim', exact: true }).click();
+  await page.getByRole('button', { name: 'Send claim' }).click();
+  await page.getByText('Describe what you did.').waitFor();
+  check((await calls('incentive_claim_submit')).length === 0, 'an empty note sends nothing');
+  await page.getByLabel('What you did').fill('Sold the WhatsApp add-on to Sharma Traders');
+  await page.getByRole('button', { name: 'Send claim' }).click();
+  await page.getByText('Claim sent. The CEO of your department decides.').waitFor();
+  const sent = (await calls('incentive_claim_submit')).at(-1)?.args?.p;
+  check(sent && sent.ruleId === 'r-sup' && sent.note === 'Sold the WhatsApp add-on to Sharma Traders' && /^\d{4}-\d{2}-\d{2}$/.test(sent.occurredOn),
+    'the claim is sent with the rule, the note and the date', sent);
+  const mine = page.getByRole('region', { name: 'My claims' });
+  check(await mine.getByText('Waiting for the CEO').first().isVisible(), 'it shows as waiting');
+  check(await mine.getByText('Approved').first().isVisible() && await mine.getByRole('button', { name: /Withdraw/ }).count() === 1,
+    'an approved claim shows as approved and only the waiting one can be withdrawn');
+  await mine.getByRole('button', { name: /Withdraw/ }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Withdraw' }).click();
+  await page.waitForFunction(() => window.__calls.some(c => c.fn === 'incentive_claim_withdraw'));
+  check((await calls('incentive_claim_withdraw')).at(-1)?.args?.p_claim === 'c-new', 'Withdraw sends the waiting claim');
+
   check(errors.length === 0, 'no error in the page', errors);
   for (const vp of [{ width: 390, height: 844 }, { width: 1280, height: 900 }]) {
     await page.setViewportSize(vp);
