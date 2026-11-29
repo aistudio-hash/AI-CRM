@@ -1,14 +1,15 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowLeft, Download, Eye, FilePlus2, FileText, Pencil, Plus, Save, Sparkles, Trash2 } from 'lucide-react';
-import type { BaContactDetail, BaQuotation, BaQuotationRow, ServicePrice } from '../../../shared/contracts';
+import { ArrowLeft, CheckCircle2, Download, Eye, FilePlus2, FileText, Pencil, Plus, Save, Send, ShieldCheck, Sparkles, Trash2, XCircle } from 'lucide-react';
+import type { BaQuotationRow, QuotationDetail, ServicePrice } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { businessAssociateApi, type BaQuotationBody } from '../../lib/api/endpoints';
+import { businessAssociateApi, quotationsApi, type BaQuotationBody } from '../../lib/api/endpoints';
+import { baQuotationSource, type QuotationClient, type QuotationSource } from '../quotations/sources';
 import { PageTitle } from '../layout/shell';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { Avatar, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
-import { DocBadge, inr, notifyBaChanged, openFile, useContactOptions } from './ui';
+import { DocBadge, approvalBadge, inr, notifyBaChanged, openFile } from './ui';
 
 interface Line { serviceCode: string; description: string; quantity: string; unitPrice: string; discountPct: string; gstRate: string }
 interface Form {
@@ -40,7 +41,7 @@ const emptyForm = (): Form => ({
   lines: [], gstApplicable: false, validityDays: '', paymentTerms: '', timeline: '', notes: '', introduction: '', understanding: '', recommendedServices: '', scopeSummary: '',
   commercialTerms: '', implementationTimeline: '', exclusions: '', extraNotes: '', serviceDescriptions: {}
 });
-const toForm = (q: BaQuotation): Form => ({
+const toForm = (q: QuotationDetail): Form => ({
   lines: q.items.map(i => ({ serviceCode: i.serviceCode, description: i.description || '', quantity: String(i.quantity), unitPrice: String(i.unitPrice), discountPct: String(i.discountPct), gstRate: String(i.gstRate) })),
   gstApplicable: q.gstApplicable, validityDays: q.validityDays ? String(q.validityDays) : '', paymentTerms: q.paymentTerms || '', timeline: q.timeline || '', notes: q.notes || '',
   introduction: q.content.introduction || '', understanding: q.content.understanding || '', recommendedServices: q.content.recommendedServices || '', scopeSummary: q.content.scopeSummary || '',
@@ -79,7 +80,7 @@ export const QuotationPage: React.FC<{ go: BaNavigate; initialContactId?: string
   const [view, setView] = useState<{ kind: 'list' } | { kind: 'edit'; id: string | null; contactId: string | null }>(
     initialQuotationId ? { kind: 'edit', id: initialQuotationId, contactId: null } : initialContactId ? { kind: 'edit', id: null, contactId: initialContactId } : { kind: 'list' }
   );
-  if (view.kind === 'edit') return <QuotationEditor id={view.id} contactId={view.contactId} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
+  if (view.kind === 'edit') return <QuotationEditor source={baQuotationSource} id={view.id} contactId={view.contactId} onClose={() => setView({ kind: 'list' })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
   return <QuotationList onNew={() => setView({ kind: 'edit', id: null, contactId: null })} onOpen={id => setView({ kind: 'edit', id, contactId: null })} />;
 };
 
@@ -134,12 +135,15 @@ const Section: React.FC<{ title: string; hint?: string; children: React.ReactNod
   </Card>
 );
 
-const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; onClose: () => void; onOpen: (id: string) => void }> = ({ id, contactId: startContact, onClose, onOpen }) => {
-  const contacts = useContactOptions();
+/** The quotation editor of every role: the Business Associate's (its contacts) and the company's (leads and customers), by `source`. */
+export const QuotationEditor: React.FC<{ source: QuotationSource; id: string | null; contactId: string | null; onClose: () => void; onOpen: (id: string) => void; closeLabel?: string }> = ({ source, id, contactId: startContact, onClose, onOpen, closeLabel }) => {
+  const [search, setSearch] = useState('');
+  const contacts = source.useClients(search);
   const [prices, setPrices] = useState<ServicePrice[]>([]);
-  const [q, setQ] = useState<BaQuotation | null>(null);
+  const [q, setQ] = useState<QuotationDetail | null>(null);
   const [contactId, setContactId] = useState(startContact || '');
-  const [contact, setContact] = useState<BaContactDetail | null>(null);
+  const [contact, setContact] = useState<QuotationClient | null>(null);
+  const [decisionNote, setDecisionNote] = useState('');
   const [form, setForm] = useState<Form>(emptyForm);
   const [instructions, setInstructions] = useState('');
   const [loading, setLoading] = useState(!!id);
@@ -149,20 +153,20 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
   const [preview, setPreview] = useState(false);
   const lock = useRef(false);
 
-  const final = q?.status === 'FINAL';
+  const final = !!q && q.status !== 'DRAFT';
   const priceOf = useMemo(() => new Map(prices.map(p => [p.serviceCode, p])), [prices]);
   const est = useMemo(() => estimate(form), [form]);
 
-  useEffect(() => { businessAssociateApi.prices().then(setPrices, err => setError(errorMessage(err))); }, []);
+  useEffect(() => { source.prices().then(setPrices, err => setError(errorMessage(err))); }, [source]);
   useEffect(() => {
     if (!id) return;
     setLoading(true);
-    businessAssociateApi.quotation(id).then(d => { setQ(d); setForm(toForm(d)); setContactId(d.contactId); setLoading(false); }, err => { setError(errorMessage(err)); setLoading(false); });
-  }, [id]);
+    source.get(id).then(d => { setQ(d); setForm(toForm(d)); setContactId(source.keyOf(d)); setLoading(false); }, err => { setError(errorMessage(err)); setLoading(false); });
+  }, [id, source]);
   useEffect(() => {
     if (!contactId) { setContact(null); return; }
-    businessAssociateApi.contact(contactId).then(setContact, () => setContact(null));
-  }, [contactId]);
+    source.client(contactId).then(setContact, () => setContact(null));
+  }, [contactId, source]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => setForm(f => ({ ...f, [k]: v }));
   const setLine = (i: number, patch: Partial<Line>) => setForm(f => ({ ...f, lines: f.lines.map((l, j) => (j === i ? { ...l, ...patch } : l)) }));
@@ -176,7 +180,7 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
   };
   const addInterested = () => {
     const have = new Set(form.lines.map(l => l.serviceCode));
-    (contact?.services ?? []).filter(s => !have.has(s.code)).forEach(s => addLine(s.code));
+    (contact?.services ?? []).filter(code => !have.has(code)).forEach(code => addLine(code));
   };
 
   const say = (m: string) => { setNotice(m); setTimeout(() => setNotice(null), 4500); };
@@ -188,7 +192,7 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
     setError(null);
     try { await fn(); } catch (err) { setError(errorMessage(err)); } finally { lock.current = false; setBusy(null); }
   };
-  const apply = (d: BaQuotation) => { setQ(d); setForm(toForm(d)); notifyBaChanged(); };
+  const apply = (d: QuotationDetail) => { setQ(d); setForm(toForm(d)); notifyBaChanged(); };
   const validate = () => {
     if (!contactId) return 'Select the client first.';
     if (form.lines.length === 0) return 'Add at least one service.';
@@ -197,10 +201,10 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
     if (form.lines.some(l => l.unitPrice === '' || Number(l.unitPrice) < 0)) return 'Enter the unit price on every line.';
     return null;
   };
-  const save = async (): Promise<BaQuotation | null> => {
+  const save = async (): Promise<QuotationDetail | null> => {
     const problem = validate();
     if (problem) { setError(problem); return null; }
-    const saved = q ? await businessAssociateApi.saveQuotation(q.id, toBody(form)) : await businessAssociateApi.createQuotation(contactId, toBody(form));
+    const saved = q ? await source.save(q.id, toBody(form)) : await source.create(contactId, toBody(form));
     apply(saved);
     return saved;
   };
@@ -209,43 +213,84 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
   const onAi = () => act('ai', async () => {
     const s = await save();
     if (!s) return;
-    apply(await businessAssociateApi.aiQuotation(s.id, instructions.trim() || undefined));
+    apply(await source.ai(s.id, instructions.trim() || undefined));
     say('The AI drafted the text. Read it, edit it and mark it as reviewed. The prices and totals are unchanged.');
   });
-  const onReview = () => act('review', async () => { const s = await save(); if (s) { apply(await businessAssociateApi.reviewQuotation(s.id)); say('Marked as reviewed.'); } });
+  const onReview = () => act('review', async () => { const s = await save(); if (s) { apply(await source.review(s.id)); say('Marked as reviewed.'); } });
   const onFinalize = () => act('final', async () => {
     const s = await save();
     if (!s) return;
-    apply(await businessAssociateApi.finalizeQuotation(s.id));
+    apply(await source.finalize(s.id));
     say('The quotation is final and its PDF is saved against the client.');
   });
-  const onRevise = () => act('revise', async () => { if (q) { const d = await businessAssociateApi.reviseQuotation(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
-  const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => businessAssociateApi.quotationFile(q.id, action)); if (m) setError(m); } });
+  const onRevise = () => act('revise', async () => { if (q) { const d = await source.revise(q.id); apply(d); onOpen(d.id); say(`Revision ${d.revision} started.`); } });
+  const onFile = (action: 'view' | 'download') => act(action, async () => { if (q) { const m = await openFile(() => source.file(q.id, action)); if (m) setError(m); } });
 
-  const client = contact ?? (q ? { name: q.client.name, company: q.client.company, requirements: q.requirements } : null);
+  // the discount gate (the database enforces it; the buttons only say so)
+  const approval = q ? approvalBadge(q) : null;
+  const blocked = !!q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && q.approvalStatus !== 'APPROVED';
+  const onRequestApproval = () => act('approval', async () => { const s = await save(); if (s) { apply(await quotationsApi.requestApproval(s.id)); say('Sent to the CEO for approval.'); } });
+  const onDecide = (approve: boolean) => act(approve ? 'approve' : 'refuse', async () => {
+    if (!q) return;
+    if (!approve && !decisionNote.trim()) { setError('Add a note for the person who made it.'); return; }
+    apply(await quotationsApi.decide(q.id, approve, decisionNote.trim() || undefined));
+    setDecisionNote('');
+    say(approve ? 'Discount approved.' : 'Discount refused.');
+  });
+  const onSend = () => act('send', async () => {
+    if (!q) return;
+    const r = await quotationsApi.send(q.id);
+    apply(r.quotation);
+    if (r.delivery.email.outcome === 'SENT') say(`Sent to ${r.delivery.email.to}.`); else setError(`Not sent: ${r.delivery.email.detail}`);
+  });
+  const onOutcome = (o: 'ACCEPTED' | 'REJECTED') => act(o, async () => { if (q) { apply(await quotationsApi.outcome(q.id, o)); say(o === 'ACCEPTED' ? 'Marked as accepted.' : 'Marked as rejected.'); } });
+  const client = contact ?? (q?.client ? { name: q.client.name, company: q.client.company, requirements: q.requirements } : null);
   const flags = q?.priceFlags ?? [];
   const reviewed = !!q?.reviewed;
   const needsReview = !!q?.aiGenerated && !reviewed;
-  const ro = !!final || busy !== null;
+  const notMine = !!q && q.isMine === false;
+  const ro = !!final || busy !== null || notMine;
 
   if (loading) return <Spinner label="Loading the quotation…" />;
   return (
     <div className="space-y-5">
-      <button type="button" className={tcBtn.secondary} onClick={onClose}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> View previous quotations</button>
+      <button type="button" className={tcBtn.secondary} onClick={onClose}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> {closeLabel ?? 'View previous quotations'}</button>
       <PageTitle
         title={q ? `${q.number} · revision ${q.revision}` : 'New quotation'}
         subtitle={q ? undefined : 'Choose the client, confirm the services and prices, then let the AI draft the text.'}
-        actions={q && <DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} />}
+        actions={q && <DocBadge status={q.status} aiGenerated={q.aiGenerated} reviewed={q.reviewed} approval={approval} />}
       />
       {error && <ErrorBanner message={error} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
-      {final && <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm">This quotation is final and cannot be changed. To change it, create a new revision; this one is kept.</div>}
+      {final && <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-sm">This quotation is final and cannot be changed. To change it, create a new revision; this one is kept.{q?.sentAt ? ` Sent to ${q.sentTo ?? 'the client'} on ${dateText(q.sentAt)}.` : ''}</div>}
+      {q && q.status === 'DRAFT' && (q.approvalRequired ?? q.needsApproval) && (
+        <div data-testid="quote-approval" className={`p-3 rounded-xl border text-sm ${q.approvalStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-900' : q.approvalStatus === 'REJECTED' ? 'bg-rose-50 border-rose-200 text-rose-900' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+          <p className="font-semibold flex items-center gap-1.5"><ShieldCheck className="w-4 h-4" aria-hidden="true" />
+            {q.approvalStatus === 'APPROVED' ? `Discount approved${q.approvedBy ? ` by ${q.approvedBy}` : ''}. You can generate the PDF.`
+              : q.approvalStatus === 'PENDING' ? 'Waiting for the CEO\'s approval of the discount.'
+              : q.approvalStatus === 'REJECTED' ? `The discount was refused${q.approvalNote ? `: ${q.approvalNote}` : '.'} Change the prices, then ask again.`
+              : 'Needs the CEO\'s approval: this quotation has a discount or a price below the price list.'}
+          </p>
+          {q.isMine && (q.approvalStatus === 'NONE' || q.approvalStatus === 'REJECTED') && (
+            <button type="button" className={`${tcBtn.primary} mt-2`} disabled={busy !== null} onClick={() => void onRequestApproval()}>{busy === 'approval' ? 'Sending…' : 'Request approval'}</button>
+          )}
+          {q.canDecide && q.approvalStatus === 'PENDING' && (
+            <div className="mt-2 flex flex-col sm:flex-row gap-2">
+              <input className={tcInput} value={decisionNote} maxLength={2000} onChange={e => setDecisionNote(e.target.value)} placeholder="Note (needed to refuse)" aria-label="Decision note" />
+              <button type="button" className={tcBtn.primary} disabled={busy !== null} onClick={() => void onDecide(true)}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Approve</button>
+              <button type="button" className={tcBtn.secondary} disabled={busy !== null} onClick={() => void onDecide(false)}><XCircle className="w-4 h-4" aria-hidden="true" /> Refuse</button>
+            </div>
+          )}
+        </div>
+      )}
 
       <Section title="Client">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Select client" htmlFor="qt-client" required>
+            {source.searchable && !q && <input className={`${tcInput} mb-2`} value={search} maxLength={100} onChange={e => setSearch(e.target.value)} placeholder="Search leads and customers by name, company or phone" aria-label="Search leads and customers" />}
             <select id="qt-client" className={tcInput} value={contactId} disabled={!!q || contacts.items === null} onChange={e => setContactId(e.target.value)}>
-              <option value="">{contacts.items === null ? 'Loading…' : 'Choose one of your contacts…'}</option>
+              <option value="">{contacts.items === null ? 'Loading…' : source.pickerLabel}</option>
+              {q && !(contacts.items ?? []).some(c => c.id === contactId) && <option value={contactId}>{q.client?.name ?? 'Client'}{q.client?.company ? ` · ${q.client.company}` : ''}</option>}
               {(contacts.items ?? []).map(c => <option key={c.id} value={c.id}>{c.name}{c.company ? ` · ${c.company}` : ''}</option>)}
             </select>
           </Field>
@@ -253,12 +298,12 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
             <dl className="grid grid-cols-2 gap-3 text-sm">
               <div><dt className="text-xs font-medium text-slate-500">Company</dt><dd>{contact.company || '-'}</dd></div>
               <div><dt className="text-xs font-medium text-slate-500">Contact</dt><dd>{contact.phone || '-'}{contact.email ? ` · ${contact.email}` : ''}</dd></div>
-              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{[contact.address, contact.profile.industry, contact.profile.productsServices].filter(Boolean).join(' · ') || '-'}</dd></div>
-              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
+              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Business details</dt><dd className="whitespace-pre-wrap">{contact.details || '-'}</dd></div>
+              <div className="col-span-2"><dt className="text-xs font-medium text-slate-500">Requirements</dt><dd className="whitespace-pre-wrap">{client && 'requirements' in client && client.requirements ? client.requirements : source.searchable ? 'Write them in the notes below so the AI can use them.' : 'Not written yet. Add them in Tasks so the AI can use them.'}</dd></div>
             </dl>
           )}
         </div>
-        {contactId && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">You have no contacts yet.</p>}
+        {!q && contacts.items?.length === 0 && <p className="text-sm text-amber-700 mt-2">{source.searchable ? 'No lead or customer found.' : 'You have no contacts yet.'}</p>}
       </Section>
 
       <Section title="Services and pricing" hint="Prices start from the approved price list. A price that differs, or a service with no approved price, is flagged for review.">
@@ -313,7 +358,7 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
         </div>
       </Section>
 
-      {!final && (
+      {!final && !notMine && (
         <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-5 flex flex-col lg:flex-row lg:items-end gap-3">
           <div className="flex-1"><label htmlFor="qt-ai-notes" className="text-sm font-bold text-slate-900 flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-blue-600" aria-hidden="true" /> Generate with AI</label>
             <p className="text-xs text-slate-600 mb-2">The AI writes the introduction, the requirements, the service descriptions and the terms text from this client's data. It cannot change prices, tax or totals, and it does not invent terms.</p>
@@ -347,20 +392,29 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
       {preview && <QuotationPreview form={form} q={q} est={est} names={Object.fromEntries(prices.map(p => [p.serviceCode, p.name]))} client={client ? { name: client.name, company: client.company ?? null } : null} />}
 
       <div className="sticky bottom-0 z-10 -mx-4 sm:mx-0 border-t sm:border sm:rounded-2xl border-slate-200 bg-white/95 backdrop-blur p-3 flex flex-wrap items-center gap-2 shadow-sm">
-        {!final ? (
+        {notMine && !final ? (
+          <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
+        ) : !final ? (
           <>
             <button type="button" className={tcBtn.secondary} onClick={() => void onSave()} disabled={busy !== null}><Save className="w-4 h-4" aria-hidden="true" /> {busy === 'save' ? 'Saving…' : 'Save Draft'}</button>
             <button type="button" className={tcBtn.secondary} onClick={() => setPreview(p => !p)}><Eye className="w-4 h-4" aria-hidden="true" /> {preview ? 'Hide preview' : 'Preview'}</button>
             {q && <button type="button" className={tcBtn.secondary} onClick={() => void onReview()} disabled={busy !== null || reviewed}>{reviewed ? 'Reviewed ✓' : 'I have reviewed this draft'}</button>}
             <span className="flex-1" />
             {needsReview && <span className="text-xs text-amber-700">Review the AI draft before generating the PDF.</span>}
-            <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>
+            {!needsReview && blocked && <span className="text-xs text-amber-700">The CEO approves the discount before the PDF.</span>}
+            <button type="button" className={tcBtn.primary} onClick={() => void onFinalize()} disabled={busy !== null || needsReview || !q || blocked}><FileText className="w-4 h-4" aria-hidden="true" /> {busy === 'final' ? 'Generating…' : 'Generate PDF'}</button>
           </>
         ) : (
           <>
             <button type="button" className={tcBtn.primary} onClick={() => void onFile('download')} disabled={busy !== null}><Download className="w-4 h-4" aria-hidden="true" /> Download PDF</button>
             <button type="button" className={tcBtn.secondary} onClick={() => void onFile('view')} disabled={busy !== null}><Eye className="w-4 h-4" aria-hidden="true" /> View PDF</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>
+            {q?.isMine !== false && <button type="button" className={tcBtn.secondary} onClick={() => void onRevise()} disabled={busy !== null}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create revision</button>}
+            <span className="flex-1" />
+            {q?.isMine && (q.status === 'FINAL' || q.status === 'SENT') && <button type="button" className={tcBtn.primary} onClick={() => void onSend()} disabled={busy !== null}><Send className="w-4 h-4" aria-hidden="true" /> {busy === 'send' ? 'Sending…' : q.status === 'SENT' ? 'Send again' : 'Send to client'}</button>}
+            {q?.status === 'SENT' && <>
+              <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('ACCEPTED')} disabled={busy !== null}><CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Client accepted</button>
+              <button type="button" className={tcBtn.secondary} onClick={() => void onOutcome('REJECTED')} disabled={busy !== null}><XCircle className="w-4 h-4" aria-hidden="true" /> Client rejected</button>
+            </>}
           </>
         )}
       </div>
@@ -368,7 +422,7 @@ const QuotationEditor: React.FC<{ id: string | null; contactId: string | null; o
   );
 };
 
-const QuotationPreview: React.FC<{ form: Form; q: BaQuotation | null; est: ReturnType<typeof estimate>; names: Record<string, string>; client: { name: string; company: string | null } | null }> = ({ form, q, est, names, client }) => (
+const QuotationPreview: React.FC<{ form: Form; q: QuotationDetail | null; est: ReturnType<typeof estimate>; names: Record<string, string>; client: { name: string; company: string | null } | null }> = ({ form, q, est, names, client }) => (
   <section className="rounded-2xl border-2 border-dashed border-slate-300 bg-white p-6 space-y-3" aria-label="Quotation preview">
     <p className="text-xs font-medium text-slate-400">Preview (draft; the PDF is made when you generate it)</p>
     <h2 className="text-xl font-extrabold text-slate-900">Quotation {q ? q.number : ''}</h2>

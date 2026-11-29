@@ -201,6 +201,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'owner', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = q.owner_id),
     'department', (select d.name from public.departments d where d.id = q.department_id),
     'isMine', q.owner_id = private.my_id(),
+    'approvalRequired', q.needs_approval and coalesce((select p.role::text from public.profiles p where p.id = q.owner_id), '') <> 'SUPER_ADMIN',
     'needsApproval', q.needs_approval, 'approvalStatus', q.approval_status, 'approvalNote', q.approval_note, 'approvalRequestedAt', q.approval_requested_at,
     'approvedBy', (select p.full_name from public.profiles p where p.id = q.approved_by), 'approvedAt', q.approved_at,
     'canDecide', private.quotation_can_decide(q),
@@ -247,6 +248,7 @@ begin
                      'customerId', x.customer_id, 'hasPdf', x.pdf_path is not null and x.status <> 'DRAFT',
                      'owner', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = x.owner_id),
                      'isMine', x.owner_id = private.my_id(), 'isBa', x.contact_id is not null,
+                     'approvalRequired', x.needs_approval and coalesce((select p.role::text from public.profiles p where p.id = x.owner_id), '') <> 'SUPER_ADMIN',
                      'needsApproval', x.needs_approval, 'approvalStatus', x.approval_status, 'canDecide', private.quotation_can_decide(x),
                      'sentAt', x.sent_at) order by x.created_at desc)
                      from (select * from vis order by created_at desc offset greatest(coalesce(p_offset, 0), 0) limit least(greatest(coalesce(p_limit, 10), 1), 100)) x), '[]'::jsonb)
@@ -582,3 +584,20 @@ create or replace function public.quotations_expire_run()
 returns integer language sql security definer set search_path = '' as $$ select private.quotations_expire() $$;
 revoke all on function public.quotations_expire_run() from public, anon, authenticated;
 grant execute on function public.quotations_expire_run() to service_role;
+
+-- ---------------------------------------------------------------------------
+-- 4. The price list for everyone who makes quotations: also a sales Team Member and a CEO (not a Telecaller). Unchanged otherwise.
+-- ---------------------------------------------------------------------------
+create or replace function public.service_prices_list()
+returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if not (private.is_business_associate() or private.my_role() in ('SUPER_ADMIN', 'DEPARTMENT_HEAD', 'TEAM_HEAD')
+          or (private.my_role() = 'TEAM_MEMBER'
+              and not exists (select 1 from public.profiles p where p.id = private.my_id() and p.sales_sub_role = 'TELECALLER'))) then
+    raise exception 'FORBIDDEN: You cannot open the price list.' using errcode = '42501';
+  end if;
+  return coalesce((select jsonb_agg(jsonb_build_object('serviceCode', s.code, 'name', s.name, 'category', s.category,
+            'unitLabel', p.unit_label, 'unitPrice', p.unit_price, 'gstRate', p.gst_rate, 'maxDiscountPct', p.max_discount_pct, 'isActive', coalesce(p.is_active, false),
+            'priced', p.service_code is not null) order by s.sort_order, s.name)
+          from public.crm_services s left join public.service_prices p on p.service_code = s.code where s.is_active), '[]'::jsonb);
+end $$;

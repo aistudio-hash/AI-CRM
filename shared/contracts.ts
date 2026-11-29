@@ -7999,6 +7999,8 @@ export interface QuotationRow extends Omit<BaQuotationRow, 'status' | 'contactId
   isMine: boolean;
   isBa: boolean;
   needsApproval: boolean;
+  /** a discount that still needs a decision before the PDF (the MD's own quotations need none) */
+  approvalRequired: boolean;
   approvalStatus: QuotationApprovalStatus;
   canDecide: boolean;
   sentAt: string | null;
@@ -8012,6 +8014,7 @@ export interface QuotationDetail extends Omit<BaQuotation, 'status' | 'contactId
   department: string | null;
   isMine: boolean;
   needsApproval: boolean;
+  approvalRequired: boolean;
   approvalStatus: QuotationApprovalStatus;
   approvalNote: string | null;
   approvalRequestedAt: string | null;

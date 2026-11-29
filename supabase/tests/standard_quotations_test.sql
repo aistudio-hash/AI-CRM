@@ -187,6 +187,11 @@ select quotation_finalize_begin((select v::uuid from sq where k = 'nomail'));
 select quotation_finalize_record((select v::uuid from sq where k = 'nomail'), 'ba-documents', test.sq_pdf_path((select v::uuid from sq where k = 'nomail')), 'R2', 'r', 'e', 10);
 select test.must_fail($$select quotation_send_begin((select v::uuid from sq where k = 'nomail'))$$, 'no e-mail: sending explains what is missing', 'e-mail');
 
+\echo '   the price list for quotations'
+select test.login('sq_tm');
+select test.check(jsonb_array_length(service_prices_list()) > 0, 'a sales Team Member reads the price list');
+select test.login('sq_tc');
+select test.must_fail($$select service_prices_list()$$, 'a Telecaller does not', 'FORBIDDEN');
 \echo '   who sees what in the lists; expiry'
 select test.login('sq_tl');
 select test.check((select exists (select 1 from jsonb_array_elements(quotation_list('{}'::jsonb, 0, 50) -> 'items') i where i ->> 'id' = (select v from sq where k = 'm1'))), 'the Team Lead lists the member''s quotation');
