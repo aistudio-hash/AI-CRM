@@ -69,6 +69,8 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
           // the amounts the head passes to the people below them
           { id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal },
           { id: 'reports', label: 'Sales Reports', icon: ReceiptIndianRupee },
+          // the demo pipeline: what each Business Associate demos, how long a demo takes (20270316000100)
+          { id: 'demo-setup', label: 'Demo setup', icon: CalendarCheck },
           { ...o.reportsNav, badge: o.reportsBadge }
         ]
       },

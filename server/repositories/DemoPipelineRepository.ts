@@ -1,0 +1,34 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import { unwrap } from './base.js';
+
+/** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
+export class DemoPipelineRepository {
+  constructor(private readonly db: SupabaseClient) {}
+
+  private async rpc<T>(name: string, args?: Record<string, unknown>): Promise<T> {
+    return unwrap(await this.db.rpc(name, args)) as T;
+  }
+
+  context(lead: string) { return this.rpc<DemoBookingContext>('demo_booking_context', { p_lead: lead }); }
+  candidates(lead: string, service: string, language: string | null) { return this.rpc<string[]>('demo_candidate_ids', { p_lead: lead, p_service: service, p_language: language }); }
+  slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown> }) {
+    return this.rpc<DemoSlots>('demo_slots', { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_from: i.from, p_to: i.to, p_busy: i.busy, p_limit: 12 });
+  }
+  book(lead: string, i: { service: string; language: string | null; tz: string; start: string; key: string; busy: Record<string, unknown>; note: string | null }) {
+    return this.rpc<PipelineDemo>('demo_book', { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_start: i.start, p_key: i.key, p_busy: i.busy, p_note: i.note });
+  }
+  mine(offset: number, limit: number) { return this.rpc<{ total: number; items: PipelineDemo[] }>('demo_bookings_mine', { p_offset: offset, p_limit: limit }); }
+  config() { return this.rpc<DemoConfig>('demo_config'); }
+  saveProduct(service: string, duration: number, buffer: number) { return this.rpc<DemoConfig>('demo_product_setting_save', { p_service: service, p_duration: duration, p_buffer: buffer }); }
+  saveSettings(data: Record<string, unknown>) { return this.rpc<DemoConfig>('demo_settings_save', { p_data: data }); }
+  profiles(offset: number, limit: number) { return this.rpc<{ total: number; items: StaffLocale[] }>('ba_demo_profiles', { p_offset: offset, p_limit: limit }); }
+  setProfile(ba: string, skills: string[], max: number | null, gap: number | null) {
+    return this.rpc<StaffLocale>('ba_demo_profile_set', { p_ba: ba, p_skills: skills, p_max_per_day: max, p_min_gap: gap });
+  }
+  locale(profile: string | null) { return this.rpc<StaffLocale>('staff_locale_get', { p_profile: profile }); }
+  setLocale(profile: string | null, data: Record<string, unknown>) { return this.rpc<StaffLocale>('staff_locale_set', { p_profile: profile, p_data: data }); }
+  setCustomerLocale(customer: string, l: { language: string | null; country: string | null; timezone: string | null }) {
+    return this.rpc<{ customerId: string }>('customer_locale_set', { p_customer: customer, p_language: l.language, p_country: l.country, p_timezone: l.timezone });
+  }
+}

@@ -25,6 +25,7 @@ import { SalesDailyTasks } from './SalesDailyTasks';
 import { SalesPerformance } from './SalesPerformance';
 import { TopPerformersPage } from '../top-performers/TopPerformersPage';
 import { SalesIncomePage } from './SalesIncomePage';
+import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { SalesReports } from './SalesReports';
 import { ContactSheets } from '../telecaller/ContactSheets';
 import { ServicePrices } from '../business-associate/ServicePrices';
@@ -166,6 +167,7 @@ export const SalesHeadDashboard: React.FC = () => {
         : <SalesRoleListPage role="BUSINESS_ASSOCIATE" onOpen={id => openPerson('business-associates', id)} />)}
       {page === 'top-performers' && <TopPerformersPage mode={operationsHead ? 'COMPANY' : 'DEPARTMENT_HEAD'} />}
       {page === 'income' && <SalesIncomePage />}
+      {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'my-income' && <IncomePage />}
       {page === 'incentive-setup' && <IncentiveSetup />}
       {page === 'reports' && <SalesReports />}

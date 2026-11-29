@@ -102,6 +102,8 @@ import { FieldVisitRepository } from '../repositories/FieldVisitRepository.js';
 import { SalesHeadService } from './SalesHeadService.js';
 import { BusinessAssociateService } from './BusinessAssociateService.js';
 import { BusinessAssociateRepository } from '../repositories/BusinessAssociateRepository.js';
+import { DemoPipelineService } from './DemoPipelineService.js';
+import { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
 import { TelecallerRepository } from '../repositories/TelecallerRepository.js';
 import { SalesHeadRepository } from '../repositories/SalesHeadRepository.js';
 import { TrainingRepository } from '../repositories/TrainingRepository.js';
@@ -131,6 +133,7 @@ export function createServices(db: SupabaseClient) {
     leadUploads: new LeadUploadService(new LeadUploadRepository(db)),
     salesHead: new SalesHeadService(new SalesHeadRepository(db), new StorageRepository()),
     ba: new BusinessAssociateService(new BusinessAssociateRepository(db), new StorageRepository()),
+    demoPipeline: new DemoPipelineService(new DemoPipelineRepository(db)),
     customers: new CustomerService(new CustomerRepository(db)),
     search: new SearchService(new SearchRepository(db)),
     approvals: new ApprovalService(new ApprovalRepository(db)),

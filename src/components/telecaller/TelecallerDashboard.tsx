@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ClipboardList, Headphones, Home, IndianRupee, MapPinned, Target } from 'lucide-react';
+import { CalendarClock, ClipboardList, Headphones, Home, IndianRupee, MapPinned, Target } from 'lucide-react';
 import { IncomePage } from '../income/IncomePage';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
@@ -14,11 +14,13 @@ import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents'
 import { FIELD_VISIT_GROUP_ID, FIELD_VISIT_NAV, FIELD_VISIT_SEGMENT, FieldVisitWorkspace, fieldVisitPageFromSegment, isFieldVisitPage, type FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
 import { HomePage } from './HomePage';
 import { ConvertLead } from './ConvertLead';
+import { BookDemo } from '../demo-pipeline/BookDemo';
+import { MyDemosPage } from '../demo-pipeline/MyDemosPage';
 import { LeadDialog, LeadsPage, telecallerLeadsApi } from './LeadsPage';
 import { TasksPage } from './TasksPage';
 import { MyCallPerformance } from '../hr/performance/TelecallerProfile';
 
-export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
+export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
 export interface TelecallerNavigate {
   (page: TelecallerPage, options?: { status?: string; addLead?: boolean }): void;
 }
@@ -27,6 +29,8 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   { id: 'home', label: 'Home', icon: Home },
   { id: 'tasks', label: 'Tasks', icon: ClipboardList },
   { id: 'leads', label: 'Leads', icon: Target },
+  // the demos booked from leads (20270316000100): the system matches the Business Associate
+  { id: 'demos', label: 'My Demos', icon: CalendarClock },
   // sales incentives (20270119000100): what the telecaller has earned
   { id: 'income', label: 'My Income', icon: IndianRupee },
   // weekly calls against the target (docs/hr-dashboard-upgrade.md, Phase 3): the Telecaller's own figures only
@@ -43,7 +47,7 @@ export function parseTelecallerPage(path: string): TelecallerPage {
   const seg = path.replace(/\/+$/, '').split('/')[4];
   const visit = fieldVisitPageFromSegment(seg);
   if (visit) return visit;
-  return seg === 'tasks' || seg === 'leads' || seg === 'income' || seg === 'call-performance' || seg === 'notifications' || seg === 'raise-issue' || seg === 'work-reports' ? seg : 'home';
+  return seg === 'tasks' || seg === 'leads' || seg === 'demos' || seg === 'income' || seg === 'call-performance' || seg === 'notifications' || seg === 'raise-issue' || seg === 'work-reports' ? seg : 'home';
 }
 
 /**
@@ -76,7 +80,7 @@ export const TelecallerDashboard: React.FC = () => {
   // the menu reads in sections, like the Team Member's: Home on top, then Sales, Work and Team
   const groups = groupNavItems(NAV.map(n => (n.id === REPORTS_NAV.id ? { ...n, badge: reportsBadge } : n)), [
     { ids: ['home'] },
-    { label: 'Sales', ids: ['leads', FIELD_VISIT_GROUP_ID, 'income', 'call-performance'] },
+    { label: 'Sales', ids: ['leads', 'demos', FIELD_VISIT_GROUP_ID, 'income', 'call-performance'] },
     { label: 'Work', ids: ['tasks', REPORTS_NAV.id] },
     { label: 'Team', ids: [ISSUES_NAV.id] }
   ]);
@@ -108,7 +112,8 @@ export const TelecallerDashboard: React.FC = () => {
       <div className="mx-auto w-full max-w-[1400px]">
         {page === 'home' && <HomePage go={go} />}
         {page === 'tasks' && <TasksPage key={`tasks-${intent.n}`} initialStatus={intent.status} />}
-        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <ConvertLead lead={lead} onDone={reload} />} />}
+        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
+        {page === 'demos' && <MyDemosPage />}
         {page === 'income' && <IncomePage />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
         {page === 'notifications' && <NotificationsPage />}

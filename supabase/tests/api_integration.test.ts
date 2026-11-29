@@ -15003,6 +15003,66 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Demo pipeline (20270316000100): a telecaller books a Business Associate demo from their lead; the system matches the BA; a double
+// tap books once; two telecallers racing for the only free BA at one time: one books, the other is told to choose again.
+{
+  console.log('--- demo pipeline');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc1 = await mk('dpTc1', 'api.dp.tc1@example.com', 'API DP Telecaller 1', 'TELECALLER');
+  const tc2 = await mk('dpTc2', 'api.dp.tc2@example.com', 'API DP Telecaller 2', 'TELECALLER');
+  const baHi = await mk('dpBaHi', 'api.dp.bahi@example.com', 'API DP BA Hindi', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 1 limit 1`)).rows[0].code as string;
+  await db.query(`delete from public.ba_product_skills where service_code = $1`, [svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 9, interval '1 day') d
+                                where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0].d as string;
+  const lead = async (owner: string, name: string, phone: string) => (await db.query(
+    `insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ($1, $1, $2, $3, $4, $5, 'LEAD', 'NEW') returning id`,
+    [name, phone, wab.id, sales.id, owner])).rows[0].id as string;
+  const l1 = await lead(tc1, 'API DP Client One', '+919811100001');
+  const l2 = await lead(tc2, 'API DP Client Two', '+919811100002');
+  r = await api('dpBaHi', 'PATCH', '/demo-pipeline/locale', { languages: [{ code: 'hi', level: 'NATIVE' }], country: 'IN', timezone: 'Asia/Kolkata' });
+  check(r.status === 200 && r.json.data.languages[0].code === 'hi', 'demo pipeline API: a BA sets their languages and time zone', r);
+  r = await api('dpTc1', 'PATCH', `/demo-pipeline/business-associates/${baHi}`, { skills: [svc] });
+  check(r.status === 403, 'demo pipeline API: a Telecaller cannot set what a BA demos', r);
+  r = await api('dh', 'PATCH', `/demo-pipeline/business-associates/${baHi}`, { skills: [svc], maxDemosPerDay: 6 });
+  check(r.status === 200 && r.json.data.skills.includes(svc), 'demo pipeline API: the Department Head sets the BA\'s products', r);
+  r = await api('sa', 'PATCH', `/demo-pipeline/products/${svc}`, { durationMinutes: 30, bufferMinutes: 15 });
+  check(r.status === 200 && r.json.data.products.some((p: any) => p.serviceCode === svc && p.durationMinutes === 30), 'demo pipeline API: the MD sets the demo length', r);
+  r = await api('dpTc1', 'GET', `/demo-pipeline/leads/${l1}`);
+  check(r.status === 200 && r.json.data.lead.id === l1 && r.json.data.existingBa === null, 'demo pipeline API: the Book demo form opens for the telecaller\'s lead', r);
+  r = await api('a', 'GET', `/demo-pipeline/leads/${l1}/slots?serviceCode=${svc}&language=hi&clientTimezone=Asia/Kolkata`);
+  check(r.status === 403 || r.status === 404, 'demo pipeline API: someone who is not a Telecaller cannot book', r);
+  r = await api('dpTc1', 'GET', `/demo-pipeline/leads/${l1}/slots?serviceCode=${svc}&language=hi&clientTimezone=Europe/London&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0 && r.json.data.clientTimezone === 'Europe/London' && r.json.data.durationMinutes === 30, 'demo pipeline API: free times in the client\'s time zone', r);
+  const slot = r.json.data.slots[2];
+  r = await api('dpTc1', 'GET', `/demo-pipeline/leads/${l1}/slots?serviceCode=${svc}&language=hi&clientTimezone=Not/AZone`);
+  check(r.status === 422, 'demo pipeline API: an unknown time zone is refused', r);
+  // the race: both telecallers pick the same time; only one BA speaks Hindi
+  const [b1, b2] = await Promise.all([
+    api('dpTc1', 'POST', `/demo-pipeline/leads/${l1}/book`, { serviceCode: svc, language: 'hi', clientTimezone: 'Europe/London', startsAt: slot.start, idempotencyKey: 'api-dp-key-0001' }),
+    api('dpTc2', 'POST', `/demo-pipeline/leads/${l2}/book`, { serviceCode: svc, language: 'hi', clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-dp-key-0002' })
+  ]);
+  const won = [b1, b2].filter(x => x.status === 201);
+  check(won.length === 1 && [b1, b2].some(x => x.status === 409), 'demo pipeline API: two telecallers racing for one time: one books, the other is told to choose again', { b1: b1.json, b2: b2.json });
+  check(won[0].json.data.businessAssociate.id === baHi && won[0].json.data.interpreter === null, 'demo pipeline API: the Hindi-speaking BA is matched', won[0].json);
+  const winner = won[0] === b1 ? 'dpTc1' : 'dpTc2';
+  const winnerLead = won[0] === b1 ? l1 : l2;
+  r = await api(winner, 'POST', `/demo-pipeline/leads/${winnerLead}/book`, { serviceCode: svc, language: 'hi', clientTimezone: 'Europe/London', startsAt: slot.start, idempotencyKey: won[0] === b1 ? 'api-dp-key-0001' : 'api-dp-key-0002' });
+  check(r.status === 201 && r.json.data.id === won[0].json.data.id && r.json.data.repeated, 'demo pipeline API: a double tap books once', r);
+  r = await api(winner, 'GET', '/demo-pipeline/mine?page=1&pageSize=10');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === won[0].json.data.id, 'demo pipeline API: the telecaller\'s bookings', r);
+  const m = (await db.query(`select count(*)::int n from public.meetings where source_type = 'ba_demo' and source_id = $1 and host_id = $2`, [won[0].json.data.id, baHi])).rows[0].n;
+  check(m === 1, 'demo pipeline API: the demo is on the BA\'s calendar');
+  r = await api('dpTc1', 'PATCH', `/demo-pipeline/leads/${l1}/locale`, { language: 'hi', country: 'GB', timezone: 'Europe/London' });
+  check(r.status === 200, 'demo pipeline API: the client\'s language, country and time zone are saved', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -7985,3 +7985,59 @@ export interface RechargeSendResult { channel: RechargeDeliveryChannel; status: 
 export interface InvoiceSeriesRow { type: 'GST' | 'NON_GST'; fy: string; lastIssued: number; nextNumber: string; updatedAt: string }
 export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; lastIssued: number; nextNumber: string }
 
+
+// ---- Demo pipeline (20270316000100)
+export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
+export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+export interface PipelineDemo {
+  id: string;
+  contactId: string;
+  title: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'SCHEDULED' | 'RESCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  serviceCode: string | null;
+  service: string | null;
+  language: string | null;
+  clientTimezone: string | null;
+  clientLocalStart: string | null;
+  businessAssociate: { id: string; name: string } | null;
+  interpreter: { id: string; name: string } | null;
+  bookedBy: { id: string; name: string } | null;
+  client: { id: string; name: string; company: string | null } | null;
+  meetingLink: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  noShow: 'CLIENT' | 'BA' | null;
+  createdAt: string;
+  repeated?: boolean;
+}
+export interface DemoProductSetting { serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean }
+export interface DemoConfig {
+  headlineMetric: 'DEMOS_COMPLETED' | 'SHOW_RATE' | 'DEMO_TO_SALE' | 'DEMOS_BOOKED';
+  overrunWarningMinutes: number;
+  searchHorizonDays: number;
+  minNoticeMinutes: number;
+  slotGridMinutes: number;
+  canEditProducts: boolean;
+  canEditHeadline: boolean;
+  products: DemoProductSetting[];
+}
+export interface DemoBookingContext {
+  lead: { id: string; name: string; company: string | null; phone: string | null; language: string | null; country: string | null; timezone: string | null };
+  services: string[];
+  products: DemoProductSetting[];
+  existingBa: { id: string; name: string } | null;
+  upcoming: PipelineDemo[];
+}
+export interface StaffLocale {
+  profileId: string;
+  name: string;
+  languages: { code: string; level: 'NATIVE' | 'FLUENT' | 'WORKING' }[];
+  country: string | null;
+  timezone: string;
+  isBusinessAssociate: boolean;
+  skills: string[];
+  maxDemosPerDay: number;
+  minGapMinutes: number;
+}

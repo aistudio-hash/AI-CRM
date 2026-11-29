@@ -1,5 +1,6 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
 import { Activity, AtSign, BarChart3, Bell, Building2, Eye, FileBarChart, LayoutDashboard, LineChart, MessageCircle, PhoneCall, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Tag, Trophy, UserPlus, Users, Wallet } from 'lucide-react';
+import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { TeamMemberManagement, type TeamMemberTab } from '../common/TeamMemberManagement';
@@ -32,7 +33,7 @@ const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
 const AiStudioWorkspace = lazy(() => import('../ai-studio/AiStudioWorkspace').then(m => ({ default: m.AiStudioWorkspace })));
 
-const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance', 'security', 'lead-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer'] as const;
+const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance', 'security', 'lead-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer', 'demo-setup'] as const;
 type Page = (typeof SUPER_ADMIN_PAGES)[number];
 
 /**
@@ -70,6 +71,8 @@ export const SuperAdminDashboard: React.FC = () => {
           { id: 'team', label: 'Team Members', icon: Users },
           { id: 'income', label: 'Department Income', icon: Building2 },
           { id: 'incentives', label: 'Sales Incentives', icon: SlidersHorizontal },
+          // the demo pipeline: demo lengths, BA products, the headline metric (20270316000100)
+          { id: 'demo-setup', label: 'Demo setup', icon: SlidersHorizontal },
           // wallet credits (bonus, adjustment, refund) and the wallet report (20270207000100); the Super Admin has no wallet of their own
           { id: 'wallet-admin', label: 'Wallet', icon: Wallet },
           // each department's Team Leads and members, their figures and approvals (read only: the Team Leads and the Department Heads decide)
@@ -153,6 +156,7 @@ export const SuperAdminDashboard: React.FC = () => {
       )}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
+      {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'incentives' && <IncentiveSetup />}
       {page === 'wallet-admin' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><WalletAdmin /></Suspense>}
       {page === 'top-performers' && <TopPerformersPage mode="COMPANY" />}
