@@ -48,7 +48,9 @@ jobs:
   database:
     name: RLS + API integration tests
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # The database suite alone now takes about 16 minutes and the API suite several more: at 20 the job was cancelled mid-run on main
+    # (#349, #351) and on pull requests. 35 leaves room as tests are added; splitting the suites into parallel jobs is the next step.
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:16
