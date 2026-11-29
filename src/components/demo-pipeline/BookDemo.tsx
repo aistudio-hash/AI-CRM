@@ -49,10 +49,10 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     }, err => setError(errorMessage(err)));
   }, [leadId]);
 
-  const find = async () => {
+  const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
     if (!tz) { setError('Choose the client\'s time zone.'); return; }
-    setBusy('find'); setError(null); setChosen(null);
+    setBusy('find'); if (!keepError) setError(null); setChosen(null);
     try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined })); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(null); }
@@ -66,10 +66,10 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
       setBooked(d);
       onBooked?.(d);
     } catch (err) {
-      setError(errorMessage(err));
-      // the time was just taken: show fresh times, and a new booking gets a new key
+      // the time was just taken: say so, show fresh times, and a new booking gets a new key
       key.current = newKey();
-      await find();
+      await find(true);
+      setError(errorMessage(err));
     } finally { lock.current = false; setBusy(null); }
   };
 
