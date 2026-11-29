@@ -94,9 +94,16 @@ select test.check(test.tastatus('ta_m2', wed, '12:00') = 'LATE', 'the old grace 
 update attendance_settings set late_grace_minutes = 0 where id;
 -- today, at fixed times
 delete from attendance_records where profile_id = test.id('ta_mp') and attendance_date = private.office_today();
-select test.check(test.tastatus('ta_mp', private.office_today(), '09:00') = 'SHIFT_NOT_STARTED', 'before the start: Shift Not Started');
-select test.check(test.tastatus('ta_mp', private.office_today(), '10:30') = 'NOT_PUNCHED_IN', 'after the start, within the hour: Not Punched In (not yet Absent)');
-select test.check(test.tastatus('ta_mp', private.office_today(), '11:30') in ('ABSENT', 'WEEKLY_OFF', 'HOLIDAY'), 'an hour later: Absent (on a working day)');
+-- Monday to Saturday are working days and Sunday is the weekly off (set above), so on a Sunday the suite expects Weekly Off all day
+select test.check(test.tastatus('ta_mp', private.office_today(), '09:00') =
+  case when private.office_working_day(private.office_today()) then 'SHIFT_NOT_STARTED' else 'WEEKLY_OFF' end,
+  'before the start: Shift Not Started (Weekly Off on a Sunday)');
+select test.check(test.tastatus('ta_mp', private.office_today(), '10:30') =
+  case when private.office_working_day(private.office_today()) then 'NOT_PUNCHED_IN' else 'WEEKLY_OFF' end,
+  'after the start, within the hour: Not Punched In, not yet Absent (Weekly Off on a Sunday)');
+select test.check(test.tastatus('ta_mp', private.office_today(), '11:30') =
+  case when private.office_working_day(private.office_today()) then 'ABSENT' else 'WEEKLY_OFF' end,
+  'an hour later: Absent on a working day, never on a Sunday');
 insert into attendance_records (profile_id, attendance_date, punch_in_at) values (test.id('ta_tl'), private.office_today(), test.ist(private.office_today(), '09:50'));
 update attendance_lunches set ended_at = started_at + interval '30 minutes' where profile_id = test.id('ta_tl') and ended_at is null;
 insert into attendance_lunches (profile_id, attendance_date, started_at) values (test.id('ta_tl'), private.office_today(), test.ist(private.office_today(), '09:55'));
