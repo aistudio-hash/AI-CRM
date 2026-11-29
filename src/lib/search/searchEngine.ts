@@ -25,7 +25,7 @@ export const ALIASES: string[][] = [
   ['attendance', 'punch', 'punch in', 'punch out', 'check in'],
   ['meetings', 'meeting', 'calendar', 'appointments'],
   ['notice board', 'notices', 'notice', 'announcements'],
-  ['sales incentives', 'incentives', 'incentive', 'commission'],
+  ['sales incentives', 'incentives', 'incentive', 'commission', 'claim incentive', 'support incentives', 'incentive claims'],
   ['leave', 'leaves', 'holiday', 'time off'],
   ['tickets', 'ticket', 'support', 'issues'],
   ['reports', 'report', 'analytics', 'performance'],

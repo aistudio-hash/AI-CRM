@@ -77,3 +77,25 @@ Design: `docs/superpowers/specs/2026-11-21-incentive-payouts-design.md`.
 - API: `GET /payouts/razorpay/status`, `POST /payouts/:id/razorpay {tds}`, `POST /payouts/:id/razorpay/check`, and the signed webhook
   `POST /internal/razorpay/payouts`. The request id is the `X-Payout-Idempotency` key. Settings: `docs/GO_LIVE_RUNBOOK.md` § RazorpayX.
 - Tests: `payouts_razorpay_test.sql`, the RazorpayX stand-in block of `api_integration.test.ts`, `ui_payouts.test.mjs`.
+
+## Support and custom (MD-defined) incentives (migration `20270314000100_incentives_support_custom.sql`)
+
+Design: `docs/superpowers/specs/2026-11-29-incentives-support-and-custom-design.md`.
+
+- **Sales | Support.** Every rule belongs to a side (`incentive_rules.department_function`). Support gets the same cascade as Sales:
+  MD (Super Admin) → CEO (Operations Head) → the department's **Support** head → Support Team Lead → Support Team Member, each passing an amount
+  down and keeping the difference. Only Support people are on the Support side (the Support head, members and leads of Support teams).
+  `private.incentive_chain_for(person, side)` / `private.incentive_reports_for(person, side)`; the one-argument functions are the Sales ones,
+  unchanged.
+- **Custom rules.** For = **Custom (MD-defined)**: the MD names what is rewarded (with "what counts", shown to staff), the amount per approved
+  claim, the CEO it goes to, an optional product and monthly cap. Support rules are custom only. Sales keeps Sale paid / Demo completed /
+  Field visit completed and also offers Custom.
+- **Claims.** In the Wallet, **Claim an incentive** lists the custom rules that reach the person (`incentive_claimable_rules`) and their
+  claims. A claim (what you did, when) waits for the **CEO of the claimant's department** (`incentive_claims_to_decide`, Incentive setup →
+  Claims to decide); the MD can decide any. Nobody decides their own claim (a CEO's own claim goes to the MD). Approving credits each level of
+  the claimant's chain like a sale of one unit (the claimant within the monthly cap), event `CUSTOM`, reference `CLAIM:<id>`; a second
+  decision is refused. A rejection needs a note. The MD can **revoke** an approved claim: every share is reversed (the Wallet shows it).
+- **Where.** Incentive setup: the MD and CEOs switch Sales | Support (Super Admin dashboard; Department Head dashboard for CEOs); Support heads
+  (Department Head dashboard) and Support Team Leads see Support only.
+- **Not yet.** A proof file on a claim (`incentive_claims.evidence_file_id` exists; the upload is a follow-up). People put proof, such as a
+  link, in the note.
