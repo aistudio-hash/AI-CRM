@@ -8,7 +8,7 @@ export type NotificationCategory =
 export const NOTIFICATION_CATEGORIES: NotificationCategory[] = ['Meetings', 'Tasks', 'Chat', 'Tickets', 'Customers', 'Sales', 'HR', 'Attendance', 'Leave', 'Accounts', 'Onboarding', 'Reports', 'Issues', 'Announcements', 'System', 'Other'];
 
 const RULES: [RegExp, NotificationCategory][] = [
-  [/^(MEETING_|EMPLOYEE_MEETING_|CEO_)/, 'Meetings'],
+  [/^(MEETING_|EMPLOYEE_MEETING_|CEO_|PERFORMANCE_REVIEW_MEETING)/, 'Meetings'],
   [/^(TASK_|WORK_UPDATE_|AI_STUDIO_TASK|AI_STUDIO_CROSS_TEAM|AI_STUDIO_PROJECT|AI_STUDIO_LEAD|ADS_ASSIGNMENT|MEETING_ACTION)/, 'Tasks'],
   [/^(CHAT_|CLIENT_MESSAGE_ESCALATED|CLIENT_GROUP_)/, 'Chat'],
   [/^TICKET_/, 'Tickets'],

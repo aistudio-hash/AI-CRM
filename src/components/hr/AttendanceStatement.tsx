@@ -32,7 +32,10 @@ const initialFilters = (): Filters => {
 const STATUS_FILTERS: [string, string][] = [['PRESENT_ANY', 'Present'], ['ABSENT', 'Absent'], ['LATE_ARRIVAL', 'Late'], ['HALF_DAY', 'Half-day'], ['APPROVED_LEAVE', 'Approved leave'],
   ['WEEKLY_OFF', 'Weekly off'], ['HOLIDAY', 'Holiday'], ['MISSING_PUNCH_OUT', 'Missing punch-out'], ['EARLY_DEPARTURE', 'Early departure'], ['DISCREPANCY', 'Attendance discrepancy']];
 const REPORTS: [string, string][] = [['DETAILED', 'Detailed attendance statement'], ['SUMMARY', 'Employee-wise attendance summary'], ['REGISTER', 'Monthly attendance register'],
-  ['RAW_PUNCHES', 'Raw punch event report'], ['RECONCILIATION', 'Biometric reconciliation report']];
+  ['RAW_PUNCHES', 'Raw punch event report'], ['RECONCILIATION', 'Biometric reconciliation report'],
+  ['FULL', 'Complete workbook (Summary, Detailed, Employee Summary, Raw Punch, Reconciliation; Excel only)']];
+// the complete workbook is built from these report types, each fetched (and recorded in the export log) on its own
+const FULL_PARTS = ['DETAILED', 'SUMMARY', 'RAW_PUNCHES', 'RECONCILIATION'] as const;
 
 const toApi = (f: Filters) => ({
   from: f.from, to: f.to, departmentIds: f.departmentIds, teamIds: f.teamIds, profileIds: f.profileIds, designation: f.designation || undefined,
@@ -94,12 +97,29 @@ export const AttendanceStatement: React.FC = () => {
   const problem = rangeProblem(draft.from, draft.to, view === 'REGISTER' ? 62 : view === 'SUMMARY' ? 731 : 366);
 
   useEffect(() => { attendanceStatementApi.options().then(setOpts, e => setError(errText(e, 'The filters could not be loaded.'))); }, []);
+  // Apply announces the result once (the brief's messages); paging, sorting and switching views load quietly
+  const announce = React.useRef(false);
+  // only the latest request may fill the table: a slower earlier answer (another view, sort or page) never overwrites it
+  const seq = React.useRef(0);
   const load = useCallback(async () => {
     setLoading(true);
+    const tell = announce.current;
+    announce.current = false;
+    const mine = ++seq.current;
     try {
-      setData(await attendanceStatementApi.statement({ ...toApi(applied), view, sort: sort.key, dir: sort.dir, page, pageSize: 50 }));
+      const got = await attendanceStatementApi.statement({ ...toApi(applied), view, sort: sort.key, dir: sort.dir, page, pageSize: 50 });
+      if (mine !== seq.current) return;
+      setData(got);
       setError(null);
-    } catch (e) { setError(errText(e, 'The attendance could not be loaded.')); } finally { setLoading(false); }
+      if (tell) {
+        if (got.total === 0) toast.info('No attendance records found for the selected dates.');
+        else toast.success('Attendance report generated successfully.');
+      }
+    } catch (e) {
+      if (mine !== seq.current) return;
+      setError(errText(e, 'The attendance could not be loaded.'));
+      if (tell) toast.error('Unable to generate attendance report. Please try again.');
+    } finally { if (mine === seq.current) setLoading(false); }
   }, [applied, view, sort, page]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { try { sessionStorage.setItem(STORE, JSON.stringify(applied)); } catch { /* private mode */ } }, [applied]);
@@ -109,7 +129,7 @@ export const AttendanceStatement: React.FC = () => {
     && (draft.employeeStatus === 'ALL' || (draft.employeeStatus === 'ACTIVE') === e.active || draft.profileIds.includes(e.id))), [opts, draft]);
   const teams = useMemo(() => (opts?.teams ?? []).filter(x => draft.departmentIds.length === 0 || draft.departmentIds.includes(x.departmentId)), [opts, draft.departmentIds]);
   const choosePreset = (p: RangePreset) => setDraft(d => (p === 'CUSTOM' ? { ...d, preset: p } : { ...d, preset: p, ...presetRange(p) }));
-  const apply = () => { if (!problem) { setApplied(draft); setPage(1); } };
+  const apply = () => { if (!problem) { announce.current = true; setApplied({ ...draft }); setPage(1); } };
   const reset = () => { const f = { ...initialFilters(), preset: 'THIS_MONTH' as RangePreset, ...presetRange('THIS_MONTH'), departmentIds: [], teamIds: [], profileIds: [], designation: '', employmentType: '', employeeStatus: 'ACTIVE' as const, shift: '', statuses: [] }; setDraft(f); setApplied(f); setPage(1); };
   const sortBy = (key: string) => { setSort(s => ({ key, dir: s.key === key && s.dir === 'asc' ? 'desc' : 'asc' })); setPage(1); };
   const selection = () => {
@@ -120,29 +140,50 @@ export const AttendanceStatement: React.FC = () => {
   };
 
   /** Fetch every row of a report type, page by page (5000 at a time), then build the file in the browser. Nothing is stored on the server. */
+  const fetchAll = async (type: string, format: 'XLSX' | 'CSV') => {
+    const all: Record<string, unknown>[] = [];
+    let meta: { generatedAt: string; generatedBy: string; organization: string; timeZone: string } | null = null;
+    for (let offset = 0; ; ) {
+      const pageData = await attendanceStatementApi.exportPage({ filters: toApi(applied), type, format, offset, limit: 5000 });
+      meta = meta ?? pageData;
+      all.push(...pageData.rows);
+      offset += type === 'SUMMARY' || type === 'REGISTER' ? 200 : 5000;
+      if (pageData.rows.length === 0 || all.length >= pageData.total) break;
+    }
+    return { rows: all, meta: meta! };
+  };
+  const sheetOf = (type: string, all: Record<string, unknown>[]): XSheet => {
+    if (type === 'DETAILED') return { name: 'Detailed Attendance', table: true, widths: [12, 11, 14, 24, 18, 18, 14, 12, 10, 10, 10, 10, 10, 10, 10, 10, 9, 9, 18, 16, 10, 12, 30], rows: [DETAIL_HEADER, ...(all as unknown as StatementRow[]).map(detailCells)] };
+    if (type === 'RECONCILIATION') return { name: 'Biometric Reconciliation', table: true, widths: [14, 16, 24, 12, 11, 11, 12, 18, 12, 12, 12, 12, 12, 16, 30], rows: [RECON_HEADER, ...(all as unknown as StatementRow[]).map(reconCells)] };
+    if (type === 'SUMMARY') return { name: 'Employee Summary', table: true, widths: [14, 24, 18, 14, 18, 14, 10, 10, 10, 10, 9, 9, 9, 9, 12, 12, 12], rows: [SUMMARY_HEADER, ...(all as unknown as SummaryRow[]).map(summaryCells)] };
+    if (type === 'RAW_PUNCHES') return { name: 'Raw Punch Events', table: true, widths: [12, 14, 16, 24, 12, 18, 12, 18, 30], rows: [PUNCH_HEADER, ...(all as unknown as PunchRow[]).map(punchCells)] };
+    const days = datesOf(applied.from, applied.to);
+    return { name: 'Monthly Register', table: true, widths: [14, 24, 18, ...days.map(() => 6)], rows: [['Employee ID', 'Employee Name', 'Department', ...days.map(d => d.slice(5))], ...(all as unknown as RegisterRow[]).map(r => [r.employeeCode, r.name, r.department ?? '', ...days.map(d => r.days[d] ?? '')] as XCell[])] };
+  };
   const runExport = async () => {
     const label = REPORTS.find(r => r[0] === exp.type)?.[1] ?? exp.type;
+    const format = exp.type === 'FULL' ? 'XLSX' : exp.format;
     const ok = await confirmAction({ title: 'Export the attendance?', description: 'Every record matching the applied filters is exported (not only this page). The export is recorded in the audit log.',
-      details: [`Report: ${label}`, `Dates: ${applied.from} to ${applied.to} (both included)`, `Selection: ${selection()}`, `Format: ${exp.format === 'XLSX' ? 'Excel (.xlsx)' : 'CSV (.csv)'}`],
+      details: [`Report: ${label}`, `Dates: ${applied.from} to ${applied.to} (both included)`, `Selection: ${selection()}`, `Format: ${format === 'XLSX' ? 'Excel (.xlsx)' : 'CSV (.csv)'}`],
       confirmLabel: 'Export' });
     if (!ok) return;
     setExporting(true);
     const id = toast.loading('Generating the attendance report…');
     try {
-      const all: Record<string, unknown>[] = [];
+      const parts = exp.type === 'FULL' ? [...FULL_PARTS] : [exp.type];
+      const fetched: { type: string; rows: Record<string, unknown>[] }[] = [];
       let meta: { generatedAt: string; generatedBy: string; organization: string; timeZone: string } | null = null;
-      for (let offset = 0; ; ) {
-        const pageData = await attendanceStatementApi.exportPage({ filters: toApi(applied), type: exp.type, format: exp.format, offset, limit: 5000 });
-        meta = meta ?? pageData;
-        all.push(...pageData.rows);
-        offset += exp.type === 'SUMMARY' || exp.type === 'REGISTER' ? 200 : 5000;
-        if (pageData.rows.length === 0 || all.length >= pageData.total) break;
+      for (const type of parts) {
+        const got = await fetchAll(type, format);
+        meta = meta ?? got.meta;
+        fetched.push({ type, rows: got.rows });
       }
       dismissToast(id);
-      if (all.length === 0) { toast.info('No attendance records found for the selected dates.'); return; }
+      if (fetched.every(f => f.rows.length === 0)) { toast.info('No attendance records found for the selected dates.'); return; }
       const base = `attendance-${exp.type.toLowerCase()}-${applied.from}-to-${applied.to}`;
       const rm = { organization: meta!.organization, from: applied.from, to: applied.to, selection: selection(), generatedAt: meta!.generatedAt, generatedBy: meta!.generatedBy, timeZone: meta!.timeZone, type: label };
-      if (exp.format === 'CSV') {
+      if (format === 'CSV') {
+        const all = fetched[0].rows;
         let rows: (string | number | null)[][];
         if (exp.type === 'DETAILED') rows = [DETAIL_HEADER, ...(all as unknown as StatementRow[]).map(detailCsv)];
         else if (exp.type === 'RECONCILIATION') rows = [RECON_HEADER, ...(all as unknown as StatementRow[]).map(r => reconCells(r).map(cellText))];
@@ -151,18 +192,10 @@ export const AttendanceStatement: React.FC = () => {
         else { const days = datesOf(applied.from, applied.to); rows = [['Employee ID', 'Employee Name', 'Department', ...days], ...(all as unknown as RegisterRow[]).map(r => [r.employeeCode, r.name, r.department ?? '', ...days.map(d => r.days[d] ?? '')])]; }
         saveBlob(csvBlob(rows), `${base}.csv`);
       } else {
-        const sheets: XSheet[] = [summarySheet(rm, (data?.summary ?? {}) as unknown as Record<string, number>)];
-        if (exp.type === 'DETAILED') sheets.push({ name: 'Detailed Attendance', table: true, widths: [12, 11, 14, 24, 18, 18, 14, 12, 10, 10, 10, 10, 10, 10, 10, 10, 9, 9, 18, 16, 10, 12, 30], rows: [DETAIL_HEADER, ...(all as unknown as StatementRow[]).map(detailCells)] });
-        if (exp.type === 'RECONCILIATION') sheets.push({ name: 'Biometric Reconciliation', table: true, widths: [14, 16, 24, 12, 11, 11, 12, 18, 12, 12, 12, 12, 12, 16, 30], rows: [RECON_HEADER, ...(all as unknown as StatementRow[]).map(reconCells)] });
-        if (exp.type === 'SUMMARY') sheets.push({ name: 'Employee Summary', table: true, widths: [14, 24, 18, 14, 18, 14, 10, 10, 10, 10, 9, 9, 9, 9, 12, 12, 12], rows: [SUMMARY_HEADER, ...(all as unknown as SummaryRow[]).map(summaryCells)] });
-        if (exp.type === 'RAW_PUNCHES') sheets.push({ name: 'Raw Punch Events', table: true, widths: [12, 14, 16, 24, 12, 18, 12, 18, 30], rows: [PUNCH_HEADER, ...(all as unknown as PunchRow[]).map(punchCells)] });
-        if (exp.type === 'REGISTER') {
-          const days = datesOf(applied.from, applied.to);
-          sheets.push({ name: 'Monthly Register', table: true, widths: [14, 24, 18, ...days.map(() => 6)], rows: [['Employee ID', 'Employee Name', 'Department', ...days.map(d => d.slice(5))], ...(all as unknown as RegisterRow[]).map(r => [r.employeeCode, r.name, r.department ?? '', ...days.map(d => r.days[d] ?? '')] as XCell[])] });
-        }
+        const sheets: XSheet[] = [summarySheet(rm, (data?.summary ?? {}) as unknown as Record<string, number>), ...fetched.map(f => sheetOf(f.type, f.rows))];
         saveBlob(await writeWorkbook(sheets), `${base}.xlsx`);
       }
-      toast.success(`Attendance statement downloaded successfully (${all.length} rows).`);
+      toast.success('Attendance statement downloaded successfully.');
       setExp(e => ({ ...e, open: false }));
     } catch (e) {
       dismissToast(id);
@@ -293,7 +326,8 @@ export const AttendanceStatement: React.FC = () => {
           <div className="bg-white w-full sm:max-w-md rounded-t-2xl sm:rounded-2xl p-4 space-y-3" data-testid="export-dialog">
             <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-1.5"><FileSpreadsheet className="w-4 h-4 text-indigo-600" aria-hidden />Export Attendance</h2>
             <fieldset className="space-y-1"><legend className="text-xs font-semibold text-slate-600">File format</legend>
-              {(['XLSX', 'CSV'] as const).map(f => <label key={f} className="flex items-center gap-2 text-sm"><input type="radio" name="fmt" checked={exp.format === f} onChange={() => setExp(e => ({ ...e, format: f }))} />{f === 'XLSX' ? 'Excel (.xlsx)' : 'CSV (.csv)'}</label>)}
+              {(['XLSX', 'CSV'] as const).map(f => <label key={f} className="flex items-center gap-2 text-sm"><input type="radio" name="fmt" checked={(exp.type === 'FULL' ? 'XLSX' : exp.format) === f}
+                disabled={exp.type === 'FULL' && f === 'CSV'} onChange={() => setExp(e => ({ ...e, format: f }))} />{f === 'XLSX' ? 'Excel (.xlsx)' : 'CSV (.csv)'}</label>)}
             </fieldset>
             <fieldset className="space-y-1"><legend className="text-xs font-semibold text-slate-600">Report type</legend>
               {REPORTS.map(([v, l]) => <label key={v} className="flex items-center gap-2 text-sm"><input type="radio" name="rpt" checked={exp.type === v} onChange={() => setExp(e => ({ ...e, type: v }))} />{l}</label>)}
