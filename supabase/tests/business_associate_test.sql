@@ -148,6 +148,12 @@ select test.must_fail($$select ba_quotation_finalize_record((select id from t_q)
 select ba_quotation_save((select id from t_q), null, jsonb_build_object('validityDays', null));
 select test.must_fail($$select ba_quotation_finalize_begin((select id from t_q))$$, 'a quotation needs its validity period', 'validity');
 select ba_quotation_save((select id from t_q), null, jsonb_build_object('validityDays', 15, 'timeline', '4 weeks'));
+-- the 10 % discount needs the approval of the department's CEO (here the MD) before the PDF (standard quotations)
+select test.must_fail($$select ba_quotation_finalize_begin((select id from t_q))$$, 'a discount is not finalised before it is approved', 'must approve');
+select quotation_request_approval((select id from t_q));
+select test.login('sa');
+select quotation_decide((select id from t_q), true, null);
+select test.login('ba_a');
 select test.check((ba_quotation_finalize_begin((select id from t_q)) ->> 'departmentId') = test.dept('wabastore')::text, 'finalisation starts and returns what the PDF is drawn from');
 select test.must_fail($$select ba_quotation_finalize_record((select id from t_q), 'ba-documents', 'wrong/path.pdf', 'R2', 'r', 'e', 1)$$, 'only the expected file can be recorded', 'not the one expected');
 select test.check((ba_quotation_finalize_record((select id from t_q), 'ba-documents', (select format('%s/%s/quotation-%s-r%s.pdf', c.department_id, c.id, q.quotation_no, q.revision) from public.ba_quotations q join public.ba_contacts c on c.id = q.contact_id where q.id = (select id from t_q)), 'R2', 'r2://x', 'etag', 1234) ->> 'status') = 'FINAL', 'the quotation is finalised with its PDF reference');
