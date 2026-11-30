@@ -79,6 +79,8 @@ select test.check((select host_id from meetings where source_type = 'ba_demo' an
 select test.check(exists (select 1 from notifications where recipient_id = test.id('dm_tc') and type = 'BA_DEMO_REASSIGNED'), 'the telecaller who booked it is told');
 
 \echo '   no answer and nobody free: the client is told it starts late, once'
+-- the re-matched demo above went to whichever English BA was less loaded (a tie in a fresh database): close it so it is nobody's "next demo" below
+update ba_demos set status = 'CANCELLED' where id = (select v::uuid from rt where k = 'b');
 insert into rt select 'c', test.rt_demo('dm_ba_en2', -50, 45, 'hi', 50);     -- running long
 insert into rt select 'd', test.rt_demo('dm_ba_en2', 4, 30, 'hi');           -- next demo in 4 minutes, in Hindi
 insert into rt select 'hi_busy', test.rt_demo('dm_ba_hi', 0, 40, 'hi');      -- the only Hindi speaker is busy then
