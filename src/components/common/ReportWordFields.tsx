@@ -1,8 +1,8 @@
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DAILY_REPORT_FIELDS, countWords, dailyReportProblems, type DailyReportFieldKey } from '../../../shared/validation';
 
 /**
- * THE Daily Report fields of every department (20270308000100, 20270312000100): Work Completed (required, 10 to 150 words), Work Pending (optional, 100)
+ * THE Daily Report fields of every department (20270308000100, 20270312000100): Work Completed (required, 10 to 150 words), Work Pending (optional, 150 since 20270319000100)
  * and Additional Note (optional, 50), in this order, with the same counters and messages everywhere. The same rules are checked by the shared schema,
  * the API and the database (private.report_word_limits). Each form keeps its own task section above and its own buttons below.
  */
@@ -48,6 +48,11 @@ export const ReportWordFields: React.FC<{
   description?: React.ReactNode;
 }> = ({ idPrefix, values, onChange, errors = {}, disabled, inputClassName, showMinimum = false, heading, description }) => {
   const [left, setLeft] = useState<Partial<Record<DailyReportFieldKey, boolean>>>({});
+  // a field emptied by the form (after a successful submission) starts again without its "at least 10 words" message
+  const emptyKeys = DAILY_REPORT_FIELDS.filter(f => !values[f.key].trim()).map(f => f.key).join();
+  useEffect(() => {
+    setLeft(x => { const keys = emptyKeys.split(',').filter(k => x[k as DailyReportFieldKey]); if (!keys.length) return x; const n = { ...x }; for (const k of keys) delete n[k as DailyReportFieldKey]; return n; });
+  }, [emptyKeys]);
   return (
     <section className="space-y-3" data-testid="report-word-fields" aria-labelledby={heading ? `${idPrefix}-heading` : undefined}>
       {heading ? (

@@ -104,8 +104,9 @@ export function reportStatusLabel(status: ReportStatus, kind?: ReportKind | null
 // ---------------------------------------------------------------------------
 // Company reporting: the standard form, the weekly cycle and the HR review stages
 // ---------------------------------------------------------------------------
-/** The one standard report form of every level: title, date, assigned tasks, completed tasks and a short remark. */
-export const REPORT_REMARKS_MAX = 500;
+/** The one standard report form of every level: title, date, assigned tasks, completed tasks and the daily report's three fields. The Additional Note
+ *  (remarks) is limited to 50 words; this is only its character cap, the same as the other fields (20270319000100: was 500, which refused some 50-word notes). */
+export const REPORT_REMARKS_MAX = 4000;
 
 /** The statuses of a weekly department report (kept apart from the daily statuses and from the HR review statuses). */
 export const WEEKLY_REPORT_STATUSES = [

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Save, Send } from 'lucide-react';
 import { type ReportKind } from '../../../shared/reportFields';
 import type { ReportTaskOption, WorkReportDetail } from '../../../shared/contracts';
@@ -20,12 +20,23 @@ const WHO: Record<ReportKind, (names: string) => React.ReactNode> = {
   DEPARTMENT_HEAD: n => (n ? <>It is kept in the department's reporting history and goes to the CEO <b>{n}</b>.</> : 'No CEO manages your department yet; you can save drafts, but submitting needs one.')
 };
 
+const NO_REVIEWER: Record<ReportKind, string> = {
+  MEMBER: 'You are not assigned to a Team Lead yet, so the report cannot be submitted. Ask your Department Head to assign you, then submit again. You can save it as a draft meanwhile.',
+  TEAM_LEAD: 'No Department Head is set for your department yet, so the report cannot be submitted. Ask the Super Admin or HR. You can save it as a draft meanwhile.',
+  DEPARTMENT_HEAD: 'No CEO manages your department yet, so the report cannot be submitted. Ask the Managing Director. You can save it as a draft meanwhile.'
+};
+const Spinner2: React.FC = () => <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-white/60 border-t-transparent animate-spin" aria-hidden="true" />;
+
 /**
  * THE standard daily report form, the same for every level (Team Member, Team Lead, Department Head): a title, the report date, the tasks
  * assigned to the author, the ones they completed and (20270312000100) the three fields of every department's Daily Report (Work Completed,
- * required, 10 to 150 words; Work Pending, 100; Additional Note, 50 — ReportWordFields). The tasks are the author's own records
+ * required, 10 to 150 words; Work Pending, 150 (20270319000100); Additional Note, 50 — ReportWordFields). The tasks are the author's own records
  * (work_reports_my_tasks), the completed ones are only those the task records really show as completed, and the database checks both lists
  * again on save and on submit. "Save as draft" keeps the report private; "Submit report" sends it to the next reviewer.
+ *
+ * (20270319000100) Submit used to fail for good once a draft existed for the date (a saved draft, or one left by a refused submission): the form
+ * always created a new report and the database refused a second one. Now the form opens the person's own draft for the date, the database
+ * continues that draft when a new report is saved for the same date, and a submission without a reviewer is stopped before anything is saved.
  */
 export const DailyReportForm: React.FC<{
   kind: ReportKind;
@@ -52,6 +63,36 @@ export const DailyReportForm: React.FC<{
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<'' | 'draft' | 'submit'>('');
   const [savedId, setSavedId] = useState<string | null>(initial?.id ?? null);
+  // one save at a time, even for two clicks before the button is re-rendered as disabled
+  const running = useRef(false);
+  const actionsRef = useRef<HTMLDivElement>(null);
+  const textRef = useRef(text);
+  textRef.current = text;
+
+  // (20270319000100) the person's own draft for this date (saved earlier, or left by a submission that was refused) is opened, so the report goes on
+  // from it instead of being refused as a second report for the same date; only while nothing was typed in this form
+  useEffect(() => {
+    if (savedId || initial) return;
+    let stale = false;
+    workReportsApi.mine('DRAFT').then(list => {
+      const draft = list.find(r => r.reportDate === reportDate);
+      if (!draft || stale) return;
+      return workReportsApi.get(draft.id).then(r => {
+        if (stale || Object.values(textRef.current).some(v => v.trim())) return;
+        setSavedId(r.id);
+        setTitle(r.title);
+        setText({ workCompleted: r.content?.workCompleted ?? '', pendingWork: r.content?.pendingWork ?? '', remarks: r.content?.remarks ?? '' });
+        const a = (r.content?.assignedTasks ?? []).map(t => t.id);
+        if (a.length) {
+          setTouched(true);
+          setAssigned(new Set(a));
+          setCompleted(new Set((r.content?.completedTasks ?? []).map(t => t.id)));
+        }
+        setNote('Your saved draft for this date was opened. Finish it and submit.');
+      });
+    }).catch(() => { /* not needed to write a report: the database continues the draft on save anyway */ });
+    return () => { stale = true; };
+  }, [reportDate, savedId, initial]);
 
   const loadTasks = useCallback(() => {
     setLoadError('');
@@ -122,11 +163,21 @@ export const DailyReportForm: React.FC<{
     return Object.keys(e).length === 0;
   };
 
+  const showProblem = (m: string) => {
+    setProblem(m);
+    // the message sits next to the buttons; on a long form or a phone, bring it into view
+    requestAnimationFrame(() => actionsRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' }));
+  };
+
   const run = async (submit: boolean) => {
+    if (running.current) return;
     setProblem('');
     setNote('');
     if (submit) setAttempted(true);
-    if (!validate(submit)) return;
+    if (!validate(submit)) { if (submit) showProblem('Check the highlighted fields, then submit again.'); return; }
+    // (20270319000100) no reviewer: nothing is saved or sent (the database refuses it too); a draft can still be saved
+    if (submit && reportsTo.length === 0) { showProblem(NO_REVIEWER[kind]); return; }
+    running.current = true;
     setBusy(submit ? 'submit' : 'draft');
     try {
       let saved = savedId ? await workReportsApi.update(savedId, body) : await workReportsApi.create(body);
@@ -136,8 +187,10 @@ export const DailyReportForm: React.FC<{
       if (submit) onDone(saved, true);
       else { setNote('Draft saved. Only you can see it until you submit.'); onDone(saved, false); }
     } catch (e) {
-      setProblem(errText(e));
+      // what was typed stays in the form
+      showProblem(errText(e));
     } finally {
+      running.current = false;
       setBusy('');
     }
   };
@@ -157,8 +210,6 @@ export const DailyReportForm: React.FC<{
             <b>{initial.reviewedBy ?? 'Your reviewer'}{initial.decisionStage === 'DEPARTMENT_HEAD' ? ' (Department Head)' : initial.decisionStage === 'TEAM_LEAD' ? ' (Team Lead)' : ''} asked for a revision:</b> {initial.reviewComment}
           </div>
         ) : null}
-        {problem ? <ErrorBanner message={problem} /> : null}
-
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <Field label="Report title" required htmlFor={`${uid}-title`} error={errors.title}>
@@ -219,11 +270,14 @@ export const DailyReportForm: React.FC<{
           heading="Your report" description="Summarise what you completed. Work Pending and the Additional Note are optional."
           onChange={(k, v) => { setText(x => ({ ...x, [k]: v })); setErrors(x => ({ ...x, [k]: '' })); }} />
 
-        <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
+        {problem ? <div data-testid="report-form-problem"><ErrorBanner message={problem} /></div> : null}
+        <div ref={actionsRef} className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center sm:justify-end">
           {note ? <span role="status" className="text-xs text-emerald-700 sm:mr-auto">{note}</span> : null}
           {onCancel ? <button type="button" className={btn.secondary} onClick={onCancel} disabled={!!busy}>Cancel</button> : null}
           <button type="button" className={btn.secondary} onClick={() => void run(false)} disabled={!!busy}><Save className="w-3.5 h-3.5" aria-hidden="true" /> {busy === 'draft' ? 'Saving...' : 'Save as draft'}</button>
-          <button type="submit" className={btn.primary} disabled={!!busy || !reportWordsWithinLimits(text)}><Send className="w-3.5 h-3.5" aria-hidden="true" /> {busy === 'submit' ? 'Submitting...' : sentBack ? 'Resubmit Daily Report' : 'Submit Daily Report'}</button>
+          <button type="submit" className={btn.primary} disabled={!!busy || !reportWordsWithinLimits(text)} aria-busy={busy === 'submit'} data-testid="report-submit">
+            {busy === 'submit' ? <Spinner2 /> : <Send className="w-3.5 h-3.5" aria-hidden="true" />} {busy === 'submit' ? 'Submitting...' : sentBack ? 'Resubmit Daily Report' : 'Submit Daily Report'}
+          </button>
         </div>
       </form>
     </Card>

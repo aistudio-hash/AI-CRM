@@ -24,7 +24,7 @@ function check(cond: unknown, label: string, extra?: unknown) {
 
 // ---- the standard report form: a short remark
 const base = { title: 'Daily report', reportDate: '2026-12-01', periodType: 'DAILY', periodStart: '2026-12-01', periodEnd: '2026-12-01' };
-check(reportSaveSchema.safeParse({ ...base, content: { remarks: 'x'.repeat(REPORT_REMARKS_MAX) } }).success, 'the remarks may use the full 500 characters');
+check(reportSaveSchema.safeParse({ ...base, content: { remarks: 'x'.repeat(REPORT_REMARKS_MAX) } }).success, 'the remarks may use the full character limit (words are limited separately)');
 check(!reportSaveSchema.safeParse({ ...base, content: { remarks: 'x'.repeat(REPORT_REMARKS_MAX + 1) } }).success, 'longer remarks are refused');
 check(reportSaveSchema.safeParse({ ...base, content: { assignedTasks: ['5d4f1f3e-6f55-4b9c-9a4e-2c9d6a0b7a11'], completedTasks: [] } }).success, 'tasks are chosen by id');
 
