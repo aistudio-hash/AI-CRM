@@ -19,6 +19,7 @@
     "cf:deploy": "npm run build && wrangler deploy",
     "bootstrap:super-admin": "node scripts/bootstrap-super-admin.mjs",
     "seed:test-accounts": "node scripts/seed-test-accounts.mjs",
+    "seed:sample-data": "node scripts/staging/seed-sample-data.mjs",
     "create:hr-login": "node scripts/create-hr-login.mjs",
     "docs:build": "node docs-site/build.mjs",
     "docs:build-client": "node docs-site/build.mjs --audience=client",
