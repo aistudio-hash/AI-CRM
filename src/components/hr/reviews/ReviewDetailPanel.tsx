@@ -131,7 +131,7 @@ const EvaluationForm: React.FC<{ d: ReviewDetail; role: 'DH' | 'CEO'; onSaved: (
 /** HR's evaluation and the final decision. */
 const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => void }> = ({ d, onDone }) => {
   const type = d.cycleType;
-  // a probation confirmation is HR's decision alone (20270320000100); an internship still needs both management reports
+  // a probation confirmation is HR's decision alone (20270321000100); an internship still needs both management reports
   const reportsIn = type === 'PROBATION' || (d.dh.status === 'SUBMITTED' && d.ceo.status === 'SUBMITTED');
   const hrPrev = d.evaluations.find(e => e.role === 'HR' && e.round === d.round);
   const [answers, setAnswers] = useState<Record<string, string>>(hrPrev?.answers ?? {});

@@ -10,7 +10,7 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
 /**
  * Department Head and CEO dashboards > Internship Reviews (Phases 1 and 4): the reviews assigned to me, soonest first, with a short
  * attendance line and my report's status. "Submit review" opens the review with my evaluation form. The database lists only my assignments.
- * Employee confirmations (probation) are approved by HR only since 20270320000100, so they are no longer assigned here.
+ * Employee confirmations (probation) are approved by HR only since 20270321000100, so they are no longer assigned here.
  */
 export const MyReviews: React.FC<{ title?: string; showSummary?: boolean }> = ({ title = 'Internship Reviews', showSummary = false }) => {
   const [q, setQ] = useState<ReviewQueue | null>(null);

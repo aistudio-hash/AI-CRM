@@ -1,5 +1,5 @@
 -- Employee Confirmations: HR is the only approval stage, and HR confirms with one Confirm button (docs/hr-dashboard-upgrade.md, "HR-only
--- confirmation"). Additive and safe to run twice (only create or replace function and an idempotent update). Run after 20270319000100.
+-- confirmation"). Additive and safe to run twice (only create or replace function and an idempotent update). Run after 20270320000100.
 --
 -- What changes, for PROBATION cycles only (internship reviews keep their Department Head / CEO / HR reports unchanged):
 --   * no Department Head or CEO report is requested, reminded, written or required: rv_assign stops assigning them (no "reviewer missing"),

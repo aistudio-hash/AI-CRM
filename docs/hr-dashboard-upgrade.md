@@ -203,7 +203,7 @@ These are the phase requirements of the task. Each is ticked in **Progress** onl
 - The screens do not yet offer "change a target from a date" (`PATCH`), the review list / Pending queue page or editing an open plan; the API has them.
 
 
-## HR-only employee confirmation (migration `20270320000100_hr_only_employee_confirmation.sql`)
+## HR-only employee confirmation (migration `20270321000100_hr_only_employee_confirmation.sql`)
 
 Employee confirmations (probation cycles) are now approved by **HR only**. Internship reviews are unchanged (Department Head, CEO and HR reports).
 The migration is additive and safe to run twice; it replaces functions only and clears the "reviewer missing" flag on open probation cycles.

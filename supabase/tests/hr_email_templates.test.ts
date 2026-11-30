@@ -90,7 +90,7 @@ check(m.text.includes('Dear Ravi Head,') && m.text.includes('Asha Verma, working
   && m.text.includes('Employee ID: EMP-1A2B3C4D') && m.text.includes('Expected Confirmation Date: 14 March 2027') && m.text.includes('Days Remaining: 10')
   && m.text.includes('please submit your evaluation'), 'the Department Head is asked to submit their evaluation', m.text);
 check(m.html.includes('href="https://crm.example.com/?review=11111111-1111-1111-1111-111111111111"') && m.html.includes('Review Employee'), 'the button opens the review in the CRM');
-// an employee confirmation is approved by HR only (20270320000100): HR's copy asks HR to press Confirm and shows the HR approval only
+// an employee confirmation is approved by HR only (20270321000100): HR's copy asks HR to press Confirm and shows the HR approval only
 m = renderHrEmail('REVIEW_FIRST', { ...rv, recipientRole: 'HR' }, { appUrl: 'https://crm.example.com' });
 check(m.text.includes('Dear HR Team,') && m.text.includes('press Confirm in Employee Confirmations before 14 March 2027') && m.text.includes('HR Approval: Pending')
   && !m.text.includes('Department Head:') && !m.text.includes('CEO:') && !m.text.includes('please submit your evaluation'), 'HR is asked to confirm; no Department Head / CEO status in a confirmation', m.text);

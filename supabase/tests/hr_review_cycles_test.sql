@@ -1,5 +1,5 @@
 -- =============================================================================
--- Employee confirmation reviews (20270312000100), HR-only since 20270320000100: T-10 / T-4 reminders to HR, HR's Confirm button (Pending and
+-- Employee confirmation reviews (20270312000100), HR-only since 20270321000100: T-10 / T-4 reminders to HR, HR's Confirm button (Pending and
 -- Overdue), the final decision (confirm, extend, on hold) without Department Head / CEO reports; the Department Head / CEO evaluations,
 -- revision and reassignment on an internship cycle; the attendance day engine and the holiday calendar.
 -- "Today" of the planner is injected (hr_schedule_emails(p_today)); no e-mail is sent: only the queue is exercised.
@@ -11,8 +11,8 @@ reset role;
 -- other suites re-run older migrations (which redefine some of these functions): this one runs its own, twice (safe to run again)
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
-\i supabase/migrations/20270320000100_hr_only_employee_confirmation.sql
-\i supabase/migrations/20270320000100_hr_only_employee_confirmation.sql
+\i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+\i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
 
 create or replace function test.as_id(p uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, false)
@@ -84,7 +84,7 @@ select test.check(test.rv_ev('REVIEW_FIRST', 'rv_gap') = 0 and test.rv_ev('REVIE
 
 select test.check((select review_started_at is not null and dh_reviewer_id is null and ceo_reviewer_id is null and hr_reviewer_id is not null and config_issue is null
                      from hr_probation_cycles where id = test.cyc('rv_emp')),
-  'ten days before: the review starts with HR only (20270320000100: no Department Head or CEO reviewer, so no "reviewer missing")');
+  'ten days before: the review starts with HR only (20270321000100: no Department Head or CEO reviewer, so no "reviewer missing")');
 select test.check(test.rv_ev('REVIEW_FIRST', 'rv_emp', 'HR') = test.hr_n() and test.rv_ev('REVIEW_FIRST', 'rv_emp', 'DH') = 0 and test.rv_ev('REVIEW_FIRST', 'rv_emp', 'CEO') = 0,
   'the first reminder goes to HR only');
 select test.check((select bool_and((payload ->> 'daysLeft')::int = 10 and payload ->> 'employeeName' = 'RV Emp' and payload ->> 'department' = 'Whatsbox'

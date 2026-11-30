@@ -14573,7 +14573,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// HR dashboard upgrade, Phase 1: confirmation reviews and the holiday calendar (20270312000100); HR-only confirmation (20270320000100)
+// HR dashboard upgrade, Phase 1: confirmation reviews and the holiday calendar (20270312000100); HR-only confirmation (20270321000100)
 // ---------------------------------------------------------------------------
 {
   const due = (await db.query(`select (private.hr_today() + 6)::text d, (private.hr_today() - 5)::text past, (private.hr_today() - interval '6 months' + interval '6 days')::date::text j`)).rows[0];
@@ -14587,7 +14587,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 404, 'reviews API: the employee cannot open their own review', r);
     r = await api('hr', 'POST', `/hr/reviews/${cyc}/start`, {});
     check(r.status === 200 && r.json.data.reviewStarted === true && r.json.data.dh.reviewer === null && r.json.data.ceo.reviewer === null && r.json.data.overall === 'AWAITING_HR_DECISION',
-      'reviews API: HR starts the review; HR-only (20270320000100): no Department Head or CEO reviewer, awaiting HR', r);
+      'reviews API: HR starts the review; HR-only (20270321000100): no Department Head or CEO reviewer, awaiting HR', r);
     r = await api('dh', 'GET', '/hr/reviews/mine');
     check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === cyc), 'reviews API: a confirmation is not in the Department Head\'s queue', r);
     r = await api('dh', 'POST', `/hr/reviews/${cyc}/evaluation`, { role: 'DH', ratings: { work_quality: 9 }, submit: true });

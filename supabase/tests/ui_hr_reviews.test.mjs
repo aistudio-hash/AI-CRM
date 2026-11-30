@@ -1,5 +1,5 @@
 // Browser test of the confirmation / internship review screens (docs/hr-dashboard-upgrade.md), at desktop and phone width: HR's Employee
-// Confirmations (HR-only since 20270320000100: no Department Head / CEO columns, a Confirm column whose button confirms in the database), a review
+// Confirmations (HR-only since 20270321000100: no Department Head / CEO columns, a Confirm column whose button confirms in the database), a review
 // page with HR's approval and decision, the Internship Reviews list that keeps its three reports, and the Department Head's internship queue and
 // evaluation form (draft, submit). The components are the real ones; the API is a fake.
 import { createRequire } from 'node:module';

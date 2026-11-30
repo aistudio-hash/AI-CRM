@@ -205,7 +205,7 @@ function renderReviewReminder(kind: 'REVIEW_FIRST' | 'REVIEW_SECOND', name: stri
     ['Date of Joining', longDate(p.joiningDate)], [intern ? 'Internship Duration' : 'Probation Duration', `${p.periodMonths ?? (intern ? 3 : 6)} months`],
     [intern ? 'Internship Completion Date' : 'Expected Confirmation Date', due], ['Days Remaining', String(left)]
   ]);
-  // employee confirmations are approved by HR only (20270320000100); internships keep the three reports
+  // employee confirmations are approved by HR only (20270321000100); internships keep the three reports
   const status = intern
     ? details([['Department Head', reviewStatusLabel(p.dhStatus)], ['CEO', reviewStatusLabel(p.ceoStatus)], ['HR Final Evaluation', reviewStatusLabel(p.hrStatus)]])
     : details([['HR Approval', reviewStatusLabel(p.hrStatus)]]);

@@ -13,7 +13,7 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
 /**
  * HR dashboard > Employee Confirmations / Internship Reviews (docs/hr-dashboard-upgrade.md, Phases 1 and 4). Every card filters the list; a row opens
  * the review. The database returns only what the viewer may see (HR: everything; Department HR: their department; reviewers: theirs).
- * Employee Confirmations are approved by HR only (20270320000100): no Department Head / CEO columns, and a Confirm button per row that confirms
+ * Employee Confirmations are approved by HR only (20270321000100): no Department Head / CEO columns, and a Confirm button per row that confirms
  * the existing record in the database (Pending and Overdue alike). Internship reviews keep their three reports.
  */
 export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initialFilters?: Filters }> = ({ type, initialFilters }) => {
@@ -36,7 +36,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
   const toggle = (k: string, v: string) => setFilters(f => (f[k] === v ? { ...f, [k]: undefined } : { ...f, window: undefined, pendingRole: undefined, [k]: v }));
   const c = data?.cards;
   const intern = type === 'INTERNSHIP';
-  // shown only when the database says so (20270320000100 run, and the viewer is an HR decision-maker); every press is checked again there
+  // shown only when the database says so (20270321000100 run, and the viewer is an HR decision-maker); every press is checked again there
   const canConfirm = !intern && data?.canConfirm === true;
   const [confirming, setConfirming] = useState<string | null>(null);
   const confirm = async (r: ReviewRow) => {
