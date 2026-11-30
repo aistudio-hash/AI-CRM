@@ -20,14 +20,34 @@ export const StageBadge: React.FC<{ stage: BaStage }> = ({ stage }) => (
 );
 
 /** Draft or final; an AI draft that nobody has reviewed is marked, because it is not approved just because an AI wrote it. */
-export const DocBadge: React.FC<{ status: 'DRAFT' | 'FINAL'; aiGenerated?: boolean; reviewed?: boolean }> = ({ status, aiGenerated, reviewed }) => (
-  <span className="inline-flex flex-wrap items-center gap-1">
-    <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ring-inset ${status === 'FINAL' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-700 ring-slate-200'}`}>
-      {status === 'FINAL' ? 'Final' : 'Draft'}
+const STATUS_BADGE: Record<string, [string, string]> = {
+  DRAFT: ['Draft', 'bg-slate-100 text-slate-700 ring-slate-200'],
+  FINAL: ['Final', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
+  SENT: ['Sent', 'bg-blue-50 text-blue-700 ring-blue-200'],
+  ACCEPTED: ['Accepted', 'bg-emerald-100 text-emerald-800 ring-emerald-300'],
+  REJECTED: ['Rejected', 'bg-rose-50 text-rose-700 ring-rose-200'],
+  EXPIRED: ['Expired', 'bg-amber-50 text-amber-800 ring-amber-200']
+};
+const APPROVAL_BADGE: Record<string, [string, string]> = {
+  NEEDED: ['Needs the CEO\'s approval', 'bg-amber-50 text-amber-800 ring-amber-200'],
+  PENDING: ['Waiting for approval', 'bg-amber-50 text-amber-800 ring-amber-200'],
+  APPROVED: ['Discount approved', 'bg-emerald-50 text-emerald-700 ring-emerald-200'],
+  REJECTED: ['Discount refused', 'bg-rose-50 text-rose-700 ring-rose-200']
+};
+export const DocBadge: React.FC<{ status: string; aiGenerated?: boolean; reviewed?: boolean; approval?: string | null }> = ({ status, aiGenerated, reviewed, approval }) => {
+  const [label, cls] = STATUS_BADGE[status] ?? [status, STATUS_BADGE.DRAFT[1]];
+  const ap = status === 'DRAFT' && approval ? APPROVAL_BADGE[approval] : undefined;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1">
+      <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ring-inset ${cls}`}>{label}</span>
+      {status === 'DRAFT' && aiGenerated && !reviewed && <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">AI draft · not reviewed</span>}
+      {ap && <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${ap[1]}`}>{ap[0]}</span>}
     </span>
-    {status === 'DRAFT' && aiGenerated && !reviewed && <span className="inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800 ring-1 ring-inset ring-amber-200">AI draft · not reviewed</span>}
-  </span>
-);
+  );
+};
+/** The approval badge of a draft: "needs approval" until it is requested, then the request's state. */
+export const approvalBadge = (q: { needsApproval?: boolean; approvalRequired?: boolean; approvalStatus?: string }) =>
+  !(q.approvalRequired ?? q.needsApproval) ? null : q.approvalStatus && q.approvalStatus !== 'NONE' ? q.approvalStatus : 'NEEDED';
 
 export const inr = (n: number | null | undefined) => (n === null || n === undefined ? '-' : new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(n));
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Briefcase, ClipboardList, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, SlidersHorizontal, UserPlus, Users } from 'lucide-react';
+import { Bell, Briefcase, ClipboardList, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, SlidersHorizontal, UserPlus, Users , FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FieldVisitTrackerView } from '../common/FieldVisitTrackerView';
 import { ActiveFieldVisits } from '../field-visit/ActiveFieldVisits';
@@ -26,10 +26,11 @@ import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { IncomePage } from '../income/IncomePage';
+import { QuotationsPage } from '../quotations/QuotationsPage';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { TelecallerPerformance } from '../hr/performance/TelecallerPerformance';
 
-export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance'] as const;
+export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations'] as const;
 export type TeamLeadNav = (typeof TEAM_LEAD_NAVS)[number];
 
 const MY_SECTION: Record<'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments', PipelineSection> = {
@@ -66,7 +67,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
   const support = profile?.team?.division === 'SUPPORT';
   // a remembered Income page of a Team Lead who is not in Sales (or has moved) opens the overview instead of a blank page
   React.useEffect(() => {
-    if (profile && ((!sales && nav === 'my-income') || (!sales && !support && nav === 'incentive-setup'))) setNav('overview');
+    if (profile && ((!sales && nav === 'my-income') || (!sales && !support && nav === 'incentive-setup') || (!sales && nav === 'quotations'))) setNav('overview');
   }, [profile, sales, support, nav]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups: ShellNavGroup[] = useMemo(
@@ -76,7 +77,9 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         label: 'Sales',
         items: [
           // the Team Lead's own leads, worked through the same Leads -> Potential -> Customer onboarding steps as a Sales Team Member's
-          { id: 'my-leads-group', label: 'My Leads', icon: Briefcase, children: [{ id: 'my-leads', label: 'Leads' }, { id: 'my-potential', label: 'Potential' }, { id: 'my-onboarding', label: 'Customer onboarding' }, { id: 'my-part-payments', label: 'Part payments' }] }
+          { id: 'my-leads-group', label: 'My Leads', icon: Briefcase, children: [{ id: 'my-leads', label: 'Leads' }, { id: 'my-potential', label: 'Potential' }, { id: 'my-onboarding', label: 'Customer onboarding' }, { id: 'my-part-payments', label: 'Part payments' }] },
+          // standard quotations (20270315000100): the Team Lead's own and their team's
+          ...(sales ? [{ id: 'quotations', label: 'Quotations', icon: FileText }] : [])
         ]
       },
       // sales incentives (20270119000100): a Sales Team Lead's own income and the amounts they pass to their members
@@ -164,6 +167,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
       {nav === 'my-income' && sales && <IncomePage />}
+      {nav === 'quotations' && sales && <QuotationsPage key={navNonce} />}
       {nav === 'incentive-setup' && (sales || support) && <IncentiveSetup side={support ? 'SUPPORT' : 'SALES'} />}
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}
       {nav === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}

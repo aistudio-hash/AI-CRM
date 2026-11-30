@@ -1047,6 +1047,23 @@ export const businessAssociateController = {
   updateLead: (async ctx => ok(await svc(ctx).ba.updateLead(ctx.params.id, ctx.req.body))) as Handler
 };
 
+/** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
+export const quotationController = {
+  list: (async ctx => ok(await svc(ctx).quotations.list(ctx.req.query))) as Handler,
+  get: (async ctx => ok(await svc(ctx).quotations.get(ctx.params.id))) as Handler,
+  create: (async ctx => ok(await svc(ctx).quotations.create(ctx.req.body), 201)) as Handler,
+  update: (async ctx => ok(await svc(ctx).quotations.update(ctx.params.id, ctx.req.body))) as Handler,
+  ai: (async ctx => ok(await svc(ctx).quotations.ai(ctx.params.id, ctx.req.body))) as Handler,
+  review: (async ctx => ok(await svc(ctx).quotations.review(ctx.params.id))) as Handler,
+  revise: (async ctx => ok(await svc(ctx).quotations.revise(ctx.params.id), 201)) as Handler,
+  requestApproval: (async ctx => ok(await svc(ctx).quotations.requestApproval(ctx.params.id))) as Handler,
+  decide: (async ctx => ok(await svc(ctx).quotations.decide(ctx.params.id, ctx.req.body))) as Handler,
+  finalize: (async ctx => ok(await svc(ctx).quotations.finalize(ctx.params.id))) as Handler,
+  send: (async ctx => ok(await svc(ctx).quotations.send(ctx.params.id, ctx.req.body))) as Handler,
+  outcome: (async ctx => ok(await svc(ctx).quotations.outcome(ctx.params.id, ctx.req.body))) as Handler,
+  file: (async ctx => ok(await svc(ctx).quotations.fileUrl(ctx.params.id, ctx.req.query))) as Handler
+};
+
 export const workflowController = {
   customerWorkflow: (async ctx => ok(await svc(ctx).workflow.customerWorkflow(ctx.params.id))) as Handler,
   reviewScope: (async ctx => ok(await svc(ctx).workflow.reviewScope(ctx.params.id))) as Handler,

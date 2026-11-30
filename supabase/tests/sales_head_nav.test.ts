@@ -30,7 +30,9 @@ const ids = (o: Partial<SalesHeadNavOptions>) => {
 const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-visits-group', 'assign-task', 'tasks', 'work-updates', 'performance', 'telecaller-group', 'business-associate-group', 'top-performers',
   'income', 'my-income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
   // the HR dashboard upgrade (docs/hr-dashboard-upgrade.md): the confirmation / internship reviews assigned to the head or CEO
-  'employee-reviews'];
+  'employee-reviews',
+  // standard quotations (20270315000100): the department's quotations, the CEO's approvals
+  'quotations'];
 const sorted = (a: string[]) => [...a].sort();
 
 let m = ids({});
