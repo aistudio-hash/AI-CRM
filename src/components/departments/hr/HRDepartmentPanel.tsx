@@ -16,7 +16,7 @@ import { EmployeeProfileModal } from '../amuwa/EmployeeProfileModal';
 import { AutomatedLetterGeneratorWorkspace } from './AutomatedLetterGeneratorWorkspace';
 import { ActiveTab } from '../../layout/Sidebar';
 import { departmentMemberStore } from '../../../services/departmentMemberStore';
-import { getSupabase } from '../../../services/supabaseClient';
+import { listenToTables } from '../../../lib/realtimeShared';
 import { fetchHrDirectory, saveHrRecord, saveMemberContacts, HrDepartment, ROLE_LABEL } from '../../../lib/hrDirectory';
 import { attendanceStore, AttendanceRecord } from '../../../services/attendanceStore';
 import type { AttendanceDay } from '../../../../shared/contracts';
@@ -210,23 +210,18 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
 
   useEffect(() => {
     void loadDirectory();
-    const supabase = getSupabase();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
       timer = setTimeout(() => void loadDirectory(true), 400);
     };
-    const channel = supabase
-      ?.channel('hr-employee-directory')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hr_employees' }, refresh)
-      .subscribe();
+    const stopListening = listenToTables(['profiles', 'hr_employees'], refresh);
     const onFocus = () => void loadDirectory(true);
     window.addEventListener('focus', onFocus);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('focus', onFocus);
-      if (channel) void supabase?.removeChannel(channel);
+      stopListening();
     };
   }, [loadDirectory]);
 

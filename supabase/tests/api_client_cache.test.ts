@@ -15,7 +15,9 @@ let holdResponses = false;
   return { status: 200, text: async () => JSON.stringify({ success: true, data: { items: [1, 2, 3], n: calls.length } }) };
 };
 
-const { api, clearApiCache } = await import('../../src/lib/api/client.js');
+const store = new Map<string, string>();
+(globalThis as any).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); } };
+const { api, clearApiCache, apiCallReport, resetApiCallReport } = await import('../../src/lib/api/client.js');
 const { setRequestScope } = await import('../../src/lib/scope/activeScope.js');
 
 let passed = 0;
@@ -123,4 +125,32 @@ releaseOld!();
 const [o, nw] = await Promise.all([oldList, newList]);
 check(calls.filter(c => c.method === 'GET').length === 2 && o.version === 1 && nw.version === 3, 'a GET made after a change is a new request, not the one sent before the change', { calls: calls.map(c => c.method), o, nw });
 
+
+// the opt-in call counter (localStorage crm.apiDebug): what a screen costs, by path
+reset();
+await api.get('/support/tickets');
+check(apiCallReport().length === 0, 'nothing is recorded unless the counter is switched on', apiCallReport());
+store.set('crm.apiDebug', '1');
+resetApiCallReport();
+reset();
+holdResponses = true;
+const r1 = api.get('/pipeline/customers/11111111-1111-4111-8111-111111111111', { x: 1 });
+const r2 = api.get('/pipeline/customers/22222222-2222-4222-8222-222222222222', { x: 1 });
+const r3 = api.get('/pipeline/customers/11111111-1111-4111-8111-111111111111', { x: 1 });
+await new Promise(r => setTimeout(r, 10));
+release.forEach(r => r());
+await Promise.all([r1, r2, r3]);
+holdResponses = false;
+await api.get('/chat/unread');
+await api.get('/chat/unread');
+await api.post('/pipeline/services', { a: 1 });
+const rep = apiCallReport();
+const rowOf = (p: string) => rep.find(r => r.path === p);
+check(rowOf('GET /pipeline/customers/:id')?.sent === 2 && rowOf('GET /pipeline/customers/:id')?.shared === 1, 'ids in a path are grouped: three calls = two sent to the server, one shared with an identical call in flight', rep);
+check(rowOf('GET /chat/unread')?.sent === 2 && rowOf('GET /chat/unread')?.shared === 0, 'calls made one after another each go to the server', rep);
+check(rowOf('POST /pipeline/services')?.sent === 1, 'changes are counted too', rep);
+check(rep[0].sent >= rep[rep.length - 1].sent && typeof rep[0].avgMs === 'number', 'the report lists the busiest first, with the average time', rep);
+check(typeof (globalThis as any).crmApiReport === 'function', 'the console helper crmApiReport() exists');
+store.delete('crm.apiDebug');
+resetApiCallReport();
 console.log(`=== ${passed} API CLIENT CACHE CHECKS PASSED ===`);
