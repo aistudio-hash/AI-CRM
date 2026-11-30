@@ -1983,6 +1983,25 @@ export const baQuotationSchema = z
   .partial()
   .strict();
 export const baQuotationCreateSchema = baQuotationSchema.extend({ contactId: uuidSchema });
+// Standard quotations (every sales role): a lead / customer instead of a Business Associate contact; paged lists; the CEO's decision.
+export const quotationCreateSchema = baQuotationSchema.extend({ customerId: uuidSchema });
+export const quotationListQuerySchema = z
+  .object({
+    status: z.enum(['DRAFT', 'FINAL', 'SENT', 'ACCEPTED', 'REJECTED', 'EXPIRED']).optional(),
+    approval: z.enum(['NONE', 'PENDING', 'APPROVED', 'REJECTED']).optional(),
+    ownerId: uuidSchema.optional(),
+    customerId: uuidSchema.optional(),
+    q: optionalText(100),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(10)
+  })
+  .strict();
+export const quotationDecideSchema = z
+  .object({ approve: z.boolean(), note: optionalText(2000) })
+  .strict()
+  .refine(v => v.approve || !!v.note?.trim(), { message: 'Add a note for the person who made it.', path: ['note'] });
+export const quotationOutcomeSchema = z.object({ outcome: z.enum(['ACCEPTED', 'REJECTED']), note: optionalText(2000) }).strict();
+export const quotationSendSchema = z.object({ channels: z.array(z.enum(['EMAIL'])).min(1).max(1).optional() }).strict();
 export const baAiExtraSchema = z.object({ instructions: optionalText(600) }).strict();
 export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });

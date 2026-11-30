@@ -23,6 +23,7 @@ import type {
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale,
+  QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
   MyDepartmentScopes,
@@ -764,6 +765,24 @@ export const demoPipelineApi = {
   myLocale: () => api.get<StaffLocale>('/demo-pipeline/locale'),
   setMyLocale: (body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>('/demo-pipeline/locale', body),
   setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body)
+};
+
+/** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
+export interface QuotationListQuery { status?: string; approval?: string; ownerId?: string; customerId?: string; q?: string; page?: number; pageSize?: number }
+export const quotationsApi = {
+  list: (q: QuotationListQuery = {}) => api.get<QuotationList>('/quotations', { ...q }),
+  get: (id: string) => api.get<QuotationDetail>(`/quotations/${id}`),
+  create: (customerId: string, body: BaQuotationBody) => api.post<QuotationDetail>('/quotations', { customerId, ...body }),
+  save: (id: string, body: BaQuotationBody) => api.patch<QuotationDetail>(`/quotations/${id}`, body),
+  ai: (id: string, instructions?: string) => api.post<QuotationDetail>(`/quotations/${id}/ai`, { instructions: instructions || undefined }),
+  review: (id: string) => api.post<QuotationDetail>(`/quotations/${id}/review`),
+  revise: (id: string) => api.post<QuotationDetail>(`/quotations/${id}/revise`),
+  requestApproval: (id: string) => api.post<QuotationDetail>(`/quotations/${id}/request-approval`),
+  decide: (id: string, approve: boolean, note?: string) => api.post<QuotationDetail>(`/quotations/${id}/decide`, { approve, note: note || undefined }),
+  finalize: (id: string) => api.post<QuotationDetail>(`/quotations/${id}/finalize`),
+  send: (id: string) => api.post<QuotationSendResult>(`/quotations/${id}/send`, { channels: ['EMAIL'] }),
+  outcome: (id: string, outcome: 'ACCEPTED' | 'REJECTED', note?: string) => api.post<QuotationDetail>(`/quotations/${id}/outcome`, { outcome, note: note || undefined }),
+  file: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/quotations/${id}/file`, { action })
 };
 
 export const businessAssociateApi = {

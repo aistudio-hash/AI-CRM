@@ -3993,6 +3993,9 @@ export type DemoStatus = (typeof DEMO_STATUSES)[number];
 export const DEMO_MODES = ['ONLINE', 'IN_PERSON'] as const;
 export type DemoMode = (typeof DEMO_MODES)[number];
 export type BaDocumentStatus = 'DRAFT' | 'FINAL';
+/** A quotation's journey (standard quotations, 20270315000100): a Business Associate quotation also reaches SENT and the client's answer. */
+export type QuotationStatus = 'DRAFT' | 'FINAL' | 'SENT' | 'ACCEPTED' | 'REJECTED' | 'EXPIRED';
+export type QuotationApprovalStatus = 'NONE' | 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface BaDocRef { id: string; number?: string; revision?: number; version?: number; status: BaDocumentStatus; total?: number }
 export interface BaContactRow {
@@ -8040,4 +8043,46 @@ export interface StaffLocale {
   skills: string[];
   maxDemosPerDay: number;
   minGapMinutes: number;
+}
+// ---- Standard quotations for every sales role (20270315000100): the Business Associate quotation, linked to a lead / customer, with the
+// CEO's approval of a discount, sending to the client and the client's answer.
+export interface QuotationRow extends Omit<BaQuotationRow, 'status' | 'contactId'> {
+  status: QuotationStatus;
+  contactId: string | null;
+  customerId: string;
+  owner: { id: string; name: string } | null;
+  isMine: boolean;
+  isBa: boolean;
+  needsApproval: boolean;
+  /** a discount that still needs a decision before the PDF (the MD's own quotations need none) */
+  approvalRequired: boolean;
+  approvalStatus: QuotationApprovalStatus;
+  canDecide: boolean;
+  sentAt: string | null;
+}
+export interface QuotationList { total: number; items: QuotationRow[] }
+export interface QuotationDetail extends Omit<BaQuotation, 'status' | 'contactId'> {
+  status: QuotationStatus;
+  contactId: string | null;
+  customerId: string;
+  owner: { id: string; name: string } | null;
+  department: string | null;
+  isMine: boolean;
+  needsApproval: boolean;
+  approvalRequired: boolean;
+  approvalStatus: QuotationApprovalStatus;
+  approvalNote: string | null;
+  approvalRequestedAt: string | null;
+  approvedBy: string | null;
+  approvedAt: string | null;
+  canDecide: boolean;
+  sentAt: string | null;
+  sentTo: string | null;
+  sentChannels: string[] | null;
+  outcomeAt: string | null;
+  outcomeNote: string | null;
+}
+export interface QuotationSendResult {
+  quotation: QuotationDetail;
+  delivery: { email: { outcome: 'SENT' | 'NOT_SENT' | 'FAILED'; detail: string; to: string | null } };
 }

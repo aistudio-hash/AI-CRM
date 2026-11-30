@@ -28,12 +28,13 @@ import { DemoSchedulePage } from './DemoSchedulePage';
 import { ScopePage } from './ScopePage';
 import { SubscriptionsPage } from './SubscriptionsPage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
+import { QuotationsPage } from '../quotations/QuotationsPage';
 
 export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope';
 /** The pages of the Business Associate pages that also take a client (and document) to open. */
 type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
-type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages';
+type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
 export interface BaTarget { contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
@@ -64,6 +65,8 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // Field Visit: planning and recording visits to leads, inside this same dashboard
   { id: FIELD_VISIT_GROUP_ID, label: 'Field Visit', icon: MapPinned, children: FIELD_VISIT_NAV },
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
+  // standard quotations for the leads and customers (20270315000100); the Business Associate's own contacts keep "Quotation" below
+  { id: 'quotations', label: 'Quotations', icon: FileText },
   { id: 'tasks', label: 'BA Tasks', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
@@ -83,7 +86,7 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
 ];
 const SECTIONS_OF_NAV = [
   { label: 'Overview', ids: ['home'] },
-  { label: 'Sales & Leads', ids: ['leads-group', 'customers', 'follow-ups', 'work-tasks', FIELD_VISIT_GROUP_ID, 'calendar'] },
+  { label: 'Sales & Leads', ids: ['leads-group', 'customers', 'follow-ups', 'work-tasks', FIELD_VISIT_GROUP_ID, 'calendar', 'quotations'] },
   { label: 'Business Associate', ids: ['tasks', 'quotation', 'demos', 'scope', 'demo-languages', 'income'] },
   { label: 'Subscriptions & Services', ids: ['subscriptions', 'invoices', 'delivery'] },
   { label: 'Communication', ids: ['chat', 'notifications', REPORTS_NAV.id, ISSUES_NAV.id] },
@@ -94,7 +97,7 @@ const SEGMENT: Record<Section, string> = {
   home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
   quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
   customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
-  settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages'
+  settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
 };
 /** The member page (shared with the Team Member dashboard) behind a menu entry. */
 const MEMBER_SECTION: Partial<Record<Section, MemberSection>> = {
@@ -198,6 +201,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
               renderAddLead={a => <AddLeadView defaultSource={a.source} onCancel={a.onCancel} onSaved={a.onSaved} />}
             />
           )}
+          {page === 'quotations' && <QuotationsPage key={key} />}
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
