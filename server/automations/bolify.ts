@@ -1,6 +1,7 @@
 import type { ReminderCall, ReminderCallSender } from './subscriptionReminders.js';
 import { automationSettings } from './config.js';
 import { cleanIndianMobile } from '../../shared/contactValidation.js';
+import { guardPhones } from '../security/stagingGuard.js';
 
 /**
  * BolifyAI: starts an AI call from a webhook. The Google Sheet script posted { name, phone, email, service, location } as JSON to that
@@ -118,6 +119,8 @@ export class BolifyWebhookSender implements ReminderCallSender {
 
     // staging safety: only the listed numbers are called
     const tests = automationSettings().testRecipients;
+    const staging = guardPhones([body.phone, phoneForCheck], tests);
+    if (!staging.allowed) return { outcome: 'SKIPPED' as const, detail: staging.detail };
     if (tests && !tests.phones.has(cleanIndianMobile(body.phone))) {
       return { outcome: 'SKIPPED' as const, detail: 'Not called: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     }
@@ -291,6 +294,8 @@ export class BolifyApiSender implements ReminderCallSender {
 
     // staging safety: only the listed numbers are called
     const tests = automationSettings().testRecipients;
+    const staging = guardPhones([ten, phoneForCheck], tests);
+    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
     if (tests && !tests.phones.has(ten)) {
       return { outcome: 'SKIPPED', detail: 'Not called: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     }

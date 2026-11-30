@@ -4,6 +4,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { automationSettings } from '../automations/config.js';
 import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFetch } from '../automations/subscriptionMessages.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
+import { guardPhone } from '../security/stagingGuard.js';
 
 /**
  * The paid invoice by WhatsApp (through Wabastore). The database decides and records (invoice_whatsapp_* functions: one dispatch per invoice
@@ -142,6 +143,8 @@ export class BuilderInvoiceSender implements InvoiceWhatsAppSender {
     const url = s.whatsapp.webhookUrl;
     if (!url) return { outcome: 'FAILED', detail: 'WHATSAPP_WEBHOOK_URL is not set (or is not an https address).' };
     if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The customer has no valid Indian mobile number, so nothing was sent.' };
+    const staging = guardPhone(job.to, s.testRecipients);
+    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
     if (s.testRecipients && !s.testRecipients.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 15000);

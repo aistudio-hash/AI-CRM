@@ -3,6 +3,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { automationSettings, clientEmailSettings, COMPANY, liveChannels } from './config.js';
 import { sendEmail } from './providers.js';
 import { toText, type RenderedEmail } from './templates.js';
+import { guardPhone } from '../security/stagingGuard.js';
 
 /**
  * Subscription expiry reminders by e-mail and WhatsApp (7, 3 and 1 day before a service expires), next to the reminder calls.
@@ -179,6 +180,8 @@ export class WabastoreClient {
     if (!url) return { outcome: 'FAILED', detail: 'WABASTORE_WEBHOOK_URL is not set (or is not an https address).' };
     if (!/^\+91[6-9]\d{9}$/.test(to)) return { outcome: 'FAILED', detail: 'The customer has no valid Indian mobile number, so nothing was sent.' };
     const tests = automationSettings().testRecipients;
+    const staging = guardPhone(to, tests);
+    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
     if (tests && !tests.phones.has(ten(to))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
 
     const headers: Record<string, string> = { 'content-type': 'application/json', accept: 'application/json' };

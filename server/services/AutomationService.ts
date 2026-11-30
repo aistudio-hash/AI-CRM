@@ -5,6 +5,20 @@ import { parse } from '../http/validate.js';
 import { uuidSchema } from '../../shared/validation.js';
 import type { PipelineRepository } from '../repositories/PipelineRepository.js';
 import { bolifySender } from '../automations/bolify.js';
+import { guardEmail, guardPhones } from '../security/stagingGuard.js';
+import { automationSettings } from '../automations/config.js';
+
+/** The test environment: a Google Sheet automation is sent a customer only when that customer's e-mail (EMAIL) or numbers (WHATSAPP,
+ *  AI_CALLING) belong to a tester. A sheet cannot be redirected to the test inbox, so anything else is not sent. Null outside staging. */
+export function stagingWebhookRefusal(code: string, customer: { email?: string | null; phone?: string | null; whatsapp?: string | null },
+  tests: { emails: Set<string>; phones: Set<string> } | null): string | null {
+  if (code === 'EMAIL') {
+    const d = guardEmail(customer.email ?? '', '', tests);
+    return d.action === 'SEND' ? null : 'Staging: not a test recipient';
+  }
+  const d = guardPhones([customer.phone, customer.whatsapp], tests);
+  return d.allowed ? null : d.detail;
+}
 
 /**
  * Onboarding automations. Each one is a Google Sheet behind an Apps Script web
@@ -67,6 +81,11 @@ export class AutomationService {
       return (await this.list(id)).find(a => a.code === code)!;
     }
     if (!url) throw new AppError('CONFLICT', 'This automation is not connected to a Google Sheet yet.');
+    const refusal = stagingWebhookRefusal(code, run.customer ?? {}, automationSettings().testRecipients);
+    if (refusal) {
+      await this.repo.finishAutomation(run.runId, false, refusal);
+      throw new AppError('CONFLICT', `The automation did not run: ${refusal}`);
+    }
     let ok = false;
     let detail = '';
     try {
