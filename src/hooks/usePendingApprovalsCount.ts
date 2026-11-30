@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { approvalsApi } from '../lib/api/endpoints';
-import { getSupabase } from '../services/supabaseClient';
+import { listenToTables } from '../lib/realtimeShared';
 import { useAuth } from '../context/AuthContext';
 
 export const APPROVALS_CHANGED_EVENT = 'crm:approvals-changed';
@@ -26,17 +26,14 @@ export function usePendingApprovalsCount(): number {
   useEffect(() => {
     void refresh();
     if (!isManager) return;
-    const supabase = getSupabase();
-    const channel = supabase
-      ?.channel(`approvals-${profile!.id}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests' }, () => void refresh())
-      .subscribe();
+    // the shared channel of this tab (the requests screens listen to the same table): one subscription for all of them, kept while the user moves around
+    const stopListening = listenToTables(['approval_requests'], () => void refresh());
     window.addEventListener(APPROVALS_CHANGED_EVENT, refresh);
     return () => {
       window.removeEventListener(APPROVALS_CHANGED_EVENT, refresh);
-      if (channel) void supabase?.removeChannel(channel);
+      stopListening();
     };
-  }, [isManager, profile, refresh]);
+  }, [isManager, refresh]);
 
   return count;
 }
