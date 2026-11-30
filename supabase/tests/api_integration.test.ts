@@ -15183,6 +15183,26 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Demo pipeline, performance and the language gap (20270318000100)
+{
+  console.log('--- demo pipeline: performance and the language gap');
+  r = await api('dpTc1', 'GET', '/demo-pipeline/performance?role=TELECALLER');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.rows[0].name === 'API DP Telecaller 1' && r.json.data.headlineMetric === 'DEMOS_COMPLETED',
+    'demo performance API: a telecaller sees their own figures, by the MD\'s headline metric', r);
+  r = await api('sa', 'GET', '/demo-pipeline/performance?role=BA&page=1&pageSize=5');
+  check(r.status === 200 && r.json.data.rows.length <= 5 && r.json.data.rows.some((x: any) => x.name === 'API DP BA Hindi' && x.completed >= 1), 'demo performance API: the MD sees the BAs (paged)', r);
+  r = await api('sa', 'GET', '/demo-pipeline/performance?role=EVERYONE');
+  check(r.status === 422, 'demo performance API: an unknown role is refused', r);
+  r = await api('dpTc1', 'GET', `/demo-pipeline/leads/${(await db.query(`select id from public.customers where name = 'API DP Client One'`)).rows[0].id}/slots?serviceCode=${(await db.query(`select code from public.crm_services where is_active order by sort_order offset 1 limit 1`)).rows[0].code}&language=sw&clientTimezone=Africa/Nairobi`);
+  check(r.status === 200, 'demo performance API: a search in Swahili (nobody speaks it) still answers', r);
+  r = await api('dpTc1', 'GET', '/demo-pipeline/language-gap');
+  check(r.status === 403, 'demo performance API: the gap report is not for a telecaller', r);
+  r = await api('sa', 'GET', '/demo-pipeline/language-gap?pageSize=100');
+  check(r.status === 200 && r.json.data.rows.some((x: any) => x.language === 'sw' && x.unmetRequests >= 1 && x.baSpeakers === 0), 'demo performance API: the Swahili search shows in the gap report', r);
+  r = await api('sa', 'GET', '/demo-pipeline/language-gap/export');
+  check(r.status === 200 && /^Language,Country,/.test(r.json.data.csv) && /sw,/.test(r.json.data.csv), 'demo performance API: the gap report as CSV', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

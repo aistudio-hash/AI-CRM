@@ -26,6 +26,7 @@ import { SalesPerformance } from './SalesPerformance';
 import { TopPerformersPage } from '../top-performers/TopPerformersPage';
 import { SalesIncomePage } from './SalesIncomePage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
+import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { SalesReports } from './SalesReports';
 import { ContactSheets } from '../telecaller/ContactSheets';
@@ -169,6 +170,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'top-performers' && <TopPerformersPage mode={operationsHead ? 'COMPANY' : 'DEPARTMENT_HEAD'} />}
       {page === 'income' && <SalesIncomePage />}
       {page === 'demo-setup' && <DemoSetupPage manage />}
+      {page === 'demo-performance' && <DemoPerformancePage showGap={operationsHead} />}
       {page === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
       {page === 'my-income' && <IncomePage />}
       {page === 'incentive-setup' && <IncentiveSetup />}

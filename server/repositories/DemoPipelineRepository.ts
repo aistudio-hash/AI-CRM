@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
@@ -28,6 +28,13 @@ export class DemoPipelineRepository {
   }
   locale(profile: string | null) { return this.rpc<StaffLocale>('staff_locale_get', { p_profile: profile }); }
   setLocale(profile: string | null, data: Record<string, unknown>) { return this.rpc<StaffLocale>('staff_locale_set', { p_profile: profile, p_data: data }); }
+  performance(role: string, week: string | null, department: string | null, offset: number, limit: number) {
+    return this.rpc<DemoPerformance>('demo_performance', { p_role: role, p_week: week, p_department: department, p_offset: offset, p_limit: limit });
+  }
+  languageGap(from: string | null, to: string | null, offset: number, limit: number) {
+    return this.rpc<DemoLanguageGap>('demo_language_gap', { p_from: from, p_to: to, p_offset: offset, p_limit: limit });
+  }
+  logLanguageRequest(lead: string, service: string, language: string) { return this.rpc<boolean>('demo_language_request_log', { p_lead: lead, p_service: service, p_language: language }); }
   day(day: string | null) { return this.rpc<DemoDay>('demo_day', { p_day: day }); }
   start(id: string) { return this.rpc<DemoDayItem>('demo_start', { p_id: id }); }
   end(id: string, completed: boolean, authorised: boolean, feedback: string | null) {

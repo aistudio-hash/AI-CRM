@@ -4418,3 +4418,17 @@ export const demoDayQuerySchema = z.object({ day: isoDay.optional() }).strict();
 export const demoEndSchema = z.object({ completed: z.boolean(), authorisedPersonAttended: z.boolean().optional(), feedback: optionalText(3000) }).strict();
 export const demoHandBackSchema = z.object({ reason: optionalText(500) }).strict();
 export const demoOverrunSchema = z.object({ answer: z.enum(['HAND_OVER', 'WILL_MAKE_IT']) }).strict();
+
+// ---- Demo pipeline, performance and the language gap (20270318000100)
+export const demoPerformanceQuerySchema = z
+  .object({
+    role: z.enum(['TELECALLER', 'BA']).default('TELECALLER'),
+    week: isoDay.optional(),
+    departmentId: uuidSchema.optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();
+export const demoLanguageGapQuerySchema = z
+  .object({ from: isoDay.optional(), to: isoDay.optional(), page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();

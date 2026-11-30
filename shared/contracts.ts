@@ -8103,3 +8103,52 @@ export interface DemoDayItem extends PipelineDemo {
   canHandBack: boolean;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
+
+// ---- Demo pipeline, performance and the language gap (20270318000100)
+export interface DemoPerformanceRow {
+  profileId: string;
+  name: string;
+  department: string | null;
+  departmentId: string | null;
+  language: string | null;
+  country: string | null;
+  peerGroup: string;
+  booked: number | null;
+  due: number;
+  held: number;
+  completed: number;
+  clientNoShows: number;
+  baNoShows: number;
+  showRate: number | null;
+  sales: number;
+  demoToSale: number | null;
+  calls: number | null;
+  runningLong: number | null;
+  handBacks: number | null;
+  headline: number | null;
+  evaluated: boolean;
+  peerRank: number | null;
+  peerSize: number;
+}
+export interface DemoPerformance {
+  role: 'TELECALLER' | 'BA';
+  weekStart: string;
+  weekEnd: string;
+  status: 'PRELIMINARY' | 'FINAL';
+  headlineMetric: DemoConfig['headlineMetric'];
+  saleWindowDays: number;
+  total: number;
+  rows: DemoPerformanceRow[];
+}
+export interface DemoLanguageGapRow {
+  language: string;
+  country: string | null;
+  interpretedDemos: number;
+  interpretedBefore: number;
+  unmetRequests: number;
+  unmetBefore: number;
+  leadsWaiting: number;
+  baSpeakers: number;
+  need: number;
+}
+export interface DemoLanguageGap { from: string; to: string; previousFrom: string; previousTo: string; total: number; rows: DemoLanguageGapRow[] }

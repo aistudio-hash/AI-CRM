@@ -73,6 +73,8 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
           { id: 'reports', label: 'Sales Reports', icon: ReceiptIndianRupee },
           // the demo pipeline: what each Business Associate demos, how long a demo takes (20270316000100)
           { id: 'demo-setup', label: 'Demo setup', icon: CalendarCheck },
+          // telecaller and BA demo performance; the language gap report for the CEO (20270318000100)
+          { id: 'demo-performance', label: 'Demo performance', icon: LineChart },
           { ...o.reportsNav, badge: o.reportsBadge }
         ]
       },

@@ -974,6 +974,10 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/demo-pipeline/people/:id/locale', handler: demoPipe.setLocale },
   // during the demo (20270317000100): the Business Associate's day, Start / End, client no-show, hand back, running long
   { method: 'GET', path: '/demo-pipeline/day', handler: demoPipe.day },
+  // performance and the language gap report (20270318000100)
+  { method: 'GET', path: '/demo-pipeline/performance', handler: demoPipe.performance },
+  { method: 'GET', path: '/demo-pipeline/language-gap', handler: demoPipe.languageGap },
+  { method: 'GET', path: '/demo-pipeline/language-gap/export', handler: demoPipe.languageGapCsv },
   { method: 'POST', path: '/demo-pipeline/demos/:id/start', handler: demoPipe.start },
   { method: 'POST', path: '/demo-pipeline/demos/:id/end', handler: demoPipe.end },
   { method: 'POST', path: '/demo-pipeline/demos/:id/client-no-show', handler: demoPipe.clientNoShow },

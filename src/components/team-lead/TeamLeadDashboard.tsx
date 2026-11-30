@@ -27,10 +27,11 @@ import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { IncomePage } from '../income/IncomePage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
+import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { TelecallerPerformance } from '../hr/performance/TelecallerPerformance';
 
-export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations'] as const;
+export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance'] as const;
 export type TeamLeadNav = (typeof TEAM_LEAD_NAVS)[number];
 
 const MY_SECTION: Record<'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments', PipelineSection> = {
@@ -79,7 +80,9 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           // the Team Lead's own leads, worked through the same Leads -> Potential -> Customer onboarding steps as a Sales Team Member's
           { id: 'my-leads-group', label: 'My Leads', icon: Briefcase, children: [{ id: 'my-leads', label: 'Leads' }, { id: 'my-potential', label: 'Potential' }, { id: 'my-onboarding', label: 'Customer onboarding' }, { id: 'my-part-payments', label: 'Part payments' }] },
           // standard quotations (20270315000100): the Team Lead's own and their team's
-          ...(sales ? [{ id: 'quotations', label: 'Quotations', icon: FileText }] : [])
+          ...(sales ? [{ id: 'quotations', label: 'Quotations', icon: FileText }] : []),
+          // the team's telecallers and Business Associates (20270318000100)
+          ...(sales ? [{ id: 'demo-performance', label: 'Demo performance', icon: LineChart }] : [])
         ]
       },
       // sales incentives (20270119000100): a Sales Team Lead's own income and the amounts they pass to their members
@@ -168,6 +171,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'notifications' && <NotificationsPage />}
       {nav === 'my-income' && sales && <IncomePage />}
       {nav === 'quotations' && sales && <QuotationsPage key={navNonce} />}
+      {nav === 'demo-performance' && sales && <DemoPerformancePage key={navNonce} />}
       {nav === 'incentive-setup' && (sales || support) && <IncentiveSetup side={support ? 'SUPPORT' : 'SALES'} />}
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}
       {nav === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
