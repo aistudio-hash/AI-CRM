@@ -2839,7 +2839,9 @@ export type BusinessOrdersPage = Paginated<BusinessOrder>;
 // ---------------------------------------------------------------------------
 export type HrEmailKind =
   | 'BIRTHDAY' | 'ANNIVERSARY' | 'PROBATION_REMINDER_EMPLOYEE' | 'PROBATION_REMINDER_HR' | 'PROBATION_OVERDUE_HR'
-  | 'CONFIRMATION_EMPLOYEE' | 'CONFIRMATION_HR' | 'REVIEW_FIRST' | 'REVIEW_SECOND' | 'PERFORMANCE_REVIEW_MEETING';
+  | 'CONFIRMATION_EMPLOYEE' | 'CONFIRMATION_HR' | 'REVIEW_FIRST' | 'REVIEW_SECOND' | 'PERFORMANCE_REVIEW_MEETING'
+  // intern management (20270320000100)
+  | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED';
 export type HrEmailStatus = 'PENDING' | 'SENDING' | 'RETRY' | 'SENT' | 'FAILED' | 'SKIPPED' | 'DRY_RUN';
 
 export type HrAutomationCode = 'BIRTHDAY' | 'ANNIVERSARY' | 'CONFIRMATION';
@@ -2956,7 +2958,9 @@ export interface WelcomeEmailItem {
 export interface WelcomeEmailList { items: WelcomeEmailItem[]; counts: Partial<Record<WelcomeEmailStatus, number>> }
 
 export interface HrEmailRunSummary {
-  schedule: { day: string; birthdays: number; anniversaries: number; cyclesOpened: number; reminders: number; overdueReminders: number } | null;
+  schedule: { day: string; birthdays: number; anniversaries: number; cyclesOpened: number; reminders: number; overdueReminders: number;
+    /** intern management (20270320000100): the due-soon and overdue e-mails planned, when the database has it */
+    internships?: Record<string, unknown> | { error: string } | null } | null;
   send: { mode: 'off' | 'dry_run' | 'live'; claimed: number; sent: number; dryRun: number; skipped: number; retrying: number; failed: number; note?: string };
   /** Telecaller weekly performance run (20270312000300), when the database has it */
   telecaller?: Record<string, unknown> | { error: string } | null;

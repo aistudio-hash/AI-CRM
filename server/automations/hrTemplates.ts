@@ -37,6 +37,11 @@ export interface HrMailPayload {
   weekStart?: string;
   weekEnd?: string;
   minutes?: number;
+  // intern management (20270320000100)
+  durationDays?: number;
+  previousDueDate?: string;
+  reason?: string;
+  hrEmail?: string;
 }
 
 export interface HrRenderOptions { appUrl?: string | null }
@@ -114,6 +119,16 @@ ${details([['Employee Name', name], ['Employee ID', p.employeeCode ?? ''], ['Dep
 <p>Best regards,<br>Automated HR System<br>Amuwa Corporation</p>`;
       break;
     case 'PROBATION_OVERDUE_HR':
+      if (p.cycleType === 'INTERNSHIP') {
+        // (20270320000100) the same weekly reminder for an internship, in internship words
+        subject = `Overdue: Internship Review Pending – ${name}`;
+        html = `<p>Dear HR Team,</p>
+<p>The internship of the following intern reached its due date ${esc(p.daysOverdue ?? '')} day${p.daysOverdue === 1 ? '' : 's'} ago and has <b>not</b> been completed yet.</p>
+${details([['Intern Name', name], ['Employee ID', p.employeeCode ?? ''], ['Department', p.department ?? ''], ['Internship Joining Date', longDate(p.joiningDate)], ['Internship Due Date', longDate(p.probationEndDate)], ['Days Overdue', String(p.daysOverdue ?? '')]])}
+<p>Please review the internship and complete or extend it in the CRM.</p>
+${automationSignature}`;
+        break;
+      }
       subject = `Overdue: Probation Confirmation Pending – ${name}`;
       html = `<p>Dear HR Team,</p>
 <p>The probation period of the following employee ended ${esc(p.daysOverdue ?? '')} day${p.daysOverdue === 1 ? '' : 's'} ago and the confirmation has <b>not</b> been approved yet.</p>
@@ -154,6 +169,13 @@ ${hrSignatureRegards}`;
     case 'REVIEW_FIRST':
     case 'REVIEW_SECOND':
       ({ subject, html } = renderReviewReminder(kind, name, p, opts));
+      break;
+    case 'INTERNSHIP_ASSIGNED':
+    case 'INTERNSHIP_DUE_SOON':
+    case 'INTERNSHIP_OVERDUE':
+    case 'INTERNSHIP_EXTENDED':
+    case 'INTERNSHIP_COMPLETED':
+      ({ subject, html } = renderInternshipEmail(kind, name, p));
       break;
     default:
       throw new Error(`Unknown HR e-mail kind ${String(kind)}`);
@@ -211,4 +233,70 @@ ${button}
 <p>This e-mail does not confirm, extend or end anyone's employment: HR records the final decision in the CRM.</p>
 <p>Regards,<br>HR Management System<br>Team Amuwa</p>`;
   return { subject, html };
+}
+
+/**
+ * Intern management (20270320000100): the intern's e-mails (dates, due soon, overdue, extension, completion) and HR's copies of the dates,
+ * extension and completion. The values come from the queued event (written by the database); the HR contact is the HR member who acted.
+ */
+function renderInternshipEmail(kind: 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED',
+  name: string, p: HrMailPayload): { subject: string; html: string } {
+  const toHr = p.recipientRole === 'HR';
+  const contact = p.hrEmail ? `${p.hrName || 'HR Team'} (${p.hrEmail})` : (p.hrName || 'the HR Team');
+  const rows: [string, string][] = [['Intern Name', name], ['Department', p.department || 'Not recorded'], ['Internship Joining Date', longDate(p.joiningDate)],
+    ['Internship Due Date', longDate(p.probationEndDate)]];
+  const greet = toHr ? '<p>Dear HR Team,</p>' : `<p>Dear ${esc(name)},</p>`;
+  const sign = toHr ? automationSignature : hrSignatureRegards;
+  const contactLine = toHr ? '' : `<p>For any questions, please contact ${esc(contact)}.</p>`;
+  switch (kind) {
+    case 'INTERNSHIP_ASSIGNED':
+      return {
+        subject: toHr ? `Internship dates set – ${name}` : 'Your internship dates – Amuwa Corporation',
+        html: `${greet}
+<p>${toHr ? `The internship dates of ${esc(name)} have been set.` : 'Your internship at Amuwa Corporation has been scheduled with the following dates.'}</p>
+${details(rows)}
+${contactLine}${sign}`
+      };
+    case 'INTERNSHIP_DUE_SOON': {
+      const left = Math.max(0, Number(p.daysLeft ?? 0));
+      return {
+        subject: `Your internship is due ${left === 0 ? 'today' : `in ${left} day${left === 1 ? '' : 's'}`} – ${longDate(p.probationEndDate)}`,
+        html: `${greet}
+<p>This is a reminder that your internship is due to be completed on ${esc(longDate(p.probationEndDate))} (${esc(days(left))}).</p>
+${details(rows)}
+<p>Please make sure your assigned work and any review formalities are complete. HR will contact you about the internship review.</p>
+${contactLine}${sign}`
+      };
+    }
+    case 'INTERNSHIP_OVERDUE': {
+      const late = Math.max(1, Number(p.daysOverdue ?? 1));
+      return {
+        subject: `Internship review overdue – ${name}`,
+        html: `${greet}
+<p>Your internship reached its due date on ${esc(longDate(p.probationEndDate))} and has not been completed yet. It is now ${late} day${late === 1 ? '' : 's'} overdue.</p>
+${details([...rows, ['Days Overdue', String(late)]])}
+<p>Please contact HR to complete your internship review.</p>
+<p>HR contact: ${esc(contact)}</p>
+${sign}`
+      };
+    }
+    case 'INTERNSHIP_EXTENDED':
+      return {
+        subject: toHr ? `Internship extended – ${name}` : 'Your internship has been extended – Amuwa Corporation',
+        html: `${greet}
+<p>${toHr ? `The internship of ${esc(name)} has been extended` : 'Your internship has been extended'} from ${esc(longDate(p.previousDueDate))} to ${esc(longDate(p.probationEndDate))}.</p>
+${details([...rows, ...(p.reason ? [['Reason', p.reason] as [string, string]] : [])])}
+${contactLine}${sign}`
+      };
+    case 'INTERNSHIP_COMPLETED':
+    default:
+      return {
+        subject: toHr ? `Internship completed – ${name}` : 'Internship completed – Amuwa Corporation',
+        html: `${greet}
+<p>${toHr ? `The internship of ${esc(name)} has been marked completed by HR.` : 'Congratulations! Your internship at Amuwa Corporation has been marked as completed.'}</p>
+${details(rows)}
+${toHr ? '' : '<p>Thank you for your contributions during the internship. We wish you every success ahead.</p>'}
+${contactLine}${sign}`
+      };
+  }
 }
