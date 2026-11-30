@@ -15316,6 +15316,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(rs => mock.close(() => rs()));
 }
 
+// ---- Crocodial branches (20270321000100): a department link chooses the Crocodial branch it serves; only the MD / the connection's manager
+{
+  console.log('--- crocodial branches');
+  const linkRow = (await db.query(`select l.id, l.connection_id from public.crocodial_department_links l limit 1`)).rows[0];
+  if (linkRow) {
+    r = await api('dh', 'PATCH', `/crocodial/department-links/${linkRow.id}/branch`, { branchExternalId: 121 });
+    check(r.status === 403, 'crocodial branches API: a Department Head cannot choose a link\'s branch', r);
+    r = await api('sa', 'PATCH', `/crocodial/department-links/${linkRow.id}/branch`, { branchExternalId: 987654 });
+    check(r.status === 404 && /not in this Crocodial account/.test(r.json.error.message), 'crocodial branches API: an unknown branch is refused', r);
+    r = await api('sa', 'PATCH', `/crocodial/department-links/${linkRow.id}/branch`, { branchExternalId: 'DTalk' });
+    check(r.status === 422, 'crocodial branches API: the branch is its id, never a name', r);
+    r = await api('sa', 'PATCH', `/crocodial/department-links/${linkRow.id}/branch`, { branchExternalId: null });
+    check(r.status === 200 && r.json.data.branchExternalId === null, 'crocodial branches API: every branch (as before) is allowed', r);
+  } else {
+    r = await api('sa', 'PATCH', '/crocodial/department-links/11111111-1111-4111-8111-111111111111/branch', { branchExternalId: null });
+    check(r.status === 404, 'crocodial branches API: an unknown link is not found', r);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

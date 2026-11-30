@@ -122,7 +122,9 @@ const MappingForm: React.FC<{ data: CrocodialAdminOverview; connectionId: string
       .catch(e => alive && setError(errText(e)));
     return () => { alive = false; };
   }, [connectionId, departmentId]);
-  const unmapped = data.externalEmployees.filter(e => e.connectionId === connectionId && !e.mappingStatus && !e.missingSince);
+  // a department linked to one Crocodial branch is mapped only from that branch's users (20270321000100; the database checks it too)
+  const linkBranch = data.departmentLinks.find(l => l.connectionId === connectionId && l.departmentId === departmentId)?.branchExternalId ?? null;
+  const unmapped = data.externalEmployees.filter(e => e.connectionId === connectionId && !e.mappingStatus && !e.missingSince && (linkBranch === null || (e.branchIds ?? []).includes(linkBranch)));
   useEffect(() => {
     setCheck(null);
     if (!ext || !profile) return;
@@ -342,6 +344,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
           const [hl, tone] = HEALTH[c.health] ?? HEALTH.ERROR;
           const t = tests[c.id];
           const links = data.departmentLinks.filter(l => l.connectionId === c.id);
+          const branches = data.externalBranches.filter(b => b.connectionId === c.id && !b.missingSince);
           // only the MD switches on what the MD switched off
           const mdOff = !!c.mdDisabledAt;
           const mapLink = links.find(l => l.departmentId === mapDept[c.id]) ?? links[0];
@@ -395,6 +398,19 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                       <span className="min-w-0">{r.departmentName} · Sales {l ? <Pill tone={l.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{l.enabled ? `On · ${l.stage === 'PILOT' ? 'pilot' : 'production'}` : 'Linked, off'}</Pill> : <Pill tone="bg-slate-100 text-slate-700">Not linked</Pill>}
                         {linkMdOff && !l?.enabled && !isMd ? <span className="block text-xs text-amber-800">{MD_OFF}</span> : null}
                         {linkMdOff && !l?.enabled && isMd ? <span className="block text-xs text-slate-500">Switched off by you</span> : null}</span>
+                      {l && branches.length > 0 ? (
+                        <label className="text-xs text-slate-600 flex items-center gap-1.5">Crocodial branch
+                          <select className={selectCls} aria-label={`Crocodial branch of ${r.departmentName} Sales`} value={l.branchExternalId ?? ''} disabled={busy !== null}
+                            onChange={e => { const v = e.target.value ? Number(e.target.value) : null; void run(`b-${l.id}`, async () => {
+                              const res = await crocodialApi.setDepartmentLinkBranch(l.id, v);
+                              const outside = res.mappedOutsideBranch.length ? ` Check ${res.mappedOutsideBranch.map(x => x.externalName ?? 'a mapping').join(', ')}: mapped from another branch.` : '';
+                              setFlash(`${r.departmentName} Sales now serves ${v === null ? 'every branch' : `the branch ${branches.find(b => b.externalId === v)?.name ?? v}`}.${outside}`);
+                            }, undefined, c.id); }}>
+                            <option value="">Every branch</option>
+                            {branches.map(b => <option key={b.externalId} value={b.externalId}>{b.name || 'Branch'} (id {b.externalId})</option>)}
+                          </select>
+                        </label>
+                      ) : null}
                       {isMd || !linkMdOff || l?.enabled ? <button type="button" className={btn.secondary} disabled={busy !== null}
                         onClick={() => void run(`l-${c.id}-${r.departmentId}`, () => crocodialApi.saveDepartmentLink({ connectionId: c.id, departmentId: r.departmentId, division: 'SALES', enabled: l ? !l.enabled : false, stage: l?.stage ?? 'PILOT' }), undefined, c.id)}>
                         {!l ? 'Link (stays off)' : l.enabled ? 'Switch off' : 'Switch on'}
@@ -411,6 +427,8 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                     <span>
                       <b>{m.profileName}</b> ↔ Crocodial “{m.externalName || '—'}” (id {m.externalEmployeeId}) · {m.departmentName} Sales
                       {m.roleSnapshot.salesSubRole ? ` · ${m.roleSnapshot.salesSubRole}` : ''}
+                      {m.branchExternalId ? <span className="text-slate-500"> · branch {m.branchName ?? ''} (id {m.branchExternalId})</span> : null}
+                      {m.status === 'APPROVED' ? <span className="block text-xs text-slate-500" data-testid="croc-mapping-sync">Last successful sync: {m.lastSyncAt ? when(m.lastSyncAt) : 'not yet'}</span> : null}
                       <span className="block text-xs text-slate-500">{m.status === 'APPROVED' ? `Approved by ${m.approvedByName ?? '—'} on ${when(m.approvedAt)} · ${m.live ? 'in effect' : 'not in effect (connection or department off)'}` : 'Waiting for approval'}</span>
                       {m.status === 'APPROVED' ? (
                         <CountFrom mapping={m} disabled={busy !== null}

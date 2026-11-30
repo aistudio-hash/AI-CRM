@@ -6871,13 +6871,19 @@ export interface CrocodialMapping {
   endReason: string | null;
   createdAt: string;
   live: boolean;
+  /** (20270321000100) the Crocodial branch the person was mapped from, and the last successful read of the connection */
+  branchExternalId?: number | null;
+  branchName?: string | null;
+  lastSyncAt?: string | null;
 }
 export interface CrocodialAdminOverview {
   rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: 'SALES'; allowed: boolean; note: string | null; updatedAt: string }[];
   connections: CrocodialConnection[];
   departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: 'SALES'; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
     /** (20270307000100) when the Managing Director switched the link off */
-    mdDisabledAt?: string | null }[];
+    mdDisabledAt?: string | null;
+    /** (20270321000100) the Crocodial branch this department link serves; empty = every branch of the account */
+    branchExternalId?: number | null; branchName?: string | null }[];
   /** (20270307000100) the Sales departments a connection may be linked to: every one for the MD, the ones they run for a CEO */
   departments?: { id: string; name: string; slug: string }[];
   mappings: CrocodialMapping[];

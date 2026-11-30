@@ -641,9 +641,57 @@ that has the secret. "Key needs to be entered again" is set only by a server tha
 
 The M Pillar connection still uses its server setting (the `credential_ref` Worker secret) and keeps working. It shows "Server setting". The Managing Director can optionally paste M Pillar's key on the page to move it into the database; nothing requires it.
 
+## DTalk Sales and Crocodial branches (migration `20270321000100_crocodial_branches.sql`)
+
+Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation · Sales** only. DTalk Support is never connected.
+
+**Branches.**
+- A Crocodial account can hold several branches. Each department link can now serve **one branch**, chosen by its Crocodial branch id under *Departments this connection serves → Crocodial branch*.
+- Once a link has a branch, only that branch's Crocodial users can be mapped into that department. The database refuses anyone else, so a DTalk user can never be mapped into M Pillar Sales or the other way round.
+- A branch serves one department per connection.
+- A link left at **Every branch** behaves as before. Every existing link starts that way, so M Pillar is unchanged.
+- Choosing a branch is audited, and it lists any people already mapped from another branch so they can be reviewed. Nobody is unmapped automatically.
+- Each mapping now shows its **branch** and the connection's **last successful sync**.
+
+**Branch head.** Divya's Crocodial branch-head role gives her **nothing** in the CRM. Her CRM access follows her CRM role only. Crocodial roles are never read.
+
+**Support stays out.** The rollout and every link accept **Sales** only, by the database's own check. A DTalk Support head or member sees no DTalk Sales activity (`croc_can_view`), and gets "not found" from every Crocodial screen and endpoint.
+
+**Setup steps (Managing Director, or the CEO who runs D Talk Corporation).**
+1. Run `20270321000100_crocodial_branches.sql` (after every earlier migration; safe to run twice).
+2. **Find out which Crocodial account DTalk is in.** On the M Pillar connection press **Test connection**.
+   - If the branch list now includes **DTalk**, DTalk is a branch of the same account. One connection, with one key, serves both departments.
+   - Otherwise DTalk has its own Crocodial account. Add a **new connection** with DTalk's key: paste it on the page (it is encrypted), or put it in a server setting such as `CROCODIAL_TOKEN_DTALK`. The DTalk sync then never contacts the M Pillar account, and the other way round.
+3. **Rollout.** Allow **D Talk Corporation · Sales**. It is allowed automatically when the CEO who runs D Talk Corporation links it.
+4. **Link.** On the connection, **Link (stays off)** D Talk Corporation · Sales.
+   - Under *Crocodial branch*, choose **DTalk (id …)**.
+   - If the account is shared, also set M Pillar's link to M Pillar's branch (id 121), so neither department can take the other's people.
+5. **People.** Under *People*, map each DTalk Sales person to their CRM account by **Crocodial user id**, starting with Divya. Only DTalk-branch users are offered. Check the department, team and role shown, confirm in Crocodial that it really is that person, then propose and approve. One Crocodial user maps to one person.
+6. **Statuses.** Map any status listed as unknown. Status mappings belong to the connection; on a shared account they are shared with M Pillar, and only tags usable in both departments are offered.
+7. **Leads.** Under *Leads in the CRM pipeline*, set D Talk Corporation to **Preview** and press *Reconcile now*. Review the held leads, then switch to **Import**. Imported leads go to the mapped DTalk person, with source "Crocodial". They never create a customer, onboarding, Meta verification, a delivery assignment or a welcome message.
+8. **Switch on** the D Talk Corporation · Sales link.
+
+**Who sees DTalk figures.** These are the same rules as M Pillar. They are enforced in the database (`croc_can_view`) and need no new setting.
+
+| Person | Sees |
+| --- | --- |
+| DTalk Sales Department Head | every connected DTalk Sales person |
+| Team Lead | only the people they lead |
+| Team Member / BA / Telecaller | themselves |
+| Sales Operations Head (CEO) | the departments their scope covers |
+| Managing Director | everyone |
+
+**Periods.** The personal and team Crocodial panels now offer Today, Yesterday, This week (from Monday), This month, the last 7 / 30 / 90 days, and a custom range.
+
+**What Crocodial does not provide** (shown as before, never invented):
+- **Demos:** taken from the CRM demo schedule.
+- **Lead conversion:** taken from the CRM (Accounts-verified).
+- **E-mail addresses of Crocodial users:** not kept, so mappings stay proposed and approved by a person.
+- **Per-branch reads within one account:** the Outbound API has no verified branch filter. One read serves the whole account, and the figures are then split by mapping and branch.
+
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
