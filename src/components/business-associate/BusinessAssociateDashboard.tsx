@@ -1,10 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, FileSignature, Home, IndianRupee, LayoutList, MapPinned, MessageCircle, PackageCheck, Receipt,
+  Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, FileSignature, Home, LayoutList, MapPinned, MessageCircle, PackageCheck, Receipt,
   Settings, Target, Users,
   Languages
 } from 'lucide-react';
-import { IncomePage } from '../income/IncomePage';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, groupNavItems } from '../layout/shell';
@@ -74,7 +74,6 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // the languages and time zone demos are matched by (20270316000100)
   { id: 'demo-languages', label: 'My Languages', icon: Languages },
   // sales incentives (20270119000100): what the Business Associate has earned
-  { id: 'income', label: 'My Income', icon: IndianRupee },
   { id: 'subscriptions', label: 'Subscriptions', icon: Receipt },
   { id: 'invoices', label: 'Invoices', icon: FileText },
   { id: 'delivery', label: 'Delivery Queue', icon: PackageCheck },
@@ -207,7 +206,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
-          {page === 'income' && <IncomePage />}
+          {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
           {page === 'work-reports' && <ReportsRoute />}
         </div>

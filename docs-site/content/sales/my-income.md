@@ -8,10 +8,12 @@ audience: internal
 status: verified
 sources: [src/components/income/IncomePage.tsx, src/lib/income.ts, supabase/migrations/20270119000100_sales_incentives.sql, supabase/migrations/20270121000100_incentive_setup_given.sql]
 related: [sales/incentive-setup, sales/business-associate-workspace]
-updated: 2026-11-21
+updated: 2026-11-30
 ---
 
-**My Income** shows what you have earned from sales incentives. It is in the sidebar of every Sales dashboard. Each amount appears the moment it is earned: when Accounts verifies a customer's payment, when a demo is completed with the client's authorised person, or when a field visit is completed.
+> **My Income is now part of the Wallet.** Open **Wallet** in the sidebar: the earnings, the balance and withdrawals are there, and the targets and this month's activity are in the Wallet's **Incentives** tab. An old My Income link opens the Wallet.
+
+**My Income** shows what you have earned from sales incentives. Each amount appears the moment it is earned: when Accounts verifies a customer's payment, when a demo is completed with the client's authorised person, or when a field visit is completed.
 
 ## Before you start
 

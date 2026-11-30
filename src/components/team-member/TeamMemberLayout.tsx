@@ -10,10 +10,9 @@ import {
   Bell,
   ChevronDown,
   ClipboardList,
-  IndianRupee,
   PackageCheck
 } from 'lucide-react';
-import { IncomePage } from '../income/IncomePage';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { memberTitle } from '../../lib/auth/roleMapping';
 import { NavButton, NavGroupLabel, SidebarBrand, SidebarFrame, TopBar } from '../layout/shell';
@@ -86,7 +85,6 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
     { id: 'invoices' as TeamMemberNav, label: 'Invoices', icon: FileText },
     { id: 'work-tasks' as TeamMemberNav, label: 'My Assigned Tasks', icon: ClipboardList },
     { id: 'tasks' as TeamMemberNav, label: 'Tasks & Follow-ups', icon: CheckSquare },
-    ...(sales ? [{ id: 'income' as TeamMemberNav, label: 'My Income', icon: IndianRupee }] : []),
     { id: REPORTS_NAV.id as TeamMemberNav, label: REPORTS_NAV.label, icon: REPORTS_NAV.icon },
     // no My Performance: performance is the Team Lead's and the Department Head's (20270213000100); a remembered old page opens Home
     // services other departments sent here for delivery (empty for most teams)
@@ -242,7 +240,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
           {currentNav === 'chat' && <ChatRoute />}
           {currentNav === 'raise-issue' && <IssuesRoute />}
           {currentNav === 'work-reports' && <ReportsRoute />}
-          {currentNav === 'income' && sales && <IncomePage />}
+          {currentNav === 'income' && sales && <OpenWalletInstead />}
           {currentNav === ATTENDANCE_NAV_ID && <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><AttendancePage /></React.Suspense>}
           {currentNav === MEETINGS_NAV_ID && <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><MeetingsPage /></React.Suspense>}
           {currentNav === NOTICES_NAV && <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><NoticeBoard /></React.Suspense>}
