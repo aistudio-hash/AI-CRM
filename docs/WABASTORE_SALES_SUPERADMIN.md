@@ -53,7 +53,7 @@ One solution for every Sales department (M Pillar, D Talk and any other). It reu
 - **Tags:** pick any number. A lead with *any* of them is shown. The list can be searched, has Select all and Clear, shows how many of your leads carry each tag (with your other filters applied), and lists retired tags last so older leads stay findable. Tags are chosen by id, so renaming a tag never breaks a filter.
 - **Crocodial status:** the lead's original status in Crocodial, as Crocodial sent it.
 - **Created from / to:** India days.
-- **Sort:** newest, oldest, recently updated, tag name, tag order (stage, then the tag's position), last call, employee name.
+- **Sort:** newest, oldest, recently updated, tag name, tag order (the order set on the Lead tags page), last call, employee name.
 
 How filters combine:
 - Different kinds of filter combine (*and*). For example, tags *and* Crocodial status *and* source.
