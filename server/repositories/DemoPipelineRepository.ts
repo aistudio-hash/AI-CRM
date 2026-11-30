@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
@@ -28,6 +28,14 @@ export class DemoPipelineRepository {
   }
   locale(profile: string | null) { return this.rpc<StaffLocale>('staff_locale_get', { p_profile: profile }); }
   setLocale(profile: string | null, data: Record<string, unknown>) { return this.rpc<StaffLocale>('staff_locale_set', { p_profile: profile, p_data: data }); }
+  day(day: string | null) { return this.rpc<DemoDay>('demo_day', { p_day: day }); }
+  start(id: string) { return this.rpc<DemoDayItem>('demo_start', { p_id: id }); }
+  end(id: string, completed: boolean, authorised: boolean, feedback: string | null) {
+    return this.rpc<DemoDayItem>('demo_end', { p_id: id, p_completed: completed, p_authorised: authorised, p_feedback: feedback });
+  }
+  clientNoShow(id: string) { return this.rpc<DemoDayItem>('demo_client_no_show', { p_id: id }); }
+  handBack(id: string, reason: string | null) { return this.rpc<PipelineDemo>('demo_hand_back', { p_id: id, p_reason: reason }); }
+  overrun(id: string, answer: string) { return this.rpc<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>('demo_overrun_answer', { p_id: id, p_answer: answer }); }
   setCustomerLocale(customer: string, l: { language: string | null; country: string | null; timezone: string | null }) {
     return this.rpc<{ customerId: string }>('customer_locale_set', { p_customer: customer, p_language: l.language, p_country: l.country, p_timezone: l.timezone });
   }

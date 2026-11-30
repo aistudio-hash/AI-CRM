@@ -1,0 +1,57 @@
+/**
+ * Demo pipeline, during the demo (20270317000100): the client's e-mails when another Business Associate takes the demo and when it starts
+ * late, and the service sending the meeting e-mails at once after a hand-back or a hand-over (and not after "I'll make it"). Run: npm run test:unit
+ */
+import { renderMeetingEmail, ICS_KINDS, GOOGLE_SENDS, type MailMeeting } from '../../server/meetings/mail.js';
+import { DemoPipelineService } from '../../server/services/DemoPipelineService.js';
+
+let passed = 0;
+function check(cond: unknown, label: string, extra?: unknown) {
+  if (!cond) {
+    console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra));
+    process.exit(1);
+  }
+  passed++;
+  console.log(`ok - ${label}`);
+}
+
+const m: MailMeeting = {
+  id: 'm1', reference: 'MTG-1', title: 'Demo: WhatsApp API for Gupta Sweets', description: null, hostName: 'Bina <BA>', hostEmail: 'bina@amuwa.com',
+  startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', timezone: 'Asia/Dubai', mode: 'GOOGLE_MEET', location: null, meetLink: 'https://meet.google.com/abc-defg-hij',
+  status: 'SCHEDULED', decisionNote: 'about 20 minutes', cancelReason: null, proposedStartsAt: null, proposedEndsAt: null, bookedVia: 'SYSTEM', version: 2
+};
+
+console.log('--- the client\'s e-mails');
+{
+  const h = renderMeetingEmail('HOST_CHANGED', m, 'Mr Gupta', 'https://crm.example/m/x');
+  check(/Your demo is now with Bina/.test(h.subject) && h.html.includes('same time and with the same link') && h.html.includes('meet.google.com/abc-defg-hij'),
+    'another BA: the new name, the same time and link', h.subject);
+  check(!h.html.includes('<BA>') && h.html.includes('&lt;BA&gt;'), 'the name is escaped');
+  check(h.html.includes('10:00'), 'the time is in the client\'s time zone (Dubai)', h.html.match(/\d\d:\d\d/g));
+  const l = renderMeetingEmail('RUNNING_LATE', m, 'Mr Gupta', 'https://crm.example/m/x');
+  check(/Starting a little late/.test(l.subject) && l.html.includes('about 20 minutes late') && l.html.includes('https://crm.example/m/x'), 'late: how late, with the private link to choose another time', l.html.slice(0, 300));
+  check(!ICS_KINDS.includes('RUNNING_LATE') && !GOOGLE_SENDS.includes('HOST_CHANGED') && !GOOGLE_SENDS.includes('RUNNING_LATE'), 'the CRM sends both (Google does not)');
+}
+
+console.log('--- the meeting e-mails go out at once');
+{
+  let delivered = 0;
+  const repo = {
+    handBack: async () => ({ id: 'd1', businessAssociate: { id: 'b2', name: 'Asha' } }),
+    overrun: async (_id: string, answer: string) => ({ id: 'd0', nextHandedTo: answer === 'HAND_OVER' ? 'Asha' : null, lateNotice: false })
+  };
+  const svc = new DemoPipelineService(repo as never, async () => ({}), async () => { delivered++; });
+  const ID = '11111111-1111-4111-8111-111111111111';
+  await svc.handBack(ID, { reason: 'Doctor' });
+  check(delivered === 1, 'after a hand-back');
+  await svc.overrun(ID, { answer: 'HAND_OVER' });
+  check(delivered === 2, 'after handing over the next demo');
+  await svc.overrun(ID, { answer: 'WILL_MAKE_IT' });
+  check(delivered === 2, 'not after "I\'ll make it"');
+  const failing = new DemoPipelineService(repo as never, async () => ({}), async () => { throw new Error('mail down'); });
+  check((await failing.handBack(ID, {})).id === 'd1', 'a mail failure never fails the hand-back');
+  let err: unknown = null;
+  try { await svc.overrun(ID, { answer: 'LATER' }); } catch (e) { err = e; }
+  check(err !== null, 'an unknown answer is refused');
+}
+console.log(`=== ALL DEMO RUNTIME UNIT TESTS PASSED (${passed}) ===`);

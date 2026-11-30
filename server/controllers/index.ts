@@ -1062,7 +1062,13 @@ export const demoPipelineController = {
   setMyLocale: (async ctx => ok(await svc(ctx).demoPipeline.setLocale(null, ctx.req.body))) as Handler,
   locale: (async ctx => ok(await svc(ctx).demoPipeline.locale(ctx.params.id))) as Handler,
   setLocale: (async ctx => ok(await svc(ctx).demoPipeline.setLocale(ctx.params.id, ctx.req.body))) as Handler,
-  setCustomerLocale: (async ctx => ok(await svc(ctx).demoPipeline.setCustomerLocale(ctx.params.id, ctx.req.body))) as Handler
+  setCustomerLocale: (async ctx => ok(await svc(ctx).demoPipeline.setCustomerLocale(ctx.params.id, ctx.req.body))) as Handler,
+  day: (async ctx => ok(await svc(ctx).demoPipeline.day(ctx.req.query))) as Handler,
+  start: (async ctx => ok(await svc(ctx).demoPipeline.start(ctx.params.id))) as Handler,
+  end: (async ctx => ok(await svc(ctx).demoPipeline.end(ctx.params.id, ctx.req.body))) as Handler,
+  clientNoShow: (async ctx => ok(await svc(ctx).demoPipeline.clientNoShow(ctx.params.id))) as Handler,
+  handBack: (async ctx => ok(await svc(ctx).demoPipeline.handBack(ctx.params.id, ctx.req.body))) as Handler,
+  overrun: (async ctx => ok(await svc(ctx).demoPipeline.overrun(ctx.params.id, ctx.req.body))) as Handler
 };
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { DemoDayPanel } from '../demo-pipeline/DemoDayPanel';
 import { CalendarClock, ChevronLeft, ChevronRight, Eye, List, Plus } from 'lucide-react';
 import type { BaDemo, DemoStatus } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
@@ -63,6 +64,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       <p className="text-xs text-slate-500">Meetings are recorded here. This page does not send invitations, create video meetings or send reminders; share the link with the client yourself.</p>
+      <DemoDayPanel onChanged={load} />
 
       <Card>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">

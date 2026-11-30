@@ -265,6 +265,22 @@ app.post('/internal/crocodial/sync', async c => {
   return c.json(ok(await crocodialSyncQuietly(25_000)));
 });
 
+/** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
+async function runDemoPipelineTick(): Promise<Record<string, unknown>> {
+  if (!hasServiceClient()) return { skipped: 'NO_SERVICE_KEY' };
+  const { data, error } = await getServiceClient().rpc('demo_pipeline_tick_run');
+  if (error) {
+    if (/demo_pipeline_tick_run/.test(error.message)) return { skipped: 'MIGRATION_NOT_RUN' };
+    throw new Error(error.message);
+  }
+  const r = (data ?? {}) as Record<string, number>;
+  if ((r.rematched ?? 0) + (r.lateNotices ?? 0) > 0) {
+    const sent = await runMeetingsDispatch({ budgetMs: 8_000 }).catch(() => ({ error: 'FAILED' }));
+    return { ...r, meetings: sent };
+  }
+  return r;
+}
+
 app.post('/internal/attendance/reminders', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
@@ -275,12 +291,19 @@ app.post('/internal/attendance/reminders', async c => {
     return { reminders: 0, error: 'FAILED' };
   });
   const run = await runAttendanceReminders();
+  // the demo pipeline (20270317000100): demos running long (ask the BA, re-match the next demo or tell the client it starts late) and BA
+  // no-shows. A re-match moves the meeting to the new BA's calendar and a late notice e-mails the client: those go out now, not at the next
+  // daily dispatch. Never stops the reminders.
+  const demos = await runDemoPipelineTick().catch(e => {
+    log('error', 'demo pipeline run failed', c, { message: e instanceof Error ? e.message : 'error' });
+    return { error: 'FAILED' } as Record<string, unknown>;
+  });
   // the same run reminds the team of client messages nobody has answered (20270202000200); a failure here never stops the reminders above
   const chatWaiting = await runChatUnansweredReminders().catch(e => {
     log('error', 'unanswered chat reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminded: 0, skipped: 'FAILED' };
   });
-  return c.json(ok({ ...run, chatWaiting, meetings }));
+  return c.json(ok({ ...run, chatWaiting, meetings, demos }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"

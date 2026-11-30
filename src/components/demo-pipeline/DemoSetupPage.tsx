@@ -146,7 +146,8 @@ const ProductLengths: React.FC<{ config: DemoConfig; onSaved: (c: DemoConfig) =>
           const e = edit[p.serviceCode] ?? { d: String(p.durationMinutes), b: String(p.bufferMinutes) };
           return (
             <div key={p.serviceCode} className="flex flex-wrap items-end gap-2">
-              <span className="flex-1 min-w-[10rem] text-sm font-medium text-slate-800">{p.name}</span>
+              <span className="flex-1 min-w-[10rem] text-sm font-medium text-slate-800">{p.name}
+                {p.actual && <span className="block text-xs font-normal text-slate-500" data-testid={`actual-${p.serviceCode}`}>Real demos (last 90 days, {p.actual.demos}): usually {p.actual.medianMinutes} min, 8 in 10 within {p.actual.p80Minutes} min</span>}</span>
               <Field label="Minutes" htmlFor={`dur-${p.serviceCode}`}><input id={`dur-${p.serviceCode}`} type="number" min={15} max={240} className={`${tcInput} w-24`} value={e.d} onChange={ev => setEdit(x => ({ ...x, [p.serviceCode]: { ...e, d: ev.target.value } }))} /></Field>
               <Field label="Buffer" htmlFor={`buf-${p.serviceCode}`}><input id={`buf-${p.serviceCode}`} type="number" min={0} max={120} className={`${tcInput} w-24`} value={e.b} onChange={ev => setEdit(x => ({ ...x, [p.serviceCode]: { ...e, b: ev.target.value } }))} /></Field>
               <button type="button" className={tcBtn.secondary} disabled={!edit[p.serviceCode]} onClick={() => void save(p.serviceCode)}>Save</button>

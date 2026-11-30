@@ -1,11 +1,13 @@
 import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
-  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoOverrunSchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
-import { googleBusy } from '../meetings/worker.js';
+import { googleBusy, runMeetingsDispatch } from '../meetings/worker.js';
 
+/** Send the meeting e-mails and calendar changes a re-match or a late notice created, now (never fails the request). */
+type Deliver = () => Promise<unknown>;
 type Busy = (ids: string[], from: Date, to: Date) => Promise<Record<string, { start: string; end: string }[]>>;
 const DAY = 86_400_000;
 const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode, v);
@@ -16,7 +18,30 @@ const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode
  * times, which only the server can read.
  */
 export class DemoPipelineService {
-  constructor(private readonly repo: DemoPipelineRepository, private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to)) {}
+  constructor(
+    private readonly repo: DemoPipelineRepository,
+    private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to),
+    private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 })
+  ) {}
+
+  // ---- during the demo (the Business Associate)
+  day(query: unknown) { return this.repo.day(parse(demoDayQuerySchema, query ?? {}).day ?? null); }
+  start(id: unknown) { return this.repo.start(parse(uuidSchema, id)); }
+  end(id: unknown, body: unknown) {
+    const b = parse(demoEndSchema, body);
+    return this.repo.end(parse(uuidSchema, id), b.completed, b.authorisedPersonAttended ?? false, b.feedback ?? null);
+  }
+  clientNoShow(id: unknown) { return this.repo.clientNoShow(parse(uuidSchema, id)); }
+  async handBack(id: unknown, body: unknown) {
+    const d = await this.repo.handBack(parse(uuidSchema, id), parse(demoHandBackSchema, body ?? {}).reason ?? null);
+    await this.deliver().catch(() => undefined);
+    return d;
+  }
+  async overrun(id: unknown, body: unknown) {
+    const r = await this.repo.overrun(parse(uuidSchema, id), parse(demoOverrunSchema, body).answer);
+    if (r.nextHandedTo || r.lateNotice) await this.deliver().catch(() => undefined);
+    return r;
+  }
 
   /** Google busy times of the candidate BAs over the window (a failing calendar is simply left out). */
   private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
