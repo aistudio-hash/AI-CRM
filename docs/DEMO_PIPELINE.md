@@ -131,10 +131,58 @@ Demo setup shows each product's real demo lengths: the usual length and the leng
 | POST | `/demo-pipeline/demos/:id/hand-back` | body `{ reason }` |
 | POST | `/demo-pipeline/demos/:id/running-long` | body `{ answer: 'HAND_OVER' \| 'WILL_MAKE_IT' }` |
 
+## Performance and the language gap (phase 4, migration `20270318000100_demo_pipeline_performance.sql`)
+
+### Who sees what
+
+The **Demo performance** page is on these dashboards: the Sales Head / CEO, the Department Head dashboard (for a CEO), the MD, and the sales Team Lead.
+
+| Person | Sees |
+|---|---|
+| Telecaller | their own figures, at the top of My Demos |
+| Team Lead | their team |
+| Department Head | their department |
+| CEO | the departments they run, plus the language gap report |
+| MD | everyone, plus the language gap report |
+| HR | everyone, plus the language gap report (through the API; HR's own menu is unchanged) |
+
+### Telecallers (per week, Monday to Sunday)
+
+- **Headline:** the MD's choice in Demo setup. The default is **demos completed successfully**: completed, with the client's authorised person present.
+- **Ranking:** within a **peer group** of the same language and country, the telecaller's first language and their country.
+- **Alongside the headline:**
+  - demos booked;
+  - show rate: demos held of those due. A client who didn't join counts against it; a BA who didn't start doesn't;
+  - demo → sale: completed demos whose lead became a customer within `sale_window_days` (30, editable by the CEO or MD);
+  - calls (Crocodial, from the weekly telecaller performance).
+- **Not evaluated:** someone with nothing to count is marked *not evaluated* and isn't ranked. They're never shown as a low performer.
+- **Week status:** a week is *preliminary* until it's over, then *final*.
+
+### Business Associates
+
+Per week: completed demos, show rate, demo → sale, demos that ran long, demos handed back, and BA no-shows.
+
+### Language gap report
+
+The report covers the MD, the CEO and HR, for a chosen period (default the last 28 days). Each row is one client language and country, with:
+
+- the demos that needed the telecaller to interpret;
+- the searches for demo times in a language no BA with the product speaks (recorded once a day per lead);
+- the leads in that language still waiting for a demo;
+- how many BAs speak the language.
+
+Each figure is shown against the period before. The biggest need comes first. **Download CSV** gives every row; values that would start a spreadsheet formula are made text.
+
+### API (phase 4)
+
+| Method | Path |
+|---|---|
+| GET | `/demo-pipeline/performance?role=TELECALLER\|BA&week=YYYY-MM-DD&departmentId&page&pageSize` |
+| GET | `/demo-pipeline/language-gap?from&to&page&pageSize` |
+| GET | `/demo-pipeline/language-gap/export?from&to` |
+
 ## Still to come (later pull requests)
 
 - **The interpreter's own incentive share** (phase 3 follow-up): the interpreter is always the telecaller who booked the demo, and they already earn the telecaller share of the demo incentive. A separate CEO-set interpreter amount needs a new incentive event type.
-- **Phase 4:**
-  - telecaller performance by the MD's headline metric, with peer groups by language and region;
-  - BA metrics;
-  - the language gap report.
+- **Automatic lead distribution to telecallers by language** (the design's recommended next project, now that language data exists).
+- **International payouts** (a separate project; earnings already carry a currency).
