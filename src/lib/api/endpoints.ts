@@ -22,7 +22,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
-  DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale,
+  DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -764,6 +764,12 @@ export const demoPipelineApi = {
   setBusinessAssociate: (id: string, body: { skills: string[]; maxDemosPerDay?: number; minGapMinutes?: number }) => api.patch<StaffLocale>(`/demo-pipeline/business-associates/${id}`, body),
   myLocale: () => api.get<StaffLocale>('/demo-pipeline/locale'),
   setMyLocale: (body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>('/demo-pipeline/locale', body),
+  day: (day?: string) => api.get<DemoDay>('/demo-pipeline/day', { day }),
+  start: (id: string) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/start`),
+  end: (id: string, body: { completed: boolean; authorisedPersonAttended?: boolean; feedback?: string }) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/end`, body),
+  clientNoShow: (id: string) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/client-no-show`),
+  handBack: (id: string, reason?: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/hand-back`, { reason: reason || undefined }),
+  runningLong: (id: string, answer: 'HAND_OVER' | 'WILL_MAKE_IT') => api.post<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>(`/demo-pipeline/demos/${id}/running-long`, { answer }),
   setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body)
 };
 

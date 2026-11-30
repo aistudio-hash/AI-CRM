@@ -8,7 +8,9 @@ import { toText, type RenderedEmail } from '../automations/templates.js';
  * a proposed time; that link is signed (HMAC) with MEETING_LINK_SECRET, so it cannot be guessed from the meeting's id.
  */
 
-export type MeetingMailKind = 'REQUEST_RECEIVED' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'DECLINED' | 'PROPOSED' | 'REMINDER_24H' | 'REMINDER_1H' | 'QUEUE_CONFIRMED';
+export type MeetingMailKind = 'REQUEST_RECEIVED' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'DECLINED' | 'PROPOSED' | 'REMINDER_24H' | 'REMINDER_1H' | 'QUEUE_CONFIRMED'
+  // demo pipeline (20270317000100): another Business Associate takes the demo (same time, same link); the demo starts a little late
+  | 'HOST_CHANGED' | 'RUNNING_LATE';
 
 export interface MailMeeting {
   id: string;
@@ -180,6 +182,15 @@ ${row('Reference', esc(m.reference))}</table>`;
         + '<p>Please join on time; if you can no longer attend, cancel it from Meetings in the CRM so the next request in the queue can be confirmed.</p>';
       break;
     }
+    case 'HOST_CHANGED':
+      subject = `Your demo is now with ${m.hostName}: ${m.title}`;
+      body = `<p>Your demo stays at the same time and with the same link. <b>${esc(m.hostName)}</b> will now give it.</p>${facts}${manage}`;
+      break;
+    case 'RUNNING_LATE':
+      subject = `Starting a little late: ${m.title}`;
+      body = `<p>We are sorry: your demo will start ${esc(m.decisionNote || 'a few minutes')} late. The link stays the same.`
+        + ` If the new time does not suit you, use your private link below to choose another time, or reply to this e-mail.</p>${facts}${manage}`;
+      break;
     case 'REMINDER_24H':
     case 'REMINDER_1H':
       subject = `Reminder: ${m.title} ${kind === 'REMINDER_1H' ? 'starts within the hour' : 'is tomorrow'}`;

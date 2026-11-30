@@ -972,6 +972,13 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/demo-pipeline/locale', handler: demoPipe.setMyLocale },
   { method: 'GET', path: '/demo-pipeline/people/:id/locale', handler: demoPipe.locale },
   { method: 'PATCH', path: '/demo-pipeline/people/:id/locale', handler: demoPipe.setLocale },
+  // during the demo (20270317000100): the Business Associate's day, Start / End, client no-show, hand back, running long
+  { method: 'GET', path: '/demo-pipeline/day', handler: demoPipe.day },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/start', handler: demoPipe.start },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/end', handler: demoPipe.end },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/client-no-show', handler: demoPipe.clientNoShow },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/hand-back', handler: demoPipe.handBack, options: S },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/running-long', handler: demoPipe.overrun, options: S },
   // Standard quotations (every sales role)
   { method: 'GET', path: '/quotations', handler: quotes.list },
   { method: 'POST', path: '/quotations', handler: quotes.create },

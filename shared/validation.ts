@@ -4412,3 +4412,9 @@ export const demoSettingsSchema = z
     slotGridMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]).optional()
   })
   .strict();
+
+// ---- Demo pipeline, during the demo (20270317000100)
+export const demoDayQuerySchema = z.object({ day: isoDay.optional() }).strict();
+export const demoEndSchema = z.object({ completed: z.boolean(), authorisedPersonAttended: z.boolean().optional(), feedback: optionalText(3000) }).strict();
+export const demoHandBackSchema = z.object({ reason: optionalText(500) }).strict();
+export const demoOverrunSchema = z.object({ answer: z.enum(['HAND_OVER', 'WILL_MAKE_IT']) }).strict();

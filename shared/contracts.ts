@@ -8015,7 +8015,11 @@ export interface PipelineDemo {
   createdAt: string;
   repeated?: boolean;
 }
-export interface DemoProductSetting { serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean }
+export interface DemoProductSetting {
+  serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean;
+  /** the real durations of the last 90 days (20270317000100), from 3 completed demos on */
+  actual?: { demos: number; medianMinutes: number; p80Minutes: number } | null;
+}
 export interface DemoConfig {
   headlineMetric: 'DEMOS_COMPLETED' | 'SHOW_RATE' | 'DEMO_TO_SALE' | 'DEMOS_BOOKED';
   overrunWarningMinutes: number;
@@ -8086,3 +8090,16 @@ export interface QuotationSendResult {
   quotation: QuotationDetail;
   delivery: { email: { outcome: 'SENT' | 'NOT_SENT' | 'FAILED'; detail: string; to: string | null } };
 }
+
+// ---- Demo pipeline, during the demo (20270317000100)
+export interface DemoDayItem extends PipelineDemo {
+  running: boolean;
+  authorisedPersonAttended: boolean;
+  overrunPrompted: boolean;
+  overrunAnswer: 'HAND_OVER' | 'WILL_MAKE_IT' | null;
+  handedBackFrom: string | null;
+  next: { id: string; title: string; startsAt: string } | null;
+  canStart: boolean;
+  canHandBack: boolean;
+}
+export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
