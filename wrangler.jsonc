@@ -51,5 +51,26 @@
   "observability": {
     "enabled": true
   },
-  "upload_source_maps": true
+  "upload_source_maps": true,
+  // The testing environment (docs/TESTING_ENVIRONMENT.md): its own Worker at test.amuwacorporation.com, its own database (set in its own
+  // secrets), deployed from the `staging` branch with `npx wrangler deploy --env staging`. vars, ratelimits, triggers and version_metadata
+  // are not inherited from above, so they are repeated here.
+  "env": {
+    "staging": {
+      "name": "ai-crm-staging",
+      "vars": {
+        "CRM_PLATFORM": "cloudflare",
+        "CRM_ENVIRONMENT": "staging",
+        "SCHEDULED_ENABLED": "true",
+        "AUTOMATION_MODE": "live"
+      },
+      "triggers": {
+        "crons": ["30 3 * * *", "0 5 * * *", "*/5 * * * *"]
+      },
+      "version_metadata": { "binding": "CF_VERSION_METADATA" },
+      "ratelimits": [
+        { "name": "FLOOD_LIMITER", "namespace_id": "1002", "simple": { "limit": 600, "period": 60 } }
+      ]
+    }
+  }
 }

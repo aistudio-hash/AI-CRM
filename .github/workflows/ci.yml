@@ -4,7 +4,7 @@ name: CI
 # branch push and its pull request used the Actions minutes twice for the same commit.
 on:
   push:
-    branches: [main]
+    branches: [main, staging]
   pull_request:
 
 concurrency:
