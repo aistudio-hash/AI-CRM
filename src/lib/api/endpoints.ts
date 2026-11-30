@@ -1191,6 +1191,8 @@ export const crocodialApi = {
   /** (20270307000100) test a Crocodial key with one live read, then store it encrypted; DELETE: "Disconnect" (the key is cleared, the connection switched off) */
   saveKey: (id: string, key: string) => api.post<CrocodialKeySaveResult>(`/crocodial/connections/${id}/key`, { key }),
   removeKey: (id: string) => api.delete<CrocodialConnection>(`/crocodial/connections/${id}/key`),
+  setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
+    api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: 'SALES'; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
     api.post<{ id: string }>('/crocodial/department-links', body),
   /** (20270307000100) who can be mapped in a linked department (for the MD and a CEO alike; not the users list, which a CEO sees only for their home department) */
@@ -1292,6 +1294,7 @@ export const hrReviewsApi = {
   reassign: (id: string, role: string, profileId: string, reason: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/reassign`, { role, profileId, reason }),
   start: (id: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/start`, {}),
   decide: (id: string, body: Record<string, unknown>) => api.post<ReviewDetail>(`/hr/reviews/${id}/decide`, body),
+  confirm: (id: string, note?: string) => api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/confirm`, note ? { note } : {}),
   holidays: (year?: number) => api.get<OfficeHoliday[]>('/hr/holidays', year ? { year: String(year) } : {}),
   setHoliday: (day: string, name: string | null, remove = false) => api.post<OfficeHoliday[]>('/hr/holidays', { day, name: name ?? undefined, remove })
 };

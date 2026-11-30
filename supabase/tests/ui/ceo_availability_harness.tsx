@@ -4,6 +4,7 @@ import { Sidebar } from '../../../src/components/layout/Sidebar';
 import { DashboardShell } from '../../../src/components/layout/shell';
 import { CeoAvailabilityPage } from '../../../src/components/meetings/CeoAvailabilityPage';
 import { MeetingsPage } from '../../../src/components/meetings/MeetingsPage';
+import { NotificationBell } from '../../../src/components/notifications/NotificationBell';
 import { Inbox } from 'lucide-react';
 import './withAppFeedback';
 
@@ -66,11 +67,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 };
 
 const Page: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="p-3 space-y-3">{children}</div>;
-w.mount = (who: 'hr' | 'recruiter' | 'member', view: 'page' | 'meetings' | 'sidebar' | 'shell', slot = 'root', dept = 'hr') => {
-  w.__profile = who === 'hr' ? { id: 'hr1', fullName: 'Hema HR', role: 'TEAM_MEMBER', status: 'ACTIVE', hr: true, hrSubRole: 'HR_ASSISTANT' }
+w.mount = (who: 'hr' | 'recruiter' | 'member' | 'director', view: 'page' | 'meetings' | 'sidebar' | 'shell' | 'bell', slot = 'root', dept = 'hr') => {
+  w.__profile = who === 'director' ? { id: CEO, fullName: 'Asha CEO', role: 'SUPER_ADMIN', status: 'ACTIVE' }
+    : who === 'hr' ? { id: 'hr1', fullName: 'Hema HR', role: 'TEAM_MEMBER', status: 'ACTIVE', hr: true, hrSubRole: 'HR_ASSISTANT' }
     : who === 'recruiter' ? { id: 'rec1', fullName: 'Rita Recruiter', role: 'TEAM_MEMBER', status: 'ACTIVE', hrSubRole: 'HR_RECRUITER' }
     : { id: 'me', fullName: 'Team Member A', role: 'TEAM_MEMBER', status: 'ACTIVE' };
-  w.__user = { id: w.__profile.id, name: w.__profile.fullName, role: who === 'member' ? 'team-member' : 'hr', profile: w.__profile };
+  w.__user = { id: w.__profile.id, name: w.__profile.fullName, role: who === 'member' ? 'team-member' : who === 'director' ? 'superadmin' : 'hr', profile: w.__profile };
   let el = document.getElementById(slot);
   if (!el) { el = document.createElement('div'); el.id = slot; document.body.appendChild(el); }
   createRoot(el).render(
@@ -81,6 +83,8 @@ w.mount = (who: 'hr' | 'recruiter' | 'member', view: 'page' | 'meetings' | 'side
         <div data-testid="shell-home">Recruiter home</div>
       </DashboardShell>)
     : view === 'meetings' ? <Page><MeetingsPage /></Page>
+    // the top bar's right side: the Managing Director's availability beside the notification bell
+    : view === 'bell' ? <div className="flex items-center gap-2 p-3" data-testid="top-bar"><NotificationBell /></div>
     : <Page><CeoAvailabilityPage /></Page>
   );
 };

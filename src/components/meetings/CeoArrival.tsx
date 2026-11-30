@@ -4,6 +4,7 @@ import { Loader2, RotateCcw } from 'lucide-react';
 import type { CeoOfficeStatus } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { meetingsApi } from '../../lib/api/meetings';
+import { useAuth } from '../../context/AuthContext';
 import { listenToTables } from '../../lib/realtimeShared';
 
 /**
@@ -29,6 +30,9 @@ export function useCeoOffice(enabled = true): { office: CeoOfficeStatus | null; 
 
 const time = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
 
+/** The availability sentence of the Meeting Request section: the status HR saved on "CEO Availability" (arrived = available). */
+export const directorAvailabilityText = (available: boolean) => `Managing Director is currently ${available ? 'Available' : 'Not Available'}.`;
+
 /** At the top of the CEO meeting request section. ceoId: the CEO being asked (when there is more than one). Never blocks anything. */
 export const CeoArrivalBanner: React.FC<{ ceoId?: string }> = ({ ceoId }) => {
   const { office } = useCeoOffice();
@@ -36,11 +40,13 @@ export const CeoArrivalBanner: React.FC<{ ceoId?: string }> = ({ ceoId }) => {
   if (!ceo) return null;
   return ceo.arrived ? (
     <div role="status" aria-live="polite" data-testid="ceo-arrival" data-arrived="true" className="rounded-xl border-2 border-emerald-300 bg-emerald-50 p-3 text-emerald-900">
+      <p className="text-base font-extrabold" data-testid="director-availability-text">{directorAvailabilityText(true)}</p>
       <p className="text-sm font-extrabold"><span aria-hidden="true">🟢 </span>MANAGING DIRECTOR HAS ARRIVED AT THE OFFICE</p>
       <p className="text-xs mt-0.5">Sir has arrived at the office. You can schedule meetings based on the available time slots.{ceo.arrivedAt ? ` (Arrived at ${time(ceo.arrivedAt)}.)` : ''}</p>
     </div>
   ) : (
     <div role="status" aria-live="polite" data-testid="ceo-arrival" data-arrived="false" className="rounded-xl border-2 border-rose-300 bg-rose-50 p-3 text-rose-900">
+      <p className="text-base font-extrabold" data-testid="director-availability-text">{directorAvailabilityText(false)}</p>
       <p className="text-sm font-extrabold"><span aria-hidden="true">🔴 </span>MANAGING DIRECTOR HAS NOT ARRIVED AT THE OFFICE YET</p>
       <p className="text-xs mt-0.5">Sir has not arrived at the office yet. You can still schedule your meeting request. Meeting confirmation and availability will be subject to the Managing Director&apos;s arrival and approval.</p>
     </div>
@@ -138,6 +144,37 @@ export const CeoArrivalChip: React.FC<{ ceoId?: string | null }> = ({ ceoId }) =
     <span data-testid="ceo-arrival-chip" data-arrived={ceo.arrived ? 'true' : 'false'}
       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${ceo.arrived ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
       <span aria-hidden="true">{ceo.arrived ? '🟢' : '🔴'}</span> Managing Director {ceo.arrived ? `has arrived${ceo.arrivedAt ? ` (${time(ceo.arrivedAt)})` : ''}` : 'has not arrived yet'}
+    </span>
+  );
+};
+
+/**
+ * Beside the notification bell on every employee dashboard: the Managing Director's availability as HR saved it on "CEO Availability"
+ * (CEO Arrived = Available, CEO Not Arrived / no update today = Not Available). Read only: nobody changes it here. It follows the saved
+ * status live (Supabase Realtime on ceo_office_arrivals, and again when the tab is shown), like the Meeting Request banner. The Managing
+ * Director (Super Admin) does not see it about themself.
+ */
+export const DirectorAvailabilityIndicator: React.FC = () => {
+  const { user } = useAuth();
+  const isDirector = user?.role === 'superadmin';
+  const { office } = useCeoOffice(!!user && !isDirector);
+  const ceo = office?.ceos[0];
+  if (isDirector || !ceo) return null;
+  const available = ceo.arrived;
+  const label = available ? 'Director Available' : 'Director Not Available';
+  const since = available ? (ceo.arrivedAt ? ` since ${time(ceo.arrivedAt)}` : '') : '';
+  return (
+    <span role="status" aria-live="polite" data-testid="director-availability" data-available={available ? 'true' : 'false'}
+      title={`${directorAvailabilityText(available)}${since ? ` (${since.trim()})` : ''} Meeting requests can be sent either way.`}
+      className={`inline-flex items-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-full border text-xs font-bold whitespace-nowrap shadow-sm ${
+        available ? 'border-emerald-300 bg-emerald-50 text-emerald-800' : 'border-rose-300 bg-rose-50 text-rose-800'}`}>
+      <span className="relative flex w-2.5 h-2.5" aria-hidden="true">
+        {available && <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75 animate-ping" />}
+        <span className={`relative inline-flex w-2.5 h-2.5 rounded-full ${available ? 'bg-emerald-500' : 'bg-rose-500'}`} />
+      </span>
+      <span className="hidden sm:inline">{label}</span>
+      <span className="sm:hidden" aria-hidden="true">MD</span>
+      <span className="sr-only sm:hidden">{label}</span>
     </span>
   );
 };

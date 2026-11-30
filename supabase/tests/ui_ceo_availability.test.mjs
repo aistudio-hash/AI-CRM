@@ -176,6 +176,58 @@ try {
     check((await page.evaluate(() => window.__requests[0].status)) === 'REQUESTED', 'CEO arrived: the request is saved as usual');
     await page.close();
   }
+  // ---- the Managing Director's availability beside the notification bell and on Meeting Request, live (no refresh)
+  {
+    const page = await newPage();
+    await mount(page, 'member', 'bell', 'bell1');
+    await mount(page, 'member', 'meetings', 'mt');
+    await mount(page, 'hr', 'page', 'hr1');
+    const ind = '#bell1 [data-testid="director-availability"]';
+    await page.waitForSelector(`${ind}[data-available="false"]`);
+    check((await page.textContent(ind)).includes('Director Not Available'), 'beside the bell: "Director Not Available" while HR has not set CEO Arrived', await page.textContent(ind));
+    check(await page.isVisible('#bell1 button[aria-label^="Notifications"]'), 'the notification bell itself is still there, next to it');
+    const order = await page.$eval('#bell1 [data-testid="top-bar"]', el => [...el.querySelectorAll('[data-testid="director-availability"], button[aria-label^="Notifications"]')].map(e => e.tagName));
+    check(order.length === 2 && order[0] === 'SPAN' && order[1] === 'BUTTON', 'the indicator sits immediately beside the bell', order);
+    await page.click('#mt [role="tab"]:has-text("My requests to the Managing Director")');
+    await page.waitForSelector('#mt [data-testid="director-availability-text"]');
+    check((await page.textContent('#mt [data-testid="director-availability-text"]')).trim() === 'Managing Director is currently Not Available.', 'Meeting Request: "Managing Director is currently Not Available."');
+    const before = (await writes(page)).length;
+    await page.click('#hr1 [data-testid="ceo-set-arrived"]');
+    await page.waitForSelector(`${ind}[data-available="true"]`);
+    check((await page.textContent(ind)).includes('Director Available') && !(await page.textContent(ind)).includes('Not'), 'HR sets CEO Arrived: the indicator turns "Director Available" without a refresh (Realtime)');
+    await page.waitForFunction(() => document.querySelector('#mt [data-testid="director-availability-text"]')?.textContent?.trim() === 'Managing Director is currently Available.');
+    check(true, 'and Meeting Request now says "Managing Director is currently Available."');
+    await page.click('#hr1 [data-testid="ceo-set-not-arrived"]');
+    await page.waitForSelector(`${ind}[data-available="false"]`);
+    await page.waitForFunction(() => document.querySelector('#mt [data-testid="director-availability-text"]')?.textContent?.trim() === 'Managing Director is currently Not Available.');
+    check(true, 'HR sets CEO Not Arrived: both follow at once');
+    const memberWrites = (await writes(page)).slice(before).filter(p => !p.includes('/ceo-office/'));
+    check(memberWrites.length === 0, 'the indicator only reads: it never writes anything', memberWrites);
+    // the request form (Ask the Managing Director for time) opens with the same sentence, and stays usable
+    await page.click('#mt button:has-text("Ask the Managing Director for time")');
+    await page.waitForSelector('[data-testid="ceo-not-arrived-popup"]');
+    await page.click('[data-testid="ceo-not-arrived-continue"]');
+    await page.waitForSelector('#mtg-title');
+    check((await page.$$eval('[data-testid="director-availability-text"]', els => els.map(e => e.textContent.trim()))).every(t => t === 'Managing Director is currently Not Available.')
+      && await page.isEnabled('button:has-text("Send the request")'), 'the request form shows "Not Available" and the request can still be sent (never disabled)');
+    check(await page.$eval(ind, e => !e.querySelector('button, input, select')), 'and offers no control to change the status');
+    await mount(page, 'director', 'bell', 'bell2');
+    await page.waitForSelector('#bell2 button[aria-label^="Notifications"]');
+    await page.waitForTimeout(300);
+    check(await page.$('#bell2 [data-testid="director-availability"]') === null, 'the Managing Director does not see the indicator about themself');
+    await page.close();
+  }
+  {
+    // phone width: the indicator stays visible (a dot and "MD") with the full status for screen readers
+    const page = await newPage();
+    await page.setViewportSize({ width: 390, height: 800 });
+    await mount(page, 'member', 'bell', 'bell1');
+    await page.waitForSelector('#bell1 [data-testid="director-availability"]');
+    check(await page.isVisible('#bell1 [data-testid="director-availability"]') && (await page.textContent('#bell1 [data-testid="director-availability"]')).includes('Director Not Available'),
+      'phone: the indicator is visible and carries the full status text');
+    check(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth) <= 1, 'phone: no sideways scrolling');
+    await page.close();
+  }
   console.log(`=== ${passed} CEO AVAILABILITY BROWSER CHECKS PASSED ===`);
 } finally {
   await browser.close();

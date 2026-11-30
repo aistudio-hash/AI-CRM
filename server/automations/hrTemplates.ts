@@ -205,10 +205,15 @@ function renderReviewReminder(kind: 'REVIEW_FIRST' | 'REVIEW_SECOND', name: stri
     ['Date of Joining', longDate(p.joiningDate)], [intern ? 'Internship Duration' : 'Probation Duration', `${p.periodMonths ?? (intern ? 3 : 6)} months`],
     [intern ? 'Internship Completion Date' : 'Expected Confirmation Date', due], ['Days Remaining', String(left)]
   ]);
-  const status = details([['Department Head', reviewStatusLabel(p.dhStatus)], ['CEO', reviewStatusLabel(p.ceoStatus)], ['HR Final Evaluation', reviewStatusLabel(p.hrStatus)]]);
+  // employee confirmations are approved by HR only (20270321000100); internships keep the three reports
+  const status = intern
+    ? details([['Department Head', reviewStatusLabel(p.dhStatus)], ['CEO', reviewStatusLabel(p.ceoStatus)], ['HR Final Evaluation', reviewStatusLabel(p.hrStatus)]])
+    : details([['HR Approval', reviewStatusLabel(p.hrStatus)]]);
   const period = intern ? 'internship' : 'probation period';
   let action: string;
-  if (role === 'HR') {
+  if (role === 'HR' && !intern) {
+    action = `<p><b>Action required:</b> please review the employee and press <b>Confirm</b> in Employee Confirmations before ${esc(due)}. No Department Head or CEO report is needed.</p>`;
+  } else if (role === 'HR') {
     if (p.configIssue) action = `<p><b>Action required:</b> a reviewer is missing (${esc(p.configIssue.replace('NO_DEPARTMENT_HEAD', 'no Department Head').replace('NO_CEO', 'no CEO').replace(',', ', '))}). Please assign one in the review.</p>`;
     else if (p.dhStatus === 'SUBMITTED' && p.ceoStatus === 'SUBMITTED') action = '<p><b>Action required:</b> both management reports are in. Please complete the HR evaluation and record the final decision.</p>';
     else action = kind === 'REVIEW_FIRST'

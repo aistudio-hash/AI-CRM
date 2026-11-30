@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ChevronLeft, PhoneCall } from 'lucide-react';
+import { CROC_PERIODS, periodRange } from './periods';
 import type { CrocodialRefreshCapabilities, CrocodialTeamActivity, CrocodialTeamLeads } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
@@ -173,8 +174,8 @@ export const CrocodialTeamPanel: React.FC<{ title?: string }> = ({ title = 'Croc
           <p className="text-sm text-slate-500">{data ? data.label : 'Crocodial Pilot'} · Source: Crocodial (read-only){data?.oldestSyncAt ? ` · synced ${when(data.oldestSyncAt)}` : ''}</p>
         </div>
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Period">
-          {([['today', 'Today', 0], ['7', 'Last 7 days', 6], ['30', 'Last 30 days', 29], ['90', 'Last 90 days', 89]] as [string, string, number][]).map(([id, label, back]) => (
-            <button key={id} type="button" aria-pressed={range[0] === id} onClick={() => { setRange([id, back]); setFrom(daysAgo(back)); setTo(daysAgo(0)); }}
+          {CROC_PERIODS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={range[0] === id} onClick={() => { const [f, t] = periodRange(id); setRange([id, 0]); setFrom(f); setTo(t); }}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${range[0] === id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
           ))}
           <label className="text-[11px] text-slate-500 flex items-center gap-1">From<input type="date" className="border border-slate-200 rounded-md px-1.5 py-0.5 text-xs" value={from} max={to} onChange={e => { setRange(['custom', 0]); setFrom(e.target.value); }} aria-label="From date" /></label>

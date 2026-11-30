@@ -20,6 +20,9 @@ export class CrocodialRepository {
   calls(filter: Record<string, unknown>, sort: string, offset: number, limit: number) {
     return this.rpc<CrocodialCallsPage>('croc_calls_search', { p_filter: filter, p_sort: sort, p_offset: offset, p_limit: limit });
   }
+  departmentLinkBranchSet(linkId: string, branch: number | null) {
+    return this.rpc<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>('croc_department_link_branch_set', { p_link: linkId, p_branch: branch });
+  }
   departmentLinkSave(connectionId: string, departmentId: string, division: string, enabled: boolean, stage: string) {
     return this.rpc<{ id: string }>('croc_department_link_save', {
       p_connection: connectionId, p_department: departmentId, p_division: division, p_enabled: enabled, p_stage: stage

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { PhoneCall } from 'lucide-react';
+import { CROC_PERIODS, periodRange } from './periods';
 import type { CrocodialActivity as Activity, CrocodialMyStatus, CrocodialRefreshCapabilities } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
@@ -25,7 +26,6 @@ const NOT_CONNECTED: Record<string, string> = {
   PENDING_APPROVAL: 'Your Crocodial account is waiting for administrator approval.',
   NOT_ENABLED: 'The Crocodial connection is switched off for now. Contact your administrator.'
 };
-const PRESETS: [string, string, number][] = [['today', 'Today', 0], ['7', 'Last 7 days', 6], ['30', 'Last 30 days', 29], ['90', 'Last 90 days', 89]];
 
 const Stat: React.FC<{ label: string; value: React.ReactNode; hint?: string; tone?: string }> = ({ label, value, hint, tone = 'text-slate-900' }) => (
   <div className="rounded-xl border border-slate-200 bg-white p-3">
@@ -70,7 +70,7 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
       </section>
     ) : null;
   }
-  const choose = (id: string, back: number) => { setPreset(id); setFrom(daysAgo(back)); setTo(daysAgo(0)); };
+  const choose = (id: string) => { const [f, t] = periodRange(id); setPreset(id); setFrom(f); setTo(t); };
   const demos = showDemos ?? data?.person?.salesSubRole === 'BUSINESS_ASSOCIATE';
   const c = data?.calls;
 
@@ -86,8 +86,8 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
             resume={caps.recent?.scope === 'SELF' ? caps.recent : null} />
         ) : null}
         <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Period">
-          {PRESETS.map(([id, label, back]) => (
-            <button key={id} type="button" aria-pressed={preset === id} onClick={() => choose(id, back)}
+          {CROC_PERIODS.map(({ id, label }) => (
+            <button key={id} type="button" aria-pressed={preset === id} onClick={() => choose(id)}
               className={`px-2.5 py-1 rounded-full text-xs font-semibold border ${preset === id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'}`}>{label}</button>
           ))}
           <label className="text-[11px] text-slate-500 flex items-center gap-1">From<input type="date" className="border border-slate-200 rounded-md px-1.5 py-0.5 text-xs" value={from} max={to} onChange={e => { setPreset('custom'); setFrom(e.target.value); }} aria-label="From date" /></label>
