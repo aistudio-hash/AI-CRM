@@ -169,7 +169,8 @@ select test.check((select count(*) = 1 from audit_logs where action = 'ATTENDANC
 \echo '   (after 23:25 India time nothing is before a 23:30 shift end: the early Punch Out checks are skipped this run)'
 set role authenticated;
 select test.login('ta_m3');
-select attendance_punch_out_confirmed('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000a2', null);
+-- with a reason, so it works whatever the clock says (a reason is only kept when the Punch Out is early)
+select attendance_punch_out_confirmed('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000a2', 'Leaving for the day');
 reset role;
 \endif
 
