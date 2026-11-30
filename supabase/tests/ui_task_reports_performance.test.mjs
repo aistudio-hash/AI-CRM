@@ -60,9 +60,9 @@ try {
   const formNow = await page.getByTestId('task-report-form').innerText();
   check(/Work Completed/.test(formNow) && /Work Pending/.test(formNow) && /Additional Note/.test(formNow) && !/Progress made/.test(formNow) && !/Reason for delay/.test(formNow)
     && await page.locator('#tr-progress').count() === 0 && await page.getByTestId('task-report-form').locator('textarea').count() === 3, 'the form has exactly Work Completed, Work Pending and Additional Note', formNow);
-  check((await page.getByTestId('report-count-workCompleted').innerText()) === '0 / 150 words' && (await page.getByTestId('report-count-pendingWork').innerText()) === '0 / 100 words'
+  check((await page.getByTestId('report-count-workCompleted').innerText()) === '0 / 150 words' && (await page.getByTestId('report-count-pendingWork').innerText()) === '0 / 150 words'
     && (await page.getByTestId('report-count-remarks').innerText()) === '0 / 50 words', 'each field shows its word counter');
-  check(/Required · 10–150 words/.test(formNow) && /Optional · up to 100 words/.test(formNow) && /Optional · up to 50 words/.test(formNow)
+  check(/Required · 10–150 words/.test(formNow) && /Optional · up to 150 words/.test(formNow) && /Optional · up to 50 words/.test(formNow)
     && await page.locator('#tr-workCompleted').getAttribute('aria-required') === 'true' && await page.locator('#tr-pendingWork').getAttribute('aria-required') === 'false',
     'Work Completed is marked required, the other two optional', formNow);
   await page.fill('#tr-remarks', Array.from({ length: 51 }, (_, i) => `w${i}`).join(' '));

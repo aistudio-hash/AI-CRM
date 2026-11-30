@@ -118,3 +118,50 @@ Run `20270312000100_daily_report_form.sql`, then deploy the app.
   * `ui_task_reports_performance`, including the work report form, desktop and phone layout, and growing fields;
   * `ui_ai_studio_daily_report`;
   * `ui_ai_studio_hr`.
+
+## Submit fix, Work Pending 150 words (migration `20270319000100_daily_report_submit_fix.sql`)
+
+This section replaces what the sections above say about Work Pending's limit (100 words) and the work report's 500-character remark.
+
+| Field | Rule |
+| --- | --- |
+| Work Completed | required, 10 to 150 words |
+| Work Pending | optional, **at most 150 words** (was 100), every department |
+| Additional Note | optional, at most 50 words (the work report's separate 500-character cap is gone; every field stays under 4000 characters) |
+
+### Why Submit stopped working
+
+Submit on the Daily Report of the Reports menu saves the report as a draft, then submits it. A submission that was refused (no Team Lead yet,
+a network error, the page closed) or a **Save as draft** therefore left a draft for that date. Whenever the person opened the form again, the form
+created a *new* report, and the database refused it ("You already have a report for this date"), so every Submit failed. The message also
+sat at the top of the form, out of view of the button.
+
+### What changed
+
+* **Database** (`work_report_save`): a new report for a date where the author's own **draft** exists continues that draft. Two saves at the
+  same moment (double click, network retry) are serialised by an advisory lock on the author and the date, so only one report is made. A date
+  already submitted, approved or sent back gets a clear message instead.
+* **Routing shown = routing used** (`work_reports_context`): a Team Member's form names the Team Lead the report really goes to
+  (`private.direct_lead_of`, the same as `work_report_submit`), not every Team Lead of the team. A member of a two-lead team with no lead set
+  is told before submitting; the Department Head assigns one.
+* **The form** (`reports/DailyReportForm.tsx`):
+  * opens the person's own draft for the chosen date;
+  * guards against repeated clicks and shows a spinner while submitting;
+  * stops a submission without a reviewer before anything is saved;
+  * shows errors next to the buttons and keeps what was typed;
+  * says *"Daily report submitted successfully and sent to your Team Lead for approval."* only after the database confirmed it.
+* `ReportWordFields`: a field the form empties after a successful submission no longer shows "at least 10 words".
+* Approvals, the Department Head stage, notifications and live updates are unchanged.
+
+### Deploying
+
+Run `20270319000100_daily_report_submit_fix.sql`, then deploy the app.
+* Before the migration, the new app still works. The old limits apply on the server (Work Pending 100 words), and a stale draft is opened in
+  the form instead of being continued by the database.
+
+### Tests
+
+* `supabase/tests/daily_report_submit_fix_test.sql`: the limits; a draft continued, not duplicated; a clear message for a submitted or returned
+  date; the member cannot approve or edit their own submitted report; the Team Lead returns, the member resubmits, the Team Lead approves; a
+  two-lead team; another team's Team Lead refused.
+* The unit, API and browser tests now check 150 words for Work Pending.

@@ -31,7 +31,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const [date, setDate] = useState(existing?.reportDate ?? todayIso());
   const [selected, setSelected] = useState<string[]>(() => existing?.work?.map(w => w.taskId) ?? []);
   const [text, setText] = useState<Extra>(() => extraOf(existing));
-  // (20270308000100, 20270312000100) the form asks the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (100),
+  // (20270308000100, 20270312000100) the form asks the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (150 since 20270319000100),
   // Additional Note (50, stored as remarks). The Daily Work Description, the challenges and tomorrow's plan of an older report are kept as they are (sent back
   // unchanged), never asked for.
   const withinLimits = reportWordsWithinLimits(text);

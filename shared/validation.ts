@@ -2425,7 +2425,8 @@ export const reportSaveSchema = z
       .object({
         ...reportContentShape,
         // the one short remark of the standard report form
-        remarks: z.string().trim().max(REPORT_REMARKS_MAX, `Keep the remarks under ${REPORT_REMARKS_MAX} characters.`).optional(),
+        // (20270319000100) the Additional Note: 50 words (below), and like the other fields at most REPORT_REMARKS_MAX characters
+        remarks: z.string().trim().max(REPORT_REMARKS_MAX, `Keep each field under ${REPORT_REMARKS_MAX} characters.`).optional(),
         attachments: z.array(reportAttachmentSchema).max(5, 'Add at most 5 attachment links.').optional(),
         // Team Member report: ids of the member's own tasks (the database checks they were assigned to the author and are really completed)
         assignedTasks: z.array(uuidSchema).max(100, 'Choose at most 100 tasks.').optional(),
@@ -3470,7 +3471,8 @@ export type AiStudioDailyReportInput = z.infer<typeof aiStudioDailyReportSchema>
 // (20270312000100) Work Completed is required, with at least 10 words; Work Pending and the Additional Note stay optional.
 export const DAILY_REPORT_FIELDS = [
   { key: 'workCompleted', label: 'Work Completed', minWords: 10, maxWords: 150 },
-  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 100 },
+  // (20270319000100) Work Pending up to 150 words (was 100)
+  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 150 },
   { key: 'remarks', label: 'Additional Note', minWords: 0, maxWords: 50 }
 ] as const;
 export type DailyReportFieldKey = (typeof DAILY_REPORT_FIELDS)[number]['key'];

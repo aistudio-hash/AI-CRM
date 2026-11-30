@@ -9362,15 +9362,20 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   // ---- the standard report form for a Team Lead (same as the Team Member's) and the daily cycle through the real routes
   const std = (date: string, content: Record<string, unknown>) => ({ title: 'Daily report', reportDate: date, periodType: 'DAILY', periodStart: date, periodEnd: date, content });
-  r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t1], completedTasks: [t1], remarks: 'x'.repeat(501) }));
-  check(r.status === 422, 'company reporting: the remarks are short (500 characters)', r);
+  r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t1], completedTasks: [t1], remarks: Array.from({ length: 51 }, (_, i) => `w${i}`).join(' ') }));
+  // (20270319000100) the Additional Note is limited in words (50), no longer to 500 characters
+  check(r.status === 422, 'company reporting: the Additional Note is short (50 words)', r);
   r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t1], completedTasks: [t1], workCompleted: 'Called the twelve clients on the list and wrote down their answers', remarks: 'Calls done.' }));
   check(r.status === 201 && r.json.data.content.remarks === 'Calls done.' && r.json.data.assignedCount === 1 && r.json.data.completedCount === 1, 'company reporting: a Team Member report holds the tasks and the short remark', r);
   const m1Report = r.json.data.id as string;
-  r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, {}));
-  check(r.status === 409, 'company reporting: one report per person and day', r);
+  // (20270319000100) one report per person and day: a new report for a date with the author's draft continues that draft (it used to be refused,
+  // and Submit never worked again once a draft was left for the date)
+  r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t1], completedTasks: [t1], workCompleted: 'Called the twelve clients on the list and wrote down every answer', remarks: 'Calls done.' }));
+  check(r.status === 201 && r.json.data.id === m1Report && r.json.data.status === 'DRAFT', 'company reporting: one report per person and day (the draft is continued)', r);
   r = await api('rcx_m1', 'POST', `/work-reports/${m1Report}/submit`, {});
   check(r.status === 200 && r.json.data.status === 'SUBMITTED', 'company reporting: submitted to the Team Lead', r);
+  r = await api('rcx_m1', 'POST', '/work-reports', std(lastMonday, {}));
+  check(r.status === 409 && /already submitted your report/.test(r.json.error?.message ?? ''), 'company reporting: a submitted day takes no second report', r);
   r = await api('rcx_tl', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t1] }));
   check(r.status === 422, 'company reporting: a Team Lead cannot report a Team Member\'s task', r);
   r = await api('rcx_tl', 'POST', '/work-reports', std(lastMonday, { assignedTasks: [t2], completedTasks: [t2], workCompleted: 'Held the team stand-up and reviewed the pipeline with every member', remarks: 'Team stand-up held.' }));
@@ -11056,8 +11061,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   // (20270308000100, 20270312000100) Work Completed (required, 10 to 150 words) / Work Pending / Additional Note, with word limits
   r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { clientId, clientRequestId: 'ads-empty' });
   check(r.status === 422 && /at least 10 words in Work Completed/.test(r.json.error?.message ?? ''), 'AI Design Studio: a report without Work Completed is refused', r);
-  r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', pendingWork: Array.from({ length: 101 }, (_, i) => `w${i}`).join(' '), clientId, clientRequestId: 'ads-long' });
-  check(r.status === 422 && /at most 100 words/.test(r.json.error?.message ?? ''), 'AI Design Studio: Work Pending over 100 words is refused', r);
+  r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', pendingWork: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' '), clientId, clientRequestId: 'ads-long' });
+  check(r.status === 422 && /at most 150 words/.test(r.json.error?.message ?? ''), 'AI Design Studio: Work Pending over 150 words is refused', r);
   r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', clientId, clientRequestId: 'ads-r1' });
   check(r.status === 201 && r.json.data.status === 'PENDING_TL', 'AI Design Studio: a member\'s report waits for their Team Lead', r);
   const repId = r.json.data.id as string;
@@ -11287,8 +11292,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const aiDesc = 'Finished the onboarding task, merged the pull request and updated the project documentation today.';
   // (20270312000100) Work Completed is required (10 to 150 words), with or without picked tasks
   const aiWork = 'Finished the onboarding task and merged the pull request after the review';
-  q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, pendingWork: Array.from({ length: 101 }, (_, i) => `w${i}`).join(' ') });
-  check(q.status === 422 && /at most 100 words/.test(q.json.error.message), 'AI Studio daily report: Work Pending over 100 words is refused', q);
+  q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, pendingWork: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' ') });
+  check(q.status === 422 && /Work Pending can have at most 150 words/.test(q.json.error.message), 'AI Studio daily report: Work Pending over 150 words is refused', q);
   q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, remarks: Array.from({ length: 51 }, (_, i) => `w${i}`).join(' ') });
   check(q.status === 422 && /at most 50 words/.test(q.json.error.message), 'AI Studio daily report: an Additional Note over 50 words is refused', q);
   q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: [dailyUpdates[0]], workCompleted: aiWork, workDescription: aiDesc });

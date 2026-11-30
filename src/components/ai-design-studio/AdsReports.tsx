@@ -48,7 +48,7 @@ export const ReportForm: React.FC<{ initial?: AdsReport; onSaved: (text: string)
   const [serverError, setServerError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const requestId = useRef(newRequestId());
-  // (20270308000100, 20270312000100) the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (100), Additional Note (50,
+  // (20270308000100, 20270312000100) the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (150 since 20270319000100), Additional Note (50,
   // stored as remarks). Work in progress, challenges and links are no longer asked for; an older report that has them keeps them unchanged when it is sent again.
   const withinLimits = reportWordsWithinLimits({ workCompleted, pendingWork, remarks });
   const [attempted, setAttempted] = useState(false);

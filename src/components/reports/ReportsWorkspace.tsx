@@ -86,7 +86,12 @@ const ReportsWorkspace: React.FC = () => {
     if (submitted) {
       setEditing(null);
       setFormKey(k => k + 1);
-      setBanner(`"${r.title}" was submitted${ctx?.reportsTo.length ? ` to ${ctx.reportsTo.map(x => x.name).join(', ')}` : ''}.${ctx?.level === 'MEMBER' ? ' It is now Pending Team Lead Approval.' : ''}`);
+      // (20270319000100) the success message is shown only once the database confirmed the submission (onDone runs after work_report_submit answered)
+      const names = ctx?.reportsTo.map(x => x.name).join(', ') ?? '';
+      setBanner(ctx?.level === 'MEMBER'
+        ? `Daily report submitted successfully and sent to your Team Lead for approval.${names ? ` It is now Pending Team Lead Approval with ${names}.` : ''}`
+        : ctx?.level === 'TEAM_LEAD' ? `Daily report submitted successfully and sent to your Department Head for approval.${names ? ` It is waiting for ${names}.` : ''}`
+        : `"${r.title}" was submitted${names ? ` to ${names}` : ''}.`);
       if (ctx?.level === 'MEMBER') setTab('mine');
     } else {
       setEditing(r);

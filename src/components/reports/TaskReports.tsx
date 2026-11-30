@@ -30,7 +30,7 @@ const FILTERS: { id: '' | TaskReportStatus; label: string }[] = [
 ];
 
 // ------------------------------------------------------------------------------------------------ the Team Member's form
-// (20270308000100, 20270312000100) the report has the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (100),
+// (20270308000100, 20270312000100) the report has the three fields of every department: Work Completed (required, 10 to 150 words), Work Pending (150 since 20270319000100),
 // Additional Note (50); progress and the reason for delay are no longer asked for (the report keeps the task's own progress)
 interface Draft { taskId: string; reportDate: string; workCompleted: string; pendingWork: string; remarks: string }
 const emptyDraft = (taskId = ''): Draft => ({ taskId, reportDate: officeToday(), workCompleted: '', pendingWork: '', remarks: '' });
