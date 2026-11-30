@@ -2,7 +2,7 @@ import type {
   CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
 } from '../../shared/contracts.js';
 import {
-  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialDepartmentLinkSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
+  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
   crocodialKeySchema, crocodialMappingCandidatesQuerySchema
 } from '../../shared/validation.js';
@@ -110,6 +110,10 @@ export class CrocodialService {
       return testCrocodialConnection({ id: c.id, credentialRef: c.credentialRef }, { ...this.deps.client, env: this.env, host, token }) as Promise<CrocodialTestResult>;
     }
     return testCrocodialConnection({ id: c.id, credentialRef: c.credentialRef }, { env: this.env, host }) as Promise<CrocodialTestResult>;
+  }
+  /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
+  departmentLinkBranchSet(id: unknown, body: unknown) {
+    return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
   }
   departmentLinkSave(body: unknown) {
     const b = parse(crocodialDepartmentLinkSchema, body);

@@ -3578,6 +3578,8 @@ export const crocodialKeySchema = z.object({ key: z.string({ required_error: 'Pa
 export const crocodialRolloutSchema = z
   .object({ departmentId: uuidSchema, division: z.literal('SALES'), allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
   .strict();
+// (20270321000100) the Crocodial branch a department link serves; null = every branch of the account
+export const crocodialLinkBranchSchema = z.object({ branchExternalId: z.number().int().positive().nullable() }).strict();
 export const crocodialDepartmentLinkSchema = z
   .object({
     connectionId: uuidSchema,
