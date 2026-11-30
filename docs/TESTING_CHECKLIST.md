@@ -38,6 +38,11 @@ Last full run, on the branches before merge:
 
 `ui_hr_awards` sometimes fails with a Playwright "strict mode violation" race. It passes on a rerun and is not related to these tasks.
 
+## Where manual testing happens
+
+The testing team tests on the testing environment, https://test.amuwacorporation.com, with made-up data and logins. E-mails and WhatsApp
+messages there reach only the testers (`TESTING_ENVIRONMENT.md`). The smoke test below is repeated on the live CRM after a release.
+
 ## 2. Smoke test after a deployment (about 15 minutes, test accounts)
 
 | # | Who | Steps | Expected |
