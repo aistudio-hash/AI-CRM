@@ -59,7 +59,16 @@ export async function scheduleHrEmails(db?: SupabaseClient, today?: string): Pro
   if (!db && !hasServiceClient()) return null;
   const { data, error } = await (db ?? getServiceClient()).rpc('hr_schedule_emails', { p_today: today ?? null });
   if (error) throw new Error(`hr_schedule_emails: ${error.message}`);
-  return data as HrEmailRunSummary['schedule'];
+  const out = data as NonNullable<HrEmailRunSummary['schedule']>;
+  // intern management (20270320000100): the interns' due-soon and overdue e-mails, once per due date; a database without it is skipped
+  const intern = await (db ?? getServiceClient()).rpc('hr_internship_schedule_emails', { p_today: today ?? null });
+  if (intern.error) {
+    if (!(/hr_internship_schedule_emails/.test(intern.error.message) && /(not find|does not exist)/i.test(intern.error.message))) {
+      console.error(JSON.stringify({ level: 'error', msg: 'internship e-mail planning failed', error: intern.error.message }));
+      out.internships = { error: intern.error.message };
+    }
+  } else out.internships = intern.data as Record<string, unknown>;
+  return out;
 }
 
 export async function runHrEmailDispatch(opts: { limit?: number; budgetMs?: number; db?: SupabaseClient } = {}): Promise<HrEmailRunSummary['send']> {

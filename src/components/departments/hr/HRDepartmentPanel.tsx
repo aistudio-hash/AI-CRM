@@ -31,6 +31,9 @@ import { HrEmptyState, HrPageHeader, HrSectionTitle, HrToast, hrBtn, hrCard } fr
 import { useMonthlyLeave } from '../../../hooks/useMonthlyLeave';
 import { LeaveReviewList, useLeaveData } from '../../leave/LeaveCenter';
 import { HrUpgradeOverview } from '../../hr/HrUpgradeOverview';
+// Intern management (20270320000100): the HR members named for it only
+import { useInternManagerAccess } from '../../../lib/internManagerAccess';
+import { internshipsApi } from '../../../lib/api/internships';
 
 interface HRDepartmentPanelProps {
   activeTab?: ActiveTab;
@@ -42,6 +45,7 @@ export const INITIAL_ATTENDANCE: AttendanceRecord[] = attendanceStore.getAttenda
 
 export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab = 'dashboard' }) => {
   const { activeDepartment, user } = useAuth();
+  const internManager = useInternManagerAccess(user?.id, true);
   const { getLeadsForDepartment } = useLeadStore();
 
   // State Management
@@ -1730,6 +1734,7 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
                 monthError={monthlyLeave.error}
                 onMonthRetry={monthlyLeave.reload}
                 countsFor={monthlyLeave.countsFor}
+                departmentFilter={internManager ? departments.map(d => ({ slug: d.slug, name: d.name })) : undefined}
               />
             </div>
           )}
@@ -1814,6 +1819,12 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
           onConvert={() => { handleConvertTraineeToEmployee(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onMarkLeft={() => { handleMarkLeft(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onSaveContacts={selectedProfileEmp.profileId ? (contact, emergency) => saveMemberContacts(selectedProfileEmp.profileId!, contact, emergency) : undefined}
+          onSetEmploymentType={internManager ? async type => {
+            const key = selectedProfileEmp.profileId ?? `HR:${selectedProfileEmp.id}`;
+            const r = await internshipsApi.setType(key, type);
+            void loadDirectory(true);
+            return r.employmentType;
+          } : undefined}
         />
       )}
 

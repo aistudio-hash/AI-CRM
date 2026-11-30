@@ -20,8 +20,8 @@ function check(cond: unknown, label: string, extra?: unknown) {
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
 const id = '11111111-1111-4111-8111-111111111111';
 
-check(DAILY_REPORT_FIELDS.map(f => `${f.label}:${f.minWords}-${f.maxWords}`).join('|') === 'Work Completed:10-150|Work Pending:0-100|Additional Note:0-50',
-  'three fields, in order: Work Completed 10-150 (required), Work Pending up to 100, Additional Note up to 50');
+check(DAILY_REPORT_FIELDS.map(f => `${f.label}:${f.minWords}-${f.maxWords}`).join('|') === 'Work Completed:10-150|Work Pending:0-150|Additional Note:0-50',
+  'three fields, in order: Work Completed 10-150 (required), Work Pending up to 150 (20270319000100), Additional Note up to 50');
 check(dailyReportWordProblem('workCompleted', words(150)) === null && /at most 150 words \(now 151\)/.test(dailyReportWordProblem('workCompleted', words(151)) ?? ''), 'Work Completed: 150 words pass, 151 do not');
 check(dailyReportMinProblem('workCompleted', words(10)) === null && /at least 10 words in Work Completed \(now 9\)/.test(dailyReportMinProblem('workCompleted', words(9)) ?? ''), 'Work Completed: 10 words pass, 9 do not');
 check(/now 0/.test(dailyReportMinProblem('workCompleted', '') ?? '') && dailyReportMinProblem('pendingWork', '') === null && dailyReportMinProblem('remarks', '') === null,
