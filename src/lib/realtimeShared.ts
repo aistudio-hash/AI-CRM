@@ -10,6 +10,11 @@ import { getSupabase } from '../services/supabaseClient';
  * Paced, so live updates never pile onto a struggling database: a burst of changes (e.g. the backlog delivered after a stall) makes one
  * reload per channel after a short random delay (0.4-2 s, so the tabs of the whole office do not reload at the same instant), and a
  * hidden tab does not reload at all until it is shown again.
+ *
+ * Kept for a short while: when the last listener leaves (the user moves to another screen) the channel stays open for 30 seconds, and the next
+ * screen that listens to the same tables takes it over. Closing and reopening it on every move cost the database a new subscription each time
+ * (Realtime looks up the published tables and sets up the change feed again), which was the main source of the subscription set-ups seen in
+ * Query Performance.
  */
 type Pacing = {
   delay: () => number;
@@ -17,7 +22,12 @@ type Pacing = {
   isHidden: () => boolean;
   /** Call fn whenever the tab is shown again; returns how to stop. */
   onVisible: (fn: () => void) => () => void;
+  /** Run fn once after ms; returns how to cancel it. (Tests only: the app uses setTimeout.) */
+  later?: (fn: () => void, ms: number) => () => void;
 };
+/** How long a channel stays open after its last listener left. */
+export const REALTIME_KEEP_ALIVE_MS = 30_000;
+const defaultLater = (fn: () => void, ms: number) => { const t = setTimeout(fn, ms); return () => clearTimeout(t); };
 const visibleWaiters = new Set<() => void>();
 let visibilityHooked = false;
 let pacing: Pacing = {
@@ -40,7 +50,7 @@ let pacing: Pacing = {
 export function setRealtimePacingForTests(p: Pacing) { pacing = p; }
 
 type Supabase = NonNullable<ReturnType<typeof getSupabase>>;
-type Shared = { sb: Supabase; channel: ReturnType<Supabase['channel']>; listeners: Set<() => void>; stopVisible: () => void };
+type Shared = { sb: Supabase; channel: ReturnType<Supabase['channel']>; listeners: Set<() => void>; stopVisible: () => void; cancelClose?: () => void };
 const shared = new Map<string, Shared>();
 
 /** `client` is for tests only; the app always uses the browser's Supabase client. */
@@ -74,14 +84,22 @@ export function listenToTables(tables: readonly string[], listener: () => void, 
     entry = { sb, channel, listeners, stopVisible };
     shared.set(key, entry);
   }
+  // someone is listening again before the keep-alive ran out: the open channel is reused
+  entry.cancelClose?.();
+  entry.cancelClose = undefined;
   entry.listeners.add(listener);
   const mine = entry;
+  const close = () => {
+    mine.cancelClose = undefined;
+    if (mine.listeners.size || shared.get(key) !== mine) return;
+    shared.delete(key);
+    mine.stopVisible();
+    void mine.sb.removeChannel(mine.channel);
+  };
   return () => {
-    mine.listeners.delete(listener);
-    if (!mine.listeners.size && shared.get(key) === mine) {
-      shared.delete(key);
-      mine.stopVisible();
-      void mine.sb.removeChannel(mine.channel);
+    if (!mine.listeners.delete(listener)) return;   // stopping twice does nothing
+    if (!mine.listeners.size && shared.get(key) === mine && !mine.cancelClose) {
+      mine.cancelClose = (pacing.later ?? defaultLater)(close, REALTIME_KEEP_ALIVE_MS);
     }
   };
 }

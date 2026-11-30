@@ -1,5 +1,5 @@
-import type { RealtimeChannel } from '@supabase/supabase-js';
 import { getSupabase } from './supabaseClient';
+import { listenToTables } from '../lib/realtimeShared';
 
 /**
  * Field visits are stored in Supabase (`field_visits`, see migration
@@ -122,7 +122,7 @@ function toVisit(row: Record<string, any>): FieldVisit {
 class FieldVisitStore {
   private visits: FieldVisit[] = [];
   private listeners = new Set<() => void>();
-  private channel: RealtimeChannel | null = null;
+  private stopLive: (() => void) | null = null;
   private connected = false;
   public lastError: string | null = null;
 
@@ -145,17 +145,14 @@ class FieldVisitStore {
     if (!supabase) return;
     this.connected = true;
     await this.reload();
-    if (!this.connected || this.channel) return; // unsubscribed or connected meanwhile
-    this.channel = supabase
-      .channel('field-visits')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'field_visits' }, () => void this.reload())
-      .subscribe();
+    if (!this.connected || this.stopLive) return; // unsubscribed or connected meanwhile
+    // the tab's shared channel for this table (kept a short while when the last screen leaves, so moving between screens opens nothing new)
+    this.stopLive = listenToTables(['field_visits'], () => void this.reload());
   }
 
   private disconnect() {
-    const supabase = getSupabase();
-    if (this.channel && supabase) void supabase.removeChannel(this.channel);
-    this.channel = null;
+    this.stopLive?.();
+    this.stopLive = null;
     this.connected = false;
     this.visits = [];
   }

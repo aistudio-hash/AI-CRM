@@ -4,7 +4,7 @@ import type { EmployeeRequest, WelcomeEmailItem, WelcomeEmailStatus } from '../.
 import { useDepartments } from '../../context/DepartmentContext';
 import { errorMessage } from '../../lib/api/client';
 import { employeesApi, welcomeEmailsApi } from '../../lib/api/endpoints';
-import { getSupabase } from '../../services/supabaseClient';
+import { listenToTables } from '../../lib/realtimeShared';
 import { btn, Dialog, ErrorBanner, inputCls, longDate, Pill, Spinner, type Tone } from '../team-member/pipeline/shared';
 import { APPROVER_LABEL, ROLE_LABEL } from './EmployeeRequestForm';
 import type { EmployeeRequestRole } from '../../../shared/validation';
@@ -17,18 +17,17 @@ const MAIL_LABEL: Record<WelcomeEmailStatus, string> = { SENT: 'Sent', PENDING: 
 /** Refresh when a request changes (Realtime), when something in this tab changes, or when the tab is focused again. No timer. */
 function useRequestsLive(onChange: () => void) {
   useEffect(() => {
-    const supabase = getSupabase();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const fire = () => { clearTimeout(timer); timer = setTimeout(onChange, 250); };
-    const channel = supabase?.channel(`employee-requests-${Math.random().toString(36).slice(2)}`)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'approval_requests' }, fire).subscribe();
+    // the tab's shared channel for this table (the approvals badge listens to it too)
+    const stopListening = listenToTables(['approval_requests'], fire);
     window.addEventListener('crm:employee-requests-changed', fire);
     window.addEventListener('focus', fire);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('crm:employee-requests-changed', fire);
       window.removeEventListener('focus', fire);
-      if (channel) void supabase?.removeChannel(channel);
+      stopListening();
     };
   }, [onChange]);
 }
