@@ -55,3 +55,12 @@ export function productionDatabaseRefusal(env?: Env): string | null {
   const hosts = [hostOf(e.SUPABASE_URL), hostOf(e.VITE_SUPABASE_URL)];
   return hosts.includes(production) ? PRODUCTION_DATABASE_REFUSAL : null;
 }
+
+/** Several numbers for one message (a contact phone and a WhatsApp number): every number given must be listed. */
+export function guardPhones(phones: unknown[], tests: { phones: Set<string> } | null, env?: Env): PhoneDecision {
+  if (!isStaging(envOf(env))) return { allowed: true };
+  const given = phones.filter(p => tenDigits(p).length > 0);
+  if (!given.length) return { allowed: false, detail: STAGING_NOT_RECIPIENT };
+  for (const p of given) { const d = guardPhone(p, tests, env); if (!d.allowed) return d; }
+  return { allowed: true };
+}

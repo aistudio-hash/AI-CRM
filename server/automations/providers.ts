@@ -6,6 +6,7 @@ import { signRequest } from '../storage/sigv4.js';
 import type { RenderedEmail } from './templates.js';
 import { classifyResend, classifySes, classifySmtp, classifyThrown, type Classified } from '../email/classify.js';
 import { providerRoute, PROVIDER_LABEL, type ProviderName } from '../email/routing.js';
+import { guardEmail, guardPhones } from '../security/stagingGuard.js';
 import { defaultLedger, LedgerRefusal, SENSITIVE_CATEGORIES, type BeginAnswer, type EmailApplication, type EmailCategory, type EmailContext,
   type EmailPriority, type FinishRequest, type Ledger } from '../email/ledger.js';
 
@@ -260,6 +261,16 @@ async function attemptWith(p: ProviderName, s: AutomationSettings, to: { email: 
  * credential e-mails never get a copy: the deployment's EMAIL_CC / EMAIL_BCC are dropped, and an explicit copy is refused.
  */
 export async function sendEmail(s: AutomationSettings, to: { email: string; name: string; /** Resend / SES: send as "Name <address>" so the recipient's mail app shows the name. */ display?: boolean }, mail: RenderedEmail, attachments?: MailAttachment[], opts: EmailOptions = {}): Promise<SendResult> {
+  // the test environment: only testers get real e-mails, everyone else's land in the shared test inbox, never with CC / BCC
+  const staging = guardEmail(to.email, mail.subject, s.testRecipients);
+  if (staging.action === 'BLOCK') return { ok: false, retry: false, code: null, ref: null, detail: staging.detail, errorCategory: 'SUPPRESSED' };
+  const redirected = staging.action === 'REDIRECT';
+  if (staging.action === 'REDIRECT') {
+    to = { email: staging.to, name: 'Test inbox' };
+    mail = { ...mail, subject: staging.subject };
+    s = { ...s, email: { ...s.email, cc: [], bcc: [] } };
+    opts = { ...opts, cc: [], bcc: [] };
+  }
   const category: EmailCategory = opts.category ?? 'GENERAL';
   const sensitive = opts.sensitive === true || SENSITIVE_CATEGORIES.has(category);
   if (sensitive && ((opts.cc?.length ?? 0) > 0 || (opts.bcc?.length ?? 0) > 0)) {
@@ -311,7 +322,7 @@ export async function sendEmail(s: AutomationSettings, to: { email: string; name
   }
 
   const sender = plan.sender;
-  const base: AutomationSettings = { ...s, email: { ...s.email, cc: plan.cc, bcc: plan.bcc,
+  const base: AutomationSettings = { ...s, email: { ...s.email, cc: redirected ? [] : plan.cc, bcc: redirected ? [] : plan.bcc,
     ...(sender ? { fromEmail: sender.email, fromName: sender.name, replyTo: sender.replyTo || s.email.replyTo } : {}) } };
   const attempts: FinishRequest['attempts'] = [];
   const tried: { p: ProviderName; a: ApiAttempt }[] = [];
@@ -557,6 +568,8 @@ export interface WhatsAppPayload {
 }
 
 export async function postWhatsApp(s: AutomationSettings, payload: WhatsAppPayload): Promise<SendResult> {
+  const staging = guardPhones([payload.phone, payload.whatsapp_number], s.testRecipients);
+  if (!staging.allowed) return { ok: false, retry: false, code: null, ref: null, detail: staging.detail };
   if (!s.whatsapp.webhookUrl) return { ok: false, retry: false, code: null, ref: null, detail: 'The WhatsApp webhook is not configured.' };
   try {
     const r = await post(s.whatsapp.webhookUrl, {}, payload);

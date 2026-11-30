@@ -3,7 +3,7 @@
  * (everyone else's go to the shared test inbox), WhatsApp messages and calls reach only listed numbers, and staging refuses to run against
  * the production database. Outside staging nothing changes.
  */
-import { isStaging, guardEmail, guardPhone, productionDatabaseRefusal, STAGING_NOT_RECIPIENT } from '../../server/security/stagingGuard.js';
+import { isStaging, guardEmail, guardPhone, guardPhones, productionDatabaseRefusal, STAGING_NOT_RECIPIENT } from '../../server/security/stagingGuard.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -33,6 +33,11 @@ check(guardPhone('+91 98765-43210', list, env).allowed === true, 'staging: a lis
 check(eq(guardPhone('9000000001', list, env), { allowed: false, detail: STAGING_NOT_RECIPIENT }), 'staging: any other number is not');
 check(guardPhone(null, list, env).allowed === false, 'staging: no number, nothing sent');
 check(guardPhone('9876543210', null, env).allowed === false, 'staging with no approved list: no number at all');
+
+check(guardPhones(['9876543210', '9000000001'], list, env).allowed === false, 'staging: two numbers, one unlisted: not sent');
+check(guardPhones(['9876543210', ''], list, env).allowed === true, 'staging: an empty second number is ignored');
+check(guardPhones(['', null], list, env).allowed === false, 'staging: no number at all: not sent');
+check(guardPhones(['9000000001'], null, prod).allowed === true, 'production: any numbers');
 
 const db = { CRM_ENVIRONMENT: 'staging', SUPABASE_URL: 'https://ABC.supabase.co/', PRODUCTION_SUPABASE_HOST: 'abc.supabase.co' };
 check(productionDatabaseRefusal(db) === 'Staging is pointed at the production database', 'staging on the production database is refused (case, trailing slash)');
