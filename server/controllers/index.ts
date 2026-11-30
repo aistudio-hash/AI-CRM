@@ -1047,6 +1047,24 @@ export const businessAssociateController = {
   updateLead: (async ctx => ok(await svc(ctx).ba.updateLead(ctx.params.id, ctx.req.body))) as Handler
 };
 
+/** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
+export const demoPipelineController = {
+  context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
+  slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
+  book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
+  mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
+  config: (async ctx => ok(await svc(ctx).demoPipeline.config())) as Handler,
+  saveProduct: (async ctx => ok(await svc(ctx).demoPipeline.saveProduct(ctx.params.code, ctx.req.body))) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).demoPipeline.saveSettings(ctx.req.body))) as Handler,
+  profiles: (async ctx => ok(await svc(ctx).demoPipeline.profiles(ctx.req.query))) as Handler,
+  setProfile: (async ctx => ok(await svc(ctx).demoPipeline.setProfile(ctx.params.id, ctx.req.body))) as Handler,
+  myLocale: (async ctx => ok(await svc(ctx).demoPipeline.locale())) as Handler,
+  setMyLocale: (async ctx => ok(await svc(ctx).demoPipeline.setLocale(null, ctx.req.body))) as Handler,
+  locale: (async ctx => ok(await svc(ctx).demoPipeline.locale(ctx.params.id))) as Handler,
+  setLocale: (async ctx => ok(await svc(ctx).demoPipeline.setLocale(ctx.params.id, ctx.req.body))) as Handler,
+  setCustomerLocale: (async ctx => ok(await svc(ctx).demoPipeline.setCustomerLocale(ctx.params.id, ctx.req.body))) as Handler
+};
+
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
 export const quotationController = {
   list: (async ctx => ok(await svc(ctx).quotations.list(ctx.req.query))) as Handler,

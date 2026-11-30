@@ -1,0 +1,141 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { CalendarPlus, Languages } from 'lucide-react';
+import type { DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
+import { errorMessage } from '../../lib/api/client';
+import { demoPipelineApi } from '../../lib/api/endpoints';
+import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
+import { tcBtn, tcInput } from '../telecaller/ui';
+import { LANGUAGES, guessTimeZone, timeZones } from './locales';
+
+const newKey = () => (globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`);
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** "Book demo" on a telecaller's lead: the client's language, time zone and product, then the free times in the client's time; one tap books. */
+export const BookDemo: React.FC<{ lead: { id: string; name: string }; onDone?: () => void }> = ({ lead, onDone }) => {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={tcBtn.row} onClick={() => setOpen(true)} aria-label={`Book a demo for ${lead.name}`}>
+        <CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" /> Book demo
+      </button>
+      {open && <BookDemoDialog leadId={lead.id} onClose={() => setOpen(false)} onBooked={() => { onDone?.(); }} />}
+    </>
+  );
+};
+
+export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void }> = ({ leadId, onClose, onBooked }) => {
+  const [ctx, setCtx] = useState<DemoBookingContext | null>(null);
+  const [language, setLanguage] = useState('');
+  const [tz, setTz] = useState('');
+  const [service, setService] = useState('');
+  const [from, setFrom] = useState(today());
+  const [to, setTo] = useState('');
+  const [slots, setSlots] = useState<DemoSlots | null>(null);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [booked, setBooked] = useState<PipelineDemo | null>(null);
+  const key = useRef(newKey());
+  const lock = useRef(false);
+  const zones = useMemo(timeZones, []);
+
+  useEffect(() => {
+    demoPipelineApi.context(leadId).then(c => {
+      setCtx(c);
+      setLanguage(c.lead.language || '');
+      setTz(c.lead.timezone || guessTimeZone(c.lead.phone) || '');
+      setService(c.services.find(s => c.products.some(p => p.serviceCode === s)) || '');
+    }, err => setError(errorMessage(err)));
+  }, [leadId]);
+
+  const find = async (keepError = false) => {
+    if (!service) { setError('Choose the product to demo.'); return; }
+    if (!tz) { setError('Choose the client\'s time zone.'); return; }
+    setBusy('find'); if (!keepError) setError(null); setChosen(null);
+    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined })); }
+    catch (err) { setError(errorMessage(err)); }
+    finally { setBusy(null); }
+  };
+  const book = async () => {
+    if (!chosen || lock.current) return; // a double tap books once (the key does the same on the server)
+    lock.current = true;
+    setBusy('book'); setError(null);
+    try {
+      const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined });
+      setBooked(d);
+      onBooked?.(d);
+    } catch (err) {
+      // the time was just taken: say so, show fresh times, and a new booking gets a new key
+      key.current = newKey();
+      await find(true);
+      setError(errorMessage(err));
+    } finally { lock.current = false; setBusy(null); }
+  };
+
+  return (
+    <Dialog title="Book a demo" description={ctx ? `${ctx.lead.company || ctx.lead.name} · the system picks the Business Associate` : undefined} onClose={onClose}>
+      {!ctx && !error ? <Spinner label="Loading…" /> : booked ? (
+        <div className="space-y-3" data-testid="demo-booked">
+          <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+            Booked: {booked.clientLocalStart} (client time) with {booked.businessAssociate?.name}.{booked.interpreter ? ' You join the demo as interpreter.' : ''}
+          </p>
+          <p className="text-sm text-slate-600">The Business Associate is told now; the client gets the invitation by e-mail when the lead has an address.</p>
+          <div className="flex justify-end"><button type="button" className={tcBtn.primary} onClick={onClose}>Done</button></div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {error && <ErrorBanner message={error} />}
+          {ctx?.existingBa && <p className="text-sm text-slate-600">This client works with {ctx.existingBa.name}: the demo is with them.</p>}
+          {(ctx?.upcoming.length ?? 0) > 0 && <p className="text-sm text-amber-700">An upcoming demo is already booked: {ctx!.upcoming[0].clientLocalStart}.</p>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <Field label="Product to demo" htmlFor="bd-svc" required>
+              <select id="bd-svc" className={tcInput} value={service} onChange={e => { setService(e.target.value); setSlots(null); }}>
+                <option value="">Choose…</option>
+                {(ctx?.products ?? []).map(p => <option key={p.serviceCode} value={p.serviceCode}>{p.name} ({p.durationMinutes} min)</option>)}
+              </select>
+            </Field>
+            <Field label="Client's language" htmlFor="bd-lang">
+              <select id="bd-lang" className={tcInput} value={language} onChange={e => { setLanguage(e.target.value); setSlots(null); }}>
+                <option value="">Any language</option>
+                {LANGUAGES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+              </select>
+            </Field>
+            <Field label="Client's time zone" htmlFor="bd-tz" required>
+              <select id="bd-tz" className={tcInput} value={tz} onChange={e => { setTz(e.target.value); setSlots(null); }}>
+                <option value="">Choose…</option>
+                {zones.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-2">
+              <Field label="From" htmlFor="bd-from"><input id="bd-from" type="date" className={tcInput} value={from} min={today()} onChange={e => setFrom(e.target.value)} /></Field>
+              <Field label="To" htmlFor="bd-to"><input id="bd-to" type="date" className={tcInput} value={to} min={from || today()} onChange={e => setTo(e.target.value)} /></Field>
+            </div>
+          </div>
+          <button type="button" className={tcBtn.secondary} onClick={() => void find()} disabled={busy !== null}>{busy === 'find' ? 'Finding…' : 'Find free times'}</button>
+          {slots && (
+            slots.slots.length === 0 ? <p className="text-sm text-amber-700">{slots.reason || 'No free time found.'}</p> : (
+              <fieldset>
+                <legend className="text-xs font-medium text-slate-600 mb-2">Free times in the client's time ({slots.clientTimezone.replace(/_/g, ' ')}, {slots.durationMinutes} min)</legend>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup">
+                  {slots.slots.map(s => (
+                    <label key={s.start} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm cursor-pointer ${chosen === s.start ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
+                      <input type="radio" name="bd-slot" value={s.start} checked={chosen === s.start} onChange={() => setChosen(s.start)} />
+                      <span className="flex-1">{s.localLabel}</span>
+                      {s.needsInterpreter && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800"><Languages className="w-3 h-3" aria-hidden="true" /> You interpret</span>}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )
+          )}
+          <Field label="Note for the Business Associate" htmlFor="bd-note"><input id="bd-note" className={tcInput} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="What the client wants to see (optional)" /></Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
+            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null}>{busy === 'book' ? 'Booking…' : 'Book demo'}</button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+};

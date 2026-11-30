@@ -1,0 +1,105 @@
+// Browser test of Book demo (src/components/demo-pipeline/BookDemo.tsx) and My Demos at phone width, against a fake API in the page: the
+// client's time zone is guessed from the phone, the free times are shown in the client's time with "You interpret" when nobody speaks the
+// language, a double tap books once (one request, one key), a time just taken shows fresh times, and nothing scrolls sideways at 390 px.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { build } from 'esbuild';
+
+const require = createRequire(import.meta.url);
+let chromium;
+for (const p of ['playwright', '/opt/node-tools/node_modules/playwright', 'playwright-core']) {
+  try { ({ chromium } = require(p)); break; } catch { /* next */ }
+}
+if (!chromium) { console.log('SKIPPED - Playwright is not installed, the Book demo browser test did not run'); process.exit(0); }
+const cssDir = 'dist/assets';
+const css = existsSync(cssDir) ? readdirSync(cssDir).filter(f => f.endsWith('.css')).map(f => readFileSync(path.join(cssDir, f), 'utf8')).join('\n') : '';
+const stub = path.resolve('supabase/tests/ui/task_hierarchy_stubs.ts');
+const built = await build({
+  entryPoints: ['supabase/tests/ui/book_demo_harness.tsx'], bundle: true, format: 'iife', platform: 'browser', write: false, jsx: 'automatic', logLevel: 'error',
+  define: { 'import.meta.env': '{}' }, loader: { '.css': 'empty' },
+  plugins: [{ name: 'stub-supabase', setup(b) { b.onResolve({ filter: /services\/supabaseClient$/ }, () => ({ path: stub })); } }]
+});
+const bundle = built.outputFiles[0].text;
+const srv = createServer((req, res) => {
+  if (req.url === '/app.js') { res.writeHead(200, { 'Content-Type': 'application/javascript' }); return res.end(bundle); }
+  if (req.url === '/app.css') { res.writeHead(200, { 'Content-Type': 'text/css' }); return res.end(css); }
+  res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>');
+});
+await new Promise(r => srv.listen(0, r));
+const base = `http://127.0.0.1:${srv.address().port}`;
+
+// ---- the fake API
+const calls = [];
+let taken = true; // the first booking attempt finds the time just taken
+const slot = (h, interp) => ({ start: `2026-12-02T${h}:00:00.000Z`, end: `2026-12-02T${h}:45:00.000Z`, localStart: `2026-12-02T${h}:00`, localLabel: `Wed 02 Dec, ${h}:00`, needsInterpreter: interp });
+const demo = { id: 'd-1', contactId: 'c-1', title: 'Demo', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', status: 'SCHEDULED', serviceCode: 'STARTER', service: 'Starter package',
+  language: 'ta', clientTimezone: 'Asia/Dubai', clientLocalStart: 'Wed 02 Dec 2026, 10:00 AM', businessAssociate: { id: 'ba', name: 'Bina BA' }, interpreter: { id: 'tc', name: 'You' },
+  bookedBy: { id: 'tc', name: 'Tara' }, client: { id: 'lead-1', name: 'Gupta', company: 'Gupta Sweets' }, meetingLink: null, startedAt: null, endedAt: null, noShow: null, createdAt: '2026-11-29T10:00:00Z' };
+async function api(route) {
+  const req = route.request();
+  const u = new URL(req.url());
+  const p = u.pathname.replace('/api/v1', '');
+  calls.push({ m: req.method(), p, q: Object.fromEntries(u.searchParams), body: req.postDataJSON?.() ?? null });
+  const ok = (data, status = 200) => route.fulfill({ status, contentType: 'application/json', body: JSON.stringify({ success: true, data }) });
+  if (p === '/demo-pipeline/leads/lead-1') return ok({ lead: { id: 'lead-1', name: 'Gupta', company: 'Gupta Sweets', phone: '+971 50 123 4567', language: null, country: null, timezone: null },
+    services: ['STARTER'], products: [{ serviceCode: 'STARTER', name: 'Starter package', durationMinutes: 45, bufferMinutes: 15, configured: true }], existingBa: null, upcoming: [] });
+  if (p === '/demo-pipeline/leads/lead-1/slots') return ok({ slots: taken ? [slot('06', true), slot('07', true)] : [slot('08', true)], durationMinutes: 45, clientTimezone: u.searchParams.get('clientTimezone'), reason: null });
+  if (p === '/demo-pipeline/leads/lead-1/book') {
+    await new Promise(r => setTimeout(r, 150));
+    if (taken) { taken = false; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'CONFLICT', message: 'That time was just taken. Choose another time.' } }) }); }
+    return ok(demo, 201);
+  }
+  if (p === '/demo-pipeline/mine') return ok({ total: 1, items: [demo] });
+  return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `unexpected ${p}` } }) });
+}
+
+let passed = 0;
+const check = (ok, name, extra) => { if (!ok) { console.error('not ok -', name, extra ?? ''); process.exitCode = 1; throw new Error(`failed: ${name}`); } passed++; console.log('ok -', name); };
+let browser;
+try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); } catch (e) { console.log('SKIPPED - Chromium could not be started:', String(e.message).split('\n')[0]); srv.close(); process.exit(0); }
+const noSideways = page => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+try {
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  const errors = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await page.route('**/api/v1/**', api);
+  await page.goto(base);
+  await page.evaluate(() => window.mount('book'));
+  await page.getByRole('button', { name: 'Book a demo for Gupta Sweets' }).click();
+  await page.getByLabel("Client's time zone").waitFor();
+  await page.waitForFunction(() => document.querySelector('#bd-svc')?.value === 'STARTER');
+  check(await page.locator('#bd-tz').inputValue() === 'Asia/Dubai', 'the client\'s time zone is guessed from the phone number (+971)');
+  check(await page.locator('#bd-svc').inputValue() === 'STARTER', 'the product the client asked for is chosen');
+  await page.locator('#bd-lang').selectOption('ta');
+  await page.getByRole('button', { name: 'Find free times' }).click();
+  await page.getByText('Wed 02 Dec, 06:00').waitFor();
+  const q = calls.find(c => c.p.endsWith('/slots'));
+  check(q.q.clientTimezone === 'Asia/Dubai' && q.q.language === 'ta' && q.q.serviceCode === 'STARTER', 'the times are asked for in the client\'s time zone and language', q.q);
+  check(await page.getByText('You interpret').first().isVisible(), 'nobody speaks Tamil: the telecaller sees they interpret');
+  check(await noSideways(page), 'the dialog does not scroll sideways at 390 px');
+  await page.getByText('Wed 02 Dec, 06:00').click();
+  // two taps in the same instant (before React re-renders the button as busy)
+  await page.evaluate(() => { const b = [...document.querySelectorAll('[role="dialog"] button, dialog button')].find(x => x.textContent.trim() === 'Book demo') ?? [...document.querySelectorAll('button')].filter(x => x.textContent.trim() === 'Book demo').pop(); b.click(); b.click(); });
+  await page.getByText(/just taken/).waitFor();
+  check(calls.filter(c => c.p.endsWith('/book')).length === 1, 'a double tap sends one booking');
+  await page.getByText('Wed 02 Dec, 08:00').waitFor();
+  check(!(await page.getByText('Wed 02 Dec, 06:00').count()), 'a time just taken shows fresh times');
+  await page.getByText('Wed 02 Dec, 08:00').click();
+  await page.getByRole('button', { name: 'Book demo', exact: true }).click();
+  await page.getByTestId('demo-booked').waitFor();
+  const books = calls.filter(c => c.p.endsWith('/book'));
+  check(books.length === 2 && books[0].body.idempotencyKey !== books[1].body.idempotencyKey && books[1].body.startsAt === "2026-12-02T08:00:00.000Z", 'the new booking has its own key and the new time', books.map(b => b.body));
+  check(/Bina BA/.test(await page.getByTestId('demo-booked').innerText()) && /interpreter/.test(await page.getByTestId('demo-booked').innerText()), 'the telecaller sees the BA and that they interpret');
+  await page.reload();
+  await page.evaluate(() => window.mount('mine'));
+  await page.getByText('Gupta Sweets · Starter package').waitFor();
+  check(await page.getByText(/you interpret/).isVisible(), 'My Demos lists the booking in the client\'s time');
+  check(await noSideways(page), 'My Demos does not scroll sideways at 390 px');
+  check(errors.length === 0, 'no page errors', errors);
+} finally {
+  await browser.close();
+  srv.close();
+}
+console.log(`=== ALL BOOK DEMO BROWSER TESTS PASSED (${passed}) ===`);

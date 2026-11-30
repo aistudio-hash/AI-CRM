@@ -71,6 +71,8 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
           // the department's quotations; the CEO approves their discounts (20270315000100)
           { id: 'quotations', label: 'Quotations', icon: FileText },
           { id: 'reports', label: 'Sales Reports', icon: ReceiptIndianRupee },
+          // the demo pipeline: what each Business Associate demos, how long a demo takes (20270316000100)
+          { id: 'demo-setup', label: 'Demo setup', icon: CalendarCheck },
           { ...o.reportsNav, badge: o.reportsBadge }
         ]
       },

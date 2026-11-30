@@ -4375,3 +4375,40 @@ export const invoiceSeriesSetSchema = z.object({
 }).strict();
 export type InvoiceSeriesSetInput = z.infer<typeof invoiceSeriesSetSchema>;
 
+
+// ---- Demo pipeline (20270316000100): booking a Business Associate demo from a lead, in the client's time
+const langCode = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, 'Choose the language.');
+const tzName = z.string().trim().min(3, 'Choose the time zone.').max(64);
+const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
+export const demoSlotsQuerySchema = z
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional() })
+  .strict();
+export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
+  startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
+  idempotencyKey: z.string().min(8).max(100),
+  note: optionalText(1000)
+}).strict();
+export const demoPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(10) }).strict();
+export const staffLocaleSchema = z
+  .object({
+    languages: z.array(z.object({ code: langCode, level: z.enum(['NATIVE', 'FLUENT', 'WORKING']) }).strict()).max(20).default([]),
+    country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/, 'Choose the country.').nullable().optional(),
+    timezone: tzName.nullable().optional()
+  })
+  .strict();
+export const customerLocaleSchema = z
+  .object({ language: langCode.nullable().optional(), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).nullable().optional(), timezone: tzName.nullable().optional() })
+  .strict();
+export const baDemoProfileSchema = z
+  .object({ skills: z.array(z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/)).max(100), maxDemosPerDay: z.number().int().min(1).max(30).optional(), minGapMinutes: z.number().int().min(0).max(120).optional() })
+  .strict();
+export const demoProductSettingSchema = z.object({ durationMinutes: z.number().int().min(15).max(240), bufferMinutes: z.number().int().min(0).max(120) }).strict();
+export const demoSettingsSchema = z
+  .object({
+    headlineMetric: z.enum(['DEMOS_COMPLETED', 'SHOW_RATE', 'DEMO_TO_SALE', 'DEMOS_BOOKED']).optional(),
+    overrunWarningMinutes: z.number().int().min(0).max(60).optional(),
+    searchHorizonDays: z.number().int().min(1).max(60).optional(),
+    minNoticeMinutes: z.number().int().min(0).max(1440).optional(),
+    slotGridMinutes: z.union([z.literal(5), z.literal(10), z.literal(15), z.literal(20), z.literal(30), z.literal(60)]).optional()
+  })
+  .strict();

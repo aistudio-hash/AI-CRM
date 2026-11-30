@@ -1,7 +1,7 @@
 /** The pages of the Sales Department Head dashboard and their addresses (kept apart from the component so they can be tested without a browser). */
 export type SalesHeadPage =
   | 'overview' | 'operations' | 'leads-list' | 'leads-assign' | 'sheet-upload' | 'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments' | 'tasks' | 'assign-task' | 'performance' | 'top-performers' | 'income' | 'reports' | 'work-reports' | 'telecaller-sheets' | 'service-prices' | 'notices' | 'team' | 'chat' | 'raise-issue' | 'notifications' | 'field-visit-leads' | 'field-tracking' | 'lead-whatsapp' | 'crocodial' | 'crocodial-me' | 'crocodial-leads' | 'work-updates'
-  | 'telecallers' | 'business-associates' | 'my-income' | 'incentive-setup' | 'lead-tags' | 'crocodial-setup' | 'employee-reviews' | 'telecaller-performance' | 'quotations';
+  | 'telecallers' | 'business-associates' | 'my-income' | 'incentive-setup' | 'lead-tags' | 'crocodial-setup' | 'employee-reviews' | 'telecaller-performance' | 'demo-setup' | 'quotations';
 
 export interface SalesHeadNavigate {
   (page: SalesHeadPage, options?: { filter?: string }): void;
@@ -47,6 +47,8 @@ export const PATHS: Record<SalesHeadPage, string> = {
   // sales incentives (20270119000100): the head's own income (the Department Income page keeps its address "income") and the setup
   'my-income': 'my-income',
   'incentive-setup': 'incentive-setup',
+  // the demo pipeline (20270316000100): BA products and capacity, demo lengths
+  'demo-setup': 'demo-setup',
   // standard quotations (20270315000100)
   quotations: 'quotations',
   // lead tags (20270305000100): the CEO's tags (Operations Head only)

@@ -22,6 +22,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
+  DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -747,6 +748,25 @@ export interface BaQuotationBody {
   reviewed?: boolean;
 }
 export interface BaDemoBody { title: string; description?: string | null; startsAt: string; endsAt: string; mode: 'ONLINE' | 'IN_PERSON'; location?: string | null; meetingLink?: string | null; internalNotes?: string | null }
+/** The demo pipeline (20270316000100): a telecaller books a Business Associate demo from a lead; heads set products, capacity and demo lengths. */
+export const demoPipelineApi = {
+  context: (leadId: string) => api.get<DemoBookingContext>(`/demo-pipeline/leads/${leadId}`),
+  slots: (leadId: string, q: { serviceCode: string; language?: string; clientTimezone: string; from?: string; to?: string }) =>
+    api.get<DemoSlots>(`/demo-pipeline/leads/${leadId}/slots`, { ...q }),
+  book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string }) =>
+    api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
+  setClientLocale: (leadId: string, body: { language?: string | null; country?: string | null; timezone?: string | null }) => api.patch<{ customerId: string }>(`/demo-pipeline/leads/${leadId}/locale`, body),
+  mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),
+  config: () => api.get<DemoConfig>('/demo-pipeline/config'),
+  saveSettings: (body: Partial<Pick<DemoConfig, 'headlineMetric' | 'overrunWarningMinutes' | 'searchHorizonDays' | 'minNoticeMinutes' | 'slotGridMinutes'>>) => api.patch<DemoConfig>('/demo-pipeline/config', body),
+  saveProduct: (code: string, body: { durationMinutes: number; bufferMinutes: number }) => api.patch<DemoConfig>(`/demo-pipeline/products/${code}`, body),
+  businessAssociates: (page = 1, pageSize = 20) => api.get<{ total: number; items: StaffLocale[] }>('/demo-pipeline/business-associates', { page, pageSize }),
+  setBusinessAssociate: (id: string, body: { skills: string[]; maxDemosPerDay?: number; minGapMinutes?: number }) => api.patch<StaffLocale>(`/demo-pipeline/business-associates/${id}`, body),
+  myLocale: () => api.get<StaffLocale>('/demo-pipeline/locale'),
+  setMyLocale: (body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>('/demo-pipeline/locale', body),
+  setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body)
+};
+
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
 export interface QuotationListQuery { status?: string; approval?: string; ownerId?: string; customerId?: string; q?: string; page?: number; pageSize?: number }
 export const quotationsApi = {

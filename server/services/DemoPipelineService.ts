@@ -1,0 +1,71 @@
+import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import {
+  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+} from '../../shared/validation.js';
+import { parse } from '../http/validate.js';
+import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
+import { googleBusy } from '../meetings/worker.js';
+
+type Busy = (ids: string[], from: Date, to: Date) => Promise<Record<string, { start: string; end: string }[]>>;
+const DAY = 86_400_000;
+const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode, v);
+
+/**
+ * The demo pipeline: a telecaller books a Business Associate's demo during the call. The database matches the BA (products, language,
+ * hours, leave, holidays, demos, daily limit, least loaded) and books inside the BA's lock; this layer adds the BAs' Google Calendar busy
+ * times, which only the server can read.
+ */
+export class DemoPipelineService {
+  constructor(private readonly repo: DemoPipelineRepository, private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to)) {}
+
+  /** Google busy times of the candidate BAs over the window (a failing calendar is simply left out). */
+  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
+    const ids = await this.repo.candidates(lead, service, language);
+    if (!ids.length) return {};
+    try { return await this.busy(ids, from, to); } catch { return {}; }
+  }
+
+  context(lead: unknown): Promise<DemoBookingContext> { return this.repo.context(parse(uuidSchema, lead)); }
+
+  async slots(lead: unknown, query: unknown): Promise<DemoSlots> {
+    const id = parse(uuidSchema, lead);
+    const q = parse(demoSlotsQuerySchema, query ?? {});
+    const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date();
+    const to = q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Date.now() + 15 * DAY);
+    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to);
+    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy });
+  }
+
+  async book(lead: unknown, body: unknown): Promise<PipelineDemo> {
+    const id = parse(uuidSchema, lead);
+    const b = parse(demoBookSchema, body);
+    const start = new Date(b.startsAt);
+    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4));
+    return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null });
+  }
+
+  mine(query: unknown) {
+    const { page, pageSize } = parse(demoPageQuerySchema, query ?? {});
+    return this.repo.mine((page - 1) * pageSize, pageSize);
+  }
+  config(): Promise<DemoConfig> { return this.repo.config(); }
+  saveProduct(code: unknown, body: unknown) {
+    const b = parse(demoProductSettingSchema, body);
+    return this.repo.saveProduct(serviceCode(code), b.durationMinutes, b.bufferMinutes);
+  }
+  saveSettings(body: unknown) { return this.repo.saveSettings(parse(demoSettingsSchema, body)); }
+  profiles(query: unknown) {
+    const { page, pageSize } = parse(demoPageQuerySchema, query ?? {});
+    return this.repo.profiles((page - 1) * pageSize, pageSize);
+  }
+  setProfile(ba: unknown, body: unknown): Promise<StaffLocale> {
+    const b = parse(baDemoProfileSchema, body);
+    return this.repo.setProfile(parse(uuidSchema, ba), b.skills, b.maxDemosPerDay ?? null, b.minGapMinutes ?? null);
+  }
+  locale(profile?: unknown) { return this.repo.locale(profile ? parse(uuidSchema, profile) : null); }
+  setLocale(profile: unknown, body: unknown) { return this.repo.setLocale(profile ? parse(uuidSchema, profile) : null, parse(staffLocaleSchema, body)); }
+  setCustomerLocale(customer: unknown, body: unknown) {
+    const b = parse(customerLocaleSchema, body);
+    return this.repo.setCustomerLocale(parse(uuidSchema, customer), { language: b.language ?? null, country: b.country ?? null, timezone: b.timezone ?? null });
+  }
+}

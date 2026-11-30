@@ -31,6 +31,8 @@ const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-v
   'income', 'my-income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
   // the HR dashboard upgrade (docs/hr-dashboard-upgrade.md): the confirmation / internship reviews assigned to the head or CEO
   'employee-reviews',
+  // the demo pipeline (20270316000100): BA products and capacity, demo lengths
+  'demo-setup',
   // standard quotations (20270315000100): the department's quotations, the CEO's approvals
   'quotations'];
 const sorted = (a: string[]) => [...a].sort();
