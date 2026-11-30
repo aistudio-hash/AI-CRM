@@ -1,6 +1,7 @@
-// Browser test of the confirmation / internship review screens (docs/hr-dashboard-upgrade.md), at desktop and phone width: HR's list with
-// clickable cards and filters, a review with the Department Head's report, HR's decision (in-app confirmation, the request sent), the Department
-// Head's queue and evaluation form (draft, submit). The components are the real ones; the API is a fake.
+// Browser test of the confirmation / internship review screens (docs/hr-dashboard-upgrade.md), at desktop and phone width: HR's Employee
+// Confirmations (HR-only since 20270320000100: no Department Head / CEO columns, a Confirm column whose button confirms in the database), a review
+// page with HR's approval and decision, the Internship Reviews list that keeps its three reports, and the Department Head's internship queue and
+// evaluation form (draft, submit). The components are the real ones; the API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -28,10 +29,14 @@ const person = (id, name) => ({ id, name, active: true });
 const baseRow = () => ({
   id: ID, cycleType: 'PROBATION', profileId: 'p1', employeeName: 'Asha Verma', employeeCode: 'EMP-0042', departmentId: 'd1', department: 'Wabastore',
   designation: 'Telecaller', employmentType: 'Full-Time', joiningDate: '2026-09-14', periodMonths: 6, originalEnd: '2027-03-14', dueDate: '2027-03-14', daysLeft: 4,
-  round: 1, status: 'PENDING', overall: 'IN_REVIEW', reviewStarted: true, configIssue: null,
-  dh: { reviewer: person('h1', 'Ravi Head'), status: 'SUBMITTED' }, ceo: { reviewer: person('c1', 'Kiran CEO'), status: 'NOT_STARTED' },
-  hr: { reviewer: person('r1', 'Payal HR'), status: 'NOT_STARTED' }, decision: null, decidedAt: null, holdNextReview: null, extensionCount: 0
+  round: 1, status: 'PENDING', overall: 'OVERDUE', reviewStarted: true, configIssue: null,
+  dh: { reviewer: null, status: 'NOT_STARTED' }, ceo: { reviewer: null, status: 'NOT_STARTED' },
+  hr: { reviewer: person('r1', 'Payal HR'), status: 'NOT_STARTED' }, decision: null, decidedAt: null, holdNextReview: null, extensionCount: 0,
+  confirmedAt: null, confirmedBy: null, confirmedDaysLate: null
 });
+// the Department Head's internship review (their queue lists internships only)
+const internRow = () => ({ ...baseRow(), cycleType: 'INTERNSHIP', periodMonths: 3, overall: 'IN_REVIEW', dh: { reviewer: person('h1', 'Ravi Head'), status: 'NOT_STARTED' },
+  ceo: { reviewer: person('c1', 'Kiran CEO'), status: 'NOT_STARTED' } });
 let mode = 'hr';
 let calls = [];
 let row;
@@ -56,8 +61,8 @@ function api(req, res, body) {
   calls.push({ method: req.method, path: p, query: Object.fromEntries(u.searchParams), body });
   if (p === '/hr/reviews' && req.method === 'GET') {
     const q = Object.fromEntries(u.searchParams);
-    const rows = q.pendingRole === 'DH' ? [] : [row];
-    return ok(res, { today: '2027-03-10', canManage: true, departments: [{ id: 'd1', name: 'Wabastore' }], rows,
+    const rows = q.pendingRole === 'DH' || (q.window === 'UPCOMING' && row.status === 'PENDING') ? [] : [row];
+    return ok(res, { today: '2027-03-10', canManage: true, canConfirm: true, departments: [{ id: 'd1', name: 'Wabastore' }], rows,
       cards: { upcoming: 3, due10: 2, due4: 1, pendingDh: 0, pendingCeo: 1, pendingHr: 0, overdue: 0, confirmed: 5, extended: 1, internshipsUpcoming: 0, configIssues: 0 } });
   }
   if (p === '/hr/reviews/mine') return ok(res, { today: '2027-03-10', rows: [{ ...row, myRole: 'DH', myStatus: evals.find(e => e.role === 'DH')?.status ?? 'NOT_STARTED', attendance: detail().attendance }] });
@@ -69,8 +74,13 @@ function api(req, res, body) {
     row = { ...row, dh: { ...row.dh, status: e.status } };
     return ok(res, detail());
   }
+  if (p === `/hr/reviews/${ID}/confirm` && req.method === 'POST') {
+    if (row.status === 'CONFIRMING') return ok(res, { ...detail(), duplicate: true });
+    row = { ...row, status: 'CONFIRMING', overall: 'CONFIRMING', decision: 'CONFIRM', hr: { ...row.hr, status: 'CONFIRMED' }, confirmedAt: '2027-03-18T06:00:00Z',
+      confirmedBy: person('r1', 'Payal HR'), confirmedDaysLate: 4 };
+    return ok(res, detail());
+  }
   if (p === `/hr/reviews/${ID}/decide`) {
-    if (body.decision === 'CONFIRM' && !body.exceptional) return fail(res, 409, 'CONFLICT', 'The Department Head and CEO reports are both needed before the final decision.');
     row = { ...row, status: 'ON_HOLD', overall: 'ON_HOLD', decision: 'HOLD' };
     return ok(res, detail());
   }
@@ -103,35 +113,60 @@ try {
     page.on('pageerror', e => errors.push(String(e)));
     page.on('dialog', d => { errors.push('native dialog: ' + d.message()); d.dismiss(); });
 
-    // ---- HR
-    mode = 'hr'; calls = []; row = baseRow();
-    evals = [{ id: 'e-dh', round: 1, role: 'DH', reviewer: person('h1', 'Ravi Head'), status: 'SUBMITTED', ratings: { calling: 4, work_quality: null }, answers: { strengths: 'Very consistent caller', recommendationReason: 'Ready' },
-      recommendation: 'CONFIRM', submittedAt: '2027-03-06T06:00:00Z', version: 1, returnedReason: null, returnedAt: null, returnedBy: null, updatedAt: '2027-03-06T06:00:00Z', versions: 1 }];
+    // ---- HR: Employee Confirmations (HR only)
+    mode = 'hr'; calls = []; row = { ...baseRow(), daysLeft: -4 }; evals = [];
     await page.goto(base);
     await page.evaluate(() => window.mountHr('PROBATION'));
     await page.getByTestId('review-cards').waitFor();
-    check(/Due within 4 days\s*1/.test(await page.getByTestId('review-cards').innerText()), `${label}: the summary cards show the counts`);
-    await page.getByTestId('card-pending-dh').click();
+    const cards = await page.getByTestId('review-cards').innerText();
+    check(/Due within 4 days\s*1/.test(cards), `${label}: the summary cards show the counts`);
+    check(await page.getByTestId('card-pending-dh').count() === 0 && await page.getByTestId('card-pending-ceo').count() === 0 && !/Pending CEO reviews/.test(cards),
+      `${label}: no Department Head / CEO cards on Employee Confirmations`);
+    await page.getByRole('button', { name: /Upcoming confirmations/ }).click();
     await page.getByText('No confirmations match these filters.').waitFor();
-    check(calls.some(c => c.path === '/hr/reviews' && c.query.pendingRole === 'DH' && c.query.type === 'PROBATION'), `${label}: a card filters the list on the server`, calls.at(-1));
-    await page.getByTestId('card-pending-dh').click();
-    const openBtn = label === 'phone' ? page.getByTestId('review-list-mobile').getByRole('button').first() : page.getByRole('button', { name: 'View details' });
+    check(calls.some(c => c.path === '/hr/reviews' && c.query.window === 'UPCOMING' && c.query.type === 'PROBATION'), `${label}: a card filters the list on the server`, calls.at(-1));
+    await page.getByRole('button', { name: /Upcoming confirmations/ }).click();
+    if (label === 'desktop') {
+      await page.getByTestId('review-table').waitFor();
+      const heads = await page.getByTestId('review-table').locator('thead th').allInnerTexts();
+      check(JSON.stringify(heads.map(h => h.trim())) === JSON.stringify(['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Confirmation', 'Remaining', 'HR', 'Status', 'Confirm']),
+        `${label}: the columns are Employee ... Remaining, HR, Status, Confirm (no Department Head / CEO)`, heads);
+      check(/4 days overdue/.test(await page.getByTestId('review-table').innerText()), `${label}: the overdue row says how late it is`);
+    } else {
+      await page.getByTestId('review-list-mobile').waitFor();
+      const m = await page.getByTestId('review-list-mobile').innerText();
+      check(!/DH|CEO/.test(m) && /HR/.test(m), `${label}: the phone card shows HR approval only`, m);
+    }
+    // Confirm: the in-app confirmation, then the request; the row turns Confirmed
+    const list = page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile');
+    await list.getByTestId('confirm-employee').click();
+    const dlg = page.getByRole('dialog').filter({ hasText: 'Confirm Asha Verma?' });
+    check(/4 days overdue/.test(await dlg.innerText()) && /joining date and the confirmation due date stay as they are/.test(await dlg.innerText()),
+      `${label}: the Confirm dialog shows the due date, how overdue, and that the dates do not change`);
+    await dlg.getByRole('button', { name: 'Confirm employee' }).click();
+    await page.getByText('Asha Verma is confirmed.').first().waitFor();
+    check(calls.filter(c => c.path === `/hr/reviews/${ID}/confirm` && c.method === 'POST').length === 1, `${label}: one confirm request is sent`);
+    await list.getByTestId('confirmed-label').waitFor();
+    const after = await list.innerText();
+    check(/Confirmed/.test(after) && /4 days late/.test(after) && !/4 days overdue/.test(after) && await page.getByTestId('confirm-employee').count() === 0,
+      `${label}: after a refresh from the server the row shows Confirmed (and when / how late), and no Confirm button`, after);
+    check(calls.filter(c => c.path === '/hr/reviews').length >= 3, `${label}: the list was reloaded from the server after confirming`);
+
+    // the review page: HR's approval only, and HR's decision
+    row = { ...baseRow(), daysLeft: 4, overall: 'AWAITING_HR_DECISION' };
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    const openBtn = label === 'phone' ? page.getByTestId('review-list-mobile').getByRole('button').first() : page.getByRole('button', { name: 'Asha Verma, view details' });
     await openBtn.click();
     await page.getByTestId('review-detail').waitFor();
     const reports = await page.getByTestId('review-reports').innerText();
-    check(/Ravi Head/.test(reports) && /Very consistent caller/.test(reports) && /Calling performance/.test(reports) && /Not applicable/.test(reports),
-      `${label}: HR reads the Department Head's report, with the Telecaller criteria and "not applicable"`, reports);
+    check(/approved by HR only/.test(reports) && /Payal HR/.test(reports) && !/Kiran CEO|Ravi Head/.test(reports), `${label}: the review page shows HR's approval only`, reports);
     check(/112/.test(await page.getByTestId('review-attendance').innerText()), `${label}: the attendance summary is shown`);
     check(/No task records for this period/.test(await page.getByTestId('review-detail').innerText()), `${label}: missing task data is not shown as zero`);
     check(/some failed/.test(await page.getByTestId('review-history').innerText()), `${label}: a failed reminder is flagged in the history`);
-    // the decision: refused without the CEO report, then put on hold
-    await page.getByTestId('decision-select').selectOption('CONFIRM');
-    await page.getByTestId('decision-reason').fill('The Department Head recommends confirmation');
-    await page.getByRole('button', { name: 'Record decision' }).click();
-    await page.getByRole('dialog').filter({ hasText: 'Confirm employee: Asha Verma?' }).getByRole('button', { name: 'Confirm employee' }).click();
-    await page.getByText('The Department Head and CEO reports are both needed before the final decision.').first().waitFor();
-    check(calls.some(c => c.path.endsWith('/decide') && c.body.decision === 'CONFIRM' && c.body.reason.startsWith('The Department Head')), `${label}: the decision request carries the decision and the reason`);
+    check(!/Both management reports are required/.test(await page.getByTestId('decision-form').innerText()), `${label}: the decision does not wait for management reports`);
     await page.getByTestId('decision-select').selectOption('HOLD');
+    await page.getByTestId('decision-reason').fill('Waiting for the project result');
     await page.locator('input[type="date"]').last().fill('2027-04-01');
     await page.getByRole('button', { name: 'Record decision' }).click();
     await page.getByRole('dialog').filter({ hasText: 'Keep decision on hold' }).getByRole('button', { name: 'Keep decision on hold' }).click();
@@ -142,8 +177,18 @@ try {
     const wideHr = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wideHr <= 1, `${label}: no sideways scrolling (HR)`, wideHr);
 
+    // ---- HR: Internship Reviews keep the Department Head / CEO reports
+    row = internRow(); evals = [];
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('INTERNSHIP'));
+    await page.getByTestId('card-pending-dh').waitFor();
+    if (label === 'desktop') {
+      const iheads = await page.getByTestId('review-table').locator('thead th').allInnerTexts();
+      check(iheads.includes('Department Head') && iheads.includes('CEO') && !iheads.includes('Confirm'), `${label}: Internship Reviews still show the Department Head and CEO columns`, iheads);
+    }
+
     // ---- the Department Head
-    mode = 'dh'; calls = []; row = { ...baseRow(), dh: { reviewer: person('h1', 'Ravi Head'), status: 'NOT_STARTED' } }; evals = [];
+    mode = 'dh'; calls = []; row = internRow(); evals = [];
     await page.goto(base);
     await page.evaluate(() => window.mountMine());
     await page.getByTestId('my-reviews').waitFor();
@@ -156,11 +201,11 @@ try {
     await page.getByText('Draft saved. It is not submitted yet.').first().waitFor();
     check(calls.some(c => c.path.endsWith('/evaluation') && c.body.submit === false && c.body.ratings.calling === 4 && c.body.ratings.work_quality === null && c.body.role === 'DH'),
       `${label}: a draft is saved with the ratings ("not applicable" is null)`);
-    await page.getByRole('radio', { name: 'Recommend confirmation', exact: true }).check();
+    await page.getByRole('radio', { name: 'Successfully complete internship', exact: true }).check();
     await page.getByRole('button', { name: 'Submit evaluation' }).click();
     await page.getByRole('dialog').filter({ hasText: 'Submit your Department Head evaluation?' }).getByRole('button', { name: 'Submit evaluation' }).click();
     await page.getByText('Evaluation submitted to HR.').first().waitFor();
-    check(calls.some(c => c.path.endsWith('/evaluation') && c.body.submit === true && c.body.recommendation === 'CONFIRM'), `${label}: submitting sends the recommendation`);
+    check(calls.some(c => c.path.endsWith('/evaluation') && c.body.submit === true && c.body.recommendation === 'COMPLETE'), `${label}: submitting sends the recommendation`);
     check(await page.getByTestId('review-form').count() === 0, `${label}: after submitting the form is closed (no silent change)`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 1, `${label}: no sideways scrolling`, wide);

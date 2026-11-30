@@ -783,6 +783,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/reviews/:id/return', handler: hrUpgrade.returnEvaluation, options: S },
   { method: 'POST', path: '/hr/reviews/:id/reassign', handler: hrUpgrade.reassign, options: S },
   { method: 'POST', path: '/hr/reviews/:id/start', handler: hrUpgrade.start, options: S },
+  { method: 'POST', path: '/hr/reviews/:id/confirm', handler: hrUpgrade.confirm, options: S },
   { method: 'POST', path: '/hr/reviews/:id/decide', handler: hrUpgrade.decide, options: S },
   { method: 'GET', path: '/hr/holidays', handler: hrUpgrade.holidays },
   { method: 'POST', path: '/hr/holidays', handler: hrUpgrade.setHoliday, options: S },

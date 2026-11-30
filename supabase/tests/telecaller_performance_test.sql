@@ -10,6 +10,8 @@
 \echo '--- 142. Telecaller weekly performance'
 reset role;
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
+-- ... and the HR-only confirmation (20270320000100) that replaces some of those functions, so the latest definitions are tested
+\i supabase/migrations/20270320000100_hr_only_employee_confirmation.sql
 \i supabase/migrations/20270312000200_attendance_statement.sql
 \i supabase/migrations/20270312000300_telecaller_performance.sql
 \i supabase/migrations/20270312000300_telecaller_performance.sql

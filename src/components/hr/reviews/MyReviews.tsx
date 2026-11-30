@@ -8,10 +8,11 @@ import { daysText, fmtDate, hours, openReview, OverallStatus, ReportStatus, Stat
 const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
 
 /**
- * Department Head and CEO dashboards > Employee Confirmation Reviews (Phases 1 and 4): the reviews assigned to me, soonest first, with a short
+ * Department Head and CEO dashboards > Internship Reviews (Phases 1 and 4): the reviews assigned to me, soonest first, with a short
  * attendance line and my report's status. "Submit review" opens the review with my evaluation form. The database lists only my assignments.
+ * Employee confirmations (probation) are approved by HR only since 20270320000100, so they are no longer assigned here.
  */
-export const MyReviews: React.FC<{ title?: string; showSummary?: boolean }> = ({ title = 'Employee Confirmation Reviews', showSummary = false }) => {
+export const MyReviews: React.FC<{ title?: string; showSummary?: boolean }> = ({ title = 'Internship Reviews', showSummary = false }) => {
   const [q, setQ] = useState<ReviewQueue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => hrReviewsApi.mine().then(x => { setQ(x); setError(null); }, e => setError(errText(e, 'Your reviews could not be loaded.'))), []);
@@ -30,14 +31,13 @@ export const MyReviews: React.FC<{ title?: string; showSummary?: boolean }> = ({
       {!q ? <Spinner /> : (
         <>
           {showSummary && (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <StatCard label="Upcoming confirmations" value={rows.filter(r => r.cycleType === 'PROBATION' && r.status === 'PENDING' && r.daysLeft >= 0).length} />
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <StatCard label="Upcoming internship completions" value={rows.filter(r => r.cycleType === 'INTERNSHIP' && r.status === 'PENDING' && r.daysLeft >= 0).length} />
               <StatCard label="Pending my review" value={pending.length} tone={pending.length ? 'warn' : 'default'} />
               <StatCard label="Overdue" value={rows.filter(r => r.myStatus === 'OVERDUE').length} tone="danger" />
             </div>
           )}
-          {rows.length === 0 ? <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-200 p-4 text-center">No confirmation or internship reviews are assigned to you.</p> : (
+          {rows.length === 0 ? <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-200 p-4 text-center">No internship reviews are assigned to you. Employee confirmations are approved by HR.</p> : (
             <ul className="space-y-2">
               {rows.map(r => (
                 <li key={r.id} className="rounded-2xl border border-slate-200 bg-white p-3 flex flex-col sm:flex-row sm:items-center gap-2 sm:justify-between">

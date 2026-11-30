@@ -9,6 +9,8 @@ reset role;
 -- earlier suites re-run older migrations (which redefine the dashboard trigger): apply this one again, twice (it must be safe to re-run)
 \i supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql
 \i supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql
+-- ... and the HR-only confirmation (20270320000100) that replaces some of those functions, so the latest definitions are tested
+\i supabase/migrations/20270320000100_hr_only_employee_confirmation.sql
 select set_config('request.jwt.claims', '', false);
 
 select test.check((select division = 'GENERAL' from teams where id = test.team('digitree', 'Digitree HR')), 'Digitree has its own General "Digitree HR" team');

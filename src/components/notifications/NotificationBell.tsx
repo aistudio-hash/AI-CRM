@@ -4,6 +4,7 @@ import { useNotifications } from '../../context/NotificationContext';
 import { SideDrawer } from '../common/SideDrawer';
 import { openNotificationTarget } from './openNotification';
 import { MyAvailabilityBadge } from '../meetings/CeoPresence';
+import { DirectorAvailabilityIndicator } from '../meetings/CeoArrival';
 import { fullTime } from '../../lib/notifications/notificationCategory';
 import { Paged } from '../common/Paged';
 
@@ -19,6 +20,8 @@ export const NotificationBell: React.FC = () => {
     <>
       {/* the CEO's live meeting availability, on every dashboard (Realtime) */}
       <MyAvailabilityBadge />
+      {/* the Managing Director's availability as HR saved it (CEO Availability), beside the bell on every employee dashboard (Realtime) */}
+      <DirectorAvailabilityIndicator />
       <button
         type="button"
         onClick={() => setOpen(true)}

@@ -202,3 +202,36 @@ These are the phase requirements of the task. Each is ticked in **Progress** onl
 - Department HR's scope is tested in the API test only: the SQL suite re-runs older migrations that clear the Department HR role.
 - The screens do not yet offer "change a target from a date" (`PATCH`), the review list / Pending queue page or editing an open plan; the API has them.
 
+
+## HR-only employee confirmation (migration `20270320000100_hr_only_employee_confirmation.sql`)
+
+Employee confirmations (probation cycles) are now approved by **HR only**. Internship reviews are unchanged (Department Head, CEO and HR reports).
+The migration is additive and safe to run twice; it replaces functions only and clears the "reviewer missing" flag on open probation cycles.
+
+**HR > Employee Confirmations** table: Employee | Department | Designation | Type | Joining | Confirmation | Remaining | HR | Status | Confirm.
+The Department Head and CEO columns and the "Pending Department Head / CEO reviews" cards are gone from this page (they stay on Internship Reviews).
+The employee's name opens the review page, as "View details" did.
+
+**Confirm** (`POST /hr/reviews/:id/confirm`, `{ note? }` -> `hr_review_confirm`):
+
+- Who: the HR Department Head / Team Head, the department's own HR (Department HR) and the Super Admin (`private.rv_can_decide`, the same people who record
+  the final decision). Never the employee. HR Assistants, Department Heads, CEOs and Team Leads cannot confirm; the database refuses (`FORBIDDEN` / `NOT_FOUND`).
+  The list's `canConfirm` only decides whether the button is shown.
+- What: confirms the **existing** record (Pending / Upcoming, Overdue, Awaiting HR decision or On hold) through the existing path: CONFIRMING, the confirmation
+  e-mails queued and sent, APPROVED once sent (paid leave follows APPROVED, as before). No new record is created.
+- Saved: `approved_by` / `approved_at` (who and when), the decision fields, one `hr_review_decisions` row with `wasOverdue`, `daysOverdue`, `previousStatus` and
+  the due date, the audit entry `EMPLOYEE_CONFIRMED_BY_HR` (before / after). `EMPLOYEE_CONFIRMED` stays the audit of the moment the e-mail is sent.
+- The joining date and the confirmation due date are never changed. A confirmed employee leaves the Overdue list and can never become overdue again
+  (only PENDING cycles are overdue). The Remaining column shows "Confirmed <date> (N days late)".
+- A second press (double click, retry) changes nothing and returns `duplicate: true`.
+
+**What else changed for probation cycles:** no Department Head / CEO reviewer is assigned (`rv_assign`), reminders go to HR only (`rv_remind`, e-mail wording
+"press Confirm in Employee Confirmations"), `hr_review_my_queue` lists internships only (the Department Head / CEO menu entry is now **Internship Reviews**),
+`hr_review_save` / `hr_review_reassign` refuse the DH / CEO roles (`CONFLICT`), and neither `hr_review_decide` nor `hr_confirm_probation` waits for those
+reports. `hr_confirm_probation` no longer lets the employee's own (non-HR) Department Head confirm; they still see and may close the record as before.
+The HR report status reads **Confirmed** once HR confirmed; a started, undecided confirmation reads **Awaiting HR decision**. Earlier Department Head / CEO
+reports stay in the database (history).
+
+**Tests:** `hr_review_cycles_test.sql` (HR-only reminders and decisions, the Confirm button on Pending, Overdue and On hold, saved dates, duplicates,
+every refusal, no re-overdue after a planner run; the Department Head / CEO mechanics on an internship cycle), `hr_email_test.sql`, and the
+"reviews API" checks of `api_integration.test.ts`.

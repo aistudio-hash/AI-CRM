@@ -189,8 +189,8 @@ select test.login('dh_wab');
 select test.must_fail($$select hr_dismiss_probation((select id from cyc_over), 'x')$$, 'closing needs a reason', 'Say why');
 select test.check(hr_dismiss_probation((select id from cyc_over), 'Confirmed on paper last year') ->> 'status' = 'DISMISSED',
   'the employee''s Department Head can close a cycle with a reason');
--- the final decision is HR's once the review has started (20270312000100): the Department Head writes the evaluation, HR confirms
-select test.must_fail($$select hr_confirm_probation((select id from cyc_prob2), date '2027-03-20')$$, 'but the final decision of a started review is HR''s', 'HR records the final decision');
+-- confirmation is HR's approval alone (20270320000100): the employee's Department Head cannot confirm
+select test.must_fail($$select hr_confirm_probation((select id from cyc_prob2), date '2027-03-20')$$, 'but only HR confirms (not the Department Head)', 'FORBIDDEN');
 select test.login('hr_head');
 select test.check(hr_confirm_probation((select id from cyc_prob2), date '2027-03-20') ->> 'status' = 'CONFIRMING', 'and HR confirms one');
 select test.must_fail($$select hr_confirm_probation((select id from cyc_prob2), date '2000-01-01')$$, 'a confirmation in progress cannot be decided again', 'already in progress');

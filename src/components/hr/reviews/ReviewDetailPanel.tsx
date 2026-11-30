@@ -131,7 +131,8 @@ const EvaluationForm: React.FC<{ d: ReviewDetail; role: 'DH' | 'CEO'; onSaved: (
 /** HR's evaluation and the final decision. */
 const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => void }> = ({ d, onDone }) => {
   const type = d.cycleType;
-  const reportsIn = d.dh.status === 'SUBMITTED' && d.ceo.status === 'SUBMITTED';
+  // a probation confirmation is HR's decision alone (20270320000100); an internship still needs both management reports
+  const reportsIn = type === 'PROBATION' || (d.dh.status === 'SUBMITTED' && d.ceo.status === 'SUBMITTED');
   const hrPrev = d.evaluations.find(e => e.role === 'HR' && e.round === d.round);
   const [answers, setAnswers] = useState<Record<string, string>>(hrPrev?.answers ?? {});
   const [ratings, setRatings] = useState<Record<string, number | null>>(hrPrev?.ratings ?? {});
@@ -155,7 +156,8 @@ const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => voi
         : decision === 'NOT_CONFIRM' || decision === 'NOT_CONTINUE' ? 'This records the decision only. The account is not changed; any exit follows the offboarding process.'
         : decision === 'CONVERT' ? 'The same employee record becomes full-time (same employee ID and history). A full-time probation review is opened; nothing is confirmed by this.'
         : 'This is recorded with your name and the reasons.',
-      details: [`Department Head: ${d.dh.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, `CEO: ${d.ceo.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, ...(needsReports ? ['Exceptional decision (a report is missing)'] : [])],
+      details: type === 'PROBATION' ? ['Approved by HR (no Department Head or CEO report is needed)']
+        : [`Department Head: ${d.dh.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, `CEO: ${d.ceo.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, ...(needsReports ? ['Exceptional decision (a report is missing)'] : [])],
       confirmLabel: label
     } as Parameters<typeof confirmAction>[0]);
     if (!ok) return;
@@ -287,9 +289,10 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
         {d.meetings.length > 0 && <p className="text-xs text-slate-600">HR meetings in the period: {d.meetings.map(m => `${m.title} (${fmtDate(m.startsAt)})`).join('; ')}</p>}
       </Section>
 
-      <Section title="Reviewers and reports" icon={UserCog} testId="review-reports">
+      <Section title={d.cycleType === 'PROBATION' ? 'HR approval' : 'Reviewers and reports'} icon={UserCog} testId="review-reports">
+        {d.cycleType === 'PROBATION' && <p className="text-xs text-slate-500">Employee confirmations are approved by HR only. No Department Head or CEO report is needed.</p>}
         <div className="grid sm:grid-cols-3 gap-2">
-          {(['DH', 'CEO', 'HR'] as ReviewerRole[]).map(r => {
+          {((d.cycleType === 'PROBATION' ? ['HR'] : ['DH', 'CEO', 'HR']) as ReviewerRole[]).map(r => {
             const s = r === 'DH' ? d.dh : r === 'CEO' ? d.ceo : d.hr;
             return (
               <div key={r} className="rounded-xl border border-slate-200 p-2 text-xs space-y-1">
@@ -323,7 +326,7 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
           <div className="mt-2 space-y-2">{earlier.map(e => <EvaluationView key={e.id} e={e} type={d.cycleType} family={family} />)}</div></details>}
       </Section>
 
-      {pending && (d.myRole === 'DH' || d.myRole === 'CEO') && (d.myRole === 'DH' ? d.dh : d.ceo).status !== 'SUBMITTED' && (
+      {pending && d.cycleType === 'INTERNSHIP' && (d.myRole === 'DH' || d.myRole === 'CEO') && (d.myRole === 'DH' ? d.dh : d.ceo).status !== 'SUBMITTED' && (
         <EvaluationForm key={`${d.round}-${d.myRole}`} d={d} role={d.myRole} onSaved={changed} />
       )}
       {d.canDecide && <DecisionForm key={d.round} d={d} onDone={changed} />}
