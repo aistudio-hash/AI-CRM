@@ -28,7 +28,8 @@ const ids = (o: Partial<SalesHeadNavOptions>) => {
 
 // the entries of the old flat menu (before the sections)
 const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-visits-group', 'assign-task', 'tasks', 'work-updates', 'performance', 'telecaller-group', 'business-associate-group', 'top-performers',
-  'income', 'my-income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
+  // My Income is part of the Wallet (in every dashboard's shell), so it is no longer a menu entry here
+  'income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
   // the HR dashboard upgrade (docs/hr-dashboard-upgrade.md): the confirmation / internship reviews assigned to the head or CEO
   'employee-reviews',
   // the demo pipeline (20270316000100): BA products and capacity, demo lengths
@@ -41,13 +42,13 @@ const sorted = (a: string[]) => [...a].sort();
 
 let m = ids({});
 check(JSON.stringify(m.labels) === JSON.stringify([undefined, 'Leads', 'My Sales', 'Work', 'Income & Reports', 'Customers', 'Team', 'Communication']), 'the Department Head\'s menu reads in sections: Overview on top, then Leads, My Sales, Work, Income & Reports, Customers, Team, Communication', m.labels);
-check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted(OLD_TOP)), 'no entry of the old flat menu is lost; the only ones added are Assign Task and Employee Confirmation Reviews', m.top);
+check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted(OLD_TOP)), 'no entry of the old flat menu is lost (My Income moved into the Wallet); the only ones added are Assign Task and Employee Confirmation Reviews', m.top);
 check(new Set(m.all).size === m.all.length, 'no entry is listed twice (parents and their pages)');
 check(m.groups.every(g => g.items.length > 0), 'no section is empty');
 check(m.groups[0].items.map(i => i.id).join() === 'overview', 'Overview is alone on top (the shell adds Attendance and Meetings above it)');
 const section = (label: string) => m.groups.find(g => g.label === label)!.items.map(i => i.id);
 check(section('Leads').join() === 'leads,sheet-upload,telecaller-sheets,field-visits-group,lead-whatsapp', 'Leads holds the lead flow: Lead list / assign, Sheet Upload, Telecaller Sheets, Field Visits, Lead Welcome WhatsApp', section('Leads'));
-check(section('My Sales').join() === 'my-leads-group,my-income', 'My Sales holds the head\'s own leads and income');
+check(section('My Sales').join() === 'my-leads-group', 'My Sales holds the head\'s own leads (My Income is part of the Wallet)');
 check(section('Team').join() === 'team,employee-reviews,telecaller-group,business-associate-group', 'Team holds Team Members & Access, the Employee Confirmation Reviews and the role lists');
 check(section('Communication').join() === 'raise-issue,chat,notifications', 'Communication holds Raise an Issue, Chat and the Notification Center');
 

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Briefcase, ClipboardList, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, SlidersHorizontal, UserPlus, Users , FileText } from 'lucide-react';
+import { Bell, Briefcase, ClipboardList, Headphones, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, SlidersHorizontal, UserPlus, Users , FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FieldVisitTrackerView } from '../common/FieldVisitTrackerView';
 import { ActiveFieldVisits } from '../field-visit/ActiveFieldVisits';
@@ -25,7 +25,7 @@ import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamP
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
-import { IncomePage } from '../income/IncomePage';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { IncentiveSetup } from '../income/IncentiveSetup';
@@ -88,7 +88,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       // sales incentives (20270119000100): a Sales Team Lead's own income and the amounts they pass to their members
       ...(sales ? [{
         label: 'Income',
-        items: [{ id: 'my-income', label: 'My Income', icon: IndianRupee }, { id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal }]
+        items: [{ id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal }]
       }] : support ? [{ label: 'Income', items: [{ id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal }] }] : []),
       ...(crocodial.self || crocodial.team ? [{
         // Crocodial (read-only calling app): the Team Lead's own activity and leads when they are connected, and the connected people they lead
@@ -169,7 +169,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'raise-issue' && <IssuesRoute />}
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
-      {nav === 'my-income' && sales && <IncomePage />}
+      {nav === 'my-income' && sales && <OpenWalletInstead />}
       {nav === 'quotations' && sales && <QuotationsPage key={navNonce} />}
       {nav === 'demo-performance' && sales && <DemoPerformancePage key={navNonce} />}
       {nav === 'incentive-setup' && (sales || support) && <IncentiveSetup side={support ? 'SUPPORT' : 'SALES'} />}

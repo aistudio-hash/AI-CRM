@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { IncentiveProgress } from '../income/IncentiveProgress';
 import { RefreshCw, Wallet } from 'lucide-react';
 import { incomeApi, rupees } from '../../lib/income';
 import { payoutsApi, STATUS_LABEL as PAYOUT_LABEL, STATUS_TONE as PAYOUT_TONE, methodLine, type PayoutRequest } from '../../lib/payouts';
@@ -177,6 +178,8 @@ const WalletContent: React.FC = () => {
             <Tile label="Paid incentives" value={rupees(s.incentives.paidOut)} hint="Withdrawn so far" />
             <Tile label="Reversed" value={rupees(s.incentives.reversed)} hint="Taken back when a payment is reversed" />
           </div>
+          {/* targets and this month's activity (formerly on My Income) */}
+          <IncentiveProgress />
           <Notice tone="info">An incentive is credited to your wallet as soon as its rule is met (for example when Accounts verifies a customer's payment). If that payment is reversed, the incentive is reversed too and you are told.</Notice>
           <IncentiveLedger />
         </div>
