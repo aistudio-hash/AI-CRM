@@ -34,7 +34,9 @@ const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-v
   // the demo pipeline (20270316000100): BA products and capacity, demo lengths
   'demo-setup',
   // standard quotations (20270315000100): the department's quotations, the CEO's approvals
-  'quotations'];
+  'quotations',
+  // demo performance and the language gap (20270318000100)
+  'demo-performance'];
 const sorted = (a: string[]) => [...a].sort();
 
 let m = ids({});

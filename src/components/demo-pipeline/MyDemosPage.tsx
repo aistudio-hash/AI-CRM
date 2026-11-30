@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { PipelineDemo } from '../../../shared/contracts';
+import type { DemoPerformanceRow, PipelineDemo } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
 import { FEED_PAGE_SIZE } from '../../lib/paging';
@@ -18,10 +18,21 @@ export const MyDemosPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(() => { setError(null); demoPipelineApi.mine(page, FEED_PAGE_SIZE).then(setData, err => (setError(errorMessage(err)), setData({ total: 0, items: [] }))); }, [page]);
   useEffect(load, [load]);
+  // this week's own figures (20270318000100): the MD's headline metric first
+  const [mine, setMine] = useState<{ row: DemoPerformanceRow | null; metric: string } | null>(null);
+  useEffect(() => { demoPipelineApi.performance({ role: 'TELECALLER' }).then(r => setMine({ row: r.rows[0] ?? null, metric: r.headlineMetric }), () => setMine(null)); }, []);
   return (
     <div className="space-y-5">
       <PageTitle title="My Demos" subtitle="The demos you booked. The demo incentive counts when the demo is completed with the authorised person present." />
       {error && <ErrorBanner message={error} onRetry={load} />}
+      {mine?.row && (
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">
+          {[['Completed this week', String(mine.row.completed)], ['Booked this week', String(mine.row.booked ?? 0)], ['Show rate', mine.row.showRate === null ? '–' : `${mine.row.showRate}%`],
+            ['Rank in your group', mine.row.peerRank ? `${mine.row.peerRank} of ${mine.row.peerSize}` : 'Not evaluated yet']].map(([k, v]) => (
+            <div key={k} className="rounded-xl border border-slate-200 bg-white p-3"><div className="text-[11px] text-slate-500">{k}</div><div className="text-lg font-extrabold text-slate-900">{v}</div></div>
+          ))}
+        </div>
+      )}
       <Card>
         {data === null ? <Spinner label="Loading demos…" /> : data.items.length === 0 ? (
           <EmptyState title="No demo booked yet">Open a lead and press Book demo while the client is on the call.</EmptyState>

@@ -1,6 +1,6 @@
 import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
-  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoOverrunSchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
@@ -23,6 +23,25 @@ export class DemoPipelineService {
     private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to),
     private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 })
   ) {}
+
+  // ---- performance and the language gap (heads, the CEO, the MD, HR; a person sees their own figures)
+  performance(query: unknown) {
+    const q = parse(demoPerformanceQuerySchema, query ?? {});
+    return this.repo.performance(q.role, q.week ?? null, q.departmentId ?? null, (q.page - 1) * q.pageSize, q.pageSize);
+  }
+  languageGap(query: unknown) {
+    const q = parse(demoLanguageGapQuerySchema, query ?? {});
+    return this.repo.languageGap(q.from ?? null, q.to ?? null, (q.page - 1) * q.pageSize, q.pageSize);
+  }
+  /** The whole gap report as CSV (every row of the period, for a spreadsheet). */
+  async languageGapCsv(query: unknown): Promise<{ fileName: string; csv: string }> {
+    const q = parse(demoLanguageGapQuerySchema, query ?? {});
+    const r = await this.repo.languageGap(q.from ?? null, q.to ?? null, 0, 1000);
+    const cell = (v: unknown) => { const t = String(v ?? ''); return /[",\n]/.test(t) || /^[=+\-@]/.test(t) ? `"${t.replace(/^([=+\-@])/, "'$1").replace(/"/g, '""')}"` : t; };
+    const head = ['Language', 'Country', 'Demos with an interpreter', 'Previous period', 'Searches nobody could serve', 'Previous period', 'Leads waiting for a demo', 'BAs who speak it'];
+    const lines = [head, ...r.rows.map(x => [x.language, x.country ?? '', x.interpretedDemos, x.interpretedBefore, x.unmetRequests, x.unmetBefore, x.leadsWaiting, x.baSpeakers])];
+    return { fileName: `language-gap-${r.from}-to-${r.to}.csv`, csv: lines.map(l => l.map(cell).join(',')).join('\r\n') + '\r\n' };
+  }
 
   // ---- during the demo (the Business Associate)
   day(query: unknown) { return this.repo.day(parse(demoDayQuerySchema, query ?? {}).day ?? null); }
@@ -58,6 +77,8 @@ export class DemoPipelineService {
     const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date();
     const to = q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Date.now() + 15 * DAY);
     const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to);
+    // a language nobody speaks is the hiring signal of the language gap report (recorded once a day per lead; never fails the search)
+    if (q.language) await this.repo.logLanguageRequest(id, q.serviceCode, q.language).catch(() => undefined);
     return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy });
   }
 
