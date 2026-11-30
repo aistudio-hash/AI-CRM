@@ -4,6 +4,7 @@ import { sendEmail, type MailAttachment } from '../automations/providers.js';
 import { EMAIL_RE, maskEmail } from '../automations/rules.js';
 import type { RenderedEmail } from '../automations/templates.js';
 import { COMPANY_DETAILS } from './pdf.js';
+import { skipNonTester } from '../security/stagingGuard.js';
 
 /**
  * E-mailing an invoice PDF through the CRM's existing mail setup (nodemailer over SMTP, or Resend / Brevo), signed as the
@@ -86,7 +87,7 @@ export function sendBlocker(s: AutomationSettings, to: string | null): string | 
   if (s.mode === 'off') return 'E-mail sending is switched off (AUTOMATION_MODE=off).';
   if (s.mode !== 'live') return 'Dry run: nothing is sent while AUTOMATION_MODE is not "live".';
   if (!liveChannels(s).includes('EMAIL')) return 'E-mail sending is not configured (set EMAIL_PROVIDER and its credentials).';
-  if (s.testRecipients && !s.testRecipients.emails.has(to.toLowerCase())) return `Test mode: ${maskEmail(to)} is not a test recipient.`;
+  if (skipNonTester(s.testRecipients, to.toLowerCase())) return `Test mode: ${maskEmail(to)} is not a test recipient.`;
   return null;
 }
 

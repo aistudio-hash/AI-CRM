@@ -5,6 +5,7 @@ import { automationSettings, hrSenderName, liveChannels, senderSettings, type Au
 import { renderHrEmail, type HrMailPayload } from './hrTemplates.js';
 import { sendEmail } from './providers.js';
 import { EMAIL_RE, maskEmail } from './rules.js';
+import { skipNonTester, onlyTestRecipients } from '../security/stagingGuard.js';
 
 /**
  * Sends the queued HR e-mails (public.hr_email_events). The database decides WHAT is due (hr_schedule_emails: birthdays,
@@ -47,7 +48,7 @@ async function processEvent(s: AutomationSettings, ev: ClaimedEvent): Promise<Ou
   if (!EMAIL_RE.test(to)) return { outcome: 'SKIPPED', detail: 'No valid e-mail address for the recipient.' };
   const mail = renderHrEmail(ev.kind, ev.payload, { appUrl: s.appUrl });
   if (s.mode !== 'live') return { outcome: 'DRY_RUN', detail: `Dry run – not sent: "${mail.subject}" to ${maskEmail(to)}` };
-  if (s.testRecipients && !s.testRecipients.emails.has(to)) {
+  if (skipNonTester(s.testRecipients, to)) {
     return { outcome: 'DRY_RUN', detail: `Test mode – ${maskEmail(to)} is not a test recipient; not sent.` };
   }
   const r = await sendEmail(hrSettings(s), { email: to, name: ev.toName || to }, mail, undefined, { category: 'HR', template: `hr-${String(ev.kind).toLowerCase()}`, idempotencyKey: `hr-mail:${ev.id}` });
@@ -88,7 +89,7 @@ export async function runHrEmailDispatch(opts: { limit?: number; budgetMs?: numb
       p_limit: Math.min(5, limit - summary.claimed),
       p_mode: s.mode === 'live' ? 'live' : 'dry_run',
       // test mode: only the listed addresses are claimed, everybody else's e-mail waits untouched
-      p_only_recipients: s.mode === 'live' && s.testRecipients ? [...s.testRecipients.emails] : null
+      p_only_recipients: onlyTestRecipients(s)
     });
     if (error) throw new Error(`hr_email_claim: ${error.message}`);
     const events = (data ?? []) as ClaimedEvent[];
@@ -120,7 +121,7 @@ export async function sendHrCycleEmails(cycleId: string, opts: { db?: SupabaseCl
   const { data, error } = await db.rpc('hr_email_claim_cycle', {
     p_cycle: cycleId,
     p_mode: s.mode === 'live' ? 'live' : 'dry_run',
-    p_only_recipients: s.mode === 'live' && s.testRecipients ? [...s.testRecipients.emails] : null
+    p_only_recipients: onlyTestRecipients(s)
   });
   if (error) throw new Error(`hr_email_claim_cycle: ${error.message}`);
   let sent = 0;

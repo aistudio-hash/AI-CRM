@@ -10,7 +10,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 
 Object.assign(process.env, {
   SUPABASE_URL: 'https://Prod.supabase.co/', SUPABASE_ANON_KEY: 'anon-dummy', CRM_ENVIRONMENT: 'staging', PRODUCTION_SUPABASE_HOST: 'prod.supabase.co',
-  STAGING_CATCH_ALL_EMAIL: 'qa@amuwa.test', AUTOMATION_TEST_RECIPIENTS: 'tester@mail.com,9845012367'
+  STAGING_CATCH_ALL_EMAIL: 'qa@amuwa.test', AUTOMATION_TEST_RECIPIENTS: 'tester@mail.com,9845012367', APP_URL: 'https://test.amuwa.example'
 });
 // the health check asks the database one question: answer it without a network
 globalThis.fetch = (async () => new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })) as typeof fetch;

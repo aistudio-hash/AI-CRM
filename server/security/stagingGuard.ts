@@ -50,7 +50,7 @@ const hostOf = (url: string | undefined) => {
 export function productionDatabaseRefusal(env?: Env): string | null {
   const e = envOf(env);
   if (!isStaging(e)) return null;
-  const production = (e.PRODUCTION_SUPABASE_HOST ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '');
+  const production = (e.PRODUCTION_SUPABASE_HOST ?? '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/[/:].*$/, '');
   if (!production) return null;
   const hosts = [hostOf(e.SUPABASE_URL), hostOf(e.VITE_SUPABASE_URL)];
   return hosts.includes(production) ? PRODUCTION_DATABASE_REFUSAL : null;
@@ -63,4 +63,39 @@ export function guardPhones(phones: unknown[], tests: { phones: Set<string> } | 
   if (!given.length) return { allowed: false, detail: STAGING_NOT_RECIPIENT };
   for (const p of given) { const d = guardPhone(p, tests, env); if (!d.allowed) return d; }
   return { allowed: true };
+}
+
+const LIVE_CRM_HOST = 'crm.amuwacorporation.com';
+
+/** Everything staging needs before it may run, as the 503 message (or null). Checked on every request, the scheduled run and the webhooks:
+ *  without PRODUCTION_SUPABASE_HOST it cannot tell whether it is on the production database, and without its own APP_URL every link in its
+ *  e-mails would open the live CRM. */
+export function stagingMisconfiguration(env?: Env): string | null {
+  const e = envOf(env);
+  if (!isStaging(e)) return null;
+  if (!(e.PRODUCTION_SUPABASE_HOST ?? '').trim()) return 'Staging needs PRODUCTION_SUPABASE_HOST (the production project\'s host) so it can refuse it';
+  const db = productionDatabaseRefusal(e);
+  if (db) return db;
+  const app = hostOf(e.APP_URL);
+  if (!app || app === LIVE_CRM_HOST) return 'Staging needs APP_URL set to the test site\'s own address (links in its e-mails would open the live CRM)';
+  return null;
+}
+
+/** The old per-feature test mode ("only the test recipients get e-mails"): true when a feature should skip this address itself. On staging
+ *  never: every e-mail goes on to sendEmail, which delivers it to a tester or redirects it to the shared test inbox. */
+export function skipNonTester(tests: { emails: Set<string> } | null, address: string, env?: Env): boolean {
+  if (!tests || isStaging(envOf(env))) return false;
+  return !tests.emails.has(String(address ?? '').trim().toLowerCase());
+}
+
+/** The e-mail queues' database filter (p_only_recipients) in the old test mode; null on staging, where sendEmail decides. */
+export function onlyTestRecipients(s: { mode: string; testRecipients: { emails: Set<string> } | null }, env?: Env): string[] | null {
+  if (isStaging(envOf(env)) || s.mode !== 'live' || !s.testRecipients) return null;
+  return [...s.testRecipients.emails];
+}
+
+/** On staging, the copies (CC / BCC) of an e-mail: testers only. Outside staging unchanged. */
+export function stagingCopies(list: string[], tests: { emails: Set<string> } | null, env?: Env): string[] {
+  if (!isStaging(envOf(env))) return list;
+  return list.filter(a => !!tests?.emails.has(String(a ?? '').trim().toLowerCase()));
 }

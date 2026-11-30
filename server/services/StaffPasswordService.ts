@@ -9,6 +9,7 @@ import { parse } from '../http/validate.js';
 import { AuthAdminRepository } from '../repositories/AuthAdminRepository.js';
 import { recordSecurityEvent } from '../security/events.js';
 import { linkLifetimeText } from '../security/linkLifetime.js';
+import { skipNonTester } from '../security/stagingGuard.js';
 
 /**
  * "Forgot password?" on the staff sign-in page (no login). Always answers the same way, so nobody can find out which addresses belong to
@@ -66,7 +67,7 @@ export async function staffForgotPassword(body: unknown, deps?: StaffResetDeps):
     console.warn('[api] staff reset e-mail not sent: e-mail sending is not live on the server');
     return { ok: true };
   }
-  if (s.testRecipients && !s.testRecipients.emails.has(login.email.toLowerCase())) return { ok: true };
+  if (skipNonTester(s.testRecipients, login.email.toLowerCase())) return { ok: true };
   try {
     // always the CRM's own address (APP_URL), never the caller's Origin
     const link = await d.link(login.email, `${s.appUrl ?? DEFAULT_APP_URL}/set-password?purpose=reset`);

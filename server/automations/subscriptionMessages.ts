@@ -3,7 +3,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { automationSettings, clientEmailSettings, COMPANY, liveChannels } from './config.js';
 import { sendEmail } from './providers.js';
 import { toText, type RenderedEmail } from './templates.js';
-import { guardPhone } from '../security/stagingGuard.js';
+import { guardPhone, skipNonTester } from '../security/stagingGuard.js';
 
 /**
  * Subscription expiry reminders by e-mail and WhatsApp (7, 3 and 1 day before a service expires), next to the reminder calls.
@@ -117,7 +117,7 @@ export function emailMessageSender(): ReminderMessageSender | null {
   if (!liveChannels(s).includes('EMAIL')) return null;
   return {
     async send(msg) {
-      if (s.testRecipients && !s.testRecipients.emails.has(msg.to.toLowerCase())) {
+      if (skipNonTester(s.testRecipients, msg.to.toLowerCase())) {
         return { outcome: 'SKIPPED', detail: 'Not sent: this address is not in AUTOMATION_TEST_RECIPIENTS.' };
       }
       const r = await sendEmail(s, { email: msg.to, name: msg.name }, renderReminderEmail(msg), undefined,

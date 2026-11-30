@@ -6,7 +6,7 @@ import { signRequest } from '../storage/sigv4.js';
 import type { RenderedEmail } from './templates.js';
 import { classifyResend, classifySes, classifySmtp, classifyThrown, type Classified } from '../email/classify.js';
 import { providerRoute, PROVIDER_LABEL, type ProviderName } from '../email/routing.js';
-import { guardEmail, guardPhones } from '../security/stagingGuard.js';
+import { guardEmail, guardPhones, stagingCopies } from '../security/stagingGuard.js';
 import { defaultLedger, LedgerRefusal, SENSITIVE_CATEGORIES, type BeginAnswer, type EmailApplication, type EmailCategory, type EmailContext,
   type EmailPriority, type FinishRequest, type Ledger } from '../email/ledger.js';
 
@@ -270,6 +270,10 @@ export async function sendEmail(s: AutomationSettings, to: { email: string; name
     mail = { ...mail, subject: staging.subject };
     s = { ...s, email: { ...s.email, cc: [], bcc: [] } };
     opts = { ...opts, cc: [], bcc: [] };
+  } else {
+    // to a tester: copies only to testers too (outside staging unchanged)
+    s = { ...s, email: { ...s.email, cc: stagingCopies(s.email.cc, s.testRecipients), bcc: stagingCopies(s.email.bcc, s.testRecipients) } };
+    opts = { ...opts, cc: stagingCopies(opts.cc ?? [], s.testRecipients), bcc: stagingCopies(opts.bcc ?? [], s.testRecipients) };
   }
   const category: EmailCategory = opts.category ?? 'GENERAL';
   const sensitive = opts.sensitive === true || SENSITIVE_CATEGORIES.has(category);
@@ -322,7 +326,7 @@ export async function sendEmail(s: AutomationSettings, to: { email: string; name
   }
 
   const sender = plan.sender;
-  const base: AutomationSettings = { ...s, email: { ...s.email, cc: redirected ? [] : plan.cc, bcc: redirected ? [] : plan.bcc,
+  const base: AutomationSettings = { ...s, email: { ...s.email, cc: redirected ? [] : stagingCopies(plan.cc, s.testRecipients), bcc: redirected ? [] : stagingCopies(plan.bcc, s.testRecipients),
     ...(sender ? { fromEmail: sender.email, fromName: sender.name, replyTo: sender.replyTo || s.email.replyTo } : {}) } };
   const attempts: FinishRequest['attempts'] = [];
   const tried: { p: ProviderName; a: ApiAttempt }[] = [];

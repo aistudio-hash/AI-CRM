@@ -6,6 +6,7 @@ import { requestInfo } from '../http/context.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from '../repositories/base.js';
 import { recordSecurityEvent } from '../security/events.js';
+import { skipNonTester } from '../security/stagingGuard.js';
 
 /**
  * "Forgot PIN" on the Wallet (migration 20270222000100). The database makes a one-time code for the signed-in employee (only the service role may ask,
@@ -44,7 +45,7 @@ export async function walletPinForgot(actorId: string): Promise<{ sent: boolean;
   const s = senderSettings('auth', automationSettings());
   if (s.mode !== 'live') return { sent: false, detail: 'E-mails are switched off on the server. Ask your administrator.' };
   if (!liveChannels(s).includes('EMAIL')) return { sent: false, detail: 'E-mail sending is not set up on the server. Ask your administrator.' };
-  if (s.testRecipients && !s.testRecipients.emails.has(t.email.toLowerCase())) return { sent: false, detail: 'Test mode: only the test recipients get e-mails.' };
+  if (skipNonTester(s.testRecipients, t.email.toLowerCase())) return { sent: false, detail: 'Test mode: only the test recipients get e-mails.' };
   // a one-time code: never copied to the CC / BCC lists
   const r = await sendEmail({ ...s, email: { ...s.email, cc: [], bcc: [] } }, { email: t.email, name: t.name }, renderWalletPinResetEmail({ name: t.name, code: t.code }), undefined,
     { category: 'AUTH', priority: 'CRITICAL', template: 'wallet-pin-reset' });

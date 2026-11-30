@@ -29,15 +29,23 @@ On the test site (`CRM_ENVIRONMENT=staging`), every sender that reaches a person
 
 | What | On the test site |
 | --- | --- |
-| **E-mails** (welcome, password links, invoices, HR, meetings, quotations…) | To a tester on the list: delivered for real. To anyone else: redirected to the shared test inbox `STAGING_CATCH_ALL_EMAIL`, with the real recipient in the subject (`[TEST → customer@…] Invoice …`) and no CC / BCC. With no test inbox set, not sent at all. |
+| **E-mails** (welcome, password links, invoices, HR, meetings, quotations…) | To a tester on the list: delivered for real, with copies (CC / BCC) only to other testers. To anyone else: redirected to the shared test inbox `STAGING_CATCH_ALL_EMAIL`, with the real recipient in the subject (`[TEST → customer@…] Invoice …`) and no CC / BCC. With no test inbox set, not sent at all. |
+| **Google Calendar invitations** (if Google is connected on staging) | Google is told not to e-mail the guests. The event is still made, so the meeting screens can be tested. |
 | **WhatsApp** (onboarding, invoices, subscription reminders, leads) | Only to numbers on the list. Every other one is skipped, and its record says "Staging: not a test recipient". |
 | **AI calls** (BolifyAI) and the Google Sheet automations | Only to numbers / e-mails on the list. |
 | **Push notifications** | Real. Only testers' phones and browsers are signed up on the test site. |
 | **Scheduled jobs** (reminders, review e-mails, dispatch) | On, so they can be tested. What they send is caught as above. |
 | **Crocodial** | Not connected (no tokens on staging). |
 
-If the testers' list is empty, nothing is sent to any phone. If the test site is ever pointed at the production database by mistake, every
-page and job answers **503 "Staging is pointed at the production database"** and nothing runs.
+If the testers' list is empty, nothing is sent to any phone. The test site also refuses to run (every API call, scheduled job and the lead
+webhook answer **503**, and nothing is written) when:
+
+- it is pointed at the production database;
+- `PRODUCTION_SUPABASE_HOST` is not set;
+- `APP_URL` is not set to the test site's own address.
+
+The 503 message says which one. Note that `CRM_ENVIRONMENT` must be exactly `staging` (it comes from `wrangler.jsonc`); a misspelt value would behave
+like production.
 
 ## 3. One-time setup (owner, about 1–2 hours)
 
@@ -76,7 +84,8 @@ Do these in order. Keep every key in a password manager, never in chat or the re
    | Name | Value |
    | --- | --- |
    | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | the **staging** project's |
-   | `PRODUCTION_SUPABASE_HOST` | the **production** project's host, e.g. `<ref>.supabase.co` (so staging refuses it) |
+   | `PRODUCTION_SUPABASE_HOST` | the **production** project's host, e.g. `<ref>.supabase.co` (so staging refuses it). Required: staging will not run without it |
+   | `APP_URL` | `https://test.amuwacorporation.com`. Required: the links in the test site's e-mails must open the test site, not the live CRM |
    | `STAGING_CATCH_ALL_EMAIL` | the shared test inbox, e.g. a `qa@amuwacorporation.com` mailbox the testing team can open |
    | `AUTOMATION_TEST_RECIPIENTS` | the testers' own e-mails and mobile numbers, comma separated |
    | `CRON_SECRET`, `SUPABASE_AUTH_HOOK_SECRET` | new values (the hook secret is the one set in step 3) |
@@ -85,7 +94,8 @@ Do these in order. Keep every key in a password manager, never in chat or the re
    | WhatsApp / Wabastore / Bolify | only if the team tests those; the testers' list limits who receives them |
    | `R2_*` | a separate private bucket `ai-crm-staging-files` with its own token (`docs/CLOUDFLARE_R2.md`) |
 
-   - Leave unset: Crocodial tokens, `AUTOMATION_*_WEBHOOK_URL` (Google Sheets), Razorpay and anything else that touches a real account.
+   - Leave unset: Crocodial tokens, `AUTOMATION_*_WEBHOOK_URL` (Google Sheets), Razorpay, the `GOOGLE_*` calendar settings (unless meetings with
+     Google Meet links are being tested), and anything else that touches a real account.
    - `SCHEDULED_ENABLED=true` and `AUTOMATION_MODE=live` already come from `wrangler.jsonc`.
 7. **The branch:** create `staging` from `main` on GitHub. That push deploys the test site.
 8. **First Super Admin:** follow `scripts/bootstrap-super-admin.mjs` against the **staging** project.

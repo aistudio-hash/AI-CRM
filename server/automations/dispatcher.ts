@@ -9,6 +9,7 @@ import { decryptSecret } from './secrets.js';
 import { AuthAdminRepository } from '../repositories/AuthAdminRepository.js';
 import { renderAccountsEmail, renderEmail } from './templates.js';
 import { financeMailQuietly } from './financeDispatcher.js';
+import { skipNonTester } from '../security/stagingGuard.js';
 
 /**
  * Sends the queued onboarding messages (automation_jobs). The database queues
@@ -92,7 +93,7 @@ async function processAccountCreatedMail(s: AutomationSettings, job: ClaimedJob)
   const name = c.name?.trim() || 'Customer';
   const businessName = c.company?.trim() || name;
   if (s.mode !== 'live') return { outcome: 'SKIPPED', detail: `Dry run - not sent: "Set your password" e-mail to ${maskEmail(email)}`, recipient: email };
-  if (s.testRecipients && !s.testRecipients.emails.has(email)) {
+  if (skipNonTester(s.testRecipients, email)) {
     return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(email)} is not a test recipient`, recipient: email };
   }
   if (!s.appUrl) return { outcome: 'FAILED', detail: 'Set APP_URL on the server so the set-password link can point to the CRM.', recipient: email };
@@ -132,7 +133,7 @@ async function processPanelCredentialsMail(s: AutomationSettings, job: ClaimedJo
   const name = c.name?.trim() || 'Customer';
   const x = job.context;
   if (s.mode !== 'live') return { outcome: 'SKIPPED', detail: `Dry run - not sent: ${x.serviceName || 'WhatsApp'} panel login e-mail to ${maskEmail(email)}`, recipient: email };
-  if (s.testRecipients && !s.testRecipients.emails.has(email)) {
+  if (skipNonTester(s.testRecipients, email)) {
     return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(email)} is not a test recipient`, recipient: email };
   }
   const password = decryptSecret(job.secret, s.secretKey);
@@ -174,7 +175,7 @@ async function processPanelLinkMail(s: AutomationSettings, job: ClaimedJob): Pro
   if (!checked.ok || !checked.url) return { outcome: 'FAILED', detail: 'The saved panel URL is not a valid HTTPS address - nothing sent. Save a correct URL and send again.', recipient: email };
   const name = c.name?.trim() || 'Customer';
   if (s.mode !== 'live') return { outcome: 'SKIPPED', detail: `Dry run - not sent: ${x.serviceName || 'panel'} link e-mail to ${maskEmail(email)}`, recipient: email };
-  if (s.testRecipients && !s.testRecipients.emails.has(email)) {
+  if (skipNonTester(s.testRecipients, email)) {
     return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(email)} is not a test recipient`, recipient: email };
   }
   const mail = renderPanelLinkEmail({ name, businessName: c.company?.trim() || name, serviceName: x.serviceName || 'WhatsApp', panel: x.panel, panelUrl: checked.url, account: x.account });
@@ -213,7 +214,7 @@ async function processSubscriptionActivatedMail(s: AutomationSettings, job: Clai
   const m = (data ?? null) as SubscriptionMailData | null;
   if (error || !m) return { outcome: 'FAILED', detail: 'The subscription could not be read - nothing sent. Send it again from the subscription.', recipient: email };
   if (s.mode !== 'live') return { outcome: 'SKIPPED', detail: `Dry run - not sent: ${m.serviceName} activation e-mail to ${maskEmail(email)}`, recipient: email };
-  if (s.testRecipients && !s.testRecipients.emails.has(email)) {
+  if (skipNonTester(s.testRecipients, email)) {
     return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(email)} is not a test recipient`, recipient: email };
   }
   let link: string | null = null;
@@ -284,7 +285,7 @@ export async function processJob(staffSettings: AutomationSettings, job: Claimed
     });
     const note = '';
     if (!live) return { outcome: 'SKIPPED', detail: `Dry run – not sent: "${mail.subject}" to ${maskEmail(email)}${note}`, recipient: email };
-    if (s.testRecipients && !s.testRecipients.emails.has(email)) {
+    if (skipNonTester(s.testRecipients, email)) {
       return { outcome: 'SKIPPED', detail: `Test mode – ${maskEmail(email)} is not a test recipient`, recipient: email };
     }
     return fromResult(await sendEmail(s, { email, name }, mail, undefined, {
