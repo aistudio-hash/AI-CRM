@@ -2,6 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
 
+/** The browser's own call to escalate_overdue_tickets (the database runs it every 5 minutes anyway): once per 5 minutes per tab. */
+const ESCALATION_CALL_EVERY_MS = 5 * 60_000;
+let lastEscalationCall = 0;
+
 /**
  * Data access for the Support Team Member dashboard (migration
  * 20261009000100_support_member_dashboard.sql): customers, tickets and the
@@ -533,8 +537,12 @@ export function useTickets(teamIds?: string[]): TicketData {
   const reload = useCallback(async () => {
     try {
       // Overdue tickets move up a level (RM -> Team Lead -> Department Head) before the list is read. The database
-      // also does this on its own schedule; this only makes a screen that opens exactly at the deadline current.
-      await db().rpc('escalate_overdue_tickets').then(() => undefined, () => undefined);
+      // also does this every 5 minutes on its own schedule; this only makes a screen that opens exactly at the deadline current.
+      // It is a write, so a tab asks at most once per 5 minutes instead of on every reload of the list (Realtime, filters, focus).
+      if (Date.now() - lastEscalationCall >= ESCALATION_CALL_EVERY_MS) {
+        lastEscalationCall = Date.now();
+        await db().rpc('escalate_overdue_tickets').then(() => undefined, () => undefined);
+      }
       // With teamIds (Super Admin / Department Head looking at one sub-department): only those teams' tickets.
       const none = ['00000000-0000-0000-0000-000000000000'];
       let tq = db().from('support_tickets').select('*').order('updated_at', { ascending: false }).limit(1000);

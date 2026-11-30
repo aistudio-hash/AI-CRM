@@ -461,6 +461,20 @@ import { runHrAutomation } from '../automations/hrDispatcher.js';
 
 // HR Awards (20270203000100): Award Management > Awards; the database allows HR staff and the Super Admin
 /** HR dashboard upgrade (docs/hr-dashboard-upgrade.md): reviews, holidays (later phases add attendance statement and Telecaller performance). */
+// Intern management (20270320000100): the HR members named for it; the Super Admin keeps the list
+export const internshipsController = {
+  access: (async ctx => ok(await svc(ctx).internships.access())) as Handler,
+  list: (async ctx => ok(await svc(ctx).internships.list(ctx.req.query))) as Handler,
+  detail: (async ctx => ok(await svc(ctx).internships.detail(ctx.params.key))) as Handler,
+  setType: (async ctx => ok(await svc(ctx).internships.setType(ctx.req.body))) as Handler,
+  setDates: (async ctx => ok(await svc(ctx).internships.setDates(ctx.req.body))) as Handler,
+  extend: (async ctx => ok(await svc(ctx).internships.extend(ctx.params.key, ctx.req.body))) as Handler,
+  review: (async ctx => ok(await svc(ctx).internships.review(ctx.params.key, ctx.req.body))) as Handler,
+  complete: (async ctx => ok(await svc(ctx).internships.complete(ctx.params.key, ctx.req.body))) as Handler,
+  managers: (async ctx => ok(await svc(ctx).internships.managers())) as Handler,
+  setManager: (async ctx => ok(await svc(ctx).internships.setManager(ctx.req.body))) as Handler
+};
+
 export const hrUpgradeController = {
   reviews: (async ctx => ok(await svc(ctx).hrUpgrade.reviews(ctx.req.query))) as Handler,
   myReviews: (async ctx => ok(await svc(ctx).hrUpgrade.myReviews())) as Handler,

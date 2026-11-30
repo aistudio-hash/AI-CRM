@@ -48,6 +48,32 @@ if (typeof window !== 'undefined') {
   window.addEventListener('crm:account-inactive', clearApiCache);
 }
 
+// ---------------------------------------------------------------------------
+// How many calls does a screen make? (opt-in: nothing is recorded unless you switch it on)
+//   localStorage.setItem('crm.apiDebug', '1'), reload, use the screen, then run  crmApiReport()  in the browser console: every API path this tab called,
+//   how many calls went to the server (sent), how many were answered by an identical call already in flight or a reused reference list (shared), and the
+//   average time. Each API call also costs the database one sign-in call (api_session), so fewer calls per screen is the cheapest speed-up.
+// ---------------------------------------------------------------------------
+const apiStats = new Map<string, { sent: number; shared: number; ms: number }>();
+const apiDebugOn = (): boolean => { try { return typeof localStorage !== 'undefined' && localStorage.getItem('crm.apiDebug') === '1'; } catch { return false; } };
+const statKey = (method: string, path: string) => `${method} ${path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, ':id').replace(/\/\d+(?=\/|$)/g, '/:n')}`;
+function recordApiCall(method: string, path: string, kind: 'sent' | 'shared', ms = 0): void {
+  const k = statKey(method, path);
+  const row = apiStats.get(k) ?? { sent: 0, shared: 0, ms: 0 };
+  row[kind]++;
+  row.ms += ms;
+  apiStats.set(k, row);
+}
+/** The calls recorded so far (only while `crm.apiDebug` is on), the busiest first. */
+export function apiCallReport(): { path: string; sent: number; shared: number; avgMs: number }[] {
+  return [...apiStats.entries()].map(([path, r]) => ({ path, sent: r.sent, shared: r.shared, avgMs: r.sent ? Math.round(r.ms / r.sent) : 0 }))
+    .sort((a, b) => b.sent - a.sent || b.shared - a.shared || a.path.localeCompare(b.path));
+}
+export function resetApiCallReport(): void { apiStats.clear(); }
+if (typeof window !== 'undefined') {
+  (window as unknown as { crmApiReport?: () => unknown }).crmApiReport = () => { const r = apiCallReport(); console.table(r); return r; };
+}
+
 /**
  * The single place the UI talks to the backend. Attaches the current
  * Supabase access token, unwraps the `{ success, data | error }` envelope
@@ -71,12 +97,16 @@ export async function apiRequest<T>(method: string, path: string, options: { que
   };
   const send = async (): Promise<RawResponse> => {
     let res: Response;
+    const started = Date.now();
     try {
       res = await fetch(url, { method, headers, body: options.body !== undefined ? JSON.stringify(options.body) : undefined });
     } catch {
+      if (apiDebugOn()) recordApiCall(method, path, 'sent', Date.now() - started);
       throw new ApiError('NETWORK_ERROR', 'Cannot reach the server. Check your connection.', 0);
     }
-    return { status: res.status, text: await res.text() };
+    const text = await res.text();
+    if (apiDebugOn()) recordApiCall(method, path, 'sent', Date.now() - started);
+    return { status: res.status, text };
   };
 
   let raw: RawResponse;
@@ -87,8 +117,10 @@ export async function apiRequest<T>(method: string, path: string, options: { que
     const hit = keep ? reference.get(key) : undefined;
     if (hit && Date.now() - hit.at < REFERENCE_TTL_MS) {
       raw = hit.res;
+      if (apiDebugOn()) recordApiCall(method, path, 'shared');
     } else {
       let pending = inflight.get(key);
+      if (pending && apiDebugOn()) recordApiCall(method, path, 'shared');
       if (!pending) {
         const mine: Promise<RawResponse> = send().finally(() => {
           if (inflight.get(key) === mine) inflight.delete(key);

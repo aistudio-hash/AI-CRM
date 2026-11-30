@@ -24,7 +24,7 @@ Payment verified | Accounts | everyone in the chain earns their share
 ## Before you start
 
 :::prereq
-- **Super Admin**: open **Sales Incentives** under **Company**.
+- **Super Admin**: open **Incentive Section** under **Company** (Sales and Support incentives).
 - **Sales Operations Head** and **Sales Department Head**: open **Incentive setup** in the sidebar.
 - **Sales Team Lead**: open **Incentive setup** under **Income**.
 :::

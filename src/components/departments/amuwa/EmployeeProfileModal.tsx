@@ -27,6 +27,11 @@ interface EmployeeProfileModalProps {
   onMarkLeft?: () => void;
   /** HR staff / the Super Admin: correct the member's own contact number and emergency contact number (kept separate). */
   onSaveContacts?: (contact: string | null, emergency: string | null) => Promise<{ contactNumber: string | null; emergencyContact: string | null }>;
+  /**
+   * Intern management (20270320000100), for the HR members named for it only: Intern / Employee beside the buttons above. The database saves it
+   * on the member's HR record and adds or removes them in Internship Reviews; it resolves with the saved type, or rejects with the server's message.
+   */
+  onSetEmploymentType?: (type: 'INTERN' | 'EMPLOYEE') => Promise<'INTERN' | 'EMPLOYEE'>;
 }
 
 export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
@@ -35,9 +40,27 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
   onUpdateEmployee,
   onConvert,
   onMarkLeft,
-  onSaveContacts
+  onSaveContacts,
+  onSetEmploymentType
 }) => {
   const [emp, setEmp] = useState<Employee>(employee);
+  const [typeBusy, setTypeBusy] = useState(false);
+  const [typeMessage, setTypeMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const changeType = async (type: 'INTERN' | 'EMPLOYEE') => {
+    if (!onSetEmploymentType || typeBusy) return;
+    if ((type === 'INTERN') === (emp.status === 'Intern')) return;
+    setTypeBusy(true);
+    setTypeMessage(null);
+    try {
+      const saved = await onSetEmploymentType(type);
+      setEmp(e => ({ ...e, status: saved === 'INTERN' ? 'Intern' : e.status === 'Intern' ? 'Full-Time' : e.status }));
+      setTypeMessage({ ok: true, text: saved === 'INTERN' ? 'Saved as Intern. They are now in Internship Reviews.' : 'Saved as Employee. They are no longer an active intern.' });
+    } catch (err) {
+      setTypeMessage({ ok: false, text: err instanceof Error ? err.message : 'Could not change the employment type.' });
+    } finally {
+      setTypeBusy(false);
+    }
+  };
   const [editContacts, setEditContacts] = useState(false);
   const [contactDraft, setContactDraft] = useState({ contact: '', emergency: '' });
   const [contactBusy, setContactBusy] = useState(false);
@@ -333,9 +356,22 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
               </div>
 
               <p className="text-xs text-slate-300 font-sans mt-0.5">{emp.designation}</p>
-              {((onConvert && isTrainee) || (onMarkLeft && !hasLeft)) && (
-                <div className="flex flex-wrap gap-2 mt-2">
-                  {onConvert && isTrainee && (
+              {((onConvert && isTrainee) || (onMarkLeft && !hasLeft) || (onSetEmploymentType && !hasLeft)) && (
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  {onSetEmploymentType && !hasLeft && (
+                    <div role="group" aria-label="Employment type" className="inline-flex rounded-lg border border-white/25 overflow-hidden" data-testid="employment-type">
+                      {(['INTERN', 'EMPLOYEE'] as const).map(t => {
+                        const on = (t === 'INTERN') === (emp.status === 'Intern');
+                        return (
+                          <button key={t} type="button" aria-pressed={on} disabled={typeBusy} onClick={() => void changeType(t)}
+                            className={`px-3 py-1 text-[11px] font-bold disabled:opacity-60 ${on ? 'bg-white text-slate-900' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                            {t === 'INTERN' ? 'Intern' : 'Employee'}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                  {onConvert && isTrainee && !(onSetEmploymentType && emp.status === 'Intern') && (
                     <button type="button" onClick={onConvert} className="px-3 py-1 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-bold">
                       Make permanent employee
                     </button>
@@ -346,6 +382,10 @@ export const EmployeeProfileModal: React.FC<EmployeeProfileModalProps> = ({
                     </button>
                   )}
                 </div>
+              )}
+              {typeMessage && (
+                <p role={typeMessage.ok ? 'status' : 'alert'} data-testid="employment-type-message"
+                  className={`text-[11px] mt-1 ${typeMessage.ok ? 'text-emerald-300' : 'text-rose-300'}`}>{typeMessage.text}</p>
               )}
               <p className="text-[11px] font-mono text-slate-400 mt-1">
                 ID: {emp.id} &bull; Joined: {emp.joiningDate} {emp.leftDate ? `&bull; Left: ${emp.leftDate}` : ''}

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, ClipboardList, Headphones, Home, IndianRupee, MapPinned, Target } from 'lucide-react';
-import { IncomePage } from '../income/IncomePage';
+import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, Target } from 'lucide-react';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, PageTitle, groupNavItems } from '../layout/shell';
@@ -32,7 +32,6 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // the demos booked from leads (20270316000100): the system matches the Business Associate
   { id: 'demos', label: 'My Demos', icon: CalendarClock },
   // sales incentives (20270119000100): what the telecaller has earned
-  { id: 'income', label: 'My Income', icon: IndianRupee },
   // weekly calls against the target (docs/hr-dashboard-upgrade.md, Phase 3): the Telecaller's own figures only
   { id: 'call-performance', label: 'My Call Performance', icon: Headphones },
   // Field Visit: planning and recording visits to leads, inside this same dashboard
@@ -114,7 +113,7 @@ export const TelecallerDashboard: React.FC = () => {
         {page === 'tasks' && <TasksPage key={`tasks-${intent.n}`} initialStatus={intent.status} />}
         {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
         {page === 'demos' && <MyDemosPage />}
-        {page === 'income' && <IncomePage />}
+        {page === 'income' && <OpenWalletInstead />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
         {page === 'notifications' && <NotificationsPage />}
         {page === 'raise-issue' && <IssuesRoute />}

@@ -46,7 +46,19 @@ interface Props {
   monthError?: string;
   onMonthRetry?: () => void;
   countsFor: (emp: Employee) => MonthlyCounts;
+  /**
+   * Intern management (20270320000100), for the HR members named for it only: a department dropdown (All Departments and every department from
+   * the database) above the list, and each person's department, employment type and joining date in the list. Left out, the directory is as before.
+   */
+  departmentFilter?: { slug: string; name: string }[];
 }
+
+const ALL_DEPARTMENTS = '__all__';
+const employmentLabel = (e: Employee) => (e.status === 'Left' ? 'Left' : e.status === 'Intern' ? 'Intern' : 'Employee');
+const shortDate = (iso?: string) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '';
+};
 
 /**
  * A simple staff directory. Nothing is dumped on screen: first the departments (with how many people),
@@ -54,11 +66,14 @@ interface Props {
  * Everything else about a person (salary, documents, leave, personal details, actions) is in their profile.
  */
 export const EmployeeDirectory: React.FC<Props> = ({
-  employees, pending = [], headsBySlug = {}, loading, error, onRetry, onOpen, month, onMonthChange, monthLoading, monthError, onMonthRetry, countsFor
+  employees, pending = [], headsBySlug = {}, loading, error, onRetry, onOpen, month, onMonthChange, monthLoading, monthError, onMonthRetry, countsFor,
+  departmentFilter
 }) => {
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState<StatusFilter>('all');
-  const [dept, setDept] = useState<string | null>(null);
+  const withFilter = !!departmentFilter;
+  // with the department dropdown the list starts with All Departments; without it, the department cards come first as before
+  const [dept, setDept] = useState<string | null>(withFilter ? ALL_DEPARTMENTS : null);
 
   const pool = status === 'pending' ? pending : employees;
   const inStatus = useMemo(() => pool.filter(e => status === 'all' || status === 'pending' || e.status === status), [pool, status]);
@@ -76,11 +91,13 @@ export const EmployeeDirectory: React.FC<Props> = ({
 
   const q = query.trim().toLowerCase();
   const searching = q.length > 0;
-  const current = dept ? groups.find(g => g.key === dept) : undefined;
+  const allDepartments = withFilter && dept === ALL_DEPARTMENTS;
+  const current = dept && !allDepartments ? (groups.find(g => g.key === dept) ?? (withFilter ? { key: dept, name: departmentFilter?.find(d => d.slug === dept)?.name ?? dept, people: [] } : undefined)) : undefined;
+  const inDept = allDepartments ? inStatus : current?.people ?? [];
   const shown = searching
-    ? inStatus.filter(e => [e.name, e.email, e.designation, e.departmentName].some(v => (v || '').toLowerCase().includes(q)))
-    : current?.people ?? [];
-  const listing = searching || !!current;
+    ? (withFilter ? inDept : inStatus).filter(e => [e.name, e.email, e.designation, e.departmentName].some(v => (v || '').toLowerCase().includes(q)))
+    : inDept;
+  const listing = searching || !!current || allDepartments;
   const leaveCount = shown.filter(e => { const c = countsFor(e); return c.halfDays + c.leaveDays > 0; }).length;
 
   return (
@@ -98,11 +115,25 @@ export const EmployeeDirectory: React.FC<Props> = ({
             className="w-full pl-10 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           />
         </label>
+        {withFilter && (
+          <label className="sm:w-56">
+            <span className="sr-only">Department</span>
+            <select
+              value={dept ?? ALL_DEPARTMENTS}
+              onChange={e => setDept(e.target.value)}
+              data-testid="directory-department-filter"
+              className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm cursor-pointer outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
+            >
+              <option value={ALL_DEPARTMENTS}>All Departments</option>
+              {departmentFilter!.map(d => <option key={d.slug} value={d.slug}>{d.name}</option>)}
+            </select>
+          </label>
+        )}
         <label className="sm:w-56">
           <span className="sr-only">Show</span>
           <select
             value={status}
-            onChange={e => { setStatus(e.target.value as StatusFilter); setDept(null); }}
+            onChange={e => { setStatus(e.target.value as StatusFilter); setDept(withFilter ? (dept ?? ALL_DEPARTMENTS) : null); }}
             className="w-full px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm cursor-pointer outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20"
           >
             {STATUS_OPTIONS.map(o => (
@@ -157,14 +188,14 @@ export const EmployeeDirectory: React.FC<Props> = ({
         /* Level 2: a short list */
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
           <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-100">
-            {!searching && (
+            {!searching && !withFilter && (
               <button type="button" onClick={() => setDept(null)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer">
                 <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" /> All departments
               </button>
             )}
             <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
               <Users className="w-4 h-4 text-slate-400" aria-hidden="true" />
-              {searching ? `Search results (${shown.length})` : `${current?.name} (${shown.length})`}
+              {searching ? `Search results (${shown.length})` : allDepartments ? `All Departments (${shown.length})` : `${current?.name} (${shown.length})`}
             </h4>
           </div>
           <MonthlyLeaveFilter
@@ -194,7 +225,8 @@ export const EmployeeDirectory: React.FC<Props> = ({
                       <span className="min-w-0 flex-1">
                         <span className="block text-sm font-semibold text-slate-900 truncate">{e.name}</span>
                         <span className="block text-xs text-slate-500 truncate">
-                          {designationLabel(e.designation) || e.roleLabel || 'No designation'}{searching && e.departmentName ? ` · ${e.departmentName}` : ''}
+                          {designationLabel(e.designation) || e.roleLabel || 'No designation'}{(searching || withFilter) && e.departmentName ? ` · ${e.departmentName}` : ''}
+                          {withFilter ? ` · ${employmentLabel(e)}${e.joiningDate ? ` · Joined ${shortDate(e.joiningDate)}` : ''}` : ''}
                         </span>
                       </span>
                       {(c.halfDays > 0 || c.leaveDays > 0) && (

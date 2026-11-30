@@ -41,7 +41,7 @@ import { usePipelineCounts } from '../team-member/pipeline/shared';
 
 import { ceoLeadTagDepartments } from '../leadTags/ceoDepartments';
 import { LeadTagsPage } from '../leadTags/LeadTagsPage';
-import { IncomePage } from '../income/IncomePage';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { PerformanceHub } from '../performance/PerformanceHub';
 import { HeadAssign } from '../tasks/head/HeadAssign';
@@ -172,7 +172,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'demo-setup' && <DemoSetupPage manage />}
       {page === 'demo-performance' && <DemoPerformancePage showGap={operationsHead} />}
       {page === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
-      {page === 'my-income' && <IncomePage />}
+      {page === 'my-income' && <OpenWalletInstead />}
       {page === 'incentive-setup' && <IncentiveSetup />}
       {page === 'reports' && <SalesReports />}
       {page === 'work-reports' && <ReportsRoute />}

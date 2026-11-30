@@ -16,7 +16,7 @@ import { EmployeeProfileModal } from '../amuwa/EmployeeProfileModal';
 import { AutomatedLetterGeneratorWorkspace } from './AutomatedLetterGeneratorWorkspace';
 import { ActiveTab } from '../../layout/Sidebar';
 import { departmentMemberStore } from '../../../services/departmentMemberStore';
-import { getSupabase } from '../../../services/supabaseClient';
+import { listenToTables } from '../../../lib/realtimeShared';
 import { fetchHrDirectory, saveHrRecord, saveMemberContacts, HrDepartment, ROLE_LABEL } from '../../../lib/hrDirectory';
 import { attendanceStore, AttendanceRecord } from '../../../services/attendanceStore';
 import type { AttendanceDay } from '../../../../shared/contracts';
@@ -31,6 +31,9 @@ import { HrEmptyState, HrPageHeader, HrSectionTitle, HrToast, hrBtn, hrCard } fr
 import { useMonthlyLeave } from '../../../hooks/useMonthlyLeave';
 import { LeaveReviewList, useLeaveData } from '../../leave/LeaveCenter';
 import { HrUpgradeOverview } from '../../hr/HrUpgradeOverview';
+// Intern management (20270320000100): the HR members named for it only
+import { useInternManagerAccess } from '../../../lib/internManagerAccess';
+import { internshipsApi } from '../../../lib/api/internships';
 
 interface HRDepartmentPanelProps {
   activeTab?: ActiveTab;
@@ -42,6 +45,7 @@ export const INITIAL_ATTENDANCE: AttendanceRecord[] = attendanceStore.getAttenda
 
 export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab = 'dashboard' }) => {
   const { activeDepartment, user } = useAuth();
+  const internManager = useInternManagerAccess(user?.id, true);
   const { getLeadsForDepartment } = useLeadStore();
 
   // State Management
@@ -206,23 +210,18 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
 
   useEffect(() => {
     void loadDirectory();
-    const supabase = getSupabase();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
       timer = setTimeout(() => void loadDirectory(true), 400);
     };
-    const channel = supabase
-      ?.channel('hr-employee-directory')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'profiles' }, refresh)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'hr_employees' }, refresh)
-      .subscribe();
+    const stopListening = listenToTables(['profiles', 'hr_employees'], refresh);
     const onFocus = () => void loadDirectory(true);
     window.addEventListener('focus', onFocus);
     return () => {
       clearTimeout(timer);
       window.removeEventListener('focus', onFocus);
-      if (channel) void supabase?.removeChannel(channel);
+      stopListening();
     };
   }, [loadDirectory]);
 
@@ -1730,6 +1729,7 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
                 monthError={monthlyLeave.error}
                 onMonthRetry={monthlyLeave.reload}
                 countsFor={monthlyLeave.countsFor}
+                departmentFilter={internManager ? departments.map(d => ({ slug: d.slug, name: d.name })) : undefined}
               />
             </div>
           )}
@@ -1814,6 +1814,12 @@ export const HRDepartmentPanel: React.FC<HRDepartmentPanelProps> = ({ activeTab 
           onConvert={() => { handleConvertTraineeToEmployee(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onMarkLeft={() => { handleMarkLeft(selectedProfileEmp.id); setSelectedProfileEmp(null); }}
           onSaveContacts={selectedProfileEmp.profileId ? (contact, emergency) => saveMemberContacts(selectedProfileEmp.profileId!, contact, emergency) : undefined}
+          onSetEmploymentType={internManager ? async type => {
+            const key = selectedProfileEmp.profileId ?? `HR:${selectedProfileEmp.id}`;
+            const r = await internshipsApi.setType(key, type);
+            void loadDirectory(true);
+            return r.employmentType;
+          } : undefined}
         />
       )}
 
