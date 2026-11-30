@@ -14573,10 +14573,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// HR dashboard upgrade, Phase 1: confirmation reviews and the holiday calendar (20270312000100)
+// HR dashboard upgrade, Phase 1: confirmation reviews and the holiday calendar (20270312000100); HR-only confirmation (20270321000100)
 // ---------------------------------------------------------------------------
 {
-  const due = (await db.query(`select (private.hr_today() + 6)::text d, (private.hr_today() - interval '6 months' + interval '6 days')::date::text j`)).rows[0];
+  const due = (await db.query(`select (private.hr_today() + 6)::text d, (private.hr_today() - 5)::text past, (private.hr_today() - interval '6 months' + interval '6 days')::date::text j`)).rows[0];
   await db.query(`delete from public.hr_probation_cycles where employee_key = $1::text`, [memberA]);
   const cyc = (await db.query(
     `insert into public.hr_probation_cycles (employee_key, profile_id, employee_name, employee_email, employee_code, department_id, department_name, joining_date, probation_end, original_end)
@@ -14586,29 +14586,47 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await api('a', 'GET', `/hr/reviews/${cyc}`);
     check(r.status === 404, 'reviews API: the employee cannot open their own review', r);
     r = await api('hr', 'POST', `/hr/reviews/${cyc}/start`, {});
-    check(r.status === 200 && r.json.data.reviewStarted === true && r.json.data.dh.reviewer !== null, 'reviews API: HR starts the review; the Department Head is assigned', r);
+    check(r.status === 200 && r.json.data.reviewStarted === true && r.json.data.dh.reviewer === null && r.json.data.ceo.reviewer === null && r.json.data.overall === 'AWAITING_HR_DECISION',
+      'reviews API: HR starts the review; HR-only (20270321000100): no Department Head or CEO reviewer, awaiting HR', r);
     r = await api('dh', 'GET', '/hr/reviews/mine');
-    check(r.status === 200 && r.json.data.rows.some((x: any) => x.id === cyc && x.myRole === 'DH'), 'reviews API: the Department Head finds it in their queue', r);
+    check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === cyc), 'reviews API: a confirmation is not in the Department Head\'s queue', r);
     r = await api('dh', 'POST', `/hr/reviews/${cyc}/evaluation`, { role: 'DH', ratings: { work_quality: 9 }, submit: true });
     check(r.status === 422, 'reviews API: a rating outside 1-5 is refused before the database', r);
-    r = await api('dh', 'POST', `/hr/reviews/${cyc}/evaluation`, { role: 'DH', ratings: { work_quality: 4 }, answers: { strengths: 'Reliable' }, submit: false });
-    check(r.status === 200 && r.json.data.dh.status === 'DRAFT', 'reviews API: a draft is saved', r);
     r = await api('dh', 'POST', `/hr/reviews/${cyc}/evaluation`, { role: 'DH', ratings: { work_quality: 4 }, answers: { recommendationReason: 'Reliable' }, recommendation: 'CONFIRM', submit: true });
-    check(r.status === 200 && r.json.data.dh.status === 'SUBMITTED', 'reviews API: the Department Head submits', r);
+    check(r.status === 409 && /approved by HR only/.test(r.json?.error?.message ?? JSON.stringify(r.json)), 'reviews API: no Department Head report is taken for a confirmation', r);
     r = await api('a', 'POST', `/hr/reviews/${cyc}/evaluation`, { role: 'CEO', ratings: { overall: 4 }, submit: false });
     check(r.status === 404, 'reviews API: an unrelated employee cannot write a report', r);
     r = await api('hr', 'GET', '/hr/reviews?window=DUE_10');
-    check(r.status === 200 && r.json.data.rows.some((x: any) => x.id === cyc) && typeof r.json.data.cards.pendingCeo === 'number', 'reviews API: HR lists it under "due within 10 days"', r);
+    check(r.status === 200 && r.json.data.rows.some((x: any) => x.id === cyc) && r.json.data.canConfirm === true, 'reviews API: HR lists it under "due within 10 days" and may confirm', r);
     r = await api('hr', 'GET', '/hr/reviews?window=NOT_A_WINDOW');
     check(r.status === 422, 'reviews API: unknown filters are refused', r);
-    r = await api('hr', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'CONFIRM', reason: 'Department Head recommends' });
-    check(r.status === 409, 'reviews API: without the CEO report the decision is refused', r);
-    r = await api('hr', 'POST', `/hr/email-automation/probation/${cyc}/confirm`, {});
-    check(r.status === 409, 'reviews API: the old Confirm button cannot skip the review', r);
-    r = await api('hr', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'HOLD', reason: 'Waiting for the CEO to return', nextReviewDate: due.d });
+    // the confirmation date passes (test only): the employee is overdue
+    await db.query(`update public.hr_probation_cycles set probation_end = private.hr_today() - 5, original_end = private.hr_today() - 5 where id = $1`, [cyc]);
+    r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+    check(r.status === 200 && r.json.data.rows.some((x: any) => x.id === cyc && x.overall === 'OVERDUE' && x.daysLeft === -5), 'reviews API: the employee is Overdue (5 days)', r);
+    r = await api('a', 'POST', `/hr/reviews/${cyc}/confirm`, {});
+    check(r.status === 404, 'reviews API: the employee cannot confirm themselves', r);
+    r = await api('dh', 'POST', `/hr/reviews/${cyc}/confirm`, {});
+    check(r.status === 403, 'reviews API: the Department Head cannot confirm (HR only)', r);
+    r = await api('dh', 'POST', `/hr/email-automation/probation/${cyc}/confirm`, {});
+    check(r.status === 403, 'reviews API: nor through the old Confirm', r);
+    r = await api('hr', 'POST', `/hr/reviews/${cyc}/confirm`, { note: 'x'.repeat(501) });
+    check(r.status === 422, 'reviews API: a note longer than 500 characters is refused before the database', r);
+    r = await api('hr', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'HOLD', reason: 'Waiting for the project result', nextReviewDate: due.d });
     check(r.status === 200 && r.json.data.status === 'ON_HOLD', 'reviews API: HR can put the decision on hold', r);
-    r = await api('hr', 'GET', `/hr/reviews/${cyc}`);
-    check(r.status === 200 && r.json.data.evaluations.some((e: any) => e.role === 'DH' && e.ratings.work_quality === 4), 'reviews API: HR reads the Department Head report', r);
+    r = await api('hr', 'POST', `/hr/reviews/${cyc}/confirm`, { note: 'Confirmed by HR after the review' });
+    check(r.status === 200 && r.json.data.status === 'CONFIRMING' && r.json.data.hr.status === 'CONFIRMED' && r.json.data.confirmedDaysLate === 5
+          && r.json.data.dueDate === due.past && r.json.data.joiningDate === due.j,
+      'reviews API: HR\'s Confirm button confirms the overdue employee in the database; the joining and due dates are unchanged', r);
+    check(r.json.data.decisions.some((x: any) => x.decision === 'CONFIRM' && x.details.wasOverdue === true && x.details.daysOverdue === 5), 'reviews API: the overdue history is kept with the decision', r);
+    r = await api('hr', 'POST', `/hr/reviews/${cyc}/confirm`, {});
+    check(r.status === 200 && r.json.data.duplicate === true, 'reviews API: a second press changes nothing', r);
+    r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+    check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === cyc), 'reviews API: the confirmed employee left the Overdue list', r);
+    const saved = (await db.query(`select status, approved_at is not null as at, (select count(*)::int from public.hr_review_decisions d where d.cycle_id = c.id and d.decision = 'CONFIRM') as n,
+                                          (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'CONFIRMATION_EMPLOYEE') as mails
+                                     from public.hr_probation_cycles c where id = $1`, [cyc])).rows[0];
+    check(['CONFIRMING', 'APPROVED'].includes(saved.status) && saved.at && saved.n === 1 && saved.mails === 1, 'reviews API: saved once, with the time, one decision and one confirmation e-mail', saved);
     // holidays
     r = await api('a', 'POST', '/hr/holidays', { day: '2027-01-26', name: 'Republic Day' });
     check(r.status === 403, 'reviews API: only HR manages the holiday calendar', r);

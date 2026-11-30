@@ -90,14 +90,22 @@ check(m.text.includes('Dear Ravi Head,') && m.text.includes('Asha Verma, working
   && m.text.includes('Employee ID: EMP-1A2B3C4D') && m.text.includes('Expected Confirmation Date: 14 March 2027') && m.text.includes('Days Remaining: 10')
   && m.text.includes('please submit your evaluation'), 'the Department Head is asked to submit their evaluation', m.text);
 check(m.html.includes('href="https://crm.example.com/?review=11111111-1111-1111-1111-111111111111"') && m.html.includes('Review Employee'), 'the button opens the review in the CRM');
+// an employee confirmation is approved by HR only (20270321000100): HR's copy asks HR to press Confirm and shows the HR approval only
 m = renderHrEmail('REVIEW_FIRST', { ...rv, recipientRole: 'HR' }, { appUrl: 'https://crm.example.com' });
-check(m.text.includes('Dear HR Team,') && m.text.includes('review has started') && !m.text.includes('please submit your evaluation'), 'HR gets the monitoring wording, not a submission request', m.text);
-m = renderHrEmail('REVIEW_SECOND', { ...rv, daysLeft: 4, dhStatus: 'SUBMITTED', recipientRole: 'DH', recipientName: 'Ravi Head', ownStatus: 'SUBMITTED' }, {});
-check(m.subject === 'Employee Confirmation Reminder — Asha Verma | 4 Days Remaining' && m.text.includes('Department Head: Submitted') && m.text.includes('CEO: Pending')
+check(m.text.includes('Dear HR Team,') && m.text.includes('press Confirm in Employee Confirmations before 14 March 2027') && m.text.includes('HR Approval: Pending')
+  && !m.text.includes('Department Head:') && !m.text.includes('CEO:') && !m.text.includes('please submit your evaluation'), 'HR is asked to confirm; no Department Head / CEO status in a confirmation', m.text);
+m = renderHrEmail('REVIEW_SECOND', { ...rv, daysLeft: 4, recipientRole: 'HR', configIssue: 'NO_DEPARTMENT_HEAD' }, {});
+check(m.text.includes('press Confirm') && !m.text.includes('reviewer is missing'), 'a confirmation never asks HR for a missing Department Head', m.text);
+// an internship keeps the three reports: HR monitors them
+m = renderHrEmail('REVIEW_FIRST', { ...rv, cycleType: 'INTERNSHIP', recipientRole: 'HR' }, { appUrl: 'https://crm.example.com' });
+check(m.text.includes('Dear HR Team,') && m.text.includes('review has started') && !m.text.includes('please submit your evaluation'), 'HR gets the monitoring wording on an internship, not a submission request', m.text);
+// (since 20270320000100 only internships ask the Department Head / CEO for a report)
+m = renderHrEmail('REVIEW_SECOND', { ...rv, cycleType: 'INTERNSHIP', daysLeft: 4, dhStatus: 'SUBMITTED', recipientRole: 'DH', recipientName: 'Ravi Head', ownStatus: 'SUBMITTED' }, {});
+check(m.subject === 'Internship Evaluation Reminder — Asha Verma | 4 Days Remaining' && m.text.includes('Department Head: Submitted') && m.text.includes('CEO: Pending')
   && m.text.includes('your evaluation report has been submitted') && !m.text.includes('please submit'), 'the second reminder acknowledges a submitted report', m.text);
-m = renderHrEmail('REVIEW_SECOND', { ...rv, daysLeft: 4, dhStatus: 'SUBMITTED', ceoStatus: 'SUBMITTED', recipientRole: 'HR' }, {});
+m = renderHrEmail('REVIEW_SECOND', { ...rv, cycleType: 'INTERNSHIP', daysLeft: 4, dhStatus: 'SUBMITTED', ceoStatus: 'SUBMITTED', recipientRole: 'HR' }, {});
 check(m.text.includes('both management reports are in') && m.text.includes('record the final decision'), 'when both reports are in, HR is reminded to decide', m.text);
-m = renderHrEmail('REVIEW_FIRST', { ...rv, daysLeft: 7, recipientRole: 'HR', configIssue: 'NO_DEPARTMENT_HEAD' }, {});
+m = renderHrEmail('REVIEW_FIRST', { ...rv, cycleType: 'INTERNSHIP', daysLeft: 7, recipientRole: 'HR', configIssue: 'NO_DEPARTMENT_HEAD' }, {});
 check(m.subject.endsWith('| 7 Days Remaining') && m.text.includes('a reviewer is missing (no Department Head)'), 'a late cycle states its real days and a missing reviewer is flagged', m.subject);
 m = renderHrEmail('REVIEW_FIRST', { ...rv, cycleType: 'INTERNSHIP', employmentType: 'Intern', periodMonths: 3, probationEndDate: '2026-12-15', recipientRole: 'CEO', recipientName: 'Kiran CEO' }, {});
 check(m.subject === 'Internship Completion Review Required — Asha Verma | 10 Days Remaining' && m.text.includes('Internship Completion Date: 15 December 2026')

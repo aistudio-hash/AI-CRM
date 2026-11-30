@@ -1277,6 +1277,7 @@ export const hrReviewsApi = {
   reassign: (id: string, role: string, profileId: string, reason: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/reassign`, { role, profileId, reason }),
   start: (id: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/start`, {}),
   decide: (id: string, body: Record<string, unknown>) => api.post<ReviewDetail>(`/hr/reviews/${id}/decide`, body),
+  confirm: (id: string, note?: string) => api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/confirm`, note ? { note } : {}),
   holidays: (year?: number) => api.get<OfficeHoliday[]>('/hr/holidays', year ? { year: String(year) } : {}),
   setHoliday: (day: string, name: string | null, remove = false) => api.post<OfficeHoliday[]>('/hr/holidays', { day, name: name ?? undefined, remove })
 };

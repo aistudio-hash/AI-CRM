@@ -142,6 +142,9 @@ export const reviewEvaluationSchema = z.object({
 export const reviewReturnSchema = z.object({ role: z.enum(['DH', 'CEO']), reason: text(1000).min(5, 'Say what should be revised.') }).strict();
 export const reviewReassignSchema = z.object({ role: z.enum(['DH', 'CEO', 'HR']), profileId: z.string().uuid(), reason: text(500).min(3, 'Say why the reviewer changes.') }).strict();
 
+// HR-only confirmation (20270321000100): HR's Confirm button on Employee Confirmations. An optional note; the database decides who may.
+export const reviewConfirmSchema = z.object({ note: text(500).optional() }).strict();
+
 export const reviewDecisionSchema = z.object({
   decision: z.enum(['CONFIRM', 'EXTEND', 'NOT_CONFIRM', 'HOLD', 'COMPLETE', 'CONVERT', 'NOT_CONTINUE']),
   reason: text(4000).min(10, 'Give the reasons for the decision.'),
@@ -195,6 +198,8 @@ export interface ReviewRow {
   originalEnd: string; dueDate: string; daysLeft: number; round: number; status: string; overall: string; reviewStarted: boolean;
   configIssue: string | null; dh: ReviewRoleStatus; ceo: ReviewRoleStatus; hr: ReviewRoleStatus; decision: string | null;
   decidedAt: string | null; holdNextReview: string | null; extensionCount: number;
+  // HR-only confirmation (20270321000100); optional so an older database still works
+  confirmedAt?: string | null; confirmedBy?: ReviewPerson | null; confirmedDaysLate?: number | null;
   myRole?: ReviewerRole | null; myStatus?: string; attendance?: AttendanceSummary | null;
 }
 export interface AttendanceSummary {
@@ -226,7 +231,7 @@ export interface ReviewCards {
   upcoming: number; due10: number; due4: number; pendingDh: number; pendingCeo: number; pendingHr: number; overdue: number;
   confirmed: number; extended: number; internshipsUpcoming: number; configIssues: number;
 }
-export interface ReviewList { today: string; cards: ReviewCards; rows: ReviewRow[]; canManage: boolean; departments: { id: string; name: string }[] }
+export interface ReviewList { today: string; cards: ReviewCards; rows: ReviewRow[]; canManage: boolean; canConfirm?: boolean; departments: { id: string; name: string }[] }
 export interface ReviewQueue { today: string; rows: ReviewRow[] }
 export interface OfficeHoliday { day: string; name: string }
 

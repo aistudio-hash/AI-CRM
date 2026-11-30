@@ -62,3 +62,18 @@ The status is **information only**. `mtg_create`, the approval and the queue nev
 requests never blocked and saved with their details); the "CEO availability API" checks of `supabase/tests/api_integration.test.ts`;
 `supabase/tests/ui_ceo_availability.test.mjs` (browser: sidebar order in the HR menu and the Recruiter's dashboard, two HR dashboards on one status, refresh, read-only Recruiter,
 the popup and the saved request, no popup after arrival).
+
+## Managing Director availability for employees (beside the bell and on Meeting Request)
+
+The same saved status (no new setting, no new table) is shown to every employee:
+
+- **Beside the notification bell** on every employee dashboard (the bell component itself and its count are unchanged): a green pulsing dot and
+  **Director Available** when HR pressed *CEO Arrived* today, a red dot and **Director Not Available** otherwise (*CEO Not Arrived*, or no update yet
+  today). On a phone it shows the dot and "MD". The Managing Director (Super Admin) does not see it about themself. It is read only: only HR staff and
+  the Super Admin change the status, on *CEO Availability* (the database refuses everyone else).
+- **Meeting Request** ("Ask the CEO for time" and the request form) starts with *"Managing Director is currently Available."* or
+  *"Managing Director is currently Not Available."* above the existing banner. The form is never disabled; the existing popup still tells the employee
+  they can continue, and requests, approvals and e-mails are unchanged.
+- **Live:** both follow the saved status through Supabase Realtime on `ceo_office_arrivals` (one shared channel per tab) and reload when the tab is shown
+  again, so a change by HR appears without signing out or refreshing. Component: `DirectorAvailabilityIndicator` in `src/components/meetings/CeoArrival.tsx`.
+

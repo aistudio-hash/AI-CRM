@@ -22,6 +22,7 @@ export class HrUpgradeRepository {
     return this.rpc<ReviewDetail>('hr_review_reassign', { p_cycle: id, p_role: role, p_profile: profileId, p_reason: reason });
   }
   start(id: string) { return this.rpc<ReviewDetail>('hr_review_start', { p_cycle: id }); }
+  confirmCycle(id: string, note: string | null) { return this.rpc<ReviewDetail & { duplicate?: boolean }>('hr_review_confirm', { p_cycle: id, p_note: note }); }
   decide(id: string, p: Record<string, unknown>) { return this.rpc<ReviewDetail>('hr_review_decide', { p_cycle: id, p }); }
   holidays(year: number | null) { return this.rpc<OfficeHoliday[]>('office_holidays_list', { p_year: year }); }
   setHoliday(day: string, name: string | null, remove: boolean) { return this.rpc<OfficeHoliday[]>('office_holiday_set', { p_day: day, p_name: name, p_remove: remove }); }

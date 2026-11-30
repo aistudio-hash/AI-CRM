@@ -483,6 +483,7 @@ export const hrUpgradeController = {
   returnEvaluation: (async ctx => ok(await svc(ctx).hrUpgrade.returnEvaluation(ctx.params.id, ctx.req.body))) as Handler,
   reassign: (async ctx => ok(await svc(ctx).hrUpgrade.reassign(ctx.params.id, ctx.req.body))) as Handler,
   start: (async ctx => ok(await svc(ctx).hrUpgrade.start(ctx.params.id))) as Handler,
+  confirm: (async ctx => ok(await svc(ctx).hrUpgrade.confirmEmployee(ctx.params.id, ctx.req.body))) as Handler,
   decide: (async ctx => ok(await svc(ctx).hrUpgrade.decide(ctx.params.id, ctx.req.body))) as Handler,
   holidays: (async ctx => ok(await svc(ctx).hrUpgrade.holidays(ctx.req.query))) as Handler,
   setHoliday: (async ctx => ok(await svc(ctx).hrUpgrade.setHoliday(ctx.req.body))) as Handler,

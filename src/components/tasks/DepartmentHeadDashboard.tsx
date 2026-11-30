@@ -160,7 +160,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
         items: [
           { id: 'team-attendance', label: 'Team Attendance', icon: CalendarCheck },
           // confirmation / internship reviews assigned to this head or CEO (docs/hr-dashboard-upgrade.md)
-          { id: 'employee-reviews', label: 'Employee Confirmation Reviews', icon: ClipboardCheck },
+          { id: 'employee-reviews', label: 'Internship Reviews', icon: ClipboardCheck },
           { id: 'team', label: 'Team Members & Access', icon: UserPlus },
           { ...ISSUES_NAV },
           { ...CHAT_NAV, badge: chatUnread },
