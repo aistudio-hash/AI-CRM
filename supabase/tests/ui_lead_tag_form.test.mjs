@@ -80,9 +80,15 @@ async function open(mount, arg, viewport = { width: 1280, height: 1000 }, { reje
     const body = req.postData() ? JSON.parse(req.postData()) : undefined;
     calls.push({ method, path: p, query: Object.fromEntries(url.searchParams), body });
     if (p === '/lead-tags' && method === 'GET') return r.fulfill(ok(TAGS));
+    if (p === '/pipeline/leads/crocodial-statuses') return r.fulfill(ok([]));
+    if (p === '/pipeline/leads/tag-counts') {
+      const ids = url.searchParams.get('countTags').split(',');
+      return r.fulfill(ok(Object.fromEntries(ids.map(id => [id, [...leads.values()].filter(l => l.id !== L3 && l.leadTagId === id).length]))));
+    }
     if (p === '/pipeline/services') return r.fulfill(ok([{ code: 'AI_CALLING', name: 'AI Calling', category: 'Messaging & AI' }]));
     if (p === '/pipeline/customers' && method === 'GET') {
-      const items = [...leads.values()].filter(l => l.id !== L3).filter(l => !url.searchParams.get('leadTagId') || l.leadTagId === url.searchParams.get('leadTagId'));
+      const want = (url.searchParams.get('leadTagIds') || '').split(',').filter(Boolean);
+      const items = [...leads.values()].filter(l => l.id !== L3).filter(l => !want.length || want.includes(l.leadTagId));
       return r.fulfill(ok({ items, page: 1, pageSize: 10, total: items.length }));
     }
     const m = p.match(/^\/pipeline\/(customers|leads)\/([^/]+)(\/tag)?$/);
@@ -233,18 +239,24 @@ try {
     const retiredChip = page.getByRole('row').filter({ hasText: 'Arun Das' }).getByTestId('tag-chip');
     check(/Old campaign/.test(await retiredChip.innerText()) && /opacity-60/.test(await retiredChip.getAttribute('class')),
       'a lead whose tag was retired shows its real label on the list, as a faded chip');
-    const filter = page.getByLabel('Filter by tag');
-    check(await filter.locator('optgroup').count() === 4, 'the "Tag" filter is grouped by stage');
-    await filter.selectOption('demo');
+    await page.getByRole('button', { name: 'Tags' }).click();
+    const list = page.getByRole('listbox', { name: 'Tags' });
+    await list.waitFor();
+    const groups = await list.locator('div.uppercase').allInnerTexts();
+    check(groups.length === 5 && /retired/i.test(groups[4]), 'the tag filter is grouped by stage, retired tags last (still findable)', groups);
+    await list.getByRole('option', { name: /Demo done/ }).getByText('1').waitFor();
+    check(calls.some(c => c.path === '/pipeline/leads/tag-counts'), 'opening the tag filter counts the leads per tag');
+    await list.getByRole('option', { name: /Demo done/ }).click();
     await page.waitForFunction(() => document.querySelectorAll('tbody tr').length === 1);
-    check(calls.some(c => c.path === '/pipeline/customers' && c.query.leadTagId === 'demo'), 'filtering by tag asks for leads with that tag');
+    check(calls.some(c => c.path === '/pipeline/customers' && c.query.leadTagIds === 'demo'), 'filtering by tag asks for leads with that tag id');
     await page.close();
   }
 
   // ---- 360px
   for (const [mount, arg] of [['mountEdit', L1], ['mountAdd'], ['mountList']]) {
     const { page } = await open(mount, arg, { width: 360, height: 740 });
-    await page.getByLabel(mount === 'mountList' ? 'Filter by tag' : 'Tag', { exact: true }).waitFor();
+    if (mount === 'mountList') await page.getByRole('button', { name: 'More filters' }).waitFor();
+    else await page.getByLabel('Tag', { exact: true }).waitFor();
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), `no sideways scroll at 360px (${mount})`);
     await page.close();
   }

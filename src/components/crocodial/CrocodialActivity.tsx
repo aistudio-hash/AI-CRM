@@ -3,6 +3,7 @@ import { PhoneCall } from 'lucide-react';
 import type { CrocodialActivity as Activity, CrocodialMyStatus, CrocodialRefreshCapabilities } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
+import { CrocodialCallsPanel } from './CrocodialCallsPanel';
 import { CrocodialRefreshControl } from './CrocodialRefreshControl';
 import { CROCODIAL_CALL_FIGURES, callDuration, callTypeLabel, connectedLabel } from '../../../shared/crocodialFields';
 
@@ -159,6 +160,8 @@ export const CrocodialActivityPanel: React.FC<{ profileId?: string; title?: stri
               )}
             </div>
           </div>
+          {/* (20270322000100) the calls with their lead's tag: one person's (a manager's drill-in), or an employee's own (the database shows them only theirs) */}
+          {profileId || caps?.kind === 'EMPLOYEE' ? <CrocodialCallsPanel from={from} to={to} personId={profileId} /> : null}
         </>
       ) : null}
     </section>
