@@ -5,6 +5,7 @@ import type { CrocodialRefreshCapabilities, CrocodialTeamActivity, CrocodialTeam
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 import { CrocodialActivityPanel } from './CrocodialActivity';
+import { CrocodialCallsPanel } from './CrocodialCallsPanel';
 import { CrocodialRefreshControl } from './CrocodialRefreshControl';
 
 /**
@@ -286,6 +287,7 @@ export const CrocodialTeamPanel: React.FC<{ title?: string }> = ({ title = 'Croc
               </tbody>
             </table>
           </div>
+          <CrocodialCallsPanel from={from} to={to} departmentId={dept || undefined} people={data.people.filter(p => !team || p.teamId === team).map(p => ({ id: p.profileId, name: p.name }))} />
           {data.teams.length > 1 ? (
             <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs" aria-label="By team">
               <h2 className="text-sm font-bold text-slate-800 mb-1">By team</h2>

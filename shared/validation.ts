@@ -672,6 +672,9 @@ export const leadUpdateSchema = z
   .refine(v => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export type LeadUpdateInput = z.infer<typeof leadUpdateSchema>;
 
+/** A comma-separated list in a query string (?tags=a,b), also accepted as an array; empty entries dropped; at most `max`. */
+const csvOf = <T extends z.ZodTypeAny>(item: T, max = 50) =>
+  z.preprocess(v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : v), z.array(z.string().trim()).transform(a => a.filter(Boolean)).pipe(z.array(item).max(max)));
 export const pipelineListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(10),
@@ -682,6 +685,17 @@ export const pipelineListQuerySchema = z.object({
   leadStatus: z.enum(LEAD_STATUSES).optional(),
   /** Leads with this tag (migration 20270308000100). */
   leadTagId: uuidSchema.optional(),
+  /** (20270322000100) Leads with ANY of these tags (OR), by tag id; retired tags included (history). */
+  leadTagIds: csvOf(uuidSchema).optional(),
+  /** (20270322000100) "Counts as": leads whose tag counts as ANY of these stages. */
+  leadStatuses: csvOf(z.enum(LEAD_STATUSES), 4).optional(),
+  /** (20270322000100) The lead's original Crocodial status (lower case, as Crocodial sends it); ANY of these. */
+  crocStatuses: csvOf(z.string().min(1).max(80)).optional(),
+  /** (20270322000100) Created between these India days (both included). */
+  createdFrom: isoDate.optional(),
+  createdTo: isoDate.optional(),
+  /** (20270322000100) One team's leads (the RLS still decides whether the caller may see them). */
+  teamId: uuidSchema.optional(),
   /** Follow-up window computed by the client in the user's timezone. */
   followUpFrom: datetime.optional(),
   followUpTo: datetime.optional(),
@@ -707,9 +721,11 @@ export const pipelineListQuerySchema = z.object({
   ownerId: uuidSchema.optional(),
   /** Only records owned by the caller (e.g. a support member's own pipeline). */
   mine: z.preprocess(v => v === true || v === 'true' || v === '1', z.boolean()).optional(),
-  sort: z.enum(['newest', 'oldest', 'followUp', 'dueDate', 'amount', 'name']).default('newest')
+  sort: z.enum(['newest', 'oldest', 'followUp', 'dueDate', 'amount', 'name', 'updated', 'tagOrder', 'tagName', 'owner', 'lastCall']).default('newest')
 });
 export type PipelineListQuery = z.infer<typeof pipelineListQuerySchema>;
+/** (20270322000100) the tags to count, with the same filters as the list (the tag filters themselves are ignored) */
+export const pipelineTagCountsQuerySchema = pipelineListQuerySchema.omit({ leadTagId: true, leadTagIds: true, page: true, pageSize: true }).extend({ countTags: csvOf(uuidSchema, 60) });
 
 export const divisionOverviewQuerySchema = z.object({
   departmentId: uuidSchema,
@@ -4435,4 +4451,25 @@ export const demoPerformanceQuerySchema = z
   .strict();
 export const demoLanguageGapQuerySchema = z
   .object({ from: isoDay.optional(), to: isoDay.optional(), page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();
+
+// ---- (20270322000100) Crocodial calls: filters, sort, pages (the database decides whose calls the caller may see)
+export const crocodialCallsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    personIds: csvOf(uuidSchema).optional(),
+    departmentId: uuidSchema.optional(),
+    tagIds: csvOf(uuidSchema).optional(),
+    stages: csvOf(z.enum(LEAD_STATUSES), 4).optional(),
+    crocStatuses: csvOf(z.string().min(1).max(80)).optional(),
+    linked: z.enum(['LINKED', 'UNLINKED']).optional(),
+    callTypes: csvOf(z.enum(['incoming', 'outgoing', 'missed', 'voicemail', 'rejected', 'blocked', 'answered_elsewhere', 'unknown']), 8).optional(),
+    connected: z.enum(['YES', 'NO', 'UNKNOWN']).optional(),
+    minSeconds: z.coerce.number().int().min(0).max(86400).optional(),
+    maxSeconds: z.coerce.number().int().min(0).max(86400).optional(),
+    sort: z.enum(['newest', 'oldest', 'longest', 'shortest', 'person', 'tagOrder', 'tagName']).default('newest'),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
   .strict();

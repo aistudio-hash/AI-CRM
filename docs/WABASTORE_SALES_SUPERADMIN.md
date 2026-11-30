@@ -46,6 +46,51 @@ Every lead has one **tag**, such as "Demo done" or "No response / unreachable". 
 - **Crocodial:** each Crocodial status can be mapped onto a tag (in the connection's monitor on the Crocodial Integration page; migration `20270306000100_crocodial_status_tags.sql`). A lead whose Crocodial status is mapped takes that tag, and the tag's stage is its status. A status mapped to Ignore, or not mapped, does not change the lead's tag.
 - Technical: `customers.lead_tag_id` (migration `20270305000100_lead_tags.sql`); `GET /api/v1/lead-tags?departmentId`, `POST /api/v1/pipeline/leads/:id/tag {tagId}`; `GET /api/v1/pipeline/customers` takes `leadTagId`, and leads carry `leadTagId`. The form still sends `leadStatus` (the tag's stage) before the tag, so an older server keeps working.
 
+### Filtering leads and calls by tag (migration `20270322000100_lead_call_tag_filters.sql`)
+One solution for every Sales department (M Pillar, D Talk and any other). It reuses the lead tags and the Crocodial status mapping above; there is no second tag system.
+
+**Leads list.** Next to the status tabs ("Counts as"), **More filters** has:
+- **Tags:** pick any number. A lead with *any* of them is shown. The list can be searched, has Select all and Clear, shows how many of your leads carry each tag (with your other filters applied), and lists retired tags last so older leads stay findable. Tags are chosen by id, so renaming a tag never breaks a filter.
+- **Crocodial status:** the lead's original status in Crocodial, as Crocodial sent it.
+- **Created from / to:** India days.
+- **Sort:** newest, oldest, recently updated, tag name, tag order (the order set on the Lead tags page), last call, employee name.
+
+How filters combine:
+- Different kinds of filter combine (*and*). For example, tags *and* Crocodial status *and* source.
+- Each active filter shows as a chip with ×. **Clear all** removes them all.
+- The line under the filters reads "Showing N matching leads · K active filters".
+- Filters are kept for the browser tab, so opening a lead and coming back keeps them. Changing a filter goes back to page 1.
+- On a phone, the extra filters open in a drawer.
+- The Tag column shows each lead's tag chip.
+
+**Calls (Crocodial).** Shown on the team Crocodial page, on a person's activity page, and on a team member's own page.
+- Every call lists its employee, contact (masked number), lead, **Lead tag**, Crocodial status, **call outcome** (call type · connected / not connected / unknown) and duration.
+- **"Lead tag" is the linked lead's tag *now*, not the outcome of the call.** The CRM keeps no history of past tags, so it is never shown as one.
+- A call whose Crocodial lead has no verified CRM lead (by connection and Crocodial lead id, never by name) is labelled **Unlinked**.
+- **Filters:** employee, lead tag, Counts as, Crocodial status, call type, connected, linked/unlinked, duration and dates. All run on the server.
+- **Sorts:** newest, oldest, longest, shortest, employee, tag name, tag order.
+
+**Who sees what.** The server decides, as before:
+- **Leads:** the row-level security on leads applies, so a person only ever counts and filters the leads they may see.
+- **Calls:** `croc_can_view` applies. A Team Member sees their own calls; a Team Lead, their team's; a Department Head, their department's (DTalk Sales and M Pillar Sales apart); the MD, everyone. Support never sees Sales calls.
+- A lead's name appears on a call only if the viewer may open that lead.
+
+**Technical.**
+- `GET /api/v1/pipeline/customers` takes:
+  - `leadTagIds`, `leadStatuses`, `crocStatuses` (comma-separated);
+  - `createdFrom` and `createdTo` (YYYY-MM-DD);
+  - `teamId`;
+  - `sort` = `updated|tagOrder|tagName|owner|lastCall`.
+- `GET /api/v1/pipeline/leads/tag-counts?countTags=…` takes the same filters and returns `{tagId: count}`.
+- `GET /api/v1/pipeline/leads/crocodial-statuses` returns `[{status, leads}]`.
+- `GET /api/v1/crocodial/calls` takes `from`, `to`, `personIds`, `departmentId`, `tagIds`, `stages`, `crocStatuses`, `linked`, `callTypes`, `connected`, `minSeconds`, `maxSeconds`, `sort`, `page` and `pageSize`. It returns `{total, from, to, items}`.
+- The lead search runs as the signed-in person. The computed fields `crocodial_status`, `last_call_at`, `owner_name`, `lead_tag_order` and `lead_tag_name` read only leads that person can see. The calls search is `croc_calls_search`.
+
+**Not included.**
+- There is no export of leads or calls in the CRM yet, so there is nothing for the filters to apply to.
+- "Untagged" does not apply: every lead always has exactly one tag (the basic tag of its stage at least).
+- A Business Associate's five lead filters (All, My, Department, To Accounts, Returned) use a separate query that does not take these filters yet. That view keeps its search, service, source, follow-up and status filters.
+
 # Wabastore Support - Super Admin dashboard
 
 Same structure as Sales, with the Support workflow instead of leads. Only the Super Admin sees it; the Support Team Member and Support Team Lead dashboards are unchanged.

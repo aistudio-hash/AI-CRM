@@ -272,3 +272,4 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_pipeline_test.sql 2>&1 | sed 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_runtime_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_performance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_intern_management_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_call_tag_filters_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

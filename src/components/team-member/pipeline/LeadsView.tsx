@@ -9,6 +9,7 @@ import { leadScopeApi, pipelineApi, type PipelineQuery } from '../../../lib/api/
 import { UploadLeadsButton } from '../../leads/LeadUpload';
 import { TagChip } from '../../leadTags/TagChip';
 import { useLeadTags } from '../../leadTags/useLeadTags';
+import { FilterChips, FilterDrawer, MultiSelect, tagOptions, useSessionState, type FilterChip } from '../../leadTags/TagFilters';
 import { AccountsDetails, LEAD_SCOPE_EMPTY, LeadOwner, LeadScopeTabs, ReadOnlyLeadDialog, useLeadScopeCounts } from '../../leads/LeadScope';
 import {
   Avatar,
@@ -19,7 +20,6 @@ import {
   LEAD_SOURCES,
   LEAD_STATUS_LABEL,
   LEAD_STATUS_TONE,
-  LeadTagOptions,
   notifyPipelineChanged,
   Pager,
   Pill,
@@ -57,6 +57,18 @@ const fromScopeRow = (r: LeadScopeRow): LeadRow =>
     id: r.id, name: r.name, company: r.company, phone: r.phone, email: r.email, services: r.services, leadSource: r.leadSource, nextFollowUpAt: r.nextFollowUpAt,
     leadStatus: r.leadStatus, paymentWorkflow: r.paymentWorkflow, owner: r.owner, createdBy: r.owner, scopeRow: r
   }) as unknown as LeadRow;
+/** (20270322000100) Server-side sorts of the leads list. */
+const LEAD_SORTS: { id: NonNullable<PipelineQuery['sort']>; label: string }[] = [
+  { id: 'newest', label: 'Newest first' },
+  { id: 'oldest', label: 'Oldest first' },
+  { id: 'updated', label: 'Recently updated' },
+  { id: 'tagName', label: 'Tag name (A-Z)' },
+  { id: 'tagOrder', label: 'Tag order' },
+  { id: 'lastCall', label: 'Last call' },
+  { id: 'owner', label: 'Employee name' }
+];
+interface AdvancedFilters { tagIds: string[]; crocStatuses: string[]; createdFrom: string; createdTo: string; sort: NonNullable<PipelineQuery['sort']> }
+const NO_ADVANCED: AdvancedFilters = { tagIds: [], crocStatuses: [], createdFrom: '', createdTo: '', sort: 'newest' };
 const TAB_LABEL = (t: Tab) => (t === 'WITH_ACCOUNTS' ? 'With Accounts' : t === 'RETURNED' ? 'Returned from Accounts' : t ? LEAD_STATUS_LABEL[t] : 'All');
 
 /**
@@ -94,15 +106,25 @@ export const LeadsView: React.FC<{
   const [viewRow, setViewRow] = useState<LeadScopeRow | null>(null);
   const [owner, setOwner] = useState(scope?.initialOwnerId || '');
   const { items: services, byCode } = useServiceCatalog();
-  const [search, setSearch] = useState('');
-  const [service, setService] = useState('');
-  const [source, setSource] = useState('');
-  const [followUp, setFollowUp] = useState<FollowUpFilter>('');
-  const [status, setStatus] = useState<Tab>('');
-  // Lead tags: a chip on each lead and a "Tag" filter (the five lead filters of a Business Associate have no tag filter yet)
+  // the filters are kept for this browser tab (per view), so opening a lead and coming back keeps them
+  const keyBase = `crm:leads-filters:${scope ? `${scope.departmentId}:${scope.division}` : mine ? 'mine' : leadFilters ? 'ba' : 'own'}`;
+  const [search, setSearch] = useSessionState(`${keyBase}:search`, '');
+  const [service, setService] = useSessionState(`${keyBase}:service`, '');
+  const [source, setSource] = useSessionState(`${keyBase}:source`, '');
+  const [followUp, setFollowUp] = useSessionState<FollowUpFilter>(`${keyBase}:followUp`, '');
+  const [status, setStatus] = useSessionState<Tab>(`${keyBase}:status`, '');
+  // Lead tags: a chip on each lead, and (20270322000100) the advanced filters: tags (any of), original Crocodial status, created
+  // dates and a server-side sort. The five lead filters of a Business Associate are answered by another query that has none of these yet.
   const { tags, byId: tagById } = useLeadTags(scope?.departmentId);
-  const [tagFilter, setTagFilter] = useState('');
-  const tagFilterOn = !(leadFilters && !scope) && tags.some(t => !t.retired);
+  const advancedOn = !(leadFilters && !scope);
+  const [adv, setAdv] = useSessionState<AdvancedFilters>(`${keyBase}:advanced`, NO_ADVANCED);
+  const setA = (patch: Partial<AdvancedFilters>) => setAdv(a => ({ ...a, ...patch }));
+  const [tagCounts, setTagCounts] = useState<Record<string, number> | null>(null);
+  const [crocStatuses, setCrocStatuses] = useState<{ status: string; leads: number }[]>([]);
+  useEffect(() => {
+    if (!advancedOn) return;
+    pipelineApi.crocodialStatuses().then(setCrocStatuses, err => console.warn('[leads] Crocodial statuses failed', errorMessage(err)));
+  }, [advancedOn]);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Paginated<LeadRow> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -110,6 +132,51 @@ export const LeadsView: React.FC<{
   const debounced = useDebounced(search.trim());
   const searchRef = useRef<HTMLInputElement>(null);
   const requestSeq = useRef(0);
+
+  const advancedQuery: Partial<PipelineQuery> = advancedOn
+    ? {
+        leadTagIds: adv.tagIds.length ? adv.tagIds.join(',') : undefined,
+        crocStatuses: adv.crocStatuses.length ? adv.crocStatuses.join(',') : undefined,
+        createdFrom: adv.createdFrom || undefined,
+        createdTo: adv.createdTo || undefined
+      }
+    : {};
+  const advKey = JSON.stringify(advancedOn ? adv : null);
+  /** The list's filters other than the advanced ones (for the tag counts). */
+  const baseQuery = (): PipelineQuery => ({
+    stage: 'LEAD',
+    ...(scope ? { departmentId: scope.departmentId, division: scope.division, ownerId: owner || undefined } : {}),
+    mine: mine || undefined,
+    search: debounced || undefined,
+    service: service || undefined,
+    source: source || undefined,
+    leadStatus: (LEAD_STATUSES as readonly string[]).includes(status) ? (status as LeadStatus) : undefined,
+    accounts: status === 'WITH_ACCOUNTS' || status === 'RETURNED' ? status : undefined,
+    ...followUpRange(followUp)
+  });
+  const clearAll = () => {
+    setSearch(''); setService(''); setSource(''); setFollowUp(''); setStatus(''); setAdv(NO_ADVANCED);
+    if (scope?.members) setOwner('');
+  };
+  const memberName = (id: string) => scope?.members?.find(m => m.id === id)?.fullName || 'Team member';
+  const chips: FilterChip[] = [
+    ...(debounced ? [{ key: 'q', label: `Search: ${debounced}`, onRemove: () => setSearch('') }] : []),
+    ...(service ? [{ key: 'svc', label: `Service: ${services.find(x => x.code === service)?.name || service}`, onRemove: () => setService('') }] : []),
+    ...(source ? [{ key: 'src', label: `Source: ${source}`, onRemove: () => setSource('') }] : []),
+    ...(owner && scope?.members ? [{ key: 'own', label: `Employee: ${memberName(owner)}`, onRemove: () => setOwner('') }] : []),
+    ...(followUp ? [{ key: 'fu', label: `Follow-up: ${({ TODAY: 'Due today', OVERDUE: 'Overdue', THIS_WEEK: 'Next 7 days', NONE: 'None set' } as const)[followUp]}`, onRemove: () => setFollowUp('') }] : []),
+    ...(status ? [{ key: 'st', label: (LEAD_STATUSES as readonly string[]).includes(status) ? `Counts as: ${TAB_LABEL(status)}` : TAB_LABEL(status), onRemove: () => setStatus('') }] : []),
+    ...(advancedOn
+      ? [
+          ...adv.tagIds.map(id => ({ key: `tag:${id}`, label: `Tag: ${tagById.get(id)?.label || 'Unknown tag'}`, onRemove: () => setA({ tagIds: adv.tagIds.filter(x => x !== id) }) })),
+          ...adv.crocStatuses.map(c => ({ key: `cs:${c}`, label: `Crocodial: ${c}`, onRemove: () => setA({ crocStatuses: adv.crocStatuses.filter(x => x !== c) }) })),
+          ...(adv.createdFrom || adv.createdTo
+            ? [{ key: 'created', label: `Created ${adv.createdFrom || '…'} to ${adv.createdTo || '…'}`, onRemove: () => setA({ createdFrom: '', createdTo: '' }) }]
+            : [])
+        ]
+      : [])
+  ];
+  const activeCount = chips.length;
 
   const load = useCallback(() => {
     const seq = ++requestSeq.current;
@@ -152,9 +219,9 @@ export const LeadsView: React.FC<{
         service: service || undefined,
         source: source || undefined,
         leadStatus: (LEAD_STATUSES as readonly string[]).includes(status) ? (status as LeadStatus) : undefined,
-        leadTagId: tagFilter || undefined,
         accounts: status === 'WITH_ACCOUNTS' || status === 'RETURNED' ? status : undefined,
-        sort: followUp ? 'followUp' : 'newest',
+        ...advancedQuery,
+        sort: followUp ? 'followUp' : adv.sort,
         ...followUpRange(followUp)
       })
       .then(
@@ -162,10 +229,19 @@ export const LeadsView: React.FC<{
         err => seq === requestSeq.current && setError(errorMessage(err))
       )
       .finally(() => seq === requestSeq.current && setLoading(false));
-  }, [page, debounced, service, source, status, followUp, tagFilter, scope?.departmentId, scope?.division, owner, lscope, leadFilters, mine]);
+  }, [page, debounced, service, source, status, followUp, advKey, scope?.departmentId, scope?.division, owner, lscope, leadFilters, mine]);
 
   useEffect(load, [load]);
-  useEffect(() => setPage(1), [debounced, service, source, status, followUp, tagFilter, owner, lscope]);
+  // a changed filter starts again at page 1
+  useEffect(() => setPage(1), [debounced, service, source, status, followUp, advKey, owner, lscope]);
+  /** The tag counts follow the other filters; they are read again the next time the tag list is opened. */
+  useEffect(() => setTagCounts(null), [debounced, service, source, status, followUp, owner, adv.crocStatuses, adv.createdFrom, adv.createdTo]);
+  const countTags = () => {
+    if (tagCounts || !tags.length) return;
+    pipelineApi
+      .tagCounts({ ...baseQuery(), ...advancedQuery, leadTagIds: undefined }, tags.map(t => t.id).slice(0, 60))
+      .then(setTagCounts, err => console.warn('[leads] tag counts failed', errorMessage(err)));
+  };
   // a lead that is not mine is for reading only; mine opens as before
   const openRow = (l: LeadRow) => (l.scopeRow && !l.scopeRow.isMine ? setViewRow(l.scopeRow) : onEdit(l.id));
   const rowWithAccounts = (l: LeadRow) => leadFilters && !!l.scopeRow?.accounts && (lscope === 'TO_ACCOUNTS' || lscope === 'RETURNED');
@@ -278,13 +354,53 @@ export const LeadsView: React.FC<{
                 );
               })}
             </div>
-            {tagFilterOn && (
-              <select aria-label="Filter by tag" className={`${selectCls} max-w-full`} value={tagFilter} onChange={e => setTagFilter(e.target.value)}>
-                <option value="">All tags</option>
-                <LeadTagOptions tags={tags} />
-              </select>
-            )}
           </div>
+          {advancedOn && (
+            <FilterDrawer activeCount={adv.tagIds.length + adv.crocStatuses.length + (adv.createdFrom || adv.createdTo ? 1 : 0)} label="More filters">
+              {tags.length > 0 && (
+                <MultiSelect
+                  label="Tags"
+                  testId="lead-tag-filter"
+                  options={tagOptions(tags, tagCounts)}
+                  value={adv.tagIds}
+                  onChange={tagIds => setA({ tagIds })}
+                  onOpen={countTags}
+                  searchPlaceholder="Search tags"
+                  emptyText="No tags yet."
+                />
+              )}
+              {crocStatuses.length > 0 && (
+                <MultiSelect
+                  label="Crocodial status"
+                  testId="lead-croc-filter"
+                  options={crocStatuses.map(c => ({ id: c.status, label: c.status, count: c.leads }))}
+                  value={adv.crocStatuses}
+                  onChange={v => setA({ crocStatuses: v })}
+                  searchPlaceholder="Search Crocodial statuses"
+                />
+              )}
+              <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                Created from
+                <input type="date" aria-label="Created from" className={selectCls} value={adv.createdFrom} max={adv.createdTo || undefined} onChange={e => setA({ createdFrom: e.target.value })} />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-slate-600">
+                to
+                <input type="date" aria-label="Created to" className={selectCls} value={adv.createdTo} min={adv.createdFrom || undefined} onChange={e => setA({ createdTo: e.target.value })} />
+              </label>
+              <select aria-label="Sort leads" className={selectCls} value={followUp ? 'followUp' : adv.sort} disabled={!!followUp} title={followUp ? 'Sorted by follow-up while a follow-up filter is on' : undefined} onChange={e => setA({ sort: e.target.value as AdvancedFilters['sort'] })}>
+                {followUp && <option value="followUp">Follow-up date</option>}
+                {LEAD_SORTS.map(o => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </select>
+            </FilterDrawer>
+          )}
+          <FilterChips chips={chips} onClearAll={clearAll} />
+          {data && (
+            <p className="text-xs text-slate-500" aria-live="polite" data-testid="leads-match-count">
+              {activeCount ? `Showing ${data.total} matching lead${data.total === 1 ? '' : 's'} · ${activeCount} active filter${activeCount === 1 ? '' : 's'}` : `${data.total} lead${data.total === 1 ? '' : 's'}`}
+            </p>
+          )}
         </div>
 
         {error && (
@@ -304,20 +420,29 @@ export const LeadsView: React.FC<{
                 {scope && <th scope="col" className="px-4 py-2.5 font-medium">Added by / Owner</th>}
                 <th scope="col" className="px-4 py-2.5 font-medium">Follow-up</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+                <th scope="col" className="px-4 py-2.5 font-medium">Tag</th>
                 <th scope="col" className="px-4 py-2.5 font-medium">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100" aria-busy={loading}>
               {loading && !data ? (
                 <tr>
-                  <td colSpan={scope ? 8 : 7}>
-                    <Spinner label="Loading leads…" />
+                  <td colSpan={scope ? 9 : 8} className="p-4">
+                    <span className="sr-only"><Spinner label="Loading leads…" /></span>
+                    <div className="space-y-3" aria-hidden="true" data-testid="leads-skeleton">
+                      {[0, 1, 2, 3].map(i => <div key={i} className="h-9 rounded-lg bg-slate-100 animate-pulse" />)}
+                    </div>
                   </td>
                 </tr>
               ) : data && data.items.length === 0 ? (
                 <tr>
-                  <td colSpan={scope ? 8 : 7} className="py-12 text-center text-sm text-slate-500">
-                    {debounced || service || source || status || followUp || tagFilter || owner ? 'No leads match these filters.' : leadFilters && !scope ? `${LEAD_SCOPE_EMPTY[lscope].title}. ${LEAD_SCOPE_EMPTY[lscope].text}` : scope ? 'No leads have been added by this team yet.' : 'No leads yet. Add your first lead to get started.'}
+                  <td colSpan={scope ? 9 : 8} className="py-12 text-center text-sm text-slate-500">
+                    {activeCount ? (
+                      <>
+                        No leads match these filters.{' '}
+                        <button type="button" className="font-semibold text-indigo-700 underline" onClick={clearAll}>Clear all filters</button>
+                      </>
+                    ) : leadFilters && !scope ? `${LEAD_SCOPE_EMPTY[lscope].title}. ${LEAD_SCOPE_EMPTY[lscope].text}` : scope ? 'No leads have been added by this team yet.' : 'No leads yet. Add your first lead to get started.'}
                   </td>
                 </tr>
               ) : (
@@ -351,12 +476,14 @@ export const LeadsView: React.FC<{
                       <td className="px-4 py-3">
                         <div className="flex flex-col items-start gap-1">
                           <Pill tone={LEAD_STATUS_TONE[l.leadStatus]}>{LEAD_STATUS_LABEL[l.leadStatus]}</Pill>
-                          {(() => {
-                            const t = l.leadTagId ? tagById.get(l.leadTagId) : undefined;
-                            return t && !t.seed ? <TagChip tag={t} /> : null;
-                          })()}
                           <WorkflowBadge workflow={l.paymentWorkflow} />
                         </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        {(() => {
+                          const t = l.leadTagId ? tagById.get(l.leadTagId) : undefined;
+                          return t && !t.seed ? <TagChip tag={t} /> : <span className="text-xs text-slate-400">-</span>;
+                        })()}
                       </td>
                       <td className="px-4 py-3">
                         <button type="button" className={btn.secondary} onClick={() => openRow(l)} aria-label={`${scope || (l.scopeRow && !l.scopeRow.isMine) ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'} lead ${l.name}`}>
@@ -367,7 +494,7 @@ export const LeadsView: React.FC<{
                     </tr>
                     {rowWithAccounts(l) && (
                       <tr>
-                        <td colSpan={scope ? 8 : 7} className="px-4 pb-3 pt-0">
+                        <td colSpan={scope ? 9 : 8} className="px-4 pb-3 pt-0">
                           <AccountsDetails row={l.scopeRow!} scope={lscope} />
                         </td>
                       </tr>

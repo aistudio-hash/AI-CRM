@@ -15353,6 +15353,59 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// Tag-based filtering (20270322000100): leads by tag ids / Counts as / Crocodial status / dates, sorts, tag counts, and the calls search
+// ---------------------------------------------------------------------------
+{
+  console.log('--- lead and call tag filters');
+  const phone = '+91 98700 88177';
+  try {
+    const seed = async (st: string) => (await db.query(`select id from public.lead_tags where seed_stage = $1`, [st])).rows[0].id as string;
+    const interested = await seed('INTERESTED');
+    const fresh = await seed('NEW');
+    let r = await api('a', 'POST', '/pipeline/leads', { name: 'Tag Filter Lead', company: 'Tag Filter Co', phone, leadSource: 'Instagram', services: ['BLUE_TICK'] });
+    check(r.status === 201, 'tag filters API: a lead to filter', r);
+    const leadId = r.json.data.id;
+    r = await api('a', 'POST', `/pipeline/leads/${leadId}/tag`, { tagId: interested });
+    check(r.status === 200, 'tag filters API: tagged Interested', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&leadTagIds=${fresh},${interested}&sort=tagOrder&pageSize=100`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: any of several tag ids matches (OR), sorted by tag order', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&leadTagIds=${fresh}&pageSize=100`);
+    check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: another tag does not match', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&leadStatuses=INTERESTED,READY_TO_BUY&search=Tag%20Filter`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: "Counts as" (any of)', r);
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&createdFrom=${today}&createdTo=${today}&search=Tag%20Filter`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: created today (India days)', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&createdTo=2020-01-01&search=Tag%20Filter`);
+    check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: not created before 2020', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&crocStatuses=interested&search=Tag%20Filter`);
+    check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === leadId), 'tag filters API: a lead not from Crocodial has no Crocodial status', r);
+    for (const sort of ['updated', 'tagName', 'owner', 'lastCall']) {
+      r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&sort=${sort}`);
+      check(r.status === 200, `tag filters API: sort by ${sort}`, r);
+    }
+    r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&leadTagIds=nope');
+    check(r.status === 422, 'tag filters API: a tag is chosen by id only', r);
+    r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&sort=bogus');
+    check(r.status === 422, 'tag filters API: an unknown sort is refused', r);
+    r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=LEAD&search=Tag%20Filter&countTags=${interested},${fresh}`);
+    check(r.status === 200 && r.json.data[interested] === 1 && r.json.data[fresh] === 0, 'tag filters API: tag counts follow the other filters', r);
+    r = await api('a', 'GET', '/pipeline/leads/tag-counts?countTags=nope');
+    check(r.status === 422, 'tag filters API: tag counts take tag ids', r);
+    r = await api('a', 'GET', '/pipeline/leads/crocodial-statuses');
+    check(r.status === 200 && Array.isArray(r.json.data), 'tag filters API: the Crocodial statuses of the caller\'s leads', r);
+    r = await api('a', 'GET', '/crocodial/calls?from=2026-11-01&to=2026-11-30');
+    check(r.status === 200 && typeof r.json.data.total === 'number' && Array.isArray(r.json.data.items), 'tag filters API: the calls search answers (only the calls the caller may see)', r);
+    r = await api('a', 'GET', '/crocodial/calls?connected=MAYBE');
+    check(r.status === 422, 'tag filters API: the call filters are checked', r);
+    r = await api('a', 'GET', `/crocodial/calls?tagIds=${interested}&sort=tagOrder&linked=LINKED&minSeconds=30`);
+    check(r.status === 200, 'tag filters API: calls by lead tag, linked, minimum duration', r);
+  } finally {
+    await db.query(`delete from public.customers where phone = $1`, [phone]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

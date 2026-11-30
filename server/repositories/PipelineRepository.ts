@@ -54,9 +54,17 @@ const SORTS: Record<PipelineListQuery['sort'], { column: string; ascending: bool
   followUp: { column: 'next_follow_up_at', ascending: true },
   dueDate: { column: 'payment_due_date', ascending: true },
   amount: { column: 'deal_amount', ascending: false },
-  name: { column: 'company', ascending: true }
+  name: { column: 'company', ascending: true },
+  // (20270322000100) computed columns of customers, read as the caller
+  updated: { column: 'updated_at', ascending: false },
+  tagOrder: { column: 'lead_tag_order', ascending: true },
+  tagName: { column: 'lead_tag_name', ascending: true },
+  owner: { column: 'owner_name', ascending: true },
+  lastCall: { column: 'last_call_at', ascending: false }
 };
 
+/** The start of the India day after `day` (YYYY-MM-DD): the exclusive end of a date range. */
+const nextDayIst = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return `${d.toISOString().slice(0, 10)}T00:00:00+05:30`; };
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 
@@ -274,6 +282,11 @@ export class PipelineRepository {
     return unwrap(await this.db.rpc('customer_pipeline_counts')) as PipelineCounts;
   }
 
+  /** (20270322000100) The original Crocodial statuses of the caller's leads (read as the caller). */
+  async crocodialStatuses(): Promise<{ status: string; leads: number }[]> {
+    return (unwrap(await this.db.rpc('lead_crocodial_statuses')) ?? []) as { status: string; leads: number }[];
+  }
+
   async list(q: PipelineListQuery, actorId: string): Promise<Paginated<PipelineCustomer>> {
     let columns = BASE_COLUMNS;
     if (q.service) columns += ', service_filter:customer_services!inner(service_code)';
@@ -298,6 +311,13 @@ export class PipelineRepository {
     if (q.source) query = query.eq('lead_source', q.source);
     if (q.leadStatus) query = query.eq('lead_status', q.leadStatus);
     if (q.leadTagId) query = query.eq('lead_tag_id', q.leadTagId);
+    // (20270322000100) several tags (OR), several "Counts as" stages, the original Crocodial status, created dates, one team
+    if (q.leadTagIds?.length) query = query.in('lead_tag_id', q.leadTagIds);
+    if (q.leadStatuses?.length) query = query.in('lead_status', q.leadStatuses);
+    if (q.crocStatuses?.length) query = query.in('crocodial_status', q.crocStatuses.map(s => s.toLowerCase()));
+    if (q.createdFrom) query = query.gte('created_at', `${q.createdFrom}T00:00:00+05:30`);
+    if (q.createdTo) query = query.lt('created_at', nextDayIst(q.createdTo));
+    if (q.teamId) query = query.eq('team_id', q.teamId);
     if (q.noFollowUp) query = query.is('next_follow_up_at', null);
     if (q.followUpFrom) query = query.gte('next_follow_up_at', q.followUpFrom);
     if (q.followUpTo) query = query.lt('next_follow_up_at', q.followUpTo);

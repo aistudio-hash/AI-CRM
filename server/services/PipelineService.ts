@@ -73,6 +73,7 @@ import {
   onboardingUpdateSchema,
   divisionOverviewQuerySchema,
   pipelineListQuerySchema,
+  pipelineTagCountsQuerySchema,
   recordPaymentSchema,
   assignToMemberSchema,
   backOutSchema,
@@ -151,6 +152,17 @@ export class PipelineService {
   async verifyAll(id: string): Promise<{ verified: number }> {
     return { verified: await this.repo.verifyAll(parse(uuidSchema, id)) };
   }
+
+  /** (20270322000100) Per tag, how many of the caller's leads match the other filters (one count each, read as the caller). */
+  async tagCounts(actor: Actor, query: unknown): Promise<Record<string, number>> {
+    const { countTags, ...rest } = parse(pipelineTagCountsQuerySchema, query);
+    const entries = await Promise.all(countTags.map(async id => {
+      const r = await this.repo.list({ ...rest, leadTagIds: [id], page: 1, pageSize: 1 }, actor.id);
+      return [id, r.total] as const;
+    }));
+    return Object.fromEntries(entries);
+  }
+  crocodialStatuses() { return this.repo.crocodialStatuses(); }
 
   async list(actor: Actor, query: unknown): Promise<Paginated<PipelineCustomer>> {
     const q = parse(pipelineListQuerySchema, query);

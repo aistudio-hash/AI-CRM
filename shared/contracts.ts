@@ -8162,3 +8162,25 @@ export interface DemoLanguageGapRow {
   need: number;
 }
 export interface DemoLanguageGap { from: string; to: string; previousFrom: string; previousTo: string; total: number; rows: DemoLanguageGapRow[] }
+
+// ---- (20270322000100) Crocodial calls with the linked lead's CURRENT tag (the "Lead tag"; not the call's outcome)
+export interface CrocodialCallRow {
+  id: string;
+  callAt: string;
+  /** the call's own outcome, as Crocodial recorded it */
+  callType: string | null;
+  connected: boolean | null;
+  durationSeconds: number | null;
+  contactName: string | null;
+  /** masked: the last 4 digits only */
+  phone: string | null;
+  person: { id: string; name: string };
+  /** a verified link to a CRM lead (connection + Crocodial lead id); false = an unlinked call */
+  linked: boolean;
+  /** the CRM lead, only when the caller may open it */
+  lead: { id: string; name: string } | null;
+  leadTag: { id: string; label: string; colour: string; stage: string; retired: boolean } | null;
+  /** the lead's original Crocodial status (now) */
+  crocodialStatus: string | null;
+}
+export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
