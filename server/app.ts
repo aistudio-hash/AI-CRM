@@ -62,6 +62,7 @@ import { locateRequest, trustedClientIp } from './security/clientNetwork.js';
 import { crmTurnstileConfig, currentEdgeLimiter, emailKey, isDisposableEmail, isPortalServer, limitOf, turnstileRefused, verifiedPortalClient, verifyTurnstile, type TurnstileAction } from './security/abuse.js';
 import { candidateGuardSchema } from '../shared/validation.js';
 import { crocodialSyncQuietly } from './crocodial/sync.js';
+import { productionDatabaseRefusal } from './security/stagingGuard.js';
 
 export const API_PREFIX = '/api/v1';
 const MAX_BODY_BYTES = 1_000_000;
@@ -82,6 +83,12 @@ function requestedScope(department: string | undefined, division: string | undef
 export const app = new Hono<Env>().basePath(API_PREFIX);
 
 app.use('*', requestId());
+// the test environment must never run against the production database (docs/TESTING_ENVIRONMENT.md): every request, the scheduled run included, is refused
+app.use('*', async (c, next) => {
+  const refusal = productionDatabaseRefusal();
+  if (refusal) return c.json({ success: false, error: { code: 'MISCONFIGURED', message: refusal } }, 503);
+  await next();
+});
 // the request id (and caller address) follow the request into the database client, so audit rows can be tied back to it
 app.use('*', (c, next) => requestInfo.run({ requestId: c.get('requestId'), ip: clientIp(c), scope: requestedScope(c.req.header('x-active-department'), c.req.header('x-active-division')) }, next));
 app.use('*', accessLog());
