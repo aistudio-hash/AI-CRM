@@ -206,6 +206,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/pipeline/division-overview', handler: pipeline.divisionOverview },
   { method: 'GET', path: '/pipeline/division-support-overview', handler: pipeline.divisionSupportOverview },
   { method: 'GET', path: '/pipeline/customers', handler: pipeline.list },
+  // (20270322000100) tag-wise counts of the caller's filtered leads; the original Crocodial statuses of their leads
+  { method: 'GET', path: '/pipeline/leads/tag-counts', handler: pipeline.tagCounts },
+  { method: 'GET', path: '/pipeline/leads/crocodial-statuses', handler: pipeline.crocodialStatuses },
   { method: 'GET', path: '/pipeline/customers/:id', handler: pipeline.get },
   { method: 'POST', path: '/pipeline/leads', handler: pipeline.createLead },
   { method: 'PATCH', path: '/pipeline/leads/:id', handler: pipeline.updateLead },
@@ -511,6 +514,8 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
+  // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
+  { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
   { method: 'GET', path: '/crocodial/connections/:id/mapping-candidates', handler: crocodial.mappingCandidates },
   { method: 'POST', path: '/crocodial/mappings/check', handler: crocodial.mappingCheck },
   { method: 'POST', path: '/crocodial/mappings', handler: crocodial.mappingCreate, options: S },

@@ -2,7 +2,7 @@ import type {
   CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
 } from '../../shared/contracts.js';
 import {
-  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialDepartmentLinkSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
+  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
   crocodialKeySchema, crocodialMappingCandidatesQuerySchema
 } from '../../shared/validation.js';
@@ -110,6 +110,12 @@ export class CrocodialService {
       return testCrocodialConnection({ id: c.id, credentialRef: c.credentialRef }, { ...this.deps.client, env: this.env, host, token }) as Promise<CrocodialTestResult>;
     }
     return testCrocodialConnection({ id: c.id, credentialRef: c.credentialRef }, { env: this.env, host }) as Promise<CrocodialTestResult>;
+  }
+  /** (20270322000100) The Crocodial calls of the people the caller may see, filtered, sorted and paged in the database. */
+  calls(query: unknown) {
+    const { page, pageSize, sort, ...f } = parse(crocodialCallsQuerySchema, query ?? {});
+    const filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
+    return this.repo.calls(filter, sort, (page - 1) * pageSize, pageSize);
   }
   departmentLinkSave(body: unknown) {
     const b = parse(crocodialDepartmentLinkSchema, body);

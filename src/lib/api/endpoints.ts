@@ -10,7 +10,7 @@ import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProvider
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
-import type { CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads } from '../../../shared/contracts';
+import type { CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type {
   AiWebsiteOnboarding,
@@ -262,6 +262,13 @@ export interface PipelineQuery {
   leadStatus?: LeadStatus;
   /** Leads with this tag. */
   leadTagId?: string;
+  /** (20270322000100) any of these tags (OR); any of these "Counts as" stages; any of these original Crocodial statuses; created between (India days); one team */
+  leadTagIds?: string;
+  leadStatuses?: string;
+  crocStatuses?: string;
+  createdFrom?: string;
+  createdTo?: string;
+  teamId?: string;
   followUpFrom?: string;
   followUpTo?: string;
   noFollowUp?: boolean;
@@ -278,7 +285,7 @@ export interface PipelineQuery {
   /** Technical Consultant Add-ons Services section. */
   addons?: boolean;
   mine?: boolean;
-  sort?: 'newest' | 'oldest' | 'followUp' | 'dueDate' | 'amount' | 'name';
+  sort?: 'newest' | 'oldest' | 'followUp' | 'dueDate' | 'amount' | 'name' | 'updated' | 'tagOrder' | 'tagName' | 'owner' | 'lastCall';
 }
 
 export const pipelineApi = {
@@ -295,6 +302,10 @@ export const pipelineApi = {
   divisionOverview: (departmentId: string, division: TeamDivision) =>
     api.get<DivisionLeadsOverview>('/pipeline/division-overview', { departmentId, division }),
   list: (q: PipelineQuery) => api.get<Paginated<PipelineCustomer>>('/pipeline/customers', { ...q }),
+  /** (20270322000100) How many of the caller's leads matching the other filters carry each of these tags. */
+  tagCounts: (q: PipelineQuery, tagIds: string[]) => api.get<Record<string, number>>('/pipeline/leads/tag-counts', { ...q, leadTagIds: undefined, leadTagId: undefined, countTags: tagIds.join(',') }),
+  /** (20270322000100) The original Crocodial statuses of the caller's leads, with how many leads carry each. */
+  crocodialStatuses: () => api.get<{ status: string; leads: number }[]>('/pipeline/leads/crocodial-statuses'),
   get: (id: string) => api.get<PipelineCustomerDetail>(`/pipeline/customers/${id}`),
   createLead: (body: LeadCreateRequestInput) => api.post<PipelineCustomer>('/pipeline/leads', body),
   updateLead: (id: string, body: LeadUpdateInput) => api.patch<PipelineCustomer>(`/pipeline/leads/${id}`, body),
@@ -1168,6 +1179,10 @@ export const leadUploadApi = {
 /** The lead welcome WhatsApp ("our services", once when a lead first reaches a sales person). */
 /** Crocodial integration: the Super Admin's configuration and an employee's own switch (the database decides who may do what). */
 export const crocodialApi = {
+  /** (20270322000100) The Crocodial calls the caller may see: by lead tag, Counts as, Crocodial status, outcome, person and date; sorted and paged in the database. */
+  calls: (q: { from?: string; to?: string; personIds?: string; departmentId?: string; tagIds?: string; stages?: string; crocStatuses?: string; linked?: 'LINKED' | 'UNLINKED';
+    callTypes?: string; connected?: 'YES' | 'NO' | 'UNKNOWN'; minSeconds?: number; maxSeconds?: number; sort?: string; page?: number; pageSize?: number }) =>
+    api.get<CrocodialCallsPage>('/crocodial/calls', { ...q }),
   overview: () => api.get<CrocodialAdminOverview>('/crocodial/admin'),
   setRollout: (body: { departmentId: string; division: 'SALES'; allowed: boolean; note?: string | null }) => api.post<CrocodialAdminOverview>('/crocodial/rollout', body),
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>

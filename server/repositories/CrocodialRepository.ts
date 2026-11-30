@@ -1,3 +1,4 @@
+import type { CrocodialCallsPage } from '../../shared/contracts.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
@@ -16,6 +17,9 @@ export class CrocodialRepository {
   }
   connectionSave(p: Record<string, unknown>) { return this.rpc<CrocodialConnection>('croc_connection_save', { p }); }
   connection(id: string) { return this.rpc<CrocodialConnection>('croc_admin_connection', { p_id: id }); }
+  calls(filter: Record<string, unknown>, sort: string, offset: number, limit: number) {
+    return this.rpc<CrocodialCallsPage>('croc_calls_search', { p_filter: filter, p_sort: sort, p_offset: offset, p_limit: limit });
+  }
   departmentLinkSave(connectionId: string, departmentId: string, division: string, enabled: boolean, stage: string) {
     return this.rpc<{ id: string }>('croc_department_link_save', {
       p_connection: connectionId, p_department: departmentId, p_division: division, p_enabled: enabled, p_stage: stage
