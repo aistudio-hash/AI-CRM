@@ -15153,6 +15153,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Demo pipeline, during the demo (20270317000100): the BA's day, Start / End through the API; the 5-minute run includes the demo check.
+{
+  console.log('--- demo pipeline: during the demo');
+  const baHi = (await db.query(`select id from public.profiles where email = 'api.dp.bahi@example.com'`)).rows[0].id as string;
+  const contact = (await db.query(`select contact_id from public.ba_demos where assigned_to = $1 limit 1`, [baHi])).rows[0].contact_id as string;
+  const demoId = (await db.query(
+    `insert into public.ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, created_by, booked_via)
+     values ($1, 'API DP now', now() - interval '2 minutes', now() + interval '28 minutes', 'ONLINE', 'Google Meet', $2, $2, 'PIPELINE') returning id`, [contact, baHi])).rows[0].id as string;
+  r = await api('dpBaHi', 'GET', '/demo-pipeline/day');
+  check(r.status === 200 && r.json.data.items.some((d: any) => d.id === demoId && d.canStart), 'demo day API: the BA sees today\'s demo and can start it', r);
+  r = await api('dpTc1', 'POST', `/demo-pipeline/demos/${demoId}/start`, {});
+  check(r.status === 404, 'demo day API: only the demo\'s BA starts it', r);
+  r = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demoId}/end`, { completed: true, authorisedPersonAttended: true });
+  check(r.status === 422 && /Start the demo first/.test(r.json.error.message), 'demo day API: a demo is started before it ends', r);
+  r = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demoId}/start`, {});
+  check(r.status === 200 && r.json.data.running, 'demo day API: Start demo', r);
+  r = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demoId}/end`, { completed: true, authorisedPersonAttended: true, feedback: 'Good questions about pricing' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.authorisedPersonAttended, 'demo day API: End demo as completed, with the authorised person', r);
+  r = await api('dpBaHi', 'POST', `/demo-pipeline/demos/${demoId}/running-long`, { answer: 'LATER' });
+  check(r.status === 422, 'demo day API: an unknown answer to "running long?" is refused', r);
+  const secretBefore = process.env.AUTOMATION_DISPATCH_SECRET;
+  process.env.AUTOMATION_DISPATCH_SECRET = 'dispatch-secret-0123456789';
+  try {
+    const run = await fetch(`${base}/internal/attendance/reminders`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } }).then(async x => ({ status: x.status, json: (await x.json()) as any }));
+    check(run.status === 200 && typeof run.json.data.demos?.prompted === 'number' && typeof run.json.data.demos?.baNoShows === 'number', 'demo day API: the 5-minute run includes the demo check', run.json);
+  } finally {
+    if (secretBefore === undefined) delete process.env.AUTOMATION_DISPATCH_SECRET; else process.env.AUTOMATION_DISPATCH_SECRET = secretBefore;
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

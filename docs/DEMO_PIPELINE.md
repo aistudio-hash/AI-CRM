@@ -88,17 +88,52 @@ Earnings now have a `currency` column (default `INR`). Payouts stay in rupees.
 | GET / PATCH | `/demo-pipeline/locale` | the caller's own |
 | PATCH | `/demo-pipeline/people/:id/locale` | |
 
+## During the demo (phase 3, migration `20270317000100_demo_pipeline_runtime.sql`)
+
+### The BA's day
+
+The **Today's demos** panel at the top of the BA's Demo Schedule shows the day in the BA's own time zone and refreshes every minute.
+
+- **Start demo:** available from 15 minutes before the start.
+- **End demo:** the BA picks completed or not completed. For a completed demo they also tick whether the client's authorised person attended, which the demo incentive needs. They can add feedback.
+- **Client didn't join:** available from the start time. It closes the demo, counts in the show rate, and tells the telecaller.
+- **Hand back:** available before the start. Another free BA takes the demo at the same time, and the client gets an e-mail with the new BA's name; the time and the link stay the same. When nobody else is free, the hand-back is refused and says why.
+
+### Every 5 minutes
+
+The check runs with the attendance reminders, on the Worker's existing 5-minute cron.
+
+1. **Running long?**
+   - **When:** a demo is still running, and the BA's next demo starts within `overrun_warning_minutes` (default 10).
+   - **The prompt:** the BA gets "Running long?" with two answers, *Hand over the next demo* and *I'll make it*.
+   - **No answer:** if the BA hasn't answered 5 minutes before the next demo starts, it is treated as running long.
+2. **Re-match.**
+   - **When it succeeds:** the next demo keeps its time and goes to the least-loaded free BA. The meeting moves to that BA's calendar. The client, the old BA, the new BA and the telecaller are all told.
+   - **When nobody is free:** the client gets an e-mail that the demo starts about N minutes late, with their private link to choose another time, and the telecaller is told. This happens once per demo.
+3. **BA no-show.** A demo not started 15 minutes after its start is marked as a BA no-show, and the BA and the telecaller are told. Starting it after all clears the mark.
+
+The e-mails and calendar changes from a re-match or a late notice go out in the same run. They don't wait for the daily dispatch.
+
+**Limitation:** the 5-minute run cannot read Google Calendar busy times. It checks the BA's CRM meetings and demos. Booking a demo does check Google.
+
+### Suggested demo lengths
+
+Demo setup shows each product's real demo lengths: the usual length and the length 8 in 10 demos finish within. It uses completed demos from the last 90 days, once there are at least 3. The lengths are never changed automatically.
+
+### API (phase 3)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/demo-pipeline/day?day=YYYY-MM-DD` | |
+| POST | `/demo-pipeline/demos/:id/start` | |
+| POST | `/demo-pipeline/demos/:id/end` | body `{ completed, authorisedPersonAttended, feedback }` |
+| POST | `/demo-pipeline/demos/:id/client-no-show` | |
+| POST | `/demo-pipeline/demos/:id/hand-back` | body `{ reason }` |
+| POST | `/demo-pipeline/demos/:id/running-long` | body `{ answer: 'HAND_OVER' \| 'WILL_MAKE_IT' }` |
+
 ## Still to come (later pull requests)
 
-- **Phase 3, during the demo:**
-  - Start / End taps;
-  - the 5-minute scheduled run, which needs the Worker's 5-minute cron;
-  - the overrun prompt and automatic re-matching of the next demo;
-  - the "starts late" notice;
-  - handing a demo back;
-  - no-shows;
-  - the interpreter's incentive share;
-  - suggested demo lengths from real durations.
+- **The interpreter's own incentive share** (phase 3 follow-up): the interpreter is always the telecaller who booked the demo, and they already earn the telecaller share of the demo incentive. A separate CEO-set interpreter amount needs a new incentive event type.
 - **Phase 4:**
   - telecaller performance by the MD's headline metric, with peer groups by language and region;
   - BA metrics;
