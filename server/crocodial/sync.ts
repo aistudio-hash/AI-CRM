@@ -91,27 +91,36 @@ export const TO_STORE: Record<SyncResource, { schema: z.ZodTypeAny; map: (r: any
       email: scalarText(r.email, 254), interest: scalarText(r.interest, 200), budget: scalarText(r.budget, 40), dealValue: scalarText(r.deal_value, 40),
       products: productsText(r.products), importBatch: scalarText(r.import_batch_id ?? r.import_batch, 80),
       callDueAt: scalarText(r.call_due_at ?? r.call_due_date, 40), expectedCloseAt: scalarText(r.expected_close_at ?? r.expected_close_date, 40),
-      aiCallStatus: scalarText(r.ai_call_status, 60), customFields: customFields(r.custom_fields),
-      // (20270325000100) kept by croc_sync_store_extra: the latest remark and the names Crocodial gives the people on the lead
-      latestRemark: scalarText(r.latest_remark, 2000), assignedToName: personName(r.assigned_to), createdByName: personName(r.created_by) })
+      aiCallStatus: scalarText(r.ai_call_status, 60), customFields: customFields(r.custom_fields) })
   },
   'call-logs': {
     schema: callSchema,
     map: r => ({ id: r.id, calledBy: r.called_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, contactName: r.contact_name ?? null,
-      callType: r.call_type ?? null, callAt: r.call_at ?? null, durationSeconds: r.duration_seconds ?? 0, connected: r.connected ?? null, syncedAt: r.synced_at ?? null,
-      calledByName: personName(r.called_by) })
+      callType: r.call_type ?? null, callAt: r.call_at ?? null, durationSeconds: r.duration_seconds ?? 0, connected: r.connected ?? null, syncedAt: r.synced_at ?? null })
   },
   followups: {
     schema: followupSchema,
     map: r => ({ id: r.id, createdBy: r.created_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, note: r.note ?? null,
-      scheduledAt: r.scheduled_at ?? null, done: r.done ?? null, completedAt: r.completed_at ?? null, createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null,
-      createdByName: personName(r.created_by) })
+      scheduledAt: r.scheduled_at ?? null, done: r.done ?? null, completedAt: r.completed_at ?? null, createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null })
   },
   remarks: {
     schema: remarkSchema,
     map: r => ({ id: r.id, writtenBy: r.written_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, remark: r.remark ?? null,
-      createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null, writtenByName: personName(r.written_by) })
+      createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null })
   }
+};
+
+/**
+ * (20270325000100) What croc_sync_store_extra keeps besides the mapped fields: each lead's latest remark, and the names Crocodial gives the
+ * people on a record (to list Crocodial users missing from the employee list). Kept apart from TO_STORE, whose keys are the shared field
+ * map's (shared/crocodialFields.ts).
+ */
+export const TO_STORE_EXTRA: Record<SyncResource, (r: any) => Record<string, unknown>> = {
+  leads: r => ({ id: r.id, assignedTo: r.assigned_to?.id ?? null, createdBy: r.created_by?.id ?? null, latestRemark: scalarText(r.latest_remark, 2000),
+    assignedToName: personName(r.assigned_to), createdByName: personName(r.created_by) }),
+  'call-logs': r => ({ id: r.id, calledBy: r.called_by?.id ?? null, calledByName: personName(r.called_by) }),
+  followups: r => ({ id: r.id, createdBy: r.created_by?.id ?? null, createdByName: personName(r.created_by) }),
+  remarks: r => ({ id: r.id, writtenBy: r.written_by?.id ?? null, writtenByName: personName(r.written_by) })
 };
 
 /** updated_since in the form the guide shows (an ISO date-time with an offset). */
@@ -162,15 +171,16 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
       const p = await client.page(url);
       pages += 1;
       const good: Record<string, unknown>[] = [];
+      const extra: Record<string, unknown>[] = [];
       for (const r of p.rows) {
         const v = schema.safeParse(r);
-        if (v.success) good.push(map(v.data));
+        if (v.success) { good.push(map(v.data)); extra.push(TO_STORE_EXTRA[resource](v.data)); }
         else skipped += 1;
       }
       const next = safeNextUrl(url, p.meta.next_page_url);
       const nextPage = next ? Number(new URL(next).searchParams.get('page')) : null;
       rows += await rpc<number>(db, 'croc_sync_store', { p_connection: connectionId, p_resource: resource, p_rows: good, p_next_page: nextPage });
-      await storeExtra(db, connectionId, resource, good);
+      await storeExtra(db, connectionId, resource, extra);
       url = next;
     }
     await rpc(db, 'croc_sync_finish', { p_connection: connectionId, p_resource: resource, p_outcome: 'DONE', p_pages: pages, p_skipped: skipped });

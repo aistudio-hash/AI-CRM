@@ -85,9 +85,9 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
           ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }] : []),
           // (20270325000200..300) the leads page (their own and their department's) and the demos to assign of teams without a Team Lead
           ...(o.crocodialSelf || o.crocodialTeam ? [{ id: 'crocodial-leads', label: o.crocodialTeam ? 'Crocodial Leads' : 'My Crocodial Leads', icon: ListChecks }] : []),
-          ...(o.crocodialTeam ? [{ id: 'crocodial-demos', label: 'Demos from Crocodial', icon: Presentation }] : []),
           // a CEO's overview covers every Sales department they are assigned (department, team and employee drill-down, refresh, sync status)
           ...(o.crocodialTeam ? [{ id: 'crocodial', label: o.operationsHead ? 'Crocodial Overview' : 'Department Crocodial Activity', icon: Users }] : []),
+          ...(o.crocodialTeam ? [{ id: 'crocodial-demos', label: 'Demos from Crocodial', icon: Presentation }] : []),
           ...(o.operationsHead ? [{ id: 'crocodial-setup', label: 'Crocodial Integration', icon: PlugZap }] : [])
         ]
       }] : []),

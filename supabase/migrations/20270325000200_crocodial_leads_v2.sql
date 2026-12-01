@@ -82,8 +82,8 @@ begin
     else null;
   end case;
 
-  if v_role = 'TEAM_HEAD' then v_scopes := v_scopes || 'TEAM'; end if;
-  if v_role = 'DEPARTMENT_HEAD' and exists (select 1 from private.scopes_of(v_me)) then v_scopes := v_scopes || 'DEPARTMENT'; end if;
+  if v_role = 'TEAM_HEAD' then v_scopes := array_append(v_scopes, 'TEAM'); end if;
+  if v_role = 'DEPARTMENT_HEAD' and exists (select 1 from private.scopes_of(v_me)) then v_scopes := array_append(v_scopes, 'DEPARTMENT'); end if;
   if v_role = 'SUPER_ADMIN' then v_scopes := v_scopes || array['DEPARTMENT', 'ALL']; end if;
   if v_profile is null and not (v_scope = any (v_scopes)) then
     raise exception 'FORBIDDEN: You cannot see leads at that scope.' using errcode = '42501';

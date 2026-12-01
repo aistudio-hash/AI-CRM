@@ -175,7 +175,7 @@ const AssignDialog: React.FC<{ request: CrocodialDemoRequest; onClose: () => voi
         </div>
         {request.latestRemark ? <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">"{request.latestRemark}"</p> : null}
         <label className="block text-xs font-semibold text-slate-700">Business Associate
-          <select className={input} value={ba} onChange={e => setBa(e.target.value)} required>
+          <select aria-label="Business Associate" className={input} value={ba} onChange={e => setBa(e.target.value)} required>
             <option value="">Choose…</option>
             {(opts?.businessAssociates ?? []).map(b => <option key={b.id} value={b.id}>{b.name}{b.teamName ? ` (${b.teamName})` : ''}</option>)}
           </select>
@@ -183,22 +183,22 @@ const AssignDialog: React.FC<{ request: CrocodialDemoRequest; onClose: () => voi
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-semibold text-slate-700">Date and time<input type="datetime-local" className={input} value={start} onChange={e => setStart(e.target.value)} required /></label>
           <label className="block text-xs font-semibold text-slate-700">Length
-            <select className={input} value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} minutes</option>)}</select>
+            <select aria-label="Length" className={input} value={minutes} onChange={e => setMinutes(Number(e.target.value))}>{[30, 45, 60, 90, 120].map(m => <option key={m} value={m}>{m} minutes</option>)}</select>
           </label>
         </div>
         <div className="grid grid-cols-2 gap-2">
           <label className="block text-xs font-semibold text-slate-700">Mode
-            <select className={input} value={mode} onChange={e => setMode(e.target.value as 'ONLINE' | 'IN_PERSON')}><option value="ONLINE">Online</option><option value="IN_PERSON">In person</option></select>
+            <select aria-label="Mode" className={input} value={mode} onChange={e => setMode(e.target.value as 'ONLINE' | 'IN_PERSON')}><option value="ONLINE">Online</option><option value="IN_PERSON">In person</option></select>
           </label>
           <label className="block text-xs font-semibold text-slate-700">Product
-            <select className={input} value={service} onChange={e => setService(e.target.value)}><option value="">—</option>{(opts?.services ?? []).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}</select>
+            <select aria-label="Product" className={input} value={service} onChange={e => setService(e.target.value)}><option value="">—</option>{(opts?.services ?? []).map(s => <option key={s.code} value={s.code}>{s.name}</option>)}</select>
           </label>
         </div>
         {mode === 'ONLINE'
           ? <label className="block text-xs font-semibold text-slate-700">Meeting link (optional)<input type="url" className={input} value={link} onChange={e => setLink(e.target.value)} placeholder="https://…" maxLength={500} /></label>
           : <label className="block text-xs font-semibold text-slate-700">Place<input className={input} value={location} onChange={e => setLocation(e.target.value)} maxLength={300} /></label>}
         <label className="block text-xs font-semibold text-slate-700">Telecaller credited
-          <select className={input} value={tc} onChange={e => setTc(e.target.value)}>
+          <select aria-label="Telecaller credited" className={input} value={tc} onChange={e => setTc(e.target.value)}>
             <option value="">Choose…</option>
             {request.telecaller && !(opts?.telecallers ?? []).some(t => t.id === request.telecaller!.id) ? <option value={request.telecaller.id}>{request.telecaller.name}</option> : null}
             {(opts?.telecallers ?? []).map(t => <option key={t.id} value={t.id}>{t.name}{t.id === request.telecaller?.id ? ' (from Crocodial)' : ''}</option>)}

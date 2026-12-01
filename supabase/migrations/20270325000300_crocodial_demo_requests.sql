@@ -398,7 +398,7 @@ begin
     raise exception 'VALIDATION_ERROR: Choose a product.' using errcode = '22023';
   end if;
   select * into ba from public.profiles where id = v_ba;
-  if ba.id is null or not private.ba_eligible(ba.id) or ba.department_id is distinct from q.department_id then
+  if ba.id is null or not private.ba_eligible(ba.id) or ba.sales_sub_role is distinct from 'BUSINESS_ASSOCIATE' or ba.department_id is distinct from q.department_id then
     raise exception 'VALIDATION_ERROR: Choose an active Business Associate of this department.' using errcode = '22023';
   end if;
   if v_tc is null then
@@ -435,16 +435,17 @@ begin
     insert into public.customer_activities (customer_id, actor_id, type, note)
     values (v_customer, auth.uid(), 'CROCODIAL_IMPORTED', 'Created from Crocodial lead ' || l.external_id || ' for a demo. No welcome message was sent.');
     perform set_config('app.suppress_lead_automations', '', true);
-    insert into public.crocodial_crm_lead_links as k (connection_id, external_lead_id, customer_id, status, import_source, department_id,
-                                                      external_owner_ext, external_owner_profile, applied_owner_id, external_status, last_external_update,
-                                                      last_reconciled_at, last_applied_at)
-    values (q.connection_id, q.lead_ext, v_customer, 'LINKED', 'CREATED', q.department_id, q.telecaller_ext, q.telecaller_id, v_tc, l.status,
-            l.external_updated_at, now(), clock_timestamp())
-    on conflict (connection_id, external_lead_id) do update set customer_id = excluded.customer_id, status = 'LINKED', import_source = 'CREATED',
-      applied_owner_id = excluded.applied_owner_id, reason = null, updated_at = now()
-      where k.customer_id is null;
     v_created := true;
   end if;
+  -- the Crocodial lead is linked to that client (a lead the import already linked keeps its link)
+  insert into public.crocodial_crm_lead_links as k (connection_id, external_lead_id, customer_id, status, import_source, department_id,
+                                                    external_owner_ext, external_owner_profile, applied_owner_id, external_status, last_external_update,
+                                                    last_reconciled_at, last_applied_at)
+  values (q.connection_id, q.lead_ext, v_customer, 'LINKED', case when v_created then 'CREATED' else 'MATCHED' end, q.department_id, q.telecaller_ext,
+          q.telecaller_id, case when v_created then v_tc end, l.status, l.external_updated_at, now(), case when v_created then clock_timestamp() end)
+  on conflict (connection_id, external_lead_id) do update set customer_id = excluded.customer_id, status = 'LINKED', import_source = excluded.import_source,
+    applied_owner_id = coalesce(excluded.applied_owner_id, k.applied_owner_id), reason = null, updated_at = now()
+    where k.customer_id is null;
   select * into cu from public.customers where id = v_customer;
 
   -- the client's contact with the Business Associate (one per client)

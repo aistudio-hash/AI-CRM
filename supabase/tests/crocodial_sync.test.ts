@@ -4,7 +4,7 @@
  * and resumes from its page, one failing resource does not stop the others, a refused token stops the connection, nothing is called
  * without a token, and only the needed fields are kept.
  */
-import { personName, runCrocodialSync, scanDemos, sinceParam, storeExtra, TO_STORE } from '../../server/crocodial/sync.js';
+import { personName, runCrocodialSync, scanDemos, sinceParam, storeExtra, TO_STORE, TO_STORE_EXTRA } from '../../server/crocodial/sync.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -189,10 +189,10 @@ function stubDb(begins: Record<string, any> = {}) {
   check(rm.writtenBy === 371, 'a remark keeps who wrote it');
   check(!TO_STORE['call-logs'].schema.safeParse({ id: 'x' }).success, 'a row without a valid id is refused');
   // (20270325000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
-  const owner = TO_STORE.leads.map(TO_STORE.leads.schema.parse({ id: 2, assigned_to: { id: 340, name: 'Owner' }, created_by: { id: 340, name: 'Owner' }, latest_remark: 'Demo on Friday' }));
+  const owner = TO_STORE_EXTRA.leads(TO_STORE.leads.schema.parse({ id: 2, assigned_to: { id: 340, name: 'Owner' }, created_by: { id: 340, name: 'Owner' }, latest_remark: 'Demo on Friday' }));
   check(owner.latestRemark === 'Demo on Friday' && owner.assignedToName === 'Owner' && owner.createdByName === 'Owner', 'a lead keeps its latest remark and the people\'s names', owner);
-  const call = TO_STORE['call-logs'].map(TO_STORE['call-logs'].schema.parse({ id: 3, called_by: { id: 340, name: 'Owner' } }));
-  check(call.calledByName === 'Owner' && TO_STORE.remarks.map(TO_STORE.remarks.schema.parse({ id: 8, written_by: { id: 340 } })).writtenByName === null,
+  const call = TO_STORE_EXTRA['call-logs'](TO_STORE['call-logs'].schema.parse({ id: 3, called_by: { id: 340, name: 'Owner' } }));
+  check(call.calledByName === 'Owner' && call.calledBy === 340 && TO_STORE_EXTRA.remarks(TO_STORE.remarks.schema.parse({ id: 8, written_by: { id: 340 } })).writtenByName === null,
     'a call keeps its caller\'s name; a missing name stays empty');
   check(personName({ id: 1, name: { x: 1 } }) === null && personName('Owner') === null, 'a name of another shape is dropped');
 }

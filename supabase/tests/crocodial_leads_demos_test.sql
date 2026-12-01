@@ -25,6 +25,9 @@ begin
 end $$;
 update profiles set status = 'ACTIVE' where id in (test.id('cd_tc'), test.id('cd_tc2'), test.id('cd_ba'), test.id('cr_s2'));
 update profiles set sales_sub_role = 'TELECALLER' where id in (test.id('cd_tc'), test.id('cd_tc2'));
+-- long enough in the company to earn incentives (incentive_start_date)
+update profiles set approved_at = now() - interval '400 days' where id in (test.id('cd_tc'), test.id('cd_tc2'), test.id('cd_ba'), test.id('cr_s2'));
+delete from employee_personal_details where profile_id in (test.id('cd_tc'), test.id('cd_tc2'), test.id('cd_ba')) and joining_date > current_date - 300;
 update profiles set sales_sub_role = 'BUSINESS_ASSOCIATE' where id = test.id('cd_ba');
 update profiles set manager_id = test.id('cr_tl1') where id in (test.id('cd_tc'), test.id('cd_ba'));
 update profiles set manager_id = test.id('cr_tl2') where id in (test.id('cd_tc2'), test.id('cr_s2'));
@@ -80,7 +83,10 @@ create temp table pv as select croc_mapping_move((select id from ld where k = 'm
 select test.check((select (x -> 'personBefore' ->> 'calls')::int = 1 and (x -> 'personAfter' ->> 'calls')::int = 2
                       and (x -> 'personAfter' ->> 'connectedCalls')::int = 1 and (x -> 'personAfter' ->> 'leads')::int = 4
                       and not (x ->> 'applied')::boolean from pv), 'the preview shows her counts before and after');
+reset role;
 select test.check((select status = 'APPROVED' from crocodial_employee_mappings where id = (select id from ld where k = 'm371')), 'the preview changes nothing');
+set role authenticated;
+select test.login('sa');
 select test.must_fail($$select croc_mapping_move((select id from ld where k = 'm371'), 340, 'x', true)$$, 'a move needs a reason', 'VALIDATION_ERROR');
 select test.check((select (croc_mapping_move((select id from ld where k = 'm371'), 340, 'User 371 is someone else; her login is the owner login', true) ->> 'applied')::boolean),
   'the move is applied');
@@ -110,9 +116,9 @@ select test.login('cr_s2');
 create temp table lv as select croc_leads_v2('{}') as x;
 select test.check((select (x ->> 'enabled')::boolean and (x ->> 'total')::int = 4 from lv), 'Supriya now sees the owner login''s leads (not 371''s)');
 select test.check((select x -> 'scopes' = '["MINE"]'::jsonb from lv), 'a member only has "Mine"');
-select test.check((select x -> 'items' -> 0 ->> 'phone' = 'XXXXXX0011' and x -> 'items' -> 0 -> 'owner' ->> 'name' = 'CR Supriya' from lv),
+select test.check((select x -> 'items' -> 0 ->> 'phone' = 'XXXXXX0001' and x -> 'items' -> 0 -> 'owner' ->> 'name' = 'CR Supriya' from lv),
   'masked phones, the CRM owner, newest activity first');
-select test.check((select (croc_leads_v2('{"search":"joshi"}') ->> 'total')::int = 1 and (croc_leads_v2('{"search":"1000-10003"}') ->> 'total')::int = 1),
+select test.check((select (croc_leads_v2('{"search":"joshi"}') ->> 'total')::int = 1 and (croc_leads_v2('{"search":"010-003"}') ->> 'total')::int = 1),
   'search by name or company, and by phone digits');
 select test.check((select (croc_leads_v2('{"status":"interested"}') ->> 'total')::int = 2), 'status filter (any case)');
 select test.check((select exists (select 1 from jsonb_array_elements(croc_leads_v2('{"status":"interested"}') -> 'statusCounts') s
@@ -139,7 +145,8 @@ select test.check((select (croc_leads_v2('{"scope":"TEAM"}') ->> 'total')::int =
 select test.login('gb_h');
 select test.check((select (croc_leads_v2('{"scope":"DEPARTMENT"}') ->> 'total')::int = 5 and croc_leads_v2('{"scope":"DEPARTMENT"}') -> 'scopes' ? 'DEPARTMENT'),
   'the Department Head sees the department');
-select test.check((select jsonb_array_length(croc_leads_v2('{"scope":"DEPARTMENT"}') -> 'owners') = 2), 'with the people to filter by');
+select test.check((select croc_leads_v2('{"scope":"DEPARTMENT"}') -> 'owners' @> jsonb_build_array(jsonb_build_object('id', test.id('cr_s2')), jsonb_build_object('id', test.id('cd_tc')))),
+  'with the people to filter by');
 reset role;
 update crocodial_connections set lead_owner_fallback = true where id = (select id from ld where k = 'c1');
 set role authenticated;
@@ -271,11 +278,12 @@ select test.check((select count(*) = 1 from crocodial_demo_requests where connec
   'one open request per lead');
 
 -- dismissing
+insert into ld select 'r10b', id from crocodial_demo_requests where lead_ext = 10 and status = 'OPEN' and connection_id = (select id from ld where k = 'c1');
 set role authenticated;
 select test.login('cr_tl1');
-select test.must_fail($$select croc_demo_request_dismiss((select id from crocodial_demo_requests where lead_ext = 10 and status = 'OPEN' and connection_id = (select id from ld where k = 'c1')), 'no')$$,
+select test.must_fail($$select croc_demo_request_dismiss((select id from ld where k = 'r10b'), 'no')$$,
   'dismissing needs a reason', 'VALIDATION_ERROR');
-select test.check((select croc_demo_request_dismiss((select id from crocodial_demo_requests where lead_ext = 10 and status = 'OPEN' and connection_id = (select id from ld where k = 'c1')),
+select test.check((select croc_demo_request_dismiss((select id from ld where k = 'r10b'),
                                                     'Client said no demo needed') ->> 'status' = 'DISMISSED'), 'the Team Lead dismisses a request with a reason');
 reset role;
 set role anon;

@@ -79,7 +79,8 @@ check(m.all.includes('crocodial') && !m.all.includes('crocodial-me'), 'a head wh
   const ceo = ids({ operationsHead: true });
   check(ceo.labels.includes('Crocodial') && ceo.all.includes('crocodial-setup') && !ceo.all.includes('crocodial'), 'a CEO sees Crocodial Integration even before anything is connected', ceo.all);
   const both = salesHeadNavGroups({ ...base, operationsHead: true, crocodialTeam: true }).find(g => g.label === 'Crocodial')!.items;
-  check(both.map(i => i.id).join() === 'crocodial,crocodial-setup' && both[1].label === 'Crocodial Integration', 'next to their Crocodial Overview', both.map(i => i.id));
+  // (20270325000200..300) with the Crocodial Leads page and the demos from Crocodial
+  check(both.map(i => i.id).join() === 'crocodial-leads,crocodial,crocodial-demos,crocodial-setup' && both[3].label === 'Crocodial Integration', 'next to their Crocodial Overview', both.map(i => i.id));
   check(!ids({ crocodialTeam: true }).all.includes('crocodial-setup') && PATHS['crocodial-setup'] === 'crocodial/setup', 'a Department Head has no Crocodial Integration; the page has its own address');
 }
 m = ids({ crocodialSelf: true, crocodialTeam: true });
