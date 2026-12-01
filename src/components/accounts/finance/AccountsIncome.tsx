@@ -149,10 +149,11 @@ export const IncomeList: React.FC<{ fixedDepartment?: string; refreshKey?: numbe
   );
 };
 
-/** Sidebar page "Income". */
-export const AccountsIncome: React.FC = () => (
+/** Sidebar page "Income". `extra` (the authorised accountant's manual income, 20270323000100) is shown under the title. */
+export const AccountsIncome: React.FC<{ extra?: React.ReactNode }> = ({ extra }) => (
   <div className="space-y-5">
     <PageHeader title="Income" subtitle="Every customer payment Accounts has verified. Pending or rejected payments are not income." />
+    {extra}
     <IncomeList />
   </div>
 );

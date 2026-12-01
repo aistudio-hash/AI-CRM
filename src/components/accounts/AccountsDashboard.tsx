@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { BadgeCheck, BarChart3, Bell, Building2, Crown, MailCheck, FileText, KeyRound, Layers, LayoutDashboard, ReceiptIndianRupee, Sparkles, PiggyBank, TrendingUp, Wallet, WalletCards } from 'lucide-react';
+import { BadgeCheck, BarChart3, Bell, Building2, Contact, Crown, MailCheck, FileText, KeyRound, Landmark, Layers, LayoutDashboard, ReceiptIndianRupee, Sparkles, PiggyBank, TrendingUp, Wallet, WalletCards } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { addonsApi, pipelineApi, rechargesApi } from '../../lib/api/endpoints';
 import type { AccountsPaymentCounts } from '../../../shared/contracts';
@@ -35,8 +35,15 @@ import { NotificationsPage } from '../notifications/NotificationsPage';
 import { usePipelineRealtime } from '../team-member/pipeline/shared';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
+import { useAccountsDesk } from './desk/deskShared';
+import { ManualIncomeSection } from './desk/ManualIncome';
+import { DeskDepartmentIncome } from './desk/DeskDepartmentIncome';
+import { FinanceEmailCard } from './desk/FinanceEmailCard';
+import { DeskExpenseSides } from './desk/DeskExpenseSides';
+import { GstTracker } from './desk/GstTracker';
+import { DeskCustomers } from './desk/DeskCustomers';
 
-const ACCOUNTS_PAGES = ['overview', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments', 'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'payouts', 'chat', 'raise-issue', 'work-reports', 'notifications'] as const;
+const ACCOUNTS_PAGES = ['overview', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments', 'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'gst', 'customers', 'payouts', 'chat', 'raise-issue', 'work-reports', 'notifications'] as const;
 type Page = (typeof ACCOUNTS_PAGES)[number];
 
 /**
@@ -74,6 +81,8 @@ export const AccountsDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => setPage('raise-issue'), []));
   useOpenWalletAdminRequest(React.useCallback(() => setPage('wallet-admin'), []));
   const reportsBadge = useReportsBadge();
+  // the authorised accountant's desk (GST, Customers, manual income, expense sides, finance e-mail address): the database decides who has it
+  const desk = useAccountsDesk();
   useOpenReportsRequest(React.useCallback(() => setPage('work-reports'), []));
   usePipelineRealtime(refreshCounts);
 
@@ -101,6 +110,7 @@ export const AccountsDashboard: React.FC = () => {
         { id: 'customer-revenue', label: 'Customer-wise Revenue', icon: Crown },
         { id: 'finance-mails', label: 'Finance e-mails', icon: MailCheck },
         { id: 'expenses', label: 'Expenses', icon: WalletCards },
+        ...(desk ? [{ id: 'gst', label: 'GST', icon: Landmark }, { id: 'customers', label: 'Customers', icon: Contact }] : []),
         { id: 'payouts', label: 'Payout requests', icon: Wallet, badge: payoutsWaiting },
         // bonuses, adjustments and refunds for employees' wallets (a second Accounts person approves), and the wallet report (20270207000100)
         { id: 'wallet-admin', label: 'Wallet credits & report', icon: PiggyBank },
@@ -141,8 +151,8 @@ export const AccountsDashboard: React.FC = () => {
       wide
       flush={page === 'chat'}
     >
-      {page === 'overview' && <AccountsOverview />}
-      {page === 'income' && <AccountsIncome />}
+      {page === 'overview' && <AccountsOverview desk={desk} />}
+      {page === 'income' && <AccountsIncome extra={desk ? <ManualIncomeSection /> : undefined} />}
       {page === 'confirmations' && <AccountsConfirmations onCountsChanged={refreshCounts} />}
       {page === 'client-logins' && <ClientLogins />}
       {page === 'business-verification' && <BusinessVerification onCountsChanged={refreshCounts} />}
@@ -150,12 +160,14 @@ export const AccountsDashboard: React.FC = () => {
       {page === 'recharges' && <RechargeVerification key={pageKey} />}
       {page === 'plans' && <AccountsPlans />}
       {page === 'part-payments' && <PartPaymentsView mode="accounts" onCountsChanged={refreshCounts} />}
-      {page === 'department-income' && <AccountsDepartmentIncome key={pageKey} />}
+      {page === 'department-income' && <AccountsDepartmentIncome key={pageKey} extra={desk ? <DeskDepartmentIncome /> : undefined} />}
       {page === 'income-attribution' && <DepartmentIncome />}
       {page === 'customer-revenue' && <CustomerRevenue />}
-      {page === 'finance-mails' && <FinanceMails />}
+      {page === 'finance-mails' && <FinanceMails extra={desk ? <FinanceEmailCard /> : undefined} />}
       {page === 'business-reports' && <BusinessReports />}
-      {page === 'expenses' && <AccountsExpenses />}
+      {page === 'expenses' && <AccountsExpenses desk={desk} extra={desk ? <DeskExpenseSides /> : undefined} />}
+      {page === 'gst' && (desk ? <GstTracker /> : null)}
+      {page === 'customers' && (desk ? <DeskCustomers key={pageKey} /> : null)}
       {page === 'payouts' && <PayoutRequests key={pageKey} />}
       {page === 'wallet-admin' && <WalletAdmin title="Wallet credits & report" />}
       {page === 'chat' && <ChatRoute />}

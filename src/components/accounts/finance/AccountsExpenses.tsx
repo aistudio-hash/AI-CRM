@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Pencil, Plus, Search, Trash2, X } from 'lucide-react';
 import type { ExpenseRow, ExpensesPage } from '../../../../shared/contracts';
 import { expenseSchema } from '../../../../shared/validation';
-import { financeApi } from '../../../lib/api/endpoints';
+import { accountsDeskApi, financeApi } from '../../../lib/api/endpoints';
+import type { ExpenseSide } from '../../../../shared/contracts';
 import { Badge } from '../../payments/PaymentBits';
 import { Empty, ErrorBanner, FormField, inputClass, Loading, Modal, PageHeader, Pager } from '../../support-member/SupportParts';
 import { fmtDay, money, notifyFinanceChanged, todayIso, useFinanceRefresh } from './FinanceBits';
@@ -12,7 +13,7 @@ import { userMessage } from '../../../lib/feedback/errors';
 
 const PAGE = 15;
 
-const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; onClose: () => void; onSaved: () => void }> = ({ editing, categories, onClose, onSaved }) => {
+const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; onClose: () => void; onSaved: () => void; desk?: boolean }> = ({ editing, categories, onClose, onSaved, desk = false }) => {
   const departments = useDepartments();
   const [date, setDate] = useState(editing?.date ?? todayIso());
   const [description, setDescription] = useState(editing?.description ?? '');
@@ -26,6 +27,8 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
   const [amount, setAmount] = useState(editing ? String(editing.amount) : '');
   const [status, setStatus] = useState<'PAID' | 'PENDING'>(editing?.status ?? 'PAID');
   const [notes, setNotes] = useState(editing?.notes ?? '');
+  // the authorised accountant chooses Sales or Support when adding (20270323000100); an edit keeps the side, which is changed under Expenses by side
+  const [side, setSide] = useState<'' | ExpenseSide>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -65,6 +68,7 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
     setBusy(true);
     try {
       if (editing) await financeApi.updateExpense(editing.id, parsed.data);
+      else if (desk) await accountsDeskApi.addExpense({ expense: parsed.data, division: rows.length ? side || null : null });
       else await financeApi.addExpense(parsed.data);
       notifyFinanceChanged();
       onSaved();
@@ -130,6 +134,15 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
           </div>
           {fields.allocations && <p className="text-[11px] text-rose-600">{fields.allocations}</p>}
         </fieldset>
+        {desk && !editing && rows.length > 0 && (
+          <FormField label="Sales or Support" htmlFor="exp-side" hint="Sales and Support expenses of a department are kept apart. Leave it unset if it is not known yet.">
+            <select id="exp-side" className={inputClass} value={side} onChange={e => setSide(e.target.value as '' | ExpenseSide)} data-testid="expense-side">
+              <option value="">Not set</option>
+              <option value="SALES">Sales</option>
+              <option value="SUPPORT">Support</option>
+            </select>
+          </FormField>
+        )}
         <FormField label="Payment status" htmlFor="exp-status">
           <select id="exp-status" className={inputClass} value={status} onChange={e => setStatus(e.target.value as 'PAID' | 'PENDING')}>
             <option value="PAID">Paid</option>
@@ -154,7 +167,8 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
 };
 
 /** Expenses: the real expense records, with add / edit / delete (own records, or any for an Accounts lead or head). */
-export const AccountsExpenses: React.FC = () => {
+/** `desk` / `extra`: the authorised accountant's Sales / Support choice and the expenses-by-side section (20270323000100). */
+export const AccountsExpenses: React.FC<{ desk?: boolean; extra?: React.ReactNode }> = ({ desk = false, extra }) => {
   const departments = useDepartments();
   const [search, setSearch] = useState('');
   const [term, setTerm] = useState('');
@@ -236,6 +250,7 @@ export const AccountsExpenses: React.FC = () => {
       <p className="text-[11px] text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
         Google Sheet: <strong>not connected</strong>. Expenses are stored in the CRM database. Each record keeps a source and an external ID so a sheet export can be imported later without duplicates.
       </p>
+      {extra}
 
       <div className="bg-white rounded-2xl border border-slate-200/80 p-4 space-y-2">
         <div className="flex flex-col lg:flex-row gap-2">
@@ -359,6 +374,7 @@ export const AccountsExpenses: React.FC = () => {
         <ExpenseForm
           editing={form.editing}
           categories={data?.categories ?? []}
+          desk={desk}
           onClose={() => setForm(null)}
           onSaved={() => {
             toast.success(form.editing ? 'Expense updated successfully.' : 'Expense added successfully.');

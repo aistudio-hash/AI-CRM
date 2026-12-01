@@ -8209,3 +8209,163 @@ export interface CrocodialCallRow {
   crocodialStatus: string | null;
 }
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
+
+// ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
+export interface ManualIncomeEntry {
+  id: string;
+  departmentId: string | null;
+  /** the department's name, or "Other" */
+  department: string;
+  otherName: string | null;
+  isOther: boolean;
+  date: string;
+  amount: number;
+  source: string;
+  description: string | null;
+  reference: string | null;
+  status: 'ACTIVE' | 'VOID';
+  voidReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  replayed?: boolean;
+}
+export interface ManualIncomePage { items: ManualIncomeEntry[]; total: number; sum: number; page: number; pageSize: number }
+export interface DeskFinanceSummary extends FinanceSummary { verifiedIncome: number; manualIncome: number; manualCount: number }
+export interface DeskFinanceTrend extends FinanceTrend { months: { month: string; income: number; expenses: number; net: number; manualIncome: number }[] }
+export interface DeskDepartmentIncomeRow {
+  departmentId: string | null;
+  name: string;
+  isOther: boolean;
+  verifiedIncome: number;
+  verifiedCount: number;
+  manualIncome: number;
+  manualCount: number;
+  income: number;
+  expenses: number;
+  /** Other only: the typed names */
+  categories?: { name: string; amount: number; count: number }[];
+}
+export interface DeskDepartmentIncome { rows: DeskDepartmentIncomeRow[]; total: number }
+export interface FinanceEmailAddresses {
+  /** the address finance e-mails (Department Head payment / expense e-mails) are sent from */
+  financeFrom: string;
+  financeFromName: string;
+  /** the address invoices and payment e-mails to clients are sent from */
+  invoicesFrom: string;
+  invoicesFromName: string;
+  replyTo: string;
+  /** whether e-mails are really sent (AUTOMATION_MODE=live with an e-mail provider) */
+  live: boolean;
+}
+export type ExpenseSide = 'SALES' | 'SUPPORT';
+export interface DeskExpenseDepartment {
+  departmentId: string;
+  name: string;
+  sides: ExpenseSide[];
+  sales: number;
+  salesCount: number;
+  support: number;
+  supportCount: number;
+  unset: number;
+  unsetCount: number;
+  total: number;
+}
+export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number }
+export interface DeskExpenseRow {
+  id: string;
+  date: string;
+  description: string;
+  category: string;
+  amount: number;
+  /** the part of the filtered department (the whole amount without a department filter) */
+  part: number;
+  status: 'PAID' | 'PENDING';
+  division: ExpenseSide | null;
+  departments: { departmentId: string; department: string; amount: number; sides: ExpenseSide[] }[];
+}
+export interface DeskExpensesPage { items: DeskExpenseRow[]; total: number; sum: number; page: number; pageSize: number }
+export type GstStatus = 'PAID' | 'PARTIAL' | 'PENDING';
+export interface GstInvoiceRow {
+  invoiceId: string;
+  customerId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  businessName: string | null;
+  invoiceAmount: number;
+  gstAmount: number;
+  gstPaid: number;
+  gstRemaining: number;
+  status: GstStatus;
+  lastPaidOn: string | null;
+  lastReference: string | null;
+  /** the invoice's payment is confirmed (GST included) */
+  paidByInvoice: boolean;
+}
+export interface GstListPage {
+  items: GstInvoiceRow[];
+  total: number;
+  counts: Record<GstStatus, number>;
+  gstTotal: number;
+  gstPaid: number;
+  gstRemaining: number;
+  page: number;
+  pageSize: number;
+}
+export interface GstPaymentRecord {
+  id: string | null;
+  amount: number;
+  paidOn: string | null;
+  reference: string | null;
+  note: string | null;
+  status: 'ACTIVE' | 'VOID';
+  voidReason?: string | null;
+  source: 'GST_PAYMENT' | 'INVOICE_PAYMENT';
+  recordedBy?: string | null;
+  recordedAt?: string;
+}
+export interface GstHistory { invoice: GstInvoiceRow; payments: GstPaymentRecord[] }
+export interface DeskCustomerRow {
+  customerId: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  email: string | null;
+  customerCode: string | null;
+  department: string | null;
+  stage: string | null;
+  purchaseCount: number;
+  purchaseTotal: number;
+  lastPurchaseAt: string | null;
+}
+export interface DeskCustomersPage { items: DeskCustomerRow[]; total: number; page: number; pageSize: number }
+export interface DeskCustomerHistory {
+  customer: { customerId: string; name: string; company: string | null; phone: string | null; email: string | null; customerCode: string | null; customerSince: string | null; stage: string | null };
+  orders: {
+    orderKey: string;
+    type: string;
+    date: string;
+    billed: number;
+    department: string | null;
+    collected: number;
+    pending: number;
+    paymentStatus: 'PAID' | 'PARTIAL' | 'AWAITING_VERIFICATION' | 'UNPAID';
+    services: string | null;
+  }[];
+  invoices: {
+    invoiceId: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    amount: number;
+    taxable: number;
+    gst: number;
+    cancelled: boolean;
+    paymentStatus: 'PAID' | 'ISSUED' | 'CANCELLED';
+    paidOn: string | null;
+    gstStatus: GstStatus | null;
+    gstRemaining: number | null;
+    items: { name: string; particulars: string; serviceCode: string | null; amount: number; gst: number }[];
+  }[];
+  services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
+  hasHistory: boolean;
+}

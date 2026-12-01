@@ -1,0 +1,23 @@
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import { AccountsIncome } from '../../../src/components/accounts/finance/AccountsIncome';
+import { AccountsExpenses } from '../../../src/components/accounts/finance/AccountsExpenses';
+import { FinanceMails } from '../../../src/components/accounts/finance/FinanceMails';
+import { ManualIncomeSection } from '../../../src/components/accounts/desk/ManualIncome';
+import { DeskDepartmentIncome } from '../../../src/components/accounts/desk/DeskDepartmentIncome';
+import { FinanceEmailCard } from '../../../src/components/accounts/desk/FinanceEmailCard';
+import { DeskExpenseSides } from '../../../src/components/accounts/desk/DeskExpenseSides';
+import { GstTracker } from '../../../src/components/accounts/desk/GstTracker';
+import { DeskCustomers } from '../../../src/components/accounts/desk/DeskCustomers';
+import './withAppFeedback';
+
+const mount = (el: React.ReactNode) => createRoot(document.getElementById('root')!).render(<div className="p-3 max-w-6xl">{el}</div>);
+const w = window as unknown as Record<string, () => void>;
+w.mountIncome = () => mount(<AccountsIncome extra={<ManualIncomeSection />} />);
+w.mountIncomePlain = () => mount(<AccountsIncome />);
+w.mountDeptIncome = () => mount(<DeskDepartmentIncome />);
+w.mountMails = () => mount(<FinanceMails extra={<FinanceEmailCard />} />);
+w.mountMailsPlain = () => mount(<FinanceMails />);
+w.mountExpenses = () => mount(<AccountsExpenses desk extra={<DeskExpenseSides />} />);
+w.mountGst = () => mount(<GstTracker />);
+w.mountCustomers = () => mount(<DeskCustomers />);

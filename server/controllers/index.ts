@@ -848,6 +848,29 @@ export const accountsFinanceController = {
   trend: (async ctx => ok(await svc(ctx).finance.trend(ctx.req.query))) as Handler
 };
 
+/** The authorised accountant's desk (20270323000100): every database function checks the caller. */
+export const accountsDeskController = {
+  me: (async ctx => ok(await svc(ctx).accountsDesk.me())) as Handler,
+  summary: (async ctx => ok(await svc(ctx).accountsDesk.summary(ctx.req.query))) as Handler,
+  trend: (async ctx => ok(await svc(ctx).accountsDesk.trend(ctx.req.query))) as Handler,
+  departmentIncome: (async ctx => ok(await svc(ctx).accountsDesk.departmentIncome())) as Handler,
+  manualIncome: (async ctx => ok(await svc(ctx).accountsDesk.manualIncome(ctx.req.query))) as Handler,
+  addManualIncome: (async ctx => ok(await svc(ctx).accountsDesk.addManualIncome(ctx.req.body), 201)) as Handler,
+  voidManualIncome: (async ctx => (await svc(ctx).accountsDesk.voidManualIncome(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  financeEmail: (async ctx => ok(await svc(ctx).accountsDesk.financeEmail())) as Handler,
+  expenseCategories: (async ctx => ok(await svc(ctx).accountsDesk.expenseCategories())) as Handler,
+  expenses: (async ctx => ok(await svc(ctx).accountsDesk.expenses(ctx.req.query))) as Handler,
+  addExpense: (async ctx => ok(await svc(ctx).accountsDesk.addExpense(ctx.req.body), 201)) as Handler,
+  updateExpense: (async ctx => (await svc(ctx).accountsDesk.updateExpense(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  setExpenseSide: (async ctx => (await svc(ctx).accountsDesk.setExpenseSide(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  gstList: (async ctx => ok(await svc(ctx).accountsDesk.gstList(ctx.req.query))) as Handler,
+  gstHistory: (async ctx => ok(await svc(ctx).accountsDesk.gstHistory(ctx.params.id))) as Handler,
+  recordGstPayment: (async ctx => ok(await svc(ctx).accountsDesk.recordGstPayment(ctx.params.id, ctx.req.body), 201)) as Handler,
+  voidGstPayment: (async ctx => (await svc(ctx).accountsDesk.voidGstPayment(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  customers: (async ctx => ok(await svc(ctx).accountsDesk.customers(ctx.req.query))) as Handler,
+  customerHistory: (async ctx => ok(await svc(ctx).accountsDesk.customerHistory(ctx.params.id))) as Handler
+};
+
 export const addonInvoiceController = {
   customerRequest: (async ctx => ok(await svc(ctx).addons.customerRequest(ctx.params.id))) as Handler,
   saveRequest: (async ctx => ok(await svc(ctx).addons.saveRequest(ctx.params.id, ctx.req.body))) as Handler,
