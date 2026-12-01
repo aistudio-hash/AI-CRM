@@ -67,19 +67,22 @@ async function existingNames(token, path) {
   return names;
 }
 
-// 2. Customers, as the Super Admin
+// 2. Customers, as the Super Admin. The Super Admin is in no team, and the CRM gives every customer an owner who is in one, so the QA Sales
+// Member owns them (the same login that adds the leads below).
 const sa = await signIn(process.env.SA_EMAIL, process.env.SA_PASSWORD || (await ask('Staging Super Admin password (not shown): ')));
+const member = await signIn(MEMBER_EMAIL, process.env.MEMBER_PASSWORD || (await ask(`Password of ${MEMBER_EMAIL} (not shown): `)));
+const ownerId = (await call(member, 'GET', '/me'))?.id;
+if (!ownerId) throw new Error(`Could not read the profile of ${MEMBER_EMAIL}. Run npm run seed:test-accounts first.`);
 const haveCustomers = await existingNames(sa, '/customers');
 let made = 0;
 for (const c of sampleCustomers()) {
   if (haveCustomers.has(c.name)) continue;
-  if (!DRY) await call(sa, 'POST', '/customers', c);
+  if (!DRY) await call(sa, 'POST', '/customers', { ...c, ownerId });
   made++;
 }
 console.log(`Customers: ${made} ${DRY ? 'would be added' : 'added'}, ${haveCustomers.size} already there.`);
 
 // 3. Leads, as the QA Sales Member (a lead belongs to a person in a team, as when a salesperson adds one)
-const member = await signIn(MEMBER_EMAIL, process.env.MEMBER_PASSWORD || (await ask(`Password of ${MEMBER_EMAIL} (not shown): `)));
 const services = rowsOf(await call(member, 'GET', '/pipeline/services')).map(s => s.code).filter(code => code && code !== 'AI_WEBSITE');
 const haveLeads = await existingNames(member, '/pipeline/customers?stage=LEAD');
 made = 0;
