@@ -240,4 +240,15 @@ select accounts_desk_set_member(test.id('acc_m'), false);
 select test.login('acc_m');
 select test.must_fail($$select accounts_desk_department_income()$$, 'a revoked accountant is refused', 'FORBIDDEN');
 
+-- the read-only production check (supabase/diagnostics/accounts_desk_check.sql) reads this database correctly
+reset role;
+\set chk `sed -e 's/<manasi login e-mail>/acc.m@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
+create temp view desk_chk as :chk;
+select test.check((select count(*) = 6 and count(*) filter (where result = 'OK') = 3 from desk_chk)
+                  and (select result = '24' from desk_chk where check_item like '%functions%')
+                  and (select result like 'NO - run the insert%' from desk_chk where check_item = 'Manasi is on the desk list'),
+  'the production check: migration complete, 24 functions, an active Accounts profile, not on the list after the revoke');
+insert into accounts_desk_members (profile_id) values (test.id('acc_m'));
+select test.check((select count(*) filter (where result = 'OK') = 4 from desk_chk), 'and OK once she is on the list');
+
 rollback;

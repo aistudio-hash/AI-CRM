@@ -95,3 +95,14 @@ the existing e-mail settings (`EMAIL_FROM`, `EMAIL_FROM_CLIENT`, `EMAIL_REPLY_TO
 * The Super Admin Overview and other accountants' totals do not include manual income (by design: their dashboards were not to change).
 * An expense split across several departments has one side for all of them.
 * GST paid on a payment-confirmed invoice comes from the invoice payment; a GST payment cannot be recorded on top of it.
+
+## The sections do not appear on her dashboard
+
+The new screens are part of every deployment of `main`. If they do not appear on her dashboard, the cause is almost always the database:
+
+1. Run `supabase/diagnostics/accounts_desk_check.sql` (read-only) in the Supabase SQL editor with her login e-mail. It shows whether the
+   migration ran (tables, the expense side column, all 24 functions), whether her profile is an active Accounts member, and whether she is on
+   the desk list.
+2. Fix what it reports: run the migration (safe to run again; if the SQL editor times out, run it again), and / or add her to
+   `accounts_desk_members` (Rollout, step 2). Run the check again until every line says OK.
+3. She reloads the CRM. No redeploy or cache purge is needed: the dashboard asks `GET /accounts/desk/me` each time it opens.
