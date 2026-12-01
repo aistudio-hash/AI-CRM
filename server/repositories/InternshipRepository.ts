@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { InternManager, InternshipDetail, InternshipList, InternshipRow, InternTypeResult } from '../../shared/internships.js';
+import type { InternManager, InternshipDetail, InternshipList, InternshipRow, InternTypeResult, TeamMemberList } from '../../shared/internships.js';
 import { unwrap } from './base.js';
 
 /**
@@ -23,6 +23,10 @@ export class InternshipRepository {
     return this.rpc<InternshipRow>('hr_internship_review', { p_employee_key: key, p_status: status, p_notes: notes });
   }
   complete(key: string, notes: string | null) { return this.rpc<InternshipRow>('hr_internship_complete', { p_employee_key: key, p_notes: notes }); }
+  // Team Members and Confirm (20270324000100)
+  teamMembers(filters: Record<string, unknown>) { return this.rpc<TeamMemberList>('hr_team_members_list', { p_filters: filters }); }
+  confirm(key: string, notes: string | null) { return this.rpc<InternshipRow>('hr_internship_confirm', { p_employee_key: key, p_notes: notes }); }
+  retryEmail(key: string) { return this.rpc<InternshipRow>('hr_internship_email_retry', { p_employee_key: key }); }
   managers() { return this.rpc<InternManager[]>('hr_intern_managers_list'); }
   setManager(profileId: string, allowed: boolean) { return this.rpc<InternManager[]>('hr_intern_manager_set', { p_profile: profileId, p_allowed: allowed }); }
 }

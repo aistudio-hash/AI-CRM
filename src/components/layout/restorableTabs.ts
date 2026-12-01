@@ -70,6 +70,7 @@ const RESTORABLE: Partial<Record<ActiveTab, true>> = {
   hr_probation: true,
   hr_attendance_statement: true,
   hr_internships: true,
+  hr_team_members: true,
   hr_telecaller_performance: true,
   hr_paid_leave: true,
   hr_recruitment_portal: true,

@@ -473,6 +473,10 @@ export const internshipsController = {
   extend: (async ctx => ok(await svc(ctx).internships.extend(ctx.params.key, ctx.req.body))) as Handler,
   review: (async ctx => ok(await svc(ctx).internships.review(ctx.params.key, ctx.req.body))) as Handler,
   complete: (async ctx => ok(await svc(ctx).internships.complete(ctx.params.key, ctx.req.body))) as Handler,
+  // Team Members and Confirm (20270324000100)
+  teamMembers: (async ctx => ok(await svc(ctx).internships.teamMembers(ctx.req.query))) as Handler,
+  confirm: (async ctx => ok(await svc(ctx).internships.confirm(ctx.params.key, ctx.req.body))) as Handler,
+  retryEmail: (async ctx => ok(await svc(ctx).internships.retryEmail(ctx.params.key))) as Handler,
   managers: (async ctx => ok(await svc(ctx).internships.managers())) as Handler,
   setManager: (async ctx => ok(await svc(ctx).internships.setManager(ctx.req.body))) as Handler
 };
