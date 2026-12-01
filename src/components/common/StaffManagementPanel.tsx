@@ -4,7 +4,7 @@ import {
   UserPlus, Users, CheckCircle2, AlertTriangle, ShieldCheck, Copy,
   RefreshCw, Ban, PauseCircle, PlayCircle, LayoutDashboard, ArrowUpCircle, Trash2, Lock, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { HEAD_DIVISIONS, HEAD_DIVISION_LABELS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type DepartmentHeadAccess, type HeadDivision, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
+import { HEAD_DIVISIONS, HEAD_DIVISION_LABELS, SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type DepartmentHeadAccess, type HeadDivision, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
 import { BLOOD_GROUPS, DEPARTMENT_HR_DESIGNATION, DEPARTMENT_HR_OPTIONS, DESIGNATIONS, HR_DESIGNATIONS, HR_DESIGNATION_ROLE, designationProblem, isHrDesignation, userCreateSchema, type HrDesignation } from '../../../shared/validation';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
@@ -901,10 +901,15 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                 value={salesSubRole}
                 onChange={e => setSalesSubRole(e.target.value as SalesSubRole | '')}
               >
-                <option value="">Sales Team Member (no specific role)</option>
+                <option value="">{SALES_EXECUTIVE_LABEL} (no special Sales role)</option>
                 {SALES_SUB_ROLES.map(r => <option key={r} value={r}>{SALES_SUB_ROLE_LABELS[r]}</option>)}
               </select>
               <span className="block mt-1 font-normal text-slate-500">The person stays in the Sales team. Telecaller opens the Telecaller dashboard.</span>
+              <span className="block mt-1 font-normal text-slate-500" data-testid="sales-role-definitions">
+                <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.label}:</b> {SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.who}{' '}
+                <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label}:</b> {SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.who}{' '}
+                Both open the same Sales dashboard.
+              </span>
             </label>
           )}
 
@@ -1122,7 +1127,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                             Edit Access
                           </button>
                         )}
-                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : ''}</div>}
+                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : m.role === 'TEAM_MEMBER' && m.team.division === 'SALES' && !isTechnicalConsultant(m) ? ` · ${SALES_EXECUTIVE_LABEL}` : ''}</div>}
                         {act && canSetSalesRole && m.role === 'TEAM_MEMBER' && m.team?.division === 'SALES' && m.status === 'ACTIVE' && (
                           <label className="mt-1 block text-[11px] font-semibold text-blue-600">
                             <span className="sr-only">Sales role of {m.fullName}</span>
@@ -1132,7 +1137,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                               onChange={e => void changeSalesRole(m, e.target.value as SalesSubRole | '')}
                               aria-label={`Sales role of ${m.fullName}`}
                             >
-                              <option value="">No Sales role</option>
+                              <option value="">{SALES_EXECUTIVE_LABEL}</option>
                               {SALES_SUB_ROLES.map(r => <option key={r} value={r}>{SALES_SUB_ROLE_LABELS[r]}</option>)}
                             </select>
                           </label>

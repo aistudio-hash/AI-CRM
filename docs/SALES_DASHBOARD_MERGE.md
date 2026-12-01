@@ -87,3 +87,8 @@ role are refused by the same checks as before.
 
 `supabase/tests/sales_dashboard_routing.test.ts` (who opens what, the redirect), `supabase/tests/subscriptions_list_test.sql` (scope of the list),
 the Business Associate, Telecaller and Field Visit browser tests (`supabase/tests/e2e/*`, updated for the unified menu).
+
+## Who is a Sales Executive and who is a Business Associate
+
+Both open this dashboard. A Sales Team Member with no Sales role is a **Sales Executive**; one with the Sales role *Business Associate* is a **Business Associate**. The definitions, the
+names and how to change a person's role are in `SALES_ROLES.md`.
