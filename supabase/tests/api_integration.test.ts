@@ -15579,8 +15579,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const join = addDays(today, -100);
   r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[0], joiningDate: join });
   const due = (await db.query(`select to_char(($1::date + interval '3 months')::date, 'YYYY-MM-DD') d`, [join])).rows[0].d;
-  check(r.status === 200 && r.json.data.dueDate === due && r.json.data.internshipStatus === 'OVERDUE' && r.json.data.canConfirm === true && r.json.data.emailStatus === 'SENT'
-    && typeof r.json.data.emailSentAt === 'string', 'team members API: 3-month completion date, Overdue, Confirm allowed, the dates e-mail Sent with its time', r);
+  check(r.status === 200 && r.json.data.dueDate === due && r.json.data.internshipStatus === 'OVERDUE' && r.json.data.canConfirm === true,
+    'team members API: 3-month completion date, Overdue, Confirm allowed', r);
+  // the answer is read before the queue is sent; the list loaded afterwards shows the e-mail Sent with its time
+  r = await api('imPayal', 'GET', '/hr/internships');
+  const sentRow = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
+  check(r.status === 200 && sentRow?.emailStatus === 'SENT' && typeof sentRow?.emailSentAt === 'string', 'team members API: the dates e-mail Sent, with its time', r);
 
   // a failed e-mail: shown as Failed, and Retry sends the same one again
   await db.query(`update public.hr_email_events set status = 'FAILED', last_error = 'provider down' where employee_key = $1 and kind = 'INTERNSHIP_ASSIGNED'`, [members[0]]);
@@ -15589,7 +15593,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
   check(r.status === 403, 'team members API: another HR member cannot retry', r);
   r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
-  check(r.status === 200 && r.json.data.emailStatus === 'SENT', 'team members API: Retry sends it again at once', r);
+  check(r.status === 200 && r.json.data.emailStatus === 'PENDING', 'team members API: Retry queues it again', r);
+  r = await api('imPayal', 'GET', '/hr/internships');
+  check(r.status === 200 && r.json.data.rows.find((x: any) => x.employeeKey === members[0])?.emailStatus === 'SENT', 'team members API: and sends it at once (Sent)', r);
   check(sent('tm.intern3@example.com', 'Your internship dates').length === 2, 'team members API: the retried e-mail reached Resend (the same e-mail, not a new one)', outbox.map(o => o.body?.subject));
   r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
   check(r.status === 409, 'team members API: nothing failed: retry refused', r);
