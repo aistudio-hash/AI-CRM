@@ -3669,6 +3669,63 @@ export const crocodialLeadsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict();
+/** (20270325000200) The Crocodial Leads page filters (croc_leads_v2 checks them again). */
+export const crocodialLeadsV2QuerySchema = z
+  .object({
+    scope: z.enum(['MINE', 'TEAM', 'DEPARTMENT', 'ALL']).optional(),
+    profile: uuidSchema.optional(),
+    department: uuidSchema.optional(),
+    owner: uuidSchema.optional(),
+    search: z.string().trim().max(100).optional(),
+    status: z.string().trim().max(80).optional(),
+    created: z.enum(['TODAY', 'YESTERDAY', '7D', '30D', 'THIS_MONTH', 'ALL', 'CUSTOM']).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    importBatch: z.string().trim().max(80).optional(),
+    product: z.string().trim().max(120).optional(),
+    called: z.enum(['ALL', 'CALLED', 'NOT_CALLED']).optional(),
+    source: z.enum(['ALL', 'IMPORT', 'DIRECT']).optional(),
+    sort: z.enum(['name', 'status', 'calls', 'dealValue', 'lastActivity', 'created']).optional(),
+    dir: z.enum(['asc', 'desc']).optional(),
+    page: z.coerce.number().int().min(1).max(10000).optional(),
+    pageSize: z.coerce.number().int().refine(n => n === 25 || n === 50 || n === 100, 'Show 25, 50 or 100 per page.').optional()
+  })
+  .strict()
+  .refine(q => q.created !== 'CUSTOM' || (!!q.from && !!q.to && q.from <= q.to), { message: 'Choose a valid date range.' });
+export const crocodialUnlistedLinkSchema = z
+  .object({ externalEmployeeId: z.number().int().positive().max(9_000_000_000_000), profileId: uuidSchema.nullable().optional(), departmentId: uuidSchema })
+  .strict();
+export const crocodialMappingMoveSchema = z
+  .object({ toExternalEmployeeId: z.number().int().positive().max(9_000_000_000_000), reason: z.string().trim().max(250).optional(), apply: z.boolean().optional() })
+  .strict()
+  .refine(b => !b.apply || (b.reason ?? '').length >= 5, { message: 'Say why the mapping is moved.' });
+export const crocodialOwnerFallbackSchema = z.object({ on: z.boolean() }).strict();
+export const crocodialDemoStatusSchema = z
+  .object({ status: z.string().trim().min(1).max(80), role: z.enum(['DEMO_SCHEDULED', 'DEMO_DONE']).nullable() })
+  .strict();
+export const crocodialDemoRequestsQuerySchema = z
+  .object({
+    tab: z.enum(['OPEN', 'ASSIGNED', 'CLOSED', 'NOT_UPDATED', 'ALL']).optional(),
+    department: uuidSchema.optional(),
+    page: z.coerce.number().int().min(1).max(10000).optional(),
+    pageSize: z.coerce.number().int().min(1).max(100).optional()
+  })
+  .strict();
+export const crocodialDemoAssignSchema = z
+  .object({
+    businessAssociate: uuidSchema,
+    startsAt: z.string().datetime({ offset: true }),
+    durationMinutes: z.number().int().min(15).max(240).optional(),
+    mode: z.enum(['ONLINE', 'IN_PERSON']).optional(),
+    location: z.string().trim().max(300).optional(),
+    meetingLink: z.string().trim().url().max(500).regex(/^https?:\/\//i).optional().or(z.literal('')),
+    note: z.string().trim().max(1000).optional(),
+    service: z.string().trim().max(60).optional(),
+    telecaller: uuidSchema.optional(),
+    overrideReason: z.string().trim().max(300).optional()
+  })
+  .strict();
+export const crocodialDemoDismissSchema = z.object({ reason: z.string().trim().min(5).max(300) }).strict();
 export const crocodialTeamActivityQuerySchema = z
   .object({
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-19.').optional(),

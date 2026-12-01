@@ -6716,6 +6716,8 @@ export type CrocodialKeySource = 'DATABASE' | 'SERVER_SETTING' | 'NONE';
 export interface CrocodialConnection {
   id: string;
   name: string;
+  /** (20270325000100) a lead with no assignee counts as its creator's */
+  leadOwnerFallback?: boolean;
   externalAccountLabel: string | null;
   /** The NAME of the server setting that holds the token (null: none; a CEO's connection has its key stored by the CRM). The token itself
    * never leaves the server. */
@@ -7026,6 +7028,84 @@ export interface CrocodialLeads {
     called: boolean | null; dialerOutcome: string | null; remarkCount: number | null; nextFollowupAt: string | null; followUpDue: boolean | null;
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
   }[];
+}
+/** (20270325000200) The Crocodial Leads page: croc_leads_v2. */
+export type CrocodialLeadScope = 'MINE' | 'TEAM' | 'DEPARTMENT' | 'ALL';
+export interface CrocodialLeadsV2Item {
+  id: number; connectionId: string; name: string | null; company: string | null; city: string | null; email: string | null; status: string | null;
+  source: string | null; phone: string | null; called: boolean; calls: number; remarkCount: number | null; latestRemark: string | null;
+  products: string | null; dealValue: number | null; importBatch: string | null; nextFollowupAt: string | null; followUpDue: boolean | null;
+  lastActivityAt: string | null; createdAt: string | null; owner: { id: string; name: string } | null; crocodialOwner: string; ownerFromCreator: boolean;
+}
+export interface CrocodialLeadsV2 {
+  enabled: boolean;
+  reason?: 'NOT_ENABLED';
+  scope: CrocodialLeadScope | 'PERSON';
+  scopes: CrocodialLeadScope[];
+  person?: { id: string; name: string } | null;
+  total?: number;
+  all?: number;
+  statusCounts?: { status: string; count: number }[];
+  importBatches?: string[];
+  products?: string[];
+  owners?: { id: string; name: string }[];
+  page?: number;
+  pageSize?: number;
+  sort?: string;
+  dir?: 'asc' | 'desc';
+  lastSyncAt?: string | null;
+  items?: CrocodialLeadsV2Item[];
+}
+/** (20270325000100) A Crocodial user found in records but not in the account's employee list. */
+export interface CrocodialUnlistedUser {
+  externalId: number; name: string | null; added: boolean;
+  counts: CrocodialExtCounts;
+  mapping: { id: string; status: string; profileId: string; profileName: string } | null;
+}
+export interface CrocodialExtCounts { calls: number; connectedCalls: number; followups: number; remarks: number; leads: number }
+export interface CrocodialMappingMove {
+  mappingId: string;
+  person: { id: string; name: string };
+  period: { from: string; to: string };
+  fromUser: { externalId: number; name: string | null; counts: CrocodialExtCounts };
+  toUser: { externalId: number; name: string | null; unlisted: boolean; counts: CrocodialExtCounts };
+  personBefore: CrocodialExtCounts;
+  personAfter: CrocodialExtCounts;
+  weeksToRecalculate: number;
+  applied: boolean;
+  mapping?: CrocodialMapping;
+}
+/** (20270325000300) Demos from Crocodial. */
+export type CrocodialDemoRole = 'DEMO_SCHEDULED' | 'DEMO_DONE';
+export interface CrocodialDemoStatuses { connectionId: string; mapped: { status: string; role: CrocodialDemoRole }[]; seen: { status: string; count: number }[] }
+export type CrocodialDemoRequestStatus = 'OPEN' | 'ASSIGNED' | 'COMPLETED' | 'CANCELLED' | 'DISMISSED';
+export interface CrocodialDemoRequest {
+  id: string; connectionId: string; leadId: number; status: CrocodialDemoRequestStatus; seenAt: string; backlog: boolean;
+  lead: { name: string | null; company: string | null; city: string | null; email: string | null; products: string | null; phone: string | null; crocodialStatus: string | null } | null;
+  latestRemark: string | null;
+  department: { id: string; name: string } | null;
+  telecaller: { id: string; name: string } | null;
+  telecallerCrocodialId: number | null;
+  creditedTelecaller: { id: string; name: string } | null;
+  overrideReason: string | null;
+  routedTo: { id: string; name: string } | null;
+  demo: { id: string; startsAt: string; endsAt: string; status: string; mode: string; location: string | null; authorisedPersonAttended: boolean;
+          businessAssociate: { id: string; name: string } | null } | null;
+  customerId: string | null;
+  assignedAt: string | null; closedAt: string | null; closeReason: string | null;
+  crocodialNotUpdated: boolean; crocodialUpdatedAt: string | null;
+  canAct: boolean;
+}
+export type CrocodialDemoTab = 'OPEN' | 'ASSIGNED' | 'CLOSED' | 'NOT_UPDATED' | 'ALL';
+export interface CrocodialDemoRequestList {
+  counts: { open: number; assigned: number; closed: number; notUpdated: number; all: number };
+  total: number; page: number; pageSize: number;
+  items: CrocodialDemoRequest[];
+}
+export interface CrocodialDemoRequestOptions {
+  businessAssociates: { id: string; name: string; teamName: string | null }[];
+  telecallers: { id: string; name: string }[];
+  services: { code: string; name: string }[];
 }
 export interface CrocodialTeamActivity {
   connectedEmployees: number;

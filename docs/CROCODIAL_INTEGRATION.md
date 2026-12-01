@@ -689,9 +689,71 @@ Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation ·
 - **E-mail addresses of Crocodial users:** not kept, so mappings stay proposed and approved by a person.
 - **Per-branch reads within one account:** the Outbound API has no verified branch filter. One read serves the whole account, and the figures are then split by mapping and branch.
 
+## Owner login, the Crocodial Leads page and demos from Crocodial (migrations `20270325000100` to `20270325000300`)
+
+Design: `docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md`. Nothing here writes to Crocodial: the Outbound API has no
+endpoint to change a lead or add a remark. Keep the token's **Allow changes** off.
+
+### Users found in records (the owner login) and moving a mapping with history
+
+- The account's main login ("Supriya Mpillar", Crocodial user 340, shown by the API as `created_by: Owner`) is **not** in Crocodial's
+  employee list, so it could not be mapped. The sync now keeps every Crocodial user id seen on a record with the name Crocodial gives it
+  there (`crocodial_ext_people_seen`).
+- **Crocodial Integration → a connection → Found in records, not in the employee list** lists those users with their calls, leads,
+  follow-ups and remarks. **Add to the list** puts one in the account's list (flagged unlisted; the employee refresh never marks it
+  missing). It can then be mapped under People like any other user, or a mapping can be moved onto it.
+- **Move** (on an approved mapping) moves a person's mapping to another Crocodial user **with its history**, after a before / after preview
+  of the person's calls, connected calls, leads, follow-ups and remarks:
+  - the old mapping ends at its own start, so it never covered the person (its records belong to nobody until its real user is linked;
+    that link's start can be set back with **Count from**);
+  - the new mapping starts where the old one started, so the target user's records in the period become the person's;
+  - refused when the target user already belongs to someone in that period;
+  - the person's telecaller weeks in the period are recalculated with the reason recorded; the move is audited (`CROCODIAL_MAPPING_MOVED`).
+- **Supriya Parab (M Pillar):** Add user 340 to the list, then **Move** her mapping from 371 to 340 with a reason. 371 stays unmapped until its
+  real user is linked.
+- **Lead owner fallback** (off by default): a lead with no assignee counts as its creator's. Switch it on only after checking in Crocodial
+  that the owner's own leads have an empty "assigned to".
+
+### The Crocodial Leads page (`croc_leads_v2`)
+
+- On the Team Lead, Department Head / CEO and Super Admin dashboards (**Crocodial → Crocodial Leads**).
+- Filters run in the database over the whole set: search (name, phone digits, company, e-mail, city), status chips with counts, date
+  created (Today / Yesterday / 7 days / 30 days / This month / All time / custom), import batch, product, called / not called, from an
+  import / direct, person; sorting by lead, status, calls, deal value, last activity, created; 25 / 50 / 100 per page.
+- Scope: Mine; My team (Team Lead); Department (Department Head, CEO: every department they cover); All (Super Admin). The switch shows only
+  what the person may use. Phones are masked. On a phone the table is a card list with the filters behind a **Filters** button.
+- The sync also keeps each lead's latest remark (shown on the lead).
+
+### Demos from Crocodial
+
+1. **Set the demo statuses** (Crocodial Integration → a connection → Demo statuses): which Crocodial status means **Demo scheduled** and
+   which **Demo done**. Nothing opens until "Demo scheduled" is set. Other departments name them differently, so this is per connection.
+2. After each leads sync (`croc_demo_scan`), a lead in "Demo scheduled" opens one request in **Demos to assign**, for the Telecaller's direct
+   Team Lead (no Team Lead: the department's Sales Department Head). The Telecaller is the one Crocodial assigned the lead to at that time
+   (choice A). Leads already in "Demo scheduled" when this goes live enter the queue once (marked "from before launch").
+3. The Team Lead **Assigns** a Business Associate of the department, a date and time, online / in person (and optionally a product and a
+   note). The Telecaller is pre-filled; crediting another Telecaller needs a reason, which is recorded. This creates the CRM client from the
+   Crocodial lead (or reuses the linked lead, or the one lead of the department with the same phone), the Business Associate's contact and a
+   demo in the existing demo schedule (`ba_demos`, booked via `CROCODIAL`). The Business Associate and the Telecaller are told.
+   **Dismiss** (with a reason) closes a request that is not a real demo.
+4. **Completing** the demo (COMPLETED with "authorised person attended") pays the existing DEMO_COMPLETED split: the Business Associate's
+   share and the Telecaller's share, which goes to the request's credited Telecaller (not to whoever owns the CRM lead).
+5. When the demo is completed or cancelled, the Telecaller is reminded to update Crocodial ("Mark … as Demo Done", or "update its status").
+   The request shows **Crocodial not updated yet** until a sync sees "Demo done" (or any status other than "Demo scheduled" after a
+   cancellation); the Team Lead sees how many are outstanding. **Pay never waits for this.**
+6. No duplicates: one open request per lead, one demo per request. A closed request's lead comes back only after Crocodial showed it out
+   of "Demo scheduled" and then in it again.
+- Who sees a request: the Telecaller (theirs, read-only, on their home page), the Team Lead it went to and the Telecaller's direct Team
+  Lead, the Business Associate of its demo and their Team Lead, the Department Heads / CEO covering the department, the Super Admin.
+
+### Adding another department
+
+1. Link the department to its Crocodial account. 2. Map the people (and add any user found in records). 3. Set the demo statuses.
+4. Set the demo incentive split.
+
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270325000100_crocodial_owner_link.sql`, `20270325000200_crocodial_leads_v2.sql` and `20270325000300_crocodial_demo_requests.sql` (the owner login, the Leads page, demos from Crocodial) (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.

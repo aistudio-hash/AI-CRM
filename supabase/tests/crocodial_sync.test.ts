@@ -4,7 +4,7 @@
  * and resumes from its page, one failing resource does not stop the others, a refused token stops the connection, nothing is called
  * without a token, and only the needed fields are kept.
  */
-import { runCrocodialSync, sinceParam, TO_STORE } from '../../server/crocodial/sync.js';
+import { personName, runCrocodialSync, scanDemos, sinceParam, storeExtra, TO_STORE } from '../../server/crocodial/sync.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -188,6 +188,25 @@ function stubDb(begins: Record<string, any> = {}) {
   const rm = TO_STORE.remarks.map(TO_STORE.remarks.schema.parse({ id: 7, written_by: { id: 371 }, remark: 'Interested' }));
   check(rm.writtenBy === 371, 'a remark keeps who wrote it');
   check(!TO_STORE['call-logs'].schema.safeParse({ id: 'x' }).success, 'a row without a valid id is refused');
+  // (20270325000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
+  const owner = TO_STORE.leads.map(TO_STORE.leads.schema.parse({ id: 2, assigned_to: { id: 340, name: 'Owner' }, created_by: { id: 340, name: 'Owner' }, latest_remark: 'Demo on Friday' }));
+  check(owner.latestRemark === 'Demo on Friday' && owner.assignedToName === 'Owner' && owner.createdByName === 'Owner', 'a lead keeps its latest remark and the people\'s names', owner);
+  const call = TO_STORE['call-logs'].map(TO_STORE['call-logs'].schema.parse({ id: 3, called_by: { id: 340, name: 'Owner' } }));
+  check(call.calledByName === 'Owner' && TO_STORE.remarks.map(TO_STORE.remarks.schema.parse({ id: 8, written_by: { id: 340 } })).writtenByName === null,
+    'a call keeps its caller\'s name; a missing name stays empty');
+  check(personName({ id: 1, name: { x: 1 } }) === null && personName('Owner') === null, 'a name of another shape is dropped');
+}
+{
+  // the extra store and the demo scan never stop a sync (a database without the migration, or an error)
+  const missing: any = { rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) };
+  check(await storeExtra(missing, 'c', 'leads', [{ id: 1 }]) === null, 'no croc_sync_store_extra yet: ignored');
+  const broken: any = { rpc: async () => { throw new Error('network'); } };
+  check(await storeExtra(broken, 'c', 'leads', [{ id: 1 }]) === 'network', 'an error is returned, not thrown');
+  const scan: any = { rpc: async (fn: string) => (fn === 'croc_demo_scan' ? { data: { opened: 2, cleared: 1, configured: true }, error: null } : { data: null, error: null }) };
+  const r = await scanDemos(scan, 'c');
+  check(r.opened === 2 && r.cleared === 1 && r.configured, 'the demo scan reports what it opened and cleared');
+  const r2 = await scanDemos(missing, 'c');
+  check(r2.opened === 0 && !r2.error, 'no demo scan yet: nothing, no error');
 }
 
 console.log(`=== ${passed} CROCODIAL SYNC CHECKS PASSED ===`);

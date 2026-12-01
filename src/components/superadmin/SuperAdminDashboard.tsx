@@ -24,6 +24,8 @@ import { LeadWhatsAppSettingsPage } from '../leads/LeadWhatsApp';
 import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
+import { CrocodialLeadsPage } from '../crocodial/CrocodialLeadsPage';
+import { CrocodialDemoRequests } from '../crocodial/CrocodialDemoRequests';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 
 const ReportPerformance = lazy(() => import('./performance/ReportPerformance'));
@@ -35,7 +37,7 @@ const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
 const AiStudioWorkspace = lazy(() => import('../ai-studio/AiStudioWorkspace').then(m => ({ default: m.AiStudioWorkspace })));
 
-const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance', 'security', 'lead-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer', 'quotations', 'demo-setup', 'demo-performance'] as const;
+const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance', 'security', 'lead-whatsapp', 'crocodial', 'crocodial-activity', 'crocodial-leads', 'crocodial-demos', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer', 'quotations', 'demo-setup', 'demo-performance'] as const;
 type Page = (typeof SUPER_ADMIN_PAGES)[number];
 
 /**
@@ -93,7 +95,7 @@ export const SuperAdminDashboard: React.FC = () => {
       // Dashboard Explorer: what every position sees, with demonstration data (separate from Team Members and account management)
       { label: 'Management', items: [{ id: 'dashboard-explorer', label: 'Dashboard Explorer', icon: Eye }] },
       { label: 'Governance', items: [{ id: 'security', label: 'Security & Audit Logs', icon: ShieldCheck }] },
-      { label: 'Automations', items: [{ id: 'lead-whatsapp', label: 'Lead Welcome WhatsApp', icon: MessageCircle }, { id: 'lead-tags', label: 'Lead tags', icon: Tag }, { id: 'crocodial', label: 'Crocodial Integration', icon: PhoneCall }, { id: 'crocodial-activity', label: 'Crocodial Activity', icon: PhoneCall }] },
+      { label: 'Automations', items: [{ id: 'lead-whatsapp', label: 'Lead Welcome WhatsApp', icon: MessageCircle }, { id: 'lead-tags', label: 'Lead tags', icon: Tag }, { id: 'crocodial', label: 'Crocodial Integration', icon: PhoneCall }, { id: 'crocodial-activity', label: 'Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'Crocodial Leads', icon: PhoneCall }, { id: 'crocodial-demos', label: 'Demos from Crocodial', icon: PhoneCall }] },
       {
         label: 'Communication',
         items: [
@@ -176,6 +178,8 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'lead-whatsapp' && <LeadWhatsAppSettingsPage />}
       {page === 'crocodial' && <CrocodialAdminPage />}
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
+      {page === 'crocodial-leads' && <CrocodialLeadsPage title="Crocodial Leads" defaultScope="ALL" />}
+      {page === 'crocodial-demos' && <CrocodialDemoRequests title="Demos from Crocodial" />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage />}
       {page === 'email' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><EmailManagement /></Suspense>}

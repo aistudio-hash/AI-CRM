@@ -1,4 +1,4 @@
-import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
+import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, Presentation, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
 import type { ShellNavGroup, ShellNavItem } from '../layout/shell';
 
 /**
@@ -82,7 +82,10 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
       ...(o.crocodialSelf || o.crocodialTeam || o.operationsHead ? [{
         label: 'Crocodial',
         items: [
-          ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'My Crocodial Leads', icon: ListChecks }] : []),
+          ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }] : []),
+          // (20270325000200..300) the leads page (their own and their department's) and the demos to assign of teams without a Team Lead
+          ...(o.crocodialSelf || o.crocodialTeam ? [{ id: 'crocodial-leads', label: o.crocodialTeam ? 'Crocodial Leads' : 'My Crocodial Leads', icon: ListChecks }] : []),
+          ...(o.crocodialTeam ? [{ id: 'crocodial-demos', label: 'Demos from Crocodial', icon: Presentation }] : []),
           // a CEO's overview covers every Sales department they are assigned (department, team and employee drill-down, refresh, sync status)
           ...(o.crocodialTeam ? [{ id: 'crocodial', label: o.operationsHead ? 'Crocodial Overview' : 'Department Crocodial Activity', icon: Users }] : []),
           ...(o.operationsHead ? [{ id: 'crocodial-setup', label: 'Crocodial Integration', icon: PlugZap }] : [])

@@ -275,5 +275,6 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_intern_management_test.sql 2>&1
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_team_members_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_call_tag_filters_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_desk_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_leads_demos_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 bash supabase/tests/staging_migrations.sh

@@ -54,6 +54,10 @@ export function productsText(v: unknown): string | null {
   }
   return scalarText(v, 500);
 }
+/** The name Crocodial gives a person reference ({id, name}), or null. */
+export function personName(v: unknown): string | null {
+  return v && typeof v === 'object' && !Array.isArray(v) ? scalarText((v as Record<string, unknown>).name, 200) : null;
+}
 /** Custom fields: a flat object of scalars (the database keeps only the keys allowed for the connection). */
 export function customFields(v: unknown): Record<string, string> | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
@@ -87,22 +91,26 @@ export const TO_STORE: Record<SyncResource, { schema: z.ZodTypeAny; map: (r: any
       email: scalarText(r.email, 254), interest: scalarText(r.interest, 200), budget: scalarText(r.budget, 40), dealValue: scalarText(r.deal_value, 40),
       products: productsText(r.products), importBatch: scalarText(r.import_batch_id ?? r.import_batch, 80),
       callDueAt: scalarText(r.call_due_at ?? r.call_due_date, 40), expectedCloseAt: scalarText(r.expected_close_at ?? r.expected_close_date, 40),
-      aiCallStatus: scalarText(r.ai_call_status, 60), customFields: customFields(r.custom_fields) })
+      aiCallStatus: scalarText(r.ai_call_status, 60), customFields: customFields(r.custom_fields),
+      // (20270325000100) kept by croc_sync_store_extra: the latest remark and the names Crocodial gives the people on the lead
+      latestRemark: scalarText(r.latest_remark, 2000), assignedToName: personName(r.assigned_to), createdByName: personName(r.created_by) })
   },
   'call-logs': {
     schema: callSchema,
     map: r => ({ id: r.id, calledBy: r.called_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, contactName: r.contact_name ?? null,
-      callType: r.call_type ?? null, callAt: r.call_at ?? null, durationSeconds: r.duration_seconds ?? 0, connected: r.connected ?? null, syncedAt: r.synced_at ?? null })
+      callType: r.call_type ?? null, callAt: r.call_at ?? null, durationSeconds: r.duration_seconds ?? 0, connected: r.connected ?? null, syncedAt: r.synced_at ?? null,
+      calledByName: personName(r.called_by) })
   },
   followups: {
     schema: followupSchema,
     map: r => ({ id: r.id, createdBy: r.created_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, note: r.note ?? null,
-      scheduledAt: r.scheduled_at ?? null, done: r.done ?? null, completedAt: r.completed_at ?? null, createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null })
+      scheduledAt: r.scheduled_at ?? null, done: r.done ?? null, completedAt: r.completed_at ?? null, createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null,
+      createdByName: personName(r.created_by) })
   },
   remarks: {
     schema: remarkSchema,
     map: r => ({ id: r.id, writtenBy: r.written_by?.id ?? null, lead: r.lead?.id ?? null, phone: r.phone_number ?? null, remark: r.remark ?? null,
-      createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null })
+      createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null, writtenByName: personName(r.written_by) })
   }
 };
 
@@ -111,7 +119,7 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
-export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary }
+export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demos?: DemoScanSummary }
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
 
 type Begin = { ok: boolean; reason?: string; full?: boolean; since?: string | null; page?: number };
@@ -162,6 +170,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
       const next = safeNextUrl(url, p.meta.next_page_url);
       const nextPage = next ? Number(new URL(next).searchParams.get('page')) : null;
       rows += await rpc<number>(db, 'croc_sync_store', { p_connection: connectionId, p_resource: resource, p_rows: good, p_next_page: nextPage });
+      await storeExtra(db, connectionId, resource, good);
       url = next;
     }
     await rpc(db, 'croc_sync_finish', { p_connection: connectionId, p_resource: resource, p_outcome: 'DONE', p_pages: pages, p_skipped: skipped });
@@ -173,6 +182,30 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
     if (err instanceof CrocodialError && (err.health === 'AUTH_FAILED' || err.health === 'DISABLED_AT_SOURCE')) throw err;
     return { resource, outcome: 'FAILED', pages, rows, skipped, error: message };
   }
+}
+
+/**
+ * The page's latest remarks and people's names (20270325000100). Best-effort and never throws: the records themselves are already stored,
+ * and a database without that migration yet (the app deployed first) keeps syncing without them. Returns the error, if any.
+ */
+export async function storeExtra(db: SupabaseClient, connectionId: string, resource: SyncResource, rows: Record<string, unknown>[]): Promise<string | null> {
+  if (!rows.length) return null;
+  try {
+    const { error } = await db.rpc('croc_sync_store_extra', { p_connection: connectionId, p_resource: resource, p_rows: rows });
+    return error && !isMissingFunction(error) ? error.message.slice(0, 200) : null;
+  } catch (err) {
+    return (err as Error).message.slice(0, 200);
+  }
+}
+const isMissingFunction = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? '');
+
+export interface DemoScanSummary { opened: number; cleared: number; configured: boolean; error?: string }
+/** Demos from Crocodial (20270325000300): open requests for leads marked "Demo scheduled", see Crocodial updated after a demo. Never throws. */
+export async function scanDemos(db: SupabaseClient, connectionId: string): Promise<DemoScanSummary> {
+  const { data, error } = await db.rpc('croc_demo_scan', { p_connection: connectionId });
+  if (error) return { opened: 0, cleared: 0, configured: false, error: isMissingFunction(error) ? undefined : error.message.slice(0, 200) };
+  const r = (data ?? {}) as { opened?: number; cleared?: number; configured?: boolean };
+  return { opened: r.opened ?? 0, cleared: r.cleared ?? 0, configured: !!r.configured };
 }
 
 /**
@@ -253,6 +286,8 @@ export async function runCrocodialSync(
       for (const r of SYNC_RESOURCES) summary.resources.push(await syncResource(db, client, c.id, r, deadline, fullEvery, maxPages));
       // the CRM lead links: after the read, in batches, within the same time budget (what is left continues on the next run)
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
+      // demos to assign: only after the leads were read in this run (DONE or PARTIAL pages are stored either way)
+      if (summary.resources.some(r => r.resource === 'leads' && r.outcome !== 'SKIPPED' && r.outcome !== 'FAILED')) summary.demos = await scanDemos(db, c.id);
       const failed = summary.resources.find(r => r.outcome === 'FAILED');
       summary.health = failed ? 'ERROR' : 'OK';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: failed ? 'ERROR' : 'OK', p_error: failed ? `${failed.resource}: ${failed.error}` : null });

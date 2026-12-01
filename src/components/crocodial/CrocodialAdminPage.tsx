@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
+import { CrocodialOwnerTools, MoveMappingDialog } from './CrocodialOwnerTools';
 import { CheckCircle2, PlugZap, RefreshCw, ShieldCheck, UserCheck, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
@@ -274,6 +275,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
   const [cardError, setCardError] = useState<{ id: string; text: string } | null>(null);
   // the department whose people are mapped, per connection (a connection may serve several)
   const [mapDept, setMapDept] = useState<Record<string, string>>({});
+  const [moving, setMoving] = useState<CrocodialMapping | null>(null);
   const load = useCallback(() => {
     crocodialApi.overview().then(d => { setData(d); setError(''); }).catch(e => setError(errText(e)));
     // sync status is the MD's (a CEO is refused it): not asked for on a CEO's page
@@ -437,6 +439,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                       ) : null}
                     </span>
                     <span className="flex gap-2">
+                      {m.status === 'APPROVED' ? <button type="button" className={btn.secondary} disabled={busy !== null} onClick={() => setMoving(m)}>Move</button> : null}
                       {m.status === 'PENDING' ? <button type="button" className={btn.green} disabled={busy !== null}
                         onClick={async () => { if (await confirmAction({ title: `Approve this Crocodial mapping?`, description: `${m.profileName}'s Crocodial activity will come from this Crocodial user. Confirm in Crocodial that it really is them.`, details: [`CRM employee: ${m.profileName}`, `Crocodial user: ${m.externalName} (id ${m.externalEmployeeId})`], confirmLabel: 'Approve mapping' })) void run(`a-${m.id}`, () => crocodialApi.approveMapping(m.id), `${m.profileName} approved.`); }}>Approve</button> : null}
                       <button type="button" className={btn.danger} disabled={busy !== null}
@@ -457,6 +460,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                   : <p className="text-xs text-slate-500">Link a department first; people are mapped within it.</p>}
               </div>
 
+              <CrocodialOwnerTools connectionId={c.id} departmentId={mapLink?.departmentId ?? null} leadOwnerFallback={c.leadOwnerFallback} onChanged={load} />
               <SyncPanel status={sync.find(s => s.connectionId === c.id)} busy={busy === `s-${c.id}`}
                 onSync={() => void run(`s-${c.id}`, async () => {
                   const r = await crocodialApi.syncNow(c.id);
@@ -469,6 +473,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
         })}
       </Card>
 
+      {moving ? <MoveMappingDialog mapping={moving} data={data} onClose={() => setMoving(null)} onDone={text => { setMoving(null); setFlash(text); load(); }} /> : null}
       <Card className="p-4 space-y-2">
         <h2 className="text-sm font-bold text-slate-900">History</h2>
         {!data.audit.length ? <p className="text-xs text-slate-500">No changes yet.</p> : (

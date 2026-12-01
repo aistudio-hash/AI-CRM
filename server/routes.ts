@@ -530,6 +530,18 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/activity', handler: crocodial.activity },
   { method: 'GET', path: '/crocodial/team-activity', handler: crocodial.teamActivity },
   { method: 'GET', path: '/crocodial/leads', handler: crocodial.leads },
+  // (20270325000100..300) the Crocodial Leads page, users found in records, moving a mapping with history, demos from Crocodial
+  { method: 'GET', path: '/crocodial/leads-v2', handler: crocodial.leadsV2 },
+  { method: 'GET', path: '/crocodial/connections/:id/unlisted-users', handler: crocodial.unlistedUsers },
+  { method: 'POST', path: '/crocodial/connections/:id/unlisted-users', handler: crocodial.unlistedLink, options: S },
+  { method: 'POST', path: '/crocodial/mappings/:id/move', handler: crocodial.mappingMove, options: S },
+  { method: 'POST', path: '/crocodial/connections/:id/owner-fallback', handler: crocodial.ownerFallbackSet, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/demo-statuses', handler: crocodial.demoStatuses },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-statuses', handler: crocodial.demoStatusSet, options: S },
+  { method: 'GET', path: '/crocodial/demo-requests', handler: crocodial.demoRequests },
+  { method: 'GET', path: '/crocodial/demo-requests/:id/options', handler: crocodial.demoRequestOptions },
+  { method: 'POST', path: '/crocodial/demo-requests/:id/assign', handler: crocodial.demoRequestAssign, options: S },
+  { method: 'POST', path: '/crocodial/demo-requests/:id/dismiss', handler: crocodial.demoRequestDismiss, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/sync', handler: crocodial.syncNow, options: S },
   // the CRM lead pipeline (20270304000100): Super Admin reconciliation, and a lead page's Crocodial activity
   { method: 'GET', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileOverview },

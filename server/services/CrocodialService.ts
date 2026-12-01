@@ -1,10 +1,11 @@
 import type {
-  CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
+  CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialLeadsV2
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialLeadsV2QuerySchema, crocodialUnlistedLinkSchema, crocodialMappingMoveSchema,
+  crocodialOwnerFallbackSchema, crocodialDemoStatusSchema, crocodialDemoRequestsQuerySchema, crocodialDemoAssignSchema, crocodialDemoDismissSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -212,6 +213,35 @@ export class CrocodialService {
     const q = parse(crocodialLeadsQuerySchema, query ?? {});
     return this.repo.leads(q.profileId ?? null, q.search || null, q.filter ?? 'ALL', q.page ?? 1, q.pageSize ?? 25);
   }
+  /** (20270325000200) The Crocodial Leads page (the database scopes it to what the caller may see). */
+  leadsV2(query: unknown): Promise<CrocodialLeadsV2> {
+    const q = parse(crocodialLeadsV2QuerySchema, query ?? {});
+    return this.repo.leadsV2(q);
+  }
+  // (20270325000100) users found in records (the owner login) and moving a mapping with history; the database checks who manages the connection
+  unlistedUsers(id: string) { return this.repo.unlistedUsers(parse(uuidSchema, id)); }
+  unlistedLink(id: string, body: unknown) {
+    const b = parse(crocodialUnlistedLinkSchema, body ?? {});
+    return this.repo.unlistedLink(parse(uuidSchema, id), b.externalEmployeeId, b.profileId ?? null, b.departmentId);
+  }
+  mappingMove(id: string, body: unknown) {
+    const b = parse(crocodialMappingMoveSchema, body ?? {});
+    return this.repo.mappingMove(parse(uuidSchema, id), b.toExternalEmployeeId, b.reason || null, b.apply ?? false);
+  }
+  ownerFallbackSet(id: string, body: unknown) { return this.repo.ownerFallbackSet(parse(uuidSchema, id), parse(crocodialOwnerFallbackSchema, body ?? {}).on); }
+  // (20270325000300) demos from Crocodial
+  demoStatuses(id: string) { return this.repo.demoStatuses(parse(uuidSchema, id)); }
+  demoStatusSet(id: string, body: unknown) {
+    const b = parse(crocodialDemoStatusSchema, body ?? {});
+    return this.repo.demoStatusSet(parse(uuidSchema, id), b.status, b.role);
+  }
+  demoRequests(query: unknown) { return this.repo.demoRequests(parse(crocodialDemoRequestsQuerySchema, query ?? {})); }
+  demoRequestOptions(id: string) { return this.repo.demoRequestOptions(parse(uuidSchema, id)); }
+  demoRequestAssign(id: string, body: unknown) {
+    const b = parse(crocodialDemoAssignSchema, body ?? {});
+    return this.repo.demoRequestAssign(parse(uuidSchema, id), { ...b, meetingLink: b.meetingLink || undefined });
+  }
+  demoRequestDismiss(id: string, body: unknown) { return this.repo.demoRequestDismiss(parse(uuidSchema, id), parse(crocodialDemoDismissSchema, body ?? {}).reason); }
   /** One person's activity: the caller's own, or (profileId) someone the database lets the caller see. */
   activity(query: unknown): Promise<CrocodialActivity> {
     const q = parse(crocodialActivityQuerySchema, query ?? {});

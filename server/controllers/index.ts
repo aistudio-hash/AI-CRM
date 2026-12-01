@@ -223,6 +223,17 @@ export const crocodialController = {
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
   teamActivity: (async ctx => ok(await svc(ctx).crocodial.teamActivity(ctx.req.query))) as Handler,
   leads: (async ctx => ok(await svc(ctx).crocodial.leads(ctx.req.query))) as Handler,
+  leadsV2: (async ctx => ok(await svc(ctx).crocodial.leadsV2(ctx.req.query))) as Handler,
+  unlistedUsers: (async ctx => ok(await svc(ctx).crocodial.unlistedUsers(ctx.params.id))) as Handler,
+  unlistedLink: (async ctx => ok(await svc(ctx).crocodial.unlistedLink(ctx.params.id, ctx.req.body))) as Handler,
+  mappingMove: (async ctx => ok(await svc(ctx).crocodial.mappingMove(ctx.params.id, ctx.req.body))) as Handler,
+  ownerFallbackSet: (async ctx => ok(await svc(ctx).crocodial.ownerFallbackSet(ctx.params.id, ctx.req.body))) as Handler,
+  demoStatuses: (async ctx => ok(await svc(ctx).crocodial.demoStatuses(ctx.params.id))) as Handler,
+  demoStatusSet: (async ctx => ok(await svc(ctx).crocodial.demoStatusSet(ctx.params.id, ctx.req.body))) as Handler,
+  demoRequests: (async ctx => ok(await svc(ctx).crocodial.demoRequests(ctx.req.query))) as Handler,
+  demoRequestOptions: (async ctx => ok(await svc(ctx).crocodial.demoRequestOptions(ctx.params.id))) as Handler,
+  demoRequestAssign: (async ctx => ok(await svc(ctx).crocodial.demoRequestAssign(ctx.params.id, ctx.req.body))) as Handler,
+  demoRequestDismiss: (async ctx => ok(await svc(ctx).crocodial.demoRequestDismiss(ctx.params.id, ctx.req.body))) as Handler,
   refreshCapabilities: (async ctx => ok(await svc(ctx).crocodial.refreshCapabilities())) as Handler,
   // the read of the connections this request started runs after the answer (Cloudflare waitUntil)
   refresh: (async ctx => {
