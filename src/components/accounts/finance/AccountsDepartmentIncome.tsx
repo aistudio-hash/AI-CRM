@@ -13,7 +13,7 @@ import { userMessage } from '../../../lib/feedback/errors';
  * own earnings (verified customer payments) on the left and its expenses on the
  * right. Nothing else (no margins, invoices or quotations).
  */
-export const AccountsDepartmentIncome: React.FC = () => {
+export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = ({ extra }) => {
   const departments = useDepartments();
   const [rows, setRows] = useState<DepartmentFinance[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -46,6 +46,8 @@ export const AccountsDepartmentIncome: React.FC = () => {
   return (
     <div className="space-y-6">
       <PageHeader title="Department Income" subtitle="Each department's own earnings and expenses, from verified customer payments and recorded expenses. Open a department to see its Sales team and Support team business." />
+      {/* the authorised accountant's department-wise income with manual entries and Other (20270323000100) */}
+      {extra}
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!rows && !error ? (
         <Loading label="Loading departments..." />
