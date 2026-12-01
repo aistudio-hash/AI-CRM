@@ -1,0 +1,40 @@
+-- Accounts desk check.  READ-ONLY: one SELECT, changes nothing. Paste the whole file into the Supabase SQL editor and press Run.
+-- Says whether migration 20270323000100_accounts_desk.sql has run and whether the authorised accountant (Manasi) can see the desk sections
+-- (docs/ACCOUNTS_DESK.md). Every line should say OK; the functions line should say 24. Works before and after the migration.
+with me as (select lower('<manasi login e-mail>') as email)
+select 'migration 20270323000100: tables' as check_item,
+       case when (select count(*) from pg_tables where schemaname = 'public'
+                   and tablename in ('accounts_desk_members', 'manual_income_entries', 'gst_payment_records')) = 3
+            then 'OK' else 'MISSING - run 20270323000100_accounts_desk.sql' end as result
+union all
+select 'migration 20270323000100: expense side column',
+       case when exists (select 1 from information_schema.columns where table_schema = 'public'
+                          and table_name = 'department_expenses' and column_name = 'division')
+            then 'OK' else 'MISSING - run 20270323000100_accounts_desk.sql' end
+union all
+select 'migration 20270323000100: functions (expect 24)',
+       (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where (n.nspname = 'public' and p.proname in ('accounts_desk_me', 'accounts_desk_set_member', 'accounts_manual_income_add',
+                 'accounts_manual_income_void', 'accounts_manual_income_list', 'accounts_desk_finance_summary', 'accounts_desk_finance_trend',
+                 'accounts_desk_department_income', 'accounts_desk_expense_categories', 'accounts_desk_expenses', 'accounts_desk_set_expense_side',
+                 'accounts_desk_add_expense', 'accounts_desk_update_expense', 'accounts_gst_list', 'accounts_gst_history',
+                 'accounts_gst_record_payment', 'accounts_gst_void_payment', 'accounts_desk_customers', 'accounts_desk_customer_history'))
+            or (n.nspname = 'private' and p.proname in ('is_accounts_desk', 'require_accounts_desk', 'desk_gst_invoices',
+                 'desk_customer_orders', 'desk_department_sides')))
+union all
+select 'Manasi''s profile', coalesce((select 'found: ' || p.full_name || ', status ' || p.status || ', department ' || coalesce(d.slug, 'none')
+                                      from public.profiles p left join public.departments d on d.id = p.department_id, me
+                                     where lower(p.email) = me.email), 'NOT FOUND - check the e-mail')
+union all
+select 'Manasi is an ACTIVE Accounts member',
+       case when exists (select 1 from public.profiles p join public.departments d on d.id = p.department_id, me
+                          where lower(p.email) = me.email and p.status = 'ACTIVE' and d.slug = 'accounts')
+            then 'OK' else 'NO - the desk only works for an active Accounts profile' end
+union all
+select 'Manasi is on the desk list',
+       case when to_regclass('public.accounts_desk_members') is null then 'MISSING - run the migration first'
+            -- read dynamically, so this script also runs before the migration
+            when (xpath('/row/n/text()', query_to_xml(format(
+                   'select count(*) as n from public.accounts_desk_members m join public.profiles p on p.id = m.profile_id where lower(p.email) = %L',
+                   (select email from me)), false, true, '')))[1]::text::int > 0
+            then 'OK' else 'NO - run the insert into accounts_desk_members' end;
