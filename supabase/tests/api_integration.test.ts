@@ -15534,10 +15534,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 {
   console.log('--- team members and internship confirm');
   const outbox: { path: string; body: any }[] = [];
+  let refuse = false;   // the stand-in Resend refuses (422, a permanent failure) while set
   const mock = http.createServer((req, res) => {
     let raw = '';
     req.on('data', c => (raw += c));
     req.on('end', () => {
+      if (refuse) { res.writeHead(422, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: 'refused for the test' })); return; }
       outbox.push({ path: (req.url || '').split('?')[0], body: raw ? JSON.parse(raw) : null });
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(JSON.stringify({ id: `tm-msg-${outbox.length}` }));
@@ -15577,17 +15579,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('imPayal', 'GET', '/hr/team-members?memberType=INTERN&pageSize=200');
   check(r.status === 200 && r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: listed as Intern', r);
   const join = addDays(today, -100);
+  refuse = true;
   r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[0], joiningDate: join });
+  refuse = false;
   const due = (await db.query(`select to_char(($1::date + interval '3 months')::date, 'YYYY-MM-DD') d`, [join])).rows[0].d;
   check(r.status === 200 && r.json.data.dueDate === due && r.json.data.internshipStatus === 'OVERDUE' && r.json.data.canConfirm === true,
     'team members API: 3-month completion date, Overdue, Confirm allowed', r);
-  // the answer is read before the queue is sent; the list loaded afterwards shows the e-mail Sent with its time
-  r = await api('imPayal', 'GET', '/hr/internships');
-  const sentRow = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
-  check(r.status === 200 && sentRow?.emailStatus === 'SENT' && typeof sentRow?.emailSentAt === 'string', 'team members API: the dates e-mail Sent, with its time', r);
-
-  // a failed e-mail: shown as Failed, and Retry sends the same one again
-  await db.query(`update public.hr_email_events set status = 'FAILED', last_error = 'provider down' where employee_key = $1 and kind = 'INTERNSHIP_ASSIGNED'`, [members[0]]);
+  // the provider refused the dates e-mail: shown as Failed, and Retry sends the same one again
   r = await api('imPayal', 'GET', '/hr/internships');
   check(r.status === 200 && r.json.data.rows.find((x: any) => x.employeeKey === members[0])?.emailStatus === 'FAILED', 'team members API: Email Status Failed', r);
   r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
@@ -15595,8 +15593,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
   check(r.status === 200 && r.json.data.emailStatus === 'PENDING', 'team members API: Retry queues it again', r);
   r = await api('imPayal', 'GET', '/hr/internships');
-  check(r.status === 200 && r.json.data.rows.find((x: any) => x.employeeKey === members[0])?.emailStatus === 'SENT', 'team members API: and sends it at once (Sent)', r);
-  check(sent('tm.intern3@example.com', 'Your internship dates').length === 2, 'team members API: the retried e-mail reached Resend (the same e-mail, not a new one)', outbox.map(o => o.body?.subject));
+  const sentRow = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
+  check(r.status === 200 && sentRow?.emailStatus === 'SENT' && typeof sentRow?.emailSentAt === 'string', 'team members API: and sends it at once (Sent, with its time)', r);
+  check(sent('tm.intern3@example.com', 'Your internship dates').length === 1, 'team members API: the retried e-mail reached Resend once', outbox.map(o => o.body?.subject));
   r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
   check(r.status === 409, 'team members API: nothing failed: retry refused', r);
 
