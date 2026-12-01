@@ -364,7 +364,7 @@ export const LoginForm: React.FC = () => {
                       <strong className="text-slate-700 font-semibold">
                         {regSubDepartment === 'support'
                           ? 'Support Team Member Dashboard'
-                          : 'Sales Dashboard'}
+                          : 'Sales Executive Dashboard'}
                       </strong>
                     </span>
                   </div>
