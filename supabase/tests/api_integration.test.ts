@@ -15309,8 +15309,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const run = () => fetch(`${base}/internal/automations/dispatch`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } });
   await run();
   await run();
-  check(sent('im.intern1@example.com', 'Internship review overdue').length === 1, 'intern management API: the overdue e-mail goes once, however often the scheduler runs', outbox.map(o => o.body?.subject));
-  check(/2 days overdue/.test(sent('im.intern1@example.com', 'Internship review overdue')[0]?.body?.text ?? ''), 'intern management API: it says how many days overdue');
+  check(sent('im.intern1@example.com', '(Overdue)').length === 1, 'intern management API: the overdue e-mail goes once, however often the scheduler runs', outbox.map(o => o.body?.subject));
+  check(/2 days overdue/.test(sent('im.intern1@example.com', '(Overdue)')[0]?.body?.text ?? ''), 'intern management API: it says how many days overdue');
 
   r = await api('imPayal', 'POST', `/hr/internships/${interns[0]}/extend`, { newDueDate: addDays(today, 10), reason: 'More time on the CRM project' });
   check(r.status === 200 && r.json.data.internshipStatus === 'ONGOING', 'intern management API: extended: Ongoing again', r);
@@ -15528,6 +15528,114 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [expenseReqs]);
     await db.query(`delete from public.accounts_desk_members where profile_id = $1`, [accmId]);
   }
+}
+
+// --- HR Team Members and internship Confirm (20270324000100): the member list, Intern / Employee, the e-mail status and retry, Confirm --------
+{
+  console.log('--- team members and internship confirm');
+  const outbox: { path: string; body: any }[] = [];
+  const mock = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', c => (raw += c));
+    req.on('end', () => {
+      outbox.push({ path: (req.url || '').split('?')[0], body: raw ? JSON.parse(raw) : null });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ id: `tm-msg-${outbox.length}` }));
+    });
+  });
+  await new Promise<void>(rs => mock.listen(0, rs));
+  const tmKeys = ['AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS', 'EMAIL_CC', 'EMAIL_BCC'];
+  const envBefore = Object.fromEntries(tmKeys.map(k => [k, process.env[k]]));
+  delete process.env.EMAIL_CC; delete process.env.EMAIL_BCC;
+  Object.assign(process.env, {
+    AUTOMATION_MODE: 'live', EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_tm_key', EMAIL_API_BASE_URL: `http://127.0.0.1:${(mock.address() as any).port}`,
+    EMAIL_FROM: 'Amuwa Corporation <meta@amuwa.com>', AUTOMATION_DISPATCH_SECRET: 'dispatch-secret-0123456789',
+    AUTOMATION_TEST_RECIPIENTS: 'tm.intern3@example.com,tm.intern4@example.com'
+  });
+  const sent = (to: string, part: string) => outbox.filter(o => o.path === '/emails' && o.body?.to?.[0] === to && String(o.body?.subject).includes(part));
+  const salesTeam = (await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'wabastore' and t.name = 'Sales'`)).rows[0].id;
+  const members: string[] = [];
+  for (const n of [3, 4]) {
+    r = await api('sa', 'POST', '/users', { email: `tm.intern${n}@example.com`, fullName: `TM Intern ${n}`, password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: salesTeam });
+    check(r.status === 201, `team members API: fixture member ${n}`, r);
+    members.push(r.json.data.id);
+  }
+  const { rows: [{ today }] } = await db.query(`select to_char(private.hr_today(), 'YYYY-MM-DD') as today`);
+  const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+  r = await api('imOtherHr', 'GET', '/hr/team-members');
+  check(r.status === 403, 'team members API: another HR member cannot open Team Members (403)', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?memberType=BOSS');
+  check(r.status === 422, 'team members API: an unknown member type is refused', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?q=TM%20Intern&pageSize=10');
+  const row3 = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
+  check(r.status === 200 && row3?.memberType === 'EMPLOYEE' && row3?.email === 'tm.intern3@example.com' && 'designation' in row3 && 'joiningDate' in row3,
+    'team members API: the table (name, department, designation, joining date, e-mail, member type)', r);
+
+  r = await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[0], type: 'INTERN' });
+  check(r.status === 200 && r.json.data.employmentType === 'INTERN', 'team members API: Intern trigger', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?memberType=INTERN&pageSize=200');
+  check(r.status === 200 && r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: listed as Intern', r);
+  const join = addDays(today, -100);
+  r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[0], joiningDate: join });
+  const due = (await db.query(`select to_char(($1::date + interval '3 months')::date, 'YYYY-MM-DD') d`, [join])).rows[0].d;
+  check(r.status === 200 && r.json.data.dueDate === due && r.json.data.internshipStatus === 'OVERDUE' && r.json.data.canConfirm === true && r.json.data.emailStatus === 'SENT'
+    && typeof r.json.data.emailSentAt === 'string', 'team members API: 3-month completion date, Overdue, Confirm allowed, the dates e-mail Sent with its time', r);
+
+  // a failed e-mail: shown as Failed, and Retry sends the same one again
+  await db.query(`update public.hr_email_events set status = 'FAILED', last_error = 'provider down' where employee_key = $1 and kind = 'INTERNSHIP_ASSIGNED'`, [members[0]]);
+  r = await api('imPayal', 'GET', '/hr/internships');
+  check(r.status === 200 && r.json.data.rows.find((x: any) => x.employeeKey === members[0])?.emailStatus === 'FAILED', 'team members API: Email Status Failed', r);
+  r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 403, 'team members API: another HR member cannot retry', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 200 && r.json.data.emailStatus === 'SENT', 'team members API: Retry sends it again at once', r);
+  check(sent('tm.intern3@example.com', 'Your internship dates').length === 2, 'team members API: the retried e-mail reached Resend (the same e-mail, not a new one)', outbox.map(o => o.body?.subject));
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 409, 'team members API: nothing failed: retry refused', r);
+
+  // the completion confirmation e-mail once overdue, to the intern, with both dates and three months
+  const run = () => fetch(`${base}/internal/automations/dispatch`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } });
+  await run();
+  await run();
+  const overdueMail = sent('tm.intern3@example.com', 'Internship Completion Confirmation – TM Intern 3 (Overdue)');
+  check(overdueMail.length === 1, 'team members API: the completion confirmation e-mail goes once to the intern', outbox.map(o => o.body?.subject));
+  const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const txt = overdueMail[0]?.body?.text ?? '';
+  check(txt.includes(longDate(join)) && txt.includes(longDate(due)) && /three months/.test(txt) && /Internship Status: Overdue/.test(txt), 'team members API: with the joining and completion dates', txt);
+  r = await api('imPayal', 'GET', '/hr/internships?internshipStatus=OVERDUE');
+  check(r.status === 200 && r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: the e-mail does not remove the overdue status', r);
+
+  // Confirm: refused before the completion date, refused to others, then a real update that stays after reloading
+  await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[1], type: 'INTERN' });
+  r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[1], joiningDate: addDays(today, -10) });
+  check(r.status === 200 && r.json.data.canConfirm === false, 'team members API: an ongoing internship cannot be confirmed yet', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[1]}/confirm`, {});
+  check(r.status === 409, 'team members API: premature confirmation refused (409)', r);
+  r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 403, 'team members API: another HR member cannot confirm (403)', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, { notes: 'x'.repeat(4001) });
+  check(r.status === 422, 'team members API: overlong notes are refused', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 200 && r.json.data.internshipStatus === 'COMPLETED' && r.json.data.daysOverdue === null && r.json.data.confirmedBy === 'Payal Chinchghare'
+    && r.json.data.dueDate === due && r.json.data.joiningDate === join, 'team members API: Confirm: Completed, not overdue, who confirmed, the dates kept', r);
+  check(sent('tm.intern3@example.com', 'Internship completed').length === 1, 'team members API: the completion e-mail');
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 409, 'team members API: confirming twice is refused', r);
+  r = await api('imPayal', 'GET', '/hr/internships?internshipStatus=OVERDUE');
+  check(r.status === 200 && !r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: no longer overdue after reloading', r);
+  r = await api('imPayal', 'GET', `/hr/internships/${members[0]}`);
+  check(r.status === 200 && r.json.data.internshipStatus === 'COMPLETED' && r.json.data.history.some((h: any) => h.action === 'CONFIRMED')
+    && r.json.data.emails.some((m: any) => m.kind === 'INTERNSHIP_OVERDUE' && m.status === 'SENT'), 'team members API: the history keeps the confirmation and the e-mails', r);
+
+  // Employee: out of internship tracking
+  r = await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[1], type: 'EMPLOYEE' });
+  check(r.status === 200 && r.json.data.employmentType === 'EMPLOYEE', 'team members API: Employee trigger', r);
+  r = await api('imPayal', 'GET', '/hr/internships');
+  check(r.status === 200 && !r.json.data.rows.some((x: any) => x.employeeKey === members[1]), 'team members API: an Employee is not in the active Internship Reviews', r);
+
+  for (const k of tmKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
+  await new Promise<void>(rs => mock.close(() => rs()));
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

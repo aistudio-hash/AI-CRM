@@ -158,3 +158,78 @@ All calls are made as the signed-in user, and the database checks them.
 * `supabase/tests/intern_management.test.ts` (unit) covers the due-date rule, the schemas and the e-mail texts.
 * The API checks (block "intern management API") cover every route and the 403 / 422 cases. The e-mails are checked as they reach a stand-in Resend
   server: sent at once, and the overdue e-mail sent once however often the scheduler runs.
+
+## Team Members and Confirm (migration `20270324000100`)
+
+Migration `supabase/migrations/20270324000100_hr_team_members_intern_confirm.sql` (safe to run twice, run after `20270320000100`). It reuses
+everything above: the same people, the same Intern / Employee switch, the same internship record, the same completion and the same e-mail queue.
+The same HR members (the intern managers) may use it; everybody else gets `403 FORBIDDEN`.
+
+### Screens
+
+* **HR > Team Members** (new side-panel entry, shown only to the intern managers):
+  * every active team member: Employee / Intern Name, Department, Designation, Joining Date, Email Address, Member Type, Action;
+  * filters: search (name or e-mail), department, member type; Intern / Employee count cards; paged in the database (50 a page);
+  * **Action:** an **Intern | Employee** switch (only one is ever selected). Each asks for confirmation:
+    * **Intern** calls `hr_intern_set_type(INTERN)`: the member appears in Internship Reviews with their recorded joining date and a completion date
+      3 calendar months later. HR confirms or changes the dates there (Edit Dates), which starts overdue tracking and the e-mails;
+    * **Employee** calls `hr_intern_set_type(EMPLOYEE)`: no completion date, overdue status or internship e-mails. Any internship and its history
+      are kept (shown under *Changed to Employee*, or *Completed*).
+  * HR cannot change their own type (their row says so).
+* **Internship Reviews > Interns** table: Intern Name, Department, Joining Date, **Completion Date**, Internship Status (with the review status),
+  **Email Status**, **Confirmation**, Action.
+  * An overdue row is highlighted with a warning icon and the number of days overdue. Sending an e-mail never removes it.
+  * **Email Status** is about the e-mails to the intern: Pending, Sent (with the last time sent), Failed (with a **Retry** button) or Prepared
+    (sending is off). HR's own copies are not counted.
+  * **Confirmation:** a **Confirm** button once the completion date is reached (Due or Overdue). It asks for confirmation, then
+    `POST /hr/internships/:key/confirm` completes the internship in the database. After that the column shows *Confirmed &lt;date&gt; by &lt;name&gt;*.
+    Before the completion date it shows *From &lt;date&gt;*; ending an internship earlier is the separate **Complete early** action (the existing
+    Mark Completed).
+  * **Action:** View, or **View History** for a completed (or changed-to-Employee) internship: the dates, the review, who confirmed and when, how
+    many days overdue it was, every action, and every e-mail with its status and time.
+
+### Confirm (`hr_internship_confirm`)
+
+* Allowed for an active intern whose dates HR confirmed, from the completion date on; refused before (`409`), when already completed (`409`), and to
+  anyone but the intern managers (`403`). The row lock makes a double click confirm once.
+* It is the existing completion (`hr_internship_complete`: status Completed, review Completed, reminders cancelled, the completion e-mail to the
+  intern and HR), plus `completion_confirmed_at`, `completion_confirmed_by` and `overdue_days_at_completion` on the internship and a `CONFIRMED`
+  entry in the history and the audit log.
+* The joining date, the completion date and the e-mail history are not changed. The internship leaves the Overdue list and the overdue count at
+  once, and stays Completed after a reload because it is saved, not hidden.
+
+### E-mails
+
+* The intern's due-soon and overdue e-mails are now the **Internship Completion Confirmation** e-mail: subject
+  `Internship Completion Confirmation – <Intern Name>` (`(Overdue)` added once overdue). They contain the intern name, department, joining date,
+  completion date, the duration ("three months", or the actual length if HR set another date), the internship status and the confirmation
+  instructions.
+* The due-soon e-mail is planned from 7 days before the completion date up to and including the completion day (before, it stopped the day before).
+  It is still sent once per completion date.
+* **Retry** (`POST /hr/internships/:key/retry-email`, `hr_internship_email_retry`) puts that intern's failed internship e-mails back in the queue
+  (the same rows, so nothing is duplicated) and sends the queue at once.
+
+### API
+
+| Route | What |
+| --- | --- |
+| `GET /hr/team-members` | the list (filters: `q`, `departmentId`, `memberType` INTERN \| EMPLOYEE, `page`, `pageSize` up to 200) |
+| `POST /hr/internships/:key/confirm` | `{ notes? }`: Confirm |
+| `POST /hr/internships/:key/retry-email` | send the failed internship e-mails again |
+
+The internship list rows also return `canConfirm`, `emailStatus`, `emailKind`, `emailSentAt`, `emailFailed`, `confirmedAt`, `confirmedBy` and
+`overdueDaysAtCompletion` (absent until the migration runs; the screens then show the old columns' data and no Confirm button).
+
+### Deploying
+
+1. Run `20270324000100_hr_team_members_intern_confirm.sql` in the Supabase SQL editor.
+2. Deploy the app (Cloudflare: `npm run cf:deploy`). Before the migration, Team Members shows an error banner (the list function is missing) and
+   the Internship Reviews table keeps working without Email Status / Confirm.
+
+### Tests
+
+* `supabase/tests/hr_team_members_test.sql`: who may use it; the table and filters; Intern / Employee; the 3-month date (30 Nov -> 28 Feb);
+  overdue; the e-mail status and retry without duplicates; Confirm refused early and allowed on the completion day; Confirm removes the overdue
+  status for good and keeps the dates and e-mails; back to Employee keeps the history.
+* `supabase/tests/intern_management.test.ts`: the e-mail text and the new schemas.
+* The API block "team members and internship confirm": every new route, the 403 / 409 / 422 cases, and the e-mails as they reach a stand-in Resend.

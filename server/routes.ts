@@ -825,6 +825,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/internships/:key/extend', handler: internships.extend, options: S },
   { method: 'POST', path: '/hr/internships/:key/review', handler: internships.review, options: S },
   { method: 'POST', path: '/hr/internships/:key/complete', handler: internships.complete, options: S },
+  // Team Members (Intern / Employee) and the Internship Reviews Confirm / e-mail retry (20270324000100)
+  { method: 'GET', path: '/hr/team-members', handler: internships.teamMembers },
+  { method: 'POST', path: '/hr/internships/:key/confirm', handler: internships.confirm, options: S },
+  { method: 'POST', path: '/hr/internships/:key/retry-email', handler: internships.retryEmail, options: S },
   { method: 'GET', path: '/hr/holidays', handler: hrUpgrade.holidays },
   { method: 'POST', path: '/hr/holidays', handler: hrUpgrade.setHoliday, options: S },
   // attendance statement (Phase 2): read with POST (the filters are lists); each export is recorded by the database
