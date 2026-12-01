@@ -26,6 +26,31 @@ export const SALES_SUB_ROLE_LABELS: Record<SalesSubRole, string> = {
   BUSINESS_PARTNER: 'Business Partner'
 };
 
+/**
+ * Who is a Sales Executive and who is a Business Associate. Both are Team Members of a Sales team and both open the same Sales dashboard
+ * (the Business Associate dashboard); the only difference is the Sales role on the profile:
+ *  - no Sales role set (`salesSubRole` empty)  -> Sales Executive (nothing extra is stored: "no Sales role" IS the Sales Executive);
+ *  - `BUSINESS_ASSOCIATE`                      -> Business Associate.
+ * The database is unchanged: its rules still read "no Sales role" for a Sales Executive.
+ */
+export const SALES_EXECUTIVE_LABEL = 'Sales Executive';
+export const SALES_ROLE_DEFINITIONS = {
+  SALES_EXECUTIVE: {
+    label: SALES_EXECUTIVE_LABEL,
+    who: 'A Sales Team Member with no special Sales role (the default for everyone added to a Sales team).',
+    does: 'Works their own leads from first contact to onboarding: Leads, Potential, Customer onboarding, Part payments, My Customers, follow-ups, field visits, quotations, subscriptions, invoices and the delivery queue.'
+  },
+  BUSINESS_ASSOCIATE: {
+    label: 'Business Associate',
+    who: 'A Sales Team Member who has been given the Business Associate role.',
+    does: 'Does everything a Sales Executive does, and also takes over the contacts Telecallers hand over (BA Tasks), prepares their quotations, schedules their demos and writes the scope of the project; Business Associate incentives apply.'
+  }
+} as const;
+/** The name of a Sales Team Member's role: Sales Executive when no Sales role is set, otherwise the role's own name. */
+export function salesRoleLabel(subRole: SalesSubRole | null | undefined): string {
+  return subRole ? SALES_SUB_ROLE_LABELS[subRole] : SALES_EXECUTIVE_LABEL;
+}
+
 /** Telecaller: the call status of a contact or a lead (separate from a lead's temperature). */
 export const CALL_STATUSES = ['PENDING', 'CONTACTED', 'INTERESTED', 'FOLLOW_UP_REQUIRED', 'NOT_INTERESTED', 'COMPLETED'] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];

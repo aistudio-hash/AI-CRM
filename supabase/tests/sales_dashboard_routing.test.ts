@@ -1,6 +1,7 @@
 // Which dashboard each employee opens: a Sales Team Member (no other Sales role) works in the unified Sales dashboard (the Business Associate
 // dashboard); every other dashboard is unchanged, and the old Sales Team Member address redirects safely.
-import { toAuthUser } from '../../src/lib/auth/roleMapping.js';
+import { SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, salesRoleLabel } from '../../shared/contracts.js';
+import { defaultDashboardLabel, toAuthUser } from '../../src/lib/auth/roleMapping.js';
 import { getRedirectForRole, validateRouteAccess, type ParsedRoute } from '../../src/utils/router.js';
 
 let passed = 0;
@@ -42,5 +43,20 @@ const tl = toAuthUser(profile({ role: 'TEAM_HEAD' }));
 check(validateRouteAccess(tl, route('business-associate', 'u1')).allowed === false, 'a Team Lead cannot open it either');
 const tc = toAuthUser(profile({ salesSubRole: 'TELECALLER' }));
 check(validateRouteAccess(tc, route('business-associate', 'u1')).allowed === false, 'nor a Telecaller');
+
+
+// who is a Sales Executive and who is a Business Associate (defined once, in shared/contracts.ts)
+check(salesRoleLabel(null) === 'Sales Executive' && salesRoleLabel(undefined) === SALES_EXECUTIVE_LABEL, 'a Sales Team Member with no Sales role is a Sales Executive');
+check(salesRoleLabel('BUSINESS_ASSOCIATE') === 'Business Associate' && salesRoleLabel('TELECALLER') === 'Telecaller', 'a Business Associate (and every other Sales role) keeps its own name');
+check(SALES_SUB_ROLES.every(r => !!SALES_SUB_ROLE_LABELS[r]) && !(SALES_SUB_ROLES as readonly string[]).includes('SALES_EXECUTIVE'), 'Sales Executive is not a stored role: nothing in the database changes, "no Sales role" is the Sales Executive');
+check(SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.label === 'Sales Executive' && SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label === 'Business Associate'
+  && /no special Sales role/.test(SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.who) && /Business Associate role/.test(SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.who)
+  && /BA Tasks/.test(SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.does) && !/BA Tasks/.test(SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.does), 'the two roles are defined: who they are and what the Business Associate does on top');
+const label = (sub: any, division: any = 'SALES') => defaultDashboardLabel('TEAM_MEMBER', division, 'Wabastore', false, 'wabastore', sub);
+check(/^Sales Executive Dashboard/.test(label(null)) && !/Sales Dashboard/.test(label(null)), 'the dashboard of a Sales Executive is named for the role', label(null));
+check(/^Business Associate Dashboard/.test(label('BUSINESS_ASSOCIATE')) && /^Telecaller Dashboard/.test(label('TELECALLER')), 'a Business Associate and a Telecaller keep their names');
+check(/^Support Team Member Dashboard/.test(label(null, 'SUPPORT')), 'a Support member keeps theirs');
+// both open the very same dashboard
+check(getRedirectForRole(toAuthUser(profile({ salesSubRole: 'BUSINESS_ASSOCIATE' }))) === getRedirectForRole(salesMember), 'a Sales Executive and a Business Associate open the same dashboard address');
 
 console.log(`=== SALES DASHBOARD ROUTING TESTS PASSED (${passed}) ===`);
