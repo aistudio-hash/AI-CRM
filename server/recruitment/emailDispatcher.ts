@@ -4,6 +4,7 @@ import { automationSettings, COMPANY, liveChannels, senderSettings, type Automat
 import { sendEmail } from '../automations/providers.js';
 import { EMAIL_RE, maskEmail } from '../automations/rules.js';
 import { formatDecisionDate, renderDecisionEmail, type DecisionEmailType } from './emailTemplates.js';
+import { skipNonTester, onlyTestRecipients } from '../security/stagingGuard.js';
 
 /**
  * Sends the candidate's selection / rejection e-mails (public.recruitment_decision_emails). BACKEND ONLY: no screen, button or API for a recruiter touches this.
@@ -44,7 +45,7 @@ export async function processDecisionEmail(s: AutomationSettings, ev: ClaimedDec
   if (!EMAIL_RE.test(to)) return { outcome: 'SKIPPED', detail: 'The candidate has no valid e-mail address.' };
   if (ev.type !== 'SELECTION' && ev.type !== 'REJECTION') return { outcome: 'FAILED', detail: 'Unknown e-mail type.' };
   if (s.mode !== 'live') return { outcome: 'DRY_RUN', detail: `Dry run - not sent: ${ev.type.toLowerCase()} e-mail to ${maskEmail(to)}` };
-  if (s.testRecipients && !s.testRecipients.emails.has(to)) return { outcome: 'DRY_RUN', detail: `Test mode - ${maskEmail(to)} is not a test recipient; not sent.` };
+  if (skipNonTester(s.testRecipients, to)) return { outcome: 'DRY_RUN', detail: `Test mode - ${maskEmail(to)} is not a test recipient; not sent.` };
   const base = appUrl(s);
   const mail = renderDecisionEmail(ev.type, {
     candidateName: ev.candidateName?.trim() || 'Candidate',
@@ -79,7 +80,7 @@ export async function runDecisionEmailDispatch(opts: { limit?: number; budgetMs?
     const { data, error } = await db.rpc('recruitment_email_claim', {
       p_limit: Math.min(5, limit - summary.claimed),
       p_mode: s.mode === 'live' ? 'live' : 'dry_run',
-      p_only_recipients: s.mode === 'live' && s.testRecipients ? [...s.testRecipients.emails] : null
+      p_only_recipients: onlyTestRecipients(s)
     });
     if (error) throw new Error(`recruitment_email_claim: ${error.message}`);
     const events = (data ?? []) as ClaimedDecisionEmail[];

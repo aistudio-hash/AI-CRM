@@ -5,6 +5,7 @@ import { automationSettings, COMPANY, hrSenderName, liveChannels, senderSettings
 import { sendEmail } from './providers.js';
 import { EMAIL_RE, maskEmail } from './rules.js';
 import { renderWelcomeEmail } from './welcomeTemplates.js';
+import { skipNonTester, onlyTestRecipients } from '../security/stagingGuard.js';
 
 /**
  * Sends the welcome e-mails of new employees (public.employee_welcome_emails). The DATABASE queues one row when an account is really active
@@ -41,7 +42,7 @@ async function processWelcome(s: AutomationSettings, ev: ClaimedWelcome, admin: 
   const to = (ev.to || '').trim().toLowerCase();
   if (!EMAIL_RE.test(to)) return { outcome: 'SKIPPED', detail: 'The employee has no valid e-mail address.' };
   if (s.mode !== 'live') return { outcome: 'DRY_RUN', detail: `Dry run - not sent: welcome e-mail to ${maskEmail(to)}` };
-  if (s.testRecipients && !s.testRecipients.emails.has(to)) return { outcome: 'DRY_RUN', detail: `Test mode - ${maskEmail(to)} is not a test recipient; not sent.` };
+  if (skipNonTester(s.testRecipients, to)) return { outcome: 'DRY_RUN', detail: `Test mode - ${maskEmail(to)} is not a test recipient; not sent.` };
   const base = appUrl(s);
   if (!base) return { outcome: 'RETRY', detail: 'The CRM address (APP_URL) is not configured.' };
   let setupUrl: string;
@@ -88,7 +89,7 @@ export async function runWelcomeEmailDispatch(opts: { limit?: number; budgetMs?:
     const { data, error } = await db.rpc('welcome_email_claim', {
       p_limit: Math.min(5, limit - summary.claimed),
       p_mode: s.mode === 'live' ? 'live' : 'dry_run',
-      p_only_recipients: s.mode === 'live' && s.testRecipients ? [...s.testRecipients.emails] : null
+      p_only_recipients: onlyTestRecipients(s)
     });
     if (error) throw new Error(`welcome_email_claim: ${error.message}`);
     const events = (data ?? []) as ClaimedWelcome[];

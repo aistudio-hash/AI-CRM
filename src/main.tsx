@@ -9,6 +9,7 @@ const ReviewOverlay = React.lazy(() => import('./components/hr/reviews/ReviewOve
 import { installChunkReload } from './lib/chunkReload';
 import { watchOverlays } from './lib/overlayScrollLock';
 import './index.css';
+import { EnvironmentBanner } from './components/common/EnvironmentBanner';
 
 const ClientApp = React.lazy(() => import('./client/ClientApp'));
 const PublicBooking = React.lazy(() => import('./components/meetings/PublicBooking'));
@@ -44,6 +45,7 @@ const isPublicBooking = /^\/book\/[^/]+/.test(window.location.pathname);
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
+      <EnvironmentBanner />
       {/* toasts and confirmation / input dialogs for every page (docs/APP_FEEDBACK_SYSTEM.md) */}
       <AppFeedbackProvider>
       {isPublicBooking ? (

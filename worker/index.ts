@@ -17,6 +17,7 @@ import proxyHandler from '../api/proxy.js';
 import webhookHandler from '../api/webhook.js';
 import { runNodeStyleHandler } from './nodeHandler.js';
 import { withPreviewHeaders, withSecurityHeaders } from './securityHeaders.js';
+import { stagingMisconfiguration } from '../server/security/stagingGuard.js';
 
 /*
  * The few Workers runtime shapes used here, written out instead of loading @cloudflare/workers-types, whose global Request / URL /
@@ -71,6 +72,10 @@ const notFound = () => Response.json({ success: false, error: { code: 'NOT_FOUND
 
 export async function handleRequest(request: Request, env: WorkerEnv, ctx?: WorkerContext): Promise<Response> {
   const { pathname } = new URL(request.url);
+  // the testing environment refuses to run misconfigured (no production guard, on the production database, or links to the live CRM): every
+  // API path, the inbound lead webhook included, answers 503 and writes nothing (docs/TESTING_ENVIRONMENT.md)
+  const misconfigured = pathname.startsWith('/api/') ? stagingMisconfiguration() : null;
+  if (misconfigured) return withSecurityHeaders(Response.json({ success: false, error: { code: 'MISCONFIGURED', message: misconfigured } }, { status: 503 }));
 
   if (pathname === '/api/v1' || pathname.startsWith('/api/v1/')) {
     return withSecurityHeaders(await app.fetch(withPlatformHeaders(request), env, ctx as never));

@@ -20,6 +20,7 @@ until the migration runs.
 
 ### Before
 
+- [ ] The release was tested by the testing team on the testing environment (`TESTING_ENVIRONMENT.md`), and its migrations were run there first.
 - [ ] All pull requests of the release are merged. CI on `main` is green (typecheck, build, RLS and API tests, Worker end-to-end).
 - [ ] The last nightly backup succeeded (Actions → Database backup), or run it now.
 - [ ] Which migrations have run? In the SQL editor, check whether each object below exists (each returns one row with `true` or `false`):

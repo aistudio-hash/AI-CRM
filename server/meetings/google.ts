@@ -1,5 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { decryptSecret, encryptSecret } from '../automations/secrets.js';
+import { isStaging } from '../security/stagingGuard.js';
 
 /**
  * Google Calendar for each employee's OWN Google account (OAuth 2.0, "web server" flow).
@@ -270,7 +271,7 @@ const meetOf = (json: any): string | null => {
 
 /** Creates the event (sendUpdates=all: Google e-mails the invitation to every guest). */
 export async function insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>, f: Fetch = fetch): Promise<EventResult> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=all`, {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=${guestUpdates()}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -281,7 +282,7 @@ export async function insertEvent(accessToken: string, calendarId: string, body:
 
 /** Changes the event; null when it no longer exists at Google (deleted by hand): the caller then creates it again. */
 export async function patchEvent(accessToken: string, calendarId: string, eventId: string, body: Record<string, unknown>, f: Fetch = fetch): Promise<EventResult | null> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=all`, {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${guestUpdates()}`, {
     method: 'PATCH',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -294,10 +295,15 @@ export async function patchEvent(accessToken: string, calendarId: string, eventI
 
 /** Removes the event (Google tells the guests it is cancelled). Already gone counts as done. */
 export async function deleteEvent(accessToken: string, calendarId: string, eventId: string, f: Fetch = fetch): Promise<void> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=all`, {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=${guestUpdates()}`, {
     method: 'DELETE',
     headers: { authorization: `Bearer ${accessToken}` }
   });
   if (r.status === 204 || r.status === 200 || r.status === 404 || r.status === 410) return;
   throw apiError(r.status, r.json, r.text, 'Google could not remove the event');
+}
+
+/** Google e-mails every guest itself when asked to (sendUpdates=all): never from the testing environment (docs/TESTING_ENVIRONMENT.md). */
+function guestUpdates(): 'all' | 'none' {
+  return isStaging() ? 'none' : 'all';
 }

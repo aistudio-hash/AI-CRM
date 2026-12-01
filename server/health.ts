@@ -2,6 +2,10 @@ import { getEnv } from './config/env.js';
 import { getAnonClient } from './db/supabase.js';
 import { platformName, scheduledAutomations } from './platform.js';
 import { activeProviderName } from './storage/config.js';
+import { isStaging } from './security/stagingGuard.js';
+import { automationSettings } from './automations/config.js';
+
+const stagingTesterCount = () => { const t = automationSettings().testRecipients; return t ? t.emails.size + t.phones.size : 0; };
 
 /**
  * GET /api/v1/health - unauthenticated deployment check. Reports whether the
@@ -12,6 +16,9 @@ export async function healthCheck() {
   // Where this is running and whether it runs the scheduled automations: lets a move between platforms be checked from one address.
   checks.platform = platformName();
   checks.scheduledAutomations = scheduledAutomations();
+  // production or the test environment; on staging, whether the test inbox is set and how many testers are listed (never who)
+  checks.environment = isStaging() ? 'staging' : 'production';
+  const staging = isStaging() ? { catchAll: !!process.env.STAGING_CATCH_ALL_EMAIL?.trim(), testRecipients: stagingTesterCount() } : undefined;
   try {
     checks.fileStorage = activeProviderName() === 'R2' ? 'r2' : 'supabase';
   } catch {
@@ -25,11 +32,11 @@ export async function healthCheck() {
     checks.serviceRoleKey = env.supabaseServiceRoleKey ? 'configured' : 'missing (user creation and banning disabled)';
   } catch (err) {
     checks.config = (err as Error).message;
-    return { status: 'misconfigured', checks };
+    return { status: 'misconfigured', checks, staging };
   }
   const { error } = await getAnonClient().rpc('list_registration_options');
   checks.database = error ? `error ${error.code || ''}: ${error.message}` : 'ok (migrations applied)';
-  return { status: error ? 'degraded' : 'ok', checks, time: new Date().toISOString() };
+  return { status: error ? 'degraded' : 'ok', checks, staging, time: new Date().toISOString() };
 }
 
 /**

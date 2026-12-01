@@ -13,6 +13,7 @@ import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { AuthAdminRepository } from '../repositories/AuthAdminRepository.js';
 import { unwrap } from '../repositories/base.js';
+import { skipNonTester } from '../security/stagingGuard.js';
 
 interface ImportRpcResult {
   committed: boolean;
@@ -46,7 +47,7 @@ async function sendClientMail(to: { email: string; name: string }, mail: Rendere
   const s = clientEmailSettings(automationSettings());
   if (s.mode !== 'live') return { sent: false, detail: 'E-mails are switched off on the server (AUTOMATION_MODE is not "live").' };
   if (!liveChannels(s).includes('EMAIL')) return { sent: false, detail: 'E-mail sending is not set up on the server.' };
-  if (s.testRecipients && !s.testRecipients.emails.has(to.email.toLowerCase())) {
+  if (skipNonTester(s.testRecipients, to.email.toLowerCase())) {
     return { sent: false, detail: 'Test mode: only the test recipients get e-mails.' };
   }
   // every e-mail sent here carries a set-password link or a password: never copied to anyone (CREDENTIALS), whatever EMAIL_CC / EMAIL_BCC say

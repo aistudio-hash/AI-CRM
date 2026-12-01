@@ -145,6 +145,13 @@ on conflict (profile_id) do update set punch_out = excluded.punch_out;
 set role authenticated;
 select test.login('ta_m3');
 select attendance_punch_in('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000a1');
+-- "Early" is decided by the real clock against the shift end, and a shift can end at 23:30 at the latest. After 23:25 India time no
+-- Punch Out can be early, so these checks are skipped then (the suite failed whenever CI ran late at night). The Punch Out still happens.
+reset role;
+select (now() at time zone 'Asia/Kolkata')::time < '23:25' as ta_early_window \gset
+\if :ta_early_window
+set role authenticated;
+select test.login('ta_m3');
 select test.check((attendance_punch_out_preview() ->> 'early')::boolean and (attendance_punch_out_preview() ->> 'reasonRequired')::boolean
                   and attendance_punch_out_preview() ->> 'shiftEnd' = '23:30' and (attendance_punch_out_preview() ? 'netMinutes'),
   'the dialog''s figures come from the server: early, with the shift end and the net time');
@@ -158,6 +165,14 @@ select test.check((select count(*) = 1 from attendance_events where profile_id =
 select test.check((select note = 'Early Punch Out: Doctor appointment' from attendance_events where profile_id = test.id('ta_m3') and kind = 'PUNCH_OUT'),
   'the reason is kept with that punch');
 select test.check((select count(*) = 1 from audit_logs where action = 'ATTENDANCE_EARLY_PUNCH_OUT' and entity_id = test.id('ta_m3')), 'and audited');
+\else
+\echo '   (after 23:25 India time nothing is before a 23:30 shift end: the early Punch Out checks are skipped this run)'
+set role authenticated;
+select test.login('ta_m3');
+-- with a reason, so it works whatever the clock says (a reason is only kept when the Punch Out is early)
+select attendance_punch_out_confirmed('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000a2', 'Leaving for the day');
+reset role;
+\endif
 
 \echo '   correction: "resume my day" after an accidental Punch Out'
 set role authenticated;
@@ -235,10 +250,13 @@ select test.check((select punch_out_at is null from attendance_records, tad wher
 select test.check((select not early_punch_out_reason_required from attendance_settings where id), 'the company rule is off');
 insert into attendance_reminder_prefs (profile_id, enabled, punch_in, lunch, punch_out) values (test.id('ta_mb'), true, '06:00', '11:00', '23:30')
 on conflict (profile_id) do update set punch_out = excluded.punch_out;
+-- "early" needs the real clock before the 23:30 shift end: after 23:25 India time only "no reason required" is checked (see above)
+select (now() at time zone 'Asia/Kolkata')::time < '23:25' as ta_early_window \gset
 set role authenticated;
 select test.login('ta_mb');
 select attendance_punch_in('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000e1');
-select test.check((attendance_punch_out_preview() ->> 'early')::boolean and not (attendance_punch_out_preview() ->> 'reasonRequired')::boolean,
+select test.check((not :'ta_early_window'::boolean or (attendance_punch_out_preview() ->> 'early')::boolean)
+                  and not (attendance_punch_out_preview() ->> 'reasonRequired')::boolean,
   'before the shift end: still early, but no reason required');
 select attendance_punch_out('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000e2');
 select attendance_punch_out_confirmed('CAPTURED', 18.52, 73.85, 25, '00000000-0000-4000-8000-0000000000e2', null);

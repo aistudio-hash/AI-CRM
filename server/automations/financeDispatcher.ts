@@ -4,6 +4,7 @@ import { automationSettings, liveChannels, type AutomationSettings } from './con
 import { sendEmail } from './providers.js';
 import { EMAIL_RE, maskEmail } from './rules.js';
 import { renderFinanceMail } from './templates.js';
+import { skipNonTester, onlyTestRecipients } from '../security/stagingGuard.js';
 
 /**
  * Sends the queued Department Head e-mails (public.finance_mail_events): a payment recorded for the department, a payment verified, an expense
@@ -28,7 +29,7 @@ export async function processFinanceEvent(s: AutomationSettings, ev: ClaimedEven
   if (!EMAIL_RE.test(to)) return { outcome: 'FAILED', detail: 'The Department Head has no valid e-mail address.' };
   const mail = renderFinanceMail({ kind: ev.kind, toName: ev.toName || '', payload: ev.payload, link: s.appUrl ? `${s.appUrl}/department-hub` : '' });
   if (s.mode !== 'live') return { outcome: 'SKIPPED', detail: `Dry run - not sent: "${mail.subject}" to ${maskEmail(to)}` };
-  if (s.testRecipients && !s.testRecipients.emails.has(to)) return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(to)} is not a test recipient` };
+  if (skipNonTester(s.testRecipients, to)) return { outcome: 'SKIPPED', detail: `Test mode - ${maskEmail(to)} is not a test recipient` };
   const r = await sendEmail(s, { email: to, name: ev.toName || to }, mail, undefined, { category: 'ACCOUNTS', template: `finance-${String(ev.kind).toLowerCase()}`, idempotencyKey: `finance-mail:${ev.id}` });
   if (r.ok) return { outcome: 'SENT', detail: `Sent to ${maskEmail(to)}`, code: r.code, ref: r.ref };
   return { outcome: r.retry ? 'RETRY' : 'FAILED', detail: r.detail, code: r.code };
@@ -47,7 +48,7 @@ export async function runFinanceMailDispatch(opts: { limit?: number; budgetMs?: 
     const { data, error } = await db.rpc('finance_mail_claim', {
       p_limit: Math.min(5, limit - summary.claimed),
       p_mode: s.mode === 'live' ? 'live' : 'dry_run',
-      p_only_recipients: s.mode === 'live' && s.testRecipients ? [...s.testRecipients.emails] : null
+      p_only_recipients: onlyTestRecipients(s)
     });
     if (error) throw new Error(`finance_mail_claim: ${error.message}`);
     const events = (data ?? []) as ClaimedEvent[];
