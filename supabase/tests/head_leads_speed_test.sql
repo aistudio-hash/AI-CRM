@@ -79,7 +79,7 @@ create or replace function test.hls_ids_equal() returns boolean language sql sec
        = (select coalesce(array_agg(c.id order by c.id), '{}') from test.old_head_customers(private.head_dept()) c) $$;
 grant execute on function test.hls_ids_equal() to anon, authenticated, service_role;
 
--- a clean slate (re-runnable) and the data: leads in every stage, converted ones with and without a recorded lead, Support-team rows, no-team rows, another department
+-- a clean slate (re-runnable) and the data: leads in every stage, converted ones with and without a recorded lead, Support-team rows, another department (customers.team_id is NOT NULL, so there is no no-team row)
 delete from customer_activities where customer_id in (select id from customers where name like 'HLS %');
 delete from customers where name like 'HLS %';
 set session_replication_role = replica;
@@ -91,15 +91,14 @@ select test.id('wkr_tms'), t.team, dd.dept, 'HLS ' || t.n, 'HLS Co ' || t.n, '92
       (3, 'A3', 'LEAD', 'NEW', null, test.team('wkr-a', 'Sales'), 'a'), (4, 'A4', 'LEAD', 'CONTACTED', 'Website', test.team('wkr-a', 'Sales'), 'a'),
       (5, 'A5', 'LEAD', 'CONTACTED', 'Website', test.team('wkr-a', 'Sales'), 'a'), (6, 'A6', 'LEAD', 'INTERESTED', 'Referral', test.team('wkr-a', 'Sales'), 'a'),
       (7, 'A7', 'POTENTIAL', 'INTERESTED', 'Referral', test.team('wkr-a', 'Sales'), 'a'), (8, 'A8', 'POTENTIAL', 'INTERESTED', 'Website', test.team('wkr-a', 'Sales'), 'a'),
-      (9, 'A9', 'LOST', 'NOT_INTERESTED', 'Instagram', test.team('wkr-a', 'Sales'), 'a'), (10, 'A10', 'LOST', 'NOT_INTERESTED', 'Website', test.team('wkr-a', 'Sales'), 'a'),
+      (9, 'A9', 'LOST', 'CONTACTED', 'Instagram', test.team('wkr-a', 'Sales'), 'a'), (10, 'A10', 'LOST', 'CONTACTED', 'Website', test.team('wkr-a', 'Sales'), 'a'),
       (11, 'A11', 'CUSTOMER', 'INTERESTED', 'Website', test.team('wkr-a', 'Sales'), 'a'),     -- once a recorded lead
       (12, 'A12', 'CUSTOMER', 'INTERESTED', 'Referral', test.team('wkr-a', 'Sales'), 'a'),   -- once a recorded lead
       (13, 'A13', 'CUSTOMER', 'INTERESTED', 'Referral', test.team('wkr-a', 'Sales'), 'a'),   -- never a lead: not listed
       (14, 'A14', 'ONBOARDING', 'INTERESTED', 'Instagram', test.team('wkr-a', 'Sales'), 'a'), -- once a recorded lead
       (15, 'A15', 'ONBOARDING', 'INTERESTED', 'Instagram', test.team('wkr-a', 'Sales'), 'a'), -- never a lead: not listed
       (16, 'S1', 'LEAD', 'NEW', 'Website', test.team('wkr-a', 'Support'), 'a'), (17, 'S2', 'LEAD', 'CONTACTED', 'Website', test.team('wkr-a', 'Support'), 'a'),
-      (18, 'S3', 'LOST', 'NOT_INTERESTED', 'Website', test.team('wkr-a', 'Support'), 'a'),
-      (19, 'N1', 'LEAD', 'NEW', 'Website', null::uuid, 'a'), (20, 'N2', 'POTENTIAL', 'INTERESTED', null, null::uuid, 'a'),
+      (18, 'S3', 'LOST', 'CONTACTED', 'Website', test.team('wkr-a', 'Support'), 'a'),
       (21, 'B1', 'LEAD', 'NEW', 'Website', test.team('wkr-b', 'Sales'), 'b'), (22, 'B2', 'LEAD', 'CONTACTED', 'Instagram', test.team('wkr-b', 'Sales'), 'b')
     ) as v (i, n, stage, lstatus, src, team, d)
   ) t join lateral (select id as dept from departments where slug = 'wkr-' || t.d) dd on true;
@@ -176,12 +175,12 @@ select test.must_fail($$select public.head_lead_list(null, 'BOGUS')$$, 'wkr_dhb:
 
 \echo '   what the lists contain'
 select test.login('wkr_dhs');
-select test.check((select (v -> 'total')::int = 15 from (select public.head_lead_list('hls', null, null, 50, 0) v) q), 'the Sales head: the Sales-team leads, potential, lost, the converted ones that were once a recorded lead, and the no-team ones');
+select test.check((select (v -> 'total')::int = 13 from (select public.head_lead_list('hls', null, null, 50, 0) v) q), 'the Sales head: the Sales-team leads, potential, lost, the converted ones that were once a recorded lead');
 select test.check((select (v -> 'summary' ->> 'converted')::int >= 3 from (select public.head_lead_list('hls', null, null, 50, 0) v) q), 'converted customers appear only if they were once a lead the CRM recorded');
 select test.check(not exists (select 1 from jsonb_array_elements(public.head_lead_list('hls', null, null, 50, 0) -> 'items') i where i ->> 'name' in ('HLS A13', 'HLS A15')), 'a customer that was never a lead is not listed');
 select test.check(not exists (select 1 from jsonb_array_elements(public.head_lead_list('hls', null, null, 50, 0) -> 'items') i where i ->> 'name' like 'HLS S%' or i ->> 'name' like 'HLS B%'), 'the Sales head sees no Support-team row and nothing of the other department');
 select test.login('wkr_dhp');
-select test.check((select (v -> 'total')::int = 5 from (select public.head_lead_list('hls', null, null, 50, 0) v) q), 'the Support head: the Support-team rows and the no-team ones');
+select test.check((select (v -> 'total')::int = 3 from (select public.head_lead_list('hls', null, null, 50, 0) v) q), 'the Support head: the Support-team rows');
 select test.check(not exists (select 1 from jsonb_array_elements(public.head_lead_list('hls', null, null, 50, 0) -> 'items') i where i ->> 'name' like 'HLS A%' or i ->> 'name' like 'HLS B%'), 'and none of the Sales team''s');
 select test.login('wkr_dhb');
 select test.check(not exists (select 1 from jsonb_array_elements(public.head_lead_list('hls', null, null, 50, 0) -> 'items') i where i ->> 'name' not like 'HLS B%'), 'the other department''s head sees only its own');
