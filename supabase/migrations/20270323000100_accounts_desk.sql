@@ -340,13 +340,9 @@ grant execute on function public.accounts_desk_department_income() to authentica
 --   expense's department allocations. A department's Sales + Support + not-set parts add up to its allocated total, and the company total
 --   still counts every expense once.
 -- ---------------------------------------------------------------------------
-alter table public.department_expenses add column if not exists division text;
-do $$
-begin
-  if not exists (select 1 from pg_constraint where conname = 'department_expenses_division_check' and conrelid = 'public.department_expenses'::regclass) then
-    alter table public.department_expenses add constraint department_expenses_division_check check (division is null or division in ('SALES', 'SUPPORT'));
-  end if;
-end $$;
+-- one statement (one short lock on the table); the check is created together with the column, and a second run skips both
+alter table public.department_expenses add column if not exists division text
+  constraint department_expenses_division_check check (division is null or division in ('SALES', 'SUPPORT'));
 create index if not exists department_expenses_division_idx on public.department_expenses (division);
 
 -- the sides a department can have: a Support-side department (Wabatalk = D Talk Support) only its own side
