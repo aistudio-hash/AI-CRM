@@ -46,7 +46,8 @@ export const CrocodialDemoRequests: React.FC<{ title?: string; mine?: boolean }>
     } catch (e) { toast.error(errText(e)); }
   };
 
-  if (mine && data && data.counts.all === 0) return null;
+  // a Telecaller's home: nothing when they have no demos from Crocodial (or the server does not offer them yet)
+  if (mine && ((data && data.counts.all === 0) || error)) return null;
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE));
 

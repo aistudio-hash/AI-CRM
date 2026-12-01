@@ -95,6 +95,8 @@ const base = `http://127.0.0.1:${srv.address().port}`;
 
 let passed = 0;
 const check = (cond, name, extra) => { if (!cond) { console.error('not ok -', name, extra ?? ''); process.exitCode = 1; throw new Error(`failed: ${name}`); } passed++; console.log('ok -', name); };
+const SHOTS = process.env.CROC_SHOTS; // a folder: screenshots of each screen for review
+const shot = async (pg, name) => { if (SHOTS) await pg.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true }); };
 const last = (path, method) => [...calls].reverse().find(c => c.path === path && (!method || c.method === method));
 let browser;
 try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); } catch (e) { console.log('SKIPPED - Chromium could not be started:', String(e.message).split('\n')[0]); srv.close(); process.exit(0); }
@@ -124,6 +126,7 @@ try {
   await page.waitForTimeout(500);
   check(last('/crocodial/leads-v2').q.search === 'asha', 'search is sent after a short pause');
   await page.getByRole('button', { name: 'My team' }).waitFor();
+  await shot(page, 'leads-desktop');
   await page.getByTestId('croc-lead-v2-row').first().click();
   await page.getByTestId('croc-lead-detail').getByText('Call back Monday').waitFor();
   check(true, 'a row opens the lead with its latest remark');
@@ -139,6 +142,7 @@ try {
   check(!(await phone.getByTestId('croc-leads-filters').isVisible()), 'the filters are behind a button on a phone');
   await phone.getByRole('button', { name: /Filters/ }).click();
   check(await phone.getByTestId('croc-leads-filters').isVisible(), 'and open with it');
+  await shot(phone, 'leads-phone');
   const width = await phone.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 390, 'no sideways scrolling on a phone', width);
 
@@ -159,6 +163,7 @@ try {
   check(await dlg.getByLabel(/Why another Telecaller/).isVisible() && await dlg.getByLabel(/Why another Telecaller/).evaluate(el => !el.checkValidity()), 'changing the Telecaller asks why (required)');
   check(!last(`/crocodial/demo-requests/${REQ}/assign`), 'nothing is sent without the reason');
   await dlg.getByLabel(/Why another Telecaller/).fill('She booked it on the owner login');
+  await shot(tl, 'demo-assign');
   await dlg.getByRole('button', { name: 'Schedule demo' }).click();
   await tl.getByText('Demo scheduled. The Business Associate and the Telecaller are told.').waitFor();
   const a = last(`/crocodial/demo-requests/${REQ}/assign`).body;
@@ -184,6 +189,7 @@ try {
   check(await mv.locator('tbody tr').first().textContent() === 'Calls452', 'the preview shows her calls before and after', await mv.locator('tbody tr').first().textContent());
   check(!last(`/crocodial/mappings/${MAP}/move`).body.apply, 'the preview changes nothing');
   await mv.getByLabel('Why (recorded)').fill('371 is someone else');
+  await shot(sa, 'move-preview');
   await mv.getByRole('button', { name: 'Move with history' }).click();
   await sa.getByText("Supriya Parab's mapping moved to Crocodial user 340, with its history.").waitFor();
   check(last(`/crocodial/mappings/${MAP}/move`).body.apply === true && last(`/crocodial/mappings/${MAP}/move`).body.reason === '371 is someone else', 'the move is applied with the reason');

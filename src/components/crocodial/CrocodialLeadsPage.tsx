@@ -47,7 +47,9 @@ export const CrocodialLeadsPage: React.FC<{ title?: string; defaultScope?: Croco
     setError('');
     crocodialApi.leadsV2(query)
       .then(d => { setData(d); if (!profileId && d.scopes && !d.scopes.includes(scope)) setScope('MINE'); })
-      .catch(e => setError(errText(e))).finally(() => setLoading(false));
+      // a scope the person may not use (their role changed): back to their own leads
+      .catch(e => { if (!profileId && scope !== 'MINE' && e instanceof ApiError && e.code === 'FORBIDDEN') setScope('MINE'); else setError(errText(e)); })
+      .finally(() => setLoading(false));
   }, [query, profileId, scope]);
   useEffect(load, [load]);
 
