@@ -273,6 +273,48 @@ const MeetingRow: React.FC<{ m: Meeting; onOpen: (id: string) => void }> = ({ m,
   </button>
 );
 
+/**
+ * The meetings this person takes part in (host, organiser or invited) after the week on screen, up to 90 days ahead: an invitation for a
+ * later week is seen at once instead of only when that week is opened (20270325000100). Never repeats the week shown above it. The same
+ * list the calendar reads (mtg_list: only meetings the caller is part of).
+ */
+const LaterMeetings: React.FC<{ after: Date; reloadKey: number; onOpen: (id: string) => void }> = ({ after, reloadKey, onOpen }) => {
+  const [items, setItems] = useState<Meeting[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const afterMs = after.getTime();
+  useEffect(() => {
+    let live = true;
+    const now = new Date();
+    const from = new Date(Math.max(afterMs, now.getTime()));
+    const to = addDays(now, 90);
+    if (to <= from) { setItems([]); return undefined; }
+    meetingsApi.list(from.toISOString(), to.toISOString())
+      .then(r => { if (live) { setItems(r.filter(m => Date.parse(m.startsAt) >= from.getTime())); setError(null); } })
+      .catch(e => { if (live) { setItems([]); setError(errorMessage(e)); } });
+    return () => { live = false; };
+  }, [afterMs, reloadKey]);
+  const open = (items ?? []).filter(m => ['SCHEDULED', 'REQUESTED', 'PROPOSED', 'PENDING_AVAILABILITY'].includes(m.status))
+    .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
+  return (
+    <section aria-label="Coming up after this week" data-testid="later-meetings" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+      <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">Coming up after this week (next 90 days)</h3>
+      {error && <Notice tone="error">{error}</Notice>}
+      {items === null && !error && <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-3.5 h-3.5 animate-spin" /> Loading…</p>}
+      {items !== null && !error && !open.length && <p className="text-xs text-slate-400 pl-1">Nothing scheduled after this week.</p>}
+      {!!open.length && (
+        <Paged items={open} noun="meetings">{rows => (
+          <div className="space-y-1.5">{rows.map(m => (
+            <div key={m.id}>
+              <p className="text-[11px] font-semibold text-slate-500 pl-1">{dayLabel(new Date(m.startsAt))}</p>
+              <MeetingRow m={m} onOpen={onOpen} />
+            </div>
+          ))}</div>
+        )}</Paged>
+      )}
+    </section>
+  );
+};
+
 /** latestFirst (the Super Admin's view): the week's latest day on top, and in each day the latest meeting first, so the newest activity is
  *  seen without scrolling; everyone else keeps Monday to Sunday, earliest first. */
 const CalendarTab: React.FC<{ reloadKey: number; onOpen: (id: string) => void; latestFirst?: boolean }> = ({ reloadKey, onOpen, latestFirst = false }) => {
@@ -329,6 +371,7 @@ const CalendarTab: React.FC<{ reloadKey: number; onOpen: (id: string) => void; l
           })}
         </div>
       )}
+      <LaterMeetings after={addDays(weekStart, 7)} reloadKey={reloadKey} onOpen={onOpen} />
     </div>
   );
 };
@@ -644,6 +687,41 @@ const MeetingComposer: React.FC<{ mode: 'meeting' | 'ceo'; onClose: () => void; 
   const [overlap, setOverlap] = useState(false);
 
   useEffect(() => { meetingsApi.directory().then(setPeople).catch(() => setPeople([])); }, []);
+  // the first list holds at most 200 people (alphabetically): typing also searches the database, so every active colleague can be found
+  // and invited, not only the first 200 (20270325000100)
+  const [searched, setSearched] = useState<MeetingDirectoryEntry[]>([]);
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) { setSearched([]); return undefined; }
+    let live = true;
+    const t = setTimeout(() => { meetingsApi.directory(q).then(r => { if (live) setSearched(r); }).catch(() => { if (live) setSearched([]); }); }, 250);
+    return () => { live = false; clearTimeout(t); };
+  }, [search]);
+  const merge = useCallback((more: MeetingDirectoryEntry[]) => setPeople(list => {
+    const seen = new Set(list.map(p => p.id));
+    return [...list, ...more.filter(p => !seen.has(p.id))];
+  }), []);
+  // "Invite my team" / "Invite my department": the database works out the caller's own team or department (at most 30 colleagues per meeting)
+  const [groupBusy, setGroupBusy] = useState<'TEAM' | 'DEPARTMENT' | null>(null);
+  const [groupNote, setGroupNote] = useState<string | null>(null);
+  const inviteGroup = async (group: 'TEAM' | 'DEPARTMENT') => {
+    setGroupBusy(group);
+    setGroupNote(null);
+    try {
+      const list = (await meetingsApi.directoryGroup(group)).filter(p => p.id !== f.hostId);
+      merge(list);
+      const fresh = list.map(p => p.id).filter(id => !invited.includes(id));
+      const room = Math.max(0, 30 - invited.length);
+      setInvited([...invited, ...fresh.slice(0, room)]);
+      setGroupNote(!list.length ? `Nobody else is in your ${group === 'TEAM' ? 'team' : 'department'}.`
+        : fresh.length > room ? `A meeting can have at most 30 colleagues: ${room} of ${fresh.length} were added.`
+        : `${fresh.length} colleague${fresh.length === 1 ? '' : 's'} added.`);
+    } catch (err) {
+      setGroupNote(errorMessage(err));
+    } finally {
+      setGroupBusy(null);
+    }
+  };
   const ceos = people.filter(p => p.isCeo);
   // the invited colleagues' live BUSY / AVAILABLE status (Enter / Exit Meeting): updates at once while the form is open
   const [presenceIds, setPresenceIds] = useState<string[]>([]);
@@ -673,7 +751,8 @@ const MeetingComposer: React.FC<{ mode: 'meeting' | 'ceo'; onClose: () => void; 
   const clashes = start && end ? busyBlocks.filter(b => new Date(b.start) < end && new Date(b.end) > start) : [];
   const nameOf = (id: string) => people.find(p => p.id === id)?.name ?? 'Someone';
   const matches = search.trim().length >= 1
-    ? people.filter(p => !invited.includes(p.id) && p.id !== f.hostId && (p.name.toLowerCase().includes(search.toLowerCase()) || p.email.toLowerCase().includes(search.toLowerCase()))).slice(0, 8)
+    ? [...people, ...searched.filter(x => !people.some(p => p.id === x.id))]
+        .filter(p => !invited.includes(p.id) && p.id !== f.hostId && (p.name.toLowerCase().includes(search.toLowerCase()) || p.email.toLowerCase().includes(search.toLowerCase()))).slice(0, 8)
     : [];
 
   // whose status to watch: the colleagues invited and the ones offered in the search list
@@ -778,10 +857,21 @@ const MeetingComposer: React.FC<{ mode: 'meeting' | 'ceo'; onClose: () => void; 
             ))}
           </div>
           <input id="mtg-people" className={inputCls} value={search} onChange={e => setSearch(e.target.value)} placeholder="Type a name to invite a colleague" autoComplete="off" />
+          {mode === 'meeting' && (
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <button type="button" className={btnGhost} disabled={!!groupBusy} onClick={() => void inviteGroup('TEAM')} data-testid="invite-team">
+                {groupBusy === 'TEAM' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />} Invite my team
+              </button>
+              <button type="button" className={btnGhost} disabled={!!groupBusy} onClick={() => void inviteGroup('DEPARTMENT')} data-testid="invite-department">
+                {groupBusy === 'DEPARTMENT' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Users className="w-4 h-4" />} Invite my department
+              </button>
+              {groupNote && <span role="status" className="text-xs text-slate-600" data-testid="invite-group-note">{groupNote}</span>}
+            </div>
+          )}
           {!!matches.length && (
             <ul className="mt-1 border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-48 overflow-y-auto">
               {matches.map(p => (
-                <li key={p.id}><button type="button" className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex justify-between gap-2" onClick={() => { setInvited([...invited, p.id]); setSearch(''); }}>
+                <li key={p.id}><button type="button" className="w-full text-left px-3 py-1.5 hover:bg-slate-50 flex justify-between gap-2" onClick={() => { merge([p]); setInvited([...invited, p.id]); setSearch(''); }}>
                   <span>{p.name} <span className="text-slate-400">· {p.department ?? p.role}</span>{busyNow(p.id) && <> <AvailabilityPill status="BUSY" compact /></>}</span>
                   {!p.googleConnected && <span className="text-[10px] text-slate-400">no Google</span>}
                 </button></li>

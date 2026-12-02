@@ -310,7 +310,8 @@ export function defaultDashboardLabel(
       if (division === 'SALES' && salesSubRole === 'BUSINESS_ASSOCIATE') return `Business Associate Dashboard${dept}`;
       if (division === 'SALES' && salesSubRole) return `${SALES_SUB_ROLE_LABELS[salesSubRole]} (dashboard not set up yet)${dept}`;
       // Only a Sales team opens as "Sales"; other teams get the plain label.
-      if (division === 'SALES') return `Sales Dashboard${dept}`;
+      // a Sales Team Member with no Sales role is a Sales Executive; they work in the same dashboard as the Business Associate
+      if (division === 'SALES') return `Sales Executive Dashboard${dept}`;
       if (division === 'SUPPORT') return `Support Team Member Dashboard${dept}`;
       return `Team Member Dashboard${dept}`;
   }

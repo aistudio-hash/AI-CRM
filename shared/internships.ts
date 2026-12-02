@@ -112,6 +112,15 @@ export interface InternshipRow {
   withdrawnAt: string | null;
   daysLeft: number | null;
   daysOverdue: number | null;
+  // 20270324000100 (optional: absent until that migration runs)
+  canConfirm?: boolean;
+  emailStatus?: InternEmailStatus;
+  emailKind?: string | null;
+  emailSentAt?: string | null;
+  emailFailed?: number;
+  confirmedAt?: string | null;
+  confirmedBy?: string | null;
+  overdueDaysAtCompletion?: number | null;
 }
 export interface InternshipList {
   today: string;
@@ -128,3 +137,47 @@ export interface InternshipDetail extends InternshipRow {
 }
 export interface InternTypeResult { employeeKey: string; employmentType: EmploymentType; hrStatus: string; internship: InternshipRow | null }
 export interface InternManager { profileId: string; name: string; email: string | null; active: boolean; addedAt: string }
+
+// ---------------------------------------------------------------------------
+// Team Members and internship Confirm (migration 20270324000100)
+// ---------------------------------------------------------------------------
+/** The intern's internship e-mails: NONE (nothing yet), PENDING (queued / sending), SENT, FAILED (HR can send it again), PREPARED (sending is off). */
+export type InternEmailStatus = 'NONE' | 'PENDING' | 'SENT' | 'FAILED' | 'PREPARED';
+export const EMAIL_STATUS_LABEL: Record<InternEmailStatus, string> = {
+  NONE: 'Not sent yet', PENDING: 'Pending', SENT: 'Sent', FAILED: 'Failed', PREPARED: 'Prepared (sending is off)'
+};
+
+export const teamMembersQuerySchema = z
+  .object({
+    q: z.string().trim().max(80).optional(),
+    departmentId: z.string().uuid().optional(),
+    memberType: z.enum(['INTERN', 'EMPLOYEE']).optional(),
+    page: z.coerce.number().int().min(1).max(100000).optional(),
+    pageSize: z.coerce.number().int().min(1).max(200).optional()
+  })
+  .strict();
+
+export const internshipConfirmSchema = z.object({ notes: z.string().trim().max(4000, 'Keep the notes under 4000 characters.').optional() }).strict();
+
+export interface TeamMemberRow {
+  employeeKey: string;
+  profileId: string | null;
+  name: string;
+  email: string | null;
+  departmentId: string | null;
+  department: string | null;
+  designation: string | null;
+  joiningDate: string | null;
+  memberType: EmploymentType;
+  internshipStatus: InternshipStatus | null;
+  completionDate: string | null;
+  isSelf: boolean;
+}
+export interface TeamMemberList {
+  rows: TeamMemberRow[];
+  total: number;
+  counts: Record<EmploymentType, number>;
+  page: number;
+  pageSize: number;
+  departments: { id: string; name: string }[];
+}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import type { FinanceSummary, FinanceTrend } from '../../../../shared/contracts';
-import { financeApi } from '../../../lib/api/endpoints';
+import type { DeskFinanceSummary, FinanceSummary, FinanceTrend } from '../../../../shared/contracts';
+import { accountsDeskApi, financeApi } from '../../../lib/api/endpoints';
 import { ErrorBanner, Loading, PageHeader } from '../../support-member/SupportParts';
 import { money, SummaryCards, useFinanceRefresh } from './FinanceBits';
 import { userMessage } from '../../../lib/feedback/errors';
@@ -13,13 +13,14 @@ const monthLabel = (m: string) => new Date(`${m.slice(0, 7)}-01T00:00:00`).toLoc
  * expenses moved month by month. Everything comes from the real records
  * (verified payments and recorded expenses); there is no department breakdown here.
  */
-export const AccountsOverview: React.FC = () => {
+export const AccountsOverview: React.FC<{ desk?: boolean }> = ({ desk = false }) => {
   const [summary, setSummary] = useState<FinanceSummary | null>(null);
   const [trend, setTrend] = useState<FinanceTrend | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    Promise.all([financeApi.summary(), financeApi.trend(12)]).then(
+    // the authorised accountant's totals also count the income entered manually (20270323000100)
+    Promise.all(desk ? [accountsDeskApi.summary(), accountsDeskApi.trend(12)] : [financeApi.summary(), financeApi.trend(12)]).then(
       ([s, t]) => {
         setSummary(s);
         setTrend(t);
@@ -27,11 +28,11 @@ export const AccountsOverview: React.FC = () => {
       },
       e => setError(userMessage(e))
     );
-  }, []);
+  }, [desk]);
   useEffect(load, [load]);
   useFinanceRefresh(load);
 
-  const empty = summary && summary.incomeCount === 0 && summary.expenseCount === 0;
+  const empty = summary && summary.incomeCount === 0 && summary.expenseCount === 0 && !(desk && (summary as DeskFinanceSummary).manualCount > 0);
   const months = trend?.months ?? [];
   const max = Math.max(1, ...months.flatMap(m => [m.income, m.expenses]));
   const cur = months[months.length - 1];
@@ -48,7 +49,7 @@ export const AccountsOverview: React.FC = () => {
         <>
           <SummaryCards
             summary={summary}
-            incomeNote={summary ? `${summary.incomeCount} verified payment${summary.incomeCount === 1 ? '' : 's'}, whole company` : ''}
+            incomeNote={summary ? `${summary.incomeCount} verified payment${summary.incomeCount === 1 ? '' : 's'}${desk && (summary as DeskFinanceSummary).manualCount > 0 ? ` + ${money((summary as DeskFinanceSummary).manualIncome)} entered manually` : ''}, whole company` : ''}
             expenseNote={summary ? `${summary.expenseCount} expense record${summary.expenseCount === 1 ? '' : 's'}${summary.expensesPending > 0 ? `, ${money(summary.expensesPending)} still pending` : ''}` : ''}
             netNote="Total gross income minus total expenses"
           />

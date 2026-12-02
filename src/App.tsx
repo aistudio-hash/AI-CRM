@@ -41,6 +41,7 @@ const RecruitmentManagement = lazy(() => import('./components/hr/RecruitmentMana
 const AttendanceStatement = lazy(() => import('./components/hr/AttendanceStatement').then(m => ({ default: m.AttendanceStatement })));
 const EmployeeReviews = lazy(() => import('./components/hr/reviews/EmployeeReviews').then(m => ({ default: m.EmployeeReviews })));
 const InternshipReviewsRoute = lazy(() => import('./components/hr/internships/InternManagement').then(m => ({ default: m.InternshipReviewsRoute })));
+const TeamMembersRoute = lazy(() => import('./components/hr/internships/TeamMembers').then(m => ({ default: m.TeamMembers })));
 const TelecallerPerformance = lazy(() => import('./components/hr/performance/TelecallerPerformance').then(m => ({ default: m.TelecallerPerformance })));
 const RechargeReminderCalls = lazy(() => import('./components/hr/RechargeReminderCalls').then(m => ({ default: m.RechargeReminderCalls })));
 const PaidLeaveManagement = lazy(() => import('./components/hr/PaidLeaveManagement').then(m => ({ default: m.PaidLeaveManagement })));
@@ -686,6 +687,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><EmployeeReviews type="PROBATION" /></Suspense>
             ) : currentActiveTab === 'hr_internships' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><InternshipReviewsRoute /></Suspense>
+            ) : currentActiveTab === 'hr_team_members' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><TeamMembersRoute /></Suspense>
             ) : currentActiveTab === 'hr_attendance_statement' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><AttendanceStatement /></Suspense>
             ) : currentActiveTab === 'hr_telecaller_performance' && currentDeptId === 'hr' ? (

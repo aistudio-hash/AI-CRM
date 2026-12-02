@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarClock, CheckCircle2, ClipboardList, Eye, GraduationCap, RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardList, Eye, GraduationCap, History, Mail, RefreshCw, X } from 'lucide-react';
 import {
-  INTERNSHIP_STATUS_LABEL, REVIEW_STATUS_LABEL, internshipDuration, suggestDueDate,
-  type InternshipDetail, type InternshipList, type InternshipRow, type InternshipStatus, type InternReviewStatus
+  EMAIL_STATUS_LABEL, INTERNSHIP_STATUS_LABEL, REVIEW_STATUS_LABEL, internshipDuration, suggestDueDate,
+  type InternEmailStatus, type InternshipDetail, type InternshipList, type InternshipRow, type InternshipStatus, type InternReviewStatus
 } from '../../../../shared/internships';
 import { internshipsApi, type InternshipFilter } from '../../../lib/api/internships';
 import { confirmAction, toast } from '../../../lib/feedback/feedbackStore';
@@ -30,10 +30,15 @@ const REVIEW_TONE: Record<InternReviewStatus, string> = {
 };
 const STATUS_CARDS: InternshipStatus[] = ['NOT_SET', 'UPCOMING', 'ONGOING', 'DUE', 'OVERDUE', 'COMPLETED'];
 const HISTORY_LABEL: Record<string, string> = {
-  MARKED_INTERN: 'Marked as Intern', MARKED_EMPLOYEE: 'Changed to Employee', DATES_SET: 'Dates set', EXTENDED: 'Extended', REVIEWED: 'Review saved', COMPLETED: 'Completed'
+  MARKED_INTERN: 'Marked as Intern', MARKED_EMPLOYEE: 'Changed to Employee', DATES_SET: 'Dates set', EXTENDED: 'Extended', REVIEWED: 'Review saved', COMPLETED: 'Completed',
+  CONFIRMED: 'Completion confirmed', EMAIL_RETRIED: 'Failed e-mail sent again'
+};
+const EMAIL_TONE: Record<InternEmailStatus, string> = {
+  NONE: 'bg-slate-100 text-slate-500 ring-slate-200', PENDING: 'bg-amber-50 text-amber-800 ring-amber-200', SENT: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  FAILED: 'bg-rose-50 text-rose-700 ring-rose-200', PREPARED: 'bg-slate-100 text-slate-600 ring-slate-200'
 };
 const EMAIL_LABEL: Record<string, string> = {
-  INTERNSHIP_ASSIGNED: 'Dates assigned', INTERNSHIP_DUE_SOON: 'Due soon', INTERNSHIP_OVERDUE: 'Overdue', INTERNSHIP_EXTENDED: 'Extended', INTERNSHIP_COMPLETED: 'Completed'
+  INTERNSHIP_ASSIGNED: 'Dates assigned', INTERNSHIP_DUE_SOON: 'Completion confirmation', INTERNSHIP_OVERDUE: 'Completion confirmation (overdue)', INTERNSHIP_EXTENDED: 'Extended', INTERNSHIP_COMPLETED: 'Completed'
 };
 
 type Mode = 'view' | 'dates' | 'review' | 'complete';
@@ -91,6 +96,39 @@ const InternList: React.FC = () => {
   }, [load]);
 
   const set = (k: keyof InternshipFilter, v: string) => setFilters(f => ({ ...f, [k]: v || undefined }));
+  const [acting, setActing] = useState<string | null>(null);
+  // Confirm (20270324000100): a real backend update (the database checks the completion date and records who and when); the list is reloaded
+  // from the server afterwards, so the overdue status stays gone after a refresh because it is gone in the database
+  const confirmRow = async (r: InternshipRow) => {
+    if (acting) return;
+    const late = r.daysOverdue ? ` It is ${r.daysOverdue} day${r.daysOverdue === 1 ? '' : 's'} overdue.` : '';
+    const ok = await confirmAction({
+      title: `Confirm that the internship of ${r.name} has been completed?`,
+      description: `Joining date ${fmtDate(r.joiningDate)}, completion date ${fmtDate(r.dueDate)}.${late} The internship is recorded as Completed with your name and the time, it leaves the overdue list, and the intern and HR are informed by e-mail. The dates and the e-mail history are kept.`,
+      confirmLabel: 'Confirm completion', cancelLabel: 'Cancel'
+    });
+    if (!ok) return;
+    setActing(`confirm:${r.employeeKey}`);
+    try {
+      await internshipsApi.confirm(r.employeeKey);
+      toast.success(`The internship of ${r.name} is confirmed as completed.`);
+      changed();
+      await load();
+    } catch (e) {
+      toast.error(errText(e, 'The internship could not be confirmed. Please try again.'));
+    } finally { setActing(null); }
+  };
+  const retryRow = async (r: InternshipRow) => {
+    if (acting) return;
+    setActing(`retry:${r.employeeKey}`);
+    try {
+      await internshipsApi.retryEmail(r.employeeKey);
+      toast.success('The failed e-mail is being sent again.');
+      await load();
+    } catch (e) {
+      toast.error(errText(e, 'The e-mail could not be queued again. Please try again.'));
+    } finally { setActing(null); }
+  };
   const counts = data?.counts ?? {};
   const rows = data?.rows ?? [];
 
@@ -149,7 +187,7 @@ const InternList: React.FC = () => {
       {!data && loading ? <Spinner label="Loading interns…" /> : null}
       {data && rows.length === 0 ? (
         <p className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-          {Object.values(filters).some(Boolean) ? 'No intern matches these filters.' : 'No interns yet. Choose Intern on a team member\'s profile in HR & Operations > Staff.'}
+          {Object.values(filters).some(Boolean) ? 'No intern matches these filters.' : 'No interns yet. Choose Intern for a team member in Team Members (or on their profile in HR & Operations > Staff).'}
         </p>
       ) : null}
       {rows.length > 0 ? (
@@ -158,13 +196,14 @@ const InternList: React.FC = () => {
             <thead className="bg-slate-50 text-left text-[11px] uppercase tracking-wide text-slate-500">
               <tr>
                 <th className="px-3 py-2">Intern Name</th><th className="px-3 py-2">Department</th><th className="px-3 py-2">Joining Date</th>
-                <th className="px-3 py-2">Due Date</th><th className="px-3 py-2">Internship Status</th><th className="px-3 py-2">Review Status</th>
-                <th className="px-3 py-2">Actions</th>
+                <th className="px-3 py-2">Completion Date</th><th className="px-3 py-2">Internship Status</th><th className="px-3 py-2">Email Status</th>
+                <th className="px-3 py-2">Confirmation</th><th className="px-3 py-2">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map(r => (
-                <tr key={r.employeeKey} data-testid={`intern-row-${r.employeeKey}`}>
+                <tr key={r.employeeKey} data-testid={`intern-row-${r.employeeKey}`}
+                  className={r.internshipStatus === 'OVERDUE' ? 'bg-rose-50/60 shadow-[inset_3px_0_0_0_#e11d48]' : undefined}>
                   <td className="px-3 py-2">
                     <span className="font-semibold text-slate-900">{r.name}</span>
                     {r.designation ? <span className="block text-[11px] text-slate-500">{r.designation}</span> : null}
@@ -175,16 +214,45 @@ const InternList: React.FC = () => {
                     {r.daysOverdue ? <span className="block text-[11px] text-rose-700">{r.daysOverdue} day{r.daysOverdue === 1 ? '' : 's'} overdue</span>
                       : r.daysLeft !== null && r.internshipStatus === 'ONGOING' ? <span className="block text-[11px] text-slate-500">{r.daysLeft} day{r.daysLeft === 1 ? '' : 's'} left</span> : null}
                   </td>
-                  <td className="px-3 py-2"><Pill tone={STATUS_TONE[r.internshipStatus]} testId="intern-status">{INTERNSHIP_STATUS_LABEL[r.internshipStatus]}</Pill></td>
-                  <td className="px-3 py-2"><Pill tone={REVIEW_TONE[r.reviewStatus]}>{REVIEW_STATUS_LABEL[r.reviewStatus]}</Pill></td>
+                  <td className="px-3 py-2">
+                    <Pill tone={STATUS_TONE[r.internshipStatus]} testId="intern-status">
+                      {r.internshipStatus === 'OVERDUE' ? <AlertTriangle size={11} className="mr-1" aria-hidden="true" /> : null}{INTERNSHIP_STATUS_LABEL[r.internshipStatus]}
+                    </Pill>
+                    <span className="mt-1 block"><Pill tone={REVIEW_TONE[r.reviewStatus]}>Review: {REVIEW_STATUS_LABEL[r.reviewStatus]}</Pill></span>
+                  </td>
+                  <td className="px-3 py-2" data-testid="intern-email-status">
+                    {r.emailStatus ? <Pill tone={EMAIL_TONE[r.emailStatus]}><Mail size={11} className="mr-1" aria-hidden="true" />{EMAIL_STATUS_LABEL[r.emailStatus]}</Pill> : '–'}
+                    {r.emailSentAt ? <span className="block text-[11px] text-slate-500">Last sent {fmtDateTime(r.emailSentAt)}</span> : null}
+                    {r.emailStatus === 'FAILED' ? (
+                      <button type="button" className={`${btn.secondary} mt-1`} disabled={!!acting} onClick={() => void retryRow(r)} aria-label={`Send the failed e-mail to ${r.name} again`}>
+                        <RefreshCw size={12} aria-hidden="true" /> {acting === `retry:${r.employeeKey}` ? 'Sending…' : 'Retry'}
+                      </button>
+                    ) : null}
+                  </td>
+                  <td className="px-3 py-2" data-testid="intern-confirmation">
+                    {r.internshipStatus === 'COMPLETED' ? (
+                      <span className="text-[11px] text-emerald-700">
+                        <CheckCircle2 size={12} className="inline mr-1" aria-hidden="true" />Confirmed {fmtDate(r.confirmedAt ?? r.completedOn)}{r.confirmedBy ? ` by ${r.confirmedBy}` : ''}
+                      </span>
+                    ) : r.canConfirm ? (
+                      <button type="button" className={btn.green} disabled={!!acting} onClick={() => void confirmRow(r)} data-testid="intern-confirm"
+                        aria-label={`Confirm that the internship of ${r.name} is completed`}>
+                        <CheckCircle2 size={13} aria-hidden="true" /> {acting === `confirm:${r.employeeKey}` ? 'Confirming…' : 'Confirm'}
+                      </button>
+                    ) : r.employmentType === 'INTERN' && r.dueDate && r.datesConfirmed ? (
+                      <span className="text-[11px] text-slate-500">From {fmtDate(r.dueDate)}</span>
+                    ) : <span className="text-[11px] text-slate-400">{r.employmentType === 'INTERN' ? 'Set the dates first' : '–'}</span>}
+                  </td>
                   <td className="px-3 py-2">
                     <div className="flex flex-wrap gap-1">
-                      <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'view' })} aria-label={`View ${r.name}`}><Eye size={13} aria-hidden="true" /> View</button>
+                      {r.internshipStatus === 'COMPLETED' || r.internshipStatus === 'WITHDRAWN'
+                        ? <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'view' })} aria-label={`View the internship history of ${r.name}`}><History size={13} aria-hidden="true" /> View History</button>
+                        : <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'view' })} aria-label={`View ${r.name}`}><Eye size={13} aria-hidden="true" /> View</button>}
                       {r.employmentType === 'INTERN' && r.internshipStatus !== 'COMPLETED' ? (
                         <>
                           <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'dates' })} aria-label={`Edit the dates of ${r.name}`}><CalendarClock size={13} aria-hidden="true" /> Edit Dates</button>
                           {r.cycleId ? <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'review' })} aria-label={`Review ${r.name}`}><ClipboardList size={13} aria-hidden="true" /> Review</button> : null}
-                          {r.datesConfirmed && r.internshipStatus !== 'UPCOMING' ? <button type="button" className={btn.green} onClick={() => setOpen({ key: r.employeeKey, mode: 'complete' })} aria-label={`Mark the internship of ${r.name} completed`}><CheckCircle2 size={13} aria-hidden="true" /> Mark Completed</button> : null}
+                          {r.datesConfirmed && r.internshipStatus === 'ONGOING' ? <button type="button" className={btn.secondary} onClick={() => setOpen({ key: r.employeeKey, mode: 'complete' })} aria-label={`Complete the internship of ${r.name} early`}><CheckCircle2 size={13} aria-hidden="true" /> Complete early</button> : null}
                         </>
                       ) : null}
                     </div>
@@ -289,10 +357,13 @@ const InternPanel: React.FC<{ employeeKey: string; mode: Mode; onClose: () => vo
                   <div><dt className="text-[11px] font-semibold text-slate-500">Internship status</dt><dd><Pill tone={STATUS_TONE[d.internshipStatus]} testId="panel-status">{INTERNSHIP_STATUS_LABEL[d.internshipStatus]}</Pill></dd></div>
                   <div><dt className="text-[11px] font-semibold text-slate-500">Review status</dt><dd><Pill tone={REVIEW_TONE[d.reviewStatus]}>{REVIEW_STATUS_LABEL[d.reviewStatus]}</Pill></dd></div>
                   <div><dt className="text-[11px] font-semibold text-slate-500">Joining date</dt><dd>{fmtDate(d.joiningDate)}{d.cycleId && !d.datesConfirmed ? ' (not confirmed)' : ''}</dd></div>
-                  <div><dt className="text-[11px] font-semibold text-slate-500">Due date</dt><dd>{fmtDate(d.dueDate)}{d.originalDueDate && d.originalDueDate !== d.dueDate ? ` (originally ${fmtDate(d.originalDueDate)})` : ''}</dd></div>
+                  <div><dt className="text-[11px] font-semibold text-slate-500">Completion date</dt><dd>{fmtDate(d.dueDate)}{d.originalDueDate && d.originalDueDate !== d.dueDate ? ` (originally ${fmtDate(d.originalDueDate)})` : ''}</dd></div>
                   <div><dt className="text-[11px] font-semibold text-slate-500">Duration</dt><dd>{internshipDuration(d.joiningDate, d.dueDate)}</dd></div>
                   <div><dt className="text-[11px] font-semibold text-slate-500">Employment type</dt><dd>{d.employmentType === 'INTERN' ? 'Intern' : 'Employee'}</dd></div>
                   {d.completedOn ? <div><dt className="text-[11px] font-semibold text-slate-500">Completed on</dt><dd>{fmtDate(d.completedOn)}</dd></div> : null}
+                  {d.confirmedAt ? <div><dt className="text-[11px] font-semibold text-slate-500">Confirmed</dt><dd>{fmtDateTime(d.confirmedAt)}{d.confirmedBy ? ` by ${d.confirmedBy}` : ''}</dd></div> : null}
+                  {d.internshipStatus === 'COMPLETED' && d.overdueDaysAtCompletion ? <div><dt className="text-[11px] font-semibold text-slate-500">Was overdue</dt><dd>{d.overdueDaysAtCompletion} day{d.overdueDaysAtCompletion === 1 ? '' : 's'} when confirmed</dd></div> : null}
+                  {d.emailStatus ? <div><dt className="text-[11px] font-semibold text-slate-500">E-mail status</dt><dd><Pill tone={EMAIL_TONE[d.emailStatus]}>{EMAIL_STATUS_LABEL[d.emailStatus]}</Pill>{d.emailSentAt ? <span className="block text-[11px] text-slate-500">Last sent {fmtDateTime(d.emailSentAt)}</span> : null}</dd></div> : null}
                   {d.daysOverdue ? <div><dt className="text-[11px] font-semibold text-slate-500">Overdue</dt><dd className="text-rose-700 font-semibold">{d.daysOverdue} day{d.daysOverdue === 1 ? '' : 's'}</dd></div> : null}
                 </dl>
                 {d.employmentType !== 'INTERN' ? <p className="mt-2 text-xs text-slate-500">This person is an Employee now. The internship record is kept for the history.</p> : null}
@@ -375,17 +446,32 @@ const InternPanel: React.FC<{ employeeKey: string; mode: Mode; onClose: () => vo
 
               {active && d.datesConfirmed && d.internshipStatus !== 'UPCOMING' ? (
                 <section id="intern-section-complete" aria-labelledby="intern-complete-h" className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-3 space-y-2">
-                  <h3 id="intern-complete-h" className="text-sm font-bold text-slate-900">Complete the internship</h3>
-                  <p className="text-xs text-slate-600">The internship is recorded as completed and its reminders stop. The team member's account is not changed.</p>
+                  <h3 id="intern-complete-h" className="text-sm font-bold text-slate-900">{d.canConfirm ? 'Confirm the completion' : 'Complete the internship early'}</h3>
+                  <p className="text-xs text-slate-600">
+                    {d.canConfirm
+                      ? 'The completion date has been reached. Confirming records the internship as Completed with your name and the time, removes the overdue status and stops the reminders.'
+                      : `The completion date is ${fmtDate(d.dueDate)}. Only end the internship before then if it really finished early.`} The team member's account is not changed.
+                  </p>
                   <div className="flex justify-end">
-                    <button type="button" className={btn.green} disabled={!!busy} data-testid="intern-complete"
-                      onClick={async () => {
-                        const ok = await confirmAction({ title: `Mark the internship of ${d.name} completed?`, description: 'The intern and HR are informed by e-mail.',
-                          confirmLabel: 'Mark completed', cancelLabel: 'Cancel' });
-                        if (ok) void run('complete', () => internshipsApi.complete(employeeKey, notes.trim() || undefined), 'Internship marked completed.');
-                      }}>
-                      {busy === 'complete' ? 'Saving…' : 'Mark Completed'}
-                    </button>
+                    {d.canConfirm ? (
+                      <button type="button" className={btn.green} disabled={!!busy} data-testid="intern-confirm-panel"
+                        onClick={async () => {
+                          const ok = await confirmAction({ title: `Confirm that the internship of ${d.name} has been completed?`,
+                            description: 'The intern and HR are informed by e-mail. The dates and the e-mail history are kept.', confirmLabel: 'Confirm completion', cancelLabel: 'Cancel' });
+                          if (ok) void run('complete', () => internshipsApi.confirm(employeeKey, notes.trim() || undefined), 'Internship confirmed as completed.');
+                        }}>
+                        {busy === 'complete' ? 'Confirming…' : 'Confirm'}
+                      </button>
+                    ) : (
+                      <button type="button" className={btn.secondary} disabled={!!busy} data-testid="intern-complete"
+                        onClick={async () => {
+                          const ok = await confirmAction({ title: `Complete the internship of ${d.name} early?`, description: `It is due on ${fmtDate(d.dueDate)}. The intern and HR are informed by e-mail.`,
+                            confirmLabel: 'Complete early', cancelLabel: 'Cancel' });
+                          if (ok) void run('complete', () => internshipsApi.complete(employeeKey, notes.trim() || undefined), 'Internship marked completed.');
+                        }}>
+                        {busy === 'complete' ? 'Saving…' : 'Complete early'}
+                      </button>
+                    )}
                   </div>
                 </section>
               ) : null}
@@ -400,6 +486,7 @@ const InternPanel: React.FC<{ employeeKey: string; mode: Mode; onClose: () => vo
                         <span className="text-slate-500"> · {fmtDateTime(h.at)}{h.by ? ` · ${h.by}` : ''}</span>
                         {h.action === 'DATES_SET' ? <span className="block text-slate-600">{fmtDate(h.details.joiningDate as string)} to {fmtDate(h.details.dueDate as string)}</span> : null}
                         {h.action === 'EXTENDED' ? <span className="block text-slate-600">{fmtDate(h.details.oldDueDate as string)} → {fmtDate(h.details.newDueDate as string)}{h.details.reason ? ` · ${String(h.details.reason)}` : ''}</span> : null}
+                        {h.action === 'CONFIRMED' ? <span className="block text-slate-600">Completion date {fmtDate(h.details.completionDate as string)}{Number(h.details.daysOverdue) > 0 ? ` · was ${String(h.details.daysOverdue)} day${Number(h.details.daysOverdue) === 1 ? '' : 's'} overdue` : ''}</span> : null}
                         {h.action === 'REVIEWED' && h.details.notes ? <span className="block text-slate-600 whitespace-pre-wrap">{String(h.details.notes)}</span> : null}
                       </li>
                     ))}
@@ -408,7 +495,15 @@ const InternPanel: React.FC<{ employeeKey: string; mode: Mode; onClose: () => vo
               </section>
 
               <section aria-labelledby="intern-emails-h">
-                <h3 id="intern-emails-h" className="text-sm font-bold text-slate-900 mb-2">E-mails</h3>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 id="intern-emails-h" className="text-sm font-bold text-slate-900">E-mails</h3>
+                  {d.emails.some(m => m.status === 'FAILED') && d.employmentType === 'INTERN' ? (
+                    <button type="button" className={btn.secondary} disabled={!!busy} data-testid="intern-retry-email"
+                      onClick={() => void run('retry', () => internshipsApi.retryEmail(employeeKey), 'The failed e-mail is being sent again.')}>
+                      <RefreshCw size={12} aria-hidden="true" /> {busy === 'retry' ? 'Sending…' : 'Retry failed e-mail'}
+                    </button>
+                  ) : null}
+                </div>
                 {d.emails.length === 0 ? <p className="text-xs text-slate-500">No internship e-mail yet.</p> : (
                   <ul className="space-y-1 text-xs" data-testid="intern-emails">
                     {d.emails.map((m, i) => (
