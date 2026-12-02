@@ -36,7 +36,7 @@ Design and decisions: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-d
 
 ## PR 1: files
 
-- `supabase/migrations/20270326000100_ba_sales_pipeline.sql` (new)
+- `supabase/migrations/20270327000100_ba_sales_pipeline.sql` (new)
 - `supabase/tests/ba_sales_pipeline_test.sql` (new), `supabase/tests/run.sh` (one line)
 - `shared/contracts.ts`, `shared/validation.ts` (BA block only)
 - `server/repositories/BusinessAssociateRepository.ts`, `server/services/BusinessAssociateService.ts`, `server/controllers/index.ts`, `server/routes.ts` (`POST /ba/contacts/:id/contact-log`)
@@ -46,7 +46,7 @@ Design and decisions: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-d
 
 ## Migrations to run on staging (in order)
 
-1. `supabase/migrations/20270326000100_ba_sales_pipeline.sql`
+1. `supabase/migrations/20270327000100_ba_sales_pipeline.sql`
 
 ## Tests
 

@@ -1963,7 +1963,7 @@ export const telecallerLeadUpdateSchema = telecallerLeadSchema.partial().extend(
 
 // ---- Business Associate ----
 export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), filter: z.enum(BA_LEAD_FILTERS).optional(), ...pageParams }).strict();
-/** "Log contact" on an assigned lead (20270326000100). */
+/** "Log contact" on an assigned lead (20270327000100). */
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 export const baContactUpdateSchema = z
   .object({

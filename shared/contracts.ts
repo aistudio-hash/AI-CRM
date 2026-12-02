@@ -4007,7 +4007,7 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-// The pipeline in the order a client moves through it (20270326000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// The pipeline in the order a client moves through it (20270327000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
 // "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
 export const BA_STAGES = [
   'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
@@ -4064,7 +4064,7 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
-  // 20270326000100 (optional so an older database still type-checks at runtime)
+  // 20270327000100 (optional so an older database still type-checks at runtime)
   leadTemperature?: LeadTemperature | null;
   category?: string | null;
   location?: string | null;
@@ -4240,7 +4240,7 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
-  // 20270326000100
+  // 20270327000100
   filterCounts?: Partial<Record<BaLeadFilter, number>>;
   todaysDemos?: number;
   completedDemos?: number;
