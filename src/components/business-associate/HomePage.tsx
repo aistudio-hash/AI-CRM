@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, FileSignature, FileText, PlusCircle } from 'lucide-react';
-import { BA_STAGE_LABELS, type BaHome, type SubscriptionList } from '../../../shared/contracts';
+import { BA_STAGE_LABELS, type BaDashboardMetrics, type BaHome, type SubscriptionList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, pipelineApi } from '../../lib/api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +17,8 @@ import { BA_CHANGED } from './ui';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { Paged } from '../common/Paged';
+import { useLiveReload } from '../../lib/useLiveReload';
+import { BaMetricCards } from './SyncParts';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -44,11 +46,14 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const { kpis, followUps, target, activities, leadSources } = workspace;
   const [subs, setSubs] = useState<SubscriptionList | null>(null);
   const [data, setData] = useState<BaHome | null>(null);
+  const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   const load = useCallback(() => {
     setError(null);
     businessAssociateApi.home().then(d => alive.current && setData(d), err => alive.current && setError(errorMessage(err)));
+    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list
+    businessAssociateApi.metrics().then(m => alive.current && setMetrics(m), () => undefined);
     // the subscription counts are an extra: if they cannot be read the tiles show a dash, the rest of Home still works
     pipelineApi.subscriptionsList({ pageSize: 1 }).then(d => alive.current && setSubs(d), () => undefined);
   }, []);
@@ -65,6 +70,8 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
     };
   }, [load]);
 
+  // new leads, demo changes and the counts arrive without a refresh
+  useLiveReload(load, ['ba_contacts', 'ba_demos']);
   const first = (profile?.fullName || '').split(' ')[0];
   return (
     <div className="space-y-6">
@@ -74,6 +81,10 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       {/* Crocodial call activity next to the CRM's own demos (demo counts come from the CRM demo schedule, never from Crocodial) */}
       <CrocodialActivityPanel showDemos />
       <CrocodialLeadsPanel />
+      <section aria-label="Assigned leads and demos" className="space-y-2">
+        <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
+        <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+      </section>
       {data && (
         <>
           <section aria-label="Sales summary" className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -84,13 +95,13 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
             <StatCard label="Accounts Created" value={pipelineCounts?.onboarding.all ?? '-'} tone="neutral" hint="Customers in onboarding" onClick={() => open('onboarding')} />
             <StatCard label="Active Subscriptions" value={subs ? subs.counts.active : '-'} tone="green" hint={subs ? `${subs.counts.notStarted} waiting for the panel` : undefined} onClick={() => open('subscriptions')} />
             <StatCard label="Pending Payments" value={pipelineCounts?.partPayments ?? '-'} tone="amber" hint="Part payments still to collect" onClick={() => open('part-payments')} />
-            <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('tasks')} />
+            <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('assigned-leads')} />
             <StatCard label="Upcoming Demos" value={data.upcomingDemos} tone="blue" onClick={() => go('demos')} />
             <StatCard label="Quotations" value={data.quotationsDrafted} tone="amber" hint={`${data.quotationsAwaitingReview} AI drafts you have not reviewed`} onClick={() => go('quotation')} />
             <StatCard label="Scope Documents Generated" value={data.scopeDocumentsGenerated} tone="green" onClick={() => go('scope')} />
           </section>
 
-          {/* the sales pipeline numbers (20270328000100); each opens Assigned Leads with the same filter, counted by the same rule */}
+          {/* the sales pipeline numbers (20270328000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
           {data.filterCounts && (
             <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4">
               <StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} />
@@ -179,7 +190,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Quick actions">
                 <CardHead title="Quick actions" />
                 <div className="px-5 pb-5 space-y-2.5">
-                  <button type="button" className={`${tcBtn.primary} w-full`} onClick={() => go('tasks')}><ClipboardList className="w-4 h-4" aria-hidden="true" /> Open Assigned Leads</button>
+                  <button type="button" className={`${tcBtn.primary} w-full`} onClick={() => go('tasks')}><ClipboardList className="w-4 h-4" aria-hidden="true" /> Open Lead Pipeline</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('leads', { addLead: true })}><PlusCircle className="w-4 h-4" aria-hidden="true" /> Add Lead</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('quotation')}><FileText className="w-4 h-4" aria-hidden="true" /> Generate Quotation</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('demos', { newDemo: true })}><CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule Demo</button>

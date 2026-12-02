@@ -992,6 +992,17 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
+  // Telecaller <-> Business Associate synchronisation (20270327000100)
+  { method: 'GET', path: '/ba/assigned-leads', handler: ba.assignedLeads },
+  { method: 'GET', path: '/ba/metrics', handler: ba.metrics },
+  { method: 'POST', path: '/ba/contacts/:id/demo-status', handler: ba.setDemoWorkflowStatus },
+  { method: 'POST', path: '/ba/contacts/:id/touch', handler: ba.touchContact },
+  { method: 'POST', path: '/ba/demos/:id/summary', handler: ba.addDemoSummary },
+  { method: 'GET', path: '/telecaller/demos', handler: ba.telecallerDemos },
+  { method: 'GET', path: '/telecaller/demo-metrics', handler: ba.telecallerDemoMetrics },
+  { method: 'POST', path: '/telecaller/leads/:id/demo-required', handler: ba.demoRequired },
+  { method: 'GET', path: '/telecaller/ba-links', handler: ba.baLinks },
+  { method: 'PATCH', path: '/telecaller/ba-links/:id', handler: ba.setBaLink },
   { method: 'GET', path: '/ba/contacts', handler: ba.contacts },
   { method: 'GET', path: '/ba/contacts/:id', handler: ba.contact },
   { method: 'PATCH', path: '/ba/contacts/:id', handler: ba.updateContact },

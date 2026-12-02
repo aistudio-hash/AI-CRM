@@ -33,21 +33,17 @@ Design and decisions: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-d
 | 9 QA | each PR | PR 1: see Tests |
 | 10 Staging deployment | each PR | Blocked on push access |
 
-## PR 1: Telecaller -> BA sync (session 2, same migration)
+## Telecaller <-> BA sync is staging's own feature (not this branch)
 
-The QA accounts need no code of their own: `scripts/seed-test-accounts.mjs` puts QA Telecaller and QA Business Associate in the same team
-(QA Sandbox, Sales). A hand-over with no BA chosen goes to an active BA of the Telecaller's department, so QA Telecaller's leads reach QA Business
-Associate while that is the only BA there. `supabase/diagnostics/qa_telecaller_ba_check.sql` (read-only, staging) shows both accounts' ids, roles
-and teams, every BA a hand-over can reach, and each QA lead with who has it. Nothing is hard-coded and nothing writes to staging.
+On 2 Dec 2026 another session merged "Telecaller and Business Associate dashboards share one lead and one demo" into `staging`
+(`docs/TELECALLER_BA_SYNC.md`, migration `20270327000100_telecaller_ba_sync.sql`): Telecaller -> BA links set by the Super Admin / Department Head
+(*Demo setup*), automatic hand-over when a linked Telecaller saves a lead, *Demo required*, a ten-value demo status, the BA pages
+*Assigned Leads* and *Demo Management*, My Demos for every lead, notifications both ways and live updates. This covers the QA Telecaller /
+QA Business Associate pairing (link them in *Demo setup*).
 
-- Lead data: the BA already saw name, company, phone, e-mail, address, call summary (`notes`), interested services, temperature, call status,
-  hand-over note, Telecaller and assignment date (one `customers` row = the canonical lead id on both sides). Added: the Telecaller's follow-up date.
-- Demos: My Demos and the BA read the same `ba_demos` row. Fixed: My Demos now also lists demos the BA scheduled for the Telecaller's handed-over
-  leads, shows Hot / Mediocre / Cold, the Meet link, client no-show, how often it moved and the follow-up date; the Telecaller is notified
-  (`BA_DEMO_UPDATED`) when someone else schedules, moves, completes or cancels a demo of their lead.
-- Not changed on purpose: the hand-over stays the Telecaller's **Convert** button (call status Interested). Converting automatically on
-  "Interested" would change every Telecaller's workflow; it needs the owner's decision. No separate "demo request" status: the Telecaller's
-  Book demo is the request and the BA's reschedule is the confirmation (a new status would ripple through slots, reminders and the meeting mirror).
+This branch had built a smaller version of the demo sync the same day. It was **reverted** (commit "Revert ... Telecaller My Demos and the BA see
+the same demos") so nothing is done twice. What this branch adds on top of staging is the pipeline below; its page is now called
+**Lead Pipeline** (`tasks`), next to staging's *Assigned Leads*. Staging's *Assigned Leads* "open contact" goes to the Lead Pipeline page.
 
 ## Audit of the original request (2 Dec 2026)
 
@@ -55,11 +51,11 @@ and teams, every BA a hand-over can reach, and each QA lead with who has it. Not
 |---|---|---|
 | Single lead record Telecaller -> BA, Hot / Mediocre / Cold | Done | `customers` + `ba_contacts` (one per lead), label "Mediocre" for WARM |
 | BA assignment in the department, history, reassignment with reason | Done | `telecaller_lead_convert`, `ba_contact_reassign` (Team Lead added) |
-| Assignment queue when no BA is free, round-robin weights | Pending (PR 2) | today: fewest open contacts, error when the department has none |
+| Assignment queue when no BA is free, round-robin weights | Pending (PR 2) | today: a linked BA, else fewest open contacts; error when the department has none |
 | Telecaller form fields, Telecaller progress view, Excel "Mediocre" | Pending (PR 2) | |
-| BA Home metrics, needs attention, Assigned Leads table + Kanban | Done | `HomePage.tsx`, `TasksPage.tsx` |
+| BA Home metrics, needs attention, Lead Pipeline table + Kanban | Done | `HomePage.tsx`, `TasksPage.tsx` |
 | Lead workspace with 11 tabs | Partial (PR 5) | detail page has facts, research, demos, quotations, scope, history; not tabbed |
-| My Demos <-> BA demo sync, notifications | Done | this file, section above |
+| My Demos <-> BA demo sync, links, notifications, live updates | Done on staging | `docs/TELECALLER_BA_SYNC.md` (another session's work) |
 | Google Calendar event + Meet link | Done (existing) | `server/meetings/google.ts`, conferenceDataVersion 1; staging sends no Google updates |
 | Invitation e-mail | Done (existing) | meeting mirror + `stagingGuard` redirects every staging e-mail to the test inbox |
 | Post-demo outcome (interested / quotation / lost) | Partial (PR 5) | Completed / Cancelled / no-show + feedback exist; no outcome form, completed demo still moves to Scope pending |
@@ -75,7 +71,6 @@ and teams, every BA a hand-over can reach, and each QA lead with who has it. Not
 - `shared/contracts.ts`, `shared/validation.ts` (BA block only)
 - `server/repositories/BusinessAssociateRepository.ts`, `server/services/BusinessAssociateService.ts`, `server/controllers/index.ts`, `server/routes.ts` (`POST /ba/contacts/:id/contact-log`)
 - `src/lib/api/endpoints.ts`, `src/components/business-associate/{BusinessAssociateDashboard,HomePage,TasksPage,ui}.tsx`
-- Session 2: `src/components/demo-pipeline/MyDemosPage.tsx`, `supabase/diagnostics/qa_telecaller_ba_check.sql`
 - "Warm" shown as "Mediocre": `src/components/telecaller/{ui,LeadsPage}.tsx`, `src/components/sales-head/{LeadList,SalesOverview,SalesReports}.tsx`, `src/components/departments/shared/DepartmentSalesOS.tsx`
 - Browser tests updated for the new labels: `supabase/tests/e2e/{business-associate,field-visit,telecaller}.e2e.mjs`
 
@@ -115,15 +110,19 @@ PR 1 results (2 Dec 2026, local PostgreSQL 16.16 on Windows):
 
 ### Session 2 (2 Dec 2026)
 
-- Merged 17 staging commits; renamed the migration to `20270328000100` (staging took `20270326000100`); pushed the branch.
-- Telecaller <-> BA demo sync and the QA check (section above). `ba_sales_pipeline_test.sql` grew to cover hand-over, My Demos and notifications.
-- Full database suite after the demo sync: 13,450 checks passed, 0 failed (54 in `ba_sales_pipeline_test.sql`).
+- Merged 17 staging commits; the migration moved from `20270326000100` (taken by Daily Report) to `20270327000100`; pushed the branch.
+- Built a Telecaller <-> BA demo sync (13,450 database checks passed), then found staging had merged a fuller one (7 commits) the same day.
+  On the owner's go-ahead: reverted ours, moved the migration to `20270328000100` (staging took `20270327000100`), merged staging,
+  renamed this branch's page to **Lead Pipeline**, and updated `business-associate.e2e.mjs` to the merged menu.
+- After the merge: typecheck and build passed; database 13,532 checks passed, 0 failed (both sync and pipeline suites).
+- Staging's own `telecaller_ba_sync.test.ts` needs `--define:import.meta.env={}`, which `run-unit.sh` does not give it, so `npm run test:unit`
+  fails it on staging too (it passes, 20 checks, with the define). Not this branch's file; reported, not changed.
 - Windows note: `run.sh` stops at `accounts_desk_test.sql` (its backtick `\set` shells out to `sed` through cmd.exe). Run that file with the
   check inlined, then the suites after it, by hand. CI on Linux runs it normally.
 
 ## Next action
 
 - Open the PR into `staging` (https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline) with the migration listed; check CI.
-- After the owner runs the migration on staging and merges: run `supabase/diagnostics/qa_telecaller_ba_check.sql` on staging, then the two-account
-  browser check on https://test.amuwacorporation.com/ (QA Telecaller and QA Business Associate, each signed in by a person).
+- After the owner runs the migration on staging and merges: link QA Telecaller to QA Business Associate in *Demo setup* (if not done), then the
+  two-account browser check on https://test.amuwacorporation.com/ (each account signed in by a person).
 - Then PR 2 (assignment queue, Telecaller form fields, Telecaller progress view, Excel "Mediocre").

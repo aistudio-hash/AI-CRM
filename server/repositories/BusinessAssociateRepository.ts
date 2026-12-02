@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -13,6 +13,22 @@ export class BusinessAssociateRepository {
   }
 
   home() { return this.rpc<BaHome>('ba_home'); }
+
+  // ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+  assignedLeads(i: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page: number; pageSize: number }) {
+    return this.rpc<BaAssignedLeadList>('ba_assigned_leads', { p_search: i.search || null, p_temperature: i.temperature ?? null, p_demo_status: i.demoStatus ?? null, p_demo_only: i.demoOnly ?? false, p_page: i.page, p_page_size: i.pageSize });
+  }
+  metrics() { return this.rpc<BaDashboardMetrics>('ba_dashboard_metrics'); }
+  setDemoWorkflowStatus(contactId: string, status: string, note: string | null) { return this.rpc<TelecallerDemoRow>('ba_demo_status_set', { p_contact: contactId, p_status: status, p_note: note }); }
+  addDemoSummary(demoId: string, summary: string) { return this.rpc<BaDemo>('ba_demo_summary_add', { p_demo: demoId, p_summary: summary }); }
+  touchContact(contactId: string, channel: string, note: string | null) { return this.rpc<{ contactId: string; channel: string }>('ba_contact_touch', { p_contact: contactId, p_channel: channel, p_note: note }); }
+  telecallerDemos(i: { search?: string; status?: string; page: number; pageSize: number }) {
+    return this.rpc<TelecallerDemoList>('telecaller_demos_list', { p_status: i.status ?? null, p_search: i.search || null, p_page: i.page, p_page_size: i.pageSize });
+  }
+  telecallerDemoMetrics() { return this.rpc<TelecallerDemoMetrics>('telecaller_demo_metrics'); }
+  demoRequired(leadId: string, required: boolean, note: string | null) { return this.rpc<TelecallerDemoRow>('telecaller_lead_demo_required', { p_lead: leadId, p_required: required, p_note: note }); }
+  baLinks() { return this.rpc<TelecallerBaLink[]>('telecaller_ba_links_list'); }
+  setBaLink(telecallerId: string, baId: string | null) { return this.rpc<{ telecallerId: string; baId: string | null; baName?: string }>('telecaller_ba_link_set', { p_telecaller: telecallerId, p_ba: baId }); }
   assignees() { return this.rpc<BaAssignee[]>('ba_assignees'); }
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });

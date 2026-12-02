@@ -10,6 +10,7 @@ import { openWorkUpdate } from '../tasks/workUpdateEvents';
 import { openBugs } from '../bugs/bugEvents';
 import { openNotice } from '../notices/noticeEvents';
 import { openWallet, openWalletAdmin } from '../wallet/walletEvents';
+import { openSync, syncTargetOf } from '../business-associate/syncEvents';
 
 /** Other screens (a notification) can open the Raise an Issue page on one of the employee's own issues or meeting requests. */
 export const OPEN_ISSUES_EVENT = 'crm:open-issues';
@@ -69,6 +70,9 @@ export function useOpenHrCaseRequest(show: (detail: OpenHrCaseDetail) => void) {
 const EMPLOYEE_SIDE = new Set(['EMPLOYEE_ISSUE_UPDATED', 'EMPLOYEE_MEETING_UPDATED']);
 /** A notification about an employee issue or meeting request: open the right page on it. Returns false for any other notification. */
 export function openFromNotification(n: { type: string; entityType: string | null; entityId: string | null }): boolean {
+  // a lead handed to a Business Associate, a demo status change (20270327000100): the Assigned Leads / Demo Management / My Demos page, on that lead
+  const sync = syncTargetOf(n);
+  if (sync) { openSync(sync); return true; }
   // AI Design Studio (clients, notices, assignments, reports, issues): open its dashboard on the record
   if (n.entityType?.startsWith('ads_')) { openAds({ entityType: n.entityType, id: n.entityId ?? undefined }); return true; }
   // a work report notification (submitted, decided, sent back, package sent) opens the Reports page, on the report when it names one

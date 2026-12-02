@@ -23,7 +23,7 @@ const CHANNEL_LABELS: Record<BaContactChannel, string> = { CALL: 'Phone call', W
 const KANBAN_ALWAYS: BaStage[] = ['NEW', 'CONTACTED', 'DEMO_SCHEDULED', 'FOLLOW_UP_PENDING', 'QUOTATION_SENT', 'NEGOTIATION'];
 const isFilter = (v: string | undefined): v is BaLeadFilter => !!v && (BA_LEAD_FILTERS as readonly string[]).includes(v);
 
-/** Assigned Leads: the contacts Telecallers handed over to this Business Associate, and the client view where the whole workflow starts. */
+/** Lead Pipeline: the contacts Telecallers handed over to this Business Associate, and the client view where the whole workflow starts. */
 export const TasksPage: React.FC<{ go: BaNavigate; initialContactId?: string; initialStage?: string; initialFilter?: string }> = ({ go, initialContactId, initialStage, initialFilter }) => {
   const [contactId, setContactId] = useState<string | null>(initialContactId ?? null);
   if (contactId) return <ContactDetail id={contactId} go={go} onBack={() => setContactId(null)} />;
@@ -88,7 +88,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
 
   return (
     <div className="space-y-5">
-      <PageTitle title="Assigned Leads" subtitle="Leads your Telecallers qualified and handed over to you. One record per client, shared with the Telecaller." />
+      <PageTitle title="Lead Pipeline" subtitle="Leads your Telecallers qualified and handed over to you. One record per client, shared with the Telecaller." />
       {error && <ErrorBanner message={error} onRetry={load} />}
       <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
         <StatCard label="Total Assigned" value={n('ALL')} tone="blue" onClick={() => { setFilter('ALL'); setStage(''); }} />
@@ -286,7 +286,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
   };
   const download = async (get: () => Promise<{ url: string }>) => { const m = await openFile(get); if (m) setError(m); };
 
-  if (!c) return <div className="space-y-4"><button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Assigned Leads</button>{error ? <ErrorBanner message={error} onRetry={load} /> : <Spinner label="Loading the contact…" />}</div>;
+  if (!c) return <div className="space-y-4"><button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Lead Pipeline</button>{error ? <ErrorBanner message={error} onRetry={load} /> : <Spinner label="Loading the contact…" />}</div>;
 
   return (
     <div className="space-y-5">

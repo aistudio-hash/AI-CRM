@@ -59,6 +59,8 @@ import {
   BA_CONTACT_CHANNELS,
   DEMO_MODES,
   DEMO_STATUSES,
+  DEMO_WORKFLOW_STATUSES,
+  BA_SETTABLE_DEMO_STATUSES,
   CALL_STATUSES,
   LEAD_TEMPERATURES,
   TEAM_DIVISIONS,
@@ -4478,6 +4480,24 @@ export const crocodialCallsQuerySchema = z
   })
   .strict();
 
+// ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+// a page number is capped so the offset can never overflow the database's integer
+const syncPageParams = { ...pageParams, page: z.coerce.number().int().min(1).max(100000).default(1) };
+export const baAssignedLeadsQuerySchema = z
+  .object({
+    search: trimmed(120).optional(),
+    temperature: z.enum(LEAD_TEMPERATURES).optional(),
+    demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
+    demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
+    ...syncPageParams
+  })
+  .strict();
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
+export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
+export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
+export const telecallerDemoRequiredSchema = z.object({ required: z.boolean().default(true), note: optionalText(1000) }).strict();
+export const telecallerBaLinkSchema = z.object({ baId: uuidSchema.nullable() }).strict();
 // ---- (20270323000100) Accounts desk: manual income, expense sides, GST tracking, customer history (the database checks the accountant)
 const pastIsoDate = isoDate.refine(v => {
   const d = new Date(`${v}T00:00:00`);

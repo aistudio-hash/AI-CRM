@@ -115,11 +115,11 @@ Environment Variables), plus the existing `ANTHROPIC_API_KEY`. Optional: `BA_RES
 `supabase/tests/ba_research.test.ts` (Tavily calls and credits, fallbacks, answer cleaning) and the "client research API" checks in
 `api_integration.test.ts`.
 
-## Sales pipeline and Assigned Leads (migration 20270328000100)
+## Sales pipeline and Lead Pipeline (migration 20270328000100)
 
 Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Progress: `docs/BA_SALES_PIPELINE_PROGRESS.md`.
 
-* **BA Tasks is now Assigned Leads** (same address, `/business-associate/dashboard/:id/tasks`). Filters with counts: All, Hot, Mediocre, Cold, Newly assigned,
+* **BA Tasks is now Lead Pipeline** (same address; *Assigned Leads* and *Demo Management* are the Telecaller / BA sync pages, `docs/TELECALLER_BA_SYNC.md`, `/business-associate/dashboard/:id/tasks`). Filters with counts: All, Hot, Mediocre, Cold, Newly assigned,
   Contact pending, Research pending, Research completed, Demo scheduled, Follow-up required, Converted. A count is always the number of rows its filter shows
   (`private.ba_filter_ok` is used for both). Table and Kanban views. Row actions: Open, Log contact, Demo, Research, Quotation.
 * **Mediocre** is the on-screen name of the stored temperature `WARM`; nothing stored changed.
