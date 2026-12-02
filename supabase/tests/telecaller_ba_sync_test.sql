@@ -238,5 +238,30 @@ select test.login('tba_ba');
 select ba_demo_status_set(test.tba_contact('TBA Cancel Lead'), 'DEMO_PENDING');
 select test.login('tba_tc');
 select test.must_fail($$select telecaller_lead_demo_required(test.tba_lead('TBA Cancel Lead'), false)$$, 'but not once the BA has started on it', 'already started');
+\echo '   review findings: a repeated request is told again, Confirmed survives, a withdrawal restores the last status'
+select test.login('tba_tc');
+-- request -> withdraw -> request again: the Business Associate is told each time (the earlier notification's key must not swallow the second)
+select test.check(test.tba_notes('tba_ba', 'BA_DEMO_REQUIRED') = 3, 'before: the Hot, Cancel and Withdraw leads each asked once (3 notifications)');
+select telecaller_lead_demo_required(test.tba_lead('TBA Withdraw Lead'), true, null);
+select test.check(test.tba_notes('tba_ba', 'BA_DEMO_REQUIRED') = 4, 'a request after a withdrawal tells the Business Associate again (4)');
+-- a lead whose last demo was completed: asking again then withdrawing returns it to Completed, not to nothing
+select telecaller_lead_demo_required(test.tba_lead('TBA Hot Lead'), true, null);
+select test.check((telecaller_demos_list(null, 'Hot Lead') -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_REQUIRED', 'a new request after a completed demo is Demo Required again');
+select test.check(test.tba_notes('tba_ba', 'BA_DEMO_REQUIRED') = 5, 'and tells the Business Associate (a new request after a finished demo is not swallowed)');
+select test.check((telecaller_lead_demo_required(test.tba_lead('TBA Hot Lead'), false) ->> 'demoStatus') = 'DEMO_COMPLETED', 'withdrawing it restores Demo Completed instead of dropping the lead from My Demos');
+select test.login('tba_tc');
+select telecaller_lead_save(null, jsonb_build_object('name', 'TBA Confirm Lead', 'company', 'TBA Confirm Co', 'phone', '9811000005', 'leadSource', 'Cold Call'), array[:'tba_svc'], 'HOT', 'INTERESTED');
+select telecaller_lead_demo_required(test.tba_lead('TBA Confirm Lead'), true, null);
+select test.login('tba_ba');
+create temp table t_demo3 as select (ba_demo_save(null, test.tba_contact('TBA Confirm Lead'), jsonb_build_object('title', 'TBA third demo', 'startsAt', (now() + interval '6 days')::text,
+  'endsAt', (now() + interval '6 days 1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet')) ->> 'id')::uuid as id;
+grant select on t_demo3 to authenticated;
+select ba_demo_status_set(test.tba_contact('TBA Confirm Lead'), 'DEMO_CONFIRMED');
+reset role;
+-- the demo runtime marks a Business Associate no-show: that is not a new state of the lead
+update ba_demos set no_show = 'BA' where id = (select id from t_demo3);
+select test.check((select demo_status from ba_contacts where id = test.tba_contact('TBA Confirm Lead')) = 'DEMO_CONFIRMED', 'a runtime flag on a confirmed demo does not turn Confirmed back into Scheduled');
+select test.check(test.tba_notes('tba_tc', 'TC_DEMO_CANCELLED') = 1 and test.tba_notes('tba_tc', 'TC_DEMO_NO_SHOW') = 0, 'and sends the Telecaller nothing');
+set role authenticated;
 \echo '=== TELECALLER / BUSINESS ASSOCIATE SYNC CHECKS PASSED ==='
 reset role;

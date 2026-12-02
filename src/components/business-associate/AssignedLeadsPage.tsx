@@ -18,6 +18,8 @@ import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayTex
 import { BA_CHANGED, notifyBaChanged } from './ui';
 
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
+/** A demo can be completed (or its client marked absent) only once its start time has passed: the database refuses earlier. */
+const started = (l: BaAssignedLead) => !!l.demo && new Date(l.demo.startsAt).getTime() <= Date.now();
 const SETTABLE_LABEL: Record<(typeof BA_SETTABLE_DEMO_STATUSES)[number], string> = {
   DEMO_PENDING: 'Mark Demo Pending', DEMO_PROPOSED: 'Mark Demo Proposed', DEMO_CONFIRMED: 'Mark Demo Confirmed', FOLLOW_UP_REQUIRED: 'Mark Follow-up Required'
 };
@@ -68,7 +70,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   useLiveReload(load, ['ba_contacts', 'ba_demos', 'customers'], [BA_CHANGED]);
 
   const say = (m: string) => { setNotice(m); setTimeout(() => alive.current && setNotice(null), 4500); };
-  const done = (m: string) => { setDlg(null); say(m); load(); notifyBaChanged(); };
+  const done = (m: string) => { setDlg(null); say(m); notifyBaChanged(); }; // the local event reloads the page (useLiveReload)
 
   // the existing demo form and finish dialog take the full demo record: fetch the lead's demo from the demo list
   const withDemo = async (lead: BaAssignedLead, next: (d: BaDemo) => Dlg) => {
@@ -83,7 +85,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   };
   const setStatus = async (lead: BaAssignedLead, status: (typeof BA_SETTABLE_DEMO_STATUSES)[number]) => {
     setBusy(lead.id); setMenu(null);
-    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); load(); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
+    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
 
   const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
@@ -156,8 +158,8 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                                 ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
                                 ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
                                 ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
-                                ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l)],
-                                ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l)],
+                                ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
+                                ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
                                 ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
                                 ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
                               ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
@@ -221,7 +223,9 @@ const ContactClient: React.FC<{ lead: BaAssignedLead; onClose: () => void; onLog
   // the button records the contact, then the browser opens the phone, mail or WhatsApp link
   const log = async (channel: 'CALL' | 'EMAIL' | 'WHATSAPP', href: string | null) => {
     setError(null);
-    try { await businessAssociateApi.touchContact(l.id, channel, note.trim() || null); setLogged(channel); onLogged(); if (href) window.open(href, '_blank', 'noopener,noreferrer'); } catch (err) { setError(errorMessage(err)); }
+    // opened first, inside the click, so a pop-up blocker does not swallow it; the record follows
+    if (href) window.open(href, '_blank', 'noopener,noreferrer');
+    try { await businessAssociateApi.touchContact(l.id, channel, note.trim() || null); setLogged(channel); onLogged(); } catch (err) { setError(`The link was opened, but the contact could not be recorded: ${errorMessage(err)}`); }
   };
   return (
     <Dialog title="Contact client" description={`${l.clientName}${l.businessName ? ` · ${l.businessName}` : ''}`} onClose={onClose}>
@@ -290,11 +294,17 @@ const FollowUp: React.FC<{ lead: BaAssignedLead; onClose: () => void; onDone: (m
     e.preventDefault();
     if (!date) { setError('Choose the follow-up date.'); return; }
     setSaving(true); setError(null);
+    let dateSaved = false;
     try {
       await businessAssociateApi.updateContact(l.id, { nextFollowUp: date });
+      dateSaved = true;
       if (flag) await businessAssociateApi.setDemoWorkflowStatus(l.id, 'FOLLOW_UP_REQUIRED');
       onDone(`Follow-up set for ${dayText(date)}.`);
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) {
+      setError(dateSaved ? `The follow-up date was saved, but the demo status was not changed: ${errorMessage(err)}` : errorMessage(err));
+      if (dateSaved) notifyBaChanged();
+      setSaving(false);
+    }
   };
   const canFlag = !live(l);
   return (

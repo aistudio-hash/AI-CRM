@@ -4477,16 +4477,18 @@ export const crocodialCallsQuerySchema = z
   .strict();
 
 // ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+// a page number is capped so the offset can never overflow the database's integer
+const syncPageParams = { ...pageParams, page: z.coerce.number().int().min(1).max(100000).default(1) };
 export const baAssignedLeadsQuerySchema = z
   .object({
     search: trimmed(120).optional(),
     temperature: z.enum(LEAD_TEMPERATURES).optional(),
     demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
     demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
-    ...pageParams
+    ...syncPageParams
   })
   .strict();
-export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...pageParams }).strict();
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
 export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
 export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
 export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();

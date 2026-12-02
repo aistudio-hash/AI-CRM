@@ -36,13 +36,15 @@ check(open({ type: 'TC_DEMO_SCHEDULED', entityType: 'tc_lead', entityId: id }) &
 check(open({ type: 'BA_NEW_LEAD', entityType: 'ba_contact', entityId: id }) && events[0].detail.audience === 'ba' && events[0].detail.page === 'assigned-leads' && events[0].detail.contactId === id,
   'a new-lead notification opens the Business Associate\'s Assigned Leads on that lead', events);
 check(open({ type: 'BA_DEMO_REQUIRED', entityType: 'ba_contact', entityId: id }) && events[0].detail.page === 'demo-management' && events[0].detail.contactId === id, 'a demo-required notification opens Demo Management on that lead', events);
-check(open({ type: 'BA_DEMO_BOOKED', entityType: 'ba_demo', entityId: id }) && events[0].detail.page === 'demo-management', 'a demo notification opens Demo Management', events);
+check(open({ type: 'BA_DEMO_BOOKED', entityType: 'ba_demo', entityId: id }) && events[0].detail.audience === 'any' && events[0].detail.page === 'demo-management',
+  'a demo notification is for whoever received it (the Business Associate or the Telecaller who booked): each dashboard opens its own page', events);
 check(syncTargetOf({ type: 'X', entityType: 'meeting', entityId: id }) === null, 'other notifications are not claimed by the synchronisation routing');
 check(open({ type: 'X', entityType: 'tc_lead', entityId: null }) && events[0].detail.leadId === undefined, 'a notification without a lead id still opens the page');
 
 // ---- what the API accepts
 const q = v.baAssignedLeadsQuerySchema;
 check(q.safeParse({ demoOnly: 'true', temperature: 'WARM', demoStatus: 'DEMO_REQUIRED', page: '2' }).success && (q.parse({ demoOnly: 'true' }) as any).demoOnly === true && (q.parse({ demoOnly: '0' }) as any).demoOnly === false, 'the assigned-leads query takes demoOnly as true / false / 1 / 0');
+check(!q.safeParse({ page: '100001' }).success && q.safeParse({ page: '100000' }).success, 'a page number is capped so the offset cannot overflow');
 check(!q.safeParse({ temperature: 'LUKEWARM' }).success && !q.safeParse({ demoStatus: 'SOON' }).success && !q.safeParse({ unknown: 1 }).success, 'it refuses an unknown qualification, status or parameter');
 check(v.baDemoWorkflowStatusSchema.safeParse({ status: 'DEMO_CONFIRMED', note: 'ok' }).success && !v.baDemoWorkflowStatusSchema.safeParse({ status: 'DEMO_COMPLETED' }).success && !v.baDemoWorkflowStatusSchema.safeParse({ status: 'DEMO_REQUIRED' }).success,
   'a Business Associate can set Pending / Proposed / Confirmed / Follow-up Required only');

@@ -57,6 +57,13 @@ Saving a lead again without a change sends nothing. A client no-show of a demo t
 
 Every function checks the caller in the database. A BA reads and changes only contacts assigned to them (another BA gets *not found*; the tables return no rows); a Telecaller sees only their own leads' demos; a Telecaller cannot open BA pages and a BA cannot open Telecaller pages; a Support member can open neither. Heads and the Super Admin keep their existing read access to contacts.
 
+## Known limits
+
+* A demo handed back to another Business Associate (`demo_hand_back` / the re-match sweep) changes the demo's Business Associate but not the contact's. The new Business Associate runs it from Demo Schedule and may add the summary; the Assigned Leads list and the cards count by the contact, so they stay with the contact's Business Associate.
+* A change that only moves a demo's end time (not its start) does not notify the Telecaller.
+* The Telecaller cannot read `ba_contacts`, so their pages reload from their own notifications (every status change sends one) and when the tab is shown again.
+* A lead that is reassigned to another Telecaller takes its demo news with it: notifications and My Demos follow the lead's current owner.
+
 ## The root cause this fixes
 
 * A lead reached a BA only through *Convert* (call status *Interested*) or *Book demo*; nothing connected a Telecaller to their BA.

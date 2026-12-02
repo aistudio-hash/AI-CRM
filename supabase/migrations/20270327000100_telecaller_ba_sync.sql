@@ -62,6 +62,23 @@ returns public.ba_demos language sql stable security definer set search_path = '
 $$;
 revoke all on function private.ba_rep_demo(uuid) from public, anon, authenticated;
 
+-- The lead's workflow status that a demo's own status stands for.
+create or replace function private.ba_demo_workflow_of(p_status text, p_no_show text)
+returns text language sql immutable set search_path = '' as $$
+  select case when p_status is null then null when p_status = 'SCHEDULED' then 'DEMO_SCHEDULED' when p_status = 'RESCHEDULED' then 'DEMO_RESCHEDULED' when p_status = 'COMPLETED' then 'DEMO_COMPLETED'
+              when p_status = 'CANCELLED' and p_no_show = 'CLIENT' then 'CLIENT_NO_SHOW' else 'DEMO_CANCELLED' end
+$$;
+revoke all on function private.ba_demo_workflow_of(text, text) from public, anon, authenticated;
+
+-- The Telecaller a lead's demo news is for: the lead's current owner when that is a Telecaller (a reassigned lead follows its owner), else the Telecaller who handed it over.
+create or replace function private.ba_contact_telecaller(c public.ba_contacts)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select p.id from public.profiles p
+   where p.sales_sub_role = 'TELECALLER'
+     and p.id = coalesce((select l.owner_id from public.customers l join public.profiles o on o.id = l.owner_id and o.sales_sub_role = 'TELECALLER' where l.id = c.lead_id), c.telecaller_id)
+$$;
+revoke all on function private.ba_contact_telecaller(public.ba_contacts) from public, anon, authenticated;
+
 create or replace function private.ba_rep_demo_json(p_contact uuid)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select case when d.id is null then null else jsonb_build_object(
@@ -196,7 +213,7 @@ begin
     perform private.notify_once(c.assigned_to, case when v_demo then 'BA_DEMO_REQUIRED' else 'BA_NEW_LEAD' end,
       case when v_demo then 'Demo required' else format('New %s lead', v_qual) end,
       format('New %s Lead received from %s.%s', v_qual, me.full_name, case when v_demo then ' Demo coordination required.' else '' end),
-      'ba_contact', c.id, format('ba-lead:%s:%s:%s', c.id, case when v_new then 'new' else 'demo' end, case when v_new then '' else v_stamp end),
+      'ba_contact', c.id, format('ba-lead:%s:%s:%s', c.id, case when v_new then 'new' else 'demo' end, case when v_new then '' else ((extract(epoch from c.demo_status_changed_at) * 1000)::bigint)::text end),
       jsonb_build_object('leadId', l.id, 'qualification', l.lead_temperature, 'demoRequired', v_demo));
   elsif p_old_temp is distinct from l.lead_temperature then
     perform private.notify_once(c.assigned_to, 'BA_LEAD_QUALIFICATION', 'Lead qualification changed',
@@ -272,7 +289,9 @@ begin
     if c.id is null or c.demo_status is distinct from 'DEMO_REQUIRED' then
       raise exception 'CONFLICT: The Business Associate has already started on this demo, so the request cannot be withdrawn.' using errcode = 'P0001';
     end if;
-    update public.ba_contacts set demo_status = null, demo_status_changed_at = now(), updated_at = now() where id = c.id returning * into c;
+    -- back to what the lead's last real demo says (a lead that had a completed demo shows Completed again), or nothing
+    update public.ba_contacts set demo_status = (select private.ba_demo_workflow_of(r.status, r.no_show) from (select (private.ba_rep_demo(c.id)).*) r where r.id is not null),
+           demo_status_changed_at = now(), updated_at = now() where id = c.id returning * into c;
     perform private.ba_event(c.id, 'DEMO', 'The demo request was withdrawn by the Telecaller.');
   end if;
   return private.tc_demo_row(c);
@@ -306,8 +325,8 @@ begin
   update public.ba_contacts set demo_status = p_status, demo_status_changed_at = now(), updated_at = now() where id = c.id returning * into c;
   perform private.ba_event(c.id, 'DEMO', format('Demo status: %s.%s', initcap(replace(lower(p_status), '_', ' ')), coalesce(' ' || v_note, '')));
   select * into l from public.customers where id = c.lead_id;
-  v_tc := coalesce(c.telecaller_id, l.owner_id);
-  if v_tc is not null and exists (select 1 from public.profiles p where p.id = v_tc and p.sales_sub_role = 'TELECALLER') then
+  v_tc := private.ba_contact_telecaller(c);
+  if v_tc is not null then
     perform private.notify_once(v_tc, 'TC_DEMO_STATUS', 'Demo update',
       format('%s: demo status is now %s.%s', l.name, initcap(replace(lower(p_status), '_', ' ')), coalesce(' ' || v_note, '')),
       'tc_lead', l.id, format('tc-demo-status:%s:%s:%s', c.id, p_status, (extract(epoch from c.demo_status_changed_at) * 1000)::bigint), jsonb_build_object('contactId', c.id));
@@ -327,7 +346,9 @@ begin
   if length(v_text) > 2000 then raise exception 'VALIDATION_ERROR: The summary is too long (2,000 characters at most).' using errcode = 'P0001'; end if;
   select * into d from public.ba_demos where id = p_demo for update;
   if d.id is null then raise exception 'NOT_FOUND: Demo not found.' using errcode = 'P0001'; end if;
-  c := private.ba_my_contact(d.contact_id);
+  -- the Business Associate who owns the contact, or the one the demo was handed to
+  select * into c from public.ba_contacts where id = d.contact_id;
+  if c.id is null or not (d.assigned_to = private.my_id() or c.assigned_to = private.my_id()) then raise exception 'NOT_FOUND: Contact not found.' using errcode = 'P0001'; end if;
   if d.status = 'CANCELLED' and d.no_show is null then raise exception 'CONFLICT: A cancelled demo has no summary.' using errcode = 'P0001'; end if;
   if length(coalesce(d.feedback, '')) + length(v_text) + 20 > 3000 then raise exception 'VALIDATION_ERROR: The demo notes are full (3,000 characters).' using errcode = 'P0001'; end if;
   update public.ba_demos set feedback = btrim(coalesce(feedback || E'\n', '') || to_char(now() at time zone 'Asia/Kolkata', 'DD Mon') || ': ' || v_text), updated_at = now() where id = d.id returning * into d;
@@ -374,14 +395,17 @@ begin
   select * into c from public.ba_contacts where id = new.contact_id for update;
   if c.id is null then return new; end if;
   r := private.ba_rep_demo(c.id);
-  v_status := case when r.status = 'SCHEDULED' then 'DEMO_SCHEDULED' when r.status = 'RESCHEDULED' then 'DEMO_RESCHEDULED' when r.status = 'COMPLETED' then 'DEMO_COMPLETED'
-                   when r.status = 'CANCELLED' and r.no_show = 'CLIENT' then 'CLIENT_NO_SHOW' else 'DEMO_CANCELLED' end;
-  update public.ba_contacts set demo_status = v_status, demo_status_changed_at = now(), updated_at = now() where id = c.id;
+  v_status := private.ba_demo_workflow_of(r.status, r.no_show);
+  -- a change that is not a new state (e.g. the runtime marks a Business Associate no-show) keeps what the Business Associate set (Confirmed) and writes nothing
+  if v_status is distinct from c.demo_status
+     and not (c.demo_status = 'DEMO_CONFIRMED' and v_status = 'DEMO_SCHEDULED' and tg_op = 'UPDATE' and new.status is not distinct from old.status and new.starts_at is not distinct from old.starts_at) then
+    update public.ba_contacts set demo_status = v_status, demo_status_changed_at = now(), updated_at = now() where id = c.id;
+  end if;
 
   -- the Telecaller who generated the lead hears about it, once per event
   select * into l from public.customers where id = c.lead_id;
-  v_tc := coalesce(c.telecaller_id, l.owner_id);
-  if v_tc is null or not exists (select 1 from public.profiles p where p.id = v_tc and p.sales_sub_role = 'TELECALLER') then return new; end if;
+  v_tc := private.ba_contact_telecaller(c);
+  if v_tc is null then return new; end if;
   v_when := to_char(new.starts_at at time zone 'Asia/Kolkata', 'DD Mon YYYY, HH12:MI AM');
   if tg_op = 'INSERT' then v_type := 'TC_DEMO_SCHEDULED'; v_title := 'Demo scheduled';
   elsif new.status = 'RESCHEDULED' and (new.starts_at is distinct from old.starts_at or old.status is distinct from 'RESCHEDULED') then v_type := 'TC_DEMO_RESCHEDULED'; v_title := 'Demo rescheduled';
@@ -405,8 +429,7 @@ create trigger ba_demos_status_sync after insert or update of status, starts_at,
 
 -- Leads that already have a demo get their status (once; later changes come from the trigger).
 update public.ba_contacts c set demo_status = s.st
-  from (select x.id, case when r.status = 'SCHEDULED' then 'DEMO_SCHEDULED' when r.status = 'RESCHEDULED' then 'DEMO_RESCHEDULED' when r.status = 'COMPLETED' then 'DEMO_COMPLETED'
-                          when r.status = 'CANCELLED' and r.no_show = 'CLIENT' then 'CLIENT_NO_SHOW' else 'DEMO_CANCELLED' end st
+  from (select x.id, private.ba_demo_workflow_of(r.status, r.no_show) st
           from public.ba_contacts x cross join lateral (select (private.ba_rep_demo(x.id)).*) r where r.id is not null) s
  where c.id = s.id and c.demo_status is null;
 
@@ -502,12 +525,12 @@ begin
     raise exception 'VALIDATION_ERROR: Unknown demo status.' using errcode = 'P0001';
   end if;
   select count(*) into v_total from public.ba_contacts c join public.customers l on l.id = c.lead_id
-   where c.demo_status is not null and (c.telecaller_id = v_me or l.owner_id = v_me) and (p_status is null or c.demo_status = p_status)
+   where c.demo_status is not null and private.ba_contact_telecaller(c) = v_me and (p_status is null or c.demo_status = p_status)
      and (v_q = '' or position(v_q in lower(l.name || ' ' || coalesce(l.company, '') || ' ' || coalesce(l.phone, ''))) > 0);
   return jsonb_build_object('total', v_total, 'page', v_page, 'pageSize', v_size,
     'items', coalesce((select jsonb_agg(private.tc_demo_row(x) order by x.updated_at desc, x.id)
       from (select c.* from public.ba_contacts c join public.customers l on l.id = c.lead_id
-             where c.demo_status is not null and (c.telecaller_id = v_me or l.owner_id = v_me) and (p_status is null or c.demo_status = p_status)
+             where c.demo_status is not null and private.ba_contact_telecaller(c) = v_me and (p_status is null or c.demo_status = p_status)
                and (v_q = '' or position(v_q in lower(l.name || ' ' || coalesce(l.company, '') || ' ' || coalesce(l.phone, ''))) > 0)
              order by c.updated_at desc, c.id limit v_size offset (v_page - 1) * v_size) x), '[]'::jsonb));
 end $$;
@@ -520,11 +543,11 @@ begin
   perform private.require_telecaller();
   return jsonb_build_object(
     'totalLeads', (select count(*) from public.customers c where c.owner_id = v_me and c.lifecycle_stage = 'LEAD'),
-    'myDemos', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status is not null and (c.telecaller_id = v_me or l.owner_id = v_me)),
-    'demosRequired', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_REQUIRED', 'DEMO_PENDING', 'DEMO_PROPOSED') and (c.telecaller_id = v_me or l.owner_id = v_me)),
-    'demosScheduled', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_SCHEDULED', 'DEMO_CONFIRMED', 'DEMO_RESCHEDULED') and (c.telecaller_id = v_me or l.owner_id = v_me)),
-    'demosCompleted', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status = 'DEMO_COMPLETED' and (c.telecaller_id = v_me or l.owner_id = v_me)),
-    'demosCancelled', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_CANCELLED', 'CLIENT_NO_SHOW') and (c.telecaller_id = v_me or l.owner_id = v_me)));
+    'myDemos', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status is not null and private.ba_contact_telecaller(c) = v_me),
+    'demosRequired', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_REQUIRED', 'DEMO_PENDING', 'DEMO_PROPOSED') and private.ba_contact_telecaller(c) = v_me),
+    'demosScheduled', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_SCHEDULED', 'DEMO_CONFIRMED', 'DEMO_RESCHEDULED') and private.ba_contact_telecaller(c) = v_me),
+    'demosCompleted', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status = 'DEMO_COMPLETED' and private.ba_contact_telecaller(c) = v_me),
+    'demosCancelled', (select count(*) from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.demo_status in ('DEMO_CANCELLED', 'CLIENT_NO_SHOW') and private.ba_contact_telecaller(c) = v_me));
 end $$;
 
 -- ---------------------------------------------------------------------------
