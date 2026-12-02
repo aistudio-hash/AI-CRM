@@ -54,7 +54,16 @@ Baseline before any change (2 Dec 2026, Windows, Node 24): `npm run typecheck` p
 project's files: the credential scan flags `src/dashboard-preview/runtime/demoSupabase.ts:180`, `cloudflare_worker` "built assets are cached
 for a year" needs a prior build, and `ai_studio` "the seven report statuses and their wording".
 
-PR 1 results: see the Session log.
+PR 1 results (2 Dec 2026, local PostgreSQL 16.16 on Windows):
+
+| Check | Result |
+|---|---|
+| `npm run typecheck` | passed |
+| `tsc && vite build` (main + preview bundles) | passed. `npm run build` itself stops in `scripts/copy-ocr-assets.mjs` on this PC: a path with spaces becomes `C:\C:\...%20...` (a Windows-only issue in that script, not this change) |
+| unit `telecaller_sheet` (33, incl. 7 new), `sales_dashboard_routing` (19) | passed |
+| `test:db`: all migrations + every SQL suite, incl. `ba_sales_pipeline_test.sql` | passed. The final `staging_migrations.sh` step fails on Windows only: psql there ignores options after the database name (`role "-v" does not exist`). CI on Linux runs it normally |
+| `test:api`, browser e2e | not run locally (no PostgREST / Playwright). The e2e scripts were updated for the new labels and are unverified until CI or a run with Playwright |
+| Visual check | not done. The Dashboard Explorer preview did not render outside its host (stayed on sign-in); first look is on the test site after merge |
 
 ## Known gaps / follow-ups
 
@@ -67,9 +76,10 @@ PR 1 results: see the Session log.
 
 ### Session 1 (2 Dec 2026)
 
-- Investigated the staging branch; wrote the design doc; implemented PR 1.
+- Investigated the staging branch; wrote the design doc; implemented PR 1; local commit `4d67d408` on `claude/ba-sales-pipeline`.
 
 ## Next action
 
-- Finish PR 1 verification (`test:db`, `test:unit`, `build`), commit locally, push once access is granted, open the PR into `staging`.
-- Then PR 2.
+- When the owner confirms `apurvasawantamuwa-hue` has write access: `git push -u origin claude/ba-sales-pipeline`, then open the PR into `staging`
+  (https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline) with the migration listed. Check CI.
+- Then PR 2 (assignment queue, Telecaller form fields, Telecaller progress view, Excel "Mediocre").
