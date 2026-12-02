@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyRoutingItem, OperationsPeopleDaily,
-  DepartmentReportBox, MemberApprovalList, ReportTaskOption, ReportsDepartmentDetail, OperationsReportBoard, ReportContext, ReportInbox, ReportPackage, TeamReportBox, WorkReportDetail, WorkReportSummary
+  DepartmentReportBox, MemberApprovalList, ReportTaskOption, ReportsDepartmentDetail, OperationsReportBoard, ReportContext, ReportInbox, ReportPackage, TeamReportBox, WorkReportDetail, WorkReportSummary, TaskProgressSaved
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -38,6 +38,11 @@ export class WorkReportRepository {
   }
   /** The member's own task records, to pick the assigned and completed tasks of a report. */
   myTasks() { return this.rpc<ReportTaskOption[]>('work_reports_my_tasks'); }
+  taskProgress(id: string, u: { status: string; progress: number; completed: string | null; remaining: string | null; blockers: string | null; next: string | null }) {
+    return this.rpc<TaskProgressSaved>('submit_work_update', {
+      p_task: id, p_status: u.status, p_progress: u.progress, p_completed: u.completed, p_remaining: u.remaining, p_blockers: u.blockers, p_next: u.next
+    });
+  }
   review(id: string, decision: string, comment?: string | null) {
     return this.rpc<WorkReportDetail>('work_report_review', { p_id: id, p_decision: decision, p_comment: comment ?? null });
   }

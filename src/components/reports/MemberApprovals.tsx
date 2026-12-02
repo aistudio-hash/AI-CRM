@@ -11,7 +11,8 @@ import { ApprovalSteps, dateLabel, StatusPill, timeLabel } from './reportUi';
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 
 const FILTERS: { id: 'PENDING' | 'APPROVED' | 'REVISION_REQUIRED' | 'REJECTED' | 'ALL'; label: string; statuses: string[] }[] = [
-  { id: 'PENDING', label: 'Pending approval', statuses: ['PENDING_DEPARTMENT_HEAD'] },
+  // (20270326000100) a team without a Team Lead: the Department Head decides at the Team Lead step (Submitted / Under review)
+  { id: 'PENDING', label: 'Pending approval', statuses: ['PENDING_DEPARTMENT_HEAD', 'SUBMITTED', 'UNDER_REVIEW'] },
   { id: 'APPROVED', label: 'Fully approved', statuses: ['APPROVED'] },
   { id: 'REVISION_REQUIRED', label: 'Revision required', statuses: ['REVISION_REQUIRED'] },
   { id: 'REJECTED', label: 'Rejected', statuses: ['REJECTED'] },
@@ -24,7 +25,7 @@ const ApprovalCard: React.FC<{ r: WorkReportDetail; onOpen: (id: string) => void
   const [open, setOpen] = useState(false);
   const assigned = r.content?.assignedTasks ?? [];
   const done = r.content?.completedTasks ?? [];
-  const pending = r.status === 'PENDING_DEPARTMENT_HEAD';
+  const pending = r.status === 'PENDING_DEPARTMENT_HEAD' || r.status === 'SUBMITTED' || r.status === 'UNDER_REVIEW';
   return (
     <article className="rounded-xl border border-slate-200 bg-white p-3 space-y-2" aria-label={`Team member report ${r.title}`} data-testid="member-approval">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -33,14 +34,16 @@ const ApprovalCard: React.FC<{ r: WorkReportDetail; onOpen: (id: string) => void
           <p className="text-[11px] text-slate-500">
             {r.author}{r.designation ? ` (${r.designation})` : ''} - Team Lead {r.teamLead ?? r.tlReviewer ?? '-'} - report date {dateLabel(r.reportDate)}
           </p>
-          <p className="text-[11px] text-slate-500">Team Lead approved {timeLabel(r.tlReviewedAt)}{r.revision > 1 ? ` - revision ${r.revision}` : ''}</p>
+          <p className="text-[11px] text-slate-500">
+            {r.tlStatus === 'APPROVED' && r.tlReviewedAt ? `Team Lead approved ${timeLabel(r.tlReviewedAt)}` : 'No Team Lead in this team: your approval decides it'}{r.revision > 1 ? ` - revision ${r.revision}` : ''}
+          </p>
         </div>
         <div className="flex flex-col items-end gap-1">
           <StatusPill status={r.status} kind={r.kind} />
           <ApprovalSteps tl={r.tlStatus} dh={r.dhStatus} />
         </div>
       </div>
-      <p className="text-xs text-slate-600">{assigned.length} assigned task{assigned.length === 1 ? '' : 's'} - {done.length} completed</p>
+      <p className="text-xs text-slate-600">{assigned.length ? `${assigned.length} assigned task${assigned.length === 1 ? '' : 's'} - ${done.length} completed` : 'No assigned tasks: work described in the report'}</p>
       {r.tlComment ? <p className="text-xs text-indigo-900 bg-indigo-50/60 rounded-lg px-2.5 py-1.5"><b>Team Lead comment:</b> {r.tlComment}</p> : null}
       {r.dhComment ? <p className="text-xs text-amber-900 bg-amber-50 rounded-lg px-2.5 py-1.5"><b>Your comment:</b> {r.dhComment}</p> : null}
       <div className="flex flex-wrap items-center gap-3">
@@ -49,6 +52,14 @@ const ApprovalCard: React.FC<{ r: WorkReportDetail; onOpen: (id: string) => void
       </div>
       {open ? (
         <div className="space-y-3">
+          {/* (20270326000100) the three fields, so a report without tasks can be judged here too */}
+          {r.content?.workCompleted || r.content?.pendingWork || r.content?.remarks ? (
+            <dl className="grid gap-2 text-xs sm:grid-cols-3" data-testid="member-approval-fields">
+              {([['Work Completed', r.content?.workCompleted], ['Work Pending', r.content?.pendingWork], ['Additional Note', r.content?.remarks]] as const).filter(([, v]) => v).map(([k, v]) => (
+                <div key={k} className="rounded-lg bg-slate-50/80 px-2.5 py-1.5"><dt className="font-semibold text-slate-500">{k}</dt><dd className="text-slate-800 whitespace-pre-wrap break-words">{v}</dd></div>
+              ))}
+            </dl>
+          ) : null}
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="rounded-xl bg-slate-50/80 px-3 py-2"><p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Assigned tasks</p><TaskList tasks={assigned} empty="No assigned tasks." /></div>
             <div className="rounded-xl bg-slate-50/80 px-3 py-2"><p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 mb-1">Completed tasks</p><TaskList tasks={done} done empty="No completed tasks." /></div>

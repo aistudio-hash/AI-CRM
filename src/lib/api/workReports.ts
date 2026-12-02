@@ -1,9 +1,10 @@
 import type {
   DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyReportFunction, WeeklyRoutingItem, OperationsPeopleDaily,
   DepartmentReportBox, MemberApprovalList, ReportContext, ReportTaskOption, ReportInbox, ReportPackage, ReportsDepartmentDetail, OperationsReportBoard, TeamReportBox, WorkReportContent, WorkReportDetail,
-  WorkReportSummary
+  WorkReportSummary, TaskProgressSaved
 } from '../../../shared/contracts';
 import type { ReportPeriodType } from '../../../shared/reportFields';
+import type { DailyTaskProgressInput } from '../../../shared/validation';
 import { api } from './client';
 
 /** What the author fills in: nothing about the author, the team or the reviewer (the database reads those from the login). */
@@ -29,6 +30,8 @@ export const workReportsApi = {
   memberApprovals: (f: { status?: 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED' | 'ALL'; from?: string; to?: string } = {}) =>
     api.get<MemberApprovalList>('/work-reports/member-approvals', { ...f }),
   myTasks: () => api.get<ReportTaskOption[]>('/work-reports/my-tasks'),
+  /** (20270326000100) Update Progress on one of the caller's tasks from the Daily Report (the task's own record). */
+  taskProgress: (taskId: string, input: DailyTaskProgressInput) => api.post<TaskProgressSaved>(`/work-reports/my-tasks/${taskId}/progress`, input),
   review: (id: string, decision: 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED', comment?: string) =>
     api.post<WorkReportDetail>(`/work-reports/${id}/review`, { decision, comment }),
   teamBox: (from: string, to: string) => api.get<TeamReportBox>('/work-reports/team-box', { from, to }),

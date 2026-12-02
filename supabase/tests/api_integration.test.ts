@@ -15687,6 +15687,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.meetings where title like 'MDX %'`);
 }
 
+// --- Daily reports with or without tasks (20270326000100): a report with no task reaches the Team Lead; Update Progress on a task from the
+// Daily Report is the task's own work update (the assignee only, validated by the shared schema), and the report stays independent ---
+{
+  const day = new Date(Date.now() + 5.5 * 3600_000 - 52 * 86400_000).toISOString().slice(0, 10);
+  const WC = 'Prepared the price list for the new branch and answered every customer call that came in today';
+  await db.query(`delete from public.work_reports where author_id = $1 and report_date = $2`, [memberA, day]);
+  const ctxA = (await db.query(`select department_id, team_id from public.profiles where id = $1`, [memberA])).rows[0];
+  const task = (await db.query(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, status, progress)
+                                values ($1, $2, 'DRX Update the account list', $3, $4, 'ASSIGNED', 0) returning id`, [ctxA.department_id, ctxA.team_id, salesTeamLeadId, memberA])).rows[0].id as string;
+  let r = await api('a', 'GET', '/work-reports/my-tasks');
+  check(r.status === 200 && r.json.data.some((t: any) => t.id === task && t.canUpdate === true && t.assignedBy), 'daily report API: the task card says who assigned it and that it can be updated', r);
+  // Update Progress: validated (the shared schema), then the task's own record
+  r = await api('a', 'POST', `/work-reports/my-tasks/${task}/progress`, { status: 'ON_HOLD', progress: 20, workCompleted: '', workPending: '', remarks: '' });
+  check(r.status === 422, 'daily report API: On Hold needs its reason', r);
+  r = await api('a', 'POST', `/work-reports/my-tasks/${task}/progress`, { status: 'COMPLETED', progress: 50, workCompleted: 'Updated half of the accounts', workPending: '', remarks: '' });
+  check(r.status === 422, 'daily report API: Completed is 100%', r);
+  r = await api('th', 'POST', `/work-reports/my-tasks/${task}/progress`, { status: 'IN_PROGRESS', progress: 40, workCompleted: 'Updated forty accounts today', workPending: '', remarks: '' });
+  check(r.status === 403, 'daily report API: nobody but the assignee updates the task (403)', r);
+  r = await api(null, 'POST', `/work-reports/my-tasks/${task}/progress`, { status: 'IN_PROGRESS', progress: 40, workCompleted: 'Updated forty accounts today', workPending: '', remarks: '' });
+  check(r.status === 401, 'daily report API: not for visitors', r);
+  r = await api('a', 'POST', `/work-reports/my-tasks/${task}/progress`, { status: 'IN_PROGRESS', progress: 40, workCompleted: 'Updated forty accounts today', workPending: 'Sixty more', remarks: 'Waiting for two numbers' });
+  check(r.status === 200 && r.json.data.progress === 40 && r.json.data.status === 'IN_PROGRESS', 'daily report API: the assignee saves 40% In Progress', r);
+  const t = (await db.query(`select status, progress, (select count(*)::int from public.work_task_updates u where u.task_id = w.id) n from public.work_tasks w where id = $1`, [task])).rows[0];
+  check(t.status === 'IN_PROGRESS' && t.progress === 40 && t.n === 1, 'daily report API: the same task record every dashboard reads, with its history entry', t);
+  // a report without any task, submitted without updating anything: to the Team Lead
+  r = await api('a', 'POST', '/work-reports', { title: 'Daily report', reportDate: day, periodType: 'DAILY', periodStart: day, periodEnd: day, content: { workCompleted: WC } });
+  check(r.status === 201 || r.status === 200, 'daily report API: a report without tasks is saved', r);
+  const rid = r.json.data.id as string;
+  r = await api('a', 'POST', `/work-reports/${rid}/submit`);
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED' && r.json.data.tlStatus === 'PENDING', 'daily report API: and submitted, Pending Team Lead approval', r);
+  r = await api('a', 'POST', `/work-reports/${rid}/submit`);
+  check(r.status === 409, 'daily report API: a second Submit is refused (no duplicate)', r);
+  r = await api('th', 'GET', '/work-reports/inbox');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === rid), 'daily report API: the Team Lead has it', r);
+  const bell = (await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'REPORT_SUBMITTED'`, [rid, salesTeamLeadId])).rows[0].n;
+  check(bell === 1, 'daily report API: the Team Lead is notified once');
+  r = await api('a', 'GET', '/work-reports/mine');
+  check(r.status === 200 && r.json.data.some((x: any) => x.id === rid && x.status === 'SUBMITTED'), 'daily report API: it is in My Reports', r);
+  await db.query(`delete from public.work_reports where id = $1`, [rid]);
+  await db.query(`delete from public.work_tasks where id = $1`, [task]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

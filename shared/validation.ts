@@ -4544,3 +4544,25 @@ export const deskCustomersQuerySchema = z.object({
 
 // ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
 export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
+
+// ---- Daily Report: Update Progress on an assigned task (migration 20270326000100) ----
+// One form for both task records: the work tasks (submit_work_update; On Hold is their BLOCKED) and AI Studio's tasks (ai_studio_task_update).
+// The rules are those of both database functions: Completed is 100%, otherwise 0-99%; a reason for On Hold; otherwise what was done.
+export const DAILY_TASK_PROGRESS_STATUSES = ['IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] as const;
+export type DailyTaskProgressStatus = (typeof DAILY_TASK_PROGRESS_STATUSES)[number];
+export const dailyTaskProgressSchema = z
+  .object({
+    status: z.enum(DAILY_TASK_PROGRESS_STATUSES, { message: 'Choose In Progress, On Hold or Completed.' }),
+    progress: z.coerce.number({ message: 'Give the progress as a number from 0 to 100.' }).int('Give the progress as a whole number.').min(0, 'Progress is between 0 and 100.').max(100, 'Progress is between 0 and 100.'),
+    workCompleted: z.string().trim().max(600, 'Keep it under 600 characters.').default(''),
+    workPending: z.string().trim().max(600, 'Keep it under 600 characters.').default(''),
+    remarks: z.string().trim().max(600, 'Keep it under 600 characters.').default('')
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.status === 'COMPLETED' && v.progress !== 100) ctx.addIssue({ code: 'custom', path: ['progress'], message: 'A completed task is 100%.' });
+    if (v.status !== 'COMPLETED' && v.progress > 99) ctx.addIssue({ code: 'custom', path: ['status'], message: 'Choose Completed when the work is 100% done.' });
+    if (v.status === 'ON_HOLD' && v.remarks.length < 10) ctx.addIssue({ code: 'custom', path: ['remarks'], message: 'Say why the task is on hold (at least 10 characters).' });
+    if (v.status !== 'ON_HOLD' && v.workCompleted.length < 10) ctx.addIssue({ code: 'custom', path: ['workCompleted'], message: 'Describe the work completed on this task (at least 10 characters).' });
+  });
+export type DailyTaskProgressInput = z.infer<typeof dailyTaskProgressSchema>;

@@ -165,3 +165,56 @@ Run `20270319000100_daily_report_submit_fix.sql`, then deploy the app.
   date; the member cannot approve or edit their own submitted report; the Team Lead returns, the member resubmits, the Team Lead approves; a
   two-lead team; another team's Team Lead refused.
 * The unit, API and browser tests now check 150 words for Work Pending.
+
+## With or without assigned tasks, Update Progress on the page, Submit for everyone (migration `20270326000100_daily_report_without_tasks.sql`)
+
+The three fields above are unchanged (Work Completed required, 10 to 150 words; Work Pending up to 150; Additional Note up to 50). A task is never required.
+
+### Why Submit failed
+
+* **No Team Lead could be worked out.** `work_report_submit` refused a Team Member ("You are not assigned to a Team Lead yet") when `private.direct_lead_of` found no single lead: a team with two or more Team Leads and none chosen for the member, or a team with no Team Lead at all. With or without tasks, those employees could never submit.
+* **The Task Reports tab** is a report *on a task*: with no task its Submit button was always disabled.
+* **AI Studio:** Submit was silently disabled when no reviewer was known, and a task preview that failed to load blocked Submit with "still being prepared".
+
+### Routing now (agreed)
+
+| The member's team | Who approves the daily report |
+| --- | --- |
+| A direct Team Lead (chosen, or the team's only one) | that Team Lead, then the Department Head (unchanged) |
+| Several Team Leads, none chosen | any Team Lead of the team; the first to decide approves and becomes the report's Team Lead; then the Department Head |
+| No Team Lead | the Department Head(s) covering the team, at the Team Lead step; their decision is final (recorded as both steps) |
+| Nobody at all | refused, with what to do ("ask HR or the Super Admin"); a draft can still be saved |
+
+The form says which (`work_reports_context.memberRoute`), the notification goes to whoever may decide, the Department Head finds these reports in *Pending Approvals*. Nobody else can see or decide them. AI Studio keeps its own rule (no Team Lead: the Department Head; the Team Lead's approval sends the report to HR).
+
+### The Assigned tasks section (`src/components/reports/AssignedTasksPanel.tsx`)
+
+Every Daily Report (all departments, and AI Studio) shows the person's assigned tasks above the three fields:
+
+* **No task:** "No assigned tasks available. You can still submit your daily report." The form is used as usual.
+* **Each task:** name, project (AI Studio) or customer, assigned by, assigned on, deadline, status, progress and **Update Progress**.
+* **Update Progress** opens a form inside the card: progress 0–100 %, status (In Progress, On Hold, Completed; *Assigned* is a task's starting status, it is shown but not chosen), work completed, work pending, remarks (the reason when On Hold). **Save Progress** writes to the task's own record:
+  * work tasks: `POST /work-reports/my-tasks/:id/progress` → `submit_work_update` (the assignee only; On Hold is the task's `BLOCKED`; kept in the task history);
+  * AI Studio tasks: `POST /ai-studio/tasks/:id/update` (`ai_studio_task_update`), the three answers in the update's note.
+  The page does not change or reload; what was typed in the report stays; the card shows the new figures at once and every dashboard reads the same task record. Updating a task and submitting the report are independent: a report can be submitted without updating any task.
+* Rules (one schema, `dailyTaskProgressSchema`, the same as both database functions): Completed is 100 %, otherwise 0–99 %; On Hold needs a reason; otherwise what was done (10 characters).
+* Work reports: ticked tasks are listed in the report; the ones the task records show as completed count as completed (the separate "Completed tasks" tick list is gone).
+
+### Submit
+
+* A spinner while it runs; one submission however often the button is pressed (and nothing after the database confirmed it).
+* The server's own message next to the button when it fails; nothing typed is lost; success is shown only after the database confirmed the submission.
+* The Task Reports tab without tasks says so and opens the Daily Report form.
+
+### Performance Management and weekly reports
+
+Team Member daily reports (with or without tasks) now count in Performance Management next to the task reports: submitted / approved (once the Team Lead approved) / returned / pending, and reporting consistency (a day with a daily report is a reporting day). For a Team Lead, the daily reports they reviewed count as reviews. Weekly reports were already built from the daily reports, with or without tasks. A report without tasks shows its Work Completed in the lists instead of "0 of 0 assigned tasks completed".
+
+### Deploying
+
+Run `supabase/migrations/20270326000100_daily_report_without_tasks.sql` (after `20270325000100`), then deploy the app. Before the migration the new app still works: the task cards show without "assigned by"; Update Progress for work tasks needs the new API route only; the old routing applies.
+
+### Tests
+
+* `supabase/tests/daily_report_without_tasks_test.sql` (49 checks): no task, one, several, without updating; Update Progress (assignee only); revision and resubmission; two Team Leads; no Team Lead; double submission; another person's report or task; Performance Management; AI Studio to HR.
+* `supabase/tests/daily_report_progress.test.ts` (unit), the "daily report API" checks of `api_integration.test.ts`, and the browser tests `ui_task_reports_performance` (no task, task cards, Update Progress, a failed submission, several clicks, phone) and `ui_ai_studio_daily_report` (task cards, Update Progress).

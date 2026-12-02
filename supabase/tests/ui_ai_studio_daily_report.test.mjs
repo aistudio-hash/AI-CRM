@@ -96,6 +96,12 @@ const api = async (req, res) => {
   }
   if (p === `/ai-studio/reports/${REPORT_ID}`) return ok(reportDetail());
   if (/^\/ai-studio\/tasks\/[0-9a-f-]{36}\/reports$/.test(p)) return ok([]);
+  // (20270326000100) Update Progress from the Daily Report: the task's own update
+  if (/^\/ai-studio\/tasks\/[0-9a-f-]{36}\/update$/.test(p) && req.method === 'POST') {
+    const t = TASKS[p.split('/')[3]];
+    Object.assign(t, { status: json.status, progress: json.status === 'COMPLETED' ? 100 : json.progress });
+    return ok({ ...t });
+  }
   if (/^\/ai-studio\/tasks\/[0-9a-f-]{36}$/.test(p)) {
     const t = TASKS[p.split('/').pop()];
     return ok({ id: t.id, projectId: t.projectId, projectName: t.projectName, title: t.title, description: null, priority: 'LOW', status: t.status, progress: t.progress, dueDate: null,
@@ -131,14 +137,36 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mountForm());
 
-    // 2. the tasks, grouped by project, searchable
-    await page.getByRole('group', { name: 'Your tasks by project' }).waitFor();
-    const groupNames = await page.locator('fieldset legend').allInnerTexts();
-    check(groupNames.length === 2 && groupNames.some(g => /AI CRM/i.test(g)) && groupNames.some(g => /AI Website/i.test(g)), `${label}: the tasks are grouped by project`, groupNames);
-    check(/Cross-team · AI Lead Two/.test(await page.locator('label', { hasText: 'Blockers to be found' }).innerText()), `${label}: a cross-team task says who gave it`);
+    // 2. the tasks (20270326000100: one card each, with its project, who gave it and Update Progress), searchable
+    await page.getByTestId('assigned-tasks-panel').waitFor();
+    await page.getByTestId('assigned-task-card').first().waitFor();
+    const cardTexts = await page.getByTestId('assigned-task-card').allInnerTexts();
+    check(cardTexts.some(t => /Project: AI CRM/i.test(t)) && cardTexts.some(t => /Project: AI Website/i.test(t)), `${label}: each task shows its project`, cardTexts);
+    const blockers = await page.getByTestId('assigned-task-card').filter({ hasText: 'Blockers to be found' }).innerText();
+    check(/cross-team/i.test(blockers) && /Assigned by: AI Lead Two/.test(blockers), `${label}: a cross-team task says who gave it`, blockers);
     await page.getByPlaceholder('Search tasks or projects').fill('website dev');
-    check(await page.locator('fieldset label').count() === 1, `${label}: the search narrows the list`);
+    check(await page.getByTestId('assigned-task-card').count() === 1, `${label}: the search narrows the list`);
     await page.getByPlaceholder('Search tasks or projects').fill('');
+
+    // (20270326000100) Update Progress on a task, on this page: the task's own update; the card shows it at once; nothing is submitted
+    {
+      const card = page.getByTestId('assigned-task-card').filter({ hasText: 'Not started yet' });
+      const saved = { ...TASKS[Object.keys(TASKS).find(k => TASKS[k].title === 'Not started yet')] };
+      const optionsBefore = calls.filter(c => c.path.endsWith('/daily-reports/options')).length;
+      await card.getByRole('button', { name: 'Update Progress' }).click();
+      await card.getByTestId('task-progress-input').fill('30');
+      await card.getByTestId('task-work-completed').fill('Set up the project folders and the first page');
+      await card.getByTestId('task-remarks').fill('Waiting for the logo');
+      await card.getByTestId('task-progress-save').click();
+      await card.getByText('Progress saved').waitFor();
+      const upd = calls.filter(c => c.method === 'POST' && /\/ai-studio\/tasks\/[0-9a-f-]{36}\/update$/.test(c.path)).pop();
+      check(upd && upd.body.status === 'IN_PROGRESS' && upd.body.progress === 30 && /Work completed: Set up the project folders/.test(upd.body.note) && /Remarks: Waiting for the logo/.test(upd.body.note),
+        `${label}: Update Progress saves on the task (status, %, the work in its note)`, upd?.body);
+      check(/30%/.test(await card.innerText()) && calls.filter(c => c.path.endsWith('/daily-reports/options')).length > optionsBefore
+        && !calls.some(c => c.method === 'POST' && c.path.endsWith('/daily-reports')), `${label}: the card shows the new progress at once, and no report is sent`);
+      Object.assign(TASKS[saved.id], saved);
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    }
 
     // nothing picked and nothing typed: the in-app message, no request (20270312000100: Work Completed is required, 10 to 150 words)
     await page.getByRole('button', { name: 'Submit Daily Report' }).click();

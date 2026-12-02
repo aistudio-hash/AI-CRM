@@ -4859,7 +4859,13 @@ export type WorkReportContent = Partial<Record<ReportFieldKey, string>> & { atta
   /** (20270312000100) the daily report's Work Pending (Work Completed is `workCompleted`, the Additional Note is `remarks`). */
   pendingWork?: string };
 /** One task the member can pick for a report (work_reports_my_tasks). */
-export interface ReportTaskOption { id: string; title: string; status: string; priority: string; dueDate: string | null; progress: number; completedAt: string | null; assignedAt: string }
+export interface ReportTaskOption {
+  id: string; title: string; status: string; priority: string; dueDate: string | null; progress: number; completedAt: string | null; assignedAt: string;
+  /** 20270326000100 (absent on an older database): the Daily Report's task card and its Update Progress form. */
+  assignedBy?: string | null; customer?: string | null; lastUpdateNote?: string | null; lastUpdateAt?: string | null; canUpdate?: boolean;
+}
+/** 20270326000100: Update Progress from the Daily Report saved on the task (submit_work_update's answer). */
+export interface TaskProgressSaved { id: string; taskId: string; status: string; progress: number; at: string; requestId: string | null }
 export type ReportApprovalStage = 'TEAM_LEAD' | 'DEPARTMENT_HEAD';
 export type ReportStageStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED';
 
@@ -4930,6 +4936,8 @@ export interface ReportContext {
   name: string;
   team: string | null;
   reportsTo: { id: string; name: string }[];
+  /** 20270326000100: how a Team Member's daily report is routed (their Team Lead, any Team Lead of the team, or the Department Head); absent before that migration. */
+  memberRoute?: 'TEAM_LEAD' | 'TEAM_LEADS' | 'DEPARTMENT_HEAD' | null;
   pendingReview: number;
   /** Department Head: Team Lead reports waiting / Team Member reports the Team Leads approved and that wait for the head. */
   pendingLeadReports?: number;
@@ -6588,7 +6596,11 @@ export interface AiStudioReportWorkSummary { projects: number; tasks: number; co
 export interface AiStudioDailyReportOptions {
   date: string;
   existingReportId: string | null;
-  tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number }[];
+  tasks: {
+    id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
+    /** 20270326000100 (absent on an older database) */
+    dueDate?: string | null; assignedAt?: string | null; canUpdate?: boolean;
+  }[];
 }
 export interface AiStudioDailyReportPreview { date: string; work: AiStudioReportWorkTask[]; summary: AiStudioReportWorkSummary; updateIds: string[] }
 /** A task's own part of the daily reports that mention it (whoever may see the task, e.g. the Team Lead who gave it). */

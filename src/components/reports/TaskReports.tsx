@@ -35,7 +35,7 @@ const FILTERS: { id: '' | TaskReportStatus; label: string }[] = [
 interface Draft { taskId: string; reportDate: string; workCompleted: string; pendingWork: string; remarks: string }
 const emptyDraft = (taskId = ''): Draft => ({ taskId, reportDate: officeToday(), workCompleted: '', pendingWork: '', remarks: '' });
 
-const TaskReportForm: React.FC<{ initial: Draft | null; onDone: (r: TaskDailyReport) => void; onCancel?: () => void }> = ({ initial, onDone, onCancel }) => {
+const TaskReportForm: React.FC<{ initial: Draft | null; onDone: (r: TaskDailyReport) => void; onCancel?: () => void; onWriteDailyReport?: () => void }> = ({ initial, onDone, onCancel, onWriteDailyReport }) => {
   const [tasks, setTasks] = useState<TaskReportTaskOption[] | null>(null);
   const [loadError, setLoadError] = useState('');
   const [d, setD] = useState<Draft>(initial ?? emptyDraft());
@@ -81,6 +81,18 @@ const TaskReportForm: React.FC<{ initial: Draft | null; onDone: (r: TaskDailyRep
 
   if (loadError) return <ErrorBanner message={loadError} />;
   if (!tasks) return <Spinner />;
+  // (20270326000100) a task report is about a task; with none, the person is not stuck in front of a Submit that cannot work: the daily report
+  // (Submit Daily Report tab) needs no task
+  if (tasks.length === 0 && !initial) {
+    return (
+      <Card className="p-4 sm:p-5">
+        <div className="space-y-3" data-testid="task-report-no-tasks">
+          <p className="text-sm text-slate-700">No assigned tasks available. You can still submit your daily report.</p>
+          {onWriteDailyReport ? <button type="button" className={btn.primary} onClick={onWriteDailyReport} data-testid="go-daily-report">Write your Daily Report</button> : null}
+        </div>
+      </Card>
+    );
+  }
   return (
     <Card className="p-4 sm:p-5">
       <form onSubmit={submit} className="space-y-4" noValidate data-testid="task-report-form">
@@ -88,7 +100,6 @@ const TaskReportForm: React.FC<{ initial: Draft | null; onDone: (r: TaskDailyRep
           <h2 className="text-base font-bold text-slate-900">{initial ? 'Correct and resubmit your Daily Report' : 'Daily Report'}</h2>
           <p className="text-xs text-slate-500">Tell your Team Lead what you did on an assigned task today. One report for each task and day; your Team Lead approves it or returns it for correction.</p>
         </div>
-        {tasks.length === 0 ? <p className="rounded-xl bg-slate-50 px-3 py-3 text-sm text-slate-500">You have no assigned task to report on.</p> : null}
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Assigned task" htmlFor="tr-task" required error={errors.taskId}>
             <select id="tr-task" className={`${selectCls} w-full`} value={d.taskId} onChange={set('taskId')} disabled={saving || !!initial} aria-invalid={!!errors.taskId}>
@@ -339,7 +350,7 @@ export const MemberTaskReports: React.FC<{ memberId: string; from: string; to: s
  *   Team Lead: the team's reports; approve one or return it with a reason.
  *   Department Head: every report of the department with its approval status (read-only).
  */
-export const TaskReports: React.FC<{ level: 'MEMBER' | 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OTHER' }> = ({ level }) => {
+export const TaskReports: React.FC<{ level: 'MEMBER' | 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OTHER'; onWriteDailyReport?: () => void }> = ({ level, onWriteDailyReport }) => {
   const [reloadKey, setReloadKey] = useState(0);
   const [editing, setEditing] = useState<Draft | null>(null);
   const [banner, setBanner] = useState('');
@@ -352,6 +363,7 @@ export const TaskReports: React.FC<{ level: 'MEMBER' | 'TEAM_LEAD' | 'DEPARTMENT
         <TaskReportForm
           key={editing?.taskId ?? 'new'}
           initial={editing}
+          onWriteDailyReport={onWriteDailyReport}
           onCancel={editing ? () => setEditing(null) : undefined}
           onDone={r => { setEditing(null); bump(); setBanner(`Your report on “${r.taskTitle}” for ${dateLabel(r.reportDate)} was sent to your Team Lead (Pending).`); }}
         />

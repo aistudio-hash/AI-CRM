@@ -25,6 +25,10 @@ const tasks = [
 ];
 let reports: any[] = [];
 let workReports: any[] = [];
+// (20270326000100) the work report's own copy of the tasks (Update Progress changes them; the task report sections keep theirs)
+const wrStart = () => tasks.map((t, i) => ({ ...t, completedAt: null, assignedBy: 'Leena Lead', customer: i === 0 ? 'Sharma Traders' : null, canUpdate: true }));
+let wrTasks = wrStart();
+w.__wrNoTasks = false; w.__wrFailSubmitOnce = false; w.__wrFailProgressOnce = false;
 const history: Record<string, any[]> = {};
 let role: 'MEMBER' | 'TEAM_HEAD' | 'DEPARTMENT_HEAD' | 'SUPER_ADMIN' = 'MEMBER';
 // the Super Admin's departments (the department picker of their Performance Management)
@@ -76,9 +80,22 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const fail = (status: number, code: string, message: string) => new Response(JSON.stringify({ success: false, error: { code, message } }), { status, headers: { 'Content-Type': 'application/json' } });
   if (p === '/task-reports/my-tasks') return ok(tasks);
   // (20270312000100) the work report of the Reports menu: the same three fields (a fake that keeps what it is sent)
-  if (p === '/work-reports/my-tasks') return ok(tasks.map(t => ({ ...t, completedAt: null })));
+  if (p === '/work-reports/my-tasks') return ok(w.__wrNoTasks ? [] : wrTasks);
+  // (20270326000100) Update Progress from the Daily Report: the task changes, nothing else
+  const prog = p.match(/^\/work-reports\/my-tasks\/([^/]+)\/progress$/);
+  if (prog && method === 'POST') {
+    if (w.__wrFailProgressOnce) { w.__wrFailProgressOnce = false; return fail(409, 'CONFLICT', 'This is the same as your last update. Say what changed since then.'); }
+    const t = wrTasks.find(x => x.id === prog[1]);
+    if (!t) return fail(404, 'NOT_FOUND', 'Task not found.');
+    Object.assign(t, { status: body.status === 'ON_HOLD' ? 'BLOCKED' : body.status, progress: body.progress, canUpdate: body.status !== 'COMPLETED', completedAt: body.status === 'COMPLETED' ? new Date().toISOString() : null });
+    return ok({ id: 'u1', taskId: t.id, status: t.status, progress: t.progress, at: new Date().toISOString(), requestId: null });
+  }
   if (p === '/work-reports' && method === 'POST') { workReports.push({ ...body, id: `wr${workReports.length + 1}` }); return ok({ id: `wr${workReports.length}`, status: 'DRAFT', kind: 'MEMBER', ...body }); }
-  if (/^\/work-reports\/wr\d+\/submit$/.test(p)) return ok({ id: p.split('/')[2], status: 'SUBMITTED', kind: 'MEMBER' });
+  if (/^\/work-reports\/wr\d+\/submit$/.test(p)) {
+    if (w.__wrFailSubmitOnce) { w.__wrFailSubmitOnce = false; return fail(503, 'SERVICE_UNAVAILABLE', 'The server could not save your report right now. Please try again.'); }
+    return ok({ id: p.split('/')[2], status: 'SUBMITTED', kind: 'MEMBER' });
+  }
+  if (/^\/work-reports\/wr\d+$/.test(p) && method === 'PATCH') { const i = Number(p.split('wr')[1]) - 1; if (workReports[i]) Object.assign(workReports[i], body); return ok({ id: p.split('/')[2], status: 'DRAFT', kind: 'MEMBER', ...body }); }
   if (p === '/task-reports' && method === 'POST') {
     const t = tasks.find(x => x.id === body.taskId)!;
     const date = body.reportDate || TODAY;
@@ -201,7 +218,7 @@ w.mount = (what: 'reports-member' | 'reports-lead' | 'reports-head' | 'perf-memb
 };
 w.aiReports = () => aiReports;
 w.workReports = () => workReports;
-w.reset = () => { aiReports = []; workReports = []; w.__workDone = false; try { localStorage.clear(); } catch { /* ignore */ } reports = []; memberRec = rec('PENDING', { canDecide: true }); leadRec = rec('PENDING', { id: 'rec2' }); w.__calls = []; strict = true; waiting = 0; };
+w.reset = () => { aiReports = []; workReports = []; w.__workDone = false; wrTasks = wrStart(); w.__wrNoTasks = false; w.__wrFailSubmitOnce = false; w.__wrFailProgressOnce = false; try { localStorage.clear(); } catch { /* ignore */ } reports = []; memberRec = rec('PENDING', { canDecide: true }); leadRec = rec('PENDING', { id: 'rec2' }); w.__calls = []; strict = true; waiting = 0; };
 /** A waiting report of the member on the first task (for the Team Lead's drill-down). */
 w.seedReport = () => {
   const t = tasks[0];

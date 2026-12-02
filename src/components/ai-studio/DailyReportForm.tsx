@@ -11,7 +11,15 @@ import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head
 import { TaskDialog } from './AiStudioTasks';
 import { notifyAiStudioChanged } from './aiStudioEvents';
 import { ReportWorkView, WorkSummary } from './ReportWork';
-import { TaskStatusBadge, dateText, todayIso, useLoad } from './ui';
+import { TASK_STATUS_LABELS, dateText, todayIso, useLoad } from './ui';
+import { AssignedTasksPanel, type DailyTaskCard } from '../reports/AssignedTasksPanel';
+import type { DailyTaskProgressInput } from '../../../shared/validation';
+
+/** (20270326000100) Update Progress from the Daily Report goes to the task's own record (ai_studio_task_update): its one note carries the three answers. */
+const progressNote = (i: DailyTaskProgressInput) => [
+  i.workCompleted ? `Work completed: ${i.workCompleted}` : '', i.workPending ? `Work pending: ${i.workPending}` : '',
+  i.remarks ? `${i.status === 'ON_HOLD' ? 'On hold because' : 'Remarks'}: ${i.remarks}` : ''
+].filter(Boolean).join('\n');
 
 /**
  * The consolidated daily report (20270219000100): one report for the day, built from the work the person ALREADY recorded on their tasks.
@@ -41,6 +49,8 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const [error, setError] = useState('');
   const [openTask, setOpenTask] = useState<string | null>(null);
   const [previewVersion, setPreviewVersion] = useState(0);
+  // one submission at a time, even for two clicks before the button is re-rendered as disabled
+  const running = useRef(false);
 
   const options = useLoad<AiStudioDailyReportOptions>(() => aiStudioApi.dailyReportOptions(date), [date]);
   // a task that is not offered for the new date is dropped from the choice
@@ -94,6 +104,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   };
 
   const save = async (submit: boolean) => {
+    if (running.current) return;
     const body = {
       reportDate: date, taskIds: selected, ...text, workDescription: editing?.workDescription ?? undefined, submit,
       expectedUpdateIds: submit ? (preview?.updateIds ?? []) : undefined
@@ -102,6 +113,9 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
     const parsed = aiStudioDailyReportSchema.safeParse(body);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Please check the form.'); return; }
     if (submit) {
+      // (20270326000100) Submit is never silently disabled: each reason is said next to the button
+      if (!ctx.data?.hasReviewer) { setError('Nobody can review your report yet: you have no Team Lead and no Department Head is set. Ask HR or the Super Admin. You can save a draft meanwhile.'); return; }
+      if (selected.length > 0 && previewError) { setError('Your work on the selected tasks could not be loaded. Retry it above, or untick the tasks and describe the work instead.'); return; }
       if (selected.length > 0 && (previewLoading || !preview)) { setError('The report is still being prepared. Try again in a moment.'); return; }
       const s = preview?.summary;
       const ok = await confirmAction({
@@ -115,6 +129,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       });
       if (!ok) return;
     }
+    running.current = true;
     setSaving(submit ? 'submit' : 'draft');
     setError('');
     try {
@@ -127,8 +142,23 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       if (err instanceof ApiError && /updated while you were preparing/i.test(err.message)) setPreviewVersion(v => v + 1);
       setError(errorMessage(err));
       setSaving(null);
+    } finally {
+      running.current = false;
     }
   };
+
+  // (20270326000100) Update Progress on a task from this page: the task's record, then the list and the fetched work are read again; what was typed stays
+  const saveProgress = async (taskId: string, i: DailyTaskProgressInput) => {
+    await aiStudioApi.updateTask(taskId, { status: i.status, progress: i.status === 'COMPLETED' ? 100 : i.progress, note: progressNote(i) || undefined });
+    notifyAiStudioChanged();
+    options.reload();
+    setPreviewVersion(v => v + 1);
+  };
+  const cards: DailyTaskCard[] | null = options.data ? groups.flatMap(g => g.tasks).map(t => ({
+    id: t.id, title: t.title, context: { label: 'Project', value: t.crossTeam ? `${t.projectName} (cross-team)` : t.projectName }, assignedBy: t.assignedByName,
+    assignedAt: t.assignedAt ?? null, dueDate: t.dueDate ?? null, status: t.status, statusLabel: TASK_STATUS_LABELS[t.status] ?? t.status, progress: t.progress,
+    canUpdate: t.canUpdate ?? t.status !== 'COMPLETED'
+  })) : null;
 
   if (ctx.loading && !ctx.data) return <Spinner label="Loading the report form…" />;
   if (ctx.error) return <ErrorBanner message={ctx.error} onRetry={ctx.reload} />;
@@ -167,42 +197,15 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
 
       {/* 2. Select tasks */}
       <Card className="p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-extrabold text-slate-900">Tasks you worked on</h3>
-          <span className="text-xs text-slate-500">{selected.length} selected</span>
-        </div>
-        <label className="relative block">
+        {tasks.length > 0 && <label className="relative block">
           <span className="sr-only">Search your tasks</span>
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input type="search" className={`${fieldCls} pl-9`} placeholder="Search tasks or projects" value={search} onChange={e => setSearch(e.target.value)} />
-        </label>
-        {options.error && <ErrorBanner message={options.error} onRetry={options.reload} />}
-        {options.loading && !options.data && <Spinner label="Loading your tasks…" />}
-        {options.data && tasks.length === 0 && <p className="text-sm text-slate-500">You have no task open on {dateText(date)}. Describe your work below (no specific task).</p>}
-        <div className="max-h-72 overflow-y-auto space-y-3 pr-1" role="group" aria-label="Your tasks by project">
-          {groups.map(g => (
-            <fieldset key={g.projectId}>
-              <legend className="text-[11px] font-extrabold uppercase tracking-[0.05em] text-slate-500 mb-1">{g.projectName}</legend>
-              <ul className="space-y-1">
-                {g.tasks.map(t => (
-                  <li key={t.id}>
-                    <label className="flex items-start gap-2.5 rounded-lg px-2 py-1.5 hover:bg-slate-50 cursor-pointer">
-                      <input type="checkbox" className="mt-1 h-4 w-4 rounded border-slate-300" checked={selected.includes(t.id)} onChange={() => toggle(t.id)} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block text-sm font-semibold text-slate-900 break-words">{t.title}</span>
-                        <span className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-500">
-                          <TaskStatusBadge status={t.status} /> {t.progress}%
-                          {t.crossTeam && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Cross-team · {t.assignedByName}</span>}
-                          {t.updatesOnDate > 0 && <span className="text-emerald-700 font-semibold">{t.updatesOnDate} update{t.updatesOnDate === 1 ? '' : 's'} on this date</span>}
-                        </span>
-                      </span>
-                    </label>
-                  </li>
-                ))}
-              </ul>
-            </fieldset>
-          ))}
-        </div>
+        </label>}
+        {/* (20270326000100) the assigned tasks, each with Update Progress on this page; ticking one adds its recorded work to the report */}
+        <AssignedTasksPanel tasks={options.error ? null : cards} error={options.error || undefined} onRetry={options.reload} onSave={saveProgress}
+          selected={new Set(selected)} onToggle={toggle} selectLabel="I worked on this task" emptyText={tasks.length ? 'No task matches your search.' : undefined}
+          hint={tasks.length ? `Tick the tasks you worked on ${dateText(date)} (${selected.length} selected): their recorded work is added below. Updating a task is optional and does not submit the report.` : undefined} />
         {selected.length === 0 && tasks.length > 0 && <p className="text-xs text-slate-500">No task selected: the report is for work without a specific task (meetings, research). Describe it below.</p>}
       </Card>
 
@@ -234,7 +237,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
         <div className="flex flex-col-reverse gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:justify-end">
           {onCancel && <button type="button" className={ghostBtn} disabled={!!saving} onClick={onCancel}>Cancel</button>}
           <button type="button" className={ghostBtn} disabled={!!saving} onClick={() => void save(false)}>{saving === 'draft' ? 'Saving…' : 'Save draft'}</button>
-          <button type="submit" className={primaryBtn} disabled={!!saving || !ctx.data?.hasReviewer || !withinLimits}
+          <button type="submit" className={primaryBtn} disabled={!!saving || !withinLimits} aria-busy={saving === 'submit'}
             data-testid="daily-submit">{saving === 'submit' ? 'Submitting…' : 'Submit Daily Report'}</button>
         </div>
       </Card>

@@ -343,6 +343,117 @@ try {
     && await wrPhone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'phone: the three fields are stacked, full width, with no sideways scrolling', boxes);
   await wrPhone.close();
   await page.setViewportSize({ width: 1280, height: 1000 });
+
+  // ===== (20270326000100) the Daily Report with and without assigned tasks, Update Progress on the page, a Submit that always answers
+  const WC = 'Prepared the price list for the new branch and answered every customer call that came in today';
+  const wcBox = pg => pg.locator('textarea[id$="-w-workCompleted"]');
+  const calls = (pg, re, m) => pg.evaluate(([r, mm]) => window.__calls.filter(c => new RegExp(r).test(c.path) && (!mm || c.method === mm)).length, [re.source, m]);
+  // 1. no assigned task: said in one line, and the report is submitted to the Team Lead
+  await page.evaluate(() => { window.reset(); window.__wrNoTasks = true; });
+  await mount(page, 'work-report');
+  await page.getByTestId('no-assigned-tasks').waitFor();
+  check((await page.getByTestId('no-assigned-tasks').innerText()) === 'No assigned tasks available. You can still submit your daily report.', 'no tasks: the one-line message');
+  check(/Your Team Lead Leena Lead approves it/.test(await page.getByTestId('report-route').innerText()), 'no tasks: the form says it goes to the Team Lead');
+  await wcBox(page).fill(WC);
+  await page.getByRole('button', { name: 'Submit Daily Report' }).click();
+  await page.waitForFunction(() => window.__workDone === true);
+  const noTaskSent = await page.evaluate(() => window.workReports()[0]);
+  check(noTaskSent && noTaskSent.content.workCompleted === WC && Array.isArray(noTaskSent.content.assignedTasks) && noTaskSent.content.assignedTasks.length === 0
+    && await calls(page, /\/submit$/, 'POST') === 1, 'no tasks: the report is saved and submitted (no task needed)', noTaskSent);
+
+  // 2. tasks: each card with its details and Update Progress; the report text is kept; nothing leaves the page
+  await page.evaluate(() => window.reset());
+  await mount(page, 'work-report');
+  await page.getByTestId('assigned-task-card').first().waitFor();
+  const cards = page.getByTestId('assigned-task-card');
+  check(await cards.count() === 2, 'tasks: one card per assigned task (one and several)', await cards.count());
+  const first = await cards.first().innerText();
+  check(/Update the account list/.test(first) && /Customer: Sharma Traders/.test(first) && /Assigned by: Leena Lead/.test(first) && /Assigned on:/.test(first) && /Deadline:/.test(first)
+    && /In Progress/.test(first) && /10%/.test(first) && await cards.first().getByRole('button', { name: 'Update Progress' }).isVisible(), 'tasks: name, customer, assigned by and on, deadline, status, progress, Update Progress', first);
+  await wcBox(page).fill(WC);
+  const urlBefore = page.url();
+  await cards.first().getByRole('button', { name: 'Update Progress' }).click();
+  const form = page.getByTestId('task-progress-form');
+  await form.waitFor();
+  // validation of the update, nothing sent
+  await form.getByTestId('task-status-select').selectOption('ON_HOLD');
+  await form.getByTestId('task-progress-save').click();
+  await form.getByText('Say why the task is on hold (at least 10 characters).').waitFor();
+  check(await calls(page, /\/progress$/, 'POST') === 0, 'progress: On Hold needs its reason first (nothing is sent)');
+  await form.getByTestId('task-status-select').selectOption('IN_PROGRESS');
+  await form.getByTestId('task-progress-input').fill('60');
+  // Enter in a one-line field of the update never submits the report
+  await form.getByTestId('task-progress-input').press('Enter');
+  await page.waitForTimeout(200);
+  check(await calls(page, /\/submit$/, 'POST') === 0 && await calls(page, /^\/work-reports$/, 'POST') === 0, 'progress: Enter in the form does not submit the report');
+  await form.getByTestId('task-work-completed').fill('Updated sixty accounts with their new phone numbers');
+  // a refused update says why and keeps what was typed
+  await page.evaluate(() => { window.__wrFailProgressOnce = true; });
+  await form.getByTestId('task-progress-save').click();
+  await page.getByTestId('task-progress-error').waitFor();
+  check(/same as your last update/.test(await page.getByTestId('task-progress-error').innerText()) && await form.getByTestId('task-work-completed').inputValue() === 'Updated sixty accounts with their new phone numbers',
+    'progress: a refused update shows the reason and keeps the form');
+  await form.getByTestId('task-progress-save').click();
+  await page.getByText('Progress saved').waitFor();
+  const progBody = await page.evaluate(() => window.__calls.filter(c => c.path.endsWith('/progress')).pop()?.body);
+  check(progBody && progBody.status === 'IN_PROGRESS' && progBody.progress === 60 && progBody.workCompleted === 'Updated sixty accounts with their new phone numbers',
+    'progress: saved on the task through the API (status, %, work completed)', progBody);
+  check(/60%/.test(await cards.first().innerText()) && await page.getByTestId('task-progress-form').count() === 0, 'progress: the card shows the new progress at once');
+  check(await wcBox(page).inputValue() === WC && page.url() === urlBefore && !(await page.evaluate(() => window.__workDone)), 'progress: the report text is kept, the page stays, and the report is not submitted');
+  // completing a task from here
+  await cards.nth(1).getByRole('button', { name: 'Update Progress' }).click();
+  await page.getByTestId('task-status-select').selectOption('COMPLETED');
+  check(await page.getByTestId('task-progress-input').inputValue() === '100', 'progress: Completed sets 100%');
+  await page.getByTestId('task-work-completed').fill('Filed all the overdue paperwork with the accounts team');
+  await page.getByTestId('task-progress-save').click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="task-progress-form"]').length === 0);
+  check(/Completed/.test(await cards.nth(1).getByTestId('task-status').innerText()) && /100%/.test(await cards.nth(1).innerText()), 'progress: the completed task shows Completed, 100%');
+  // 3. submit with the tasks; the completed one counts as completed
+  await page.getByRole('button', { name: 'Submit Daily Report' }).click();
+  await page.waitForFunction(() => window.__workDone === true);
+  const withTasks = await page.evaluate(() => window.__calls.filter(c => /^\/work-reports\/wr\d+$/.test(c.path) && c.method === 'PATCH').pop()?.body ?? window.workReports()[0]);
+  check(withTasks.content.workCompleted === WC && withTasks.content.assignedTasks.length === 2 && withTasks.content.completedTasks.length === 1, 'tasks: submitted with both tasks, the finished one as completed', withTasks.content);
+
+  // 4. a report without touching any task; the first Submit fails: the error is shown, the text stays, the second works
+  await page.evaluate(() => { window.reset(); window.__wrFailSubmitOnce = true; });
+  await mount(page, 'work-report');
+  await page.getByTestId('assigned-task-card').first().waitFor();
+  await wcBox(page).fill(WC);
+  await page.getByRole('button', { name: 'Submit Daily Report' }).click();
+  await page.getByTestId('report-form-problem').waitFor();
+  check(/could not save your report right now/.test(await page.getByTestId('report-form-problem').innerText()) && await wcBox(page).inputValue() === WC && !(await page.evaluate(() => window.__workDone)),
+    'submit failed: the real reason is shown, nothing typed is lost, no success');
+  await page.getByRole('button', { name: 'Submit Daily Report' }).click();
+  await page.waitForFunction(() => window.__workDone === true);
+  check(await calls(page, /^\/work-reports$/, 'POST') === 1 && await calls(page, /\/progress$/, 'POST') === 0, 'submit again: the same report (no second one), without any task update');
+
+  // 5. several clicks on Submit: one report, one submission
+  await page.evaluate(() => window.reset());
+  await mount(page, 'work-report');
+  await page.getByTestId('assigned-task-card').first().waitFor();
+  await wcBox(page).fill(WC);
+  const submitBtn = page.getByTestId('report-submit');
+  await Promise.all([submitBtn.click({ force: true }), submitBtn.click({ force: true }).catch(() => undefined), submitBtn.dblclick({ force: true }).catch(() => undefined)]);
+  await page.waitForFunction(() => window.__workDone === true);
+  await page.waitForTimeout(300);
+  check(await calls(page, /^\/work-reports$/, 'POST') === 1 && await calls(page, /\/submit$/, 'POST') === 1, 'several clicks: one report and one submission');
+
+  // 6. phone: the tasks and the update form fit, nothing scrolls sideways, Submit is reachable
+  const ph = await newPage({ width: 360, height: 760 });
+  await ph.evaluate(() => window.reset());
+  await mount(ph, 'work-report');
+  await ph.getByTestId('assigned-task-card').first().waitFor();
+  await ph.getByTestId('assigned-task-card').first().getByRole('button', { name: 'Update Progress' }).click();
+  await ph.getByTestId('task-progress-form').waitFor();
+  check(await ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'phone: the task cards and the update form fit without sideways scrolling');
+  await ph.getByTestId('task-progress-form').getByRole('button', { name: 'Cancel' }).click();
+  await wcBox(ph).fill(WC);
+  await ph.getByTestId('report-submit').scrollIntoViewIfNeeded();
+  await ph.getByTestId('report-submit').click();
+  await ph.waitForFunction(() => window.__workDone === true);
+  check(true, 'phone: Submit Daily Report works');
+  await ph.close();
+  await page.evaluate(() => window.reset());
   await mount(page, 'work-report');
   await page.getByTestId('report-word-fields').waitFor();
   const [b1, b2, b3] = await Promise.all(['workCompleted', 'pendingWork', 'remarks'].map(k => page.locator(`textarea[id$="-w-${k}"]`).boundingBox()));

@@ -461,6 +461,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/work-reports/inbox', handler: workReports.inbox },
   { method: 'GET', path: '/work-reports/member-approvals', handler: workReports.memberApprovals },
   { method: 'GET', path: '/work-reports/my-tasks', handler: workReports.myTasks },
+  // (20270326000100) Update Progress on an assigned task from the Daily Report: the task's own record (submit_work_update)
+  { method: 'POST', path: '/work-reports/my-tasks/:id/progress', handler: workReports.taskProgress, options: S },
   { method: 'GET', path: '/work-reports/team-box', handler: workReports.teamBox },
   { method: 'GET', path: '/work-reports/department', handler: workReports.department },
   { method: 'POST', path: '/work-reports/package', handler: workReports.submitPackage, options: S },

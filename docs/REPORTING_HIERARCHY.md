@@ -72,3 +72,7 @@ AI Studio weekly pages answer with an error and the three new weekly fields are 
 Operations Head, AI Studio out of the normal cycle, no duplicates, the existing flows), `ai_studio_hr_performance_test.sql` (updated: the Team Lead's approval
 is final), the "Reporting hierarchy" and updated AI Studio blocks of `api_integration.test.ts`, `report_hierarchy.test.ts` (schemas) and
 `ui_ai_studio_hr.test.mjs` (Daily Reports – AI Studio, the weekly report for the Team Lead and the Super Admin).
+
+## A Team Member without a direct Team Lead (migration `20270326000100`)
+
+The hierarchy above is unchanged. Only the Team Lead step of a Team Member whose own Team Lead cannot be worked out changed, so their daily report is no longer refused: in a team with several Team Leads and none chosen for them, any of the team's Team Leads decides (the first decision counts); in a team with no Team Lead, the Department Head decides it at that step and their decision is final. Details in [DAILY_REPORT_FIELDS.md](DAILY_REPORT_FIELDS.md).

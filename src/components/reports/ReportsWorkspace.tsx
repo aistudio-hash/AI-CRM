@@ -89,7 +89,10 @@ const ReportsWorkspace: React.FC = () => {
       // (20270319000100) the success message is shown only once the database confirmed the submission (onDone runs after work_report_submit answered)
       const names = ctx?.reportsTo.map(x => x.name).join(', ') ?? '';
       setBanner(ctx?.level === 'MEMBER'
-        ? `Daily report submitted successfully and sent to your Team Lead for approval.${names ? ` It is now Pending Team Lead Approval with ${names}.` : ''}`
+        // (20270326000100) said as it was routed: the Team Lead, the team's Team Leads, or (no Team Lead) the Department Head
+        ? ctx.memberRoute === 'DEPARTMENT_HEAD'
+          ? `Daily report submitted successfully and sent to your Department Head for approval.${names ? ` It is now Pending Approval with ${names}.` : ''}`
+          : `Daily report submitted successfully and sent to your Team Lead for approval.${names ? ` It is now Pending Team Lead Approval with ${names}.` : ''}`
         : ctx?.level === 'TEAM_LEAD' ? `Daily report submitted successfully and sent to your Department Head for approval.${names ? ` It is waiting for ${names}.` : ''}`
         : `"${r.title}" was submitted${names ? ` to ${names}` : ''}.`);
       if (ctx?.level === 'MEMBER') setTab('mine');
@@ -120,11 +123,11 @@ const ReportsWorkspace: React.FC = () => {
       <Tabs tabs={tabs} value={tab} onChange={t => { setTab(t); setBanner(''); }} />
       {banner ? <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">{banner}</div> : null}
 
-      {tab === 'taskReports' && (ctx.level === 'MEMBER' || ctx.level === 'TEAM_LEAD' || ctx.level === 'DEPARTMENT_HEAD') ? <TaskReports level={ctx.level} /> : null}
+      {tab === 'taskReports' && (ctx.level === 'MEMBER' || ctx.level === 'TEAM_LEAD' || ctx.level === 'DEPARTMENT_HEAD') ? <TaskReports level={ctx.level} onWriteDailyReport={kind ? () => { setTab(formTab); setBanner(''); } : undefined} /> : null}
 
       {tab === formTab && kind ? (
         <div className="space-y-4">
-          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} initial={editing} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
+          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} memberRoute={ctx.memberRoute} initial={editing} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
           {ctx.level !== 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={ctx.level === 'TEAM_LEAD' ? openOwn : openReport} onEdit={startEdit} kind={kind} /> : null}
         </div>
       ) : null}

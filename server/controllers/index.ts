@@ -1178,6 +1178,7 @@ export const workReportsController = {
   review: (async ctx => ok(await svc(ctx).workReports.review(ctx.params.id, ctx.req.body))) as Handler,
   memberApprovals: (async ctx => ok(await svc(ctx).workReports.memberApprovals(ctx.req.query))) as Handler,
   myTasks: (async ctx => ok(await svc(ctx).workReports.myTasks())) as Handler,
+  taskProgress: (async ctx => ok(await svc(ctx).workReports.taskProgress(ctx.params.id, ctx.req.body))) as Handler,
   teamBox: (async ctx => ok(await svc(ctx).workReports.teamBox(ctx.req.query))) as Handler,
   department: (async ctx => ok(await svc(ctx).workReports.department(ctx.req.query))) as Handler,
   submitPackage: (async ctx => ok(await svc(ctx).workReports.submitPackage(ctx.req.body))) as Handler,
