@@ -4541,3 +4541,32 @@ export const deskCustomersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+
+// ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
+export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
+
+// ---- Daily Report: Previous Reports (migration 20270326000100): the author's own reports, edit and resubmit ----
+export const PREVIOUS_REPORT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'RETURNED', 'RESUBMITTED'] as const;
+export const previousReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(PREVIOUS_REPORT_STATUSES, { message: 'Choose a valid approval status.' }).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10)
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type PreviousReportsQuery = z.infer<typeof previousReportsQuerySchema>;
+/** Edit and resubmit: only the three fields change (the report date, the tasks and the title stay as submitted). */
+export const previousReportEditSchema = z
+  .object({
+    workCompleted: z.string().max(4000, 'Keep each field under 4000 characters.'),
+    pendingWork: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    remarks: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    expectedRevision: z.number().int().min(1).optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
+export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;

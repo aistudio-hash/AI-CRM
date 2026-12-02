@@ -4,7 +4,7 @@ import type {
 } from '../../shared/contracts.js';
 import {
   calendarMeetingCancelSchema, ceoArrivalSchema, ceoRequestsQuerySchema, meetingAvailabilitySchema, meetingBookingLinkSchema, meetingBusySchema, meetingCompleteSchema, meetingCreateSchema,
-  clientMeetingListQuerySchema, clientMeetingSchema, meetingMailIdSchema, meetingDecisionSchema, meetingDelegatesSchema, meetingDirectoryQuerySchema, meetingListQuerySchema, meetingPresenceEnterSchema, meetingPresenceQuerySchema, meetingRoomLinkSchema, meetingProposalAnswerSchema,
+  clientMeetingListQuerySchema, clientMeetingSchema, meetingMailIdSchema, meetingDecisionSchema, meetingDelegatesSchema, meetingDirectoryQuerySchema, meetingDirectoryGroupQuerySchema, meetingListQuerySchema, meetingPresenceEnterSchema, meetingPresenceQuerySchema, meetingRoomLinkSchema, meetingProposalAnswerSchema,
   meetingRescheduleSchema, meetingResponseSchema, uuidSchema,
   meetingActionUpdateSchema, meetingAttendanceSchema, meetingReportActionsQuerySchema, meetingReportsOverviewQuerySchema, meetingReportsQuerySchema,
   meetingSummaryClarifySchema, meetingSummaryDraftSchema, meetingSummaryFlagSchema, meetingSummaryListQuerySchema, meetingSummaryOwnerSchema,
@@ -71,6 +71,8 @@ export class MeetingService {
     return this.repo.ceoRequests(q.section, q.limit, q.offset);
   }
   directory(query: unknown): Promise<MeetingDirectoryEntry[]> { return this.repo.directory(parse(meetingDirectoryQuerySchema, query).search ?? null); }
+  /** The caller's own team or department (20270325000100): the database decides which, from who is asking. */
+  directoryGroup(query: unknown): Promise<MeetingDirectoryEntry[]> { return this.repo.directoryGroup(parse(meetingDirectoryGroupQuerySchema, query).group); }
 
   /** Client Meeting: saved, and the invitation to the client queued; the e-mail worker then runs at once (the scheduled run retries). */
   createClient(body: unknown): Promise<ClientMeetingResult> { return this.after(this.repo.clientCreate(parse(clientMeetingSchema, body))); }

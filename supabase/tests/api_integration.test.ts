@@ -15643,6 +15643,103 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(rs => mock.close(() => rs()));
 }
 
+// --- Notice and meeting delivery (20270325000100): a due scheduled notice reaches its audience when the board is read (not only by the
+// scheduler), Targeted counts the audience; meeting invitations to the caller's team reach the invited employee and nobody else ---
+{
+  const key = () => `ndx-${crypto.randomUUID().slice(0, 18)}`;
+  let r = await api('sa', 'POST', '/notices', { title: 'NDX Scheduled town hall', body: 'Town hall on Monday.', category: 'EVENT', audienceType: 'COMPANY',
+    clientRequestId: key(), publishAt: new Date(Date.now() + 10 * 60_000).toISOString() });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'notice delivery API: a notice with a later publish date is scheduled', r);
+  const sid = r.json.data.id as string;
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.total === 0 && r.json.data.expected >= 2, 'notice delivery API: before it goes out the receipts say how many it will reach', r);
+  // its time comes while the scheduler is off: nothing calls notice_release_due
+  await db.query(`update public.company_notices set publish_at = now() - interval '1 minute' where id = $1`, [sid]);
+  r = await api('a', 'GET', '/notices');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: an employee opening the board receives it', r);
+  r = await api('a', 'GET', '/notices');
+  const bells = (await db.query(`select count(*)::int n from public.notifications where type = 'COMPANY_NOTICE' and entity_id = $1 and recipient_id = $2`, [sid, memberA])).rows[0].n;
+  check(bells === 1, 'notice delivery API: with one bell notification, however often the board is read');
+  r = await api('accm', 'GET', '/notices/pending');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: another department\'s employee has it in the popup queue', r);
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.status === 'PUBLISHED' && r.json.data.total >= 2 && r.json.data.total === r.json.data.expected,
+    'notice delivery API: Targeted counts everyone it is meant for', r);
+  await db.query(`update public.company_notices set status = 'ARCHIVED' where id = $1`, [sid]);
+
+  r = await api('th', 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === memberA) && !r.json.data.some((p: any) => p.id === salesTeamLeadId),
+    'meeting delivery API: "Invite my team" lists the Team Lead\'s team members', r);
+  r = await api('th', 'GET', '/meetings/directory/group?group=COMPANY');
+  check(r.status === 422, 'meeting delivery API: only the caller\'s team or department', r);
+  r = await api(null, 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 401, 'meeting delivery API: not for visitors', r);
+  const at = (days: number, hourUtc: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); d.setUTCHours(hourUtc, 0, 0, 0); return d.toISOString(); };
+  r = await api('th', 'POST', '/meetings', { title: 'MDX Sales weekly', startsAt: at(12, 6), endsAt: at(12, 7), mode: 'IN_PERSON', location: 'Room 4', attendeeIds: [memberA] });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'meeting delivery API: a Team Lead schedules a meeting with a team member', r);
+  const mid = r.json.data.id as string;
+  r = await api('a', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && r.json.data.some((m: any) => m.id === mid && m.location === 'Room 4' && m.hostName), 'meeting delivery API: the team member sees it in their meetings', r);
+  r = await api('accm', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && !r.json.data.some((m: any) => m.id === mid), 'meeting delivery API: an unrelated employee does not', r);
+  r = await api('accm', 'GET', `/meetings/${mid}`);
+  check(r.status === 404, 'meeting delivery API: nor can open it (404)', r);
+  await db.query(`delete from public.meetings where title like 'MDX %'`);
+}
+
+// --- Daily Report: Previous Reports (20270326000100): the author lists, previews, edits and resubmits their own submitted reports; nobody else can ---
+{
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `edited${i}`).join(' ');
+  let r = await api('rcx_m1', 'GET', '/work-reports/previous');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((i: any) => i.status !== 'DRAFT' && i.canEdit && Array.isArray(i.stages)),
+    'previous reports API: the member lists their submitted reports with the status at each level', r);
+  const item = r.json.data.items[0];
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?status=BOGUS');
+  check(r.status === 422, 'previous reports API: an unknown status filter is refused (422)', r);
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?from=2027-02-01&to=2027-01-01');
+  check(r.status === 422, 'previous reports API: a reversed date range is refused (422)', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous?status=${item.finalStatus === 'RESUBMITTED' ? 'PENDING' : item.finalStatus}&pageSize=5`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id) && r.json.data.pageSize === 5, 'previous reports API: the status filter and the page size', r);
+  r = await api(null, 'GET', '/work-reports/previous');
+  check(r.status === 401, 'previous reports API: not for visitors', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.id === item.id && r.json.data.employeeName && r.json.data.reportDate === item.reportDate && 'workCompleted' in r.json.data,
+    'previous reports API: the preview reads the saved report', r);
+  r = await api('rcx_tl', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 404, 'previous reports API: the Team Lead cannot open it as their own previous report (404)', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: nobody else can edit it (404)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(9) });
+  check(r.status === 422, 'previous reports API: Work Completed below 10 words is refused (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), reportDate: '2020-01-01' });
+  check(r.status === 422, 'previous reports API: the report date cannot be sent (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), pendingWork: 'Two calls left', remarks: null, expectedRevision: item.revision });
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED' && r.json.data.revision === item.revision + 1 && r.json.data.reportDate === item.reportDate
+    && r.json.data.revisions.length >= 1 && r.json.data.stages[0].status === 'RESUBMITTED', 'previous reports API: Save & Resubmit: a new version, back to the Team Lead, the date kept', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(13), expectedRevision: item.revision });
+  check(r.status === 409, 'previous reports API: a second save of the old version is refused (409)', r);
+  r = await api('rcx_tl', 'GET', '/work-reports/inbox?status=SUBMITTED');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id), 'previous reports API: the Team Lead has the edited report to approve', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/${item.id}/review`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.status === 'PENDING_DEPARTMENT_HEAD', 'previous reports API: the Team Lead approves the edited report', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.stages[0].status === 'APPROVED' && r.json.data.stages[1].status === 'PENDING', 'previous reports API: the member sees the new approval', r);
+  const same = (await db.query(`select count(*)::int n from public.work_reports where author_id = (select author_id from public.work_reports where id = $1) and report_date = $2`, [item.id, item.reportDate])).rows[0].n;
+  check(same === 1, 'previous reports API: no duplicate report');
+
+  // AI Studio
+  r = await api('aim1', 'GET', '/ai-studio/previous-reports');
+  check(r.status === 200 && r.json.data.source === 'AI_STUDIO' && r.json.data.total >= 1, 'previous reports API: an AI Studio member lists their reports', r);
+  const ai = r.json.data.items[0];
+  r = await api('aim1', 'GET', `/ai-studio/previous-reports/${ai.id}`);
+  check(r.status === 200 && r.json.data.stages.some((s: any) => s.key === 'HR'), 'previous reports API: an AI Studio report shows the HR forwarding level', r);
+  r = await api('ail2', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: another person cannot edit an AI Studio report (404)', r);
+  r = await api('aim1', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(14), expectedRevision: ai.revision });
+  check(r.status === 200 && r.json.data.revision === ai.revision + 1 && ['PENDING_TL_APPROVAL', 'PENDING_DH_APPROVAL'].includes(r.json.data.status),
+    'previous reports API: the AI Studio report is resubmitted for approval', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

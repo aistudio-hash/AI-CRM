@@ -267,6 +267,7 @@ export const meetingsController = {
   presenceExit: (async ctx => ok(await svc(ctx).meetings.presenceExit())) as Handler,
   ceoRequests: (async ctx => ok(await svc(ctx).meetings.ceoRequests(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).meetings.directory(ctx.req.query))) as Handler,
+  directoryGroup: (async ctx => ok(await svc(ctx).meetings.directoryGroup(ctx.req.query))) as Handler,
   busy: (async ctx => ok(await svc(ctx).meetings.busy(ctx.req.body))) as Handler,
   settings: (async ctx => ok(await svc(ctx).meetings.settings())) as Handler,
   setAvailability: (async ctx => ok(await svc(ctx).meetings.setAvailability(ctx.req.body))) as Handler,
@@ -1190,6 +1191,16 @@ export const workReportsController = {
   weeklyPending: (async ctx => ok(await svc(ctx).workReports.weeklyPending())) as Handler,
   weeklyRouting: (async ctx => ok(await svc(ctx).workReports.weeklyRouting())) as Handler,
   weeklyReview: (async ctx => ok(await svc(ctx).workReports.weeklyReview(ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Daily Report: Previous Reports (20270326000100). The source is fixed by the route, never chosen by the browser's body.
+export const previousReportsController = {
+  workList: (async ctx => ok(await svc(ctx).previousReports.list('work', ctx.req.query))) as Handler,
+  workGet: (async ctx => ok(await svc(ctx).previousReports.get('work', ctx.params.id))) as Handler,
+  workEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('work', ctx.params.id, ctx.req.body))) as Handler,
+  aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
+  aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
+  aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
 }
 
 // HR performance reviews and the consolidated report (HR), the Super Admin's performance views

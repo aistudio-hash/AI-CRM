@@ -3,41 +3,50 @@
 Every agent working in this repository follows these rules. They exist so that several agents (and people) can work at the
 same time without breaking `main`, without merge conflicts and without losing anyone's work.
 
+**Every change goes through the testing environment first** (`docs/TESTING_ENVIRONMENT.md`): pull requests go into `staging`, which deploys
+test.amuwacorporation.com. The owner releases tested work from `staging` to `main` (the live CRM).
+
 **Before writing code, plan the change (section 8).** Then build it on its own branch (section 1), keep it conflict-free (sections 2 to 4)
 and prove it works (section 6).
 
-## 1. Branches: never push to `main`
+## 1. Branches: never push to `main` or `staging`
 
-* **Never commit or push to `main`.** `main` changes only by merging a reviewed pull request.
-* Start every task from the latest `main`, on a new branch:
+* **Never commit or push to `main` or `staging`.** They change only by merging a reviewed pull request: `staging` deploys the test site,
+  `main` the live CRM.
+* Start every task from the latest `staging`, on a new branch:
 
   ```bash
-  git fetch origin main
-  git checkout -b codex/<short-task-name> origin/main      # Codex: codex/...   Claude: claude/...
+  git fetch origin staging
+  git checkout -b codex/<short-task-name> origin/staging      # Codex: codex/...   Claude: claude/...
   ```
 
-* One task = one branch = one pull request. Do not reuse a branch whose pull request is already merged; start a new one from `main`.
+* One task = one branch = one pull request. Do not reuse a branch whose pull request is already merged; start a new one from `staging`.
 * Push only your own branch: `git push -u origin codex/<short-task-name>`.
 * Never force-push, rebase or rewrite history on a branch someone else created, and never delete other people's branches.
-* Open a pull request into `main` and stop. A person reviews and merges it.
+* Open a pull request **into `staging`** (base branch `staging`, not `main`) and stop. A person reviews and merges it, and the testing team
+  tests it on test.amuwacorporation.com.
+* **Do not open pull requests into `main`.** The owner releases `staging` to `main` after testing (`docs/TESTING_ENVIRONMENT.md` §1.1). The
+  only exception is an urgent fix the owner explicitly asks to go straight to `main`; then also bring it back into `staging` (§1.2).
 
-## 2. Before you push: get up to date with `main`
+## 2. Before you push: get up to date with `staging`
 
-Other agents merge to `main` all the time. Right before pushing (and again if the pull request says "This branch has conflicts"):
+Other agents merge to `staging` all the time. Right before pushing (and again if the pull request says "This branch has conflicts"):
 
 ```bash
-git fetch origin main
-git merge origin/main          # a merge commit, not a rebase
+git fetch origin staging
+git merge origin/staging       # a merge commit, not a rebase
 ```
 
 If there are conflicts, resolve them so that **both sides' work is kept** (see section 4), run the checks (section 6) and push again.
 
 ## 3. Database migrations (`supabase/migrations/`)
 
-* **Never edit a migration that is already on `main`.** It may already have been run on the live database. Fix things in a new migration.
-* **Name a new migration with a timestamp later than every migration on the latest `main`:** `YYYYMMDDHHMMSS_short_name.sql`.
-  Check with `ls supabase/migrations | tail -3` after `git fetch origin main`. Two branches must never use the same timestamp:
-  if `main` gets a later one before you merge, rename yours to a newer timestamp.
+* **Never edit a migration that is already on `staging` or `main`.** It may already have been run on the test or the live database. Fix
+  things in a new migration.
+* **Name a new migration with a timestamp later than every migration on the latest `staging` and `main`:** `YYYYMMDDHHMMSS_short_name.sql`.
+  Check with `git fetch origin staging main` and `git ls-tree --name-only origin/staging supabase/migrations/ | tail -3` (and the same for
+  `origin/main`). Two branches must never use the same timestamp: if `staging` gets a later one before you merge, rename yours to a newer
+  timestamp.
 * Every migration must be **safe to run twice**: `create table if not exists`, `add column if not exists`,
   `create or replace function`, `drop ... if exists` before `create`, `insert ... on conflict do nothing / do update`.
 * It must run **pasted as one script in the Supabase SQL editor**. That editor may run each statement on a different connection, so
@@ -164,4 +173,4 @@ Split a large plan into several small pull requests that each work on their own 
 ### 8.5 Definition of done
 
 A task is done only when: the plan's requirements are met, permissions are enforced in the database and tested, all checks in section 6
-pass, the branch is up to date with `main` with no conflicts, the docs are updated, and the pull request lists the migrations to run and the checks performed.
+pass, the branch is up to date with `staging` with no conflicts, the docs are updated, and the pull request lists the migrations to run and the checks performed.
