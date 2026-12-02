@@ -1056,6 +1056,16 @@ function roleParam(v: string | undefined): string { return (v ?? '').toUpperCase
 
 export const businessAssociateController = {
   home: (async ctx => ok(await svc(ctx).ba.home())) as Handler,
+  assignedLeads: (async ctx => ok(await svc(ctx).ba.assignedLeads(ctx.req.query))) as Handler,
+  metrics: (async ctx => ok(await svc(ctx).ba.metrics())) as Handler,
+  setDemoWorkflowStatus: (async ctx => ok(await svc(ctx).ba.setDemoWorkflowStatus(ctx.params.id, ctx.req.body))) as Handler,
+  addDemoSummary: (async ctx => ok(await svc(ctx).ba.addDemoSummary(ctx.params.id, ctx.req.body), 201)) as Handler,
+  touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
+  telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
+  telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
+  baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
+  setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
