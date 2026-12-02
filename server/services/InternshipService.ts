@@ -1,5 +1,5 @@
-import type { InternManager, InternshipDetail, InternshipList, InternshipRow, InternTypeResult } from '../../shared/internships.js';
-import { employeeKeySchema, internManagerSchema, internshipCompleteSchema, internshipDatesSchema, internshipExtendSchema, internshipListQuerySchema,
+import type { InternManager, InternshipDetail, InternshipList, InternshipRow, InternTypeResult, TeamMemberList } from '../../shared/internships.js';
+import { employeeKeySchema, internManagerSchema, internshipCompleteSchema, internshipConfirmSchema, teamMembersQuerySchema, internshipDatesSchema, internshipExtendSchema, internshipListQuerySchema,
   internshipReviewSchema, internTypeSchema } from '../../shared/internships.js';
 import { runHrEmailDispatch } from '../automations/hrDispatcher.js';
 import { parse } from '../http/validate.js';
@@ -47,6 +47,13 @@ export class InternshipService {
     const i = parse(internshipCompleteSchema, body ?? {});
     return this.thenSend(this.repo.complete(parse(employeeKeySchema, key), i.notes || null));
   }
+  // Team Members and Confirm (20270324000100): Confirm and a retry queue e-mails, so the queue is sent at once as well
+  teamMembers(query: unknown): Promise<TeamMemberList> { return this.repo.teamMembers(parse(teamMembersQuerySchema, query ?? {})); }
+  confirm(key: string, body: unknown): Promise<InternshipRow> {
+    const i = parse(internshipConfirmSchema, body ?? {});
+    return this.thenSend(this.repo.confirm(parse(employeeKeySchema, key), i.notes || null));
+  }
+  retryEmail(key: string): Promise<InternshipRow> { return this.thenSend(this.repo.retryEmail(parse(employeeKeySchema, key))); }
   managers(): Promise<InternManager[]> { return this.repo.managers(); }
   setManager(body: unknown): Promise<InternManager[]> {
     const i = parse(internManagerSchema, body);

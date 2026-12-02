@@ -58,6 +58,7 @@ export const meetingsApi = {
   presenceExit: () => api.post<CeoPresenceExit>('/meetings/presence/exit', {}),
   ceoRequests: (section: CeoRequestSection = 'ALL', offset = 0, limit = 50) => api.get<CeoRequestList>('/meetings/ceo-requests', { section, offset, limit }),
   directory: (search?: string) => api.get<MeetingDirectoryEntry[]>('/meetings/directory', { search }),
+  directoryGroup: (group: 'TEAM' | 'DEPARTMENT') => api.get<MeetingDirectoryEntry[]>('/meetings/directory/group', { group }),
   busy: (profileIds: string[], from: string, to: string) => api.post<MeetingBusyBlock[]>('/meetings/busy', { profileIds, from, to }),
   settings: () => api.get<MeetingSettings>('/meetings/settings'),
   setAvailability: (timezone: string, availability: MeetingAvailabilityWindow[]) => api.post<MeetingSettings>('/meetings/settings/availability', { timezone, availability }),

@@ -15309,8 +15309,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const run = () => fetch(`${base}/internal/automations/dispatch`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } });
   await run();
   await run();
-  check(sent('im.intern1@example.com', 'Internship review overdue').length === 1, 'intern management API: the overdue e-mail goes once, however often the scheduler runs', outbox.map(o => o.body?.subject));
-  check(/2 days overdue/.test(sent('im.intern1@example.com', 'Internship review overdue')[0]?.body?.text ?? ''), 'intern management API: it says how many days overdue');
+  check(sent('im.intern1@example.com', '(Overdue)').length === 1, 'intern management API: the overdue e-mail goes once, however often the scheduler runs', outbox.map(o => o.body?.subject));
+  check(/2 days overdue/.test(sent('im.intern1@example.com', '(Overdue)')[0]?.body?.text ?? ''), 'intern management API: it says how many days overdue');
 
   r = await api('imPayal', 'POST', `/hr/internships/${interns[0]}/extend`, { newDueDate: addDays(today, 10), reason: 'More time on the CRM project' });
   check(r.status === 200 && r.json.data.internshipStatus === 'ONGOING', 'intern management API: extended: Ongoing again', r);
@@ -15528,6 +15528,340 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && Number((await db.query(`select count(*) from ba_contacts where lead_id = $1`, [r.json.data.id])).rows[0].count) === 0, 'sync API: a Telecaller without a link keeps the old way (Convert)', r);
   r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId: null });
   check(r.status === 200 && r.json.data.baId === null, 'sync API: the link can be removed', r);
+}
+
+// ---------------------------------------------------------------------------
+// Accounts desk (20270323000100): only the accountant in accounts_desk_members; manual income, finance e-mail address, Sales / Support
+// expenses, GST, customers. Everyone else gets 403 from the database.
+// ---------------------------------------------------------------------------
+{
+  console.log('--- accounts desk');
+  const accmId = (await db.query(`select id from public.profiles where email = 'acc.m@amuwa.com'`)).rows[0].id as string;
+  const wabId = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const talkId = (await db.query(`select id from public.departments where slug = 'wabatalk'`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const expenseReqs: string[] = [];
+  try {
+    let r = await api('accm', 'GET', '/accounts/desk/me');
+    check(r.status === 200 && r.json.data.desk === false, 'desk API: an accountant without the desk is told so', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst');
+    check(r.status === 403, 'desk API: and the database refuses the desk data', r);
+    r = await api('accm', 'GET', '/accounts/desk/finance-email');
+    check(r.status === 403, 'desk API: the finance e-mail address too', r);
+    await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
+    r = await api('accm', 'GET', '/accounts/desk/me');
+    check(r.status === 200 && r.json.data.desk === true, 'desk API: the authorised accountant has the desk', r);
+    for (const who of ['accdh', 'a', 'sa']) {
+      for (const path of ['/accounts/desk/manual-income', '/accounts/desk/department-income', '/accounts/desk/gst', '/accounts/desk/customers', '/accounts/desk/expense-categories', '/accounts/desk/finance-email', '/accounts/desk/summary']) {
+        r = await api(who, 'GET', path);
+        check(r.status === 403, `desk API: ${who} is refused ${path}`, r);
+      }
+    }
+    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 10, source: 'Cash', requestId: rid() });
+    check(r.status === 403, 'desk API: the Accounts head cannot add manual income', r);
+
+    r = await api('accm', 'GET', '/accounts/desk/finance-email');
+    check(r.status === 200 && /@/.test(r.json.data.financeFrom) && /@/.test(r.json.data.invoicesFrom) && typeof r.json.data.live === 'boolean', 'desk API: the finance e-mail address', r);
+
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const shared = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
+    check(before.income === shared.income + before.manualIncome, 'desk API: the desk total is the shared income plus manual income', { before, shared });
+    const req = rid();
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore', 'desk API: manual income for a department', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 201 && r.json.data.replayed === true, 'desk API: a retry returns the same entry', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    check(r.status === 201 && r.json.data.isOther === true, 'desk API: manual income under Other', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    check(r.status === 422, 'desk API: Other needs its name', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: -1, source: 'UPI', requestId: rid() });
+    check(r.status === 422, 'desk API: a negative amount is refused', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 5, source: 'UPI', reference: 'api-desk-1', requestId: rid() });
+    check(r.status === 409, 'desk API: the same reference twice is a conflict', r);
+    const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(Math.round((after.income - before.income) * 100) === 150050, 'desk API: total income grows by the manual income', { before, after });
+    check((await api('accm', 'GET', '/accounts/finance/summary')).json.data.income === shared.income, 'desk API: the shared summary other users read is unchanged');
+    r = await api('accm', 'GET', '/accounts/desk/department-income');
+    const rows = r.json.data.rows;
+    check(r.status === 200 && rows[rows.length - 1].isOther === true && rows[rows.length - 1].income === 300 && rows.find((x: any) => x.departmentId === wabId).manualIncome >= 1200.5,
+      'desk API: department-wise income with Other last', r);
+    r = await api('accm', 'GET', '/accounts/desk/manual-income?target=OTHER');
+    check(r.status === 200 && r.json.data.items.every((x: any) => x.isOther), 'desk API: the manual income list filters Other', r);
+    const voidId = r.json.data.items[0].id;
+    r = await api('accm', 'POST', `/accounts/desk/manual-income/${voidId}/void`, { reason: '' });
+    check(r.status === 422, 'desk API: removing an entry needs a reason', r);
+    r = await api('accm', 'POST', `/accounts/desk/manual-income/${voidId}/void`, { reason: 'Entered by mistake' });
+    check(r.status === 200, 'desk API: an entry is removed with a reason', r);
+
+    // expenses: Sales / Support
+    const e1 = rid(); const e2 = rid(); expenseReqs.push(e1, e2);
+    const exp = (requestId: string, amount: number, departmentId = wabId) => ({ date: today, description: `Desk API ${amount}`, category: 'Marketing', amount, status: 'PAID', allocations: [{ departmentId, amount }], requestId });
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: exp(e1, 310), division: 'SALES' });
+    check(r.status === 201, 'desk API: an expense with its Sales side', r);
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: exp(e2, 190), division: 'SUPPORT' });
+    check(r.status === 201, 'desk API: an expense with its Support side', r);
+    r = await api('accm', 'GET', `/accounts/desk/expenses?departmentId=${wabId}&division=SALES&pageSize=100`);
+    check(r.status === 200 && r.json.data.items.every((x: any) => x.division === 'SALES') && r.json.data.items.some((x: any) => x.description === 'Desk API 310')
+      && !r.json.data.items.some((x: any) => x.description === 'Desk API 190'), 'desk API: Wabastore (Sales) lists only Sales expenses', r);
+    r = await api('accm', 'GET', '/accounts/desk/expense-categories');
+    const w = r.json.data.departments.find((d: any) => d.departmentId === wabId);
+    check(r.status === 200 && w.sales >= 310 && w.support >= 190 && Math.round((w.sales + w.support + w.unset) * 100) === Math.round(w.total * 100), 'desk API: Sales + Support + not set = the department total', w);
+    check(r.json.data.departments.find((d: any) => d.departmentId === talkId).sides.join() === 'SUPPORT', 'desk API: Wabatalk has only a Support side');
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: exp(rid(), 50, talkId), division: 'SALES' });
+    check(r.status === 422, 'desk API: Wabatalk (Sales) is refused', r);
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: exp(rid(), 50), division: 'BOTH' });
+    check(r.status === 422, 'desk API: only Sales or Support', r);
+    const salesId = (await api('accm', 'GET', `/accounts/desk/expenses?departmentId=${wabId}&division=SALES&search=Desk%20API%20310`)).json.data.items[0].id;
+    r = await api('accm', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SUPPORT' });
+    check(r.status === 200, 'desk API: the side of an expense can be changed', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SALES' });
+    check(r.status === 403, 'desk API: but not by another accountant', r);
+
+    // GST
+    r = await api('accm', 'GET', '/accounts/desk/gst?pageSize=100');
+    check(r.status === 200 && typeof r.json.data.counts.PENDING === 'number', 'desk API: the GST list', r);
+    const open = r.json.data.items.find((x: any) => x.status !== 'PAID' && !x.paidByInvoice && x.gstRemaining > 1);
+    if (open) {
+      r = await api('accm', 'POST', `/accounts/desk/gst/${open.invoiceId}/payments`, { amount: open.gstRemaining + 1, paidOn: today, requestId: rid() });
+      check(r.status === 422, 'desk API: more than the GST due is refused', r);
+      r = await api('accm', 'POST', `/accounts/desk/gst/${open.invoiceId}/payments`, { amount: 1, paidOn: today, reference: 'API-GST', requestId: rid() });
+      check(r.status === 201, 'desk API: a GST part payment', r);
+      r = await api('accm', 'GET', `/accounts/desk/gst/${open.invoiceId}`);
+      check(r.status === 200 && r.json.data.invoice.status === 'PARTIAL' && r.json.data.payments.some((p: any) => p.reference === 'API-GST'), 'desk API: Partially Paid, with the payment in its history', r);
+    }
+    r = await api('accm', 'GET', '/accounts/desk/gst?status=MAYBE');
+    check(r.status === 422, 'desk API: an unknown GST status is refused', r);
+
+    // customers
+    r = await api('accm', 'GET', '/accounts/desk/customers?pageSize=5');
+    check(r.status === 200 && typeof r.json.data.total === 'number', 'desk API: the customers', r);
+    if (r.json.data.items[0]) {
+      const c = r.json.data.items[0];
+      const h = await api('accm', 'GET', `/accounts/desk/customers/${c.customerId}/history`);
+      check(h.status === 200 && h.json.data.customer.customerId === c.customerId, 'desk API: View History is fetched by the customer id', h);
+    }
+    r = await api('accm', 'GET', `/accounts/desk/customers/${crypto.randomUUID()}/history`);
+    check(r.status === 404, 'desk API: an unknown customer is not found', r);
+    r = await api('accm', 'GET', '/accounts/desk/customers/not-an-id/history');
+    check(r.status === 422, 'desk API: the customer is an id', r);
+  } finally {
+    await db.query(`delete from public.gst_payment_records where reference = 'API-GST'`);
+    await db.query(`delete from public.manual_income_entries where created_by = $1`, [accmId]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [expenseReqs]);
+    await db.query(`delete from public.accounts_desk_members where profile_id = $1`, [accmId]);
+  }
+}
+
+// --- HR Team Members and internship Confirm (20270324000100): the member list, Intern / Employee, the e-mail status and retry, Confirm --------
+{
+  console.log('--- team members and internship confirm');
+  const outbox: { path: string; body: any }[] = [];
+  let refuse = false;   // the stand-in Resend refuses (422, a permanent failure) while set
+  const mock = http.createServer((req, res) => {
+    let raw = '';
+    req.on('data', c => (raw += c));
+    req.on('end', () => {
+      if (refuse) { res.writeHead(422, { 'content-type': 'application/json' }); res.end(JSON.stringify({ message: 'refused for the test' })); return; }
+      outbox.push({ path: (req.url || '').split('?')[0], body: raw ? JSON.parse(raw) : null });
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ id: `tm-msg-${outbox.length}` }));
+    });
+  });
+  await new Promise<void>(rs => mock.listen(0, rs));
+  const tmKeys = ['AUTOMATION_MODE', 'EMAIL_PROVIDER', 'EMAIL_API_KEY', 'EMAIL_API_BASE_URL', 'EMAIL_FROM', 'AUTOMATION_DISPATCH_SECRET', 'AUTOMATION_TEST_RECIPIENTS', 'EMAIL_CC', 'EMAIL_BCC'];
+  const envBefore = Object.fromEntries(tmKeys.map(k => [k, process.env[k]]));
+  delete process.env.EMAIL_CC; delete process.env.EMAIL_BCC;
+  Object.assign(process.env, {
+    AUTOMATION_MODE: 'live', EMAIL_PROVIDER: 'resend', EMAIL_API_KEY: 're_tm_key', EMAIL_API_BASE_URL: `http://127.0.0.1:${(mock.address() as any).port}`,
+    EMAIL_FROM: 'Amuwa Corporation <meta@amuwa.com>', AUTOMATION_DISPATCH_SECRET: 'dispatch-secret-0123456789',
+    AUTOMATION_TEST_RECIPIENTS: 'tm.intern3@example.com,tm.intern4@example.com'
+  });
+  const sent = (to: string, part: string) => outbox.filter(o => o.path === '/emails' && o.body?.to?.[0] === to && String(o.body?.subject).includes(part));
+  const salesTeam = (await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'wabastore' and t.name = 'Sales'`)).rows[0].id;
+  const members: string[] = [];
+  for (const n of [3, 4]) {
+    r = await api('sa', 'POST', '/users', { email: `tm.intern${n}@example.com`, fullName: `TM Intern ${n}`, password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: salesTeam });
+    check(r.status === 201, `team members API: fixture member ${n}`, r);
+    members.push(r.json.data.id);
+  }
+  const { rows: [{ today }] } = await db.query(`select to_char(private.hr_today(), 'YYYY-MM-DD') as today`);
+  const addDays = (iso: string, n: number) => new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+
+  r = await api('imOtherHr', 'GET', '/hr/team-members');
+  check(r.status === 403, 'team members API: another HR member cannot open Team Members (403)', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?memberType=BOSS');
+  check(r.status === 422, 'team members API: an unknown member type is refused', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?q=TM%20Intern&pageSize=10');
+  const row3 = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
+  check(r.status === 200 && row3?.memberType === 'EMPLOYEE' && row3?.email === 'tm.intern3@example.com' && 'designation' in row3 && 'joiningDate' in row3,
+    'team members API: the table (name, department, designation, joining date, e-mail, member type)', r);
+
+  r = await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[0], type: 'INTERN' });
+  check(r.status === 200 && r.json.data.employmentType === 'INTERN', 'team members API: Intern trigger', r);
+  r = await api('imPayal', 'GET', '/hr/team-members?memberType=INTERN&pageSize=200');
+  check(r.status === 200 && r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: listed as Intern', r);
+  const join = addDays(today, -100);
+  refuse = true;
+  r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[0], joiningDate: join });
+  refuse = false;
+  const due = (await db.query(`select to_char(($1::date + interval '3 months')::date, 'YYYY-MM-DD') d`, [join])).rows[0].d;
+  check(r.status === 200 && r.json.data.dueDate === due && r.json.data.internshipStatus === 'OVERDUE' && r.json.data.canConfirm === true,
+    'team members API: 3-month completion date, Overdue, Confirm allowed', r);
+  // the provider refused the dates e-mail: shown as Failed, and Retry sends the same one again
+  r = await api('imPayal', 'GET', '/hr/internships');
+  check(r.status === 200 && r.json.data.rows.find((x: any) => x.employeeKey === members[0])?.emailStatus === 'FAILED', 'team members API: Email Status Failed', r);
+  r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 403, 'team members API: another HR member cannot retry', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 200 && r.json.data.emailStatus === 'PENDING', 'team members API: Retry queues it again', r);
+  r = await api('imPayal', 'GET', '/hr/internships');
+  const sentRow = r.json?.data?.rows?.find((x: any) => x.employeeKey === members[0]);
+  check(r.status === 200 && sentRow?.emailStatus === 'SENT' && typeof sentRow?.emailSentAt === 'string', 'team members API: and sends it at once (Sent, with its time)', r);
+  check(sent('tm.intern3@example.com', 'Your internship dates').length === 1, 'team members API: the retried e-mail reached Resend once', outbox.map(o => o.body?.subject));
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/retry-email`, {});
+  check(r.status === 409, 'team members API: nothing failed: retry refused', r);
+
+  // the completion confirmation e-mail once overdue, to the intern, with both dates and three months
+  const run = () => fetch(`${base}/internal/automations/dispatch`, { method: 'POST', headers: { authorization: 'Bearer dispatch-secret-0123456789' } });
+  await run();
+  await run();
+  const overdueMail = sent('tm.intern3@example.com', 'Internship Completion Confirmation – TM Intern 3 (Overdue)');
+  check(overdueMail.length === 1, 'team members API: the completion confirmation e-mail goes once to the intern', outbox.map(o => o.body?.subject));
+  const longDate = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const txt = overdueMail[0]?.body?.text ?? '';
+  check(txt.includes(longDate(join)) && txt.includes(longDate(due)) && /three months/.test(txt) && /Internship Status: Overdue/.test(txt), 'team members API: with the joining and completion dates', txt);
+  r = await api('imPayal', 'GET', '/hr/internships?internshipStatus=OVERDUE');
+  check(r.status === 200 && r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: the e-mail does not remove the overdue status', r);
+
+  // Confirm: refused before the completion date, refused to others, then a real update that stays after reloading
+  await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[1], type: 'INTERN' });
+  r = await api('imPayal', 'POST', '/hr/internships/dates', { employeeKey: members[1], joiningDate: addDays(today, -10) });
+  check(r.status === 200 && r.json.data.canConfirm === false, 'team members API: an ongoing internship cannot be confirmed yet', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[1]}/confirm`, {});
+  check(r.status === 409, 'team members API: premature confirmation refused (409)', r);
+  r = await api('imOtherHr', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 403, 'team members API: another HR member cannot confirm (403)', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, { notes: 'x'.repeat(4001) });
+  check(r.status === 422, 'team members API: overlong notes are refused', r);
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 200 && r.json.data.internshipStatus === 'COMPLETED' && r.json.data.daysOverdue === null && r.json.data.confirmedBy === 'Payal Chinchghare'
+    && r.json.data.dueDate === due && r.json.data.joiningDate === join, 'team members API: Confirm: Completed, not overdue, who confirmed, the dates kept', r);
+  check(sent('tm.intern3@example.com', 'Internship completed').length === 1, 'team members API: the completion e-mail');
+  r = await api('imPayal', 'POST', `/hr/internships/${members[0]}/confirm`, {});
+  check(r.status === 409, 'team members API: confirming twice is refused', r);
+  r = await api('imPayal', 'GET', '/hr/internships?internshipStatus=OVERDUE');
+  check(r.status === 200 && !r.json.data.rows.some((x: any) => x.employeeKey === members[0]), 'team members API: no longer overdue after reloading', r);
+  r = await api('imPayal', 'GET', `/hr/internships/${members[0]}`);
+  check(r.status === 200 && r.json.data.internshipStatus === 'COMPLETED' && r.json.data.history.some((h: any) => h.action === 'CONFIRMED')
+    && r.json.data.emails.some((m: any) => m.kind === 'INTERNSHIP_OVERDUE' && m.status === 'SENT'), 'team members API: the history keeps the confirmation and the e-mails', r);
+
+  // Employee: out of internship tracking
+  r = await api('imPayal', 'POST', '/hr/internships/type', { employeeKey: members[1], type: 'EMPLOYEE' });
+  check(r.status === 200 && r.json.data.employmentType === 'EMPLOYEE', 'team members API: Employee trigger', r);
+  r = await api('imPayal', 'GET', '/hr/internships');
+  check(r.status === 200 && !r.json.data.rows.some((x: any) => x.employeeKey === members[1]), 'team members API: an Employee is not in the active Internship Reviews', r);
+
+  for (const k of tmKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
+  await new Promise<void>(rs => mock.close(() => rs()));
+}
+
+// --- Notice and meeting delivery (20270325000100): a due scheduled notice reaches its audience when the board is read (not only by the
+// scheduler), Targeted counts the audience; meeting invitations to the caller's team reach the invited employee and nobody else ---
+{
+  const key = () => `ndx-${crypto.randomUUID().slice(0, 18)}`;
+  let r = await api('sa', 'POST', '/notices', { title: 'NDX Scheduled town hall', body: 'Town hall on Monday.', category: 'EVENT', audienceType: 'COMPANY',
+    clientRequestId: key(), publishAt: new Date(Date.now() + 10 * 60_000).toISOString() });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'notice delivery API: a notice with a later publish date is scheduled', r);
+  const sid = r.json.data.id as string;
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.total === 0 && r.json.data.expected >= 2, 'notice delivery API: before it goes out the receipts say how many it will reach', r);
+  // its time comes while the scheduler is off: nothing calls notice_release_due
+  await db.query(`update public.company_notices set publish_at = now() - interval '1 minute' where id = $1`, [sid]);
+  r = await api('a', 'GET', '/notices');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: an employee opening the board receives it', r);
+  r = await api('a', 'GET', '/notices');
+  const bells = (await db.query(`select count(*)::int n from public.notifications where type = 'COMPANY_NOTICE' and entity_id = $1 and recipient_id = $2`, [sid, memberA])).rows[0].n;
+  check(bells === 1, 'notice delivery API: with one bell notification, however often the board is read');
+  r = await api('accm', 'GET', '/notices/pending');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: another department\'s employee has it in the popup queue', r);
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.status === 'PUBLISHED' && r.json.data.total >= 2 && r.json.data.total === r.json.data.expected,
+    'notice delivery API: Targeted counts everyone it is meant for', r);
+  await db.query(`update public.company_notices set status = 'ARCHIVED' where id = $1`, [sid]);
+
+  r = await api('th', 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === memberA) && !r.json.data.some((p: any) => p.id === salesTeamLeadId),
+    'meeting delivery API: "Invite my team" lists the Team Lead\'s team members', r);
+  r = await api('th', 'GET', '/meetings/directory/group?group=COMPANY');
+  check(r.status === 422, 'meeting delivery API: only the caller\'s team or department', r);
+  r = await api(null, 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 401, 'meeting delivery API: not for visitors', r);
+  const at = (days: number, hourUtc: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); d.setUTCHours(hourUtc, 0, 0, 0); return d.toISOString(); };
+  r = await api('th', 'POST', '/meetings', { title: 'MDX Sales weekly', startsAt: at(12, 6), endsAt: at(12, 7), mode: 'IN_PERSON', location: 'Room 4', attendeeIds: [memberA] });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'meeting delivery API: a Team Lead schedules a meeting with a team member', r);
+  const mid = r.json.data.id as string;
+  r = await api('a', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && r.json.data.some((m: any) => m.id === mid && m.location === 'Room 4' && m.hostName), 'meeting delivery API: the team member sees it in their meetings', r);
+  r = await api('accm', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && !r.json.data.some((m: any) => m.id === mid), 'meeting delivery API: an unrelated employee does not', r);
+  r = await api('accm', 'GET', `/meetings/${mid}`);
+  check(r.status === 404, 'meeting delivery API: nor can open it (404)', r);
+  await db.query(`delete from public.meetings where title like 'MDX %'`);
+}
+
+// --- Daily Report: Previous Reports (20270326000100): the author lists, previews, edits and resubmits their own submitted reports; nobody else can ---
+{
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `edited${i}`).join(' ');
+  let r = await api('rcx_m1', 'GET', '/work-reports/previous');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((i: any) => i.status !== 'DRAFT' && i.canEdit && Array.isArray(i.stages)),
+    'previous reports API: the member lists their submitted reports with the status at each level', r);
+  const item = r.json.data.items[0];
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?status=BOGUS');
+  check(r.status === 422, 'previous reports API: an unknown status filter is refused (422)', r);
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?from=2027-02-01&to=2027-01-01');
+  check(r.status === 422, 'previous reports API: a reversed date range is refused (422)', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous?status=${item.finalStatus === 'RESUBMITTED' ? 'PENDING' : item.finalStatus}&pageSize=5`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id) && r.json.data.pageSize === 5, 'previous reports API: the status filter and the page size', r);
+  r = await api(null, 'GET', '/work-reports/previous');
+  check(r.status === 401, 'previous reports API: not for visitors', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.id === item.id && r.json.data.employeeName && r.json.data.reportDate === item.reportDate && 'workCompleted' in r.json.data,
+    'previous reports API: the preview reads the saved report', r);
+  r = await api('rcx_tl', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 404, 'previous reports API: the Team Lead cannot open it as their own previous report (404)', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: nobody else can edit it (404)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(9) });
+  check(r.status === 422, 'previous reports API: Work Completed below 10 words is refused (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), reportDate: '2020-01-01' });
+  check(r.status === 422, 'previous reports API: the report date cannot be sent (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), pendingWork: 'Two calls left', remarks: null, expectedRevision: item.revision });
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED' && r.json.data.revision === item.revision + 1 && r.json.data.reportDate === item.reportDate
+    && r.json.data.revisions.length >= 1 && r.json.data.stages[0].status === 'RESUBMITTED', 'previous reports API: Save & Resubmit: a new version, back to the Team Lead, the date kept', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(13), expectedRevision: item.revision });
+  check(r.status === 409, 'previous reports API: a second save of the old version is refused (409)', r);
+  r = await api('rcx_tl', 'GET', '/work-reports/inbox?status=SUBMITTED');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id), 'previous reports API: the Team Lead has the edited report to approve', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/${item.id}/review`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.status === 'PENDING_DEPARTMENT_HEAD', 'previous reports API: the Team Lead approves the edited report', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.stages[0].status === 'APPROVED' && r.json.data.stages[1].status === 'PENDING', 'previous reports API: the member sees the new approval', r);
+  const same = (await db.query(`select count(*)::int n from public.work_reports where author_id = (select author_id from public.work_reports where id = $1) and report_date = $2`, [item.id, item.reportDate])).rows[0].n;
+  check(same === 1, 'previous reports API: no duplicate report');
+
+  // AI Studio
+  r = await api('aim1', 'GET', '/ai-studio/previous-reports');
+  check(r.status === 200 && r.json.data.source === 'AI_STUDIO' && r.json.data.total >= 1, 'previous reports API: an AI Studio member lists their reports', r);
+  const ai = r.json.data.items[0];
+  r = await api('aim1', 'GET', `/ai-studio/previous-reports/${ai.id}`);
+  check(r.status === 200 && r.json.data.stages.some((s: any) => s.key === 'HR'), 'previous reports API: an AI Studio report shows the HR forwarding level', r);
+  r = await api('ail2', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: another person cannot edit an AI Studio report (404)', r);
+  r = await api('aim1', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(14), expectedRevision: ai.revision });
+  check(r.status === 200 && r.json.data.revision === ai.revision + 1 && ['PENDING_TL_APPROVAL', 'PENDING_DH_APPROVAL'].includes(r.json.data.status),
+    'previous reports API: the AI Studio report is resubmitted for approval', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

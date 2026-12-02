@@ -267,6 +267,7 @@ export const meetingsController = {
   presenceExit: (async ctx => ok(await svc(ctx).meetings.presenceExit())) as Handler,
   ceoRequests: (async ctx => ok(await svc(ctx).meetings.ceoRequests(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).meetings.directory(ctx.req.query))) as Handler,
+  directoryGroup: (async ctx => ok(await svc(ctx).meetings.directoryGroup(ctx.req.query))) as Handler,
   busy: (async ctx => ok(await svc(ctx).meetings.busy(ctx.req.body))) as Handler,
   settings: (async ctx => ok(await svc(ctx).meetings.settings())) as Handler,
   setAvailability: (async ctx => ok(await svc(ctx).meetings.setAvailability(ctx.req.body))) as Handler,
@@ -473,6 +474,10 @@ export const internshipsController = {
   extend: (async ctx => ok(await svc(ctx).internships.extend(ctx.params.key, ctx.req.body))) as Handler,
   review: (async ctx => ok(await svc(ctx).internships.review(ctx.params.key, ctx.req.body))) as Handler,
   complete: (async ctx => ok(await svc(ctx).internships.complete(ctx.params.key, ctx.req.body))) as Handler,
+  // Team Members and Confirm (20270324000100)
+  teamMembers: (async ctx => ok(await svc(ctx).internships.teamMembers(ctx.req.query))) as Handler,
+  confirm: (async ctx => ok(await svc(ctx).internships.confirm(ctx.params.key, ctx.req.body))) as Handler,
+  retryEmail: (async ctx => ok(await svc(ctx).internships.retryEmail(ctx.params.key))) as Handler,
   managers: (async ctx => ok(await svc(ctx).internships.managers())) as Handler,
   setManager: (async ctx => ok(await svc(ctx).internships.setManager(ctx.req.body))) as Handler
 };
@@ -848,6 +853,29 @@ export const accountsFinanceController = {
   trend: (async ctx => ok(await svc(ctx).finance.trend(ctx.req.query))) as Handler
 };
 
+/** The authorised accountant's desk (20270323000100): every database function checks the caller. */
+export const accountsDeskController = {
+  me: (async ctx => ok(await svc(ctx).accountsDesk.me())) as Handler,
+  summary: (async ctx => ok(await svc(ctx).accountsDesk.summary(ctx.req.query))) as Handler,
+  trend: (async ctx => ok(await svc(ctx).accountsDesk.trend(ctx.req.query))) as Handler,
+  departmentIncome: (async ctx => ok(await svc(ctx).accountsDesk.departmentIncome())) as Handler,
+  manualIncome: (async ctx => ok(await svc(ctx).accountsDesk.manualIncome(ctx.req.query))) as Handler,
+  addManualIncome: (async ctx => ok(await svc(ctx).accountsDesk.addManualIncome(ctx.req.body), 201)) as Handler,
+  voidManualIncome: (async ctx => (await svc(ctx).accountsDesk.voidManualIncome(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  financeEmail: (async ctx => ok(await svc(ctx).accountsDesk.financeEmail())) as Handler,
+  expenseCategories: (async ctx => ok(await svc(ctx).accountsDesk.expenseCategories())) as Handler,
+  expenses: (async ctx => ok(await svc(ctx).accountsDesk.expenses(ctx.req.query))) as Handler,
+  addExpense: (async ctx => ok(await svc(ctx).accountsDesk.addExpense(ctx.req.body), 201)) as Handler,
+  updateExpense: (async ctx => (await svc(ctx).accountsDesk.updateExpense(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  setExpenseSide: (async ctx => (await svc(ctx).accountsDesk.setExpenseSide(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  gstList: (async ctx => ok(await svc(ctx).accountsDesk.gstList(ctx.req.query))) as Handler,
+  gstHistory: (async ctx => ok(await svc(ctx).accountsDesk.gstHistory(ctx.params.id))) as Handler,
+  recordGstPayment: (async ctx => ok(await svc(ctx).accountsDesk.recordGstPayment(ctx.params.id, ctx.req.body), 201)) as Handler,
+  voidGstPayment: (async ctx => (await svc(ctx).accountsDesk.voidGstPayment(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  customers: (async ctx => ok(await svc(ctx).accountsDesk.customers(ctx.req.query))) as Handler,
+  customerHistory: (async ctx => ok(await svc(ctx).accountsDesk.customerHistory(ctx.params.id))) as Handler
+};
+
 export const addonInvoiceController = {
   customerRequest: (async ctx => ok(await svc(ctx).addons.customerRequest(ctx.params.id))) as Handler,
   saveRequest: (async ctx => ok(await svc(ctx).addons.saveRequest(ctx.params.id, ctx.req.body))) as Handler,
@@ -1173,6 +1201,16 @@ export const workReportsController = {
   weeklyPending: (async ctx => ok(await svc(ctx).workReports.weeklyPending())) as Handler,
   weeklyRouting: (async ctx => ok(await svc(ctx).workReports.weeklyRouting())) as Handler,
   weeklyReview: (async ctx => ok(await svc(ctx).workReports.weeklyReview(ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Daily Report: Previous Reports (20270326000100). The source is fixed by the route, never chosen by the browser's body.
+export const previousReportsController = {
+  workList: (async ctx => ok(await svc(ctx).previousReports.list('work', ctx.req.query))) as Handler,
+  workGet: (async ctx => ok(await svc(ctx).previousReports.get('work', ctx.params.id))) as Handler,
+  workEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('work', ctx.params.id, ctx.req.body))) as Handler,
+  aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
+  aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
+  aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
 }
 
 // HR performance reviews and the consolidated report (HR), the Super Admin's performance views

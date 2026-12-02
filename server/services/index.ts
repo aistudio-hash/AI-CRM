@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { AccountsFinanceRepository } from '../repositories/AccountsFinanceRepository.js';
+import { AccountsDeskRepository } from '../repositories/AccountsDeskRepository.js';
 import { BusinessReportRepository } from '../repositories/BusinessReportRepository.js';
 import { AddonInvoiceRepository } from '../repositories/AddonInvoiceRepository.js';
 import { ApprovalRepository } from '../repositories/ApprovalRepository.js';
@@ -16,6 +17,7 @@ import { StorageRepository } from '../repositories/StorageRepository.js';
 import { PayoutRepository } from '../repositories/PayoutRepository.js';
 import { PayoutService } from './PayoutService.js';
 import { AccountsFinanceService } from './AccountsFinanceService.js';
+import { AccountsDeskService } from './AccountsDeskService.js';
 import { MeetingService } from './MeetingService.js';
 import { LeadWhatsAppService } from './LeadWhatsAppService.js';
 import { CrocodialService } from './CrocodialService.js';
@@ -76,6 +78,9 @@ import { HrAwardRepository } from '../repositories/HrAwardRepository.js';
 import { EmployeeCaseRepository } from '../repositories/EmployeeCaseRepository.js';
 import { WorkReportRepository } from '../repositories/WorkReportRepository.js';
 import { WorkReportService } from './WorkReportService.js';
+// Daily Report: Previous Reports (20270326000100)
+import { PreviousReportRepository } from '../repositories/PreviousReportRepository.js';
+import { PreviousReportService } from './PreviousReportService.js';
 import { AiDesignStudioRepository } from '../repositories/AiDesignStudioRepository.js';
 import { AiDesignStudioService } from './AiDesignStudioService.js';
 import { HrReviewRepository } from '../repositories/HrReviewRepository.js';
@@ -153,6 +158,8 @@ export function createServices(db: SupabaseClient) {
     automations: new AutomationService(new PipelineRepository(db)),
     workflow: new WorkflowService(new WorkflowRepository(db)),
     finance: new AccountsFinanceService(new AccountsFinanceRepository(db)),
+    // the authorised accountant's desk (20270323000100)
+    accountsDesk: new AccountsDeskService(new AccountsDeskRepository(db)),
     departmentIncome: new DepartmentIncomeService(new DepartmentIncomeRepository(db)),
     businessReport: new BusinessReportService(new BusinessReportRepository(db)),
     addons: new AddonInvoiceService(new AddonInvoiceRepository(db)),
@@ -175,6 +182,8 @@ export function createServices(db: SupabaseClient) {
     leadWhatsApp: new LeadWhatsAppService(new LeadWhatsAppRepository(db)),
     crocodial: new CrocodialService(new CrocodialRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
+    // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems
+    previousReports: new PreviousReportService(new PreviousReportRepository(db)),
     taskReports: new TaskReportService(new TaskReportRepository(db)),
     workTasks: new WorkTaskService(new WorkTaskRepository(db)),
     aiDesignStudio: new AiDesignStudioService(new AiDesignStudioRepository(db)),

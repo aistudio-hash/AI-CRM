@@ -72,3 +72,10 @@ AI Studio weekly pages answer with an error and the three new weekly fields are 
 Operations Head, AI Studio out of the normal cycle, no duplicates, the existing flows), `ai_studio_hr_performance_test.sql` (updated: the Team Lead's approval
 is final), the "Reporting hierarchy" and updated AI Studio blocks of `api_integration.test.ts`, `report_hierarchy.test.ts` (schemas) and
 `ui_ai_studio_hr.test.mjs` (Daily Reports – AI Studio, the weekly report for the Team Lead and the Super Admin).
+
+## Previous Reports (migration 20270326000100)
+
+Employees see, preview, edit and resubmit their own submitted daily reports from a **Previous Reports** tab of the Daily Report page, with the status at
+each level of this hierarchy (AI Studio: Team Lead and HR forwarding; other departments: Team Lead, Department Head, the weekly Operations Head review).
+An edited report needs approval again, and a weekly report that already covered the day is sent back through its approval. See
+[DAILY_REPORT_PREVIOUS_REPORTS.md](DAILY_REPORT_PREVIOUS_REPORTS.md).

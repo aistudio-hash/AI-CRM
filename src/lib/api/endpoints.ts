@@ -9,6 +9,8 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
+import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
+import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
@@ -553,6 +555,33 @@ export const financeApi = {
   updateExpense: (id: string, body: ExpenseInput) => api.patch<null>(`/accounts/finance/expenses/${id}`, body),
   deleteExpense: (id: string) => api.delete<null>(`/accounts/finance/expenses/${id}`),
   trend: (months = 12) => api.get<FinanceTrend>('/accounts/finance/trend', { months })
+};
+
+/** The authorised accountant's desk (20270323000100). The database refuses everyone else. */
+export const accountsDeskApi = {
+  me: () => api.get<{ desk: boolean }>('/accounts/desk/me'),
+  summary: (q: { from?: string; to?: string } = {}) => api.get<DeskFinanceSummary>('/accounts/desk/summary', { ...q }),
+  trend: (months = 12) => api.get<DeskFinanceTrend>('/accounts/desk/trend', { months }),
+  departmentIncome: () => api.get<DeskDepartmentIncome>('/accounts/desk/department-income'),
+  manualIncome: (q: { target?: string; search?: string; from?: string; to?: string; includeVoid?: boolean; page?: number; pageSize?: number } = {}) =>
+    api.get<ManualIncomePage>('/accounts/desk/manual-income', { ...q }),
+  addManualIncome: (body: ManualIncomeInput) => api.post<ManualIncomeEntry>('/accounts/desk/manual-income', body),
+  voidManualIncome: (id: string, reason: string) => api.post<null>(`/accounts/desk/manual-income/${id}/void`, { reason }),
+  financeEmail: () => api.get<FinanceEmailAddresses>('/accounts/desk/finance-email'),
+  expenseCategories: () => api.get<DeskExpenseCategories>('/accounts/desk/expense-categories'),
+  expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; search?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<DeskExpensesPage>('/accounts/desk/expenses', { ...q }),
+  addExpense: (body: DeskExpenseBody) => api.post<{ id: string }>('/accounts/desk/expenses', body),
+  updateExpense: (id: string, body: DeskExpenseBody) => api.patch<null>(`/accounts/desk/expenses/${id}`, body),
+  setExpenseSide: (id: string, division: ExpenseSide | null) => api.patch<null>(`/accounts/desk/expenses/${id}/side`, { division }),
+  gst: (q: { status?: GstStatus; search?: string; from?: string; to?: string; customerId?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<GstListPage>('/accounts/desk/gst', { ...q }),
+  gstHistory: (invoiceId: string) => api.get<GstHistory>(`/accounts/desk/gst/${invoiceId}`),
+  recordGstPayment: (invoiceId: string, body: GstPaymentInput) => api.post<{ id: string; replayed: boolean }>(`/accounts/desk/gst/${invoiceId}/payments`, body),
+  voidGstPayment: (id: string, reason: string) => api.post<null>(`/accounts/desk/gst-payments/${id}/void`, { reason }),
+  customers: (q: { search?: string; filter?: 'WITH_PURCHASES' | 'NO_PURCHASES'; page?: number; pageSize?: number } = {}) =>
+    api.get<DeskCustomersPage>('/accounts/desk/customers', { ...q }),
+  customerHistory: (customerId: string) => api.get<DeskCustomerHistory>(`/accounts/desk/customers/${customerId}/history`)
 };
 
 export const documentsApi = {

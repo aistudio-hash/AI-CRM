@@ -4,6 +4,7 @@ import {
   Settings, Target, Users,
   Languages, Inbox, Video
 } from 'lucide-react';
+import { SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS } from '../../../shared/contracts';
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
@@ -146,9 +147,9 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const reportsBadge = useReportsBadge();
 
-  const displayName = profile?.fullName || user?.name || 'Business Associate';
-  // a Sales Team Member has no Sales role: they work here too, with the same pages and the same ownership rules
-  const roleLabel = profile?.salesSubRole === 'BUSINESS_ASSOCIATE' ? 'Business Associate' : 'Sales Team Member';
+  // a Business Associate (the Sales role) or a Sales Executive (no Sales role): the same dashboard, the same pages, the same ownership rules
+  const roleLabel = profile?.salesSubRole === 'BUSINESS_ASSOCIATE' ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
+  const displayName = profile?.fullName || user?.name || roleLabel;
   const nav = NAV.map(n => (n.id === 'chat' ? { ...n, badge: chatUnread } : n.id === REPORTS_NAV.id ? { ...n, badge: reportsBadge } : n));
   const groups = groupNavItems(nav, SECTIONS_OF_NAV);
   const key = `${page}-${target.n}`;

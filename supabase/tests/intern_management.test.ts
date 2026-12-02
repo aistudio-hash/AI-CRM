@@ -2,7 +2,8 @@
  * Intern management (20270320000100), no database: the suggested due date (the same rule as PostgreSQL), the duration label, the request schemas
  * and the five internship e-mails (plus the internship wording of HR's weekly overdue reminder). Run: npm run test:unit
  */
-import { internshipDatesSchema, internshipDuration, internshipExtendSchema, internshipListQuerySchema, internTypeSchema, employeeKeySchema, suggestDueDate } from '../../shared/internships.js';
+import { internshipDatesSchema, internshipDuration, internshipExtendSchema, internshipListQuerySchema, internTypeSchema, employeeKeySchema, suggestDueDate,
+  teamMembersQuerySchema, internshipConfirmSchema } from '../../shared/internships.js';
 import { renderHrEmail } from '../../server/automations/hrTemplates.js';
 
 let passed = 0;
@@ -37,9 +38,19 @@ check(m.html.includes('Riya &lt;b&gt;Sen&lt;/b&gt;') && !m.html.includes('<b>Sen
 m = renderHrEmail('INTERNSHIP_ASSIGNED', { ...base, recipientRole: 'HR' } as never);
 check(m.subject.startsWith('Internship dates set') && m.text.startsWith('Dear HR Team,'), 'HR\'s copy');
 m = renderHrEmail('INTERNSHIP_DUE_SOON', { ...base, recipientRole: 'INTERN', daysLeft: 7 } as never);
-check(m.subject === 'Your internship is due in 7 days – 1 March 2027', 'due soon', m.subject);
+check(m.subject === 'Internship Completion Confirmation – Riya <b>Sen</b>', 'due soon: the completion confirmation e-mail', m.subject);
+check(/commenced on 1 December 2026 and is scheduled to complete on 1 March 2027/.test(m.text) && /duration is three months/.test(m.text)
+  && /Internship Duration: three months/.test(m.text) && /Internship Status: Active \(completes in 7 days\)/.test(m.text) && /Department: Wabastore/.test(m.text)
+  && /confirm the completion of your internship through the HR system/.test(m.text) && /still ongoing, please contact HR/.test(m.text),
+  'due soon: name, department, both dates, three months, status and the confirmation instructions', m.text);
+m = renderHrEmail('INTERNSHIP_DUE_SOON', { ...base, recipientRole: 'INTERN', daysLeft: 0 } as never);
+check(/Internship Status: Due today/.test(m.text), 'on the completion day: Due today', m.text);
+m = renderHrEmail('INTERNSHIP_DUE_SOON', { ...base, recipientRole: 'INTERN', probationEndDate: '2027-03-15', daysLeft: 3 } as never);
+check(/duration is 3 months 14 days/.test(m.text), 'a hand-set completion date: the actual length', m.text);
+m = renderHrEmail('INTERNSHIP_DUE_SOON', { ...base, recipientRole: 'INTERN', joiningDate: '2026-11-30', probationEndDate: '2027-02-28', daysLeft: 3 } as never);
+check(/duration is three months/.test(m.text), 'month end: 30 Nov to 28 Feb is three months', m.text);
 m = renderHrEmail('INTERNSHIP_OVERDUE', { ...base, recipientRole: 'INTERN', daysOverdue: 4 } as never);
-check(m.subject.startsWith('Internship review overdue') && /4 days overdue/.test(m.text) && /Days Overdue: 4/.test(m.text) && /Wabastore/.test(m.text) && /HR contact: Payal Chinchghare/.test(m.text),
+check(m.subject === 'Internship Completion Confirmation – Riya <b>Sen</b> (Overdue)' && /Internship Status: Overdue/.test(m.text) && /1 December 2026/.test(m.text) && /1 March 2027/.test(m.text) && /4 days overdue/.test(m.text) && /Days Overdue: 4/.test(m.text) && /Wabastore/.test(m.text) && /HR contact: Payal Chinchghare/.test(m.text),
   'overdue: name, department, both dates, days overdue and the HR contact', m.text);
 m = renderHrEmail('INTERNSHIP_EXTENDED', { ...base, recipientRole: 'INTERN', previousDueDate: '2027-03-01', probationEndDate: '2027-04-01', reason: 'More project time' } as never);
 check(/from 1 March 2027 to 1 April 2027/.test(m.text) && /Reason: More project time/.test(m.text), 'extension: old and new date, reason', m.text);
@@ -49,5 +60,13 @@ m = renderHrEmail('PROBATION_OVERDUE_HR', { ...base, cycleType: 'INTERNSHIP', da
 check(m.subject.startsWith('Overdue: Internship Review Pending') && /Internship Due Date: 1 March 2027/.test(m.text) && !/probation/i.test(m.text), 'HR\'s weekly overdue reminder speaks of the internship', m.text);
 m = renderHrEmail('PROBATION_OVERDUE_HR', { ...base, cycleType: 'PROBATION', daysOverdue: 3 } as never);
 check(m.subject.startsWith('Overdue: Probation Confirmation Pending'), 'and is unchanged for a probation');
+
+// Team Members and Confirm (20270324000100)
+check(teamMembersQuerySchema.safeParse({ memberType: 'INTERN', page: '2', pageSize: '50' }).success && !teamMembersQuerySchema.safeParse({ memberType: 'BOSS' }).success
+  && !teamMembersQuerySchema.safeParse({ pageSize: '500' }).success && !teamMembersQuerySchema.safeParse({ role: 'x' }).success, 'team member filters');
+check(internshipConfirmSchema.safeParse({}).success && internshipConfirmSchema.safeParse({ notes: 'Done' }).success
+  && !internshipConfirmSchema.safeParse({ notes: 'x'.repeat(4001) }).success && !internshipConfirmSchema.safeParse({ employeeKey: 'x' }).success, 'confirm body');
+check(suggestDueDate('2026-12-01') === '2027-03-01' && suggestDueDate('2026-12-15') === '2027-03-15' && suggestDueDate('2026-11-30') === '2027-02-28',
+  'the three examples: 1 Dec -> 1 Mar, 15 Dec -> 15 Mar, 30 Nov -> 28 Feb');
 
 console.log(`=== ${passed} INTERN MANAGEMENT UNIT CHECKS PASSED ===`);

@@ -96,7 +96,9 @@ await openReports(opsHead);
 await openReports(member);
 
 // ------------------------------------------------------------------ 1. the Team Member form
-await expect(await tab(member, /^Submit Daily Report/).isVisible() && await tab(member, /^My Reports/).isVisible(), 'the Team Member has two tabs: Submit Daily Report and My Reports');
+// (20270326000100) Daily Report and Previous Reports, and My Reports kept
+await expect(await tab(member, /^Daily Report/).isVisible() && await tab(member, /^Previous Reports/).isVisible() && await tab(member, /^My Reports/).isVisible(),
+  'the Team Member has the Daily Report, Previous Reports and My Reports tabs');
 const form = member.getByRole('form', { name: 'Submit report' });
 await wait(member, '[data-testid="assigned-tasks"]', 'the member\'s tasks did not load');
 const formText = await form.innerText();
@@ -148,7 +150,7 @@ await tab(lead, /^Team Member Reports/).click();
 await lead.getByRole('button', { name: /^Fully approved/i }).click();
 await live(lead, () => /Friday sales report/.test(document.body.innerText), 'the Team Lead finds it under Fully approved');
 await live(head, () => !/Review tasks and decide/.test(document.body.innerText), 'the Department Head\'s pending list is empty again');
-await tab(head, /^Team Reports/).click();
+await tab(head, /^Department Reports/).click();   // (20270326000100) was Team Reports
 await wait(head, '[data-testid="department-boxes"]', 'the Team Lead boxes did not show');
 await head.getByRole('button', { name: /Lead Person/ }).click();
 await live(head, () => /Fully Approved/.test(document.querySelector('[data-testid="group-OK"]')?.textContent ?? ''), 'the Team Lead box lists it under Fully Approved');
