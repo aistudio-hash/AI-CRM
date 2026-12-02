@@ -15422,7 +15422,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
   const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
   tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
-  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', city: 'Pune', notes: 'Wants a website', ...extra });
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
 
   // ---- the link
   r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
