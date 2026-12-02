@@ -117,6 +117,7 @@ PR 1 results (2 Dec 2026, local PostgreSQL 16.16 on Windows):
 
 - Merged 17 staging commits; renamed the migration to `20270327000100` (staging took `20270326000100`); pushed the branch.
 - Telecaller <-> BA demo sync and the QA check (section above). `ba_sales_pipeline_test.sql` grew to cover hand-over, My Demos and notifications.
+- Full database suite after the demo sync: 13,450 checks passed, 0 failed (54 in `ba_sales_pipeline_test.sql`).
 - Windows note: `run.sh` stops at `accounts_desk_test.sql` (its backtick `\set` shells out to `sed` through cmd.exe). Run that file with the
   check inlined, then the suites after it, by hand. CI on Linux runs it normally.
 

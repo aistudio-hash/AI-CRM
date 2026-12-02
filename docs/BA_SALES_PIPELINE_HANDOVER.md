@@ -23,7 +23,7 @@ Commits on the branch:
 | `b49eaf7b` | Merge of 17 new `staging` commits |
 | `9eb390fe` | Migration renamed from `20270326000100` to `20270327000100` (staging had taken that number for Daily Report) |
 | `0dd60991` | Migration number in a unit-test comment |
-| `e2321b84` | Telecaller My Demos and the BA see the same demos; QA check script (local commit, pushed after the database suite finishes) |
+| `e2321b84` | Telecaller My Demos and the BA see the same demos; QA check script (pushed) |
 
 ## 2. Decisions taken with the owner
 
@@ -106,7 +106,7 @@ Commits on the branch:
 | Unit: `telecaller_sheet` (33), `sales_dashboard_routing` (19) | passed |
 | Database, before the demo sync (every migration + every SQL suite) | 13,440 checks passed, 0 failed. On Windows `run.sh` stops at `accounts_desk_test.sql` (its backtick `\set` runs `sed` through cmd.exe); that file was run with the check inlined (79 passed), then `notice_meeting_delivery` (47) and `daily_report_previous` (62) |
 | `ba_sales_pipeline_test.sql` after the demo sync | 54 checks passed (filters, Log contact, stage guard, Home, reassignment, automatic hand-over, My Demos sync, notifications, another Telecaller cannot see it) |
-| Full database suite after the demo sync | running at the time of writing; see the progress file |
+| Full database suite after the demo sync | 13,450 checks passed, 0 failed (same Windows workaround for `accounts_desk_test.sql`) |
 | `staging_migrations.sh` | not run on Windows (psql argument order); CI runs it |
 | API tests, Worker tests | not run locally (no PostgREST); CI runs them on the PR |
 | Browser (Playwright) tests | not run: Playwright and PostgREST are not installed on this PC. The e2e scripts were updated for the new labels only |
