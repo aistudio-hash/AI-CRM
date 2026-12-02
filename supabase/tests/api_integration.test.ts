@@ -15687,6 +15687,59 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.meetings where title like 'MDX %'`);
 }
 
+// --- Daily Report: Previous Reports (20270326000100): the author lists, previews, edits and resubmits their own submitted reports; nobody else can ---
+{
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `edited${i}`).join(' ');
+  let r = await api('rcx_m1', 'GET', '/work-reports/previous');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((i: any) => i.status !== 'DRAFT' && i.canEdit && Array.isArray(i.stages)),
+    'previous reports API: the member lists their submitted reports with the status at each level', r);
+  const item = r.json.data.items[0];
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?status=BOGUS');
+  check(r.status === 422, 'previous reports API: an unknown status filter is refused (422)', r);
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?from=2027-02-01&to=2027-01-01');
+  check(r.status === 422, 'previous reports API: a reversed date range is refused (422)', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous?status=${item.finalStatus === 'RESUBMITTED' ? 'PENDING' : item.finalStatus}&pageSize=5`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id) && r.json.data.pageSize === 5, 'previous reports API: the status filter and the page size', r);
+  r = await api(null, 'GET', '/work-reports/previous');
+  check(r.status === 401, 'previous reports API: not for visitors', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.id === item.id && r.json.data.employeeName && r.json.data.reportDate === item.reportDate && 'workCompleted' in r.json.data,
+    'previous reports API: the preview reads the saved report', r);
+  r = await api('rcx_tl', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 404, 'previous reports API: the Team Lead cannot open it as their own previous report (404)', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: nobody else can edit it (404)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(9) });
+  check(r.status === 422, 'previous reports API: Work Completed below 10 words is refused (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), reportDate: '2020-01-01' });
+  check(r.status === 422, 'previous reports API: the report date cannot be sent (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), pendingWork: 'Two calls left', remarks: null, expectedRevision: item.revision });
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED' && r.json.data.revision === item.revision + 1 && r.json.data.reportDate === item.reportDate
+    && r.json.data.revisions.length >= 1 && r.json.data.stages[0].status === 'RESUBMITTED', 'previous reports API: Save & Resubmit: a new version, back to the Team Lead, the date kept', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(13), expectedRevision: item.revision });
+  check(r.status === 409, 'previous reports API: a second save of the old version is refused (409)', r);
+  r = await api('rcx_tl', 'GET', '/work-reports/inbox?status=SUBMITTED');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id), 'previous reports API: the Team Lead has the edited report to approve', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/${item.id}/review`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.status === 'PENDING_DEPARTMENT_HEAD', 'previous reports API: the Team Lead approves the edited report', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.stages[0].status === 'APPROVED' && r.json.data.stages[1].status === 'PENDING', 'previous reports API: the member sees the new approval', r);
+  const same = (await db.query(`select count(*)::int n from public.work_reports where author_id = (select author_id from public.work_reports where id = $1) and report_date = $2`, [item.id, item.reportDate])).rows[0].n;
+  check(same === 1, 'previous reports API: no duplicate report');
+
+  // AI Studio
+  r = await api('aim1', 'GET', '/ai-studio/previous-reports');
+  check(r.status === 200 && r.json.data.source === 'AI_STUDIO' && r.json.data.total >= 1, 'previous reports API: an AI Studio member lists their reports', r);
+  const ai = r.json.data.items[0];
+  r = await api('aim1', 'GET', `/ai-studio/previous-reports/${ai.id}`);
+  check(r.status === 200 && r.json.data.stages.some((s: any) => s.key === 'HR'), 'previous reports API: an AI Studio report shows the HR forwarding level', r);
+  r = await api('ail2', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: another person cannot edit an AI Studio report (404)', r);
+  r = await api('aim1', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(14), expectedRevision: ai.revision });
+  check(r.status === 200 && r.json.data.revision === ai.revision + 1 && ['PENDING_TL_APPROVAL', 'PENDING_DH_APPROVAL'].includes(r.json.data.status),
+    'previous reports API: the AI Studio report is resubmitted for approval', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

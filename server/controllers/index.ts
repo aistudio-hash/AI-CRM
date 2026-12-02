@@ -1193,6 +1193,16 @@ export const workReportsController = {
   weeklyReview: (async ctx => ok(await svc(ctx).workReports.weeklyReview(ctx.params.id, ctx.req.body))) as Handler
 }
 
+// Daily Report: Previous Reports (20270326000100). The source is fixed by the route, never chosen by the browser's body.
+export const previousReportsController = {
+  workList: (async ctx => ok(await svc(ctx).previousReports.list('work', ctx.req.query))) as Handler,
+  workGet: (async ctx => ok(await svc(ctx).previousReports.get('work', ctx.params.id))) as Handler,
+  workEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('work', ctx.params.id, ctx.req.body))) as Handler,
+  aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
+  aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
+  aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
+}
+
 // HR performance reviews and the consolidated report (HR), the Super Admin's performance views
 export const hrReviewsController = {
   overview: (async ctx => ok(await svc(ctx).hrReviews.overview(ctx.req.query))) as Handler,

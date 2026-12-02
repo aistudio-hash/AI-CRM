@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { AI_STUDIO_REPORT_STATUS_LABELS, type AiStudioPerson, type AiStudioProject, type AiStudioReportContext, type AiStudioReportDetail, type AiStudioReportPage, type AiStudioReportStatus, type AiStudioRole } from '../../../shared/contracts';
 import { aiStudioReportLeadEditSchema, aiStudioReportReviewSchema, aiStudioReportSchema } from '../../../shared/validation';
@@ -14,6 +14,7 @@ import { ReportWordFields, reportWordsWithinLimits } from '../common/ReportWordF
 import { ReportWorkView, WorkSummary } from './ReportWork';
 import { TaskDialog } from './AiStudioTasks';
 import { Paged } from '../common/Paged';
+import { PreviousReports } from '../reports/previous/PreviousReports';
 
 // the person's own additional remarks on a consolidated report (the work itself comes from the tasks)
 // (20270308000100) the report's three fields; the challenges and tomorrow's plan are shown only on an older report that has them
@@ -408,7 +409,7 @@ export const ReportList: React.FC<{
   );
 };
 
-type ReportTab = 'submit' | 'mine' | 'team';
+type ReportTab = 'submit' | 'previous' | 'mine' | 'team';
 
 /**
  * Daily Report: the Team Member writes and follows their reports; the Team Lead does the same and also reviews their team's reports. The Department Head's approval page is
@@ -418,13 +419,17 @@ export const DailyReportsPage: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }
   const [tab, setTab] = useState<ReportTab>(() => (peekPendingAiStudio('report') ? (role === 'LEAD' ? 'team' : 'mine') : role === 'MEMBER' ? 'submit' : 'mine'));
   const [composing, setComposing] = useState(false);
   const [version, setVersion] = useState(0);
+  // a report changed (a decision, an edit elsewhere): Previous Reports reads its page again
+  const [liveKey, setLiveKey] = useState(0);
+  useAiStudioChanged(useCallback(() => setLiveKey(k => k + 1), []));
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), []);
   const list = projects.data ?? [];
   // the Team Lead filters their team's reports by employee (the database returns only their own team)
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role]);
   const tabs: { id: ReportTab; label: string }[] = role === 'MEMBER'
-    ? [{ id: 'submit', label: 'Submit Daily Report' }, { id: 'mine', label: 'My Reports' }]
-    : [{ id: 'mine', label: 'My Daily Reports' }, { id: 'team', label: 'Team Member Reports' }];
+    // (20270326000100) Previous Reports: the person's own submitted reports, preview, edit and resubmit
+    ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports' }]
+    : [{ id: 'mine', label: 'My Daily Reports' }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports' }];
   return (
     <div className="space-y-6">
       <PageTitle
@@ -436,6 +441,7 @@ export const DailyReportsPage: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }
       {tab === 'mine' && (composing
         ? <DailyReportForm onDone={() => setComposing(false)} onCancel={() => setComposing(false)} />
         : <ReportList key={version} view="mine" projects={list} onNew={() => (role === 'MEMBER' ? setTab('submit') : setComposing(true))} />)}
+      {tab === 'previous' && <PreviousReports source="AI_STUDIO" reloadKey={version + liveKey} onChanged={notifyAiStudioChanged} />}
       {tab === 'team' && <ReportList view="team" projects={list} people={people.data ?? []} waitingStatus="PENDING_TL_APPROVAL" />}
     </div>
   );
