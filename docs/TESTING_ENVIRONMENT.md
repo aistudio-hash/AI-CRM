@@ -15,6 +15,8 @@ Design: `docs/superpowers/specs/2026-11-30-testing-environment-design.md`.
 
 ## 1. How a change travels
 
+The full team rules (who does what, releases, emergencies, the GitHub settings) are in `TEAM_WORKFLOW.md`.
+
 1. A developer opens a pull request into `staging`. CI runs the automatic checks.
 2. Once it's merged, the test site updates by itself within a few minutes.
 3. The testing team tests it there (§5), and reports problems on the test site's own **Bugs** page.
