@@ -23,7 +23,7 @@ const STATUS: Record<FinanceMailStatus, { label: string; tone: 'green' | 'amber'
  * Accounts: every e-mail to a Department Head about a payment or an expense, one line per recipient with its own status. A failed, unsent or
  * recipient-less one can be sent again (for a department with no head: once one has been assigned).
  */
-export const FinanceMails: React.FC = () => {
+export const FinanceMails: React.FC<{ extra?: React.ReactNode }> = ({ extra }) => {
   const [status, setStatus] = useState<'' | FinanceMailStatus>('');
   const [data, setData] = useState<FinanceMailList | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -62,6 +62,8 @@ export const FinanceMails: React.FC = () => {
   return (
     <div className="space-y-5">
       <PageHeader title="Finance e-mails" subtitle="The e-mails sent to Department Heads when a payment is recorded or verified, or an expense is allocated to their department. One line per head, with its own status." />
+      {/* the finance e-mail address, for the authorised accountant only (20270323000100) */}
+      {extra}
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Filter by status" className={`${inputClass} !w-auto`} value={status} onChange={e => setStatus(e.target.value as '' | FinanceMailStatus)}>
           <option value="">All statuses</option>

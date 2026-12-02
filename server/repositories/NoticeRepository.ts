@@ -25,6 +25,13 @@ export class NoticeRepository {
   managers() { return this.rpc<NoticeManagers>('notice_managers'); }
   managerSet(profileId: string, enabled: boolean) { return this.rpc<{ profileId: string; manager: boolean }>('notice_manager_set', { p_profile: profileId, p_enabled: enabled }); }
   archive(id: string) { return this.rpc<CompanyNotice>('notice_archive', { p_id: id }); }
+  /**
+   * Delivery catch-up (20270325000100): releases notices whose publish time has come and adds the caller (or, with a notice id, that
+   * notice's whole audience for a publisher) where the audience includes them now. Raw result: the caller decides what a failure means.
+   */
+  catchUp(noticeId: string | null, push: boolean) {
+    return this.db.rpc('notice_catch_up', { p_notice: noticeId, p_push: push }) as unknown as PromiseLike<{ data: { released?: number; added?: number; deliveryIds?: number[] } | null; error: { code?: string; message?: string } | null }>;
+  }
   /** Soft delete (20270205000100): the notice leaves every list and queue; nothing is physically removed. */
   delete(id: string) { return this.rpc<NoticeDeleted>('notice_delete', { p_id: id }); }
 }

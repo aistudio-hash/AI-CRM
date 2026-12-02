@@ -1,6 +1,7 @@
 import React from 'react';
 import { LayoutDashboard, Users, GraduationCap, Settings, ArrowLeft, Radio, Palette, MessageSquare, Database, Bot, Send, ShoppingBag, ShoppingCart, MessageCircle, UserCheck, PhoneCall, PhoneForwarded, QrCode, BarChart3, Briefcase, ShieldCheck, Headphones, Target, Globe, FileSpreadsheet, Zap, Code, Share2, Phone, UserPlus, Bot as RobotIcon, Building2, HelpCircle, Bell, Edit3, BookOpen, DollarSign, Handshake, Filter, Award, FileText, LifeBuoy, AlertCircle, Clock, CheckCircle2, GitFork, Navigation, TrendingUp, Receipt, Wallet, Megaphone, MessageSquareWarning, CalendarClock, ClipboardCheck, MapPin, Clock3, CalendarDays, Crown } from 'lucide-react';
 import { useAiStudioHrAccess } from '../../lib/aiStudioHrAccess';
+import { useInternManagerAccess } from '../../lib/internManagerAccess';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { SalesLeadsSubNav } from '../departments/wabastore/superadmin/SalesLeadsSubNav';
@@ -82,6 +83,7 @@ export type ActiveTab =
   | 'hr_probation'
   | 'hr_attendance_statement'
   | 'hr_internships'
+  | 'hr_team_members'
   | 'hr_telecaller_performance'
   | 'hr_paid_leave'
   | 'hr_recruitment_portal'
@@ -322,6 +324,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unreadCount = getUnreadCountForUser(key, subDept || null);
   // HR > AI Studio Performance (20270302000100): only for the HR employees the Super Admin named (and the Super Admin); the database decides
   const aiStudioHrAccess = useAiStudioHrAccess(user?.id, key === 'hr');
+  // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
+  const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');
   const chatUnread = useChatNavBadge();
   // Only departments with a hand-built entry in DEPARTMENT_NAV_MAP get that
   // bespoke nav. Every other department - including all newly created ones -
@@ -355,6 +359,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // Employee Confirmations (docs/hr-dashboard-upgrade.md): the review cycles, the Department Head / CEO reports and HR's final decision
     { id: 'hr_probation' as ActiveTab, label: 'Employee Confirmations', icon: ClipboardCheck },
     // Internship Reviews (Phase 4): the same review engine for interns (3-month evaluations, complete / convert)
+    // Team Members (20270324000100): Intern / Employee for each member; Intern routes them to Internship Reviews
+    ...(internManagerAccess ? [{ id: 'hr_team_members' as ActiveTab, label: 'Team Members', icon: Users }] : []),
     { id: 'hr_internships' as ActiveTab, label: 'Internship Reviews', icon: GraduationCap },
     // Attendance Statement (Phase 2): any period, filters, Excel / CSV export for the biometric reconciliation (HR only; the database decides)
     ...(user?.profile?.hrSubRole !== 'HR_RECRUITER' ? [{ id: 'hr_attendance_statement' as ActiveTab, label: 'Attendance Statement & Export', icon: CalendarClock }] : []),

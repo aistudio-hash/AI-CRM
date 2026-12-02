@@ -1,5 +1,6 @@
 import type { HrEmailKind } from '../../shared/contracts.js';
 import { toText, type RenderedEmail } from './templates.js';
+import { DEFAULT_INTERNSHIP_MONTHS, internshipDuration, suggestDueDate } from '../../shared/internships.js';
 
 /**
  * The HR e-mails (birthday, work anniversary, probation reminders, employment confirmation). Wording follows the approved
@@ -240,6 +241,15 @@ ${button}
   return { subject, html };
 }
 
+/** "three months" for the standard internship (3 calendar months), else the actual length, e.g. "3 months 14 days". */
+function internshipLength(joining: unknown, due: unknown): string {
+  const j = typeof joining === 'string' ? joining.slice(0, 10) : '';
+  const d = typeof due === 'string' ? due.slice(0, 10) : '';
+  if (!j || !d) return 'three months';
+  if (suggestDueDate(j, DEFAULT_INTERNSHIP_MONTHS) === d) return 'three months';
+  return internshipDuration(j, d).replace(/\s*\(.*\)$/, '');
+}
+
 /**
  * Intern management (20270320000100): the intern's e-mails (dates, due soon, overdue, extension, completion) and HR's copies of the dates,
  * extension and completion. The values come from the queued event (written by the database); the HR contact is the HR member who acted.
@@ -262,25 +272,24 @@ function renderInternshipEmail(kind: 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOO
 ${details(rows)}
 ${contactLine}${sign}`
       };
-    case 'INTERNSHIP_DUE_SOON': {
-      const left = Math.max(0, Number(p.daysLeft ?? 0));
-      return {
-        subject: `Your internship is due ${left === 0 ? 'today' : `in ${left} day${left === 1 ? '' : 's'}`} – ${longDate(p.probationEndDate)}`,
-        html: `${greet}
-<p>This is a reminder that your internship is due to be completed on ${esc(longDate(p.probationEndDate))} (${esc(days(left))}).</p>
-${details(rows)}
-<p>Please make sure your assigned work and any review formalities are complete. HR will contact you about the internship review.</p>
-${contactLine}${sign}`
-      };
-    }
+    // the completion confirmation e-mail (20270324000100): before / on the completion date, and once overdue
+    case 'INTERNSHIP_DUE_SOON':
     case 'INTERNSHIP_OVERDUE': {
+      const overdue = kind === 'INTERNSHIP_OVERDUE';
+      const left = Math.max(0, Number(p.daysLeft ?? 0));
       const late = Math.max(1, Number(p.daysOverdue ?? 1));
+      const status = overdue ? `Overdue (${late} day${late === 1 ? '' : 's'} overdue)` : left === 0 ? 'Due today' : `Active (completes ${days(left)})`;
+      const joined = longDate(p.joiningDate);
+      const completes = longDate(p.probationEndDate);
       return {
-        subject: `Internship review overdue – ${name}`,
+        subject: `Internship Completion Confirmation – ${name}${overdue ? ' (Overdue)' : ''}`,
         html: `${greet}
-<p>Your internship reached its due date on ${esc(longDate(p.probationEndDate))} and has not been completed yet. It is now ${late} day${late === 1 ? '' : 's'} overdue.</p>
-${details([...rows, ['Days Overdue', String(late)]])}
-<p>Please contact HR to complete your internship review.</p>
+<p>Your internship with Amuwa Corporation commenced on ${esc(joined)} and ${overdue ? `was scheduled to complete on ${esc(completes)}. It is now ${late} day${late === 1 ? '' : 's'} overdue and has not yet been confirmed as completed.` : `is scheduled to complete on ${esc(completes)}.`}</p>
+<p>Your internship duration is ${esc(internshipLength(p.joiningDate, p.probationEndDate))}.</p>
+${details([...rows.slice(0, 3), ['Internship Completion Date', completes], ['Internship Duration', internshipLength(p.joiningDate, p.probationEndDate)],
+    ['Internship Status', status], ...(overdue ? [['Days Overdue', String(late)] as [string, string]] : [])])}
+<p>Please confirm the completion of your internship through the HR system after the internship has been completed.</p>
+<p>If your internship is still ongoing, please contact HR for further instructions.</p>
 <p>HR contact: ${esc(contact)}</p>
 ${sign}`
       };

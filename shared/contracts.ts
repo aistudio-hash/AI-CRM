@@ -26,6 +26,31 @@ export const SALES_SUB_ROLE_LABELS: Record<SalesSubRole, string> = {
   BUSINESS_PARTNER: 'Business Partner'
 };
 
+/**
+ * Who is a Sales Executive and who is a Business Associate. Both are Team Members of a Sales team and both open the same Sales dashboard
+ * (the Business Associate dashboard); the only difference is the Sales role on the profile:
+ *  - no Sales role set (`salesSubRole` empty)  -> Sales Executive (nothing extra is stored: "no Sales role" IS the Sales Executive);
+ *  - `BUSINESS_ASSOCIATE`                      -> Business Associate.
+ * The database is unchanged: its rules still read "no Sales role" for a Sales Executive.
+ */
+export const SALES_EXECUTIVE_LABEL = 'Sales Executive';
+export const SALES_ROLE_DEFINITIONS = {
+  SALES_EXECUTIVE: {
+    label: SALES_EXECUTIVE_LABEL,
+    who: 'A Sales Team Member with no special Sales role (the default for everyone added to a Sales team).',
+    does: 'Works their own leads from first contact to onboarding: Leads, Potential, Customer onboarding, Part payments, My Customers, follow-ups, field visits, quotations, subscriptions, invoices and the delivery queue.'
+  },
+  BUSINESS_ASSOCIATE: {
+    label: 'Business Associate',
+    who: 'A Sales Team Member who has been given the Business Associate role.',
+    does: 'Does everything a Sales Executive does, and also takes over the contacts Telecallers hand over (BA Tasks), prepares their quotations, schedules their demos and writes the scope of the project; Business Associate incentives apply.'
+  }
+} as const;
+/** The name of a Sales Team Member's role: Sales Executive when no Sales role is set, otherwise the role's own name. */
+export function salesRoleLabel(subRole: SalesSubRole | null | undefined): string {
+  return subRole ? SALES_SUB_ROLE_LABELS[subRole] : SALES_EXECUTIVE_LABEL;
+}
+
 /** Telecaller: the call status of a contact or a lead (separate from a lead's temperature). */
 export const CALL_STATUSES = ['PENDING', 'CONTACTED', 'INTERESTED', 'FOLLOW_UP_REQUIRED', 'NOT_INTERESTED', 'COMPLETED'] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
@@ -7518,6 +7543,8 @@ export interface NoticeReceipts {
   noticeId: string; status: CompanyNotice['status']; total: number; read: number; unread: number;
   acknowledged: number; notAcknowledged: number; readPercent: number; acknowledgedPercent: number; version: number;
   push: { devices: number; accepted: number; pending: number; failed: number; cancelled: number };
+  /** 20270325000100: how many people the audience holds now (a scheduled notice's reach); absent before that migration. */
+  expected?: number;
   rows: { profileId: string; name: string; department: string | null; notifiedAt: string | null; readAt: string | null; acknowledgedAt: string | null; acknowledgedVersion: number | null }[];
 }
 /** 20270202000100: the popup queue (Urgent first, then Important, then Normal; the oldest first inside a priority), the acknowledgement, and the CRM team's access */
@@ -8184,3 +8211,228 @@ export interface CrocodialCallRow {
   crocodialStatus: string | null;
 }
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
+
+// ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
+export interface ManualIncomeEntry {
+  id: string;
+  departmentId: string | null;
+  /** the department's name, or "Other" */
+  department: string;
+  otherName: string | null;
+  isOther: boolean;
+  date: string;
+  amount: number;
+  source: string;
+  description: string | null;
+  reference: string | null;
+  status: 'ACTIVE' | 'VOID';
+  voidReason: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  replayed?: boolean;
+}
+export interface ManualIncomePage { items: ManualIncomeEntry[]; total: number; sum: number; page: number; pageSize: number }
+export interface DeskFinanceSummary extends FinanceSummary { verifiedIncome: number; manualIncome: number; manualCount: number }
+export interface DeskFinanceTrend extends FinanceTrend { months: { month: string; income: number; expenses: number; net: number; manualIncome: number }[] }
+export interface DeskDepartmentIncomeRow {
+  departmentId: string | null;
+  name: string;
+  isOther: boolean;
+  verifiedIncome: number;
+  verifiedCount: number;
+  manualIncome: number;
+  manualCount: number;
+  income: number;
+  expenses: number;
+  /** Other only: the typed names */
+  categories?: { name: string; amount: number; count: number }[];
+}
+export interface DeskDepartmentIncome { rows: DeskDepartmentIncomeRow[]; total: number }
+export interface FinanceEmailAddresses {
+  /** the address finance e-mails (Department Head payment / expense e-mails) are sent from */
+  financeFrom: string;
+  financeFromName: string;
+  /** the address invoices and payment e-mails to clients are sent from */
+  invoicesFrom: string;
+  invoicesFromName: string;
+  replyTo: string;
+  /** whether e-mails are really sent (AUTOMATION_MODE=live with an e-mail provider) */
+  live: boolean;
+}
+export type ExpenseSide = 'SALES' | 'SUPPORT';
+export interface DeskExpenseDepartment {
+  departmentId: string;
+  name: string;
+  sides: ExpenseSide[];
+  sales: number;
+  salesCount: number;
+  support: number;
+  supportCount: number;
+  unset: number;
+  unsetCount: number;
+  total: number;
+}
+export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number }
+export interface DeskExpenseRow {
+  id: string;
+  date: string;
+  description: string;
+  category: string;
+  amount: number;
+  /** the part of the filtered department (the whole amount without a department filter) */
+  part: number;
+  status: 'PAID' | 'PENDING';
+  division: ExpenseSide | null;
+  departments: { departmentId: string; department: string; amount: number; sides: ExpenseSide[] }[];
+}
+export interface DeskExpensesPage { items: DeskExpenseRow[]; total: number; sum: number; page: number; pageSize: number }
+export type GstStatus = 'PAID' | 'PARTIAL' | 'PENDING';
+export interface GstInvoiceRow {
+  invoiceId: string;
+  customerId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  businessName: string | null;
+  invoiceAmount: number;
+  gstAmount: number;
+  gstPaid: number;
+  gstRemaining: number;
+  status: GstStatus;
+  lastPaidOn: string | null;
+  lastReference: string | null;
+  /** the invoice's payment is confirmed (GST included) */
+  paidByInvoice: boolean;
+}
+export interface GstListPage {
+  items: GstInvoiceRow[];
+  total: number;
+  counts: Record<GstStatus, number>;
+  gstTotal: number;
+  gstPaid: number;
+  gstRemaining: number;
+  page: number;
+  pageSize: number;
+}
+export interface GstPaymentRecord {
+  id: string | null;
+  amount: number;
+  paidOn: string | null;
+  reference: string | null;
+  note: string | null;
+  status: 'ACTIVE' | 'VOID';
+  voidReason?: string | null;
+  source: 'GST_PAYMENT' | 'INVOICE_PAYMENT';
+  recordedBy?: string | null;
+  recordedAt?: string;
+}
+export interface GstHistory { invoice: GstInvoiceRow; payments: GstPaymentRecord[] }
+export interface DeskCustomerRow {
+  customerId: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  email: string | null;
+  customerCode: string | null;
+  department: string | null;
+  stage: string | null;
+  purchaseCount: number;
+  purchaseTotal: number;
+  lastPurchaseAt: string | null;
+}
+export interface DeskCustomersPage { items: DeskCustomerRow[]; total: number; page: number; pageSize: number }
+export interface DeskCustomerHistory {
+  customer: { customerId: string; name: string; company: string | null; phone: string | null; email: string | null; customerCode: string | null; customerSince: string | null; stage: string | null };
+  orders: {
+    orderKey: string;
+    type: string;
+    date: string;
+    billed: number;
+    department: string | null;
+    collected: number;
+    pending: number;
+    paymentStatus: 'PAID' | 'PARTIAL' | 'AWAITING_VERIFICATION' | 'UNPAID';
+    services: string | null;
+  }[];
+  invoices: {
+    invoiceId: string;
+    invoiceNumber: string;
+    invoiceDate: string;
+    amount: number;
+    taxable: number;
+    gst: number;
+    cancelled: boolean;
+    paymentStatus: 'PAID' | 'ISSUED' | 'CANCELLED';
+    paidOn: string | null;
+    gstStatus: GstStatus | null;
+    gstRemaining: number | null;
+    items: { name: string; particulars: string; serviceCode: string | null; amount: number; gst: number }[];
+  }[];
+  services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
+  hasHistory: boolean;
+}
+
+// ---- Daily Report: Previous Reports (migration 20270326000100) ----
+/** The status at one reporting level, read from the report's own records (and the weekly report for the weekly levels). */
+export type PreviousStageStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED' | 'FORWARDED' | 'AWAITING_PREVIOUS' | 'NOT_APPLICABLE';
+export type PreviousStageKey = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR';
+export type PreviousFinalStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED';
+export type PreviousReportSource = 'WORK_REPORT' | 'AI_STUDIO';
+export interface PreviousReportStage {
+  key: PreviousStageKey;
+  status: PreviousStageStatus;
+  by: string | null;
+  at: string | null;
+  comment: string | null;
+  note: string | null;
+}
+export interface PreviousReportItem {
+  id: string;
+  source: PreviousReportSource;
+  kind: string;
+  title: string | null;
+  reportDate: string;
+  tasks: { id: string | null; title: string | null; project: string | null }[];
+  workCompletedPreview: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  updatedAt: string;
+  revision: number;
+  editCount: number;
+  status: string;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+  canEdit: boolean;
+}
+export interface PreviousReportPage {
+  items: PreviousReportItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  source: PreviousReportSource;
+}
+export interface PreviousReportRevision {
+  revision: number;
+  editedAt: string;
+  editedBy: string | null;
+  statusAtEdit: string;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+}
+export interface PreviousReportDetail extends PreviousReportItem {
+  employeeName: string;
+  designation: string | null;
+  department: string | null;
+  team: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  completedTasks: string[];
+  history: { action: string; stage: string | null; by: string | null; at: string; comment: string | null; revision: number; fromStatus: string | null; toStatus: string | null }[];
+  revisions: PreviousReportRevision[];
+}

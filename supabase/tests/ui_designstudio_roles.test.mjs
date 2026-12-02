@@ -108,6 +108,12 @@ const submitted = async page => {
   await page.selectOption(teamSelect, T.wsSales);
   await page.selectOption('#staff-sales-role', 'TELECALLER');
   check(await page.isVisible('#staff-sales-role'), 'Wabastore: a Sales Team Member gets the Sales Role dropdown (Telecaller chosen)');
+  {
+    const defs = await page.innerText('[data-testid="sales-role-definitions"]');
+    const opts = await page.$$eval('#staff-sales-role option', os => os.map(o => o.textContent));
+    check(/Sales Executive:.*no special Sales role/.test(defs) && /Business Associate:.*Business Associate role/.test(defs) && /same Sales dashboard/.test(defs), 'the Sales role dropdown says who is a Sales Executive and who is a Business Associate', defs);
+    check(opts[0] === 'Sales Executive (no special Sales role)' && opts.includes('Business Associate') && !opts.some(o => /Sales Team Member/.test(o)), 'the default choice is named Sales Executive, next to Business Associate', opts);
+  }
 
   await page.selectOption('#dept', 'ai-design-studio');
   await page.waitForFunction(T => [...document.querySelectorAll('select option')].some(o => o.value === T), T.dsGeneral);

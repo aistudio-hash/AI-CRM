@@ -119,3 +119,8 @@ GST is chosen once per order by Accounts and a payment is only the money receive
   checked; the change is audited with the before / after values by the existing customer audit trigger. An e-mail that is linked
   to a Client Dashboard login is not edited here (the field is locked): it goes through the existing secure e-mail correction.
   The API is `GET|PATCH /api/v1/pipeline/customers/:id/accounts/customer-details`.
+
+## Accounts desk (one authorised accountant)
+
+Manual income (with Other), the finance e-mail address inside Finance e-mails, Sales / Support expenses, GST and Customers for the accountant
+listed in `accounts_desk_members` only. See [ACCOUNTS_DESK.md](ACCOUNTS_DESK.md).

@@ -4473,3 +4473,100 @@ export const crocodialCallsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
   .strict();
+
+// ---- (20270323000100) Accounts desk: manual income, expense sides, GST tracking, customer history (the database checks the accountant)
+const pastIsoDate = isoDate.refine(v => {
+  const d = new Date(`${v}T00:00:00`);
+  return !Number.isNaN(d.getTime()) && v >= '2000-01-01' && d.getTime() <= Date.now() + 36 * 3600 * 1000;
+}, 'Enter a date that is today or earlier.');
+export const MANUAL_INCOME_OTHER = 'OTHER' as const;
+export const manualIncomeSchema = z
+  .object({
+    /** a revenue department id, or "OTHER" (then `otherName` is required) */
+    department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
+    otherName: optionalText(80),
+    date: pastIsoDate,
+    amount: money2,
+    source: trimmed(80).min(2, 'Enter the income source.'),
+    description: optionalText(500),
+    reference: optionalText(120),
+    requestId: uuidSchema
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
+      ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the department or income category name.' });
+    }
+  });
+export type ManualIncomeInput = z.infer<typeof manualIncomeSchema>;
+export const manualIncomeQuerySchema = z.object({
+  /** a department id, or OTHER */
+  target: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)]).optional(),
+  search: z.string().trim().max(100).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  includeVoid: booleanParam.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const voidReasonSchema = z.object({ reason: trimmed(500).min(3, 'Give the reason (at least 3 characters).') }).strict();
+export const EXPENSE_SIDES = ['SALES', 'SUPPORT'] as const;
+export const deskExpenseSideSchema = z.object({ division: z.enum(EXPENSE_SIDES).nullable() }).strict();
+export const deskExpenseBodySchema = z.object({ expense: expenseSchema, division: z.enum(EXPENSE_SIDES).nullable() }).strict();
+export type DeskExpenseBody = z.infer<typeof deskExpenseBodySchema>;
+export const deskExpensesQuerySchema = z.object({
+  departmentId: uuidSchema.optional(),
+  division: z.enum(['SALES', 'SUPPORT', 'UNSET']).optional(),
+  search: z.string().trim().max(100).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const GST_STATUSES = ['PAID', 'PARTIAL', 'PENDING'] as const;
+export const gstListQuerySchema = z.object({
+  status: z.enum(GST_STATUSES).optional(),
+  search: z.string().trim().max(100).optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  customerId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+});
+export const gstPaymentSchema = z
+  .object({ amount: money2, paidOn: pastIsoDate, reference: optionalText(120), note: optionalText(500), requestId: uuidSchema })
+  .strict();
+export type GstPaymentInput = z.infer<typeof gstPaymentSchema>;
+export const deskCustomersQuerySchema = z.object({
+  search: z.string().trim().max(100).optional(),
+  filter: z.enum(['WITH_PURCHASES', 'NO_PURCHASES']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+});
+
+// ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
+export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
+
+// ---- Daily Report: Previous Reports (migration 20270326000100): the author's own reports, edit and resubmit ----
+export const PREVIOUS_REPORT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'RETURNED', 'RESUBMITTED'] as const;
+export const previousReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(PREVIOUS_REPORT_STATUSES, { message: 'Choose a valid approval status.' }).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10)
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type PreviousReportsQuery = z.infer<typeof previousReportsQuerySchema>;
+/** Edit and resubmit: only the three fields change (the report date, the tasks and the title stay as submitted). */
+export const previousReportEditSchema = z
+  .object({
+    workCompleted: z.string().max(4000, 'Keep each field under 4000 characters.'),
+    pendingWork: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    remarks: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    expectedRevision: z.number().int().min(1).optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
+export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;

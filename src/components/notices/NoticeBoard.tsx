@@ -9,6 +9,7 @@ import { StagedFiles, TicketFileButton, useTicketFiles } from '../tickets/Ticket
 import { issueFileTransport } from '../issues/issueFiles';
 import { BugFiles } from '../bugs/bugUi';
 import { noticesChanged, takePendingNotice, useOpenNoticeRequest } from './noticeEvents';
+import { NOTIFICATIONS_CHANGED_EVENT } from '../../lib/notifications/notificationsChanged';
 import { Paged } from '../common/Paged';
 
 /**
@@ -155,7 +156,10 @@ const NoticeDialog: React.FC<{ id: string; onClose: () => void; onChanged: () =>
               <section className="rounded-xl border border-slate-200 p-3 space-y-2" data-testid="notice-receipts">
                 <h3 className="text-xs font-bold uppercase text-slate-500">Read receipts and delivery</h3>
                 <div className="flex flex-wrap gap-2 text-xs">
-                  <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold">Targeted: {receipts.total}</span>
+                  <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-semibold" data-testid="receipt-targeted">Targeted: {receipts.total}</span>
+                  {n.status === 'SCHEDULED' && receipts.expected !== undefined ? (
+                    <span className="rounded-lg bg-sky-50 px-2.5 py-1 font-semibold text-sky-800" data-testid="receipt-expected">Will reach: {receipts.expected} when it goes out ({when(n.publishAt)})</span>
+                  ) : null}
                   <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">Read: {receipts.read}</span>
                   <span className="rounded-lg bg-amber-50 px-2.5 py-1 font-semibold text-amber-800">Not read: {receipts.unread} ({receipts.readPercent}% read)</span>
                   <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800" data-testid="receipt-ack">Acknowledged: {receipts.acknowledged} ({receipts.acknowledgedPercent}%)</span>
@@ -547,6 +551,20 @@ export const NoticeBoard: React.FC = () => {
   const [unread, setUnread] = useState<number | null>(null);
   const [flash, setFlash] = useState('');
   const reload = useCallback(() => setReloadKey(k => k + 1), []);
+  // live: a notice notification reaching the bell (Realtime) or the tab coming back reads the lists again, so a notice published while the
+  // board is open appears without a manual refresh (a burst of notifications reloads once, 1 s after the last one)
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const soon = () => { if (timer) clearTimeout(timer); timer = setTimeout(reload, 1000); };
+    const onVisible = () => { if (document.visibilityState === 'visible') soon(); };
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, soon);
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      if (timer) clearTimeout(timer);
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, soon);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [reload]);
   useEffect(() => { noticesApi.audience().then(setOptions, () => setOptions({ canPublish: false, role: null, audiences: [], departments: [], roles: [], employees: [] })); }, []);
   useEffect(() => { noticesApi.unreadCount().then(setUnread, () => undefined); }, [reloadKey]);
   // a notice notification tapped while the board is open
