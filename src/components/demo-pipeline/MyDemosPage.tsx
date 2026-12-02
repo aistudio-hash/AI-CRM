@@ -6,7 +6,7 @@ import { FEED_PAGE_SIZE } from '../../lib/paging';
 import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
-import { EmptyState, TemperatureBadge } from '../telecaller/ui';
+import { EmptyState } from '../telecaller/ui';
 import { languageName } from './locales';
 
 const STATUS: Record<string, string> = { SCHEDULED: 'Booked', RESCHEDULED: 'Rescheduled', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
@@ -23,7 +23,7 @@ export const MyDemosPage: React.FC = () => {
   useEffect(() => { demoPipelineApi.performance({ role: 'TELECALLER' }).then(r => setMine({ row: r.rows[0] ?? null, metric: r.headlineMetric }), () => setMine(null)); }, []);
   return (
     <div className="space-y-5">
-      <PageTitle title="My Demos" subtitle="The demos you booked and the demos the Business Associate scheduled for your leads. The demo incentive counts when the demo is completed with the authorised person present." />
+      <PageTitle title="My Demos" subtitle="The demos you booked. The demo incentive counts when the demo is completed with the authorised person present." />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">
@@ -42,19 +42,9 @@ export const MyDemosPage: React.FC = () => {
               <li key={d.id} className="px-4 py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4">
                 <div className="flex-1 min-w-0">
                   <div className="font-semibold text-slate-900 text-sm truncate">{d.client?.company || d.client?.name} · {d.service}</div>
-                  <div className="text-xs text-slate-500">{d.clientLocalStart ?? new Date(d.startsAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}{d.clientLocalStart ? ' (client time)' : ''} · {d.language ? `${languageName(d.language)} · ` : ''}with {d.businessAssociate?.name}{d.interpreter ? ' · you interpret' : ''}</div>
+                  <div className="text-xs text-slate-500">{d.clientLocalStart} (client time) · {languageName(d.language)} · with {d.businessAssociate?.name}{d.interpreter ? ' · you interpret' : ''}</div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2 text-[11px]">
-                  {d.temperature && <TemperatureBadge value={d.temperature} />}
-                  {d.bookedVia === 'BA' && <span className="text-slate-500">Scheduled by the BA</span>}
-                  {(d.rescheduleCount ?? 0) > 0 && <span className="text-slate-500">Moved {d.rescheduleCount}×</span>}
-                  {d.noShow === 'CLIENT' && <span className="font-semibold text-rose-700">Client did not join</span>}
-                  {d.followUp && <span className="text-slate-500">Follow-up {d.followUp}</span>}
-                  {d.meetingLink && ['SCHEDULED', 'RESCHEDULED'].includes(d.status) && (
-                    <a href={d.meetingLink} target="_blank" rel="noopener noreferrer" className="font-semibold text-blue-700 underline">Meet link</a>
-                  )}
-                  <span className="inline-flex rounded-full px-2.5 py-0.5 font-bold bg-slate-100 text-slate-700">{STATUS[d.status] ?? d.status}</span>
-                </div>
+                <span className="inline-flex self-start sm:self-auto rounded-full px-2.5 py-0.5 text-[11px] font-bold bg-slate-100 text-slate-700">{STATUS[d.status] ?? d.status}</span>
               </li>
             ))}
           </ul>

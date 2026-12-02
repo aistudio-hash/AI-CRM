@@ -4072,7 +4072,6 @@ export interface BaContactRow {
   researchedAt?: string | null;
   converted?: boolean;
   lastDemo?: { id: string; startsAt: string; status: DemoStatus } | null;
-  telecallerFollowUpAt?: string | null;
 }
 export interface BaContactList {
   total: number;
@@ -8096,11 +8095,6 @@ export interface PipelineDemo {
   noShow: 'CLIENT' | 'BA' | null;
   createdAt: string;
   repeated?: boolean;
-  // 20270327000100: the same demo on My Demos and the BA's pages (optional for an older database)
-  bookedVia?: 'PIPELINE' | 'BA' | null;
-  rescheduleCount?: number;
-  temperature?: LeadTemperature | null;
-  followUp?: string | null;
 }
 export interface DemoProductSetting {
   serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean;

@@ -4,7 +4,6 @@
 --  * the Assigned Leads filters (temperature, contact, research, demo, follow-up, converted) with their counts;
 --  * more numbers and a "needs attention" list on the BA Home;
 --  * a Team Lead may reassign within their team, and every reassignment may carry a reason.
---  * the Telecaller's My Demos also shows the demos the BA scheduled for their handed-over leads, and the Telecaller is told of changes.
 -- Additive and safe to run twice. Changes no existing data.
 
 -- ---------------------------------------------------------------------------
@@ -102,7 +101,6 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'assignedAt', c.assigned_at, 'businessAssociate', (select p.full_name from public.profiles p where p.id = c.assigned_to), 'assignedTo', c.assigned_to,
     'stage', c.stage, 'stageChangedAt', c.stage_changed_at, 'nextFollowUp', c.next_follow_up,
     'leadTemperature', l.lead_temperature,
-    'telecallerFollowUpAt', l.next_follow_up_at,
     'category', nullif(btrim(c.profile ->> 'industry'), ''),
     'location', coalesce(nullif(btrim(c.profile ->> 'location'), ''), l.address),
     'lastContactedAt', c.last_contacted_at,
@@ -365,77 +363,5 @@ begin
 end $$;
 revoke all on function public.ba_home() from public, anon;
 grant execute on function public.ba_home() to authenticated;
-
--- ---------------------------------------------------------------------------
--- 7. The Telecaller's My Demos and the Business Associate's demos stay in step. Both read the same ba_demos row; these close the gaps:
---    * My Demos also lists the demos of the leads the Telecaller handed over (a demo the BA scheduled, booked_via 'BA'), not only the
---      ones the Telecaller booked;
---    * each demo carries the lead's Hot / Mediocre / Cold, the BA's follow-up date and how often it moved;
---    * the Telecaller is told when the BA schedules, moves, completes or cancels a demo of their lead.
--- ---------------------------------------------------------------------------
-create or replace function private.demo_row(d public.ba_demos)
-returns jsonb language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('id', d.id, 'contactId', d.contact_id, 'title', d.title, 'startsAt', d.starts_at, 'endsAt', d.ends_at, 'status', d.status,
-    'serviceCode', d.service_code, 'service', (select c.name from public.crm_services c where c.code = d.service_code),
-    'language', d.language, 'clientTimezone', d.client_timezone,
-    'clientLocalStart', case when d.client_timezone is not null then to_char(d.starts_at at time zone d.client_timezone, 'Dy DD Mon YYYY, HH12:MI AM') end,
-    'businessAssociate', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = d.assigned_to),
-    'interpreter', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = d.interpreter_id),
-    'bookedBy', (select jsonb_build_object('id', p.id, 'name', p.full_name) from public.profiles p where p.id = d.booked_by),
-    'client', (select jsonb_build_object('id', cu.id, 'name', cu.name, 'company', cu.company) from public.ba_contacts c join public.customers cu on cu.id = c.lead_id where c.id = d.contact_id),
-    'meetingLink', coalesce(d.meeting_link, (select m.meet_link from public.meetings m where m.source_type = 'ba_demo' and m.source_id = d.id)),
-    'startedAt', d.started_at, 'endedAt', d.ended_at, 'noShow', d.no_show, 'createdAt', d.created_at,
-    'bookedVia', d.booked_via, 'rescheduleCount', d.reschedule_count,
-    'temperature', (select cu.lead_temperature from public.ba_contacts c join public.customers cu on cu.id = c.lead_id where c.id = d.contact_id),
-    'followUp', (select c.next_follow_up from public.ba_contacts c where c.id = d.contact_id))
-$$;
-revoke all on function private.demo_row(public.ba_demos) from public, anon, authenticated;
-
--- My Demos: the demos the caller booked, and the demos of the leads the caller handed over (whoever scheduled them). The MD sees every booking.
-create or replace function public.demo_bookings_mine(p_offset integer default 0, p_limit integer default 10)
-returns jsonb language plpgsql stable security definer set search_path = '' as $$
-declare
-  v_me uuid := private.my_id();
-  v_all boolean := private.my_role() = 'SUPER_ADMIN';
-  v_total integer;
-  v_items jsonb;
-begin
-  if v_me is null then raise exception 'FORBIDDEN: Sign in.' using errcode = '42501'; end if;
-  select count(*) into v_total from public.ba_demos d
-   where d.booked_by = v_me or (v_all and d.booked_via = 'PIPELINE')
-      or exists (select 1 from public.ba_contacts c where c.id = d.contact_id and c.telecaller_id = v_me);
-  select coalesce(jsonb_agg(private.demo_row(x) order by x.starts_at desc), '[]'::jsonb) into v_items
-    from (select * from public.ba_demos d
-           where d.booked_by = v_me or (v_all and d.booked_via = 'PIPELINE')
-              or exists (select 1 from public.ba_contacts c where c.id = d.contact_id and c.telecaller_id = v_me)
-           order by d.starts_at desc offset greatest(coalesce(p_offset, 0), 0) limit least(greatest(coalesce(p_limit, 10), 1), 100)) x;
-  return jsonb_build_object('total', v_total, 'items', v_items);
-end $$;
-revoke all on function public.demo_bookings_mine(integer, integer) from public, anon;
-grant execute on function public.demo_bookings_mine(integer, integer) to authenticated;
-create index if not exists ba_contacts_telecaller_idx on public.ba_contacts (telecaller_id) where telecaller_id is not null;
-
--- The Telecaller hears about a demo of their lead that someone else scheduled, moved, completed or cancelled (not about their own changes).
-create or replace function private.tg_ba_demo_tell_telecaller()
-returns trigger language plpgsql security definer set search_path = '' as $$
-declare
-  v_tc uuid;
-  v_title text;
-begin
-  select c.telecaller_id into v_tc from public.ba_contacts c where c.id = new.contact_id;
-  if v_tc is null or v_tc is not distinct from private.my_id() then return null; end if;
-  if tg_op = 'INSERT' then v_title := 'Demo scheduled for your lead';
-  elsif new.status is distinct from old.status and new.status in ('COMPLETED', 'CANCELLED') then v_title := format('Demo %s', lower(new.status));
-  elsif new.starts_at is distinct from old.starts_at then v_title := 'Demo rescheduled';
-  else return null;
-  end if;
-  perform private.notify(v_tc, 'BA_DEMO_UPDATED', v_title,
-    format('%s: %s.', new.title, to_char(new.starts_at at time zone 'Asia/Kolkata', 'DD Mon YYYY HH12:MI AM')), 'ba_demo', new.id);
-  return null;
-end $$;
-revoke all on function private.tg_ba_demo_tell_telecaller() from public, anon, authenticated;
-drop trigger if exists ba_demos_tell_telecaller on public.ba_demos;
-create trigger ba_demos_tell_telecaller after insert or update of status, starts_at on public.ba_demos
-  for each row execute function private.tg_ba_demo_tell_telecaller();
 
 notify pgrst, 'reload schema';
