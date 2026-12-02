@@ -11,7 +11,7 @@ The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design i
 | Branch | `claude/ba-sales-pipeline` (pushed), up to date with `staging` as of 2 Dec 2026 |
 | Target | `staging`. Never `main`, never production |
 | Pull request | https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline (not opened yet) |
-| Database migration | `supabase/migrations/20270327000100_ba_sales_pipeline.sql`, **not run on staging yet** |
+| Database migration | `supabase/migrations/20270328000100_ba_sales_pipeline.sql`, **not run on staging yet** |
 | Test site | https://test.amuwacorporation.com/ (deploys itself when `staging` changes) |
 
 Commits on the branch:
@@ -21,7 +21,7 @@ Commits on the branch:
 | `4d67d408` | Assigned Leads, more stages, Home metrics, "Mediocre" label |
 | `6151d617` | Test results in the progress file |
 | `b49eaf7b` | Merge of 17 new `staging` commits |
-| `9eb390fe` | Migration renamed from `20270326000100` to `20270327000100` (staging had taken that number for Daily Report) |
+| `9eb390fe` | Migration renamed from `20270326000100` to `20270328000100` (staging had taken that number for Daily Report) |
 | `0dd60991` | Migration number in a unit-test comment |
 | `e2321b84` | Telecaller My Demos and the BA see the same demos; QA check script (pushed) |
 
@@ -80,7 +80,7 @@ Commits on the branch:
 
 1. **Open the pull request** into `staging` from the link above. CI runs typecheck, build, the database suite, API and Worker tests on Linux.
 2. **Run the migration on staging** (not production): open the *staging* Supabase project → SQL editor → paste the whole of
-   `supabase/migrations/20270327000100_ba_sales_pipeline.sql` → Run. It is additive and safe to run twice; no data is deleted.
+   `supabase/migrations/20270328000100_ba_sales_pipeline.sql` → Run. It is additive and safe to run twice; no data is deleted.
    Run it **before or together with the merge**: the new Assigned Leads page calls functions this migration creates and shows an error without it.
 3. **Check it ran**: paste `supabase/diagnostics/qa_telecaller_ba_check.sql` → Run. The first line must say `OK`.
    The output also shows the two QA accounts and which BAs a hand-over can reach (it should list only QA Business Associate).

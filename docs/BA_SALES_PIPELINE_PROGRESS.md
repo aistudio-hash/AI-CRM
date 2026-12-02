@@ -70,7 +70,7 @@ and teams, every BA a hand-over can reach, and each QA lead with who has it. Not
 
 ## PR 1: files
 
-- `supabase/migrations/20270327000100_ba_sales_pipeline.sql` (new)
+- `supabase/migrations/20270328000100_ba_sales_pipeline.sql` (new)
 - `supabase/tests/ba_sales_pipeline_test.sql` (new), `supabase/tests/run.sh` (one line)
 - `shared/contracts.ts`, `shared/validation.ts` (BA block only)
 - `server/repositories/BusinessAssociateRepository.ts`, `server/services/BusinessAssociateService.ts`, `server/controllers/index.ts`, `server/routes.ts` (`POST /ba/contacts/:id/contact-log`)
@@ -81,7 +81,7 @@ and teams, every BA a hand-over can reach, and each QA lead with who has it. Not
 
 ## Migrations to run on staging (in order)
 
-1. `supabase/migrations/20270327000100_ba_sales_pipeline.sql`
+1. `supabase/migrations/20270328000100_ba_sales_pipeline.sql`
 
 ## Tests
 
@@ -115,7 +115,7 @@ PR 1 results (2 Dec 2026, local PostgreSQL 16.16 on Windows):
 
 ### Session 2 (2 Dec 2026)
 
-- Merged 17 staging commits; renamed the migration to `20270327000100` (staging took `20270326000100`); pushed the branch.
+- Merged 17 staging commits; renamed the migration to `20270328000100` (staging took `20270326000100`); pushed the branch.
 - Telecaller <-> BA demo sync and the QA check (section above). `ba_sales_pipeline_test.sql` grew to cover hand-over, My Demos and notifications.
 - Full database suite after the demo sync: 13,450 checks passed, 0 failed (54 in `ba_sales_pipeline_test.sql`).
 - Windows note: `run.sh` stops at `accounts_desk_test.sql` (its backtick `\set` shells out to `sed` through cmd.exe). Run that file with the
