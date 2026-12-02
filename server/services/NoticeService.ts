@@ -1,5 +1,6 @@
 import type { CompanyNotice, NoticeAcknowledged, NoticeAudienceOptions, NoticeDeleted, NoticeList, NoticeManagers, NoticePending, NoticeReceipts } from '../../shared/contracts.js';
 import { noticeListQuerySchema, noticeManagerSetSchema, noticePublishSchema, noticeUpdateSchema, uuidSchema } from '../../shared/validation.js';
+import { isMissingFunction } from '../automations/attendanceReminders.js';
 import { processDeliveries } from '../automations/notificationDelivery.js';
 import { vapidConfig } from '../automations/webPush.js';
 import { parse } from '../http/validate.js';
@@ -12,10 +13,38 @@ import type { NoticeRepository } from '../repositories/NoticeRepository.js';
  */
 export class NoticeService {
   constructor(private readonly repo: NoticeRepository) {}
-  list(query: unknown): Promise<NoticeList> { return this.repo.list(parse(noticeListQuerySchema, query ?? {})); }
+  /**
+   * Before a list is read (20270325000100): notices whose publish time has come go out even when the 5-minute scheduler is off or failed,
+   * and an employee who joined (or moved into) a live notice's audience after it went out receives it. Best effort: a failure is logged
+   * and the list is still served; before the migration is run the function does not exist and nothing happens.
+   */
+  private async catchUp(noticeId: string | null = null): Promise<void> {
+    const vapid = vapidConfig();
+    try {
+      const { data, error } = await this.repo.catchUp(noticeId, !!vapid);
+      if (error) {
+        if (!isMissingFunction(error)) console.error('[notices] delivery catch-up failed:', error.code ?? '', error.message ?? '');
+        return;
+      }
+      const ids = (data?.deliveryIds ?? []).map(Number).filter(Number.isFinite);
+      if (ids.length && vapid) await processDeliveries({ ids, budgetMs: 8_000 });
+    } catch (e) {
+      console.error('[notices] delivery catch-up failed:', e instanceof Error ? e.message : 'error');
+    }
+  }
+  async list(query: unknown): Promise<NoticeList> {
+    const q = parse(noticeListQuerySchema, query ?? {});
+    await this.catchUp();
+    return this.repo.list(q);
+  }
   async unreadCount(): Promise<{ unread: number }> { return { unread: Number(await this.repo.unreadCount()) || 0 }; }
   open(id: string): Promise<CompanyNotice> { return this.repo.open(parse(uuidSchema, id)); }
-  receipts(id: string): Promise<NoticeReceipts> { return this.repo.receipts(parse(uuidSchema, id)); }
+  async receipts(id: string): Promise<NoticeReceipts> {
+    const noticeId = parse(uuidSchema, id);
+    // a publisher looking at the receipts: the notice's audience as it is now (new and moved employees included) before counting
+    await this.catchUp(noticeId);
+    return this.repo.receipts(noticeId);
+  }
   audienceOptions(): Promise<NoticeAudienceOptions> { return this.repo.audienceOptions(); }
   async publish(body: unknown): Promise<CompanyNotice> {
     const i = parse(noticePublishSchema, body);
@@ -32,7 +61,10 @@ export class NoticeService {
   }
   update(id: string, body: unknown): Promise<CompanyNotice> { return this.repo.update(parse(uuidSchema, id), parse(noticeUpdateSchema, body)); }
   /** The notices this employee must still acknowledge (the popup queue). */
-  pending(): Promise<NoticePending> { return this.repo.pending(); }
+  async pending(): Promise<NoticePending> {
+    await this.catchUp();
+    return this.repo.pending();
+  }
   /** "Acknowledge" / "Mark as read" on the signed-in employee's own row: the database knows who is asking, nothing about whom is sent. */
   acknowledge(id: string): Promise<NoticeAcknowledged> { return this.repo.acknowledge(parse(uuidSchema, id)); }
   managers(): Promise<NoticeManagers> { return this.repo.managers(); }

@@ -392,3 +392,11 @@ Internal team meetings (kind `MEETING`, booked by staff) are completed with a st
 leader who attended, instead of "Mark done". The organiser confirms who attended, and the summary is due 24 hours after the
 meeting. The CEO (Super Admin) sees the outcomes in **Meetings → Meeting Decisions**; everyone sees theirs in **Meetings →
 Meeting summaries**. All other meeting kinds are unchanged. See [MEETING_SUMMARIES.md](MEETING_SUMMARIES.md).
+
+## Inviting colleagues and seeing invitations (migration `20270325000100_notice_meeting_delivery.sql`)
+
+- **Every colleague can be invited.** The colleague picker loaded only the first 200 active people (alphabetically); anyone after them could not be found, so they were never invited and never saw the meeting. Typing a name now also searches the database (`GET /meetings/directory?search=`).
+- **Invite my team / Invite my department** (New meeting): adds the caller's own team (same team) or own department (same base department), at most 30 colleagues per meeting. The database decides from who is asking (`mtg_directory_group`, `GET /meetings/directory/group?group=TEAM|DEPARTMENT`); nothing about other teams is sent by the browser.
+- **Coming up after this week.** Under the week, the Calendar tab lists the meetings the person is part of (host, organiser or invited) after the week on screen, up to 90 days ahead, so an invitation for a later week is seen at once. Previous weeks stay reachable with the week arrows (and "Show cancelled and declined").
+- Who sees a meeting is unchanged: its host, organiser, invited colleagues and the host's delegates (`mtg_list`, `mtg_can_view`); an unrelated employee gets "not found".
+- **Tests:** `supabase/tests/notice_meeting_delivery_test.sql` (a Team Lead's and a Department Head's meetings, a move and a cancellation reaching the invited employee, an unrelated department refused).
