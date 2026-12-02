@@ -12,6 +12,7 @@ const { openNotificationTarget } = await import('../../src/components/notificati
 const { OPEN_SYNC_EVENT, syncTargetOf } = await import('../../src/components/business-associate/syncEvents.js');
 const c = await import('../../shared/contracts.js');
 const v = await import('../../shared/validation.js');
+const { categoryOf } = await import('../../src/lib/notifications/notificationCategory.js');
 realAdd(OPEN_SYNC_EVENT, e => events.push({ type: OPEN_SYNC_EVENT, detail: (e as CustomEvent).detail }));
 
 let passed = 0;
@@ -40,6 +41,10 @@ check(open({ type: 'BA_DEMO_BOOKED', entityType: 'ba_demo', entityId: id }) && e
   'a demo notification is for whoever received it (the Business Associate or the Telecaller who booked): each dashboard opens its own page', events);
 check(syncTargetOf({ type: 'X', entityType: 'meeting', entityId: id }) === null, 'other notifications are not claimed by the synchronisation routing');
 check(open({ type: 'X', entityType: 'tc_lead', entityId: null }) && events[0].detail.leadId === undefined, 'a notification without a lead id still opens the page');
+
+// ---- the category shown on each notification the synchronisation writes
+check(['BA_NEW_LEAD', 'BA_DEMO_REQUIRED', 'BA_LEAD_QUALIFICATION', 'TC_DEMO_SCHEDULED', 'TC_DEMO_RESCHEDULED', 'TC_DEMO_COMPLETED', 'TC_DEMO_CANCELLED', 'TC_DEMO_NO_SHOW', 'TC_DEMO_STATUS'].every(t => categoryOf(t, null) === 'Sales'),
+  'every notification the synchronisation writes is a Sales notification (not "Other")');
 
 // ---- what the API accepts
 const q = v.baAssignedLeadsQuerySchema;
