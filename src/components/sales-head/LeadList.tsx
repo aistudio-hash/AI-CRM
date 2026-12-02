@@ -14,7 +14,7 @@ import type { SalesHeadNavigate } from './SalesHeadDashboard';
 import { Paged } from '../common/Paged';
 
 const FILTER_LABEL: Record<SalesLeadFilter, string> = {
-  ALL: 'All Leads', HOT: 'Hot Leads', WARM: 'Warm Leads', COLD: 'Cold Leads', UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', FOLLOW_UP: 'Follow-up Required', CONVERTED: 'Converted'
+  ALL: 'All Leads', HOT: 'Hot Leads', WARM: 'Mediocre Leads', COLD: 'Cold Leads', UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', FOLLOW_UP: 'Follow-up Required', CONVERTED: 'Converted'
 };
 const COUNT_KEY: Record<SalesLeadFilter, keyof SalesLeadList['counts']> = {
   ALL: 'all', HOT: 'hot', WARM: 'warm', COLD: 'cold', UNASSIGNED: 'unassigned', ASSIGNED: 'assigned', FOLLOW_UP: 'followUp', CONVERTED: 'converted'

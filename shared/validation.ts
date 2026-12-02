@@ -55,6 +55,8 @@ import {
   SALES_LEAD_FILTERS,
   SALES_TASK_FILTERS,
   BA_STAGES,
+  BA_LEAD_FILTERS,
+  BA_CONTACT_CHANNELS,
   DEMO_MODES,
   DEMO_STATUSES,
   CALL_STATUSES,
@@ -1947,7 +1949,7 @@ export const telecallerLeadSchema = z
     leadSource: leadCreateSchema.shape.leadSource,
     notes: leadCreateSchema.shape.notes,
     services: serviceCodes.min(1, 'Select the service the customer is interested in.'),
-    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Warm or Cold.' }) }),
+    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Mediocre or Cold.' }) }),
     callStatus: z.enum(CALL_STATUSES, { errorMap: () => ({ message: 'Choose the call status.' }) }),
     followUpDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional())
   })
@@ -1960,7 +1962,9 @@ export const telecallerLeadUpdateSchema = telecallerLeadSchema.partial().extend(
 
 
 // ---- Business Associate ----
-export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), ...pageParams }).strict();
+export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), filter: z.enum(BA_LEAD_FILTERS).optional(), ...pageParams }).strict();
+/** "Log contact" on an assigned lead (20270326000100). */
+export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),
@@ -1972,7 +1976,7 @@ export const baContactUpdateSchema = z
   .refine(v => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the note.') }).strict();
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
-export const baReassignSchema = z.object({ assigneeId: uuidSchema }).strict();
+export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
 
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z

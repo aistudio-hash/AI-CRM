@@ -3982,16 +3982,34 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-export const BA_STAGES = ['NEW', 'IN_PROGRESS', 'QUOTATION_PENDING', 'DEMO_SCHEDULED', 'SCOPE_PENDING', 'COMPLETED'] as const;
+// The pipeline in the order a client moves through it (20270326000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
+export const BA_STAGES = [
+  'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
+  'NEGOTIATION', 'SCOPE_PENDING', 'CONVERSION_SUBMITTED', 'COMPLETED', 'LOST'
+] as const;
 export type BaStage = (typeof BA_STAGES)[number];
 export const BA_STAGE_LABELS: Record<BaStage, string> = {
-  NEW: 'New',
+  NEW: 'Newly Assigned',
   IN_PROGRESS: 'In Progress',
-  QUOTATION_PENDING: 'Quotation Pending',
+  CONTACTED: 'Contacted',
+  DEMO_PROPOSED: 'Demo Proposed',
   DEMO_SCHEDULED: 'Demo Scheduled',
+  DEMO_COMPLETED: 'Demo Completed',
+  FOLLOW_UP_PENDING: 'Follow-up Pending',
+  QUOTATION_PENDING: 'Quotation Pending',
+  QUOTATION_SENT: 'Quotation Sent',
+  NEGOTIATION: 'Negotiation',
   SCOPE_PENDING: 'Scope of Project Pending',
-  COMPLETED: 'Completed'
+  CONVERSION_SUBMITTED: 'Conversion Submitted',
+  COMPLETED: 'Completed',
+  LOST: 'Lost / Closed'
 };
+/** The Assigned Leads filters (ba_contacts_list p_filter); MEDIOCRE is the stored temperature WARM. */
+export const BA_LEAD_FILTERS = ['ALL', 'HOT', 'MEDIOCRE', 'COLD', 'NEW', 'CONTACT_PENDING', 'RESEARCH_PENDING', 'RESEARCH_DONE', 'DEMO_SCHEDULED', 'FOLLOW_UP', 'CONVERTED'] as const;
+export type BaLeadFilter = (typeof BA_LEAD_FILTERS)[number];
+export const BA_CONTACT_CHANNELS = ['CALL', 'WHATSAPP', 'EMAIL', 'MEETING', 'OTHER'] as const;
+export type BaContactChannel = (typeof BA_CONTACT_CHANNELS)[number];
 export const DEMO_STATUSES = ['SCHEDULED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
 export type DemoStatus = (typeof DEMO_STATUSES)[number];
 export const DEMO_MODES = ['ONLINE', 'IN_PERSON'] as const;
@@ -4021,12 +4039,21 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
+  // 20270326000100 (optional so an older database still type-checks at runtime)
+  leadTemperature?: LeadTemperature | null;
+  category?: string | null;
+  location?: string | null;
+  lastContactedAt?: string | null;
+  researchedAt?: string | null;
+  converted?: boolean;
+  lastDemo?: { id: string; startsAt: string; status: DemoStatus } | null;
 }
 export interface BaContactList {
   total: number;
   page: number;
   pageSize: number;
   counts: Partial<Record<BaStage, number>>;
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
   items: BaContactRow[];
 }
 export interface BaContactEvent { id: string; kind: string; note: string; at: string; by: string | null }
@@ -4188,6 +4215,23 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
+  // 20270326000100
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
+  todaysDemos?: number;
+  completedDemos?: number;
+  quotationsSent?: number;
+  convertedContacts?: number;
+  /** converted / assigned in per cent; null when nothing is assigned */
+  conversionRate?: number | null;
+  priority?: BaPriorityItem[];
+}
+export interface BaPriorityItem {
+  contactId: string;
+  client: string;
+  company: string | null;
+  temperature: LeadTemperature | null;
+  kind: 'DEMO_SOON' | 'HOT_UNCONTACTED' | 'FOLLOW_UP_OVERDUE' | 'AWAITING_QUOTATION' | 'UNCONTACTED' | 'NO_RESEARCH';
+  reason: string;
 }
 export interface BaAssignee { id: string; name: string; departmentId: string; openContacts: number }
 

@@ -1,6 +1,6 @@
 /** The contact-sheet reader of the Department Head's upload: headings, numbers typed as phones, blank rows and the size limit. */
 import { cellText, parseContactSheet, MAX_SHEET_ROWS } from '../../src/lib/telecallerSheet.js';
-import { TELECALLER_SHEET_MAX_BYTES, telecallerLeadSchema, telecallerSheetSchema, userCreateSchema } from '../../shared/validation.js';
+import { TELECALLER_SHEET_MAX_BYTES, baContactLogSchema, baContactUpdateSchema, baContactsQuerySchema, baReassignSchema, telecallerLeadSchema, telecallerSheetSchema, userCreateSchema } from '../../shared/validation.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -62,5 +62,14 @@ check(!userCreateSchema.safeParse({ ...base, role: 'TEAM_HEAD', salesSubRole: 'T
 check(!userCreateSchema.safeParse({ ...base, salesSubRole: 'MANAGER' }).success, 'only the five Sales roles exist');
 check(!userCreateSchema.safeParse({ ...base, salesSubRole: 'TELECALLER', technicalConsultant: true }).success, 'a Technical Consultant has no Sales role');
 check(userCreateSchema.safeParse(base).success, 'creating a member without a Sales role is unchanged');
+
+// Business Associate sales pipeline (20270326000100): the Assigned Leads filter, Log contact, the new stages and the reassignment reason
+check(baContactsQuerySchema.safeParse({ filter: 'MEDIOCRE', page: '1', pageSize: '20' }).success, 'Assigned Leads: Mediocre is a filter');
+check(!baContactsQuerySchema.safeParse({ filter: 'WARM' }).success, 'the stored word WARM is not a filter name (the screen says Mediocre)');
+check(baContactUpdateSchema.safeParse({ stage: 'NEGOTIATION' }).success && !baContactUpdateSchema.safeParse({ stage: 'CONVERTED' }).success, 'Negotiation is a stage; Converted is not');
+check(baContactLogSchema.safeParse({ channel: 'WHATSAPP', note: 'Sent the brochure' }).success, 'Log contact: a channel and a note');
+check(!baContactLogSchema.safeParse({ channel: 'PIGEON' }).success && !baContactLogSchema.safeParse({}).success, 'Log contact: the channel is required and known');
+check(baReassignSchema.safeParse({ assigneeId: '00000000-0000-4000-8000-000000000001' }).success, 'reassign: the reason is optional');
+check(!baReassignSchema.safeParse({ assigneeId: '00000000-0000-4000-8000-000000000001', reason: 'x'.repeat(501) }).success, 'reassign: at most 500 characters of reason');
 
 console.log(`=== ${passed} TELECALLER UNIT CHECKS PASSED ===`);

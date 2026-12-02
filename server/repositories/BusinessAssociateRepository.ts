@@ -17,11 +17,14 @@ export class BusinessAssociateRepository {
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });
   }
-  reassign(contactId: string, assigneeId: string) { return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId }); }
-
-  contacts(i: { search?: string; stage?: string; page: number; pageSize: number }) {
-    return this.rpc<BaContactList>('ba_contacts_list', { p_search: i.search || null, p_stage: i.stage ?? null, p_page: i.page, p_page_size: i.pageSize });
+  reassign(contactId: string, assigneeId: string, reason: string | null) {
+    return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId, p_reason: reason });
   }
+
+  contacts(i: { search?: string; stage?: string; filter?: string; page: number; pageSize: number }) {
+    return this.rpc<BaContactList>('ba_contacts_list', { p_search: i.search || null, p_stage: i.stage ?? null, p_page: i.page, p_page_size: i.pageSize, p_filter: i.filter ?? null });
+  }
+  logContact(id: string, channel: string, note: string | null) { return this.rpc<BaContactDetail>('ba_contact_log', { p_id: id, p_channel: channel, p_note: note }); }
   contact(id: string) { return this.rpc<BaContactDetail>('ba_contact_get', { p_id: id }); }
   updateContact(id: string, fields: Record<string, unknown>) { return this.rpc<BaContactDetail>('ba_contact_update', { p_id: id, p_fields: fields }); }
   addNote(id: string, note: string) { return this.rpc<{ ok: true }>('ba_contact_note_add', { p_id: id, p_note: note }); }

@@ -4,7 +4,7 @@ import type {
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baContactUpdateSchema, baResearchSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema,
+  baAiExtraSchema, baContactLogSchema, baContactUpdateSchema, baResearchSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
@@ -40,7 +40,10 @@ export class BusinessAssociateService {
     const i = parse(baConvertSchema, body ?? {});
     return this.repo.convertLead(parse(uuidSchema, leadId), i.assigneeId ?? null, i.note ?? null);
   }
-  reassign(contactId: unknown, body: unknown) { return this.repo.reassign(parse(uuidSchema, contactId), parse(baReassignSchema, body).assigneeId); }
+  reassign(contactId: unknown, body: unknown) {
+    const i = parse(baReassignSchema, body);
+    return this.repo.reassign(parse(uuidSchema, contactId), i.assigneeId, i.reason ?? null);
+  }
 
   // ---- contacts (Tasks)
   contacts(query: unknown): Promise<BaContactList> { return this.repo.contacts(parse(baContactsQuerySchema, query)); }
@@ -55,6 +58,10 @@ export class BusinessAssociateService {
     return this.repo.updateContact(parse(uuidSchema, id), fields);
   }
   addNote(id: unknown, body: unknown) { return this.repo.addNote(parse(uuidSchema, id), parse(baNoteSchema, body).note); }
+  logContact(id: unknown, body: unknown): Promise<BaContactDetail> {
+    const i = parse(baContactLogSchema, body);
+    return this.repo.logContact(parse(uuidSchema, id), i.channel, i.note ?? null);
+  }
 
   // ---- price list
   prices(): Promise<ServicePrice[]> { return this.repo.prices(); }

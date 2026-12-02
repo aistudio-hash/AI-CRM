@@ -114,3 +114,23 @@ Environment Variables), plus the existing `ANTHROPIC_API_KEY`. Optional: `BA_RES
 **Tests:** `supabase/tests/ba_client_research_test.sql` (access, what is searched, 30-day reuse, daily limit, Tavily pause),
 `supabase/tests/ba_research.test.ts` (Tavily calls and credits, fallbacks, answer cleaning) and the "client research API" checks in
 `api_integration.test.ts`.
+
+## Sales pipeline and Assigned Leads (migration 20270326000100)
+
+Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Progress: `docs/BA_SALES_PIPELINE_PROGRESS.md`.
+
+* **BA Tasks is now Assigned Leads** (same address, `/business-associate/dashboard/:id/tasks`). Filters with counts: All, Hot, Mediocre, Cold, Newly assigned,
+  Contact pending, Research pending, Research completed, Demo scheduled, Follow-up required, Converted. A count is always the number of rows its filter shows
+  (`private.ba_filter_ok` is used for both). Table and Kanban views. Row actions: Open, Log contact, Demo, Research, Quotation.
+* **Mediocre** is the on-screen name of the stored temperature `WARM`; nothing stored changed.
+* **Stages** added: Contacted, Demo proposed, Demo completed, Follow-up pending, Quotation sent, Negotiation, Conversion submitted, Lost. The old six keep their meaning.
+  *Converted* is not a stage: a contact is converted when Accounts confirms the payment and its lead leaves LEAD. Stages that state a fact need it
+  (Demo scheduled: an upcoming demo; Demo completed: a completed demo; Quotation sent: a final quotation; Conversion submitted: the lead sent to Accounts), and a converted
+  client's stage no longer changes. The automatic moves treat Contacted, Demo proposed and Follow-up pending like In progress.
+* **Log contact** (`POST /ba/contacts/:id/contact-log` `{ channel: CALL|WHATSAPP|EMAIL|MEETING|OTHER, note? }`) sets the last-contacted date and moves a new lead to Contacted.
+* **Home**: Hot / Mediocre / Cold, uncontacted, research pending / completed, today's and completed demos, quotations sent, converted, conversion rate, follow-ups due
+  (each opens the matching filter), and **Needs attention**: one row per lead with its most urgent reason (demo today or tomorrow, hot and not contacted, follow-up overdue,
+  demo done but no quotation, not contacted, no research for a hot or mediocre lead), at most ten.
+* **Reassignment**: the Team Lead may now reassign a contact of their own team to a BA of their team; Super Admin and Department Head as before. An optional reason
+  (500 characters) goes into the history and the audit log.
+* Tests: `supabase/tests/ba_sales_pipeline_test.sql`.

@@ -92,7 +92,7 @@ export const LeadsPage: React.FC<{
     <div className="space-y-5">
       <PageTitle
         title="Leads"
-        subtitle={subtitle ?? 'Customers you have spoken to. Mark each one Hot, Warm or Cold and keep track of the next call.'}
+        subtitle={subtitle ?? 'Customers you have spoken to. Mark each one Hot, Mediocre or Cold and keep track of the next call.'}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <button type="button" className={tcBtn.primary} onClick={() => setDialog({ mode: 'add' })}><Plus className="w-4 h-4" aria-hidden="true" /> Add Lead</button>

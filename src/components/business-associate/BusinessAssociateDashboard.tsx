@@ -36,7 +36,7 @@ type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invo
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
 type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
-export interface BaTarget { contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
+export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
 /**
@@ -67,7 +67,7 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   // standard quotations for the leads and customers (20270315000100); the Business Associate's own contacts keep "Quotation" below
   { id: 'quotations', label: 'Quotations', icon: FileText },
-  { id: 'tasks', label: 'BA Tasks', icon: ClipboardList },
+  { id: 'tasks', label: 'Assigned Leads', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
   { id: 'scope', label: 'Scope of Project', icon: FileSignature },
@@ -186,7 +186,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
               roleLabel={roleLabel}
             />
           )}
-          {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} />}
+          {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} initialFilter={target.filter} />}
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
             <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={next => open(next)} />
           )}

@@ -1035,6 +1035,7 @@ export const businessAssociateController = {
   contact: (async ctx => ok(await svc(ctx).ba.contact(ctx.params.id))) as Handler,
   updateContact: (async ctx => ok(await svc(ctx).ba.updateContact(ctx.params.id, ctx.req.body))) as Handler,
   addNote: (async ctx => ok(await svc(ctx).ba.addNote(ctx.params.id, ctx.req.body), 201)) as Handler,
+  logContact: (async ctx => ok(await svc(ctx).ba.logContact(ctx.params.id, ctx.req.body))) as Handler,
   prices: (async ctx => ok(await svc(ctx).ba.prices())) as Handler,
   savePrice: (async ctx => ok(await svc(ctx).ba.savePrice(ctx.params.code, ctx.req.body))) as Handler,
   quotations: (async ctx => ok(await svc(ctx).ba.quotations(ctx.req.query))) as Handler,
