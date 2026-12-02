@@ -78,6 +78,9 @@ import { HrAwardRepository } from '../repositories/HrAwardRepository.js';
 import { EmployeeCaseRepository } from '../repositories/EmployeeCaseRepository.js';
 import { WorkReportRepository } from '../repositories/WorkReportRepository.js';
 import { WorkReportService } from './WorkReportService.js';
+// Daily Report: Previous Reports (20270326000100)
+import { PreviousReportRepository } from '../repositories/PreviousReportRepository.js';
+import { PreviousReportService } from './PreviousReportService.js';
 import { AiDesignStudioRepository } from '../repositories/AiDesignStudioRepository.js';
 import { AiDesignStudioService } from './AiDesignStudioService.js';
 import { HrReviewRepository } from '../repositories/HrReviewRepository.js';
@@ -179,6 +182,8 @@ export function createServices(db: SupabaseClient) {
     leadWhatsApp: new LeadWhatsAppService(new LeadWhatsAppRepository(db)),
     crocodial: new CrocodialService(new CrocodialRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
+    // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems
+    previousReports: new PreviousReportService(new PreviousReportRepository(db)),
     taskReports: new TaskReportService(new TaskReportRepository(db)),
     workTasks: new WorkTaskService(new WorkTaskRepository(db)),
     aiDesignStudio: new AiDesignStudioService(new AiDesignStudioRepository(db)),

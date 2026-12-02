@@ -8371,3 +8371,68 @@ export interface DeskCustomerHistory {
   services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
   hasHistory: boolean;
 }
+
+// ---- Daily Report: Previous Reports (migration 20270326000100) ----
+/** The status at one reporting level, read from the report's own records (and the weekly report for the weekly levels). */
+export type PreviousStageStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED' | 'FORWARDED' | 'AWAITING_PREVIOUS' | 'NOT_APPLICABLE';
+export type PreviousStageKey = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR';
+export type PreviousFinalStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED';
+export type PreviousReportSource = 'WORK_REPORT' | 'AI_STUDIO';
+export interface PreviousReportStage {
+  key: PreviousStageKey;
+  status: PreviousStageStatus;
+  by: string | null;
+  at: string | null;
+  comment: string | null;
+  note: string | null;
+}
+export interface PreviousReportItem {
+  id: string;
+  source: PreviousReportSource;
+  kind: string;
+  title: string | null;
+  reportDate: string;
+  tasks: { id: string | null; title: string | null; project: string | null }[];
+  workCompletedPreview: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  updatedAt: string;
+  revision: number;
+  editCount: number;
+  status: string;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+  canEdit: boolean;
+}
+export interface PreviousReportPage {
+  items: PreviousReportItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  source: PreviousReportSource;
+}
+export interface PreviousReportRevision {
+  revision: number;
+  editedAt: string;
+  editedBy: string | null;
+  statusAtEdit: string;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+}
+export interface PreviousReportDetail extends PreviousReportItem {
+  employeeName: string;
+  designation: string | null;
+  department: string | null;
+  team: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  completedTasks: string[];
+  history: { action: string; stage: string | null; by: string | null; at: string; comment: string | null; revision: number; fromStatus: string | null; toStatus: string | null }[];
+  revisions: PreviousReportRevision[];
+}
