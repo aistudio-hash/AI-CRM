@@ -16,6 +16,22 @@ permissions:
   contents: read
 
 jobs:
+  # Only the staging branch may be merged into main: every change is tested on test.amuwacorporation.com first (docs/TEAM_WORKFLOW.md)
+  staging-only:
+    name: Only staging into main
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+      - name: A pull request into main comes from staging
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPO: ${{ github.repository }}
+        run: node scripts/ci/staging-only.mjs
+
   build:
     name: Typecheck, build & secret scan
     runs-on: ubuntu-latest
