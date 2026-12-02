@@ -11,7 +11,8 @@ import { Card, Tabs } from '../tasks/head/headParts';
 import { Avatar, Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateText, tcBtn, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
-import { notifyBaChanged, toIsoDate, useContactOptions } from './ui';
+import { BA_CHANGED, notifyBaChanged, toIsoDate, useContactOptions } from './ui';
+import { useLiveReload } from '../../lib/useLiveReload';
 
 type Tab = 'UPCOMING' | 'COMPLETED' | 'CANCELLED' | 'RESCHEDULED' | 'ALL';
 const TABS: { id: Tab; label: string }[] = [
@@ -47,6 +48,8 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
     businessAssociateApi.demos({ from, to, contactId: initialContactId }).then(setDemos, err => (setError(errorMessage(err)), setDemos([])));
   }, [initialContactId]);
   useEffect(load, [load]);
+  // a demo the Telecaller's lead gets, or a change from another tab or device, shows here without a refresh
+  useLiveReload(load, ['ba_demos', 'ba_contacts'], [BA_CHANGED]);
   const say = (m: string) => { setNotice(m); setTimeout(() => setNotice(null), 4500); };
   const changed = (m: string) => { setForm(null); setDetail(null); setFinish(null); say(m); load(); notifyBaChanged(); };
 
@@ -190,7 +193,7 @@ const AuthorisedTick: React.FC<{ demo: BaDemo; onChanged: (d: BaDemo) => void }>
   );
 };
 
-const FinishDialog: React.FC<{ demo: BaDemo; status: 'COMPLETED' | 'CANCELLED'; onClose: () => void; onDone: (d: BaDemo) => void; onTick?: (ticked: boolean) => void }> = ({ demo, status, onClose, onDone, onTick }) => {
+export const FinishDialog: React.FC<{ demo: BaDemo; status: 'COMPLETED' | 'CANCELLED'; onClose: () => void; onDone: (d: BaDemo) => void; onTick?: (ticked: boolean) => void }> = ({ demo, status, onClose, onDone, onTick }) => {
   const [feedback, setFeedback] = useState('');
   const [followUp, setFollowUp] = useState('');
   const [authorised, setAuthorised] = useState(false);
@@ -227,7 +230,7 @@ const FinishDialog: React.FC<{ demo: BaDemo; status: 'COMPLETED' | 'CANCELLED'; 
   );
 };
 
-const DemoForm: React.FC<{ demo?: BaDemo; date?: string; contactId?: string; onClose: () => void; onSaved: (d: BaDemo, created: boolean) => void }> = ({ demo, date, contactId, onClose, onSaved }) => {
+export const DemoForm: React.FC<{ demo?: BaDemo; date?: string; contactId?: string; onClose: () => void; onSaved: (d: BaDemo, created: boolean) => void }> = ({ demo, date, contactId, onClose, onSaved }) => {
   const { profile } = useAuth();
   const contacts = useContactOptions();
   const [f, setF] = useState(() => ({

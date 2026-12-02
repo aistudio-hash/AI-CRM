@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import {
   Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, FileSignature, Home, LayoutList, MapPinned, MessageCircle, PackageCheck, Receipt,
   Settings, Target, Users,
-  Languages
+  Languages, Inbox, Video
 } from 'lucide-react';
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
@@ -25,12 +25,14 @@ import { HomePage } from './HomePage';
 import { TasksPage } from './TasksPage';
 import { QuotationPage } from './QuotationPage';
 import { DemoSchedulePage } from './DemoSchedulePage';
+import { AssignedLeadsPage } from './AssignedLeadsPage';
+import { useOpenSyncRequest } from './syncEvents';
 import { ScopePage } from './ScopePage';
 import { SubscriptionsPage } from './SubscriptionsPage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 
-export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope';
+export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management';
 /** The pages of the Business Associate pages that also take a client (and document) to open. */
 type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
@@ -67,6 +69,9 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   // standard quotations for the leads and customers (20270315000100); the Business Associate's own contacts keep "Quotation" below
   { id: 'quotations', label: 'Quotations', icon: FileText },
+  // the leads the Telecallers handed over and their demos (20270327000100), both read from the same records the Telecaller sees
+  { id: 'assigned-leads', label: 'Assigned Leads', icon: Inbox },
+  { id: 'demo-management', label: 'Demo Management', icon: Video },
   { id: 'tasks', label: 'BA Tasks', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
@@ -86,7 +91,7 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
 const SECTIONS_OF_NAV = [
   { label: 'Overview', ids: ['home'] },
   { label: 'Sales & Leads', ids: ['leads-group', 'customers', 'follow-ups', 'work-tasks', FIELD_VISIT_GROUP_ID, 'calendar', 'quotations'] },
-  { label: 'Business Associate', ids: ['tasks', 'quotation', 'demos', 'scope', 'demo-languages', 'income'] },
+  { label: 'Business Associate', ids: ['assigned-leads', 'demo-management', 'tasks', 'quotation', 'demos', 'scope', 'demo-languages', 'income'] },
   { label: 'Subscriptions & Services', ids: ['subscriptions', 'invoices', 'delivery'] },
   { label: 'Communication', ids: ['chat', 'notifications', REPORTS_NAV.id, ISSUES_NAV.id] },
   { label: 'Account', ids: ['settings'] }
@@ -94,6 +99,7 @@ const SECTIONS_OF_NAV = [
 const SEGMENT: Record<Section, string> = {
   ...FIELD_VISIT_SEGMENT,
   home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
+  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management',
   quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
   customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
   settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
@@ -137,6 +143,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const reportsBadge = useReportsBadge();
 
   const displayName = profile?.fullName || user?.name || 'Business Associate';
@@ -186,6 +193,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
               roleLabel={roleLabel}
             />
           )}
+          {page === 'assigned-leads' && <AssignedLeadsPage key={key} mode="leads" go={go} initialContactId={target.contactId} />}
+          {page === 'demo-management' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} />}
           {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} />}
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
             <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={next => open(next)} />

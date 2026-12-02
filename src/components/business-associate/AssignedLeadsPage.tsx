@@ -1,0 +1,311 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, Search } from 'lucide-react';
+import {
+  BA_SETTABLE_DEMO_STATUSES, DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, LEAD_TEMPERATURES, QUALIFICATION_LABEL,
+  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo
+} from '../../../shared/contracts';
+import { errorMessage } from '../../lib/api/client';
+import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
+import { FEED_PAGE_SIZE } from '../../lib/paging';
+import { useLiveReload } from '../../lib/useLiveReload';
+import { PageTitle } from '../layout/shell';
+import { Card } from '../tasks/head/headParts';
+import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from '../team-member/pipeline/shared';
+import { EmptyState, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
+import type { BaNavigate } from './BusinessAssociateDashboard';
+import { DemoForm, FinishDialog } from './DemoSchedulePage';
+import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
+import { BA_CHANGED, notifyBaChanged } from './ui';
+
+const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
+const SETTABLE_LABEL: Record<(typeof BA_SETTABLE_DEMO_STATUSES)[number], string> = {
+  DEMO_PENDING: 'Mark Demo Pending', DEMO_PROPOSED: 'Mark Demo Proposed', DEMO_CONFIRMED: 'Mark Demo Confirmed', FOLLOW_UP_REQUIRED: 'Mark Follow-up Required'
+};
+
+type Dlg =
+  | { kind: 'view'; lead: BaAssignedLead }
+  | { kind: 'contact'; lead: BaAssignedLead }
+  | { kind: 'schedule'; lead: BaAssignedLead }
+  | { kind: 'reschedule'; lead: BaAssignedLead; demo: BaDemo }
+  | { kind: 'finish'; lead: BaAssignedLead; demo: BaDemo; status: 'COMPLETED' | 'CANCELLED' }
+  | { kind: 'noshow'; lead: BaAssignedLead }
+  | { kind: 'summary'; lead: BaAssignedLead }
+  | { kind: 'followup'; lead: BaAssignedLead };
+
+/**
+ * Assigned Leads and Demo Management (one page, two views): the leads the Telecallers handed to this Business Associate, read from the same
+ * customers / contact / demo rows the Telecaller's dashboard reads. `mode` 'demos' lists only the leads that have a demo status.
+ */
+export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNavigate; initialContactId?: string }> = ({ mode, go, initialContactId }) => {
+  const [search, setSearch] = useState('');
+  const [temperature, setTemperature] = useState('');
+  const [demoStatus, setDemoStatus] = useState('');
+  const [page, setPage] = useState(1);
+  const q = useDebounced(search.trim(), 300);
+  const [data, setData] = useState<BaAssignedLeadList | null>(null);
+  const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [dlg, setDlg] = useState<Dlg | null>(null);
+  const [menu, setMenu] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const alive = useRef(true);
+  const seq = useRef(0);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+
+  const load = useCallback(() => {
+    const n = ++seq.current;
+    setError(null);
+    businessAssociateApi.assignedLeads({ search: q || undefined, temperature: temperature || undefined, demoStatus: demoStatus || undefined, demoOnly: mode === 'demos', page, pageSize: FEED_PAGE_SIZE }).then(
+      r => { if (alive.current && n === seq.current) setData(r); },
+      err => { if (alive.current && n === seq.current) { setError(errorMessage(err)); setData(d => d ?? { total: 0, page: 1, pageSize: FEED_PAGE_SIZE, demoStatusCounts: {}, items: [] }); } }
+    );
+    businessAssociateApi.metrics().then(m => { if (alive.current) setMetrics(m); }, () => undefined);
+  }, [q, temperature, demoStatus, mode, page]);
+  useEffect(() => { setPage(1); }, [q, temperature, demoStatus, mode]);
+  useEffect(load, [load]);
+  // new leads, qualification changes, demo changes and the counts arrive without a page refresh (and again after a dropped connection)
+  useLiveReload(load, ['ba_contacts', 'ba_demos', 'customers'], [BA_CHANGED]);
+
+  const say = (m: string) => { setNotice(m); setTimeout(() => alive.current && setNotice(null), 4500); };
+  const done = (m: string) => { setDlg(null); say(m); load(); notifyBaChanged(); };
+
+  // the existing demo form and finish dialog take the full demo record: fetch the lead's demo from the demo list
+  const withDemo = async (lead: BaAssignedLead, next: (d: BaDemo) => Dlg) => {
+    if (!lead.demo) return;
+    setBusy(lead.id);
+    try {
+      const all = await businessAssociateApi.demos({ contactId: lead.id, from: new Date(Date.now() - 800 * 86400e3).toISOString(), to: new Date(Date.now() + 800 * 86400e3).toISOString() });
+      const d = all.find(x => x.id === lead.demo?.id);
+      if (!d) throw new Error('The demo could not be found. Refresh the page.');
+      setDlg(next(d));
+    } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
+  };
+  const setStatus = async (lead: BaAssignedLead, status: (typeof BA_SETTABLE_DEMO_STATUSES)[number]) => {
+    setBusy(lead.id); setMenu(null);
+    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); load(); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
+  };
+
+  const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
+  const subtitle = mode === 'leads'
+    ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
+    : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
+  const items = data?.items ?? [];
+
+  return (
+    <div className="space-y-5">
+      <PageTitle title={title} subtitle={subtitle} />
+      <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+      {error && <ErrorBanner message={error} onRetry={load} />}
+      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
+
+      <Card>
+        <div className="p-4 flex flex-wrap items-end gap-3 border-b border-slate-100">
+          <div className="relative flex-1 min-w-[200px]">
+            <label htmlFor="al-search" className="sr-only">Search leads</label>
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input id="al-search" className={`${tcInput} pl-9`} placeholder="Search name, business, number or e-mail" value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <div><label htmlFor="al-temp" className="sr-only">Lead qualification</label>
+            <select id="al-temp" className={tcSelect} value={temperature} onChange={e => setTemperature(e.target.value)}>
+              <option value="">All qualifications</option>
+              {LEAD_TEMPERATURES.map(t => <option key={t} value={t}>{QUALIFICATION_LABEL[t]}</option>)}
+            </select></div>
+          <div><label htmlFor="al-demo" className="sr-only">Demo status</label>
+            <select id="al-demo" className={tcSelect} value={demoStatus} onChange={e => setDemoStatus(e.target.value)}>
+              <option value="">All demo statuses</option>
+              {DEMO_WORKFLOW_STATUSES.map(s => <option key={s} value={s}>{DEMO_WORKFLOW_LABEL[s]}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
+            </select></div>
+        </div>
+
+        {data === null ? <Spinner label="Loading leads…" /> : items.length === 0 ? (
+          <EmptyState title={mode === 'leads' ? 'No assigned leads yet' : 'No demo to coordinate'}>
+            {mode === 'leads' ? 'When a Telecaller linked to you saves a lead, it appears here by itself.' : 'When a Telecaller asks for a demo, the lead appears here with Demo Required.'}
+          </EmptyState>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-[13px] min-w-[1250px]" data-testid="assigned-leads-table" aria-busy={busy !== null}>
+                <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
+                  {['Lead name', 'Business name', 'Contact number', 'Source Telecaller', 'Qualification', 'Demo status', 'Demo date', 'Demo time', 'Google Meet link', 'Follow-up date', 'Last updated', 'Actions'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {items.map(l => (
+                    <tr key={l.id} data-lead-id={l.leadId} data-contact-id={l.id} className={`hover:bg-slate-50/60 ${initialContactId === l.id ? 'bg-blue-50/40' : ''}`}>
+                      <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><span className="font-semibold text-slate-900">{l.clientName}</span></div></td>
+                      <td className="px-3 py-3 text-slate-600">{l.businessName || '-'}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
+                      <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
+                      <td className="px-3 py-3"><QualificationBadge value={l.leadTemperature} /></td>
+                      <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
+                      <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
+                      <td className="px-3 py-3">{l.demo?.meetingLink && live(l) ? <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
+                      <td className="px-3 py-3 whitespace-nowrap">{dayText(l.followUpDate)}</td>
+                      <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{stampText(l.lastUpdated)}</td>
+                      <td className="px-3 py-3">
+                        <div className="relative">
+                          <button type="button" className={tcBtn.row} aria-haspopup="menu" aria-expanded={menu === l.id} disabled={busy === l.id} onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label={`Actions for ${l.clientName}`}>
+                            Actions <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                          {menu === l.id && (
+                            <div role="menu" aria-label={`Actions for ${l.clientName}`} className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg p-1 text-sm">
+                              {([
+                                ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+                                ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
+                                ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
+                                ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
+                                ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
+                                ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l)],
+                                ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l)],
+                                ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
+                                ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
+                              ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
+                                <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
+                              ))}
+                              {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
+                              <div className="my-1 border-t border-slate-100" role="separator" />
+                              {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
+                                <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {data.total > FEED_PAGE_SIZE && <div className="p-3 border-t border-slate-100"><Pager page={page} pageSize={FEED_PAGE_SIZE} total={data.total} noun="leads" onPage={setPage} /></div>}
+          </>
+        )}
+      </Card>
+
+      {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} />}
+      {dlg?.kind === 'contact' && <ContactClient lead={dlg.lead} onClose={() => setDlg(null)} onLogged={() => { load(); notifyBaChanged(); }} />}
+      {dlg?.kind === 'schedule' && <DemoForm contactId={dlg.lead.id} onClose={() => setDlg(null)} onSaved={d => done(`The demo with ${d.client} is scheduled.`)} />}
+      {dlg?.kind === 'reschedule' && <DemoForm demo={dlg.demo} onClose={() => setDlg(null)} onSaved={() => done('The demo was rescheduled.')} />}
+      {dlg?.kind === 'finish' && <FinishDialog demo={dlg.demo} status={dlg.status} onClose={() => setDlg(null)} onDone={d => done(`The demo was marked ${d.status.toLowerCase()}.`)} />}
+      {dlg?.kind === 'noshow' && <NoShow lead={dlg.lead} onClose={() => setDlg(null)} onDone={() => done(`${dlg.lead.clientName} was marked as a no-show.`)} />}
+      {dlg?.kind === 'summary' && <Summary lead={dlg.lead} onClose={() => setDlg(null)} onDone={() => done('The demo summary was saved.')} />}
+      {dlg?.kind === 'followup' && <FollowUp lead={dlg.lead} onClose={() => setDlg(null)} onDone={m => done(m)} />}
+    </div>
+  );
+};
+
+const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
+  <div className="grid grid-cols-3 gap-3 py-1.5 border-b border-slate-100 last:border-0"><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="col-span-2 text-sm text-slate-900 break-words">{v || '-'}</dd></div>
+);
+
+const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void }> = ({ lead: l, onClose, onOpenContact }) => (
+  <Dialog title={l.clientName} description={l.businessName || 'Lead details'} onClose={onClose} wide>
+    <dl>
+      <Row k="Client name" v={l.clientName} /><Row k="Business name" v={l.businessName} /><Row k="Contact number" v={l.phone} /><Row k="E-mail" v={l.email} />
+      <Row k="Business location" v={l.location} /><Row k="Business category" v={l.businessCategory} />
+      <Row k="Client requirements" v={l.requirements || l.handoverNote} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
+      <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
+      <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
+      <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
+      <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
+    </dl>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open in BA Tasks</button></div>
+  </Dialog>
+);
+
+const ContactClient: React.FC<{ lead: BaAssignedLead; onClose: () => void; onLogged: () => void }> = ({ lead: l, onClose, onLogged }) => {
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [logged, setLogged] = useState<string | null>(null);
+  const digits = (l.phone || '').replace(/[^\d+]/g, '');
+  // the button records the contact, then the browser opens the phone, mail or WhatsApp link
+  const log = async (channel: 'CALL' | 'EMAIL' | 'WHATSAPP', href: string | null) => {
+    setError(null);
+    try { await businessAssociateApi.touchContact(l.id, channel, note.trim() || null); setLogged(channel); onLogged(); if (href) window.open(href, '_blank', 'noopener,noreferrer'); } catch (err) { setError(errorMessage(err)); }
+  };
+  return (
+    <Dialog title="Contact client" description={`${l.clientName}${l.businessName ? ` · ${l.businessName}` : ''}`} onClose={onClose}>
+      <div className="space-y-3">
+        <Field label="Note (optional)" htmlFor="cc-note"><textarea id="cc-note" className={`${tcInput} min-h-[70px]`} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} /></Field>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={tcBtn.secondary} disabled={!digits} onClick={() => void log('CALL', digits ? `tel:${digits}` : null)}>Call {l.phone || ''}</button>
+          <button type="button" className={tcBtn.secondary} disabled={!digits} onClick={() => void log('WHATSAPP', digits ? `https://wa.me/${digits.replace(/^\+/, '')}` : null)}>WhatsApp</button>
+          <button type="button" className={tcBtn.secondary} disabled={!l.email} onClick={() => void log('EMAIL', l.email ? `mailto:${l.email}` : null)}>E-mail</button>
+        </div>
+        {logged && <p role="status" className="text-sm text-emerald-700">Recorded in the lead's history.</p>}
+        {error && <ErrorBanner message={error} />}
+        <div className="flex justify-end"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button></div>
+      </div>
+    </Dialog>
+  );
+};
+
+const NoShow: React.FC<{ lead: BaAssignedLead; onClose: () => void; onDone: () => void }> = ({ lead: l, onClose, onDone }) => {
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    if (!l.demo) return;
+    setSaving(true); setError(null);
+    try { await demoPipelineApi.clientNoShow(l.demo.id); onDone(); } catch (err) { setError(errorMessage(err)); setSaving(false); }
+  };
+  return (
+    <Dialog title="Mark client no-show" description={`${l.clientName} did not join the demo`} onClose={onClose} persistent>
+      <p className="text-sm text-slate-600 mb-3">This closes the demo and tells the Telecaller. It is possible only once the demo's start time has passed.</p>
+      {error && <ErrorBanner message={error} />}
+      <div className="mt-3 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose} disabled={saving}>Back</button><button type="button" className={tcBtn.primary} onClick={() => void go()} disabled={saving}>{saving ? 'Saving…' : 'Mark no-show'}</button></div>
+    </Dialog>
+  );
+};
+
+const Summary: React.FC<{ lead: BaAssignedLead; onClose: () => void; onDone: () => void }> = ({ lead: l, onClose, onDone }) => {
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const busy = useRef(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (busy.current || !l.demo) return;
+    if (!text.trim()) { setError('Write the demo summary.'); return; }
+    busy.current = true; setSaving(true); setError(null);
+    try { await businessAssociateApi.addDemoSummary(l.demo.id, text.trim()); onDone(); } catch (err) { setError(errorMessage(err)); busy.current = false; setSaving(false); }
+  };
+  return (
+    <Dialog title="Add demo summary" description={`${l.clientName} · ${l.demo?.title ?? ''}`} onClose={onClose} persistent>
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        {l.demo?.feedback && <pre className="whitespace-pre-wrap rounded-xl bg-slate-50 border border-slate-200 p-3 text-xs text-slate-600">{l.demo.feedback}</pre>}
+        <Field label="Summary" htmlFor="ds-text" required><textarea id="ds-text" className={`${tcInput} min-h-[110px]`} maxLength={2000} value={text} onChange={e => setText(e.target.value)} /></Field>
+        {error && <ErrorBanner message={error} />}
+        <div className="flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose} disabled={saving}>Cancel</button><button type="submit" className={tcBtn.primary} disabled={saving}>{saving ? 'Saving…' : 'Save summary'}</button></div>
+      </form>
+    </Dialog>
+  );
+};
+
+const FollowUp: React.FC<{ lead: BaAssignedLead; onClose: () => void; onDone: (message: string) => void }> = ({ lead: l, onClose, onDone }) => {
+  const [date, setDate] = useState(l.followUpDate ?? '');
+  const [flag, setFlag] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!date) { setError('Choose the follow-up date.'); return; }
+    setSaving(true); setError(null);
+    try {
+      await businessAssociateApi.updateContact(l.id, { nextFollowUp: date });
+      if (flag) await businessAssociateApi.setDemoWorkflowStatus(l.id, 'FOLLOW_UP_REQUIRED');
+      onDone(`Follow-up set for ${dayText(date)}.`);
+    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+  };
+  const canFlag = !live(l);
+  return (
+    <Dialog title="Schedule follow-up" description={`${l.clientName}${l.businessName ? ` · ${l.businessName}` : ''}`} onClose={onClose} persistent>
+      <form onSubmit={submit} className="space-y-3" noValidate>
+        <Field label="Follow-up date" htmlFor="fu-date" required><input id="fu-date" type="date" className={tcInput} value={date} onChange={e => setDate(e.target.value)} /></Field>
+        {canFlag && <label className="flex items-center gap-2 text-sm text-slate-800"><input type="checkbox" checked={flag} onChange={e => setFlag(e.target.checked)} /> Also mark the demo status as Follow-up Required</label>}
+        {error && <ErrorBanner message={error} />}
+        <div className="flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose} disabled={saving}>Cancel</button><button type="submit" className={tcBtn.primary} disabled={saving}>{saving ? 'Saving…' : 'Save follow-up'}</button></div>
+      </form>
+    </Dialog>
+  );
+};
+

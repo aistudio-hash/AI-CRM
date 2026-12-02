@@ -15406,6 +15406,130 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// Telecaller <-> Business Associate synchronisation (20270327000100): the link, the automatic hand-over, the demo status on both dashboards, metrics, access
+// ---------------------------------------------------------------------------
+{
+  console.log('--- telecaller / business associate sync');
+  const serviceCode = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  const mkPerson = async (email: string, name: string, salesSubRole: string) => {
+    const x = await api('dh', 'POST', '/users', { email, fullName: name, password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole });
+    check(x.status === 201, `sync API: ${name} is created`, x);
+    return x.json.data.id as string;
+  };
+  const tcId = await mkPerson('sync.tc@amuwa.com', 'Sync Tele', 'TELECALLER');
+  const tcOtherId = await mkPerson('sync.tc2@amuwa.com', 'Sync Tele Two', 'TELECALLER');
+  const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
+  const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
+  tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', city: 'Pune', notes: 'Wants a website', ...extra });
+
+  // ---- the link
+  r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
+  check(r.status === 403, 'sync API: a Telecaller cannot link themselves', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId: 'not-a-uuid' });
+  check(r.status === 422, 'sync API: the link is validated', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${baOtherId}`, { baId });
+  check(r.status === 422, 'sync API: only a Telecaller can be linked', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
+  check(r.status === 200 && r.json.data.baId === baId, 'sync API: the Department Head links the Telecaller to the Business Associate', r);
+  r = await api('dh', 'GET', '/telecaller/ba-links');
+  check(r.status === 200 && r.json.data.some((l: any) => l.telecallerId === tcId && l.baId === baId), 'sync API: and reads it back', r);
+  r = await api('stc2', 'GET', '/telecaller/ba-links');
+  check(r.status === 200 && r.json.data.length === 0, 'sync API: another Telecaller sees no link', r);
+
+  // ---- a lead saved by the linked Telecaller reaches the Business Associate, once
+  r = await api('stc', 'POST', '/telecaller/leads', lead('Sync Hot'));
+  check(r.status === 201, 'sync API: the Telecaller creates a Hot lead', r);
+  const syncLead = r.json.data.id as string;
+  r = await api('sba', 'GET', '/ba/assigned-leads');
+  const row = r.json.data.items?.find((x: any) => x.leadId === syncLead);
+  check(r.status === 200 && r.json.data.total === 1 && row && row.clientName === 'Sync Hot' && row.businessName === 'Sync Hot Co' && row.leadTemperature === 'HOT'
+    && row.sourceTelecaller.name === 'Sync Tele' && row.assignedBa.name === 'Sync Biz' && row.demoStatus === null && row.interestedServices.length === 1 && row.callRemarks === 'Wants a website',
+    'sync API: the Business Associate has the lead with its details, qualification, source Telecaller and assignee', r);
+  const syncContact = row.id as string;
+  r = await api('stc', 'PATCH', `/telecaller/leads/${syncLead}`, { leadTemperature: 'COLD', callStatus: 'INTERESTED' });
+  r = await api('stc', 'PATCH', `/telecaller/leads/${syncLead}`, { leadTemperature: 'HOT', callStatus: 'INTERESTED' });
+  check(r.status === 200, 'sync API: the qualification changes Hot -> Cold -> Hot', r);
+  check(Number((await db.query(`select count(*) from ba_contacts where lead_id = $1`, [syncLead])).rows[0].count) === 1 && Number((await db.query(`select count(*) from customers where name = 'Sync Hot'`)).rows[0].count) === 1,
+    'sync API: still one lead and one contact (no duplicate)');
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'BA_NEW_LEAD'`, [baId])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'BA_LEAD_QUALIFICATION'`, [baId])).rows[0].count) === 2, 'sync API: one new-lead notification and one per real qualification change');
+  r = await api('sba', 'GET', '/ba/assigned-leads?temperature=HOT&search=Sync');
+  check(r.status === 200 && r.json.data.total === 1, 'sync API: filters and search work', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?temperature=LUKEWARM');
+  check(r.status === 422, 'sync API: an unknown qualification is refused', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?demoStatus=MAYBE');
+  check(r.status === 422, 'sync API: an unknown demo status is refused', r);
+
+  // ---- demo required -> scheduled -> rescheduled -> completed, on both dashboards
+  r = await api('stc2', 'POST', `/telecaller/leads/${syncLead}/demo-required`, {});
+  check(r.status === 404, 'sync API: another Telecaller cannot ask for a demo on this lead', r);
+  r = await api('stc', 'POST', `/telecaller/leads/${syncLead}/demo-required`, { required: true, note: 'Wants the QR menu' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_REQUIRED', 'sync API: the Telecaller marks Demo Required', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?demoOnly=true');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_REQUIRED', 'sync API: Demo Management shows it with Demo Required', r);
+  r = await api('sba', 'GET', '/ba/metrics');
+  check(r.status === 200 && r.json.data.totalAssignedLeads === 1 && r.json.data.hotLeads === 1 && r.json.data.pendingDemos === 1 && r.json.data.upcomingDemos === 0, 'sync API: BA cards count it as a pending demo', r);
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  r = await api('sba', 'POST', '/ba/demos', { contactId: syncContact, title: 'Sync demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.google.com/abc-defg-hij' });
+  check(r.status === 201, 'sync API: the Business Associate schedules the demo', r);
+  const syncDemo = r.json.data.id as string;
+  r = await api('stc', 'GET', '/telecaller/demos');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_SCHEDULED' && r.json.data.items[0].demo.id === syncDemo && r.json.data.items[0].demo.meetingLink === 'https://meet.google.com/abc-defg-hij',
+    'sync API: the Telecaller\'s My Demos shows Demo Scheduled for the same demo record', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_CONFIRMED', note: 'Client confirmed on WhatsApp' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
+  check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
+  r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demo.startsAt === at(3), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
+  check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
+  check(r.status === 422, 'sync API: an empty summary is refused', r);
+  await db.query(`update ba_demos set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where id = $1`, [syncDemo]);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/status`, { status: 'COMPLETED', feedback: 'Went well' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED', 'sync API: the Business Associate completes the demo', r);
+  r = await api('stc', 'GET', '/telecaller/demos');
+  check(r.json.data.items[0].demoStatus === 'DEMO_COMPLETED', 'sync API: the Telecaller sees Demo Completed', r);
+  r = await api('stc', 'GET', '/telecaller/demo-metrics');
+  check(r.status === 200 && r.json.data.myDemos === 1 && r.json.data.demosCompleted === 1 && r.json.data.totalLeads === 1, 'sync API: the Telecaller\'s cards: Total Leads and My Demos', r);
+  r = await api('sba', 'GET', '/ba/metrics');
+  check(r.json.data.completedDemos === 1 && r.json.data.upcomingDemos === 0 && r.json.data.cancelledDemos === 0, 'sync API: the BA cards: one completed demo', r);
+  check(Number((await db.query(`select count(*) from ba_demos where contact_id = $1`, [syncContact])).rows[0].count) === 1, 'sync API: one demo record for the lead');
+  for (const t of ['TC_DEMO_SCHEDULED', 'TC_DEMO_RESCHEDULED', 'TC_DEMO_COMPLETED']) {
+    check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = $2 and entity_type = 'tc_lead' and entity_id = $3`, [tcId, t, syncLead])).rows[0].count) === 1, `sync API: the Telecaller got exactly one ${t} notification that opens the lead`);
+  }
+
+  // ---- Contact client, follow-up, and who may not see any of it
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/touch`, { channel: 'CALL', note: 'Spoke to the owner' });
+  check(r.status === 201, 'sync API: Contact client is recorded', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/touch`, { channel: 'FAX' });
+  check(r.status === 422, 'sync API: only call, e-mail or WhatsApp', r);
+  r = await api('sba2', 'GET', '/ba/assigned-leads');
+  check(r.status === 200 && r.json.data.total === 0, 'sync API: another Business Associate has no assigned leads', r);
+  r = await api('sba2', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'FOLLOW_UP_REQUIRED' });
+  check(r.status === 404, 'sync API: and cannot change this lead\'s demo status', r);
+  r = await api('sba2', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'sneaky' });
+  check(r.status === 404, 'sync API: nor add to its demo', r);
+  r = await api('stc2', 'GET', '/telecaller/demos');
+  check(r.status === 200 && r.json.data.total === 0, 'sync API: another Telecaller sees none of these demos', r);
+  for (const [who, path] of [['stc', '/ba/assigned-leads'], ['stc', '/ba/metrics'], ['sba', '/telecaller/demos'], ['sba', '/telecaller/demo-metrics'], ['sm', '/telecaller/demos']] as const) {
+    r = await api(who, 'GET', path);
+    check(r.status === 403, `sync API: ${who} cannot open ${path}`, r);
+  }
+  r = await api(null, 'GET', '/ba/assigned-leads');
+  check(r.status === 401, 'sync API: nor a visitor', r);
+  // an unlinked Telecaller's lead is not handed over by itself
+  r = await api('stc2', 'POST', '/telecaller/leads', lead('Sync Unlinked', { phone: '9811234598' }));
+  check(r.status === 201 && Number((await db.query(`select count(*) from ba_contacts where lead_id = $1`, [r.json.data.id])).rows[0].count) === 0, 'sync API: a Telecaller without a link keeps the old way (Convert)', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId: null });
+  check(r.status === 200 && r.json.data.baId === null, 'sync API: the link can be removed', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

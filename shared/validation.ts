@@ -57,6 +57,8 @@ import {
   BA_STAGES,
   DEMO_MODES,
   DEMO_STATUSES,
+  DEMO_WORKFLOW_STATUSES,
+  BA_SETTABLE_DEMO_STATUSES,
   CALL_STATUSES,
   LEAD_TEMPERATURES,
   TEAM_DIVISIONS,
@@ -4473,3 +4475,20 @@ export const crocodialCallsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
   .strict();
+
+// ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+export const baAssignedLeadsQuerySchema = z
+  .object({
+    search: trimmed(120).optional(),
+    temperature: z.enum(LEAD_TEMPERATURES).optional(),
+    demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
+    demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
+    ...pageParams
+  })
+  .strict();
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...pageParams }).strict();
+export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
+export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
+export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
+export const telecallerDemoRequiredSchema = z.object({ required: z.boolean().default(true), note: optionalText(1000) }).strict();
+export const telecallerBaLinkSchema = z.object({ baId: uuidSchema.nullable() }).strict();
