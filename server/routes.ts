@@ -569,6 +569,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/meetings/presence/exit', handler: meetings.presenceExit, options: S },
   { method: 'GET', path: '/meetings/ceo-requests', handler: meetings.ceoRequests },
   { method: 'GET', path: '/meetings/directory', handler: meetings.directory },
+  { method: 'GET', path: '/meetings/directory/group', handler: meetings.directoryGroup },
   { method: 'POST', path: '/meetings/busy', handler: meetings.busy },
   { method: 'GET', path: '/meetings/settings', handler: meetings.settings },
   { method: 'POST', path: '/meetings/settings/availability', handler: meetings.setAvailability },

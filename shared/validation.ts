@@ -4541,3 +4541,6 @@ export const deskCustomersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+
+// ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
+export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();

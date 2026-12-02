@@ -267,6 +267,7 @@ export const meetingsController = {
   presenceExit: (async ctx => ok(await svc(ctx).meetings.presenceExit())) as Handler,
   ceoRequests: (async ctx => ok(await svc(ctx).meetings.ceoRequests(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).meetings.directory(ctx.req.query))) as Handler,
+  directoryGroup: (async ctx => ok(await svc(ctx).meetings.directoryGroup(ctx.req.query))) as Handler,
   busy: (async ctx => ok(await svc(ctx).meetings.busy(ctx.req.body))) as Handler,
   settings: (async ctx => ok(await svc(ctx).meetings.settings())) as Handler,
   setAvailability: (async ctx => ok(await svc(ctx).meetings.setAvailability(ctx.req.body))) as Handler,

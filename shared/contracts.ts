@@ -7543,6 +7543,8 @@ export interface NoticeReceipts {
   noticeId: string; status: CompanyNotice['status']; total: number; read: number; unread: number;
   acknowledged: number; notAcknowledged: number; readPercent: number; acknowledgedPercent: number; version: number;
   push: { devices: number; accepted: number; pending: number; failed: number; cancelled: number };
+  /** 20270325000100: how many people the audience holds now (a scheduled notice's reach); absent before that migration. */
+  expected?: number;
   rows: { profileId: string; name: string; department: string | null; notifiedAt: string | null; readAt: string | null; acknowledgedAt: string | null; acknowledgedVersion: number | null }[];
 }
 /** 20270202000100: the popup queue (Urgent first, then Important, then Normal; the oldest first inside a priority), the acknowledgement, and the CRM team's access */

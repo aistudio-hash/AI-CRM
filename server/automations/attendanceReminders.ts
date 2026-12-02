@@ -103,6 +103,9 @@ export async function runAttendanceReminders(now?: Date, opts: { budgetMs?: numb
   const { data, error } = await getServiceClient().rpc('attendance_reminders_generate', { ...(now ? { p_now: now.toISOString() } : {}), p_push: !!vapid });
   if (isMissingFunction(error)) return runLegacy(now, push);
   if (error) {
+    // the notices whose publish time has come and the meeting reminders do not depend on the attendance reminders: release them anyway,
+    // so a failure here never leaves a scheduled notice unpublished (they go out with the next run's outbox, or the reader's catch-up)
+    await runScheduledNotifications(now, !!vapid).catch(e => console.error('[reminders] scheduled notifications failed:', e instanceof Error ? e.message : 'error'));
     await recordRun({ startedAt, ok: false, pushConfigured: !!vapid, error: 'GENERATION_FAILED' });
     throw new Error(`Attendance reminders could not be prepared: ${error.message}`);
   }

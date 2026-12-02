@@ -119,3 +119,23 @@ Migration `20270202000100_notice_board_restricted_popup.sql` (after `20270131000
 - the "notice board API" checks of `supabase/tests/api_integration.test.ts`
 - `supabase/tests/notice_board.test.ts` (the shared schemas)
 - `supabase/tests/ui_notice_board.test.mjs` (the browser, including the delete confirmation, Cancel, a failed delete, a double click, and an employee who has no Delete)
+
+## Delivery catch-up (migration `20270325000100_notice_meeting_delivery.sql`)
+
+**The problem it fixes.** Recipients (`company_notice_recipients`) are what every list, the badge, the popup, the acknowledgement and the read receipts read. They were written only when a notice was *released*:
+
+- A notice with a **publish date** was released only by the Worker's 5-minute run (`notice_release_due`). That run does nothing while the Cloudflare variable `SCHEDULED_ENABLED` is not `"true"`, and it was skipped whenever the attendance reminders failed first. The notice stayed **Scheduled** with no recipients: **Targeted: 0**, nobody notified, nothing on anyone's board.
+- An employee who **joined**, or **moved** into the department / designation a live notice is for, after it went out, never received it.
+
+**What happens now** (`notice_catch_up`, called by the API before the lists, the popup queue and the receipts are read; best effort, a failure never blocks the board):
+
+- Notices whose publish time has come are released by the first reader, with the same `private.notice_release` the scheduler uses: recipients `on conflict do nothing`, one bell per person and notice (`dedupeKey`), so a retry, two readers at once or the scheduler running too never notify twice.
+- The caller is added to every **live** notice (published, not expired, not archived, not deleted) whose audience includes them **now** and that they did not have, with one bell. The audience rule is the existing `private.notice_audience` (company, departments, designations, Sales / Support, selected employees): nobody outside an audience is ever added. Nothing is removed: someone who leaves an audience keeps the notices and receipts they had.
+- A publisher opening a notice's receipts brings that notice's audience up to date first, so **Targeted** counts everyone it is meant for.
+- A still-**Scheduled** notice shows "Will reach: *N* when it goes out" (`expected` in `notice_receipts`) next to Targeted.
+- The scheduler also releases due notices when the attendance reminders fail (`server/automations/attendanceReminders.ts`).
+- The Notice Board page reloads its lists when a notification reaches the bell (Realtime) or the tab comes back, so a notice published while it is open appears without a refresh.
+
+**Push.** "Push: 0 delivered (0 devices)" means no recipient has a phone / browser registered for push, or the server has no VAPID keys (`docs/NOTIFICATION_RELIABILITY.md`); the bell and the board do not depend on it.
+
+**Tests:** `supabase/tests/notice_meeting_delivery_test.sql`.

@@ -15643,6 +15643,50 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await new Promise<void>(rs => mock.close(() => rs()));
 }
 
+// --- Notice and meeting delivery (20270325000100): a due scheduled notice reaches its audience when the board is read (not only by the
+// scheduler), Targeted counts the audience; meeting invitations to the caller's team reach the invited employee and nobody else ---
+{
+  const key = () => `ndx-${crypto.randomUUID().slice(0, 18)}`;
+  let r = await api('sa', 'POST', '/notices', { title: 'NDX Scheduled town hall', body: 'Town hall on Monday.', category: 'EVENT', audienceType: 'COMPANY',
+    clientRequestId: key(), publishAt: new Date(Date.now() + 10 * 60_000).toISOString() });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'notice delivery API: a notice with a later publish date is scheduled', r);
+  const sid = r.json.data.id as string;
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.total === 0 && r.json.data.expected >= 2, 'notice delivery API: before it goes out the receipts say how many it will reach', r);
+  // its time comes while the scheduler is off: nothing calls notice_release_due
+  await db.query(`update public.company_notices set publish_at = now() - interval '1 minute' where id = $1`, [sid]);
+  r = await api('a', 'GET', '/notices');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: an employee opening the board receives it', r);
+  r = await api('a', 'GET', '/notices');
+  const bells = (await db.query(`select count(*)::int n from public.notifications where type = 'COMPANY_NOTICE' and entity_id = $1 and recipient_id = $2`, [sid, memberA])).rows[0].n;
+  check(bells === 1, 'notice delivery API: with one bell notification, however often the board is read');
+  r = await api('accm', 'GET', '/notices/pending');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: another department\'s employee has it in the popup queue', r);
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.status === 'PUBLISHED' && r.json.data.total >= 2 && r.json.data.total === r.json.data.expected,
+    'notice delivery API: Targeted counts everyone it is meant for', r);
+  await db.query(`update public.company_notices set status = 'ARCHIVED' where id = $1`, [sid]);
+
+  r = await api('th', 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === memberA) && !r.json.data.some((p: any) => p.id === salesTeamLeadId),
+    'meeting delivery API: "Invite my team" lists the Team Lead\'s team members', r);
+  r = await api('th', 'GET', '/meetings/directory/group?group=COMPANY');
+  check(r.status === 422, 'meeting delivery API: only the caller\'s team or department', r);
+  r = await api(null, 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 401, 'meeting delivery API: not for visitors', r);
+  const at = (days: number, hourUtc: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); d.setUTCHours(hourUtc, 0, 0, 0); return d.toISOString(); };
+  r = await api('th', 'POST', '/meetings', { title: 'MDX Sales weekly', startsAt: at(12, 6), endsAt: at(12, 7), mode: 'IN_PERSON', location: 'Room 4', attendeeIds: [memberA] });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'meeting delivery API: a Team Lead schedules a meeting with a team member', r);
+  const mid = r.json.data.id as string;
+  r = await api('a', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && r.json.data.some((m: any) => m.id === mid && m.location === 'Room 4' && m.hostName), 'meeting delivery API: the team member sees it in their meetings', r);
+  r = await api('accm', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && !r.json.data.some((m: any) => m.id === mid), 'meeting delivery API: an unrelated employee does not', r);
+  r = await api('accm', 'GET', `/meetings/${mid}`);
+  check(r.status === 404, 'meeting delivery API: nor can open it (404)', r);
+  await db.query(`delete from public.meetings where title like 'MDX %'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

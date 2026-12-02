@@ -47,6 +47,7 @@ export class MeetingRepository {
   presenceEnter(meetingId: string | null) { return this.rpc<CeoPresence>('mtg_presence_enter', { p_meeting: meetingId }); }
   presenceExit() { return this.rpc<CeoPresenceExit>('mtg_presence_exit', { p_busy: null }); }
   directory(search: string | null) { return this.rpc<MeetingDirectoryEntry[]>('mtg_directory', { p_search: search }); }
+  directoryGroup(group: string) { return this.rpc<MeetingDirectoryEntry[]>('mtg_directory_group', { p_group: group }); }
   busy(profileIds: string[], from: string, to: string) {
     return this.rpc<{ profileId: string; start: string; end: string }[]>('mtg_busy', { p_profiles: profileIds, p_from: from, p_to: to });
   }
