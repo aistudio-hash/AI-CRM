@@ -27,6 +27,22 @@ begin
     perform test.create_auth_user(p_name, replace(p_name, '_', '.') || '@example.com', jsonb_build_object('full_name', 'WB ' || p_name), p_meta);
   end if;
 end $$;
+-- A department has one Sales head and (in the full suite) earlier suites already created Wabastar's heads: use them when they exist,
+-- create them otherwise, so this file runs on its own and after every other suite.
+insert into test.users (name, id)
+select 'wb_head', p.id from profiles p
+ where p.department_id = test.dept('wabastar') and p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE'
+   and exists (select 1 from private.scopes_of(p.id) s where s.department_id = test.dept('wabastar') and s.division = 'SALES')
+   and not exists (select 1 from private.scopes_of(p.id) s where s.department_id = test.dept('wabastar') and (s.division is null or s.division <> 'SALES'))
+   and not exists (select 1 from test.users u where u.name = 'wb_head')
+ order by p.created_at limit 1;
+insert into test.users (name, id)
+select 'wb_sup_head', p.id from profiles p
+ where p.department_id = test.dept('wabastar') and p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE'
+   and exists (select 1 from private.scopes_of(p.id) s where s.department_id = test.dept('wabastar') and s.division = 'SUPPORT')
+   and not exists (select 1 from private.scopes_of(p.id) s where s.department_id = test.dept('wabastar') and (s.division is null or s.division <> 'SUPPORT'))
+   and not exists (select 1 from test.users u where u.name = 'wb_sup_head')
+ order by p.created_at limit 1;
 select test.wb_user('wb_head', jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.dept('wabastar'), 'provisioned_head_division', 'SALES'));
 select test.wb_user('wb_sup_head', jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.dept('wabastar'), 'provisioned_head_division', 'SUPPORT'));
 select test.wb_user('wb_tl', jsonb_build_object('provisioned_by', test.id('wb_head'), 'provisioned_role', 'TEAM_HEAD', 'provisioned_team_id', test.wb_team('WB Sales One')));
