@@ -98,7 +98,8 @@ await login(baPage, BA, 'nav button');
 ok('QA Telecaller and QA Business Associate are signed in, each in a separate browser context');
 await menu(baPage, 'Assigned Leads');
 await baPage.getByRole('heading', { name: 'Assigned Leads' }).waitFor({ timeout: 15000 });
-await expect(/No assigned leads yet/.test(await baPage.locator('main').innerText()), 'the Business Associate starts with no assigned leads');
+await baPage.getByText('No assigned leads yet').waitFor({ timeout: 15000 }).catch(() => fail('the Business Associate does not start with an empty Assigned Leads page'));
+ok('the Business Associate starts with no assigned leads');
 
 // the Department Head / Super Admin link the Telecaller to the Business Associate (the panel is covered by ui_telecaller_links.test.mjs; here: the API they call)
 await must(root, 'PATCH', `/telecaller/ba-links/${tc.id}`, { baId: ba.id });
