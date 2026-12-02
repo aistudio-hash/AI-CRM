@@ -689,6 +689,59 @@ Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation ·
 - **E-mail addresses of Crocodial users:** not kept, so mappings stay proposed and approved by a person.
 - **Per-branch reads within one account:** the Outbound API has no verified branch filter. One read serves the whole account, and the figures are then split by mapping and branch.
 
+## Wabastar Sales (configuration only: no migration)
+
+Crocodial's **Wabastar** branch (Branch Head: KRISHNAVENI YERRAMREDDY) serves **Wabastar · Sales** only. Wabastar Support is never connected.
+Plan: `docs/superpowers/plans/2026-12-02-crocodial-wabastar-sales.md`. Test: `supabase/tests/crocodial_wabastar_test.sql`.
+
+**Its own account.** Wabastar, M Pillar and D Talk each have their own Crocodial account and API token, so Wabastar is **its own connection**: its own
+key, directory, mappings, status mappings, sync checkpoints and sync log. A Wabastar sync never contacts the M Pillar or D Talk accounts, and nothing
+of the other connections is read, changed or overwritten. External ids (leads, calls, users) are per connection, so the same id on two accounts never collides.
+
+**Support shares the department row.** Wabastar's Sales and Support are two divisions of one department (`wabastar`, unlike D Talk's separate Wabatalk
+department). The division is what keeps Support out, and the database enforces it:
+- the rollout and every link accept `SALES` only (a check constraint), so Support can't be rolled out or linked;
+- a mapping needs an active member of a **Sales** team (or the department's Sales head): a Support member or Support head is refused;
+- every screen and function reads through `private.croc_can_view(person, department, 'SALES')`: a Support head's scope is `SUPPORT`, so it never matches.
+
+**Branch head.** Krishnaveni's Crocodial branch-head role gives her nothing in the CRM. Her access follows her CRM role only (Crocodial roles are never read).
+
+### Steps for the Managing Director (Super Admin > Crocodial Integration)
+
+Nothing is committed to the repository and no token is typed into code. The token is pasted into the page (or set as a server secret).
+
+1. **Rollout.** Under *1. Rollout*, allow **Wabastar · Sales** (the department is listed by its id `330de0fc-0c19-46ae-8e6e-b778747cc5b2`). Do not allow any Support row: there is none.
+2. **Create Wabastar's token in Crocodial** (Wabastar account: *Setup → Outbound API*), with **Allow changes OFF**. Never paste it in a chat, a ticket or the repository.
+3. **Connection.** Under *2. Connections*, add a connection named **Wabastar** and paste the token in the key field (it is tested with one live read, then stored encrypted with
+   `AUTOMATION_SECRET_KEY`; only the last 4 characters are ever shown). Alternative: add a server secret named `CROCODIAL_TOKEN_WABASTAR` on every server
+   (Cloudflare Worker: Settings → Variables and Secrets → type Secret) and enter that name instead. Do **not** reuse the M Pillar or D Talk key or setting.
+4. **Test connection.** Expect "Connected. N employees and 1 branches read". Note the **Wabastar branch id** shown in the list.
+5. **Link.** Under *3. Departments*, **Link (stays off)** Wabastar · Sales on the Wabastar connection, then choose **Crocodial branch = Wabastar (id …)**.
+6. **People.** Under *4. People*, map each Wabastar Sales person by **Crocodial user id** (never by name): Krishnaveni first, to her existing CRM account (check the department, team and role shown, and
+   confirm in Crocodial that it is her), then every Telecaller and Business Associate. Propose, then approve. Nobody is created automatically.
+7. **Statuses.** After the first sync, the Wabastar statuses seen in Crocodial are listed as unknown. Map each one to a CRM tag (or Ignore) under the connection's status mapping. These mappings belong to
+   the Wabastar connection only; M Pillar's and D Talk's are not touched. Unknown statuses change no tag and are listed.
+8. **Leads.** Under *Leads in the CRM pipeline*, set Wabastar to **Preview**, press *Reconcile now*, review the held leads, then switch to **Import**.
+   Imported leads go to the mapped person with source "Crocodial". They never create a customer, onboarding, payment, Meta verification, delivery assignment or welcome message.
+9. **Switch on** the Wabastar connection and the Wabastar · Sales link. The scheduled sync and every "Sync New Data" button then read the Wabastar connection only.
+
+### Who sees Wabastar figures
+
+| Person | Sees |
+| --- | --- |
+| Wabastar Sales Department Head | every connected Wabastar Sales person |
+| Team Lead | only the people they lead |
+| Team Member / Business Associate / Telecaller | themselves |
+| Sales Operations Head (CEO) | the departments their scope covers |
+| Managing Director | everyone |
+| Wabastar Support head or member, M Pillar and D Talk people | nothing of Wabastar Sales |
+
+### Known limits
+
+- Demos come from the CRM demo schedule and conversion from the CRM (Accounts-verified): Crocodial's Outbound API has neither, and nothing is invented.
+- A Crocodial lead whose phone number matches an existing CRM client of the **department** (Support-handled clients are in the same department row) is linked for reference only
+  and the client is never changed. This is the existing behaviour for every department.
+
 ## Migration to run (Supabase SQL editor)
 
 - `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
