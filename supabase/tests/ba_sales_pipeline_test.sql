@@ -94,4 +94,42 @@ select test.must_fail($$select ba_contact_get(test.bac('Pipe Hot'))$$, 'and BA A
 select test.login('dh_wab');
 select test.check((ba_contact_reassign(test.bac('Pipe Hot'), test.id('ba_a')) ->> 'assignedTo') = test.id('ba_a')::text, 'the Department Head still reassigns, without a reason (the old two arguments)');
 reset role;
+
+\echo '   the Telecaller hands over without choosing: a Business Associate of the department gets it'
+set role authenticated;
+select test.login('tc_a');
+select telecaller_lead_save(null, jsonb_build_object('name','Pipe Auto','company','Pipe Auto Co','phone','9811239902','leadSource','Referral'), test.svcs(1), 'COLD', 'INTERESTED');
+select test.check((telecaller_lead_convert(test.lead('Pipe Auto'), null, null) ->> 'assignedTo')::uuid in (test.id('ba_a'), test.id('ba_b')), 'no BA chosen: one of the department is picked');
+
+\echo '   My Demos and the Business Associate see the same demo'
+select test.login('ba_a');
+select test.check(((ba_demo_save(null, test.bac('Pipe Hot'), jsonb_build_object('title', 'Pipe demo', 'startsAt', (now() + interval '9 days 3 hours')::text,
+  'endsAt', (now() + interval '9 days 4 hours')::text, 'mode', 'ONLINE', 'location', 'Google Meet', 'meetingLink', 'https://meet.example.com/pipe')) ->> 'id') is not null), 'the BA schedules a demo');
+select test.login('tc_a');
+select test.check((select (x ->> 'status') = 'SCHEDULED' and (x ->> 'temperature') = 'HOT' and (x -> 'businessAssociate' ->> 'id')::uuid = test.id('ba_a')
+                          and (x ->> 'meetingLink') = 'https://meet.example.com/pipe' and (x ->> 'bookedVia') is distinct from 'PIPELINE'
+                     from jsonb_array_elements(demo_bookings_mine(0, 100) -> 'items') x where x ->> 'title' = 'Pipe demo'),
+  'My Demos: the demo the BA scheduled for the handed-over lead, with Hot, the BA and the Meet link');
+reset role;
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('tc_a') and type = 'BA_DEMO_UPDATED' and entity_id = (select id from ba_demos where title = 'Pipe demo') and title = 'Demo scheduled for your lead'), 'the Telecaller is told');
+set role authenticated;
+select test.login('ba_a');
+select ba_demo_save((select id from ba_demos where title = 'Pipe demo'), test.bac('Pipe Hot'), jsonb_build_object('title', 'Pipe demo', 'startsAt', (now() + interval '10 days 3 hours')::text,
+  'endsAt', (now() + interval '10 days 4 hours')::text, 'mode', 'ONLINE', 'location', 'Google Meet', 'meetingLink', 'https://meet.example.com/pipe'));
+select test.login('tc_a');
+select test.check((select (x ->> 'status') = 'RESCHEDULED' and (x ->> 'rescheduleCount')::int = 1 from jsonb_array_elements(demo_bookings_mine(0, 100) -> 'items') x where x ->> 'title' = 'Pipe demo'),
+  'My Demos: the BA''s reschedule shows');
+select test.login('ba_a');
+select ba_demo_status((select id from ba_demos where title = 'Pipe demo'), 'CANCELLED', 'Client travelling', null);
+select test.login('tc_a');
+select test.check((select (x ->> 'status') = 'CANCELLED' from jsonb_array_elements(demo_bookings_mine(0, 100) -> 'items') x where x ->> 'title' = 'Pipe demo'), 'My Demos: the cancellation shows');
+reset role;
+select test.check((select count(*) = 3 from notifications where recipient_id = test.id('tc_a') and type = 'BA_DEMO_UPDATED' and entity_id = (select id from ba_demos where title = 'Pipe demo')), 'the Telecaller is told of the move and the cancellation too');
+select test.check((select count(*) = 0 from notifications where recipient_id = test.id('ba_a') and type = 'BA_DEMO_UPDATED' and entity_id = (select id from ba_demos where title = 'Pipe demo')), 'the BA is not told of their own changes');
+set role authenticated;
+select test.login('tc_b');
+select test.check(not coalesce((select bool_or(x ->> 'title' = 'Pipe demo') from jsonb_array_elements(demo_bookings_mine(0, 100) -> 'items') x), false), 'another Telecaller never sees it');
+select test.login('ba_a');
+select test.check((ba_contact_get(test.bac('Pipe Hot')) ? 'telecallerFollowUpAt'), 'the BA sees the Telecaller''s follow-up date field');
+reset role;
 \echo '--- business associate sales pipeline: passed'

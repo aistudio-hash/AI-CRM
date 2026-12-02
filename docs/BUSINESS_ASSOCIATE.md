@@ -134,3 +134,12 @@ Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Pro
 * **Reassignment**: the Team Lead may now reassign a contact of their own team to a BA of their team; Super Admin and Department Head as before. An optional reason
   (500 characters) goes into the history and the audit log.
 * Tests: `supabase/tests/ba_sales_pipeline_test.sql`.
+
+### Telecaller and Business Associate see the same demos (same migration)
+
+- **My Demos** (Telecaller) lists the demos the Telecaller booked and the demos the Business Associate scheduled for a lead the Telecaller handed
+  over. Each shows Hot / Mediocre / Cold, the status (Booked, Rescheduled, Completed, Cancelled), how often it moved, a client no-show, the
+  follow-up date and, while it is upcoming, the Meet link. It is the same `ba_demos` row the Business Associate edits.
+- The Telecaller gets a notification (`BA_DEMO_UPDATED`) when someone else schedules, moves, completes or cancels a demo of their lead.
+- The Business Associate's lead page shows the Telecaller's follow-up date next to the Telecaller's name.
+- Staging check for the QA accounts: `supabase/diagnostics/qa_telecaller_ba_check.sql` (read-only).

@@ -319,6 +319,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
               <Fact label="Call status"><CallStatusBadge status={c.callStatus} /></Fact>
               <Fact label="Assigned">{`${dateText(c.assignedAt)} to ${c.businessAssociate || 'you'}`}</Fact>
               <Fact label="Telecaller">{c.telecaller}</Fact>
+              <Fact label="Telecaller's follow-up">{c.telecallerFollowUpAt ? dateTimeText(c.telecallerFollowUpAt) : 'None set'}</Fact>
               <Fact label="Last contacted">{c.lastContactedAt ? dateTimeText(c.lastContactedAt) : 'Not yet'}</Fact>
               <Fact label="Business research">{c.researchedAt ? `Done ${dateText(c.researchedAt)}` : 'Not yet'}</Fact>
               <div className="sm:col-span-2"><Fact label="Hand-over note">{c.handoverNote}</Fact></div>
