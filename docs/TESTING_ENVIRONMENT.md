@@ -16,10 +16,10 @@ Design: `docs/superpowers/specs/2026-11-30-testing-environment-design.md`.
 ## 1. How a change travels
 
 ```
-feature branch (from main) ──PR──▶ staging ──(test on test.amuwacorporation.com)──▶ release PR: staging ──▶ main ──▶ live CRM
+feature branch (from staging) ──PR──▶ staging ──(test on test.amuwacorporation.com)──▶ release PR: staging ──▶ main ──▶ live CRM
 ```
 
-1. A developer starts the change from the latest `main` on its own branch (`AGENTS.md` §1), and opens a pull request **into `staging`**.
+1. A developer starts the change from the latest `staging` on its own branch (`AGENTS.md` §1), and opens a pull request **into `staging`**.
    CI runs the automatic checks.
 2. Once it's merged, the test site updates by itself within a few minutes. If the change has a database migration, the owner pastes it into
    the **staging** SQL editor first.
@@ -119,7 +119,8 @@ Do these in order. Keep every key in a password manager, never in chat or the re
        tested before it is live.
      - **Deploy command:** `npx wrangler deploy --env staging`. Without `--env staging`, the build targets the live Worker's settings
        (`ai-crm`).
-     - **Branch control → "Builds for non-production branches": off.** Otherwise every pull request branch is also built on
+     - **Previews (the "Previews" tab next to "Production", or Branch control) → "Builds for non-production branches": off**, the same as on
+       the live Worker `ai-crm`, which posts no check on pull requests. Otherwise every pull request branch is also built on
        `ai-crm-staging` with the default non-production command (`npx wrangler versions upload`, no `--env staging`), which Cloudflare
        refuses. Each pull request then shows a red **Workers Builds: ai-crm-staging** check, although its code is fine. (To keep staging
        preview builds per pull request instead, leave it on and set **Non-production branch deploy command** to
