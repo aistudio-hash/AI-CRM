@@ -46,6 +46,8 @@ const TelecallerPerformance = lazy(() => import('./components/hr/performance/Tel
 const RechargeReminderCalls = lazy(() => import('./components/hr/RechargeReminderCalls').then(m => ({ default: m.RechargeReminderCalls })));
 const PaidLeaveManagement = lazy(() => import('./components/hr/PaidLeaveManagement').then(m => ({ default: m.PaidLeaveManagement })));
 const AiStudioHrPerformance = lazy(() => import('./components/hr/AiStudioHrPerformance').then(m => ({ default: m.AiStudioHrPerformance })));
+// (20270327000100) the departments' weekly reports forwarded to HR
+const HrDepartmentWeekly = lazy(() => import('./components/reports/dsWeekly/HrDepartmentWeekly'));
 const EmployeeIssuesManagement = lazy(() => import('./components/hr/EmployeeIssuesManagement').then(m => ({ default: m.EmployeeIssuesManagement })));
 const HrRaiseIssuePage = lazy(() => import('./components/hr/HrRaiseIssuePage').then(m => ({ default: m.HrRaiseIssuePage })));
 const HrEmployeeRequestsPage = lazy(() => import('./components/employees/HrEmployeeRequestsPage').then(m => ({ default: m.HrEmployeeRequestsPage })));
@@ -711,6 +713,8 @@ const MainAppContent: React.FC = () => {
               <Suspense fallback={<ScreenLoader />}><PerformanceReviews /></Suspense>
             ) : currentActiveTab === 'hr_ai_studio_performance' && currentDeptId === 'hr' ? (
               <Suspense fallback={<ScreenLoader />}><AiStudioHrPerformance /></Suspense>
+            ) : currentActiveTab === 'hr_department_weekly' && currentDeptId === 'hr' ? (
+              <Suspense fallback={<ScreenLoader />}><HrDepartmentWeekly /></Suspense>
             ) : currentActiveTab === 'client_notices' && currentDeptId === 'hr' ? (
               <ClientNotices />
             ) : currentActiveTab === 'business_reports' && currentDeptId === 'accounts' ? (

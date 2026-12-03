@@ -7,13 +7,18 @@ import { CompanyReports } from './CompanyReports';
 import { DepartmentPerformance, EmployeePerformance } from './DepartmentPerformance';
 import { EmployeeProfileDialog } from './EmployeeProfileDialog';
 import { Leaderboard } from './Leaderboard';
+import { DswForwardedReports } from '../../reports/dsWeekly/DswForwardedReports';
+import { DswHrRecipients } from '../../reports/dsWeekly/DswHrRecipients';
+import { peekDswForward, DSW_OPEN_EVENT } from '../../reports/dsWeekly/dswEvents';
 
 const TABS = [
   { id: 'company', label: 'Company Reports' },
   { id: 'departments', label: 'Department Performance' },
   { id: 'employees', label: 'Employee Performance' },
   { id: 'analysis', label: 'AI Performance Analysis' },
-  { id: 'leaderboard', label: 'Performance Leaderboard' }
+  { id: 'leaderboard', label: 'Performance Leaderboard' },
+  // (20270327000100) the weekly reports the Department Head of Amuwa Design Studio forwarded to the Superadmin
+  { id: 'department-weekly', label: 'Department Weekly Reports' }
 ];
 
 /**
@@ -21,7 +26,13 @@ const TABS = [
  * analysis is written (the live report signals), reading again only what is on screen.
  */
 const ReportPerformance: React.FC<{ initialTab?: string }> = ({ initialTab = 'company' }) => {
-  const [tab, setTab] = useState(initialTab);
+  const [tab, setTab] = useState(() => (peekDswForward() ? 'department-weekly' : initialTab));
+  // a notification on a forwarded weekly report opens its tab (the list opens the report)
+  React.useEffect(() => {
+    const on = () => setTab('department-weekly');
+    window.addEventListener(DSW_OPEN_EVENT, on);
+    return () => window.removeEventListener(DSW_OPEN_EVENT, on);
+  }, []);
   const [tick, setTick] = useState(0);
   const [profile, setProfile] = useState<{ id: string; period: { type: string; from?: string; to?: string } } | null>(null);
   const [report, setReport] = useState<string | null>(null);
@@ -39,6 +50,12 @@ const ReportPerformance: React.FC<{ initialTab?: string }> = ({ initialTab = 'co
       {tab === 'employees' ? <EmployeePerformance reloadKey={tick} onOpenEmployee={openEmployee} /> : null}
       {tab === 'analysis' ? <AiAnalysis reloadKey={tick} onOpenEmployee={openEmployee} /> : null}
       {tab === 'leaderboard' ? <Leaderboard reloadKey={tick} onOpenEmployee={openEmployee} /> : null}
+      {tab === 'department-weekly' ? (
+        <div className="space-y-4">
+          <DswForwardedReports viewer="SUPER_ADMIN" title="Department Weekly Reports" description="Weekly reports the Department Heads forwarded to you: view, download, add remarks and mark them reviewed." reloadKey={tick} />
+          <DswHrRecipients />
+        </div>
+      ) : null}
       {profile ? <EmployeeProfileDialog id={profile.id} period={profile.period} onClose={() => setProfile(null)} onOpenReport={id => { setProfile(null); setReport(id); }} /> : null}
       {report ? <ReportDetailDialog id={report} simple onClose={() => setReport(null)} /> : null}
     </div>

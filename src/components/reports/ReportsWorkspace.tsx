@@ -18,6 +18,10 @@ import { ReviewInbox } from './ReviewInbox';
 import { TeamCollectiveBox } from './TeamLeadReports';
 import { Tabs } from './reportUi';
 import { TaskReports } from './TaskReports';
+import { useAuth } from '../../context/AuthContext';
+import { useDswAccess } from '../../lib/designStudioWeeklyAccess';
+import { DesignStudioWeekly } from './dsWeekly/DesignStudioWeekly';
+import { DSW_OPEN_EVENT, peekDswForward } from './dsWeekly/dswEvents';
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 
@@ -52,12 +56,23 @@ const ReportsWorkspace: React.FC = () => {
   const [editing, setEditing] = useState<WorkReportDetail | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [banner, setBanner] = useState('');
+  // (20270327000100) Weekly Reports: the Department Head of Amuwa Design Studio (the database decides; every call is checked again)
+  const { user } = useAuth();
+  const dsw = useDswAccess(user?.id);
 
   const loadCtx = useCallback(() => {
     setError('');
     workReportsApi.context().then(c => { setCtx(c); setTab(t => t || (c.level === 'MEMBER' ? 'submit' : c.level === 'OPERATIONS_HEAD' || c.level === 'SUPER_ADMIN' ? 'departments' : 'team')); }, e => setError(errText(e)));
   }, []);
   useEffect(loadCtx, [loadCtx]);
+
+  // a reviewed weekly report (a notification) opens Weekly Reports > Forwarded Reports
+  useEffect(() => {
+    const on = () => setTab('dsWeekly');
+    if (peekDswForward()) on();
+    window.addEventListener(DSW_OPEN_EVENT, on);
+    return () => window.removeEventListener(DSW_OPEN_EVENT, on);
+  }, []);
 
   // a notification can ask for one report, whether the page is already open or not
   useEffect(() => {
@@ -108,7 +123,9 @@ const ReportsWorkspace: React.FC = () => {
     ctx.level === 'MEMBER' ? [{ id: 'submit', label: 'Submit Daily Report' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
     : ctx.level === 'TEAM_LEAD' ? [{ id: 'team', label: 'Team Member Reports', badge: ctx.pendingReview }, { id: 'own', label: 'My Daily Report', badge: ctx.needsRevision }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
     : ctx.level === 'DEPARTMENT_HEAD' ? [{ id: 'team', label: 'Team Reports' }, { id: 'approvals', label: 'Pending Approvals', badge: ctx.pendingReview }, { id: 'own', label: 'My Daily Report', badge: ctx.needsRevision },
-        { id: 'summary', label: 'Daily Department Summary' }, { id: 'weekly', label: 'Weekly Department Report', badge: ctx.weeklyPending }, { id: 'taskReports', label: 'Task Reports' }]
+        { id: 'summary', label: 'Daily Department Summary' }, { id: 'weekly', label: 'Weekly Department Report', badge: ctx.weeklyPending },
+        // (20270327000100) Amuwa Design Studio's Department Head: the weekly reports built from the daily reports, forwarded to HR / the Superadmin
+        ...(dsw.head ? [{ id: 'dsWeekly', label: 'Weekly Reports' }] : []), { id: 'taskReports', label: 'Task Reports' }]
     : [{ id: 'departments', label: 'Department Reports' }, { id: 'weeklyApprovals', label: 'Weekly Approvals', badge: ctx.level === 'OPERATIONS_HEAD' ? ctx.weeklyPending : 0 }, { id: 'overview', label: 'Reporting Overview' }];
 
   return (
@@ -133,6 +150,7 @@ const ReportsWorkspace: React.FC = () => {
       {tab === 'team' && ctx.level === 'TEAM_LEAD' ? <ReviewInbox member title="Team Member daily reports" emptyText="No team member report is waiting for your approval." reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'overview' && ctx.level === 'TEAM_LEAD' ? <TeamCollectiveBox reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'summary' && ctx.level === 'DEPARTMENT_HEAD' ? <DailySummary reloadKey={refresh} /> : null}
+      {tab === 'dsWeekly' && ctx.level === 'DEPARTMENT_HEAD' && dsw.head ? <DesignStudioWeekly reloadKey={refresh} /> : null}
       {tab === 'weekly' && ctx.level === 'DEPARTMENT_HEAD' ? <WeeklyDepartmentReport reloadKey={refresh} /> : null}
       {tab === 'team' && ctx.level === 'DEPARTMENT_HEAD' ? <DepartmentReports reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'approvals' && ctx.level === 'DEPARTMENT_HEAD' ? (
