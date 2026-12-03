@@ -3578,7 +3578,7 @@ export const crocodialCredentialRefSchema = z
   .string()
   .trim()
   .transform(v => v.toUpperCase())
-  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_MPILLAR (never the token itself).'));
+  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_RESHMA (never the token itself).'));
 export const crocodialConnectionSaveSchema = z
   .object({
     id: uuidSchema.optional(),

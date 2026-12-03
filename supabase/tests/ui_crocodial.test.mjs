@@ -61,7 +61,7 @@ function api(req, res, body) {
   const sy = p.match(/^\/crocodial\/connections\/([^/]+)\/sync$/);
   if (sy) { state.synced = true; return ok(res, { connections: [{ connectionId: sy[1], health: 'OK', resources: [{ resource: 'call-logs', outcome: 'DONE', pages: 37, rows: 18387, skipped: 0 }] }], requests: 42, note: null }); }
   if (p === '/crocodial/connections') {
-    if (!/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/.test(body.credentialRef)) return fail(res, 422, 'VALIDATION_ERROR', 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_MPILLAR (never the token itself).');
+    if (!/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/.test(body.credentialRef)) return fail(res, 422, 'VALIDATION_ERROR', 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_RESHMA (never the token itself).');
     let c = o.connections.find(x => x.id === body.id);
     if (!c) { c = { id: 'cccccccc-0000-4000-8000-000000000001', health: 'UNKNOWN', lastError: null, lastAttemptAt: null, lastSuccessAt: null, timezone: null, createdAt: now, updatedAt: now, enabled: false }; o.connections.push(c); }
     Object.assign(c, { name: body.name, externalAccountLabel: body.externalAccountLabel, credentialRef: body.credentialRef, enabled: body.enabled ?? c.enabled, credentialConfigured: true });
@@ -160,10 +160,10 @@ try {
     await page.getByRole('button', { name: 'Add connection' }).last().click();
     await page.getByRole('alert').getByText(/never the token itself/).waitFor();
     check(true, `${label}: a value that is not a CROCODIAL_TOKEN_ setting name is refused`);
-    await page.getByLabel(/Server setting that holds the token/).fill('CROCODIAL_TOKEN_MPILLAR');
+    await page.getByLabel(/Server setting that holds the token/).fill('CROCODIAL_TOKEN_RESHMA');
     await page.getByRole('button', { name: 'Add connection' }).last().click();
     await page.getByTestId('croc-connection').waitFor();
-    check(lastCall('POST', '/crocodial/connections').body.credentialRef === 'CROCODIAL_TOKEN_MPILLAR', `${label}: the connection is saved with the setting name`);
+    check(lastCall('POST', '/crocodial/connections').body.credentialRef === 'CROCODIAL_TOKEN_RESHMA', `${label}: the connection is saved with the setting name`);
     check(await page.getByText('(set on this server)').isVisible() && await page.getByText('Not tested yet').first().isVisible(), `${label}: it says this server has the setting, not tested yet`);
 
     // Test connection fills the Crocodial user list

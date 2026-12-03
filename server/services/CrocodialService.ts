@@ -1,5 +1,5 @@
 import type {
-  CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
@@ -86,6 +86,13 @@ export class CrocodialService {
   async overview(): Promise<CrocodialAdminOverview> {
     const o = await this.repo.overview();
     return { ...o, connections: o.connections.map(c => this.withCredential(c)) };
+  }
+  /** One Admin account's branches, users, mapping and sync state (the database lets the Super Admin, and a CEO for connections they manage, read it). */
+  async account(id: unknown): Promise<CrocodialAccount> {
+    const r = await this.repo.account(parse(uuidSchema, id));
+    const a = r.accounts[0];
+    if (!a) throw new AppError('NOT_FOUND', 'Connection not found.');
+    return a;
   }
   async rolloutSet(body: unknown): Promise<CrocodialAdminOverview> {
     const b = parse(crocodialRolloutSchema, body);

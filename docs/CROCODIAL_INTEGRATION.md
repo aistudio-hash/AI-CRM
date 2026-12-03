@@ -70,7 +70,7 @@ This is `private.croc_can_view(profile, department, division)`. The screens in p
 ## The token (environment secret)
 
 1. **Create the token.** In Crocodial, go to **Setup → Outbound API**, create a token, and keep **Allow changes OFF**. The CRM only reads.
-2. **Put it on EVERY server that runs the CRM.** Add it under a name starting with `CROCODIAL_TOKEN_`, for example `CROCODIAL_TOKEN_MPILLAR`,
+2. **Put it on EVERY server that runs the CRM.** Add it under a name starting with `CROCODIAL_TOKEN_`, for example `CROCODIAL_TOKEN_RESHMA`,
    as a **Secret** (a runtime secret, not a build variable):
    - Cloudflare: Workers & Pages → the CRM Worker (`ai-crm`) → **Settings → Variables and Secrets** → Add → type **Secret**. Saving deploys it.
    - Vercel (only while a Vercel deployment still runs): Project → Settings → Environment Variables (Production), then redeploy.
@@ -95,7 +95,7 @@ Super Admin → Crocodial Integration → **Connection health** answers "why doe
   is labelled as old once this server has the token (Test connection clears it).
 
 **Why it can say "Token setting missing on the server" while the secret is set.** Verified: in the Workers runtime itself (workerd,
-`nodejs_compat`, this Worker's compatibility date) a secret named `CROCODIAL_TOKEN_MPILLAR` IS visible to the CRM code, at start-up and per
+`nodejs_compat`, this Worker's compatibility date) a secret named `CROCODIAL_TOKEN_RESHMA` IS visible to the CRM code, at start-up and per
 request, so the lookup code is not the cause. What decides is WHICH server answers, and both messages come from a server's own settings:
 - the "(not set on the server)" badge is checked live by the server that answered the page: if it says No, that server has no runtime secret
   of exactly that name (for example the page is still served by a Vercel deployment, or the secret was saved as a build variable or on
@@ -661,7 +661,7 @@ Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation ·
 1. Run `20270321000100_crocodial_branches.sql` (after every earlier migration; safe to run twice).
 2. **Find out which Crocodial account DTalk is in.** On the M Pillar connection press **Test connection**.
    - If the branch list now includes **DTalk**, DTalk is a branch of the same account. One connection, with one key, serves both departments.
-   - Otherwise DTalk has its own Crocodial account. Add a **new connection** with DTalk's key: paste it on the page (it is encrypted), or put it in a server setting such as `CROCODIAL_TOKEN_DTALK`. The DTalk sync then never contacts the M Pillar account, and the other way round.
+   - Otherwise DTalk has its own Crocodial account. Add a **new connection** with DTalk's key: paste it on the page (it is encrypted), or put it in a server setting such as `CROCODIAL_TOKEN_DIVYA`. The DTalk sync then never contacts the M Pillar account, and the other way round.
 3. **Rollout.** Allow **D Talk Corporation · Sales**. It is allowed automatically when the CEO who runs D Talk Corporation links it.
 4. **Link.** On the connection, **Link (stays off)** D Talk Corporation · Sales.
    - Under *Crocodial branch*, choose **DTalk (id …)**.
@@ -689,9 +689,106 @@ Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation ·
 - **E-mail addresses of Crocodial users:** not kept, so mappings stay proposed and approved by a person.
 - **Per-branch reads within one account:** the Outbound API has no verified branch filter. One read serves the whole account, and the figures are then split by mapping and branch.
 
+## Wabastar Sales (configuration only: no migration)
+
+Crocodial's **Wabastar** branch (Branch Head: KRISHNAVENI YERRAMREDDY) serves **Wabastar · Sales** only. Wabastar Support is never connected.
+Plan: `docs/superpowers/plans/2026-12-02-crocodial-wabastar-sales.md`. Test: `supabase/tests/crocodial_wabastar_test.sql`.
+
+**Its own account.** Wabastar, M Pillar and D Talk each have their own Crocodial account and API token, so Wabastar is **its own connection**: its own
+key, directory, mappings, status mappings, sync checkpoints and sync log. A Wabastar sync never contacts the M Pillar or D Talk accounts, and nothing
+of the other connections is read, changed or overwritten. External ids (leads, calls, users) are per connection, so the same id on two accounts never collides.
+
+**Support shares the department row.** Wabastar's Sales and Support are two divisions of one department (`wabastar`, unlike D Talk's separate Wabatalk
+department). The division is what keeps Support out, and the database enforces it:
+- the rollout and every link accept `SALES` only (a check constraint), so Support can't be rolled out or linked;
+- a mapping needs an active member of a **Sales** team (or the department's Sales head): a Support member or Support head is refused;
+- every screen and function reads through `private.croc_can_view(person, department, 'SALES')`: a Support head's scope is `SUPPORT`, so it never matches.
+
+**Branch head.** Krishnaveni's Crocodial branch-head role gives her nothing in the CRM. Her access follows her CRM role only (Crocodial roles are never read).
+
+### Steps for the Managing Director (Super Admin > Crocodial Integration)
+
+Nothing is committed to the repository and no token is typed into code. The token is pasted into the page (or set as a server secret).
+
+1. **Rollout.** Under *1. Rollout*, allow **Wabastar · Sales** (the department is listed by its id `330de0fc-0c19-46ae-8e6e-b778747cc5b2`). Do not allow any Support row: there is none.
+2. **Create Wabastar's token in Crocodial** (Wabastar account: *Setup → Outbound API*), with **Allow changes OFF**. Never paste it in a chat, a ticket or the repository.
+3. **Connection.** Under *2. Connections*, add a connection named **Wabastar** and paste the token in the key field (it is tested with one live read, then stored encrypted with
+   `AUTOMATION_SECRET_KEY`; only the last 4 characters are ever shown). Alternative: add a server secret named `CROCODIAL_TOKEN_AARTI` on every server
+   (Cloudflare Worker: Settings → Variables and Secrets → type Secret) and enter that name instead. Do **not** reuse the M Pillar or D Talk key or setting.
+4. **Test connection.** Expect "Connected. N employees and 1 branches read". Note the **Wabastar branch id** shown in the list.
+5. **Link.** Under *3. Departments*, **Link (stays off)** Wabastar · Sales on the Wabastar connection, then choose **Crocodial branch = Wabastar (id …)**.
+6. **People.** Under *4. People*, map each Wabastar Sales person by **Crocodial user id** (never by name): Krishnaveni first, to her existing CRM account (check the department, team and role shown, and
+   confirm in Crocodial that it is her), then every Telecaller and Business Associate. Propose, then approve. Nobody is created automatically.
+7. **Statuses.** After the first sync, the Wabastar statuses seen in Crocodial are listed as unknown. Map each one to a CRM tag (or Ignore) under the connection's status mapping. These mappings belong to
+   the Wabastar connection only; M Pillar's and D Talk's are not touched. Unknown statuses change no tag and are listed.
+8. **Leads.** Under *Leads in the CRM pipeline*, set Wabastar to **Preview**, press *Reconcile now*, review the held leads, then switch to **Import**.
+   Imported leads go to the mapped person with source "Crocodial". They never create a customer, onboarding, payment, Meta verification, delivery assignment or welcome message.
+9. **Switch on** the Wabastar connection and the Wabastar · Sales link. The scheduled sync and every "Sync New Data" button then read the Wabastar connection only.
+
+### Who sees Wabastar figures
+
+| Person | Sees |
+| --- | --- |
+| Wabastar Sales Department Head | every connected Wabastar Sales person |
+| Team Lead | only the people they lead |
+| Team Member / Business Associate / Telecaller | themselves |
+| Sales Operations Head (CEO) | the departments their scope covers |
+| Managing Director | everyone |
+| Wabastar Support head or member, M Pillar and D Talk people | nothing of Wabastar Sales |
+
+### Known limits
+
+- Demos come from the CRM demo schedule and conversion from the CRM (Accounts-verified): Crocodial's Outbound API has neither, and nothing is invented.
+- A Crocodial lead whose phone number matches an existing CRM client of the **department** (Support-handled clients are in the same department row) is linked for reference only
+  and the client is never changed. This is the existing behaviour for every department.
+
+## Admin accounts (migration `20270328000100_crocodial_admin_accounts.sql`)
+
+One connection is **one Crocodial Admin account and its one Admin token**. A sync reads everything that token can see (branches, users, leads,
+calls, follow-ups, remarks); which CRM department sees which rows is decided only by the **mappings** (a department link per branch, and one
+approved mapping per user). Nothing here is hardcoded to a person or department: Aarti, Divya, Reshma and any later account behave the same.
+
+| Server setting | Account owner | Before |
+| --- | --- | --- |
+| `CROCODIAL_TOKEN_AARTI` | Aarti | `CROCODIAL_TOKEN_WABASTAR` |
+| `CROCODIAL_TOKEN_DIVYA` | Divya | `CROCODIAL_TOKEN_DTALK` |
+| `CROCODIAL_TOKEN_RESHMA` | Reshma | `CROCODIAL_TOKEN_MPILLAR` |
+
+What the migration does (additive; safe to run twice; deletes nothing):
+
+1. **Renames the setting a connection points to**, in place. Only a connection whose `credential_ref` is one of the three old names, and only if
+   the new name is not already used by another connection. The connection id, department links, user mappings, leads, calls, history and
+   status mappings are untouched. Health is set to "not tested yet" and the change is audited (`CROCODIAL_CONNECTION_CREDENTIAL_RENAMED`).
+   The token itself is never stored in the database.
+2. **Identity guard** in `croc_store_directory`: if a connection already holds a user/branch list and a token reads a list that has no user and
+   no branch in common with it, the save is refused (`CONFLICT: This token reads a different Crocodial account ...`) and nothing changes. The
+   Test connection result shows that message. If the account really is a different one, add it as a **new connection** (isolated; nothing is
+   merged). The guard does not trigger when the stored list is empty (first test) or at least one id is shared.
+3. **A department link must choose its branch** when the account has more than one branch: switching on a link, clearing the branch of a live
+   link, or mapping a person through a link with no branch is refused (`VALIDATION_ERROR: This Crocodial account has N branches ...`). Before
+   this, "no branch" meant "every branch", which on an Admin account would let one department see another branch's users. **Behaviour change:**
+   a single-branch account is unaffected; a multi-branch account must choose the branch per department link (Super Admin > the link's branch picker).
+4. **`public.croc_account_overview(connection)`** (Super Admin; a CEO sees only connections they manage): per account the counts of branches,
+   users, leads and calls, which branches and users are mapped / not mapped, the leads and calls of unmapped users (visible only here, never on
+   a department dashboard), the latest sync errors, and **overlaps** (another connection reading the same user or branch ids: reported, never merged).
+   `GET /crocodial/connections/:id/account` returns it; the Super Admin page shows it under each connection (**Account overview**, loaded on request, with search and
+   branch / mapping filters).
+
+Rules that stay as they were: the Crocodial hierarchy (Admin, Branch Head, Manager, Employee) is information only and grants nothing in the CRM; visibility
+is still `private.croc_can_view` and RLS; users are mapped only by Crocodial id and an explicit approval (never by name); ids are scoped by
+connection, so the same id in two accounts never mixes; a user who moves branch in Crocodial keeps the confirmed mapping and the CRM org is not changed.
+
+**API limitations (verified from the code and the live read-only data, not assumed):** the Outbound API fields this integration reads for users and
+branches carry **no manager, branch head or role**, so none is shown (the overview says so). No branch filter on leads or calls has been verified, so there is
+no "sync one branch" control: the whole account is read in one pass and split by mapping. "Refresh organisation structure" is the existing **Test connection** (it re-reads
+users and branches).
+
+**Rollback:** the rename can be reversed by editing the connection's setting name back (Super Admin > Edit) and restoring the old server setting. The
+guards are only functions; re-running the previous migrations' definitions (`20270115000100`, `20270307000100`, `20270321000100`) restores the old behaviour. No data is dropped either way.
+
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
@@ -700,11 +797,11 @@ Crocodial's **DTalk** branch (Branch Head: Divya) serves **D Talk Corporation ·
 ## Rollout steps (pilot)
 
 1. Run the migration.
-2. Add `CROCODIAL_TOKEN_MPILLAR` as a **Secret** of every server that runs the CRM (Cloudflare Worker: Settings → Variables and Secrets), with a token whose "Allow changes" is off. Check Connection health shows "Credential detected: Yes" for the server that answers the page.
+2. Add `CROCODIAL_TOKEN_RESHMA` as a **Secret** of every server that runs the CRM (Cloudflare Worker: Settings → Variables and Secrets), with a token whose "Allow changes" is off. Check Connection health shows "Credential detected: Yes" for the server that answers the page.
 3. Open Super Admin > Crocodial Integration and add the connection:
    - name "M Pillar";
    - account "M pillar corporation";
-   - setting `CROCODIAL_TOKEN_MPILLAR`.
+   - setting `CROCODIAL_TOKEN_RESHMA`.
 4. Click **Test connection**. Expect "Connected. 5 employees and 1 branches read".
 5. Click **Link (stays off)** for M Pillar · Sales.
 6. Under People, map and approve each person:
