@@ -122,7 +122,8 @@ select test.check((select h from wb_before) = md5(coalesce((select jsonb_agg(to_
   'adding Wabastar changed nothing of the M Pillar or D Talk connections, links or mappings');
 
 \echo '   Support stays out (Wabastar''s Support is the same department row)'
-select test.must_fail($$insert into crocodial_rollout (department_id, division, allowed) values (test.dept('wabastar'), 'SUPPORT', true)$$, 'Crocodial cannot be rolled out to Wabastar Support', 'check');
+-- (20270330000100: Support can be configured, but only when the Super Admin allows it: nothing is allowed by default)
+select test.check(not exists (select 1 from crocodial_rollout where department_id = test.dept('wabastar') and division = 'SUPPORT' and allowed), 'Crocodial is not rolled out to Wabastar Support unless the Super Admin allows it');
 set role authenticated;
 select test.login('sa');
 select test.must_fail($$select croc_department_link_save((select v::uuid from wb where k = 'wb'), test.dept('wabastar'), 'SUPPORT', true)$$, 'nor Wabastar Support linked to a connection', 'rolled out|check|Sales only');

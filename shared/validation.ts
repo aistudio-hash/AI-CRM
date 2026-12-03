@@ -3593,8 +3593,10 @@ export const crocodialConnectionSaveSchema = z
   .strict();
 // A Crocodial key pasted by its manager (Task 8): only its size here; the server normalises it and checks its shape and a live read
 export const crocodialKeySchema = z.object({ key: z.string({ required_error: 'Paste the Crocodial key.' }).max(5000, 'That is too long to be a Crocodial key.') }).strict();
+// (20270330000100) the function a rollout, a link or a mapping is for: Sales (the default everywhere) or Support (Super Admin only)
+export const crocodialDivisionSchema = z.enum(['SALES', 'SUPPORT'], { errorMap: () => ({ message: 'Choose Sales or Support.' }) });
 export const crocodialRolloutSchema = z
-  .object({ departmentId: uuidSchema, division: z.literal('SALES'), allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
+  .object({ departmentId: uuidSchema, division: crocodialDivisionSchema, allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
   .strict();
 // (20270321000100) the Crocodial branch a department link serves; null = every branch of the account
 export const crocodialLinkBranchSchema = z.object({ branchExternalId: z.number().int().positive().nullable() }).strict();
@@ -3602,19 +3604,20 @@ export const crocodialDepartmentLinkSchema = z
   .object({
     connectionId: uuidSchema,
     departmentId: uuidSchema,
-    division: z.literal('SALES'),
+    division: crocodialDivisionSchema,
     enabled: z.boolean(),
     stage: z.enum(['PILOT', 'PRODUCTION']).default('PILOT')
   })
   .strict();
 // (20270307000100) GET /crocodial/connections/:id/mapping-candidates
-export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema }).strict();
+export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema, division: crocodialDivisionSchema.default('SALES') }).strict();
 export const crocodialMappingSchema = z
   .object({
     connectionId: uuidSchema,
     externalEmployeeId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     profileId: uuidSchema,
-    departmentId: uuidSchema
+    departmentId: uuidSchema,
+    division: crocodialDivisionSchema.default('SALES')
   })
   .strict();
 export const crocodialRevokeSchema = z.object({ reason: z.string().trim().max(300).optional().nullable() }).strict();

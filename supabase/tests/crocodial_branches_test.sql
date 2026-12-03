@@ -102,7 +102,8 @@ reset role;
 select test.check(exists (select 1 from audit_logs where action = 'CROCODIAL_DEPARTMENT_LINK_BRANCH_SET' and entity_id = (select v::uuid from dt where k = 'dt_link')), 'choosing a branch is audited');
 
 \echo '   DTalk Support stays out'
-select test.must_fail($$insert into crocodial_rollout (department_id, division, allowed) values (test.dept('dtalk'), 'SUPPORT', true)$$, 'Crocodial cannot be rolled out to a Support division', 'check');
+-- (20270330000100: Support can be configured, but only when the Super Admin allows it: nothing is allowed by default)
+select test.check(not exists (select 1 from crocodial_rollout where department_id = test.dept('dtalk') and division = 'SUPPORT' and allowed), 'Crocodial is not rolled out to DTalk Support unless the Super Admin allows it');
 set role authenticated;
 select test.login('sa');
 select test.must_fail($$select croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('dtalk'), 'SUPPORT', true)$$, 'nor linked to DTalk Support', 'rolled out|check|Sales only');

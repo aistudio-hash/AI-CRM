@@ -135,15 +135,15 @@ export class CrocodialService {
   /** Who can be mapped in a linked department: the manager of the connection only (the database checks it, and the department link). */
   mappingCandidates(id: string, query: unknown): Promise<CrocodialMappingCandidate[]> {
     const q = parse(crocodialMappingCandidatesQuerySchema, query ?? {});
-    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId);
+    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId, q.division);
   }
   mappingCheck(body: unknown): Promise<CrocodialMappingCheck> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingCreate(body: unknown): Promise<CrocodialMapping> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingApprove(id: string): Promise<CrocodialMapping> { return this.repo.mappingApprove(parse(uuidSchema, id)); }
   /** Count a mapping's activity from a date (null: from the first stored activity of that Crocodial user). Super Admin only, audited. */

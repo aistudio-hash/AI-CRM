@@ -786,9 +786,45 @@ users and branches).
 **Rollback:** the rename can be reversed by editing the connection's setting name back (Super Admin > Edit) and restoring the old server setting. The
 guards are only functions; re-running the previous migrations' definitions (`20270115000100`, `20270307000100`, `20270321000100`) restores the old behaviour. No data is dropped either way.
 
+## Branch rollout and Sales / Support divisions (migration `20270330000100_crocodial_branch_division.sql`)
+
+The Super Admin page now follows the **Crocodial branch**: Admin account > branch > CRM department > division > Crocodial users > CRM employees > mapping.
+
+- **Branch picker** (per connection, searchable, lists the branches the last *Test connection* read). Choosing a branch only changes what is shown. It never links a
+  department, never switches a link on and never starts a sync. Branches are never matched to departments by name.
+- **3. Departments this connection serves** shows the links of the selected branch (for example `Wabastar · Sales`, `Wabastar · Support`). A branch with no link says so and
+  offers department + division and **Link (stays off)**. Linking, choosing the branch and switching on are separate, audited actions.
+- **1. Rollout** has an "Allow Crocodial for" form: department + division. Rows keep Pause / Allow again per division. Allowing is permission only. Support is never
+  allowed automatically: only the Super Admin adds it. The M Pillar Sales row, its links, mappings, status mappings, tags and sync history are untouched.
+- **Division** is a Sales / Support dropdown in the link form and in **People**. The CRM employee label is `CRM employee (<department> <division>)`, e.g.
+  `CRM employee (Wabastar Support)`. The list comes from `croc_mapping_candidates(connection, department_id, division)`: by id, never by name, and a
+  Support employee is never offered for Sales (and the reverse). The Crocodial user list is the branch's not-yet-mapped users.
+- Changing the branch, department or division clears the user and employee selections and the check, reloads the list, and ignores a late answer for a previous
+  selection. **Propose mapping** stays disabled until both users are chosen and the check says eligible. A branch with no department mapped shows a message and no mapping form.
+- The database re-checks everything on propose: the Crocodial user belongs to the link's branch, the employee belongs to the department and division
+  (`croc_profile_check`), and no live mapping exists for either side on that connection.
+
+What the migration changes (additive; safe to run twice; deletes nothing):
+
+1. The division check on `crocodial_rollout`, `crocodial_department_links` and `crocodial_employee_mappings` allows `SALES` and `SUPPORT` (existing rows are all `SALES`).
+2. The unique branch index becomes `(connection_id, branch_external_id, division)`: one branch serves one department **per division** (so a Sales and a Support link can share a branch).
+3. `croc_rollout_set`, `croc_department_link_save` and `croc_department_link_branch_set` accept `SUPPORT` for the **Super Admin only** (a CEO / connection manager is refused
+   with `FORBIDDEN` / `VALIDATION_ERROR`). `croc_rollout_auto` stays Sales-only. Pausing a rollout switches off only that division's links.
+4. New overloads `croc_mapping_check / create / candidates` with a required `p_division`. The old signatures remain as wrappers that use `'SALES'`, so an older app keeps working
+   (the app sends `p_division` only for Support). Before the migration runs, the Support options are refused by the database with the old message.
+
+Sales and Support stay independent under one Admin account: separate link rows, separate mappings, separate rollout rows, and visibility is still `croc_can_view` by the mapping's
+division. **Lead import stays Sales-only**: a Support link cannot turn it on.
+
+**Not built (no verified API support or out of scope):** Crocodial roles (admin, branch head, manager); a per-branch sync (no verified branch filter on leads or calls, so the sync reads the account and
+attributes by mapping; the page shows the selected branch's stored figures, and Sync still runs for the whole connection); a Support dashboard that shows Crocodial figures (none exists today).
+The CEO view keeps its Sales-only layout.
+
+**Rollback:** nothing is dropped. Pause the Support rollout row to switch off its links. Re-running `20270328000100`'s function definitions restores the Sales-only functions; the new index is only a stricter-or-equal uniqueness per division.
+
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.

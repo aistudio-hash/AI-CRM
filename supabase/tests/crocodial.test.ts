@@ -6,7 +6,8 @@
 import { CrocodialClient, CrocodialError, crocodialEmployeeSchema, crocodialToken, safeNextUrl } from '../../server/crocodial/client.js';
 import { testCrocodialConnection } from '../../server/crocodial/directory.js';
 import { CrocodialService } from '../../server/services/CrocodialService.js';
-import { crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialMappingSchema } from '../../shared/validation.js';
+import { crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialDepartmentLinkSchema, crocodialLeadsQuerySchema, crocodialMappingCandidatesQuerySchema, crocodialMappingSchema, crocodialRolloutSchema } from '../../shared/validation.js';
+import { CrocodialRepository } from '../../server/repositories/CrocodialRepository.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -165,5 +166,31 @@ check(!crocodialCountFromSchema.safeParse({ from: '01/09/2026' }).success && !cr
 check(crocodialLeadsQuerySchema.safeParse({ search: 'ravi', filter: 'FOLLOW_UP_DUE', page: '2', pageSize: '25' }).success, 'leads: search, filter and a page');
 check(!crocodialLeadsQuerySchema.safeParse({ filter: 'EVERYTHING' }).success && !crocodialLeadsQuerySchema.safeParse({ pageSize: '500' }).success
   && !crocodialLeadsQuerySchema.safeParse({ token: 'x' }).success, 'leads: an unknown filter, a page over 100 or unknown fields are refused');
+
+// ---- (20270330000100) the division: Sales or Support, Sales by default, and the old database calls unchanged for Sales
+const ID = '11111111-1111-4111-8111-111111111111';
+check(crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'SUPPORT', allowed: true }).success && crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'SALES', allowed: false }).success,
+  'rollout: Sales or Support');
+check(!crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'GENERAL', allowed: true }).success && !crocodialRolloutSchema.safeParse({ departmentId: ID, allowed: true }).success,
+  'rollout: any other division, or none, is refused');
+check(crocodialDepartmentLinkSchema.safeParse({ connectionId: ID, departmentId: ID, division: 'SUPPORT', enabled: false }).success
+  && !crocodialDepartmentLinkSchema.safeParse({ connectionId: ID, departmentId: ID, division: 'support', enabled: false }).success, 'link: Support is accepted, a made-up spelling is not');
+const mapBody = { connectionId: ID, externalEmployeeId: 1, profileId: ID, departmentId: ID };
+check(crocodialMappingSchema.parse(mapBody).division === 'SALES' && crocodialMappingSchema.parse({ ...mapBody, division: 'SUPPORT' }).division === 'SUPPORT',
+  'mapping: Sales unless Support is asked for');
+check(crocodialMappingCandidatesQuerySchema.parse({ departmentId: ID }).division === 'SALES' && !crocodialMappingCandidatesQuerySchema.safeParse({ departmentId: ID, division: 'ALL' }).success,
+  'candidates: Sales by default, an unknown division refused');
+{
+  const sent: { fn: string; args: Record<string, unknown> }[] = [];
+  const repo = new CrocodialRepository({ rpc: async (fn: string, args: Record<string, unknown>) => { sent.push({ fn, args }); return { data: [], error: null }; } } as never);
+  await repo.mappingCandidates(ID, ID);
+  await repo.mappingCheck(ID, 1, ID, ID);
+  await repo.mappingCreate(ID, 1, ID, ID, 'SALES');
+  check(sent.every(c => !('p_division' in c.args)), 'Sales calls the database exactly as before (so it works before the migration is run)', sent);
+  await repo.mappingCandidates(ID, ID, 'SUPPORT');
+  await repo.mappingCheck(ID, 1, ID, ID, 'SUPPORT');
+  await repo.mappingCreate(ID, 1, ID, ID, 'SUPPORT');
+  check(sent.slice(3).every(c => c.args.p_division === 'SUPPORT'), 'Support sends its division to the database, which checks it again', sent.slice(3));
+}
 
 console.log(`=== ${passed} CROCODIAL CHECKS PASSED ===`);

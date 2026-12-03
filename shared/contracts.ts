@@ -6877,6 +6877,8 @@ export interface CrocodialHealthReport {
   server: { runtime: string; platform: 'cloudflare' | 'vercel' | 'node'; environment: string | null; deployment: string | null; host: string | null };
   connections: CrocodialConnectionHealth[];
 }
+/** (20270330000100) the function a Crocodial rollout, link or mapping is for. Support is configured by the Super Admin only. */
+export type CrocodialDivision = 'SALES' | 'SUPPORT';
 export interface CrocodialMapping {
   id: string;
   connectionId: string;
@@ -6886,7 +6888,7 @@ export interface CrocodialMapping {
   profileName: string;
   departmentId: string;
   departmentName: string | null;
-  division: 'SALES';
+  division: CrocodialDivision;
   roleSnapshot: { role?: string; salesSubRole?: string | null; teamId?: string | null; teamName?: string | null };
   status: 'PENDING' | 'APPROVED' | 'REVOKED';
   approvedByName: string | null;
@@ -6902,9 +6904,9 @@ export interface CrocodialMapping {
   lastSyncAt?: string | null;
 }
 export interface CrocodialAdminOverview {
-  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: 'SALES'; allowed: boolean; note: string | null; updatedAt: string }[];
+  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: CrocodialDivision; allowed: boolean; note: string | null; updatedAt: string }[];
   connections: CrocodialConnection[];
-  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: 'SALES'; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
+  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
     /** (20270307000100) when the Managing Director switched the link off */
     mdDisabledAt?: string | null;
     /** (20270321000100) the Crocodial branch this department link serves; empty = every branch of the account */
@@ -6923,7 +6925,7 @@ export interface CrocodialAccountBranch {
   /** users in the branch (a user of two branches counts in each) and the leads and calls of those users */
   employees: number; leads: number; calls: number;
   /** the CRM department this branch is mapped to, if any; viaEveryBranch: a link with no branch serves it */
-  link: { departmentId: string; departmentName: string; division: 'SALES'; enabled: boolean; leadImport: 'OFF' | 'PREVIEW' | 'IMPORT'; viaEveryBranch: boolean } | null;
+  link: { departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; leadImport: 'OFF' | 'PREVIEW' | 'IMPORT'; viaEveryBranch: boolean } | null;
 }
 export interface CrocodialAccountEmployee {
   id: number; name: string | null; isActive: boolean | null; missing: boolean; branchIds: number[]; branchNames: string[];

@@ -33,7 +33,8 @@ let state;
 const reset = () => {
   state = {
     o: { rollout: [{ departmentId: MP, departmentName: 'M Pillar', departmentSlug: 'mpillar', division: 'SALES', allowed: true, note: 'Crocodial pilot', updatedAt: now }],
-      connections: [], departmentLinks: [], mappings: [], externalEmployees: [], externalBranches: [], audit: [] },
+      connections: [], departmentLinks: [], mappings: [], externalEmployees: [], externalBranches: [], audit: [],
+      departments: [{ id: MP, name: 'M Pillar', slug: 'mpillar' }] },
     calls: [],
     synced: false
   };
@@ -73,11 +74,19 @@ function api(req, res, body) {
     o.connections[0].health = 'OK'; o.connections[0].lastSuccessAt = now; o.connections[0].timezone = 'Asia/Kolkata';
     o.externalEmployees = [{ connectionId: t[1], externalId: 371, name: 'Supriya Mpillar', isActive: true, branchIds: [121], lastSeenAt: now, missingSince: null, mappingStatus: null },
                            { connectionId: t[1], externalId: 4138, name: 'sachin', isActive: true, branchIds: [121], lastSeenAt: now, missingSince: null, mappingStatus: null }];
+    // the branches the account reported (a test reads them): the Super Admin chooses one, the rest of the page follows it
+    o.externalBranches = [{ connectionId: t[1], externalId: 121, name: 'M pillar corporation', status: 'active', missingSince: null }];
     return ok(res, { ok: true, health: 'OK', message: 'Connected. 2 employees and 1 branches read.', employees: 2, branches: 1, timezone: 'Asia/Kolkata', requests: 2 });
+  }
+  const bl = p.match(/^\/crocodial\/department-links\/([^/]+)\/branch$/);
+  if (bl && req.method === 'PATCH') {
+    const l = o.departmentLinks.find(x => x.id === bl[1]);
+    Object.assign(l, { branchExternalId: body.branchExternalId, branchName: 'M pillar corporation' });
+    return ok(res, { id: l.id, branchExternalId: body.branchExternalId, mappedOutsideBranch: [] });
   }
   if (p === '/crocodial/department-links') {
     let l = o.departmentLinks.find(x => x.connectionId === body.connectionId && x.departmentId === body.departmentId);
-    if (!l) { l = { id: 'llllllll-0000-4000-8000-000000000001', connectionId: body.connectionId, departmentId: body.departmentId, departmentName: 'M Pillar', division: 'SALES', stage: 'PILOT', updatedAt: now }; o.departmentLinks.push(l); }
+    if (!l) { l = { id: 'llllllll-0000-4000-8000-000000000001', connectionId: body.connectionId, departmentId: body.departmentId, departmentName: 'M Pillar', division: body.division, stage: 'PILOT', updatedAt: now, branchExternalId: null }; o.departmentLinks.push(l); }
     l.enabled = body.enabled;
     return ok(res, l);
   }
@@ -100,7 +109,8 @@ function api(req, res, body) {
   if (p === '/crocodial/mappings') {
     const m = { id: 'mmmmmmmm-0000-4000-8000-000000000001', connectionId: body.connectionId, externalEmployeeId: body.externalEmployeeId, externalName: 'sachin', profileId: body.profileId,
       profileName: 'Sachin Kumar', departmentId: MP, departmentName: 'M Pillar', division: 'SALES', roleSnapshot: { role: 'TEAM_MEMBER', salesSubRole: 'TELECALLER' }, status: 'PENDING',
-      approvedByName: null, approvedAt: null, effectiveFrom: null, endedAt: null, endReason: null, createdAt: now, live: false };
+      approvedByName: null, approvedAt: null, effectiveFrom: null, endedAt: null, endReason: null, createdAt: now, live: false,
+      branchExternalId: 121, branchName: 'M pillar corporation' };   // the database records the link's branch on a proposal
     o.mappings.push(m);
     o.externalEmployees.find(e => e.externalId === body.externalEmployeeId).mappingStatus = 'PENDING';
     return ok(res, m);
@@ -178,10 +188,16 @@ try {
     check(await health.getByTestId('croc-health-mismatch').getByText(/Vercel \(production\)/).isVisible(),
       `${label}: a second server without the token is pointed out`);
     check(!(await health.getByText(/test-token|Bearer/).count()), `${label}: no token value on the page`);
-    // link M Pillar Sales (stays off), then map Sachin
-    await page.getByRole('button', { name: 'Link (stays off)' }).click();
+    // the account's branch is the context: nothing is mapped to it yet, so nobody can be mapped; selecting it wrote nothing
+    check(await page.getByTestId('croc-branch-unmapped').isVisible() && await page.getByTestId('croc-map-blocked').isVisible()
+      && !state.calls.some(c => c.path === '/crocodial/department-links'), `${label}: a branch with no department mapped says so, disables mapping and wrote nothing`);
+    // link M Pillar Sales to that branch (stays off), then map Sachin
+    const linkForm = page.getByTestId('croc-link-form');
+    await linkForm.getByLabel('CRM department').selectOption(MP);
+    await linkForm.getByRole('button', { name: 'Link (stays off)' }).click();
     await page.getByText('Linked, off').waitFor();
-    check(lastCall('POST', '/crocodial/department-links').body.enabled === false, `${label}: linking does not switch the department on`);
+    check(lastCall('POST', '/crocodial/department-links').body.enabled === false && lastCall('POST', '/crocodial/department-links').body.division === 'SALES', `${label}: linking does not switch the department on`);
+    check(lastCall('PATCH', '/crocodial/department-links/llllllll-0000-4000-8000-000000000001/branch')?.body.branchExternalId === 121, `${label}: the link serves the selected branch by its id`);
     await page.getByLabel('Crocodial user').selectOption('4138');
     await page.getByLabel(/CRM employee/).selectOption(SUPPORT);
     await page.getByTestId('croc-mapping-check').getByText('✗ Not Sales', { exact: false }).waitFor();
