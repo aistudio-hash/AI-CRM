@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlarmClock, ClipboardList, PlusCircle } from 'lucide-react';
-import type { TelecallerHome } from '../../../shared/contracts';
+import type { TelecallerDemoMetrics, TelecallerHome } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { telecallerApi } from '../../lib/api/endpoints';
+import { businessAssociateApi, telecallerApi } from '../../lib/api/endpoints';
+import { useLiveReload } from '../../lib/useLiveReload';
+import { TelecallerDemoCards } from '../business-associate/SyncParts';
 import { useAuth } from '../../context/AuthContext';
 import { PageTitle } from '../layout/shell';
 import { Avatar, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
@@ -21,12 +23,15 @@ const greeting = () => {
 export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
   const { profile } = useAuth();
   const [data, setData] = useState<TelecallerHome | null>(null);
+  const [demoMetrics, setDemoMetrics] = useState<TelecallerDemoMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const alive = useRef(true);
 
   const load = useCallback(() => {
     setError(null);
+    // Total Leads and My Demos: counted from the Telecaller's own lead / contact / demo rows (the same ones My Demos lists)
+    businessAssociateApi.telecallerDemoMetrics().then(m => alive.current && setDemoMetrics(m), () => undefined);
     telecallerApi.home().then(
       d => alive.current && (setData(d), setLoading(false)),
       err => alive.current && (setError(errorMessage(err)), setLoading(false))
@@ -46,6 +51,8 @@ export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
     };
   }, [load]);
 
+  // a status change by the Business Associate arrives as a notification: the counts update without a refresh
+  useLiveReload(load, ['notifications', 'customers']);
   const first = (profile?.fullName || '').split(' ')[0];
   const followUps = data?.focus.followUps ?? [];
   const pending = data?.focus.pendingCalls ?? [];
@@ -75,6 +82,11 @@ export const HomePage: React.FC<{ go: TelecallerNavigate }> = ({ go }) => {
               hint={data.followUpsOverdue ? `${data.followUpsOverdue} overdue` : undefined}
               onClick={() => go('tasks', { status: 'FOLLOW_UP_REQUIRED' })}
             />
+          </section>
+
+          <section aria-label="My demos" className="space-y-2">
+            <h2 className="text-sm font-extrabold text-slate-900">Leads and demos</h2>
+            <TelecallerDemoCards metrics={demoMetrics} onOpen={() => go('demos')} />
           </section>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">

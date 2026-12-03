@@ -14,6 +14,7 @@ import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
+import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -836,6 +837,18 @@ export const quotationsApi = {
 
 export const businessAssociateApi = {
   home: () => api.get<BaHome>('/ba/home'),
+  // Telecaller <-> Business Associate synchronisation (docs/TELECALLER_BA_SYNC.md)
+  assignedLeads: (q: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page?: number; pageSize?: number }) =>
+    api.get<BaAssignedLeadList>('/ba/assigned-leads', { ...q, demoOnly: q.demoOnly === undefined ? undefined : String(q.demoOnly) }),
+  metrics: () => api.get<BaDashboardMetrics>('/ba/metrics'),
+  setDemoWorkflowStatus: (contactId: string, status: string, note?: string | null) => api.post<TelecallerDemoRow>(`/ba/contacts/${contactId}/demo-status`, { status, note: note || undefined }),
+  touchContact: (contactId: string, channel: 'CALL' | 'EMAIL' | 'WHATSAPP', note?: string | null) => api.post<{ contactId: string; channel: string }>(`/ba/contacts/${contactId}/touch`, { channel, note: note || undefined }),
+  addDemoSummary: (demoId: string, summary: string) => api.post<BaDemo>(`/ba/demos/${demoId}/summary`, { summary }),
+  telecallerDemos: (q: { search?: string; status?: string; page?: number; pageSize?: number }) => api.get<TelecallerDemoList>('/telecaller/demos', q),
+  telecallerDemoMetrics: () => api.get<TelecallerDemoMetrics>('/telecaller/demo-metrics'),
+  demoRequired: (leadId: string, required = true, note?: string | null) => api.post<TelecallerDemoRow>(`/telecaller/leads/${leadId}/demo-required`, { required, note: note || undefined }),
+  baLinks: () => api.get<TelecallerBaLink[]>('/telecaller/ba-links'),
+  setBaLink: (telecallerId: string, baId: string | null) => api.patch<{ telecallerId: string; baId: string | null }>(`/telecaller/ba-links/${telecallerId}`, { baId }),
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
