@@ -1,0 +1,12 @@
+.git
+.github
+node_modules
+dist
+dist-server
+playwright-core
+*.log
+.env
+.env.*
+!.env.example
+deploy/contabo/.env
+**/.DS_Store

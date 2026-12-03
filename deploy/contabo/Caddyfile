@@ -1,0 +1,23 @@
+# Caddy: the only thing that listens on the internet. It gets and renews the HTTPS certificates by itself and passes requests to the CRM.
+# CRM_DOMAIN and ACME_EMAIL come from deploy/contabo/.env (docker-compose.yml hands them to Caddy).
+{
+	email {$ACME_EMAIL}
+}
+
+{$CRM_DOMAIN} {
+	encode zstd gzip
+
+	reverse_proxy app:3000 {
+		# The CRM believes this address (TRUST_PROXY_HEADERS): replace whatever the caller typed with the address Caddy really saw.
+		header_up X-Forwarded-For {remote_host}
+		header_up X-Real-IP {remote_host}
+		health_uri /api/v1/health
+		health_interval 30s
+	}
+}
+
+# Self-hosted file storage (docker compose --profile files): remove the "# " of the lines below, set FILES_DOMAIN in .env, then
+# `docker compose up -d`. The browser uploads and downloads files straight from this address with short-lived signed links.
+# {$FILES_DOMAIN} {
+# 	reverse_proxy minio:9000
+# }

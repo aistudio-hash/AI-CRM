@@ -1,0 +1,81 @@
+# The CRM on one Contabo VPS (docs/DEPLOYMENT_CONTABO.md).   cd deploy/contabo && cp .env.example .env && docker compose up -d --build
+#   app    the CRM (frontend + API + scheduled runs): Node.js server, deploy/contabo/server.ts
+#   caddy  HTTPS and the only open ports (80, 443)
+#   minio  OPTIONAL file storage that replaces Cloudflare R2:  docker compose --profile files up -d
+# The database stays on Supabase. Run ONE copy of "app": every copy would run the scheduled jobs.
+name: crm
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: deploy/contabo/Dockerfile
+      args:
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?set VITE_SUPABASE_URL in .env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?set VITE_SUPABASE_ANON_KEY in .env}
+        VITE_TURNSTILE_SITE_KEY: ${VITE_TURNSTILE_SITE_KEY:-}
+        VITE_CRM_ENVIRONMENT: ${VITE_CRM_ENVIRONMENT:-}
+        VITE_SENTRY_DSN: ${VITE_SENTRY_DSN:-}
+    restart: unless-stopped
+    env_file: .env
+    # Not published: only Caddy (same network) can reach the CRM, which is what lets it believe the address Caddy forwards.
+    expose:
+      - "3000"
+    networks: [web]
+    logging:
+      driver: json-file
+      options: { max-size: "20m", max-file: "5" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      CRM_DOMAIN: ${CRM_DOMAIN:?set CRM_DOMAIN in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [web]
+
+  minio:
+    profiles: [files]
+    image: ${MINIO_IMAGE:-minio/minio:RELEASE.2025-04-22T22-12-26Z}
+    restart: unless-stopped
+    command: server /data
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      # the browser uploads straight to FILES_DOMAIN: allow the CRM's own address to do so
+      MINIO_API_CORS_ALLOW_ORIGIN: https://${CRM_DOMAIN}
+    volumes:
+      - minio_data:/data
+    networks: [web]
+
+  # creates the (private) bucket once, then exits
+  minio-init:
+    profiles: [files]
+    image: ${MC_IMAGE:-minio/mc:RELEASE.2025-04-16T18-13-26Z}
+    depends_on: [minio]
+    restart: "no"
+    entrypoint: >
+      /bin/sh -c "until mc alias set local http://minio:9000 $$MINIO_ROOT_USER $$MINIO_ROOT_PASSWORD; do sleep 2; done;
+      mc mb --ignore-existing local/$$R2_BUCKET; mc anonymous set none local/$$R2_BUCKET; echo bucket ready"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-}
+      R2_BUCKET: ${R2_BUCKET:-crm-files}
+    networks: [web]
+
+networks:
+  web:
+
+volumes:
+  caddy_data:
+  caddy_config:
+  minio_data:
