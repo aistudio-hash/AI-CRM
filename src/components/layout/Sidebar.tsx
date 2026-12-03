@@ -1,6 +1,7 @@
 import React from 'react';
 import { LayoutDashboard, Users, GraduationCap, Settings, ArrowLeft, Radio, Palette, MessageSquare, Database, Bot, Send, ShoppingBag, ShoppingCart, MessageCircle, UserCheck, PhoneCall, PhoneForwarded, QrCode, BarChart3, Briefcase, ShieldCheck, Headphones, Target, Globe, FileSpreadsheet, Zap, Code, Share2, Phone, UserPlus, Bot as RobotIcon, Building2, HelpCircle, Bell, Edit3, BookOpen, DollarSign, Handshake, Filter, Award, FileText, LifeBuoy, AlertCircle, Clock, CheckCircle2, GitFork, Navigation, TrendingUp, Receipt, Wallet, Megaphone, MessageSquareWarning, CalendarClock, ClipboardCheck, MapPin, Clock3, CalendarDays, Crown } from 'lucide-react';
 import { useAiStudioHrAccess } from '../../lib/aiStudioHrAccess';
+import { useDswAccess } from '../../lib/designStudioWeeklyAccess';
 import { useInternManagerAccess } from '../../lib/internManagerAccess';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -94,6 +95,7 @@ export type ActiveTab =
   | 'hr_meetings'
   | 'hr_reviews'
   | 'hr_ai_studio_performance'
+  | 'hr_department_weekly'
   | 'hr_field_tracking'
   | 'hr_recharge_calls'
   | 'hr_letter_nda'
@@ -324,6 +326,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unreadCount = getUnreadCountForUser(key, subDept || null);
   // HR > AI Studio Performance (20270302000100): only for the HR employees the Super Admin named (and the Super Admin); the database decides
   const aiStudioHrAccess = useAiStudioHrAccess(user?.id, key === 'hr');
+  // (20270328000100) the HR members named to receive the departments' forwarded weekly reports
+  const dswHrAccess = useDswAccess(user?.id, key === 'hr').hr;
   // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
   const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');
   const chatUnread = useChatNavBadge();
@@ -380,6 +384,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ...(user?.role !== 'superadmin' ? [{ id: 'hr_reviews' as ActiveTab, label: 'Performance Reviews', icon: ClipboardCheck }] : []),
     // (20270308000100) its own side-panel entry: only the HR employees the Super Admin named (e.g. Simran Kumari) and the Super Admin
     ...(aiStudioHrAccess ? [{ id: 'hr_ai_studio_performance' as ActiveTab, label: 'Daily Reports – AI Studio', icon: BarChart3 }] : []),
+    ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
     ...(canSendClientNotices ? [{ id: 'client_notices' as ActiveTab, label: 'Client Notices', icon: Megaphone }] : []),
     // Employee Letters (own section below): generated from the HR record and stored per employee; the database refuses HR Recruiters
     ...HR_LETTER_NAV,
@@ -416,11 +421,14 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // the HR department (HR Assistant, HR Admin Head) reads like the HR Recruiter's menu: Chat and Notifications in their own Communication section
   const COMMUNICATION_IDS = key === 'hr' ? ['chat', 'notifications'] : [];
   const LETTER_IDS: string[] = key === 'hr' ? HR_LETTER_NAV.map(i => i.id) : [];
+  // (20270328000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
+  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
   const navSections = groupNavItems(navItems, [
     { ids: navItems.slice(0, topCount).map(i => i.id) },
-    { label: 'Work', ids: navItems.slice(topCount).map(i => i.id).filter(id => !TEAM_IDS.includes(id) && !LETTER_IDS.includes(id)) },
+    { label: 'Work', ids: navItems.slice(topCount).map(i => i.id).filter(id => !TEAM_IDS.includes(id) && !LETTER_IDS.includes(id) && !REPORT_IDS.includes(id)) },
+    ...(REPORT_IDS.length ? [{ label: 'Reports', ids: REPORT_IDS }] : []),
     ...(LETTER_IDS.length ? [{ label: 'Employee Letters', ids: LETTER_IDS }] : []),
     { label: 'Team', ids: TEAM_IDS.filter(id => !COMMUNICATION_IDS.includes(id) && navItems.some(i => i.id === id)) },
     ...(COMMUNICATION_IDS.length ? [{ label: 'Communication', ids: COMMUNICATION_IDS.filter(id => navItems.some(i => i.id === id)) }] : [])

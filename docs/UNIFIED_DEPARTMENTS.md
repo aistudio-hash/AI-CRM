@@ -196,7 +196,7 @@ on the tasks their Team Lead gave them) and no performance page; the database re
 the Department Head approves or returns the Team Lead's performance and reads the members'. Details: [TASK_DAILY_REPORTS_PERFORMANCE.md](TASK_DAILY_REPORTS_PERFORMANCE.md), section
 "International and Reseller: the strict hierarchy".
 
-# Operations Head over International and Reseller (migration 20270328000100)
+# Operations Head over International and Reseller (migration 20270329000100)
 
 An Operations Head whose own function is **Sales** (the Sales CEO) could be given International and Reseller and still see none of their people, attendance, tasks, reports,
 customers or tickets. Cause: `private.scopes_of()` gave every assigned department the person's function (`profiles.head_division`), and a SALES-only scope matches no team of

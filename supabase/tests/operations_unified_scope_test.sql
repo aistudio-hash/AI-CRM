@@ -1,5 +1,5 @@
 -- =============================================================================
--- An Operations Head whose function is Sales supervises International and Reseller (unified Sales + Support departments; migration 20270328000100).
+-- An Operations Head whose function is Sales supervises International and Reseller (unified Sales + Support departments; migration 20270329000100).
 -- Synthetic people only: ou_aarti (Operations Head, function SALES, home department ou-s, assigned ou-s + international + reseller),
 -- the three roles of International and Reseller, a real Sales department ou-s with a Sales and a Support team, and ou-x (never assigned to her).
 -- =============================================================================
@@ -10,8 +10,8 @@ reset role;
 select set_config('request.jwt.claims', '', false);
 
 -- the migration, twice (it must be re-runnable)
-\i supabase/migrations/20270328000100_operations_head_unified_departments.sql
-\i supabase/migrations/20270328000100_operations_head_unified_departments.sql
+\i supabase/migrations/20270329000100_operations_head_unified_departments.sql
+\i supabase/migrations/20270329000100_operations_head_unified_departments.sql
 
 delete from customers where name like 'OU %';
 delete from work_report_packages where title like 'OU weekly %';

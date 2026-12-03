@@ -2,6 +2,7 @@ import { openReview } from '../hr/reviews/reviewUi';
 import { openHrTab } from '../hr/hrTabEvents';
 import { useEffect } from 'react';
 import { openReports } from '../reports/reportEvents';
+import { requestDswForward } from '../reports/dsWeekly/dswEvents';
 import { openAiStudio } from '../ai-studio/aiStudioEvents';
 import { openAttendance } from '../attendance/attendanceEvents';
 import { openAds } from '../ai-design-studio/adsEvents';
@@ -79,6 +80,14 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   // a weekly report that reached HR opens HR's Performance Reviews; the consolidated report / analysis opens the Super Admin's Reports & Performance
   if (n.entityType === 'work_report_package' && n.type === 'REPORT_WEEKLY_SENT_TO_HR') { openHrCase({ section: 'reviews' }); return true; }
   if (n.entityType === 'hr_consolidated_report') { openReports({}); return true; }
+  // (20270328000100) a forwarded Design Studio weekly report: HR's Department Weekly Reports, the Superadmin's Reports & Performance, or (a review)
+  // the Department Head's Weekly Reports; each page opens the report it is asked for
+  if (n.entityType === 'dsw_forward') {
+    requestDswForward(n.entityId ?? null);
+    if (n.type === 'DSW_WEEKLY_REPORT_RECEIVED') openHrTab('hr_department_weekly');
+    openReports({});
+    return true;
+  }
   // AI Studio: a task or a daily report opens its page of the AI Studio dashboard, on that item
   // an attendance reminder (Punch In, lunch, Punch Out) opens the person's own attendance
   if (n.entityType === 'attendance') { openAttendance(); return true; }
