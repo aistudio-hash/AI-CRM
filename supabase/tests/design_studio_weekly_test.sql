@@ -33,13 +33,27 @@ select test.create_auth_user(k, k || '@dsw.test', json_build_object('full_name',
                ('dsw_hr1', 'Payal Hr'), ('dsw_hr2', 'Harsh Hr')) v (k, n)
  where not exists (select 1 from auth.users u where u.email = k || '@dsw.test');
 insert into dsw select k, test.id(k) from unnest(array['dsw_dh', 'dsw_tl', 'dsw_m1', 'dsw_m2', 'dsw_hr1', 'dsw_hr2']) k on conflict (k) do update set v = excluded.v;
+-- one Department Head per department (a suspended one counts too): an earlier suite's Design Studio head, when there is one, is this suite's head
+insert into dsw select 'dsw_dh', p.id from public.profiles p
+ where p.role = 'DEPARTMENT_HEAD' and p.department_id = test.dept('designstudio') and p.status not in ('REVOKED', 'REJECTED') and p.id <> test.id('dsw_dh')
+ order by p.created_at limit 1
+on conflict (k) do update set v = excluded.v;
+update public.profiles set full_name = 'Mansi Head' where id = test.dsw('dsw_dh');
 -- another department's Department Head: Wabastore's (one head per department)
 insert into dsw values ('odh', test.id('dh_wab')) on conflict (k) do update set v = excluded.v;
 insert into dsw values ('sa', test.id('sa')), ('team', test.team('designstudio', 'General')) on conflict (k) do update set v = excluded.v;
 -- this suite's own records only, so it can run again on the same database
 delete from public.work_reports where author_id in (select v from dsw where k like 'dsw_%');
 delete from public.dsw_forwards where sent_by = test.dsw('dsw_dh');
-delete from public.dsw_hr_recipients where profile_id in (select v from dsw where k like 'dsw_%');
+-- the migration names an active HR member called Payal Chinchghare when an earlier suite made one: start with nobody named
+select test.check(not exists (select 1 from public.profiles p join public.departments d on d.id = p.department_id
+                               where d.slug = 'hr' and p.status = 'ACTIVE' and p.full_name = 'Payal Chinchghare' and p.role <> 'SUPER_ADMIN'
+                                 and coalesce(p.hr_sub_role, '') <> 'HR_RECRUITER')
+                  or (select count(*) from public.profiles p join public.departments d on d.id = p.department_id
+                       where d.slug = 'hr' and p.status = 'ACTIVE' and p.full_name = 'Payal Chinchghare') <> 1
+                  or exists (select 1 from public.dsw_hr_recipients r join public.profiles p on p.id = r.profile_id where p.full_name = 'Payal Chinchghare'),
+  'the migration names Payal Chinchghare as the HR recipient when exactly one active HR member has that name');
+delete from public.dsw_hr_recipients;
 delete from public.notifications where recipient_id in (select v from dsw where k like 'dsw_%') or (recipient_id = test.dsw('sa') and type like 'DSW_%');
 -- other Design Studio people from earlier suites stay out of the way (one Department Head per department; the counts below)
 update public.profiles set status = 'SUSPENDED' where private.base_department(department_id) = test.dept('designstudio') and id not in (select v from dsw);
@@ -51,6 +65,8 @@ update public.profiles set status = 'ACTIVE', department_id = test.dept('designs
        "position" = 'Graphic Designer', approved_at = now() - interval '90 days' where id in (test.dsw('dsw_m1'), test.dsw('dsw_m2'));
 update public.profiles set status = 'ACTIVE', department_id = test.dept('hr'), role = 'TEAM_MEMBER', team_id = (select t.id from teams t where t.department_id = test.dept('hr') order by t.created_at limit 1)
  where id in (test.dsw('dsw_hr1'), test.dsw('dsw_hr2'));
+-- they joined long ago (a separate statement: activating an account stamps approved_at with the activation time)
+update public.profiles set approved_at = now() - interval '90 days' where id in (test.dsw('dsw_dh'), test.dsw('dsw_tl'), test.dsw('dsw_m1'), test.dsw('dsw_m2'));
 select test.check(private.direct_lead_of(test.dsw('dsw_m1')) = test.dsw('dsw_tl'), 'fixtures: a Design Studio team with a Team Lead and two members');
 
 \echo '   the daily reports of the week (one member misses days, the Team Lead reports too)'
