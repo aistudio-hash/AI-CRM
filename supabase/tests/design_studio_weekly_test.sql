@@ -1,5 +1,5 @@
 -- =============================================================================
--- Amuwa Design Studio weekly reports (migration 20270327000100): the Department Head's weekly view built from the daily reports, missing days,
+-- Amuwa Design Studio weekly reports (migration 20270328000100): the Department Head's weekly view built from the daily reports, missing days,
 -- the Team Lead's own reports, forwarding to HR / the Super Admin (saved, notified, no duplicates), the recipients' review, and nobody else.
 -- Creates its own people: a Design Studio Department Head, Team Lead and two Team Members, another department's Department Head, two HR members
 -- (one named), and uses sa (Super Admin). Report dates: the week of 21 to 15 days back.
@@ -9,8 +9,8 @@
 \echo '--- Amuwa Design Studio weekly reports'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270327000100_design_studio_weekly_reports.sql
-\i supabase/migrations/20270327000100_design_studio_weekly_reports.sql
+\i supabase/migrations/20270328000100_design_studio_weekly_reports.sql
+\i supabase/migrations/20270328000100_design_studio_weekly_reports.sql
 
 create or replace function test.dw(n integer) returns text language sql immutable as $$ select string_agg('word' || g, ' ') from generate_series(1, n) g $$;
 -- the Monday of the week three weeks back, and its days

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Amuwa Design Studio: weekly reports for the Department Head, forwarded to HR and / or the Super Admin
--- (docs/DESIGN_STUDIO_WEEKLY_REPORTS.md). Run after 20270326000100 (or after 20270325000100 if that one is not merged yet: they are independent).
+-- (docs/DESIGN_STUDIO_WEEKLY_REPORTS.md). Run after 20270327000100_telecaller_ba_sync.sql (independent of it: the order only keeps the timestamps increasing).
 -- Safe to run twice; no temp tables; nothing is deleted; no existing function, table or workflow is changed.
 --
 --  * The weekly report is NOT typed again: it is built from the daily work reports (public.work_reports) of the department's Team Leads and Team

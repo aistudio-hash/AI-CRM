@@ -16,13 +16,15 @@ import { HomePage } from './HomePage';
 import { ConvertLead } from './ConvertLead';
 import { BookDemo } from '../demo-pipeline/BookDemo';
 import { MyDemosPage } from '../demo-pipeline/MyDemosPage';
+import { RequestDemo } from './RequestDemo';
+import { useOpenSyncRequest } from '../business-associate/syncEvents';
 import { LeadDialog, LeadsPage, telecallerLeadsApi } from './LeadsPage';
 import { TasksPage } from './TasksPage';
 import { MyCallPerformance } from '../hr/performance/TelecallerProfile';
 
 export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
 export interface TelecallerNavigate {
-  (page: TelecallerPage, options?: { status?: string; addLead?: boolean }): void;
+  (page: TelecallerPage, options?: { status?: string; addLead?: boolean; leadId?: string }): void;
 }
 
 const NAV: { id: string; label: string; icon: React.ElementType; children?: { id: string; label: string }[] }[] = [
@@ -58,7 +60,7 @@ export const TelecallerDashboard: React.FC = () => {
   const userId = user?.id || profile?.id || '';
   const [page, setPage] = useState<TelecallerPage>(() => parseTelecallerPage(window.location.pathname));
   // a filter or "open the Add Lead form" that the page being opened should start with
-  const [intent, setIntent] = useState<{ status?: string; addLead?: boolean; n: number }>({ n: 0 });
+  const [intent, setIntent] = useState<{ status?: string; addLead?: boolean; leadId?: string; n: number }>({ n: 0 });
 
   useEffect(() => {
     const onPop = () => setPage(parseTelecallerPage(window.location.pathname));
@@ -74,6 +76,8 @@ export const TelecallerDashboard: React.FC = () => {
 
   useOpenIssuesRequest(React.useCallback(() => go('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => go('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  // a notification about one of this Telecaller's demos opens My Demos on that lead (20270327000100)
+  useOpenSyncRequest('telecaller', React.useCallback(d => go('demos', { leadId: d.leadId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const reportsBadge = useReportsBadge();
   const displayName = profile?.fullName || user?.name || 'Telecaller';
   // the menu reads in sections, like the Team Member's: Home on top, then Sales, Work and Team
@@ -111,8 +115,8 @@ export const TelecallerDashboard: React.FC = () => {
       <div className="mx-auto w-full max-w-[1400px]">
         {page === 'home' && <HomePage go={go} />}
         {page === 'tasks' && <TasksPage key={`tasks-${intent.n}`} initialStatus={intent.status} />}
-        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
-        {page === 'demos' && <MyDemosPage />}
+        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><RequestDemo lead={lead} onDone={reload} /><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
+        {page === 'demos' && <MyDemosPage key={`demos-${intent.n}`} highlightLeadId={intent.leadId} />}
         {page === 'income' && <OpenWalletInstead />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
         {page === 'notifications' && <NotificationsPage />}

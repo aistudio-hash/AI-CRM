@@ -1056,6 +1056,16 @@ function roleParam(v: string | undefined): string { return (v ?? '').toUpperCase
 
 export const businessAssociateController = {
   home: (async ctx => ok(await svc(ctx).ba.home())) as Handler,
+  assignedLeads: (async ctx => ok(await svc(ctx).ba.assignedLeads(ctx.req.query))) as Handler,
+  metrics: (async ctx => ok(await svc(ctx).ba.metrics())) as Handler,
+  setDemoWorkflowStatus: (async ctx => ok(await svc(ctx).ba.setDemoWorkflowStatus(ctx.params.id, ctx.req.body))) as Handler,
+  addDemoSummary: (async ctx => ok(await svc(ctx).ba.addDemoSummary(ctx.params.id, ctx.req.body), 201)) as Handler,
+  touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
+  telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
+  telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
+  baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
+  setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
@@ -1193,7 +1203,17 @@ export const workReportsController = {
   weeklyReview: (async ctx => ok(await svc(ctx).workReports.weeklyReview(ctx.params.id, ctx.req.body))) as Handler
 }
 
-// Amuwa Design Studio weekly reports (20270327000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// Daily Report: Previous Reports (20270326000100). The source is fixed by the route, never chosen by the browser's body.
+export const previousReportsController = {
+  workList: (async ctx => ok(await svc(ctx).previousReports.list('work', ctx.req.query))) as Handler,
+  workGet: (async ctx => ok(await svc(ctx).previousReports.get('work', ctx.params.id))) as Handler,
+  workEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('work', ctx.params.id, ctx.req.body))) as Handler,
+  aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
+  aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
+  aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
 export const designStudioWeeklyController = {
   access: (async ctx => ok(await svc(ctx).designStudioWeekly.access())) as Handler,
   weekly: (async ctx => ok(await svc(ctx).designStudioWeekly.weekly(ctx.req.query))) as Handler,

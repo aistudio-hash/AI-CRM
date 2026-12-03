@@ -17,7 +17,7 @@ const TABS = [
   { id: 'employees', label: 'Employee Performance' },
   { id: 'analysis', label: 'AI Performance Analysis' },
   { id: 'leaderboard', label: 'Performance Leaderboard' },
-  // (20270327000100) the weekly reports the Department Head of Amuwa Design Studio forwarded to the Superadmin
+  // (20270328000100) the weekly reports the Department Head of Amuwa Design Studio forwarded to the Superadmin
   { id: 'department-weekly', label: 'Department Weekly Reports' }
 ];
 

@@ -18,6 +18,7 @@ import { ReviewInbox } from './ReviewInbox';
 import { TeamCollectiveBox } from './TeamLeadReports';
 import { Tabs } from './reportUi';
 import { TaskReports } from './TaskReports';
+import { PreviousReports } from './previous/PreviousReports';
 import { useAuth } from '../../context/AuthContext';
 import { useDswAccess } from '../../lib/designStudioWeeklyAccess';
 import { DesignStudioWeekly } from './dsWeekly/DesignStudioWeekly';
@@ -56,7 +57,7 @@ const ReportsWorkspace: React.FC = () => {
   const [editing, setEditing] = useState<WorkReportDetail | null>(null);
   const [formKey, setFormKey] = useState(0);
   const [banner, setBanner] = useState('');
-  // (20270327000100) Weekly Reports: the Department Head of Amuwa Design Studio (the database decides; every call is checked again)
+  // (20270328000100) Weekly Reports: the Department Head of Amuwa Design Studio (the database decides; every call is checked again)
   const { user } = useAuth();
   const dsw = useDswAccess(user?.id);
 
@@ -120,11 +121,12 @@ const ReportsWorkspace: React.FC = () => {
   const kind: ReportKind | null = ctx.level === 'MEMBER' ? 'MEMBER' : ctx.level === 'TEAM_LEAD' ? 'TEAM_LEAD' : ctx.level === 'DEPARTMENT_HEAD' ? 'DEPARTMENT_HEAD' : null;
   const reportsTo = ctx.reportsTo.map(r => r.name);
   const tabs =
-    ctx.level === 'MEMBER' ? [{ id: 'submit', label: 'Submit Daily Report' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
-    : ctx.level === 'TEAM_LEAD' ? [{ id: 'team', label: 'Team Member Reports', badge: ctx.pendingReview }, { id: 'own', label: 'My Daily Report', badge: ctx.needsRevision }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
-    : ctx.level === 'DEPARTMENT_HEAD' ? [{ id: 'team', label: 'Team Reports' }, { id: 'approvals', label: 'Pending Approvals', badge: ctx.pendingReview }, { id: 'own', label: 'My Daily Report', badge: ctx.needsRevision },
+    // (20270326000100) every level that writes daily reports has Previous Reports: its own submitted reports, preview, edit and resubmit
+    ctx.level === 'MEMBER' ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
+    : ctx.level === 'TEAM_LEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports', badge: ctx.pendingReview }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
+    : ctx.level === 'DEPARTMENT_HEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Department Reports' }, { id: 'approvals', label: 'Pending Approvals', badge: ctx.pendingReview },
         { id: 'summary', label: 'Daily Department Summary' }, { id: 'weekly', label: 'Weekly Department Report', badge: ctx.weeklyPending },
-        // (20270327000100) Amuwa Design Studio's Department Head: the weekly reports built from the daily reports, forwarded to HR / the Superadmin
+        // (20270328000100) Amuwa Design Studio's Department Head: the weekly reports built from the daily reports, forwarded to HR / the Superadmin
         ...(dsw.head ? [{ id: 'dsWeekly', label: 'Weekly Reports' }] : []), { id: 'taskReports', label: 'Task Reports' }]
     : [{ id: 'departments', label: 'Department Reports' }, { id: 'weeklyApprovals', label: 'Weekly Approvals', badge: ctx.level === 'OPERATIONS_HEAD' ? ctx.weeklyPending : 0 }, { id: 'overview', label: 'Reporting Overview' }];
 
@@ -146,6 +148,8 @@ const ReportsWorkspace: React.FC = () => {
         </div>
       ) : null}
       {tab === mineTab && ctx.level === 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={openReport} onEdit={startEdit} kind="MEMBER" /> : null}
+
+      {tab === 'previous' && kind ? <PreviousReports source="WORK_REPORT" reloadKey={refresh} onChanged={changed} /> : null}
 
       {tab === 'team' && ctx.level === 'TEAM_LEAD' ? <ReviewInbox member title="Team Member daily reports" emptyText="No team member report is waiting for your approval." reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'overview' && ctx.level === 'TEAM_LEAD' ? <TeamCollectiveBox reloadKey={refresh} onOpen={openReport} /> : null}

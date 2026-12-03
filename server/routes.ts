@@ -40,6 +40,7 @@ import {
   leadTagsController as leadTags,
   searchController as search,
   workReportsController as workReports,
+  previousReportsController as previousReports,
   designStudioWeeklyController as dsWeekly,
   aiDesignStudioController as ads,
   hrReviewsController as hrReviews,
@@ -476,7 +477,14 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/work-reports/operations', handler: workReports.operations },
   { method: 'GET', path: '/work-reports/operations/people', handler: workReports.operationsPeople },
   { method: 'GET', path: '/work-reports/operations/departments/:id', handler: workReports.operationsDepartment },
-  // Amuwa Design Studio weekly reports (20270327000100); fixed paths before :id
+  // Previous Reports (20270326000100): the caller's own submitted daily reports; fixed paths before /work-reports/:id
+  { method: 'GET', path: '/work-reports/previous', handler: previousReports.workList },
+  { method: 'GET', path: '/work-reports/previous/:id', handler: previousReports.workGet },
+  { method: 'POST', path: '/work-reports/previous/:id/resubmit', handler: previousReports.workEdit, options: S },
+  { method: 'GET', path: '/ai-studio/previous-reports', handler: previousReports.aiStudioList },
+  { method: 'GET', path: '/ai-studio/previous-reports/:id', handler: previousReports.aiStudioGet },
+  { method: 'POST', path: '/ai-studio/previous-reports/:id/resubmit', handler: previousReports.aiStudioEdit, options: S },
+  // Amuwa Design Studio weekly reports (20270328000100); fixed paths before :id
   { method: 'GET', path: '/design-studio/weekly/access', handler: dsWeekly.access },
   { method: 'GET', path: '/design-studio/weekly', handler: dsWeekly.weekly },
   { method: 'GET', path: '/design-studio/weekly/report', handler: dsWeekly.report },
@@ -997,6 +1005,17 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
+  // Telecaller <-> Business Associate synchronisation (20270327000100)
+  { method: 'GET', path: '/ba/assigned-leads', handler: ba.assignedLeads },
+  { method: 'GET', path: '/ba/metrics', handler: ba.metrics },
+  { method: 'POST', path: '/ba/contacts/:id/demo-status', handler: ba.setDemoWorkflowStatus },
+  { method: 'POST', path: '/ba/contacts/:id/touch', handler: ba.touchContact },
+  { method: 'POST', path: '/ba/demos/:id/summary', handler: ba.addDemoSummary },
+  { method: 'GET', path: '/telecaller/demos', handler: ba.telecallerDemos },
+  { method: 'GET', path: '/telecaller/demo-metrics', handler: ba.telecallerDemoMetrics },
+  { method: 'POST', path: '/telecaller/leads/:id/demo-required', handler: ba.demoRequired },
+  { method: 'GET', path: '/telecaller/ba-links', handler: ba.baLinks },
+  { method: 'PATCH', path: '/telecaller/ba-links/:id', handler: ba.setBaLink },
   { method: 'GET', path: '/ba/contacts', handler: ba.contacts },
   { method: 'GET', path: '/ba/contacts/:id', handler: ba.contact },
   { method: 'PATCH', path: '/ba/contacts/:id', handler: ba.updateContact },

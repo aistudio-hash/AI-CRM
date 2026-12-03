@@ -1,7 +1,7 @@
 import type { DswAccess, DswForward, DswForwardPage, DswForwardResult, DswHrRecipients, DswReport, DswReportType, DswTarget, DswWeekly } from '../../../shared/contracts';
 import { api } from './client';
 
-/** Amuwa Design Studio weekly reports (20270327000100). Who may call what is decided by the database from the login. */
+/** Amuwa Design Studio weekly reports (20270328000100). Who may call what is decided by the database from the login. */
 export interface DswForwardsFilter { from?: string; to?: string; type?: DswReportType; reviewStatus?: 'PENDING' | 'REVIEWED'; departmentId?: string; page?: number; pageSize?: number }
 export interface PdfFile { fileName: string; contentBase64: string }
 

@@ -8212,6 +8212,46 @@ export interface CrocodialCallRow {
 }
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
 
+// ---------------------------------------------------------------------------
+// Telecaller <-> Business Associate synchronisation (migration 20270327000100; docs/TELECALLER_BA_SYNC.md)
+// ---------------------------------------------------------------------------
+/** The demo workflow of a lead. The Telecaller sets DEMO_REQUIRED, the Business Associate sets PENDING / PROPOSED / CONFIRMED / FOLLOW_UP_REQUIRED, the real demo sets the rest. */
+export const DEMO_WORKFLOW_STATUSES = ['DEMO_REQUIRED', 'DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_CONFIRMED', 'DEMO_RESCHEDULED', 'DEMO_COMPLETED', 'DEMO_CANCELLED', 'CLIENT_NO_SHOW', 'FOLLOW_UP_REQUIRED'] as const;
+export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
+/** The statuses a Business Associate may set by hand (the others follow from the demo itself). */
+export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
+export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
+  DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
+  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Completed', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
+};
+/** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
+export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
+export interface SyncedDemo {
+  id: string; title: string; status: DemoStatus; startsAt: string; endsAt: string; mode: 'ONLINE' | 'IN_PERSON'; location: string | null; meetingLink: string | null;
+  rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
+  /** set for a demo booked through the demo pipeline */
+  service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+}
+export interface BaAssignedLead {
+  id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
+  requirements: string | null; callRemarks: string | null; handoverNote: string | null; interestedServices: string[];
+  leadTemperature: LeadTemperature | null; callStatus: string | null; stage: BaStage;
+  demoRequired: boolean; demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; demo: SyncedDemo | null;
+  followUpDate: string | null; sourceTelecaller: { id: string; name: string } | null; assignedBa: { id: string; name: string } | null; assignedAt: string; lastUpdated: string;
+}
+export interface BaAssignedLeadList { total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[] }
+export interface BaDashboardMetrics {
+  today: string; totalAssignedLeads: number; hotLeads: number; mediocreLeads: number; coldLeads: number; pendingDemos: number; upcomingDemos: number;
+  todaysDemos: number; completedDemos: number; cancelledDemos: number; pendingFollowUps: number;
+}
+export interface TelecallerDemoRow {
+  id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
+  demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
+  followUpDate: string | null; lastUpdated: string;
+}
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
+export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
 export interface ManualIncomeEntry {
   id: string;
@@ -8372,7 +8412,72 @@ export interface DeskCustomerHistory {
   hasHistory: boolean;
 }
 
-// ---- Amuwa Design Studio weekly reports (migration 20270327000100) ----
+// ---- Daily Report: Previous Reports (migration 20270326000100) ----
+/** The status at one reporting level, read from the report's own records (and the weekly report for the weekly levels). */
+export type PreviousStageStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED' | 'FORWARDED' | 'AWAITING_PREVIOUS' | 'NOT_APPLICABLE';
+export type PreviousStageKey = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR';
+export type PreviousFinalStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED';
+export type PreviousReportSource = 'WORK_REPORT' | 'AI_STUDIO';
+export interface PreviousReportStage {
+  key: PreviousStageKey;
+  status: PreviousStageStatus;
+  by: string | null;
+  at: string | null;
+  comment: string | null;
+  note: string | null;
+}
+export interface PreviousReportItem {
+  id: string;
+  source: PreviousReportSource;
+  kind: string;
+  title: string | null;
+  reportDate: string;
+  tasks: { id: string | null; title: string | null; project: string | null }[];
+  workCompletedPreview: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  updatedAt: string;
+  revision: number;
+  editCount: number;
+  status: string;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+  canEdit: boolean;
+}
+export interface PreviousReportPage {
+  items: PreviousReportItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  source: PreviousReportSource;
+}
+export interface PreviousReportRevision {
+  revision: number;
+  editedAt: string;
+  editedBy: string | null;
+  statusAtEdit: string;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+}
+export interface PreviousReportDetail extends PreviousReportItem {
+  employeeName: string;
+  designation: string | null;
+  department: string | null;
+  team: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  completedTasks: string[];
+  history: { action: string; stage: string | null; by: string | null; at: string; comment: string | null; revision: number; fromStatus: string | null; toStatus: string | null }[];
+  revisions: PreviousReportRevision[];
+}
+
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
 export type DswReportType = 'INDIVIDUAL' | 'TEAM' | 'DEPARTMENT';
 export type DswTarget = 'HR' | 'SUPER_ADMIN';
 export type DswApproval = 'APPROVED' | 'PENDING' | 'RETURNED' | 'REJECTED' | 'MIXED' | 'NOT_SUBMITTED';

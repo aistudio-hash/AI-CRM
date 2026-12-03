@@ -1,7 +1,7 @@
 import React from 'react';
 import { DswForwardedReports } from './DswForwardedReports';
 
-/** HR > Reports > Department Weekly Reports (20270327000100): the weekly reports forwarded to HR, for the HR members named to receive them. */
+/** HR > Reports > Department Weekly Reports (20270328000100): the weekly reports forwarded to HR, for the HR members named to receive them. */
 const HrDepartmentWeekly: React.FC = () => (
   <div className="p-4 sm:p-6 space-y-4 max-w-7xl mx-auto" data-testid="hr-department-weekly">
     <header>

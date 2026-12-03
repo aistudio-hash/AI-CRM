@@ -1,6 +1,6 @@
 # Amuwa Design Studio: weekly reports, PDFs and forwarding to HR / the Superadmin
 
-Migration `supabase/migrations/20270327000100_design_studio_weekly_reports.sql` (safe to run twice; nothing is deleted; no existing function, table or
+Migration `supabase/migrations/20270328000100_design_studio_weekly_reports.sql` (safe to run twice; nothing is deleted; no existing function, table or
 workflow is changed). Department: **Amuwa Design Studio** (slug `designstudio`), not AI Design Studio and not AI Studio.
 
 ```
@@ -87,7 +87,7 @@ RLS is on and nothing is granted to the app roles; every read and write goes thr
 
 ## Deploying
 
-Run `20270327000100_design_studio_weekly_reports.sql` in the Supabase SQL editor, then deploy the app. Then check, as the Superadmin, Reports &
+Run `20270328000100_design_studio_weekly_reports.sql` in the Supabase SQL editor, then deploy the app. Then check, as the Superadmin, Reports &
 Performance > Department Weekly Reports > *HR recipients*: Payal Chinchghare should be listed (the migration adds her only when exactly one active HR
 member has that name; otherwise add her there). Before the migration, the new tab and pages show an error and nothing else changes.
 

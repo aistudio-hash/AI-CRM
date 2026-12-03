@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DemoConfig, StaffLocale } from '../../../shared/contracts';
+import type { BaAssignee, DemoConfig, StaffLocale, TelecallerAssignee, TelecallerBaLink } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { demoPipelineApi } from '../../lib/api/endpoints';
+import { businessAssociateApi, demoPipelineApi, telecallerApi } from '../../lib/api/endpoints';
 import { PageTitle } from '../layout/shell';
 import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Field, Pager, Spinner } from '../team-member/pipeline/shared';
@@ -26,6 +26,7 @@ export const DemoSetupPage: React.FC<{ manage?: boolean }> = ({ manage = false }
       {error && <ErrorBanner message={error} />}
       <MyLanguages />
       {manage && config && <BusinessAssociates products={config.products} />}
+      {manage && <TelecallerLinks />}
       {config && config.canEditProducts && <ProductLengths config={config} onSaved={setConfig} />}
       {config && config.canEditHeadline && <Headline config={config} onSaved={setConfig} />}
     </div>
@@ -170,6 +171,59 @@ const Headline: React.FC<{ config: DemoConfig; onSaved: (c: DemoConfig) => void 
           onChange={e => { setError(null); demoPipelineApi.saveSettings({ headlineMetric: e.target.value as DemoConfig['headlineMetric'] }).then(onSaved, err => setError(errorMessage(err))); }}>
           {HEADLINES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
+      </div>
+    </Card>
+  );
+};
+
+/**
+ * Telecaller -> Business Associate links (20270327000100): the Business Associate who receives a Telecaller's leads and demo requests. A lead the
+ * Telecaller saves is handed to that Business Associate straight away (the same lead, one contact per lead). A Telecaller without a link keeps
+ * the Convert button. The Department Head sets links inside their own department; the database checks it.
+ */
+const TelecallerLinks: React.FC = () => {
+  const [telecallers, setTelecallers] = useState<TelecallerAssignee[] | null>(null);
+  const [bas, setBas] = useState<BaAssignee[]>([]);
+  const [links, setLinks] = useState<TelecallerBaLink[]>([]);
+  const [choice, setChoice] = useState<Record<string, string>>({});
+  const [msg, setMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  const load = useCallback(() => {
+    Promise.all([telecallerApi.assignable(), businessAssociateApi.assignees(), businessAssociateApi.baLinks()]).then(
+      ([t, b, l]) => { setTelecallers(t); setBas(b); setLinks(l); setChoice(Object.fromEntries(l.map(x => [x.telecallerId, x.baId]))); },
+      err => { setError(errorMessage(err)); setTelecallers([]); }
+    );
+  }, []);
+  useEffect(load, [load]);
+  const save = async (t: TelecallerAssignee, baId: string | null) => {
+    setSaving(t.id); setMsg(null); setError(null);
+    try { await businessAssociateApi.setBaLink(t.id, baId); setMsg(baId ? `${t.name}'s leads now go to ${bas.find(b => b.id === baId)?.name ?? 'the Business Associate'}.` : `${t.name} has no linked Business Associate.`); load(); } catch (err) { setError(errorMessage(err)); } finally { setSaving(null); }
+  };
+  return (
+    <Card label="Telecaller links">
+      <CardHead title="Telecaller → Business Associate" hint="Leads a Telecaller saves go to the linked Business Associate automatically" />
+      <div className="px-5 pb-5 space-y-3">
+        {error && <ErrorBanner message={error} />}
+        {msg && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{msg}</div>}
+        {telecallers === null ? <Spinner label="Loading…" /> : telecallers.length === 0 ? <p className="text-sm text-slate-500">No Telecaller in your department yet.</p> : (
+          <ul className="divide-y divide-slate-100">
+            {telecallers.map(t => {
+              const current = links.find(l => l.telecallerId === t.id)?.baId ?? '';
+              return (
+                <li key={t.id} className="py-2.5 flex flex-wrap items-center gap-3">
+                  <span className="min-w-[10rem] flex-1 text-sm font-semibold text-slate-900">{t.name}</span>
+                  <label className="sr-only" htmlFor={`tl-${t.id}`}>Business Associate for {t.name}</label>
+                  <select id={`tl-${t.id}`} className={`${tcInput} max-w-xs`} value={choice[t.id] ?? ''} onChange={e => setChoice(c => ({ ...c, [t.id]: e.target.value }))}>
+                    <option value="">No linked Business Associate</option>
+                    {bas.filter(b => b.departmentId === t.departmentId).map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                  <button type="button" className={tcBtn.secondary} disabled={saving === t.id || (choice[t.id] ?? '') === current} onClick={() => void save(t, choice[t.id] || null)}>{saving === t.id ? 'Saving…' : 'Save'}</button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
     </Card>
   );

@@ -57,6 +57,8 @@ import {
   BA_STAGES,
   DEMO_MODES,
   DEMO_STATUSES,
+  DEMO_WORKFLOW_STATUSES,
+  BA_SETTABLE_DEMO_STATUSES,
   CALL_STATUSES,
   LEAD_TEMPERATURES,
   TEAM_DIVISIONS,
@@ -4474,6 +4476,24 @@ export const crocodialCallsQuerySchema = z
   })
   .strict();
 
+// ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+// a page number is capped so the offset can never overflow the database's integer
+const syncPageParams = { ...pageParams, page: z.coerce.number().int().min(1).max(100000).default(1) };
+export const baAssignedLeadsQuerySchema = z
+  .object({
+    search: trimmed(120).optional(),
+    temperature: z.enum(LEAD_TEMPERATURES).optional(),
+    demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
+    demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
+    ...syncPageParams
+  })
+  .strict();
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
+export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
+export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
+export const telecallerDemoRequiredSchema = z.object({ required: z.boolean().default(true), note: optionalText(1000) }).strict();
+export const telecallerBaLinkSchema = z.object({ baId: uuidSchema.nullable() }).strict();
 // ---- (20270323000100) Accounts desk: manual income, expense sides, GST tracking, customer history (the database checks the accountant)
 const pastIsoDate = isoDate.refine(v => {
   const d = new Date(`${v}T00:00:00`);
@@ -4545,7 +4565,33 @@ export const deskCustomersQuerySchema = z.object({
 // ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
 export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
 
-// ---- Amuwa Design Studio weekly reports (migration 20270327000100) ----
+// ---- Daily Report: Previous Reports (migration 20270326000100): the author's own reports, edit and resubmit ----
+export const PREVIOUS_REPORT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'RETURNED', 'RESUBMITTED'] as const;
+export const previousReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(PREVIOUS_REPORT_STATUSES, { message: 'Choose a valid approval status.' }).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10)
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type PreviousReportsQuery = z.infer<typeof previousReportsQuerySchema>;
+/** Edit and resubmit: only the three fields change (the report date, the tasks and the title stay as submitted). */
+export const previousReportEditSchema = z
+  .object({
+    workCompleted: z.string().max(4000, 'Keep each field under 4000 characters.'),
+    pendingWork: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    remarks: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    expectedRevision: z.number().int().min(1).optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
+export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;
+
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
 const dswRangeOk = (v: { from: string; to: string }) => v.from <= v.to;
 const dswRangeShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 30;
 export const dswWeekQuerySchema = z.object({ from: isoDate, to: isoDate }).strict()

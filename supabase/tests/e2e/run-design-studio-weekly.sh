@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Browser test of the Amuwa Design Studio weekly reports (20270327000100): the Department Head, HR and the Superadmin, against a throw-away local stack:
+# Browser test of the Amuwa Design Studio weekly reports (20270328000100): the Department Head, HR and the Superadmin, against a throw-away local stack:
 # Postgres database + PostgREST + the local gateway (auth, storage and a Realtime stand-in) + the web app.
 # No Docker, no Supabase project, no production data. Passwords are made up on every run.
 #

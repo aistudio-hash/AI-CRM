@@ -52,7 +52,7 @@ Migrations `20270112000100_designstudio_department_roles.sql`, `20270112000200_a
 `supabase/tests/designstudio_roles_test.sql` (database), `supabase/tests/designstudio_roles.test.ts` (unit),
 `supabase/tests/ui_designstudio_roles.test.mjs` (browser) and the "Amuwa Design Studio" block of `supabase/tests/api_integration.test.ts`.
 
-## Weekly reports (migration 20270327000100)
+## Weekly reports (migration 20270328000100)
 
 The Department Head of Amuwa Design Studio has a **Weekly Reports** tab in Daily Reports: the weekly reports of every Team Lead and Team Member, built
 from their daily reports, downloadable as PDF and forwarded to HR and / or the Superadmin. See [DESIGN_STUDIO_WEEKLY_REPORTS.md](DESIGN_STUDIO_WEEKLY_REPORTS.md).

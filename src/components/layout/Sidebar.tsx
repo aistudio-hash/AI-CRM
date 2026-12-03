@@ -326,7 +326,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const unreadCount = getUnreadCountForUser(key, subDept || null);
   // HR > AI Studio Performance (20270302000100): only for the HR employees the Super Admin named (and the Super Admin); the database decides
   const aiStudioHrAccess = useAiStudioHrAccess(user?.id, key === 'hr');
-  // (20270327000100) the HR members named to receive the departments' forwarded weekly reports
+  // (20270328000100) the HR members named to receive the departments' forwarded weekly reports
   const dswHrAccess = useDswAccess(user?.id, key === 'hr').hr;
   // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
   const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');
@@ -421,7 +421,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   // the HR department (HR Assistant, HR Admin Head) reads like the HR Recruiter's menu: Chat and Notifications in their own Communication section
   const COMMUNICATION_IDS = key === 'hr' ? ['chat', 'notifications'] : [];
   const LETTER_IDS: string[] = key === 'hr' ? HR_LETTER_NAV.map(i => i.id) : [];
-  // (20270327000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
+  // (20270328000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
   const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);

@@ -4,7 +4,7 @@ import { errorMessage } from '../../../lib/api/client';
 import { dswApi } from '../../../lib/api/designStudioWeekly';
 import { btn, Card, ErrorBanner, selectCls, Spinner } from '../../team-member/pipeline/shared';
 
-/** The Superadmin names the HR members who receive the weekly reports sent to HR (20270327000100). Only active HR members can be named. */
+/** The Superadmin names the HR members who receive the weekly reports sent to HR (20270328000100). Only active HR members can be named. */
 export const DswHrRecipients: React.FC = () => {
   const [data, setData] = useState<Recipients | null>(null);
   const [pick, setPick] = useState('');
