@@ -1,5 +1,5 @@
 -- =============================================================================
--- Crocodial Admin accounts (migration 20270327000100). Runs after crocodial_wabastar_test.sql (uses its people: wb_head, wb_sup_head, wb_tc,
+-- Crocodial Admin accounts (migration 20270328000100). Runs after crocodial_wabastar_test.sql (uses its people: wb_head, wb_sup_head, wb_tc,
 -- wb_ba). Proves: the renamed token settings are applied to the connections that name an old one, keeping their ids, mappings and data (and
 -- twice is the same); a token that reads a different account is refused; an account with several branches needs the department link's branch
 -- before the link is on or anyone is mapped; the Super Admin overview counts the account's branches, users, leads and calls and flags
@@ -38,8 +38,8 @@ create temp table aa_data as
          (select count(*) from crocodial_ext_calls where connection_id = (select v::uuid from aa where k = 'mp')) calls,
          (select count(*) from crocodial_status_mappings where connection_id = (select v::uuid from aa where k = 'mp')) statuses;
 grant select on aa_data to authenticated;
-\i supabase/migrations/20270327000100_crocodial_admin_accounts.sql
-\i supabase/migrations/20270327000100_crocodial_admin_accounts.sql
+\i supabase/migrations/20270328000100_crocodial_admin_accounts.sql
+\i supabase/migrations/20270328000100_crocodial_admin_accounts.sql
 select test.check((select credential_ref from crocodial_connections where id = (select v::uuid from aa where k = 'mp')) = 'CROCODIAL_TOKEN_RESHMA'
    and (select credential_ref from crocodial_connections where id = (select v::uuid from aa where k = 'dt')) = 'CROCODIAL_TOKEN_DIVYA'
    and (select credential_ref from crocodial_connections where id = (select v::uuid from aa where k = 'wb')) = 'CROCODIAL_TOKEN_AARTI',
@@ -55,7 +55,7 @@ select test.check((select count(*) = 3 from audit_logs where action = 'CROCODIAL
   'each rename is audited, once (running it twice changes nothing more)');
 -- the new name is taken: another connection that still names the old one is left alone
 insert into crocodial_connections (name, credential_ref, enabled) values ('AA DTalk again', 'CROCODIAL_TOKEN_DTALK', false);
-\i supabase/migrations/20270327000100_crocodial_admin_accounts.sql
+\i supabase/migrations/20270328000100_crocodial_admin_accounts.sql
 select test.check((select credential_ref from crocodial_connections where name = 'AA DTalk again') = 'CROCODIAL_TOKEN_DTALK', 'a second connection is never moved onto a name already in use');
 delete from crocodial_connections where name = 'AA DTalk again';
 

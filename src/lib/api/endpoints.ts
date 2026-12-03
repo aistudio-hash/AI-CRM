@@ -1230,7 +1230,7 @@ export const crocodialApi = {
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>
     api.post<CrocodialConnection>('/crocodial/connections', body),
   testConnection: (id: string) => api.post<CrocodialTestResult>(`/crocodial/connections/${id}/test`, {}),
-  /** (20270327000100) the Admin account: branches, users, mapping, counts and overlaps */
+  /** (20270328000100) the Admin account: branches, users, mapping, counts and overlaps */
   account: (id: string) => api.get<CrocodialAccount>(`/crocodial/connections/${id}/account`),
   /** (20270307000100) test a Crocodial key with one live read, then store it encrypted; DELETE: "Disconnect" (the key is cleared, the connection switched off) */
   saveKey: (id: string, key: string) => api.post<CrocodialKeySaveResult>(`/crocodial/connections/${id}/key`, { key }),

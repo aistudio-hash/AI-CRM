@@ -149,7 +149,7 @@ begin
       raise exception 'CONFLICT: Switched off by the Managing Director. Ask the Managing Director to switch it back on.' using errcode = 'P0001';
     end if;
   end if;
-  -- 20270327000100 (after the Sales-only, rollout and MD checks): on an account with several branches, a link with no branch would serve every branch's people
+  -- 20270328000100 (after the Sales-only, rollout and MD checks): on an account with several branches, a link with no branch would serve every branch's people
   if coalesce(p_enabled, false) and v_old.branch_external_id is null and private.croc_branch_count(p_connection) > 1 then
     raise exception 'VALIDATION_ERROR: This Crocodial account has % branches. Choose the Crocodial branch this department serves before switching it on.',
       private.croc_branch_count(p_connection) using errcode = '22023';
@@ -246,7 +246,7 @@ begin
   -- the department's link serves one Crocodial branch: only that branch's users map into it (20270321000100)
   select l.branch_external_id into v_branch from public.crocodial_department_links l
    where l.connection_id = p_connection and l.department_id = p_department and l.division = 'SALES';
-  -- 20270327000100: on an account with several branches, the branch is chosen first, so no other branch's people can be mapped into the department
+  -- 20270328000100: on an account with several branches, the branch is chosen first, so no other branch's people can be mapped into the department
   if v_branch is null and private.croc_branch_count(p_connection) > 1 then
     raise exception 'VALIDATION_ERROR: This Crocodial account has % branches. Choose the Crocodial branch this department serves before mapping people.',
       private.croc_branch_count(p_connection) using errcode = '22023';

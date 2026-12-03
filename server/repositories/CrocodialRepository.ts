@@ -12,7 +12,7 @@ export class CrocodialRepository {
   }
 
   overview() { return this.rpc<CrocodialAdminOverview>('croc_admin_overview'); }
-  /** (20270327000100) one Admin account: its branches, users, mapping and sync state */
+  /** (20270328000100) one Admin account: its branches, users, mapping and sync state */
   account(connectionId: string) { return this.rpc<{ accounts: CrocodialAccount[] }>('croc_account_overview', { p_connection: connectionId }); }
   rolloutSet(departmentId: string, division: string, allowed: boolean, note: string | null) {
     return this.rpc<CrocodialAdminOverview>('croc_rollout_set', { p_department: departmentId, p_division: division, p_allowed: allowed, p_note: note });

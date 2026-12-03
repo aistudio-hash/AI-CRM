@@ -6916,7 +6916,7 @@ export interface CrocodialAdminOverview {
   externalBranches: { connectionId: string; externalId: number; name: string | null; status: string | null; missingSince: string | null }[];
   audit: { at: string; action: string; actorName: string | null; entityId: string | null; metadata: Record<string, unknown> }[];
 }
-// ---- Crocodial Admin accounts (20270327000100): one connection = one Crocodial Admin account, read as a whole ----
+// ---- Crocodial Admin accounts (20270328000100): one connection = one Crocodial Admin account, read as a whole ----
 /** GET /crocodial/connections/:id/account: the account's branches, users, mapping and sync state. Counts only; no token and no token name. */
 export interface CrocodialAccountBranch {
   id: number; name: string | null; status: string | null; missing: boolean;

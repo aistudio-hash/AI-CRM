@@ -12,8 +12,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270307000100_crocodial_ceo_connections.sql
 \i supabase/migrations/20270321000100_crocodial_branches.sql
 \i supabase/migrations/20270321000100_crocodial_branches.sql
--- the latest definitions (20270327000100: on an account with several branches the branch is chosen before a link is on or anyone is mapped)
-\i supabase/migrations/20270327000100_crocodial_admin_accounts.sql
+-- the latest definitions (20270328000100: on an account with several branches the branch is chosen before a link is on or anyone is mapped)
+\i supabase/migrations/20270328000100_crocodial_admin_accounts.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 -- DTalk: two Sales teams and a Support team; M Pillar: a Sales team

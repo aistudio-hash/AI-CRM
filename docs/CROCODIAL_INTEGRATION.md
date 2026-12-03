@@ -742,7 +742,7 @@ Nothing is committed to the repository and no token is typed into code. The toke
 - A Crocodial lead whose phone number matches an existing CRM client of the **department** (Support-handled clients are in the same department row) is linked for reference only
   and the client is never changed. This is the existing behaviour for every department.
 
-## Admin accounts (migration `20270327000100_crocodial_admin_accounts.sql`)
+## Admin accounts (migration `20270328000100_crocodial_admin_accounts.sql`)
 
 One connection is **one Crocodial Admin account and its one Admin token**. A sync reads everything that token can see (branches, users, leads,
 calls, follow-ups, remarks); which CRM department sees which rows is decided only by the **mappings** (a department link per branch, and one
@@ -788,7 +788,7 @@ guards are only functions; re-running the previous migrations' definitions (`202
 
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270327000100_crocodial_admin_accounts.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
