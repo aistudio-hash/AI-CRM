@@ -8,11 +8,23 @@ The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design i
 | | |
 |---|---|
 | Repository | https://github.com/shreya-amuwa/AI-CRM |
-| Branch | `claude/ba-sales-pipeline`, up to date with `staging` (including the Telecaller / BA sync merged on 2 Dec 2026) |
+| Branch | `claude/ba-sales-pipeline` at `34e6a2bc`, up to date with `staging` (Telecaller / BA sync and the head-leads speed fix merged in) |
 | Target | `staging`. Never `main`, never production |
-| Pull request | https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline (not opened yet) |
-| Database migration | `supabase/migrations/20270328000100_ba_sales_pipeline.sql`, **not run on staging yet** |
-| Test site | https://test.amuwacorporation.com/ (deploys itself when `staging` changes) |
+| Pull request | Being opened by the owner on 2 Dec 2026 (base `staging`, "Able to merge"): https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline. Suggested title: *BA sales pipeline: Lead Pipeline page, more stages, Log contact, Home metrics, Mediocre label* |
+| Database migration | `supabase/migrations/20270328000100_ba_sales_pipeline.sql`, **already run on the staging database** (AI-CRM-STAGING, checked 2 Dec 2026) |
+| Test site | https://test.amuwacorporation.com/, served by the Cloudflare Worker `ai-crm-staging`. **Currently running an old build** (section 4a) |
+
+## 1a. State on 2 Dec 2026, evening
+
+| Where | What is there |
+|---|---|
+| Staging database (Supabase project AI-CRM-STAGING) | This branch's migration: **run** (`ba_contact_log`, `ba_stage_refusal`, `ba_filter_ok` = 3). The old demo-sync trigger `ba_demos_tell_telecaller`: **absent** (0, nothing to remove). Staging's `20270327000100_telecaller_ba_sync.sql`: **not run** (`telecaller_ba_link_set` = 0). `20270324000100_head_leads_speed.sql` (another PR): not checked |
+| `staging` branch on GitHub | Has the Telecaller / BA sync and the head-leads speed fix. Does **not** have this branch yet (12 commits waiting in the PR) |
+| Test site (checked signed in as QA Business Associate) | Old menu (*BA Tasks*, no *Assigned Leads* / *Demo Management*); `GET /api/v1/ba/metrics` and `/telecaller/demo-metrics` answer 404 "Unknown API route"; `GET /ba/home` already returns this branch's `priority` / `filterCounts` (from the database). QA Business Associate has no leads yet |
+| Cloudflare `ai-crm-staging` → Deployments | Every recent deployment is a dashboard secret / variable change (CROCODIAL_TOKEN_*). None is a build from a GitHub commit, so the code is the last one uploaded before the sync reached `staging` |
+| PR #377 (`staging` → `main`) | Not this branch: it sends the sync to production. Not needed for the test site; if merged, the sync migration must also run on the production database |
+
+Tested locally: staging's sync migration applies cleanly **after** this branch's migration (the two share no functions), so running it now on staging is safe.
 
 ## 2. How this branch fits with staging
 
@@ -44,18 +56,31 @@ Nothing is hard-coded and no script writes to staging.
 
 ## 4. What the owner does next (in this order)
 
-1. **Open the pull request** into `staging` from the link above. CI runs typecheck, build, the database suite, API and Worker tests on Linux.
-   Wait for green checks.
-2. **Make sure staging's own sync migration has run** on the staging database (`20270327000100_telecaller_ba_sync.sql`, from the other session).
-   Mine must run after it.
-3. **Run this branch's migration on staging** (not production): staging Supabase project → SQL editor → paste the whole of
-   `supabase/migrations/20270328000100_ba_sales_pipeline.sql` → Run. Additive, safe to run twice, deletes nothing.
-   Do it **before or together with the merge**: the Lead Pipeline page and Home call functions this migration creates.
-4. **Check it ran** (SQL editor): `select count(*) from pg_proc where proname in ('ba_contact_log', 'ba_stage_refusal', 'ba_filter_ok');` → `3`.
-5. **Merge the PR** into `staging`. Cloudflare deploys the test site by itself.
+1. **Finish opening the pull request** (base `staging`, compare `claude/ba-sales-pipeline`) with the prepared title and description.
+   CI runs typecheck, build, the database suite, API and Worker tests on Linux. Wait for green checks, then merge into `staging`.
+2. ~~Run this branch's migration on staging~~: **done** (`20270328000100_ba_sales_pipeline.sql`).
+3. **Run the other two migrations on the staging database** (AI-CRM-STAGING → SQL editor, each file pasted whole from the `staging` branch on
+   GitHub, then Run; both are safe to run twice):
+   - `supabase/migrations/20270327000100_telecaller_ba_sync.sql` (the sync; without it *Assigned Leads* / *Demo Management* fail)
+   - `supabase/migrations/20270324000100_head_leads_speed.sql` (the head-leads fix from another PR)
+4. **Check** (SQL editor), expect `3 | 0 | 1`:
+   ```sql
+   select
+     (select count(*) from pg_proc where proname in ('ba_contact_log','ba_stage_refusal','ba_filter_ok')) as pipeline_functions,
+     (select count(*) from pg_trigger where tgname = 'ba_demos_tell_telecaller')                        as old_demo_trigger,
+     (select count(*) from pg_proc where proname = 'telecaller_ba_link_set')                            as staging_sync_installed;
+   ```
+5. **Get Cloudflare to build `staging`** (section 4a). Until then the test site keeps the old code whatever is merged.
 6. **Smoke test**: link the QA accounts (section 3); QA Telecaller saves a Hot, a Mediocre and a Cold lead → QA Business Associate sees them in
    Assigned Leads and Lead Pipeline (Hot / Mediocre / Cold filters, Home cards) → Log contact on one → its stage becomes Contacted →
    demo flow through staging's Demo Management → both dashboards agree after a refresh.
+
+### 4a. Cloudflare: why the test site is old
+`ai-crm-staging` → Deployments lists only dashboard secret / variable changes; those reuse the code already uploaded and never build from
+GitHub. Check `ai-crm-staging` → **Settings → Build**:
+- Repository connected (`shreya-amuwa/AI-CRM`, branch `staging`) and builds **failing** → open the newest build log and fix what it says.
+- **Not connected** → nothing deploys automatically; the owner connects the repository (branch `staging`) or redeploys. This is the owner's
+  decision; an agent does not deploy to the test site outside a reviewed pull request.
 
 ### Rollback considerations
 - Everything is additive: one column (`ba_contacts.last_contacted_at`), a widened stage check, new and redefined functions, one index.
@@ -70,6 +95,8 @@ Nothing is hard-coded and no script writes to staging.
 | `tsc && vite build` | passed (after the merge). `npm run build` itself fails on this PC only: `scripts/copy-ocr-assets.mjs` breaks on a path with spaces |
 | Unit: `telecaller_sheet` (33), `sales_dashboard_routing` (27), staging's `telecaller_ba_sync` (20, with the env define) | passed |
 | Database: every migration + every SQL suite after the merge (incl. staging's `telecaller_ba_sync_test.sql` and this branch's `ba_sales_pipeline_test.sql`) | 13,532 checks passed, 0 failed |
+| After merging the head-leads speed fix: `head_leads_speed_test.sql`; its migration applied after this branch's and the sync's | 65 passed, 0 failed; applies cleanly (typecheck passed) |
+| Order check: staging's sync migration applied after this branch's migration on a fresh database | applies cleanly |
 | `staging_migrations.sh` | not run on Windows (psql argument order); CI runs it |
 | API and Worker tests | not run locally (no PostgREST); CI runs them on the PR |
 | Browser (Playwright) tests | not run: Playwright and PostgREST are not installed here. `business-associate.e2e.mjs` was updated to the merged menu |
@@ -97,8 +124,10 @@ Known test issues that are not this branch's:
 
 ## 7. Open points
 
-- The PR is not opened yet (`gh` is not installed; open it on github.com).
-- Neither migration may be on the staging database yet; check step 2 before step 3.
+- The PR is being opened by the owner on github.com (`gh` is not installed here); CI result and merge still to come.
+- The staging database still needs the sync migration (and the head-leads migration); this branch's migration is already there.
+- The test site runs an old build: Cloudflare is not building from GitHub (section 4a). Nothing merged will show until that is fixed.
+- No visual check or screenshot of the new screens yet; the first look is on the test site once it deploys.
 - Two lead lists now exist for the BA (staging's Assigned Leads for hand-over and demos, this branch's Lead Pipeline for stages, filters and
   Kanban). Merging them into one page is a later design decision.
 - Known gaps: Lost contacts still count as open load when picking a BA; a completed demo still moves the contact to Scope pending, not Demo
