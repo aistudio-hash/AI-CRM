@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
+import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { CheckCircle2, PlugZap, RefreshCw, ShieldCheck, UserCheck, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
@@ -386,6 +387,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
               {cardError?.id === c.id ? <p className="text-xs text-rose-700" role="alert">{cardError.text}</p> : null}
               <CrocodialKeyForm connectionId={c.id} keySource={c.keySource ?? (c.credentialRef ? 'SERVER_SETTING' : 'NONE')} keyLast4={c.keyLast4} health={c.health}
                 onSaved={text => { if (text) setFlash(text); load(); }} />
+              {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
               {t ? <p className={`text-xs ${t.ok ? 'text-emerald-800' : 'text-rose-700'}`} role="status" data-testid="croc-test-result">{t.ok ? <CheckCircle2 className="inline w-3.5 h-3.5" aria-hidden /> : <XCircle className="inline w-3.5 h-3.5" aria-hidden />} {t.message}</p> : null}
 
               <div className="space-y-2">

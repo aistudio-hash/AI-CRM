@@ -59,9 +59,10 @@ update profiles set sales_sub_role = 'TELECALLER' where id = test.id('wb_tc');
 update profiles set sales_sub_role = 'BUSINESS_ASSOCIATE' where id = test.id('wb_ba');
 
 -- a clean slate
-delete from crocodial_connections where name like 'WB %';
+delete from crocodial_connections where name like 'WB %' or name like 'AA %';   -- (AA: the Admin accounts suite's, whose calls would be counted)
 delete from customers where phone like '+9198800000%';
 delete from crocodial_rollout where department_id = test.dept('wabastar');
+delete from crocodial_refresh_requests where requested_by in (select id from test.users where name like 'wb\_%');   -- a request repeated within 30 s returns the earlier one
 insert into crocodial_rollout (department_id, division, allowed) values (test.dept('mpillar'), 'SALES', true), (test.dept('dtalk'), 'SALES', true)
   on conflict (department_id, division) do update set allowed = true;
 create temp table wb (k text primary key, v text);

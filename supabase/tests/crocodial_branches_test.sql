@@ -12,6 +12,8 @@ select set_config('request.jwt.claims', '', false);
 \i supabase/migrations/20270307000100_crocodial_ceo_connections.sql
 \i supabase/migrations/20270321000100_crocodial_branches.sql
 \i supabase/migrations/20270321000100_crocodial_branches.sql
+-- the latest definitions (20270327000100: on an account with several branches the branch is chosen before a link is on or anyone is mapped)
+\i supabase/migrations/20270327000100_crocodial_admin_accounts.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 -- DTalk: two Sales teams and a Support team; M Pillar: a Sales team
@@ -59,17 +61,23 @@ select croc_store_directory((select v::uuid from dt where k = 'conn'),
   '[{"id":121,"name":"M pillar corporation","status":"active"},{"id":300,"name":"DTalk","status":"active"}]'::jsonb);
 set role authenticated;
 select test.login('sa');
-insert into dt select 'mp_link', croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('mpillar'), 'SALES', true) ->> 'id';
-insert into dt select 'dt_link', croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('dtalk'), 'SALES', true) ->> 'id';
+insert into dt select 'mp_link', croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('mpillar'), 'SALES', false) ->> 'id';
+insert into dt select 'dt_link', croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('dtalk'), 'SALES', false) ->> 'id';
 -- M Pillar's link has no branch yet: today's behaviour (any user of the account)
+select test.must_fail($$select croc_mapping_create((select v::uuid from dt where k = 'conn'), 9100, test.id('dt_mp_tm'), test.dept('mpillar'))$$,
+  'on an account with two branches a link with no branch maps nobody (it would serve every branch)', '2 branches');
+select test.must_fail($$select croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('mpillar'), 'SALES', true)$$,
+  'and cannot be switched on', '2 branches');
+select croc_department_link_branch_set((select v::uuid from dt where k = 'mp_link'), 121);
 select test.check((croc_mapping_create((select v::uuid from dt where k = 'conn'), 9100, test.id('dt_mp_tm'), test.dept('mpillar')) ->> 'branchExternalId')::bigint = 121,
-  'a link with no branch maps as before; the user''s only branch is recorded');
+  'once the branch is chosen the mapping records it');
 
 \echo '   a department link serves one branch'
 select test.check((croc_department_link_branch_set((select v::uuid from dt where k = 'dt_link'), 300) ->> 'branchExternalId')::bigint = 300, 'D Talk Corporation Sales is linked to the DTalk branch by its id');
 select test.must_fail($$select croc_department_link_branch_set((select v::uuid from dt where k = 'mp_link'), 300)$$, 'a branch serves one department', 'already serves');
 select test.must_fail($$select croc_department_link_branch_set((select v::uuid from dt where k = 'mp_link'), 999)$$, 'a branch must be in the account', 'not in this Crocodial account');
-select croc_department_link_branch_set((select v::uuid from dt where k = 'mp_link'), 121);
+select croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('mpillar'), 'SALES', true);
+select croc_department_link_save((select v::uuid from dt where k = 'conn'), test.dept('dtalk'), 'SALES', true);
 select test.check(exists (select 1 from jsonb_array_elements(croc_admin_overview() -> 'departmentLinks') l
                    where l ->> 'id' = (select v from dt where k = 'dt_link') and (l ->> 'branchExternalId')::bigint = 300 and l ->> 'branchName' = 'DTalk'),
   'the admin page lists the branch of each link');

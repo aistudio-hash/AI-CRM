@@ -26,14 +26,14 @@ function check(ok: unknown, label: string, extra?: unknown) {
 const TOKEN = 'cr0c-test-token-not-real-91';
 
 // ---------------------------------------------------------------------------- finding the token
-check(crocodialToken('CROCODIAL_TOKEN_MPILLAR', { CROCODIAL_TOKEN_MPILLAR: TOKEN } as any) === TOKEN, 'a token in the environment is found');
-check(crocodialToken('CROCODIAL_TOKEN_MPILLAR', { CROCODIAL_TOKEN_MPILLAR: `  ${TOKEN}\n` } as any) === TOKEN, 'surrounding spaces / a trailing line break are ignored');
+check(crocodialToken('CROCODIAL_TOKEN_RESHMA', { CROCODIAL_TOKEN_RESHMA: TOKEN } as any) === TOKEN, 'a token in the environment is found');
+check(crocodialToken('CROCODIAL_TOKEN_RESHMA', { CROCODIAL_TOKEN_RESHMA: `  ${TOKEN}\n` } as any) === TOKEN, 'surrounding spaces / a trailing line break are ignored');
 check(crocodialToken('crocodial_token_mpillar', { crocodial_token_mpillar: TOKEN } as any) === null, 'a name outside the CROCODIAL_TOKEN_<NAME> convention is never looked up');
-check(crocodialToken('CROCODIAL_TOKEN_MPILLAR', {} as any) === null, 'missing: no token');
+check(crocodialToken('CROCODIAL_TOKEN_RESHMA', {} as any) === null, 'missing: no token');
 for (const bad of ['short', `Bearer ${TOKEN}`, `"${TOKEN}"`, `${TOKEN} extra`]) {
-  check(!tokenFormatValid(bad.trim()) && crocodialToken('CROCODIAL_TOKEN_MPILLAR', { CROCODIAL_TOKEN_MPILLAR: bad } as any) === null, `a value shaped wrongly is not used (${bad.slice(0, 8)}…)`);
+  check(!tokenFormatValid(bad.trim()) && crocodialToken('CROCODIAL_TOKEN_RESHMA', { CROCODIAL_TOKEN_RESHMA: bad } as any) === null, `a value shaped wrongly is not used (${bad.slice(0, 8)}…)`);
 }
-const c1 = credentialCheck('CROCODIAL_TOKEN_MPILLAR', { CROCODIAL_TOKEN_MPILLAR: `Bearer ${TOKEN}` } as any);
+const c1 = credentialCheck('CROCODIAL_TOKEN_RESHMA', { CROCODIAL_TOKEN_RESHMA: `Bearer ${TOKEN}` } as any);
 check(c1.nameValid && c1.detected && !c1.formatValid, 'detected, but the format is invalid: the two are told apart', c1);
 
 // the Worker's bindings: used when process.env lacks the setting (never with an explicit env, as in these tests)
@@ -59,9 +59,9 @@ useRuntimeBindings(null);
 const vc = runtimeInfo({ VERCEL: '1', VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_SHA: '0123456789abcdef' } as any);
 check(vc.runtime === 'vercel:production' && vc.deployment === '0123456789ab', 'Vercel: its environment and commit', vc);
 check(runtimeInfo({} as any).runtime === 'node:local', 'Node.js: local');
-const msg = credentialProblem('CROCODIAL_TOKEN_MPILLAR', { nameValid: true, detected: false, formatValid: false }, vc);
-check(msg.includes('This server (Vercel, production) has no CROCODIAL_TOKEN_MPILLAR setting'), 'the message names the server that lacks the setting', msg);
-const msg2 = credentialProblem('CROCODIAL_TOKEN_MPILLAR', c1, cf);
+const msg = credentialProblem('CROCODIAL_TOKEN_RESHMA', { nameValid: true, detected: false, formatValid: false }, vc);
+check(msg.includes('This server (Vercel, production) has no CROCODIAL_TOKEN_RESHMA setting'), 'the message names the server that lacks the setting', msg);
+const msg2 = credentialProblem('CROCODIAL_TOKEN_RESHMA', c1, cf);
 check(msg2.includes('not a valid token') && !msg2.includes(TOKEN), 'an invalid value is reported without the value', msg2);
 
 // ---------------------------------------------------------------------------- a server without the token

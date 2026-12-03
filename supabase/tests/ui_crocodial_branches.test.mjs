@@ -33,7 +33,7 @@ const emp = (id, name, branches) => ({ connectionId: CONN, externalId: id, name,
 const o = {
   rollout: [{ departmentId: MP, departmentName: 'M Pillar', departmentSlug: 'mpillar', division: 'SALES', allowed: true, note: null, updatedAt: now },
             { departmentId: DT, departmentName: 'D Talk Corporation', departmentSlug: 'dtalk', division: 'SALES', allowed: true, note: null, updatedAt: now }],
-  connections: [{ id: CONN, name: 'Crocodial account', externalAccountLabel: 'M pillar corporation', credentialRef: 'CROCODIAL_TOKEN_MPILLAR', credentialConfigured: true, enabled: true,
+  connections: [{ id: CONN, name: 'Crocodial account', externalAccountLabel: 'M pillar corporation', credentialRef: 'CROCODIAL_TOKEN_RESHMA', credentialConfigured: true, enabled: true,
                   health: 'OK', lastError: null, lastAttemptAt: now, lastSuccessAt: now, timezone: 'Asia/Kolkata', createdAt: now, updatedAt: now, managedBy: [], keySource: 'SERVER_SETTING' }],
   departmentLinks: [link('llllllll-0000-4000-8000-000000000001', MP, 'M Pillar', null), link('llllllll-0000-4000-8000-000000000002', DT, 'D Talk Corporation', null)],
   mappings: [{ id: 'mmmmmmmm-0000-4000-8000-000000000001', connectionId: CONN, externalEmployeeId: 9001, externalName: 'Divya', profileId: 'p1', profileName: 'Divya Sharma',
@@ -59,6 +59,13 @@ function api(req, res, body) {
     Object.assign(l, { branchExternalId: body.branchExternalId, branchName: body.branchExternalId === 300 ? 'DTalk' : body.branchExternalId === 121 ? 'M pillar corporation' : null });
     return ok(res, { id: l.id, branchExternalId: body.branchExternalId, mappedOutsideBranch: [] });
   }
+  if (p === `/crocodial/connections/${CONN}/account`) return ok(res, { connectionId: CONN, name: 'Crocodial account', accountLabel: null, health: 'OK', enabled: true, lastError: null, lastSuccessAt: now, lastSyncAt: now, timezone: 'Asia/Kolkata',
+    managersAvailable: false, counts: { branches: 2, mappedBranches: 1, unmappedBranches: 1, employees: 3, mappedEmployees: 1, unmappedEmployees: 2, leads: 10, calls: 20, unattributedLeads: 2, unattributedCalls: 5 },
+    branches: [{ id: 121, name: 'M pillar corporation', status: 'active', missing: false, employees: 1, leads: 4, calls: 8, link: { departmentId: MP, departmentName: 'M Pillar', division: 'SALES', enabled: true, leadImport: 'OFF', viaEveryBranch: false } },
+               { id: 300, name: 'DTalk', status: 'active', missing: false, employees: 2, leads: 6, calls: 12, link: null }],
+    employees: [{ id: 371, name: 'Supriya Mpillar', isActive: true, missing: false, branchIds: [121], branchNames: ['M pillar corporation'], calls: 8, leads: 4, lastCallAt: now, mappingStatus: 'APPROVED', mappedTo: 'Supriya Sales', mappedDepartment: 'M Pillar' },
+                { id: 9002, name: 'DT caller', isActive: true, missing: false, branchIds: [300], branchNames: ['DTalk'], calls: 12, leads: 6, lastCallAt: null, mappingStatus: null, mappedTo: null, mappedDepartment: null }],
+    syncErrors: [{ resource: 'leads', error: 'Crocodial refused the request', at: now }], overlaps: [{ connectionId: 'x', name: 'Other', sharedEmployees: 1, sharedBranches: 1 }] });
   if (/\/mapping-candidates$/.test(p)) return ok(res, []);
   res.writeHead(404, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `No fake for ${req.method} ${p}` } }));
@@ -97,6 +104,18 @@ try {
   const users = await page.getByLabel('Crocodial user').locator('option').allTextContents();
   check(users.some(u => u.includes('DT caller')) && users.some(u => u.includes('DT associate')) && !users.some(u => u.includes('Supriya')),
     'only DTalk branch users are offered for mapping into DTalk Sales', users);
+  // the account overview: loaded on request, shows the whole account and what is mapped, filters users, and never invents managers
+  check(calls.every(c => !c.path.endsWith('/account')), 'the account overview is not read until it is opened');
+  await page.getByTestId('croc-account-open').click();
+  await page.getByTestId('croc-account-counts').waitFor();
+  check(/Branches not mapped\s*1/.test(await page.getByTestId('croc-account-counts').innerText().then(t => t.replace(/\n/g, ''))), 'the overview counts unmapped branches');
+  check(await page.getByTestId('croc-account-branch').count() === 2 && await page.getByText('Not mapped').first().isVisible(), 'every branch of the account is listed, mapped or not');
+  check(await page.getByTestId('croc-overlaps').isVisible() && await page.getByTestId('croc-no-managers').isVisible(), 'an overlap is reported and missing manager data is stated, not guessed');
+  await page.getByLabel('Search users').fill('caller');
+  check(await page.getByTestId('croc-account-employee').count() === 1, 'users can be searched');
+  await page.getByLabel('Search users').fill('');
+  await page.getByLabel('Filter by mapping').selectOption('MAPPED');
+  check(await page.getByTestId('croc-account-employee').count() === 1, 'users can be filtered by mapping');
   check(errors.length === 0, 'no page errors', errors);
 } finally {
   await browser.close();
