@@ -118,6 +118,12 @@ what has not been sent).
 new service. History text (old invoice lines, audit entries, old migrations) is not rewritten. The usage import still accepts the old spelling.
 The three Excel templates and their builder scripts use "Crocodial".
 
+### Crocodial Integration > 1. Rollout: one branch at a time
+The Rollout card (Managing Director) has a **Branch** dropdown listing every branch (department) already in the CRM: the overview's `departments`
+plus any branch that already has a rollout row. Only the chosen branch's status (Allowed / Paused) and its Allow / Pause button are shown;
+switching branch updates the card without reloading. A branch with no rollout row yet shows Paused; Allow creates its row. Allow / Pause calls
+`croc_rollout_set` for that one branch only, so other branches keep their own status. No migration, API or data change.
+
 ## Manual configuration / review after deploying
 1. Run `supabase/run_these_3_migrations_handover_accounts_email_credentials.sql` once, deploy the app.
 2. Set `AUTOMATION_SECRET_KEY` (any long random string) on the server - required for temporary and panel passwords.

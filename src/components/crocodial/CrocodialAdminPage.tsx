@@ -259,6 +259,59 @@ const CountFrom: React.FC<{ mapping: CrocodialMapping; disabled: boolean; onSet:
   );
 };
 
+/**
+ * 1. Rollout: one branch (department) at a time. The dropdown lists every branch already in the CRM (the overview's `departments`, plus any
+ * branch that already has a rollout row); only the chosen branch's status and Allow / Pause are shown. A branch with no rollout row yet is
+ * "Paused" (the database default); Allow creates its row. Each action changes only the branch shown (croc_rollout_set takes that one id).
+ */
+const RolloutPanel: React.FC<{ data: CrocodialAdminOverview; busy: string | null; run: (key: string, fn: () => Promise<unknown>, text?: string, at?: string) => Promise<void> }> = ({ data, busy, run }) => {
+  const branches = useMemo(() => {
+    const byId = new Map<string, { id: string; name: string }>();
+    for (const d of data.departments ?? []) byId.set(d.id, { id: d.id, name: d.name });
+    for (const r of data.rollout) if (!byId.has(r.departmentId)) byId.set(r.departmentId, { id: r.departmentId, name: r.departmentName });
+    return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [data.departments, data.rollout]);
+  const [picked, setPicked] = useState('');
+  // keep the choice across reloads; fall back to the first branch that is allowed (else the first) until the administrator picks one
+  const selectedId = branches.some(b => b.id === picked) ? picked : (branches.find(b => data.rollout.some(r => r.departmentId === b.id && r.allowed)) ?? branches[0])?.id ?? '';
+  const branch = branches.find(b => b.id === selectedId);
+  const r = data.rollout.find(x => x.departmentId === selectedId);
+  const allowed = r?.allowed ?? false;
+  const toggle = async () => {
+    if (!branch) return;
+    if (allowed && !await confirmAction({ title: `Pause Crocodial for ${branch.name} Sales?`, description: "Its link is switched off and nobody's Crocodial data is shown or synced. Nothing is deleted; you can allow it again.", confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) return;
+    void run(`ro-${branch.id}`, () => crocodialApi.setRollout({ departmentId: branch.id, division: 'SALES', allowed: !allowed }));
+  };
+  return (
+    <Card className="p-4 space-y-3">
+      <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><ShieldCheck className="w-4 h-4" aria-hidden /> 1. Rollout</h2>
+      <p className="text-xs text-slate-500">Choose a branch to see or change its Crocodial rollout. Only allowed branches may use Crocodial. Every other branch is <b>not configured</b> and is never contacted.</p>
+      {branches.length ? (
+        <>
+          <Field label="Branch" htmlFor="croc-rollout-branch">
+            <select id="croc-rollout-branch" className={selectCls} value={selectedId} onChange={e => setPicked(e.target.value)} data-testid="croc-rollout-select">
+              {branches.map(b => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </Field>
+          {branch ? (
+            <ul className="divide-y divide-slate-100 text-sm" data-testid="croc-rollout">
+              <li key={`${branch.id}-SALES`} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                <span>{branch.name} · Sales {r?.note ? <span className="text-xs text-slate-500">({r.note})</span> : null}</span>
+                <span className="flex items-center gap-2">
+                  <Pill tone={allowed ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{allowed ? 'Allowed' : 'Paused'}</Pill>
+                  <button type="button" className={allowed ? btn.danger : btn.secondary} disabled={busy !== null} onClick={toggle}>
+                    {allowed ? 'Pause' : r ? 'Allow again' : 'Allow'}
+                  </button>
+                </span>
+              </li>
+            </ul>
+          ) : null}
+        </>
+      ) : <p className="text-xs text-slate-500">No branches have been created yet.</p>}
+    </Card>
+  );
+};
+
 export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope = 'MD' }) => {
   const isMd = scope === 'MD';
   const [data, setData] = useState<CrocodialAdminOverview | null>(null);
@@ -313,24 +366,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
 
       {isMd ? <CrocodialConnectionHealth reloadKey={reloads} /> : null}
 
-      {isMd ? <Card className="p-4 space-y-3">
-        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><ShieldCheck className="w-4 h-4" aria-hidden /> 1. Rollout</h2>
-        <p className="text-xs text-slate-500">Only these departments may use Crocodial. Every other department is <b>not configured</b> and is never contacted.</p>
-        <ul className="divide-y divide-slate-100 text-sm" data-testid="croc-rollout">
-          {data.rollout.map(r => (
-            <li key={`${r.departmentId}-${r.division}`} className="py-2 flex flex-wrap items-center justify-between gap-2">
-              <span>{r.departmentName} · Sales {r.note ? <span className="text-xs text-slate-500">({r.note})</span> : null}</span>
-              <span className="flex items-center gap-2">
-                <Pill tone={r.allowed ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{r.allowed ? 'Allowed' : 'Paused'}</Pill>
-                <button type="button" className={r.allowed ? btn.danger : btn.secondary} disabled={busy !== null}
-                  onClick={async () => { if (!r.allowed || await confirmAction({ title: `Pause Crocodial for ${r.departmentName} Sales?`, description: "Its link is switched off and nobody's Crocodial data is shown or synced. Nothing is deleted; you can allow it again.", confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) void run(`ro-${r.departmentId}`, () => crocodialApi.setRollout({ departmentId: r.departmentId, division: 'SALES', allowed: !r.allowed })); }}>
-                  {r.allowed ? 'Pause' : 'Allow again'}
-                </button>
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card> : null}
+      {isMd ? <RolloutPanel data={data} busy={busy} run={run} /> : null}
 
       <Card className="p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
