@@ -4591,6 +4591,18 @@ export const previousReportEditSchema = z
   .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
 export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;
 
+// ---- Supervision of the unified departments (International, Reseller) ----------------------------------------------------------
+export const unifiedSupervisionQuerySchema = z
+  .object({
+    section: z.enum(['OVERVIEW', 'TEAM', 'SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']).default('OVERVIEW'),
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    personId: uuidSchema.optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional()
+  })
+  .strict();
+export type UnifiedSupervisionQuery = z.infer<typeof unifiedSupervisionQuerySchema>;
 // ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
 const dswRangeOk = (v: { from: string; to: string }) => v.from <= v.to;
 const dswRangeShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 30;

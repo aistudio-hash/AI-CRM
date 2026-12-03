@@ -122,6 +122,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/operations/dashboard', handler: employees.dashboard },
   { method: 'GET', path: '/operations/departments/:id/activity', handler: employees.departmentActivity },
   { method: 'GET', path: '/operations/departments/:id', handler: employees.departmentDetail },
+  { method: 'GET', path: '/operations/unified-supervision', handler: employees.unifiedSupervision },
   { method: 'GET', path: '/department/employees', handler: employees.directory },
   { method: 'POST', path: '/department/employees/:id/assign-lead', handler: employees.assignToLead, options: S },
   { method: 'GET', path: '/department/employees/:id/assignments', handler: employees.assignments },

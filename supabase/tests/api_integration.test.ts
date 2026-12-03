@@ -15864,6 +15864,51 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'previous reports API: the AI Studio report is resubmitted for approval', r);
 }
 
+// --- Operations Head (function Sales) supervises International and Reseller: the supervision API (migration 20270329000100) ---
+{
+  const deps = (await db.query(`select id, slug from public.departments where slug in ('international', 'reseller')`)).rows as { id: string; slug: string }[];
+  const dep = (slug: string) => deps.find(d => d.slug === slug)!.id;
+  const teamOf = async (slug: string) => (await db.query(`select id from public.teams where department_id = $1 order by created_at limit 1`, [dep(slug)])).rows[0].id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const ops = await mkUser('usOps', 'us.ops@example.com', 'US Ops Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: dep('international'), provisioned_head_division: 'SALES', provisioned_operations_head: true });
+  await db.query(`insert into public.operations_head_departments (profile_id, department_id, granted_by) values ($1, $2, $4), ($1, $3, $4) on conflict do nothing`, [ops, dep('international'), dep('reseller'), sa.id]);
+  const iMem = await mkUser('usIMem', 'us.imem@example.com', 'US Intl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('international') });
+  await mkUser('usRMem', 'us.rmem@example.com', 'US Resl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('reseller') });
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  await db.query(`insert into public.attendance_records (profile_id, attendance_date, punch_in_at) values ($1, $2::date, ($2 || ' 10:45 Asia/Kolkata')::timestamptz) on conflict do nothing`, [iMem, today]);
+  try {
+    let r = await api('usOps', 'GET', '/operations/unified-supervision');
+    const rows = (r.json.data?.rows ?? []) as any[];
+    check(r.status === 200 && rows.map(x => x.name).sort().join() === 'International,Reseller', 'supervision API: an Operations Head (function Sales) sees International and Reseller, under their own names', r.json);
+    check(rows.find(x => x.name === 'International').employees >= 2 && rows.find(x => x.name === 'International').late >= 1, 'supervision API: attendance of International shows the late punch-in (after 10:30)', r.json);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?section=TEAM&departmentId=${dep('reseller')}`);
+    check(r.status === 200 && r.json.data.rows.length >= 1 && r.json.data.rows.every((x: any) => x.department === 'Reseller'), 'supervision API: the department filter narrows to Reseller', r.json);
+    for (const section of ['SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']) {
+      r = await api('usOps', 'GET', `/operations/unified-supervision?section=${section}`);
+      check(r.status === 200 && r.json.data.section === section, `supervision API: the ${section} section answers`, r.json);
+    }
+    r = await api('usOps', 'GET', '/operations/unified-supervision?section=BOGUS');
+    check(r.status === 422, 'supervision API: an unknown section is refused (422)', r);
+    r = await api('usOps', 'GET', '/operations/unified-supervision?departmentId=not-a-uuid');
+    check(r.status === 422, 'supervision API: a malformed department id is refused (422)', r);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?departmentId=${(await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id}`);
+    check(r.status === 404 || r.status === 403, 'supervision API: another department is not revealed', r);
+    r = await api('usIMem', 'GET', '/operations/unified-supervision');
+    check(r.status === 403, 'supervision API: a Team Member is refused (403)', r);
+    r = await api('sa', 'GET', '/operations/unified-supervision');
+    check(r.status === 200 && r.json.data.departments.length >= 2, 'supervision API: the Super Admin sees every unified department', r);
+    r = await api('usOps', 'GET', '/operations/dashboard');
+    check(r.status === 200 && (r.json.data.departments as any[]).some(d => d.name === 'International' && d.function === null), 'supervision API: the Operations dashboard treats International as a whole department (no Sales-only function)', r.json);
+  } finally {
+    await db.query(`delete from public.attendance_records where profile_id = $1`, [iMem]);
+  }
+}
+
 // --- Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view built from the daily reports, PDFs, forwarding to
 // HR / the Superadmin, the recipients' review; nobody else ---
 {

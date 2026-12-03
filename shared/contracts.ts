@@ -8477,6 +8477,29 @@ export interface PreviousReportDetail extends PreviousReportItem {
   revisions: PreviousReportRevision[];
 }
 
+// ---- Supervision of the unified departments (International, Reseller): migration 20270329000100 ----------------------------------
+export type UnifiedSupervisionSection = 'OVERVIEW' | 'TEAM' | 'SALES' | 'SUPPORT' | 'TASKS' | 'REPORTS' | 'PERFORMANCE' | 'MEETINGS';
+export interface UnifiedSupervisionOverviewRow {
+  id: string; name: string; employees: number; present: number; absent: number; late: number;
+  tasksAssigned: number; tasksCompleted: number; tasksPending: number; tasksOverdue: number; reportsSubmitted: number; reportsPending: number;
+  salesActivities: number; supportActivities: number; leads: number; appointments: number; ticketsOpen: number; ticketsResolved: number;
+}
+export interface UnifiedSupervision<Row = Record<string, unknown>> {
+  section: UnifiedSupervisionSection;
+  from: string; to: string; today: string;
+  /** The unified departments this person supervises (the selector's options, under their own names). */
+  departments: { id: string; name: string; slug: string }[];
+  teams: { id: string; name: string; departmentId: string }[];
+  people: { id: string; name: string; departmentId: string; teamId: string | null }[];
+  rows: Row[];
+  // section specific
+  stages?: Record<string, number>;
+  appointments?: Record<string, unknown>[];
+  customers?: number;
+  statuses?: Record<string, number>;
+  daily?: Record<string, unknown>[];
+  weekly?: Record<string, unknown>[];
+}
 // ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
 export type DswReportType = 'INDIVIDUAL' | 'TEAM' | 'DEPARTMENT';
 export type DswTarget = 'HR' | 'SUPER_ADMIN';

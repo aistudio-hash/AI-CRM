@@ -195,3 +195,17 @@ In International and Reseller, **Performance Management** is in the side panel o
 on the tasks their Team Lead gave them) and no performance page; the database refuses them as well. The Team Lead reviews the daily reports and finalizes each member's performance with a rating;
 the Department Head approves or returns the Team Lead's performance and reads the members'. Details: [TASK_DAILY_REPORTS_PERFORMANCE.md](TASK_DAILY_REPORTS_PERFORMANCE.md), section
 "International and Reseller: the strict hierarchy".
+
+# Operations Head over International and Reseller (migration 20270329000100)
+
+An Operations Head whose own function is **Sales** (the Sales CEO) could be given International and Reseller and still see none of their people, attendance, tasks, reports,
+customers or tickets. Cause: `private.scopes_of()` gave every assigned department the person's function (`profiles.head_division`), and a SALES-only scope matches no team of
+division `GENERAL` (the one team of a unified department) and hides Support. The migration makes the scope of a **unified** department (`departments.unified_sales_support`) the
+whole department for an Operations Head, like the Department Head of that department. Other departments keep the function; only the departments in `operations_head_departments`
+are reachable, so no Super Admin permission is granted. No row, department or person is created, renamed or changed.
+
+New page **International & Reseller** (her existing dashboard, first group of the menu, shown only when the database says she supervises a unified department): one department
+selector (All Assigned Departments / International / Reseller, taken from the database) plus team, employee and date filters over Overview (12 figures), Attendance (history by date, late =
+after 10:30), Team Members, Sales, Support, Assigned Tasks, Daily & Weekly Reports (weekly: only after submission up the chain), Performance and Meetings. It reads `unified_supervision(...)`
+(`GET /operations/unified-supervision`), read-only; Team Leads, Team Members and other departments' heads are refused. Tests: `supabase/tests/operations_unified_scope_test.sql`, the API block at the end of `api_integration.test.ts`.
+Rollout: run the migration in the Supabase SQL editor; the code works before (the page simply is not offered).
