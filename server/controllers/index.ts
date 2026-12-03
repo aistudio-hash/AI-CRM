@@ -88,6 +88,7 @@ export const employeesController = {
   dashboard: (async ctx => ok(await svc(ctx).employees.dashboard())) as Handler,
   departmentActivity: (async ctx => ok(await svc(ctx).employees.departmentActivity(ctx.params.id))) as Handler,
   departmentDetail: (async ctx => ok(await svc(ctx).employees.departmentDetail(ctx.params.id))) as Handler,
+  unifiedSupervision: (async ctx => ok(await svc(ctx).employees.unifiedSupervision(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).employees.directory(ctx.req.query))) as Handler,
   assignToLead: (async ctx => ok(await svc(ctx).employees.assignToLead(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   assignments: (async ctx => ok(await svc(ctx).employees.assignments(ctx.params.id))) as Handler

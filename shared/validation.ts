@@ -4590,3 +4590,16 @@ export const previousReportEditSchema = z
   .strict()
   .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
 export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;
+
+// ---- Supervision of the unified departments (International, Reseller) ----------------------------------------------------------
+export const unifiedSupervisionQuerySchema = z
+  .object({
+    section: z.enum(['OVERVIEW', 'TEAM', 'SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']).default('OVERVIEW'),
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    personId: uuidSchema.optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional()
+  })
+  .strict();
+export type UnifiedSupervisionQuery = z.infer<typeof unifiedSupervisionQuerySchema>;
