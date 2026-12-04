@@ -62,14 +62,6 @@ const openReports = async p => {
 };
 const tab = (p, name) => p.getByRole('tab', { name });
 const titleCount = (p, title) => p.evaluate(t => document.body.innerText.split(t).length - 1, title);
-// (20270401000100) open every box of the daily report hierarchy (departments, sections, teams) so every employee card shows
-const expandAll = async p => {
-  for (let i = 0; i < 40; i++) {
-    const closed = p.locator('[data-testid="daily-report-hierarchy"] button[aria-expanded="false"]:not([data-testid])').first();
-    if (!(await closed.count())) break;
-    await closed.click();
-  }
-};
 
 // ------------------------------------------------------------------ fixture
 const sa = await idOf('root@amuwa.com');
@@ -135,14 +127,13 @@ await lead.screenshot({ path: `${OUT}/reports-2-team-lead.png`, fullPage: true }
 // (20270401000100) the Department Head sees it at once in Department Reports: no Team Lead approval is needed (the review queue waits for it)
 await expect(!/Friday sales report/.test(await text(head)), 'the Department Head\'s optional review queue waits for the Team Lead');
 await tab(head, /^Department Reports/).click();
-await head.getByRole('tab', { name: 'Team Member Reports' }).click();
-await expandAll(head);
 await live(head, () => [...document.querySelectorAll('[data-testid="daily-report-person"]')].some(e => /Rahul Mehta/.test(e.textContent) && e.getAttribute('data-status') === 'SUBMITTED'),
   'the Department Head sees Rahul\'s report at once, before the Team Lead approves it');
 await head.getByRole('button', { name: 'View Rahul Mehta\'s daily report' }).click();
 await wait(head, '[data-testid="daily-report-detail"]', 'the report did not open for the Department Head');
-await expect(/Not reviewed/.test(await head.getByTestId('daily-report-detail').innerText()), 'it opens in full, shown as not reviewed yet');
-await head.keyboard.press('Escape');
+await live(head, () => /Not reviewed/.test(document.querySelector('[data-testid="daily-report-detail"]')?.innerText ?? ''), 'it opens in full, shown as not reviewed yet');
+ok('it opens in full, shown as not reviewed yet');
+await head.getByTestId('close-report').click();
 await tab(head, /^Review Queue/).click();
 
 // ------------------------------------------------------------------ 3. the Team Lead approves (stage 1): not final
@@ -175,19 +166,19 @@ await lead.getByRole('button', { name: /^Fully approved/i }).click();
 await live(lead, () => /Friday sales report/.test(document.body.innerText), 'the Team Lead finds it under Fully approved');
 await live(head, () => !/Review tasks and decide/.test(document.body.innerText), 'the Department Head\'s pending list is empty again');
 await tab(head, /^Department Reports/).click();   // (20270401000100) every report at once: Team Lead Reports / Team Member Reports
-await head.getByRole('tab', { name: 'Team Member Reports' }).click();
-await expandAll(head);
-await live(head, () => [...document.querySelectorAll('[data-testid="daily-report-person"]')].some(e => /Rahul Mehta/.test(e.textContent) && /Reviewed/.test(e.textContent)),
-  'the Department Head\'s team box shows the report as reviewed');
+// the review is information only: the card keeps its Submitted status, the opened report says it was reviewed
+await live(head, () => [...document.querySelectorAll('[data-testid="daily-report-person"]')].some(e => /Rahul Mehta/.test(e.textContent) && e.getAttribute('data-status') === 'SUBMITTED'),
+  'the Department Head still sees the report as Submitted');
+await head.getByRole('button', { name: 'View Rahul Mehta\'s daily report' }).click();
+await live(head, () => /Reviewed/.test(document.querySelector('[data-testid="daily-report-detail"]')?.innerText ?? ''), 'the opened report shows it was reviewed');
 await head.screenshot({ path: `${OUT}/reports-4-team-box.png`, fullPage: true });
 
 // ------------------------------------------------------------------ 5. the Operations Head
 await live(opsHead, () => /Operations|Wabastore/.test(document.body.innerText), 'the Operations Head sees the department');
 // (20270401000100) the Operations Head opens the department down to the Team Member's own report
-await live(opsHead, () => document.querySelectorAll('[data-testid="daily-report-hierarchy"] button[aria-expanded]').length > 0, 'the department boxes show');
+await live(opsHead, () => !!document.querySelector('[data-testid="section-department-heads"]'), 'the report sections show');
 const opsText = await text(opsHead);
-await expect(/Department Head:/.test(opsText) && /submitted/i.test(opsText), 'the department box names the Department Head and the submission counts', opsText.slice(0, 400));
-await expandAll(opsHead);
+await expect(/Department Head Reports/.test(opsText) && /Reports Submitted/.test(opsText), 'the Department Head Reports section and the submission counts', opsText.slice(0, 400));
 await live(opsHead, () => [...document.querySelectorAll('[data-testid="daily-report-person"]')].some(e => /Rahul Mehta/.test(e.textContent) && e.getAttribute('data-status') === 'SUBMITTED'),
   'the Operations Head sees the Team Member\'s report in the department\'s Team Member Reports');
 await opsHead.screenshot({ path: `${OUT}/reports-5-operations.png`, fullPage: true });

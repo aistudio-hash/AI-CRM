@@ -119,3 +119,35 @@ Run `20270401000100_daily_report_direct_visibility.sql` in the Supabase SQL edit
 * The *Daily reports: direct visibility* block of `api_integration.test.ts`.
 * Browser: `supabase/tests/e2e/run-daily-report-hierarchy.sh` (the form without tasks, the three dashboards, the report in full, filters, live update,
   phone width). `reports-approval`, `previous-reports` and `design-studio-weekly` use the *Review Queue* tab for the optional reviews.
+
+## Daily Reports redesign (one layout at every level)
+
+The screens above were redesigned so every level reads the same way (no database change; the data is still `daily_reports_hierarchy` and
+`daily_report_view`). Order on the page: heading, filter bar, compact summary, one section per designation, one card per employee, the report
+opening inside its card.
+
+| Dashboard | Heading | Filters (same bar, same style) | Sections |
+| --- | --- | --- | --- |
+| Operations Head / Super Admin | Department Reports | **Department** (All Assigned Departments + each assigned department), Date, Employee Name, Report Submission Status | Department Head Reports, Team Lead Reports, Team Member Reports |
+| Department Head | Department Reports | **Team Lead / Team** (All Teams + each team, named by its Team Lead), Date, Employee Name, Report Submission Status | Team Lead Reports, Team Member Reports |
+| Team Lead | Team Member Reports | **Team Member** (All Team Members + each member of their team), Date, Report Submission Status | Team Member Reports |
+| Team Member | My Reports | Date, Report Submission Status; *Previous Reports* and *Submit Daily Report* buttons | a card per day (today shows *Not Submitted* until a report is sent) |
+
+* **Date** defaults to today; any earlier date can be chosen. **Clear Filters** goes back to today with no other filter. Every change reloads the cards
+  and the summary at once.
+* **Summary**: Total Employees, Reports Submitted, Reports Pending, counted from the cards on screen (they always match).
+* **Cards**: name, designation, department (Operations Head), team, **Submitted** / **Not Submitted** (an employee who sent nothing is still shown),
+  submission time and **View Report**. Approval is never the card's status; *No report due* is shown on a day nobody expected a report (leave, holiday).
+* **View Report** opens the report inside the card (no other page): employee, designation, department, team, report date, submission time, Work Completed
+  (max 150 words), Work Pending (max 100), Additional Note (max 50) in full, and the assigned tasks only when the report links any (*Submitted without
+  assigned tasks.* otherwise). **Close Report** closes it. Each card opens and closes on its own. Reviewing stays optional (*Review (optional)*), and
+  the review status is shown inside the report as information only.
+* Selecting a Team Lead (Department Head) shows that Team Lead's own report and the reports of their team's members. The Team Lead's member filter
+  narrows the cards of their own team (the database already lists only that team).
+* The Team Member's card offers View Report, **Edit** (a draft or a report sent back: the form; a submitted report: the existing edit and resubmit of
+  Previous Reports, which the database allows or refuses) and **History** (the existing report dialog with its approval history).
+* The Operations Head's *Weekly Department View* no longer repeats "Department Head daily reports awaiting your decision"; those optional decisions are in
+  *Weekly Approvals*. Weekly reports, PDF downloads, HR forwarding and AI Studio's own reports are unchanged.
+
+Browser test: `supabase/tests/e2e/run-daily-report-hierarchy.sh` (the three dashboards and My Reports, every filter, the summary against the cards, cards
+opening independently, a report with and one without tasks, an earlier date, phone width).
