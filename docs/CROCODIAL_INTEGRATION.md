@@ -850,10 +850,22 @@ account's overview and never on a department dashboard, and lead import holds a 
 7. Switch the link on (pilot first), then lead import only if wanted (Sales only).
 
 A CRM department that has no team of the division has no eligible employees for it: a Sales rollout needs a Sales team in the department, a Support rollout a Support team (Super Admin > Departments / Teams).
+**Exception, migration `20270401000100_crocodial_unified_departments.sql`:** International and Reseller are *unified* Sales-and-Support departments; the CRM does not allow a Sales or Support team there (their staff sit in a General team).
+For them an active member of the department is eligible for either division. Every other department is unchanged: a Support employee is still refused for Sales and the reverse.
+
+### Testing on the test site (test.amuwacorporation.com) with made-up staff
+
+1. Build the testing database (`scripts/staging/apply-migrations.sh`, `docs/TESTING_ENVIRONMENT.md` §3) and create the first Super Admin (`npm run bootstrap:super-admin`).
+2. Paste `scripts/staging/seed-crocodial-test-staff.sql` into the **staging** SQL editor. It adds three active team members per department and division ("QA Wabastar Sales 1", e-mail `qa.crm.wabastar.sales.1@example.com`, no password, never mailed) for D Talk Corporation, Digitree Infotech,
+   M Pillar Corporation, Wabastar, Wabastore and Whatsbox (Sales and Support each) and International (General team, eligible for both). It is safe to run again, refuses a database without a Super Admin and a database that looks like production (more than 20 users with a real e-mail address), and changes no existing user.
+3. Add the `CROCODIAL_TOKEN_*` secrets to the `ai-crm-staging` Worker, add the connection, run Test connection, then follow *Setting up an Admin account*. Map each real Crocodial user to a "QA" employee of the right department and division.
+   Check: Sales mapping lists only that department's Sales QA staff; Support lists only Support QA staff; another department's staff never appear.
+
+
 
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql`, then `20270401000100_crocodial_unified_departments.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
