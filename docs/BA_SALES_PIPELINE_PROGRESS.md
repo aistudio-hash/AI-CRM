@@ -66,7 +66,7 @@ the same demos") so nothing is done twice. What this branch adds on top of stagi
 
 ## PR 1: files
 
-- `supabase/migrations/20270401000100_ba_sales_pipeline.sql` (new)
+- `supabase/migrations/20270402000100_ba_sales_pipeline.sql` (new)
 - `supabase/tests/ba_sales_pipeline_test.sql` (new), `supabase/tests/run.sh` (one line)
 - `shared/contracts.ts`, `shared/validation.ts` (BA block only)
 - `server/repositories/BusinessAssociateRepository.ts`, `server/services/BusinessAssociateService.ts`, `server/controllers/index.ts`, `server/routes.ts` (`POST /ba/contacts/:id/contact-log`)
@@ -76,7 +76,7 @@ the same demos") so nothing is done twice. What this branch adds on top of stagi
 
 ## Migrations to run on staging (in order)
 
-1. `supabase/migrations/20270401000100_ba_sales_pipeline.sql`
+1. `supabase/migrations/20270402000100_ba_sales_pipeline.sql`
 
 ## Tests
 
