@@ -29,11 +29,13 @@ import { DemoSchedulePage } from './DemoSchedulePage';
 import { AssignedLeadsPage } from './AssignedLeadsPage';
 import { useOpenSyncRequest } from './syncEvents';
 import { ScopePage } from './ScopePage';
+import { DigitalProfilePage } from './DigitalProfilePage';
+import { ResearchWorkspacePage } from './ResearchWorkspacePage';
 import { SubscriptionsPage } from './SubscriptionsPage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 
-export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management';
+export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
 /** The pages of the Business Associate pages that also take a client (and document) to open. */
 type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
@@ -101,7 +103,7 @@ const SECTIONS_OF_NAV = [
 const SEGMENT: Record<Section, string> = {
   ...FIELD_VISIT_SEGMENT,
   home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
-  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management',
+  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management', 'digital-profile': 'digital-profile', research: 'research',
   quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
   customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
   settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
@@ -215,6 +217,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
+          {page === 'digital-profile' && <DigitalProfilePage key={key} go={go} initialContactId={target.contactId} />}
+          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}

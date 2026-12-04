@@ -132,3 +132,56 @@ Known test issues that are not this branch's:
   Kanban). Merging them into one page is a later design decision.
 - Known gaps: Lost contacts still count as open load when picking a BA; a completed demo still moves the contact to Scope pending, not Demo
   completed; the Kanban shows the newest 100 leads of a filter.
+
+## 8. Research engine: state at end of 3 Dec 2026 (branch `claude/ba-digital-profile`, nothing committed yet)
+
+Details are in `docs/BA_SALES_PIPELINE_PROGRESS.md` ("Digital Profile" and "Research engine" sections) and `research-worker/README.md`. Staging database only; never production.
+
+**Built and verified**
+- Free local worker (`research-worker/`, Playwright + Chromium): website analysis, competitors (OpenStreetMap + site check), retry of failed checks, plain-word errors, address guard on every request and redirect.
+- Instagram reader: opens only the profile the client's own website links to, logged out. No link = "Requires manual confirmation" (never a gap).
+- Google: listing link and self-stated rating from the client's website, plus a logged-out Google Maps search (rating labelled "on Google"; name must match; consent/CAPTCHA = Access restricted).
+- Sales pitch tab (`src/lib/baPitch.ts`): built only from the stored report, editable, Copy, Reset. Edits are kept in the browser only.
+- Checks: worker 186 (guard 36, probe 6, analysis 16, social 34, google 23, competitors 23, runner 56, worker 11), app view 29, pitch 16. Typecheck and Vite build clean. Real end-to-end runs done on the test project (full run, retry, Instagram/Google run).
+- No new migration for the Instagram / Google / pitch work (the report is JSON). The retry migration `20270331000100_ba_research_retry.sql` was already run by the owner on the test project.
+
+**Decisions taken on 4 Dec 2026**
+1. Instagram: traffic for `www.instagram.com` goes straight through the browser (guard on the first address, every redirect hop checked after the load). Profiles now read for real.
+2. Google Maps: read logged-out by `src/google.mjs` (rating only; the review count is not shown to a logged-out visitor). A consent or CAPTCHA page is "Access restricted" and is never answered or worked around. The owner's request to bypass CAPTCHAs and to download and run Obscura was declined (not allowed; Obscura is an unvetted binary). The owner will think about another way to get review counts and text.
+
+**Possible next work**
+- Save pitch edits in the CRM (needs a new table and migration, owner runs it).
+- Identity matching (is this the right business?); stop the retry button counting dead domains.
+- Not checked yet: the "worker offline" notice, the Telecaller to BA hand-over with a real Telecaller sign-in, and the worker only works while it is running (nothing runs it for the staging site).
+- Commit and push to `staging` via a pull request, listing the migrations for the owner (`20270330000100_ba_research_jobs.sql`, `20270331000100_ba_research_retry.sql`). No commit has been made.
+
+**Local state to remember**
+- Test lead `[SAMPLE] Example Traders` (category Dental clinic, city Pune, website python.org, set back after the Instagram test). Dev server on http://localhost:3000 with staging env vars; start the worker with `cd research-worker && npm run worker:once` (needs `npm run build` after `server/ba/researchRecommend.ts` changes).
+
+## 4 Dec 2026 (later): network-level SSRF fix, Google gating, reuse of the Customer Qualification engine
+- **Network-level fix (done, tested):** the research browser now goes through a local egress proxy (`research-worker/src/egress.mjs`). The proxy resolves each name once, accepts it only when every answer is a public address, allows ports 80 and 443 only, refuses localhost and the CRM's own database hosts, and connects to the address it checked (no DNS-rebinding window). Chromium is launched with `--proxy-server`, no DNS of its own, no QUIC, no WebRTC leaks. Redirects, images, scripts, iframes, fetch, beacons, WebSockets, popups and service workers all go through it; a spy and a loopback canary prove "never contacted" (60 checks). The earlier per-request `direct` exception for Instagram is gone: Instagram now loads natively through the proxy and the real profile is read (`@mozilla`: 66K followers, 554 posts). `guard.mjs` `isPublicIp` was rewritten after the test found `[::ffff:127.0.0.1]` treated as public (50 checks).
+- **Google Maps reading is OFF by default** (`RESEARCH_GOOGLE_MAPS_READ=1` turns it on): Google's Maps Platform terms forbid scraping and storing Maps content. The report has an "Open Google Reviews" link for the BA to check by hand. The official Places API (India free caps; needs a key and billing) is a possible later provider and was not activated.
+- **Obscura / CAPTCHA:** both requests declined (unvetted binary; CAPTCHA bypass is against the rules this work follows).
+- **Reuse of the Customer Qualification engine:** see `docs/BA_RESEARCH_REUSE_COMPARISON.md`. Vendored pinned copy + `src/cq.mjs` bridge (niche rules for competitors, rating parsing), `src/reuse.mjs` (reuse of a client's own saved report, per-section freshness, selective refresh), product tie-break and labelled general suggestions in `server/ba/researchRecommend.ts`. Screen shows relevance and reasons per competitor, "Not shown as competitors" with sources, the reuse note and the suggestions.
+- **Checks (4 Dec):** worker guard 50, probe 6, analysis 18, social 32, google 22, egress 60, competitors 24, cq 27, reuse 19, runner 71, worker 18; recommend unit 14; typecheck clean. Real staging runs on the test lead: a second job in the same minute reused the saved report whole (under a second); changing the category to "Saree shop" redid only the competitors; the screened result was "no competitor" with 3 rejections and 2 chains shown as reference (open map data had no website or goods tags for them). The test lead was set back to "Dental clinic".
+- **Not done yet:** n8n workflow read (needs a fresh sign-in), a receiver for Customer Qualification reports, persisted pitch edits (migration), identity candidate list with BA-confirmed branch, free-source benchmarks (dataset downloads need permission), QA-account end-to-end run (a person signs in), app-wide `npm run test:unit` and `test:db`, commit and PR into `staging`.
+
+## Stop point, 4 Dec 2026 (session ended on request; the Claude Code account is being changed)
+Branch `claude/ba-digital-profile`. **Nothing is committed** (the whole branch, including the Digital Profile and research engine work, is still uncommitted). Test project only; production was never touched.
+
+**Done after the section above (all in the working tree):**
+- Freshness fix: the competitor section now stores `checkedAt`; `planReuse` ages an empty competitor list by that, and a reused report keeps pointing at the original job and its date (`reusedFrom`).
+- Related ("adjacent") businesses are no longer counted or pitched as competitors: competitors card, table label "(related business)", pitch insights (`src/lib/baResearch.ts`, 3 new view checks).
+- The per-job budget of site openings goes first to tag-confirmed competitors (test fails without the fix).
+- Real-data before/after test: `test/fixtures/cq/osm-pune-saree.json` (30 open-map listings for a saree shop in Pune, phones removed). Before the niche rules the worker listed a menswear chain, a children's shop and a department store as competitors; after, none is a competitor, 19 are kept apart with reasons and map sources, 2 chains are references.
+- Docs: `docs/BA_RESEARCH_REUSE_COMPARISON.md` (the comparison asked for), the sections in this file and in the progress file, `research-worker/README.md`.
+- Last verified before the final edits: worker suite 50 / 6 / 18 / 32 / 22 / 60 / 24 / cq 31 / reuse 23 / runner 73 / worker 18 and view 37, recommend 14 all passed; typecheck clean (before the last two edits); `npx vite build` exit 0. The last full worker-suite and typecheck rerun after the final edits was **interrupted, so rerun both**: `cd research-worker; npm test` and `npm run typecheck`.
+- `npm run build` fails on this machine because `scripts/copy-ocr-assets.mjs` breaks on the space in the folder path (`C:C:...%20...`), and `npm run test:unit` cannot start from cmd. Use `npx vite build` and `bash supabase/tests/run-unit.sh`. A background unit run was started (log: scratchpad `unit2.log`); its result was not read: **rerun `bash supabase/tests/run-unit.sh` and name any failure**. `test:db` and `test:api` were not run this round (no migration changed).
+- Test lead on the staging project: category back to "Dental clinic", website back to https://www.python.org/.
+
+**Still open (in this order):**
+1. **n8n workflow `Zc1NX00hZe3q8Dew` was NOT read.** Sign in again at https://koku.app.n8n.cloud/ in the built-in browser (the session expired; the REST endpoint answered 401). Read only: node list, Code nodes, executions. Never Execute, Publish, Save or Activate. Scrub owner answers and phone numbers before anything reaches a fixture or doc. Then update sections 5 and 8 of the comparison doc.
+2. Rerun the checks above; look at the `.gitignore` diff (adds `research-worker/src/generated/`); keep `src/generated/` and the scratchpad out of the commit; commit; draft the PR body (no new migrations this round; the owner runs `20270330000100_ba_research_jobs.sql` and `20270331000100_ba_research_retry.sql`, plus `20270329000100_ba_digital_profile.sql` if not yet run) and the compare link `staging...claude/ba-digital-profile`; ask before pushing (AGENTS.md also wants `test:db` green).
+3. A receiver for Customer Qualification reports (they go to another project's `lead-update` function; the CRM has none): needs the owner's decision.
+4. Persisted pitch edits (migration, API, UI), identity candidate list with BA-confirmed branch, free-source benchmarks (dataset downloads need permission), real end-to-end run with the QA accounts (a person signs in).
+5. Limits to keep telling the owner: niche rules are fashion-only; open map data is thin (a live Pune saree run gave no competitor, honestly); Google reading is off by default; Obscura and CAPTCHA bypass were declined.

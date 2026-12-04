@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CalendarPlus, Columns3, Download, Eye, FilePlus2, FileSignature, List, Phone, PhoneCall, Search, Sparkles } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Columns3, Download, Eye, FilePlus2, FileSignature, Globe, List, Microscope, Phone, PhoneCall, Search, Sparkles } from 'lucide-react';
 import {
   BA_CONTACT_CHANNELS, BA_LEAD_FILTERS, BA_STAGES, BA_STAGE_LABELS,
   type BaContactChannel, type BaContactDetail, type BaContactList, type BaContactRow, type BaLeadFilter, type BaStage
@@ -299,6 +299,8 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
             {!c.converted && <button type="button" className={tcBtn.primary} onClick={() => setLogging(true)}><PhoneCall className="w-4 h-4" aria-hidden="true" /> Log contact</button>}
             <button type="button" className={tcBtn.secondary} onClick={() => go('quotation', { contactId: c.id })}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Quotation</button>
             <button type="button" className={tcBtn.secondary} onClick={() => go('demos', { contactId: c.id, newDemo: true })}><CalendarPlus className="w-4 h-4" aria-hidden="true" /> Schedule demo</button>
+            <button type="button" className={tcBtn.secondary} onClick={() => go('digital-profile', { contactId: c.id })}><Globe className="w-4 h-4" aria-hidden="true" /> Digital profile</button>
+            <button type="button" className={tcBtn.secondary} onClick={() => go('research', { contactId: c.id })}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
             <button type="button" className={tcBtn.secondary} onClick={() => go('scope', { contactId: c.id })}><FileSignature className="w-4 h-4" aria-hidden="true" /> Scope of Project</button>
           </>
         }

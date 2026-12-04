@@ -2029,6 +2029,8 @@ export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });
 // Business Associate: client research (web). force = search again even when a result of the last 30 days is stored.
 export const baResearchSchema = z.object({ force: z.boolean().optional() }).strict();
+// Business Associate: Digital Profile. website = the address to check; left out, the Scope profile's (or a verified research) website is used.
+export const baDigitalProfileSchema = z.object({ website: trimmed(300).optional() }).strict();
 
 const instant = z.string().datetime({ offset: true, message: 'Enter a valid date and time.' });
 const baDemoFields = z.object({

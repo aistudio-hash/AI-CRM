@@ -4216,6 +4216,146 @@ export interface BaClientResearch {
   /** true when this is a stored result (no new web search was made) */
   cached: boolean;
 }
+// ---- Business Associate: Digital Profile (20270329000100): what the client's website and social presence show, each finding with its source and time
+export type DpStatus = 'FOUND' | 'NOT_FOUND' | 'UNKNOWN';
+export type DpGroup = 'BASICS' | 'CONTENT' | 'MOBILE' | 'CONTACT' | 'TOOLS' | 'FILES';
+export interface DpCheck {
+  key: string;
+  group: DpGroup;
+  label: string;
+  status: DpStatus;
+  detail: string | null;
+  evidenceUrl: string | null;
+  checkedAt: string;
+}
+export type DpPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'LINKEDIN' | 'YOUTUBE' | 'X' | 'PINTEREST';
+export interface DpSocial {
+  platform: DpPlatform;
+  handle: string | null;
+  url: string;
+  source: 'WEBSITE' | 'RESEARCH';
+  sourceUrl: string;
+}
+export interface BaDigitalAnalysis {
+  websiteUrl: string | null;
+  fetchedUrl: string | null;
+  httpStatus: number | null;
+  /** true when the page is a JavaScript shell, so a signal missing from its HTML proves nothing */
+  jsRendered: boolean;
+  checks: DpCheck[];
+}
+export interface BaDigitalProfile {
+  id: string;
+  contactId: string;
+  websiteUrl: string | null;
+  websiteSource: 'TYPED' | 'SCOPE_PROFILE' | 'RESEARCH' | null;
+  analysis: BaDigitalAnalysis;
+  social: DpSocial[];
+  createdAt: string;
+}
+
+// ---- Business Associate: research jobs and reports (20270330000100)
+export type ResearchState = 'VERIFIED_PRESENT' | 'NOT_DETECTED' | 'NO_VERIFIED_RESULT' | 'UNABLE_TO_VERIFY' | 'ACCESS_RESTRICTED' | 'NOT_APPLICABLE' | 'REQUIRES_CONFIRMATION';
+export type ResearchFindingKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'google_listing' | 'instagram' | 'social_activity' | 'ads_pixel' | 'ecommerce' | 'contact_form' | 'mobile';
+/** One thing the research looked for: what it found, where, and when. Nothing is a finding without its evidence. */
+export interface ResearchFinding {
+  key: ResearchFindingKey;
+  state: ResearchState;
+  evidenceUrl: string | null;
+  detail: string | null;
+  checkedAt: string;
+}
+export interface ResearchRecommendation {
+  findingKey: ResearchFindingKey;
+  finding: string;
+  evidenceUrl: string | null;
+  problem: string;
+  serviceCode: string;
+  serviceName: string;
+  why: string;
+  benefit: string;
+  discoveryQuestion: string;
+  demoFeature: string;
+  confidence: 'HIGH' | 'MEDIUM';
+  priority: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+/** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+export interface BaResearchJob {
+  id: string;
+  contactId: string;
+  status: BaResearchJobStatus;
+  /** The stage the worker is really in (never simulated). */
+  stage: string | null;
+  stagesDone: string[];
+  /** What could not be done, kept with a partial result. */
+  error: string | null;
+  /** True when this job only redid the checks that could not be verified before. */
+  retry?: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+/** A nearby business found in open map data. `signals` are the page checks of its website; with no website listed every column is "to confirm", never "has none". */
+export interface ResearchCompetitor {
+  name: string;
+  website: string | null;
+  phone: string | null;
+  sourceUrl: string | null;
+  signals: Record<'website' | 'booking' | 'whatsapp' | 'chat' | 'mobile', ResearchState>;
+  /** Why its website could not be checked, in plain words (null when it was read or has no website listed). */
+  note?: string | null;
+  /** Set when the Customer Qualification niche rules judged it: "direct" sells what the client sells, "adjacent" is related. */
+  relevance?: 'direct' | 'adjacent';
+  reason?: string | null;
+  checkedAt: string;
+}
+/** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
+export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
+export interface ResearchCompetitorSection {
+  state: ResearchState;
+  detail: string | null;
+  /** When the lookup was made (an empty list has no per-item time to age by). */
+  checkedAt?: string;
+  items: ResearchCompetitor[];
+  /** Whether the niche rules were applied. Without them the list is the open map's own category, not checked for what each business sells. */
+  screening?: { applied: boolean; note?: string; ownNiche?: string | null; nicheStatus?: string };
+  rejected?: ResearchRejectedCompetitor[];
+  /** Big chains: shown as a reference, never as a local competitor. */
+  reference?: ResearchRejectedCompetitor[];
+}
+/** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
+export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
+/** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
+export interface BaResearchReport {
+  business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null };
+  /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
+  reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
+  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  suggestions?: ResearchSuggestion[];
+  identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
+  competitors?: ResearchCompetitorSection;
+  reviews?: ResearchReviews;
+  /** The Instagram handle the client's website links to (null when none was found). */
+  social?: { instagramHandle: string | null };
+  findings: ResearchFinding[];
+  recommendations: ResearchRecommendation[];
+  /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
+  toConfirm: ResearchFindingKey[];
+  sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+}
+export interface BaResearchReportRow {
+  id: string;
+  contactId: string;
+  jobId: string | null;
+  report: BaResearchReport;
+  createdAt: string;
+}
+export interface BaResearchStatus {
+  job: BaResearchJob | null;
+  report: BaResearchReportRow | null;
+}
 export interface ServicePrice {
   serviceCode: string;
   name: string;

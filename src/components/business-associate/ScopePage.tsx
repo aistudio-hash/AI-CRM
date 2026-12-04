@@ -12,9 +12,9 @@ import type { BaNavigate } from './BusinessAssociateDashboard';
 import { ClientResearchPanel } from './ClientResearchPanel';
 import { DocBadge, notifyBaChanged, openFile, useContactOptions } from './ui';
 
-export const ScopePage: React.FC<{ go: BaNavigate; initialContactId?: string; initialScopeId?: string }> = ({ initialContactId, initialScopeId }) => {
+export const ScopePage: React.FC<{ go: BaNavigate; initialContactId?: string; initialScopeId?: string }> = ({ go, initialContactId, initialScopeId }) => {
   const [scopeId, setScopeId] = useState<string | null>(initialScopeId ?? null);
-  if (scopeId) return <ScopeEditor id={scopeId} onClose={() => setScopeId(null)} onOpen={setScopeId} />;
+  if (scopeId) return <ScopeEditor id={scopeId} go={go} onClose={() => setScopeId(null)} onOpen={setScopeId} />;
   return <ScopeStart initialContactId={initialContactId} onOpen={setScopeId} />;
 };
 
@@ -134,7 +134,7 @@ const parseContent = (c: unknown): ScopeContent => {
   return r.success ? r.data : EMPTY_SCOPE_CONTENT;
 };
 
-const ScopeEditor: React.FC<{ id: string; onClose: () => void; onOpen: (id: string) => void }> = ({ id, onClose, onOpen }) => {
+const ScopeEditor: React.FC<{ id: string; go: BaNavigate; onClose: () => void; onOpen: (id: string) => void }> = ({ id, go, onClose, onOpen }) => {
   const [doc, setDoc] = useState<BaScope | null>(null);
   const [title, setTitle] = useState('');
   const [inputs, setInputs] = useState<Record<string, string>>({});
@@ -218,6 +218,7 @@ const ScopeEditor: React.FC<{ id: string; onClose: () => void; onOpen: (id: stri
 
       <SectionCard title="A. Client and business profile" busy={busy} canAi={false}>
         <ClientResearchPanel contactId={doc.contactId} inputs={inputs} disabled={ro} onApply={v => setInputs(x => ({ ...x, ...v }))} />
+        <p className="text-xs text-slate-600">Website and social checks for this client: <button type="button" className="text-blue-600 underline" onClick={() => go('digital-profile', { contactId: doc.contactId })}>open the Digital Profile</button>.</p>
         <Field label="Document title" htmlFor="sc-title"><input id="sc-title" className={tcInput} disabled={ro} maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></Field>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Client name" htmlFor="sc-cname"><input id="sc-cname" className={`${tcInput} bg-slate-50`} readOnly value={doc.client?.name || ''} /></Field>

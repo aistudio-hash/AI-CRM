@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema,
+  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
@@ -12,6 +12,8 @@ import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
 import { researchClient, researchSettings, type ResearchSettings } from '../ba/research.js';
+import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
+import type { safeGet } from '../net/safeFetch.js';
 // pdf-lib is loaded only when a quotation / scope PDF is drawn, not on every start of the API.
 const baPdf = () => import('../ba/pdf.js');
 import type { BusinessAssociateRepository } from '../repositories/BusinessAssociateRepository.js';
@@ -31,7 +33,8 @@ export class BusinessAssociateService {
   constructor(
     private readonly repo: BusinessAssociateRepository,
     private readonly storage: StorageRepository,
-    private readonly research_: { settings?: () => ResearchSettings; fetch?: typeof fetch } = {}
+    private readonly research_: { settings?: () => ResearchSettings; fetch?: typeof fetch } = {},
+    private readonly digital_: { get?: typeof safeGet } = {}
   ) {}
 
   home(): Promise<BaHome> { return this.repo.home(); }
@@ -227,6 +230,33 @@ export class BusinessAssociateService {
       throw err;
     }
     return this.repo.researchRecord(id, begin.key || '', out);
+  }
+
+  // ---- Digital Profile: the client's website and social presence (no AI, no paid service)
+  /** The last Digital Profile of this client, with no web call. */
+  digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
+  // Research runs in a separate worker: these only queue, cancel and read. The database decides who may (own client only to queue and cancel).
+  researchStatus(contactId: unknown): Promise<BaResearchStatus> { return this.repo.researchStatus(parse(uuidSchema, contactId)); }
+  requestResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRequest(parse(uuidSchema, contactId)); }
+  retryResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRetry(parse(uuidSchema, contactId)); }
+  cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
+
+  /**
+   * Checks the client's website (typed, else the Scope profile's, else a verified research suggestion) and collects the social links found on it
+   * and in the last research. With no website known, a run without checks is stored ("No verified website found"), with the research's social links.
+   */
+  async runDigitalProfile(contactId: unknown, body: unknown): Promise<BaDigitalProfile> {
+    const id = parse(uuidSchema, contactId);
+    const { website } = parse(baDigitalProfileSchema, body ?? {});
+    const begin = await this.repo.digitalProfileBegin(id);
+    const chosen = chooseWebsite(website, begin);
+    const fromResearch = socialFromSources(begin.researchSources ?? []);
+    if (!chosen) {
+      const analysis = { websiteUrl: null, fetchedUrl: null, httpStatus: null, jsRendered: false, checks: [] };
+      return this.repo.digitalProfileRecord(id, { website: null, source: null, analysis, social: fromResearch });
+    }
+    const out = await runWebsiteCheck(chosen.url, { get: this.digital_.get });
+    return this.repo.digitalProfileRecord(id, { website: chosen.url, source: chosen.source, analysis: out.analysis, social: mergeSocial(out.social, fromResearch) });
   }
 
   async finalizeScope(id: unknown): Promise<BaScope> {
