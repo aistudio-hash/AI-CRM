@@ -60,9 +60,9 @@ out = recommend([f('chat', 'NOT_DETECTED'), f('whatsapp', 'NOT_DETECTED')], CATA
 check(out.recommendations.map(x => x.serviceCode).join() === 'WHATSAPP_API,AI_CALLING', 'and WhatsApp before AI Calling at the same priority', out.recommendations.map(x => x.serviceCode));
 
 // ---- general suggestions: AIQR and AI CRM, labelled as suggestions, never presented as something found
-const WITH_AIQR = [...CATALOGUE, { code: 'AIQR', name: 'AIQR' }];
+const WITH_AIQR = [...CATALOGUE, { code: 'AI_QR', name: 'AI QR' }];
 out = recommend([f('booking', 'NOT_DETECTED')], WITH_AIQR);
-check(out.suggestions.map(x => x.serviceCode).join() === 'AIQR,AI_CRM' && out.suggestions.every(x => x.label === 'SUGGESTION' && !('findingKey' in x) && /not based on/i.test(x.why)), 'AIQR and AI CRM are offered as general suggestions, saying they are not based on a finding', out.suggestions);
+check(out.suggestions.map(x => x.serviceCode).join() === 'AI_QR,AI_CRM' && out.suggestions.every(x => x.label === 'SUGGESTION' && !('findingKey' in x) && /not based on/i.test(x.why)), 'AIQR and AI CRM are offered as general suggestions, saying they are not based on a finding', out.suggestions);
 out = recommend([f('booking', 'NOT_DETECTED')], CATALOGUE);
 check(out.suggestions.map(x => x.serviceCode).join() === 'AI_CRM', 'a service the catalogue does not have is not suggested');
 out = recommend([], [{ code: 'AI_CRM', name: 'AI CRM' }]);

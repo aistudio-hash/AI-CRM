@@ -12,6 +12,7 @@ import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
 import { researchClient, researchSettings, type ResearchSettings } from '../ba/research.js';
+import { dispatchResearchWorker } from '../ba/researchDispatch.js';
 import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
 import type { safeGet } from '../net/safeFetch.js';
 // pdf-lib is loaded only when a quotation / scope PDF is drawn, not on every start of the API.
@@ -237,8 +238,8 @@ export class BusinessAssociateService {
   digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
   // Research runs in a separate worker: these only queue, cancel and read. The database decides who may (own client only to queue and cancel).
   researchStatus(contactId: unknown): Promise<BaResearchStatus> { return this.repo.researchStatus(parse(uuidSchema, contactId)); }
-  requestResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRequest(parse(uuidSchema, contactId)); }
-  retryResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRetry(parse(uuidSchema, contactId)); }
+  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRequest(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
+  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRetry(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
   cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
   researchPitch(contactId: unknown): Promise<BaResearchPitch | null> { return this.repo.researchPitch(parse(uuidSchema, contactId)); }
   saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {

@@ -75,7 +75,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
       <button type="button" className={tcBtn.row} onClick={() => onOpen(c.id)} aria-label={`Open ${c.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button>
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => setLogFor(c)} aria-label={`Log contact with ${c.name}`}><PhoneCall className="w-3.5 h-3.5" aria-hidden="true" /> Log contact</button>}
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => go('demos', { contactId: c.id, newDemo: true })} aria-label={`Schedule a demo for ${c.name}`}><CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" /> Demo</button>}
-      <button type="button" className={tcBtn.row} onClick={() => go('scope', { contactId: c.id })} aria-label={`Business research for ${c.name}`}><Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Research</button>
+      <button type="button" className={tcBtn.row} onClick={() => go('research', { contactId: c.id })} aria-label={`Business research for ${c.name}`}><Sparkles className="w-3.5 h-3.5" aria-hidden="true" /> Research</button>
       <button type="button" className={tcBtn.row} onClick={() => go('quotation', { contactId: c.id })} aria-label={`Quotation for ${c.name}`}><FilePlus2 className="w-3.5 h-3.5" aria-hidden="true" /> Quotation</button>
     </div>
   );

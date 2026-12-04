@@ -75,7 +75,7 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // the leads the Telecallers handed over and their demos (20270327000100), both read from the same records the Telecaller sees
   { id: 'assigned-leads', label: 'Assigned Leads', icon: Inbox },
   { id: 'demo-management', label: 'Demo Management', icon: Video },
-  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270402000100)
+  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270403000100)
   { id: 'tasks', label: 'Lead Pipeline', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },

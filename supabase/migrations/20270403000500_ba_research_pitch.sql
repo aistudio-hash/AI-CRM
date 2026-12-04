@@ -1,4 +1,4 @@
--- Business Associate research: the sales pitch the Business Associate edited, saved in the CRM. Builds on 20270402000300_ba_research_jobs.sql (run that first).
+-- Business Associate research: the sales pitch the Business Associate edited, saved in the CRM. Builds on 20270403000300_ba_research_jobs.sql (run that first).
 -- One saved pitch per client. It remembers which research report it was written from, so a newer research run never replaces it: the screen offers
 -- the new research's pitch and the Business Associate decides. Only the Business Associate the client is assigned to saves it; the Business Associate,
 -- Team Lead, Department Head and Super Admin read it (the same rule as the research report). Safe to run twice.

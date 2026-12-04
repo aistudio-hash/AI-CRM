@@ -63,7 +63,7 @@ check(!userCreateSchema.safeParse({ ...base, salesSubRole: 'MANAGER' }).success,
 check(!userCreateSchema.safeParse({ ...base, salesSubRole: 'TELECALLER', technicalConsultant: true }).success, 'a Technical Consultant has no Sales role');
 check(userCreateSchema.safeParse(base).success, 'creating a member without a Sales role is unchanged');
 
-// Business Associate sales pipeline (20270402000100): the Assigned Leads filter, Log contact, the new stages and the reassignment reason
+// Business Associate sales pipeline (20270403000100): the Assigned Leads filter, Log contact, the new stages and the reassignment reason
 check(baContactsQuerySchema.safeParse({ filter: 'MEDIOCRE', page: '1', pageSize: '20' }).success, 'Assigned Leads: Mediocre is a filter');
 check(!baContactsQuerySchema.safeParse({ filter: 'WARM' }).success, 'the stored word WARM is not a filter name (the screen says Mediocre)');
 check(baContactUpdateSchema.safeParse({ stage: 'NEGOTIATION' }).success && !baContactUpdateSchema.safeParse({ stage: 'CONVERTED' }).success, 'Negotiation is a stage; Converted is not');

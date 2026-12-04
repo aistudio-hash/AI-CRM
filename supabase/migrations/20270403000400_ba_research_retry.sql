@@ -1,4 +1,4 @@
--- Business Associate research: retry of failed checks. Builds on 20270402000300_ba_research_jobs.sql (run that first).
+-- Business Associate research: retry of failed checks. Builds on 20270403000300_ba_research_jobs.sql (run that first).
 -- A retry is a research job marked `retry`. The worker is handed the client's latest saved report, redoes only the checks that could not be verified
 -- (a website that did not load, a map lookup that was busy, a competitor site that did not answer), keeps everything that was verified, and stores the merged
 -- result as a new report; the earlier report stays. A retry follows the same rules as a normal run: the client must be the signed-in Business Associate's own,

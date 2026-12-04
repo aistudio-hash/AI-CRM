@@ -1,0 +1,23 @@
+{
+  "_about": "Real businesses taken from OpenStreetMap (source shows where) for testing Business Associate research on the staging CRM. Only name, city, CRM category and, for some, the website the map lists. Used only by scripts/staging/ba-qa-clients.mjs; never read by the application.",
+  "clients": [
+    { "company": "Texttures Unisex Salon & Spa", "city": "Kharghar", "category": "Beauty / Salon", "website": null, "source": "openstreetmap (shop=hairdresser)" },
+    { "company": "The White Door", "city": "Mumbai", "category": "Beauty / Salon", "website": "https://thewhitedoor.in", "source": "openstreetmap (shop=beauty)" },
+    { "company": "Shree Swami Samarth Dental Clinic", "city": "Panvel", "category": "Healthcare", "website": null, "source": "openstreetmap (amenity=dentist)" },
+    { "company": "Sabka Dentist", "city": "Kharghar", "category": "Healthcare", "website": null, "source": "openstreetmap (amenity=dentist)" },
+    { "company": "Dr. Khanna's Dental Care", "city": "Mumbai", "category": "Healthcare", "website": "https://khannadentalcare.com/", "source": "openstreetmap (amenity=dentist)" },
+    { "company": "Advanced Arthritis and Rheumatology Center", "city": "Kharghar", "category": "Healthcare", "website": null, "source": "openstreetmap (amenity=clinic)" },
+    { "company": "Navratna Veg Restaurant - Vashi", "city": "Navi Mumbai", "category": "Restaurant / Food", "website": null, "source": "openstreetmap (amenity=restaurant)" },
+    { "company": "Shree Balaji Hot Idli", "city": "Ulwe", "category": "Restaurant / Food", "website": null, "source": "openstreetmap (amenity=restaurant)" },
+    { "company": "Cake of The Day", "city": "Panvel", "category": "Restaurant / Food", "website": null, "source": "openstreetmap (shop=bakery)" },
+    { "company": "American Express Bakery", "city": "Mumbai", "category": "Restaurant / Food", "website": "https://www.americanexpressbakery.com/", "source": "openstreetmap (shop=bakery)" },
+    { "company": "Bait Enterprises", "city": "Kalamboli", "category": "Real Estate", "website": null, "source": "openstreetmap (office=estate_agent)" },
+    { "company": "Crest Real Estate", "city": "Mumbai", "category": "Real Estate", "website": null, "source": "openstreetmap (office=estate_agent)" },
+    { "company": "Manasi Gold", "city": "Kharghar", "category": "Jewellery / Gold", "website": null, "source": "openstreetmap (shop=jewelry)" },
+    { "company": "P.C. Chandra Jewellers", "city": "Mumbai", "category": "Jewellery / Gold", "website": "https://pcchandraindia.com/", "source": "openstreetmap (shop=jewelry)" },
+    { "company": "Vibgyor High School", "city": "Kharghar", "category": "Education", "website": null, "source": "openstreetmap (amenity=school)" },
+    { "company": "Urban Gymnassium", "city": "Ulwe", "category": "Fitness", "website": null, "source": "openstreetmap (leisure=fitness_centre)" },
+    { "company": "Zara's Fitness Studio", "city": "Kharghar", "category": "Fitness", "website": null, "source": "openstreetmap (leisure=fitness_centre)" },
+    { "company": "More Supermarket - Kharghar", "city": "Kharghar", "category": "Retail", "website": null, "source": "openstreetmap (shop=supermarket)" }
+  ]
+}

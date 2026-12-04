@@ -101,7 +101,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
             <StatCard label="Scope Documents Generated" value={data.scopeDocumentsGenerated} tone="green" onClick={() => go('scope')} />
           </section>
 
-          {/* the sales pipeline numbers (20270402000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
+          {/* the sales pipeline numbers (20270403000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
           {data.filterCounts && (
             <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4">
               <StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} />

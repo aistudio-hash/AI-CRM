@@ -1,6 +1,6 @@
 // Runs one claimed research job: reports each real stage, stops the moment the person cancels, and always ends the job with a stored result or a plain failure.
 // All outside calls (database, browser, rules) are passed in, so this file holds only the order of work and the wording of the outcome.
-import { comparisonSignals } from './competitors.mjs';
+import { categoryFilters, comparisonSignals } from './competitors.mjs';
 import { identityCheck, screenCompetitors } from './cq.mjs';
 import { planReuse } from './reuse.mjs';
 import { googleFromWebsite, socialLinks } from './social.mjs';
@@ -161,7 +161,7 @@ async function retryJob(job, { progress, finish, analyze, discover, readInstagra
     done.push(RETRY_STAGES[0]);
 
     if (!(await stage(RETRY_STAGES[1]))) return 'CANCELLED';
-    const site = websiteUrl(job.scopeWebsite);
+    const site = websiteUrl(job.scopeWebsite ?? prev.business?.website);
     let fresh = null;
     if (site.url && !site.bad && (refresh.includes('website') || findings.some(f => f.state === UNABLE && PAGE_KEYS.has(f.key)))) {
       try {
@@ -194,7 +194,7 @@ async function retryJob(job, { progress, finish, analyze, discover, readInstagra
 
     if (!(await stage(RETRY_STAGES[3]))) return 'CANCELLED';
     if (competitors?.state === UNABLE || refresh.includes('competitors')) {
-      const again = await researchCompetitors(job, { discover, analyze, now, about: fresh?.about ?? '' });
+      const again = await researchCompetitors({ ...job, mapTag: prev.business?.mapListing?.tag ?? null }, { discover, analyze, now, about: fresh?.about ?? '' });
       competitors = again.section;
       sources = withSource(sources, again.sources);
     } else if (competitors) {
@@ -259,7 +259,9 @@ async function reuseJob(job, saved, plan, deps) {
 export async function runJob(job, deps) {
   const now = deps.now ?? (() => new Date().toISOString());
   if (job.retry && job.previous) return retryJob(job, { now, ...deps });
-  if (!job.retry && deps.savedFor) {
+  // shortcut: with no website on file the map lookup runs every time (it is one free request), so a saved report is not reused; reuse it once the
+  // reuse plan knows a website found on the map from one typed on the profile.
+  if (!job.retry && deps.savedFor && job.scopeWebsite) {
     let saved = null;
     try { saved = await deps.savedFor(job); } catch { saved = null; }   // no saved report to be had: research as usual
     const plan = planReuse({ job, saved, nowMs: Date.parse(now()) });
@@ -268,12 +270,17 @@ export async function runJob(job, deps) {
   return fullRun(job, deps);
 }
 
-async function fullRun(job, { progress, finish, analyze, discover, readInstagram, readGoogle, catalogue, recommend, now = () => new Date().toISOString() }) {
+async function fullRun(job, { progress, finish, analyze, discover, findBusiness, readInstagram, readGoogle, catalogue, recommend, now = () => new Date().toISOString() }) {
   const done = [];
   const stage = async name => { if (!(await progress(job.jobId, name, done))) return false; return true; };
   try {
     if (!(await stage(STAGES[0]))) return 'CANCELLED';
-    const site = websiteUrl(job.scopeWebsite);
+    let site = websiteUrl(job.scopeWebsite);
+    // No website on file: look for the business's own listing on the free map; its website (if it lists one) is read like one on file.
+    let listing = null;
+    if ((site.none || !categoryFilters(job.category)) && findBusiness) { try { listing = await findBusiness(job); } catch { listing = null; } }
+    const fromMap = site.none && !!listing?.website;   // a website on file always wins; the listing's is used only when none is on file
+    if (fromMap) site = websiteUrl(listing.website);
     done.push(STAGES[0]);
 
     if (!(await stage(STAGES[1]))) return 'CANCELLED';
@@ -283,20 +290,22 @@ async function fullRun(job, { progress, finish, analyze, discover, readInstagram
       catch { analysis = noAnalysis([{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: site.url, detail: 'The website could not be checked.', checkedAt: now() }]); }
     }
     else if (site.bad) analysis = noAnalysis([{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The website address on file could not be used.', checkedAt: now() }]);
-    // No website on file: no public search is run in this version, so this is something to confirm with the client, never a gap.
-    else analysis = noAnalysis([{ key: 'website', state: 'REQUIRES_CONFIRMATION', evidenceUrl: null, detail: 'No website is on file for this client. Ask the client.', checkedAt: now() }]);
+    // No website on file or on the map: to confirm with the client, never a gap. Map listings in India often lack a website tag (chains included).
+    else analysis = noAnalysis([{ key: 'website', state: 'REQUIRES_CONFIRMATION', evidenceUrl: listing?.sourceUrl ?? null,
+      detail: listing ? `Listed on OpenStreetMap (${listing.address ?? listing.name}) without a website. Ask the client whether they have one.` : 'No website is on file for this client, and none was found on the free map. Ask the client.', checkedAt: now() }]);
+    if (fromMap) analysis = { ...analysis, findings: analysis.findings.map(x => (x.key === 'website' ? { ...x, detail: `${x.detail ?? ''} (website found on the business's OpenStreetMap listing)`.trim() } : x)) };
     let findings = analysis.findings;
     const web = findings.find(x => x.key === 'website');
     done.push(STAGES[1]);
 
     if (!(await stage(STAGES[2]))) return 'CANCELLED';
     const loaded = web?.state === 'VERIFIED_PRESENT';
-    const social = await readSocial({ job, loaded, analysis, url: web?.evidenceUrl ?? null, readInstagram, readGoogle, now });
+    const social = await readSocial({ job, loaded, analysis, url: web?.evidenceUrl ?? null, readInstagram, readGoogle, now, handleHint: listing?.instagram ?? null });
     findings = [...findings, ...social.findings];
     done.push(STAGES[2]);
 
     if (!(await stage(STAGES[3]))) return 'CANCELLED';
-    const competitors = await researchCompetitors(job, { discover, analyze, now });
+    const competitors = await researchCompetitors({ ...job, mapTag: listing?.mapTag ?? null }, { discover, analyze, now });
     done.push(STAGES[3]);
 
     if (!(await stage(STAGES[4]))) return 'CANCELLED';
@@ -306,11 +315,12 @@ async function fullRun(job, { progress, finish, analyze, discover, readInstagram
 
     if (!(await stage(STAGES[5]))) return 'CANCELLED';
     const report = {
-      business: { name: job.business, category: job.category ?? null, city: job.city ?? null, website: job.scopeWebsite ?? null },
+      business: { name: job.business, category: job.category ?? null, city: job.city ?? null, website: job.scopeWebsite ?? (fromMap ? listing.website : null), ...(listing ? { mapListing: { address: listing.address, url: listing.sourceUrl, tag: listing.mapTag ?? null } } : {}) },
       findings, recommendations, toConfirm, ...(suggestions?.length ? { suggestions } : {}), competitors: competitors.section, reviews: social.reviews, social: { instagramHandle: social.handle },
       identity,
       sources: [
         ...(loaded ? [{ url: web.evidenceUrl, title: 'Client website', provider: 'chromium', checkedAt: web.checkedAt }] : []),
+        ...(listing ? [{ url: listing.sourceUrl, title: 'OpenStreetMap listing of the business', provider: 'openstreetmap', checkedAt: now() }] : []),
         ...social.sources,
         ...competitors.sources,
       ],

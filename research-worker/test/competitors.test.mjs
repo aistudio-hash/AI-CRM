@@ -1,7 +1,8 @@
 // Competitor discovery from free open map data (OpenStreetMap via Overpass). Fake network here; the real call is exercised by hand.
 // Rules under test: only real named businesses, the client itself is left out, no website listed means "to confirm" (never "has no website"),
 // an unmapped category or missing city is "requires confirmation", a failed lookup is "unable to verify" in plain words, and the query cannot be broken out of.
-import { findCompetitors, categoryFilters, comparisonSignals, ENDPOINTS } from '../src/competitors.mjs';
+import { findCompetitors, categoryFilters, comparisonSignals, ENDPOINTS, newMapCache, pacing } from '../src/competitors.mjs';
+pacing.ms = 0; pacing.retryMs = 0;   // no real service here, so no need to wait between lookups
 
 let passed = 0;
 const check = (ok, label, extra) => { if (!ok) { console.error('FAILED:', label, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); } passed++; console.log('ok -', label); };
@@ -69,7 +70,10 @@ r = await findCompetitors({ ...base, fetchImpl: flaky(['throw', 'ok']) });
 check(r.state === 'VERIFIED_PRESENT' && tried.length === 2, 'a thrown network error also moves on');
 tried.length = 0;
 r = await findCompetitors({ ...base, fetchImpl: flaky(['502', 'bad', 'throw']) });
-check(r.state === 'UNABLE_TO_VERIFY' && tried.length === ENDPOINTS.length && /busy|try again/i.test(r.detail) && !/502|socket/.test(r.detail), 'when every server fails the result is Unable to verify in plain words', r);
+check(r.state === 'UNABLE_TO_VERIFY' && tried.length === 2 * ENDPOINTS.length && /busy|try again/i.test(r.detail) && !/502|socket/.test(r.detail), 'when every server fails twice (one retry round, bounded) the result is Unable to verify in plain words', r);
+tried.length = 0;
+r = await findCompetitors({ ...base, fetchImpl: flaky(['502', 'bad', 'throw', 'ok']) });
+check(r.state === 'VERIFIED_PRESENT' && tried.length === 4, 'busy servers that answer on the retry round give the result', tried.length);
 
 // ---- the city never reaches the map query; the place lookup cannot find it, or fails
 reply.last = null;
@@ -91,5 +95,40 @@ const f = (key, state) => ({ key, state, evidenceUrl: null, detail: null, checke
 const s = comparisonSignals([f('website', 'VERIFIED_PRESENT'), f('booking', 'VERIFIED_PRESENT'), f('whatsapp', 'NOT_DETECTED'), f('chat', 'UNABLE_TO_VERIFY'), f('mobile', 'VERIFIED_PRESENT'), f('ecommerce', 'NOT_DETECTED')]);
 check(JSON.stringify(s) === JSON.stringify({ website: 'VERIFIED_PRESENT', booking: 'VERIFIED_PRESENT', whatsapp: 'NOT_DETECTED', chat: 'UNABLE_TO_VERIFY', mobile: 'VERIFIED_PRESENT' }), 'only the comparison columns are kept from the findings', s);
 check(JSON.stringify(comparisonSignals([])) === JSON.stringify({ website: 'REQUIRES_CONFIRMATION', booking: 'REQUIRES_CONFIRMATION', whatsapp: 'REQUIRES_CONFIRMATION', chat: 'REQUIRES_CONFIRMATION', mobile: 'REQUIRES_CONFIRMATION' }), 'with no findings every column is to confirm, never a gap');
+
+// ---- the CRM's own lead categories
+check(categoryFilters('Hospitality')[0] === 'tourism=hotel' && !categoryFilters('Hospitality').includes('amenity=hospital') && categoryFilters('Hospital')[0] === 'amenity=hospital', '"Hospitality" is hotels, not hospitals');
+check(categoryFilters('Healthcare')?.includes('amenity=clinic') && categoryFilters('Education')?.includes('amenity=school') && categoryFilters('Sweet shop')?.[0] === 'shop=confectionery' && categoryFilters('cosmetics')?.[0] === 'shop=cosmetics', 'Healthcare, Education, sweet shops and cosmetics can be looked up');
+check(categoryFilters('Retail') === null && categoryFilters('Other') === null, 'a general category (Retail, Other) is not guessed');
+{
+  let query = '';
+  const fake = async (url, opts) => { if (String(url).includes('nominatim')) return { ok: true, status: 200, json: async () => [{ lat: '18.5', lon: '73.8' }] }; query = decodeURIComponent(String(opts?.body ?? '')); return { ok: true, status: 200, json: async () => ({ elements: [] }) }; };
+  const r = await findCompetitors({ category: 'Retail', city: 'Pune', ownName: 'X', mapTag: 'shop=bakery', fetchImpl: fake });
+  check(r.state !== 'REQUIRES_CONFIRMATION' && /"shop"="bakery"/.test(query), 'a general category uses what the map listing of the business says it is', { state: r.state, query });
+  const bad = await findCompetitors({ category: 'Retail', city: 'Pune', ownName: 'X', mapTag: 'shop"];out;', fetchImpl: fake });
+  check(bad.state === 'REQUIRES_CONFIRMATION', 'a map type that is not a plain tag never enters the query');
+  await findCompetitors({ category: 'Restaurant / Food', city: 'Pune', ownName: 'X', mapTag: 'shop=bakery', fetchImpl: fake });
+  check(/"shop"="bakery"/.test(query) && !/restaurant/.test(query), 'a bakery filed under "Restaurant / Food" is compared with bakeries, as its own map listing says', query);
+  const badKnown = await findCompetitors({ category: 'Restaurant / Food', city: 'Pune', ownName: 'X', mapTag: 'shop"];out;', fetchImpl: fake });
+  check(badKnown.state !== 'REQUIRES_CONFIRMATION' && /"amenity"="restaurant"/.test(query), 'an unusable map type falls back to the category on file');
+}
+
+// ---- free fallback (Geoapify) and the one-day cache
+{
+  const down = async url => (String(url).includes('nominatim') ? { ok: true, status: 200, json: async () => [{ lat: '19.03', lon: '73.07' }] } : { ok: false, status: 502, json: async () => ({}) });
+  let asked = 0;
+  const alt = async () => { asked++; return [{ name: 'Smile Clinic', website: null, phone: null, sourceUrl: 'https://www.openstreetmap.org/node/1' }, { name: 'Tooth Care', website: 'https://tooth.example', phone: null, sourceUrl: 'https://www.openstreetmap.org/node/2' }, { name: 'Tooth  Care', website: null, phone: null, sourceUrl: 'https://www.openstreetmap.org/node/3' }]; };
+  let x = await findCompetitors({ ...base, fetchImpl: down, fallback: alt });
+  check(x.state === 'VERIFIED_PRESENT' && x.items.length === 1 && x.items[0].name === 'Tooth Care' && /geoapify/.test(x.source.provider) && asked === 1, 'the free servers down: the fallback answers, without the client itself or a duplicate', x);
+  x = await findCompetitors({ ...base, fetchImpl: down, fallback: async () => null });
+  check(x.state === 'UNABLE_TO_VERIFY' && /busy/.test(x.detail), 'the fallback has nothing either: the plain reason, nothing invented', x);
+  x = await findCompetitors({ ...base, fetchImpl: reply([el(5, { name: 'Bright Dental', amenity: 'dentist' })]), fallback: alt });
+  check(x.source.provider === 'openstreetmap' && asked === 1, 'the fallback is never asked when the free servers answer');
+  const cache = newMapCache(); let calls = 0;
+  const counted = async (url, init) => { calls++; return reply([el(6, { name: 'Bright Dental', amenity: 'dentist' })])(url, init); };
+  await findCompetitors({ ...base, fetchImpl: counted, cache });
+  x = await findCompetitors({ ...base, ownName: 'Other Clinic', fetchImpl: counted, cache });
+  check(calls === 2 && x.items[0]?.name === 'Bright Dental', 'a second lookup of the same category and place is answered from the cache (no new requests)', calls);
+}
 
 console.log(`${passed} competitor checks passed`);

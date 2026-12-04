@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate research: the saved sales pitch (migration 20270402000500). Only the Business Associate the client is assigned to saves it, readers of
+-- Business Associate research: the saved sales pitch (migration 20270403000500). Only the Business Associate the client is assigned to saves it, readers of
 -- the research read it, a report of another client is refused, newer research never changes a saved pitch, empty or oversized text is refused, and the
 -- migration is safe to run twice. Runs after the research retry suite (uses the contact "Hot Customer" (BA Beta)).
 -- =============================================================================
@@ -46,7 +46,7 @@ select test.check((select x ->> 'body' = 'Opening line' and x ->> 'reportId' = :
 
 \echo '   the migration is safe to run twice'
 reset role;
-\i supabase/migrations/20270402000500_ba_research_pitch.sql
+\i supabase/migrations/20270403000500_ba_research_pitch.sql
 select test.check((select count(*) from public.ba_research_pitch) = 1, 'running the migration again keeps the saved pitch');
 delete from public.ba_research_pitch;
 delete from public.ba_research_reports;

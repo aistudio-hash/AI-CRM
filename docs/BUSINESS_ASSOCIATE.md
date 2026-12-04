@@ -115,7 +115,7 @@ Environment Variables), plus the existing `ANTHROPIC_API_KEY`. Optional: `BA_RES
 `supabase/tests/ba_research.test.ts` (Tavily calls and credits, fallbacks, answer cleaning) and the "client research API" checks in
 `api_integration.test.ts`.
 
-## Sales pipeline and Lead Pipeline (migration 20270402000100)
+## Sales pipeline and Lead Pipeline (migration 20270403000100)
 
 Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Progress: `docs/BA_SALES_PIPELINE_PROGRESS.md`.
 

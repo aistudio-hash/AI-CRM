@@ -4007,7 +4007,7 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-// The pipeline in the order a client moves through it (20270402000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// The pipeline in the order a client moves through it (20270403000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
 // "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
 export const BA_STAGES = [
   'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
@@ -4064,7 +4064,7 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
-  // 20270402000100 (optional so an older database still type-checks at runtime)
+  // 20270403000100 (optional so an older database still type-checks at runtime)
   leadTemperature?: LeadTemperature | null;
   category?: string | null;
   location?: string | null;
@@ -4216,7 +4216,7 @@ export interface BaClientResearch {
   /** true when this is a stored result (no new web search was made) */
   cached: boolean;
 }
-// ---- Business Associate: Digital Profile (20270402000200): what the client's website and social presence show, each finding with its source and time
+// ---- Business Associate: Digital Profile (20270403000200): what the client's website and social presence show, each finding with its source and time
 export type DpStatus = 'FOUND' | 'NOT_FOUND' | 'UNKNOWN';
 export type DpGroup = 'BASICS' | 'CONTENT' | 'MOBILE' | 'CONTACT' | 'TOOLS' | 'FILES';
 export interface DpCheck {
@@ -4254,7 +4254,7 @@ export interface BaDigitalProfile {
   createdAt: string;
 }
 
-// ---- Business Associate: research jobs and reports (20270402000300)
+// ---- Business Associate: research jobs and reports (20270403000300)
 export type ResearchState = 'VERIFIED_PRESENT' | 'NOT_DETECTED' | 'NO_VERIFIED_RESULT' | 'UNABLE_TO_VERIFY' | 'ACCESS_RESTRICTED' | 'NOT_APPLICABLE' | 'REQUIRES_CONFIRMATION';
 export type ResearchFindingKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'google_listing' | 'instagram' | 'social_activity' | 'ads_pixel' | 'ecommerce' | 'contact_form' | 'mobile';
 /** One thing the research looked for: what it found, where, and when. Nothing is a finding without its evidence. */
@@ -4329,7 +4329,8 @@ export interface ResearchCompetitorSection {
 export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
 /** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
 export interface BaResearchReport {
-  business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null };
+  business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null;
+    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null } };
   /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
   reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
   /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
@@ -4356,7 +4357,7 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
-/** The sales pitch the Business Associate saved (20270402000500). reportId: the research report it was written from. */
+/** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
 export interface BaResearchPitch {
   contactId: string;
   reportId: string | null;
@@ -4388,7 +4389,7 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
-  // 20270402000100
+  // 20270403000100
   filterCounts?: Partial<Record<BaLeadFilter, number>>;
   todaysDemos?: number;
   completedDemos?: number;

@@ -137,6 +137,30 @@ check(out === 'CANCELLED', 'a job cancelled while it ran ends quietly when the r
 out = await runJob(JOB, { ...deps, recommend: () => { throw new Error('boom: internal detail'); } });
 check(out === 'FAILED' && log.finish[0].status === 'FAILED' && log.finish[0].report === null && !/boom|internal/.test(log.finish[0].error), 'a crash is stored as Failed in plain words, without internal detail', log.finish[0]);
 
+// ---- no website on file: the business's own map listing is looked up; its website and Instagram are read, the listing is a source
+({ deps, log } = harness());
+let lookedUp = 0;
+const listed = { name: 'Smile Clinic', address: 'Smile Clinic, FC Road, Pune', website: 'https://found.example/', instagram: 'smile.found', sourceUrl: 'https://www.openstreetmap.org/node/9' };
+out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => { lookedUp++; return listed; } });
+let mapRep = log.finish[0].report;
+check(out === 'PARTIAL' && log.analyzed[0] === 'https://found.example/' && /OpenStreetMap listing/.test(mapRep.findings.find(x => x.key === 'website').detail) && mapRep.business.website === 'https://found.example/' && mapRep.business.mapListing?.url === listed.sourceUrl && mapRep.sources.some(s => s.url === listed.sourceUrl) && log.instagram?.[0] === 'smile.found', 'a website found on the map is read and recorded with its listing as a source; the listed Instagram is read', mapRep.business);
+({ deps, log } = harness());
+out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => ({ ...listed, website: null, instagram: null }) });
+mapRep = log.finish[0].report;
+check(log.analyzed.length === 1 && log.analyzed[0] !== 'https://found.example/' && /Listed on OpenStreetMap \(Smile Clinic, FC Road, Pune\) without a website/.test(mapRep.findings.find(x => x.key === 'website').detail) && mapRep.findings.find(x => x.key === 'website').state === 'REQUIRES_CONFIRMATION', 'a listing without a website says so and leaves the website to confirm with the client (a missing map tag is not proof)', mapRep.findings.find(x => x.key === 'website'));
+({ deps, log } = harness());
+out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => { throw new Error('boom'); } });
+check(out === 'PARTIAL' && /none was found on the free map/.test(log.finish[0].report.findings.find(x => x.key === 'website').detail), 'a failed map lookup never stops the job: no website, ask the client', log.finish[0].report.findings[0]);
+({ deps, log } = harness());
+out = await runJob(JOB, { ...deps, findBusiness: async () => { lookedUp++; return listed; } });
+check(lookedUp === 1 && log.analyzed[0] === 'https://smile.example', 'a website on file is used as it is: no map lookup', { lookedUp, analyzed: log.analyzed });
+
+// ---- a general category ("Retail") with a website on file: the typed website is read, never the listing's; the listing's map type still finds competitors
+({ deps, log } = harness());
+let seenTag;
+out = await runJob({ ...JOB, category: 'Retail' }, { ...deps, findBusiness: async () => ({ ...listed, website: 'https://other.example/', mapTag: 'shop=bakery' }), discover: async j => { seenTag = j.mapTag; return deps.discover(j); } });
+check(log.analyzed[0] === 'https://smile.example' && !log.analyzed.includes('https://other.example/') && seenTag === 'shop=bakery' && log.finish[0].report.business.website === 'smile.example' && !/OpenStreetMap listing/.test(log.finish[0].report.findings.find(x => x.key === 'website').detail), 'a typed website always wins over the map listing; the map type still reaches the competitor lookup', { analyzed: log.analyzed, seenTag, business: log.finish[0].report.business });
+
 // ---- the rules are told the client's category (booking only fits a business customers book a time with)
 ({ deps, log } = harness());
 let seenCategory;

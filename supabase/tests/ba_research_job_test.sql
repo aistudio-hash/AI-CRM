@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate research jobs and reports (migration 20270402000300): who may queue, cancel and read research, one active job per client,
+-- Business Associate research jobs and reports (migration 20270403000300): who may queue, cancel and read research, one active job per client,
 -- the daily limit, the worker's claim / progress / finish steps (service role only), partial results kept, and that the migration is safe to run twice.
 -- Runs after the digital profile suite (uses the contacts "Hot Customer" (BA Beta) and "Second Qualified").
 -- =============================================================================
@@ -66,6 +66,12 @@ set role authenticated;
 select test.login('ba_b');
 select test.check((ba_research_status(test.bac('Hot Customer')) -> 'job' ->> 'status') = 'PARTIAL' and (ba_research_status(test.bac('Hot Customer')) -> 'report' -> 'report' -> 'website' ->> 'state') = 'NO_VERIFIED_RESULT', 'the report and the partial status are read back');
 select test.check((ba_research_status(test.bac('Hot Customer')) -> 'job' ->> 'error') = 'Reviews: access restricted', 'what could not be done is kept');
+-- 20270403000600: the worker's report counts as research done in the Lead Pipeline and on Home
+select test.check((select (x -> 'items' -> 0 ->> 'researchedAt') is not null from ba_contacts_list(null, null, 1, 20, 'RESEARCH_DONE') x)
+  and not exists (select 1 from jsonb_array_elements(ba_contacts_list(null, null, 1, 50, 'RESEARCH_PENDING') -> 'items') i where i ->> 'id' = test.bac('Hot Customer')::text),
+  'a client with a worker report is "research done", not "research pending"');
+select test.check(not exists (select 1 from jsonb_array_elements(ba_home() -> 'priority') p where p ->> 'contactId' = test.bac('Hot Customer')::text and p ->> 'kind' = 'NO_RESEARCH'),
+  'and Home no longer lists it under "No business research yet"');
 reset role;
 select test.check(ba_research_finish(:'job2', 'COMPLETED', '{}'::jsonb, null) = false, 'a finished job cannot be finished again');
 select test.check(ba_research_finish(:'job_id', 'COMPLETED', '{}'::jsonb, null) = false and (select count(*) from public.ba_research_reports) = 1, 'a cancelled job is never completed afterwards');
@@ -93,7 +99,7 @@ reset role;
 update public.ba_research_jobs set status = 'COMPLETED', finished_at = now() where status = 'QUEUED';
 set role authenticated;
 select test.login('ba_b');
-select test.must_fail($$select ba_research_request(test.bac('Hot Customer'))$$, 'the 21st is refused', 'today''s 20');
+select test.check((ba_research_request(test.bac('Hot Customer')) ->> 'status') = 'QUEUED', 'there is no daily limit: the 21st research of the day is allowed too (20270403000700)');
 reset role;
 delete from public.ba_research_jobs;
 insert into public.ba_research_jobs (contact_id, requested_by, status, started_at, worker) values (test.bac('Hot Customer'), test.id('ba_b'), 'IN_PROGRESS', now() - interval '30 minutes', 'dead-worker');
@@ -101,7 +107,8 @@ select test.check((select x ->> 'business' from ba_research_claim('worker-3') x)
 
 \echo '   the migration is safe to run twice'
 select count(*) as before_jobs from public.ba_research_jobs \gset
-\i supabase/migrations/20270402000300_ba_research_jobs.sql
+\i supabase/migrations/20270403000300_ba_research_jobs.sql
+\i supabase/migrations/20270403000700_ba_research_no_daily_limit.sql   -- the re-run above restores the older request functions; the newest definition is 0700
 select test.check((select count(*) from public.ba_research_jobs) = :before_jobs, 'running the migration again changes nothing');
 delete from public.ba_research_reports;
 delete from public.ba_research_jobs;

@@ -3,11 +3,12 @@ import { ArrowLeft, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-
 import type { BaContactDetail, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
+import { PROFILE_FIELDS } from '../../../shared/baContent';
 import { buildPitch, pitchText } from '../../lib/baPitch';
 import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, trustedReport, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
-import { EmptyState, TemperatureBadge, dateTimeText, tcBtn } from '../telecaller/ui';
+import { EmptyState, TemperatureBadge, dateTimeText, tcBtn, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 
 const TABS = ['Business overview', 'Website', 'Instagram & social', 'Google reviews', 'Competitors', 'Digital strengths', 'Digital gaps', 'Missing or unverified', 'Recommended products', 'Sales pitch', 'Research sources'] as const;
@@ -75,7 +76,7 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
     setSaved(undefined); setErr(null); setNote(null); setConfirmReplace(false);
     const show = (p: BaResearchPitch | null) => { const d = readDraft(); setText(d?.text ?? p?.body ?? built); setTextFrom(d ? d.reportId : p ? p.reportId : reportId); };
     businessAssociateApi.researchPitch(contactId).then(p => { if (live) { setSaved(p); show(p); } },
-      e => { if (live) { setSaved(null); show(null); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270402000500). You can still edit and copy it.' : errorMessage(e)); } });
+      e => { if (live) { setSaved(null); show(null); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270403000500). You can still edit and copy it.' : errorMessage(e)); } });
     return () => { live = false; };
   }, [contactId, reportId, built]); // eslint-disable-line react-hooks/exhaustive-deps
   if (saved === undefined) return <Spinner label="Loading the pitch…" />;
@@ -172,6 +173,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   const [error, setError] = useState<string | null>(null);
   const [notSetUp, setNotSetUp] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [site, setSite] = useState<string | null>(null);   // the website box; null: not edited, shows the one on the client's profile
   const timer = useRef<number | undefined>(undefined);
 
   const loadStatus = useCallback(() => {
@@ -199,6 +201,21 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
     setBusy(true); setError(null);
     try { await fn(); loadStatus(); } catch (err) { const m = errorMessage(err); if (NOT_SET_UP.test(m)) setNotSetUp(true); else setError(m); } finally { setBusy(false); }
   };
+
+  const siteValue = site ?? contact?.profile?.website ?? '';
+  // The website typed here is saved on the client's profile (the field the Scope of Project uses) before the research starts; empty: the research
+  // looks the business up on the free map by name and city.
+  const startResearch = () => act(async () => {
+    const typed = siteValue.trim();
+    if (contact && contactId && typed !== (contact.profile?.website ?? '').trim()) {
+      // only the profile's own fields: the save refuses any other key
+      const profile: Record<string, string> = Object.fromEntries(PROFILE_FIELDS.map(p => [p.key, contact.profile?.[p.key]]).filter(([, v]) => typeof v === 'string' && v));
+      if (typed) profile.website = typed; else delete profile.website;
+      setContact(await businessAssociateApi.updateContact(contactId, { profile }));
+      setSite(null);
+    }
+    return businessAssociateApi.requestResearch(contactId as string);
+  });
 
   if (!contactId) {
     return (
@@ -240,13 +257,19 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           {job?.error && <p className="text-xs text-amber-800 mt-0.5">Could not be done: {job.error}</p>}
           {!running && failed.length > 0 && <p className="text-xs text-amber-800 mt-0.5">Could not be verified last time: {failed.join(', ')}. "Retry failed checks" tries only these again and keeps everything already verified.</p>}
           {report && <p className="text-xs text-slate-500 mt-0.5">Last researched {dateTimeText(status!.report!.createdAt)}. Opening this page never starts new research.</p>}
+          {!running && contact && (
+            <label className="block mt-2 text-xs text-slate-600">
+              Client website <span className="text-slate-400">(leave empty to look the business up on the free map by name and city)</span>
+              <input className={`${tcInput} mt-1`} inputMode="url" maxLength={300} value={siteValue} placeholder="example.com" disabled={busy} onChange={e => setSite(e.target.value)} />
+            </label>
+          )}
           {report?.reusedFrom && <p className="text-xs text-slate-600 mt-0.5">{report.reusedFrom.refreshed.length ? `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}; researched again: ${report.reusedFrom.refreshed.join(', ')}.` : `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}: it was still fresh, so nothing was researched again.`}</p>}
         </div>
         {running
           ? <button type="button" className={tcBtn.secondary} disabled={busy} onClick={() => void act(() => businessAssociateApi.cancelResearch(contactId))}><XCircle className="w-4 h-4" aria-hidden="true" /> Cancel research</button>
           : <div className="flex flex-wrap gap-2">
             {failed.length > 0 && <button type="button" className={tcBtn.secondary} disabled={busy || notSetUp} onClick={() => void act(() => businessAssociateApi.retryResearch(contactId))}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry failed checks ({failed.length})</button>}
-            <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void act(() => businessAssociateApi.requestResearch(contactId))}>
+            <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
               {busy ? <><RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> Starting…</> : <><Microscope className="w-4 h-4" aria-hidden="true" /> {report ? 'Refresh research' : 'Generate Full Business Research'}</>}
             </button></div>}
       </section>
@@ -278,7 +301,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           <>
             {contact && (
               <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
-                {([['Business', contact.company || contact.name], ['Category', report?.business?.category], ['City', report?.business?.city], ['Address', contact.address], ['Phone (from the lead)', contact.phone], ['Lead temperature', contact.leadTemperature]] as const)
+                {([['Business', contact.company || contact.name], ['Category', contact.category || report?.business?.category], ['City', report?.business?.city], ['Address', contact.address], ['On the free map', report?.business?.mapListing ? (report.business.mapListing.address ?? 'Listed') : null], ['Phone (from the lead)', contact.phone], ['Lead temperature', contact.leadTemperature]] as const)
                   .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-40 shrink-0 text-slate-500">{k}</dt><dd className="text-slate-900 break-words">{v}</dd></div>)}
               </dl>
             )}

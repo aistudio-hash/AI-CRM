@@ -76,10 +76,10 @@ const RULES: Rule[] = [
 
 const PRIORITY_RANK = { HIGH: 0, MEDIUM: 1, LOW: 2 } as const;
 /** Amuwa's own order between services of the same priority (the Customer Qualification tie-break, with this catalogue's codes): the AIQR / AI Website / AI CRM ecosystem first. */
-const SERVICE_ORDER = ['AIQR', 'AI_WEBSITE', 'AI_CRM', 'APPOINTO', 'WHATSAPP_API', 'META_ADS_MANAGEMENT', 'SOCIAL_MEDIA_MANAGEMENT', 'AI_CALLING'];
+const SERVICE_ORDER = ['AI_QR', 'AI_WEBSITE', 'AI_CRM', 'APPOINTO', 'WHATSAPP_API', 'META_ADS_MANAGEMENT', 'SOCIAL_MEDIA_MANAGEMENT', 'AI_CALLING'];
 const serviceRank = (code: string) => { const i = SERVICE_ORDER.indexOf(code); return i < 0 ? SERVICE_ORDER.length : i; };
 /** Offered to every client, whatever research found, and shown apart from the recommendations: nothing here rests on a finding. */
-const SUGGESTED = ['AIQR', 'AI_CRM'];
+const SUGGESTED = ['AI_QR', 'AI_CRM'];   // codes as in crm_services
 const UNCHECKED: ResearchState[] = ['UNABLE_TO_VERIFY', 'ACCESS_RESTRICTED', 'REQUIRES_CONFIRMATION'];
 
 /** Findings + the live catalogue (+ the business category, when known) -> recommendations (high priority first, one per service) and the findings to confirm with the client. */

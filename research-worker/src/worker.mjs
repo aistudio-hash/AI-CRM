@@ -2,7 +2,9 @@
 // It talks to the database only through the three service-role functions (ba_research_claim / _progress / _finish) and never runs against production.
 import { pathToFileURL } from 'node:url';
 import { analyzeSiteFull } from './analyze.mjs';
-import { findCompetitors } from './competitors.mjs';
+import { findCompetitors, newMapCache } from './competitors.mjs';
+import { findBusiness } from './discover.mjs';
+import { geoapifyNearby } from './geoapify.mjs';
 import { assertPublicUrl } from './guard.mjs';
 import { runJob } from './run.mjs';
 import { egressLaunchArgs, registerEgress, startEgressProxy } from './egress.mjs';
@@ -66,6 +68,7 @@ async function main() {
   const { chromium } = await import('playwright-core');
   const { recommend } = await import('./generated/recommend.mjs').catch(() => { throw new Error('Run "npm run build" first: the recommendation rules are not built yet.'); });
   const rpc = createRpc({ url, key });
+  const mapCache = newMapCache(), fallback = geoapifyNearby(process.env.GEOAPIFY_API_KEY);   // fallback: null unless a free Geoapify key is set
   const worker = `local-${process.pid}`;
   const log = (...a) => console.log(new Date().toISOString(), ...a);
   const tooLong = () => ({ findings: [{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The check took too long.', checkedAt: new Date().toISOString() }], links: [], rating: null });
@@ -80,7 +83,8 @@ async function main() {
       readGoogle: !googleMapsReadEnabled(process.env) ? undefined : q => withTimeLimit(readGoogleListing(browser, q, { guard: assertPublicUrl }), SITE_LIMIT_MS, () => ({
         finding: { key: 'google_listing', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The Google check took too long.', checkedAt: new Date().toISOString() },
         reviews: { state: 'UNABLE_TO_VERIFY', origin: 'google', rating: null, count: null, evidenceUrl: null, detail: 'The Google check took too long.', checkedAt: new Date().toISOString() } })),
-      discover: j => findCompetitors({ category: j.category, city: j.city, ownName: j.business }),
+      findBusiness: j => findBusiness({ business: j.business, city: j.city }),
+      discover: j => findCompetitors({ category: j.category, city: j.city, ownName: j.business, mapTag: j.mapTag ?? null, cache: mapCache, fallback }),
       catalogue, recommend,
       savedFor: reuseEnabled(process.env) ? savedReportFor(rpc) : undefined,
     });
@@ -95,11 +99,13 @@ async function main() {
   let stop = false;
   process.on('SIGINT', () => { if (stop) process.exit(1); stop = true; log('Stopping after the current job (press Ctrl+C again to quit now).'); });
   const once = process.argv.includes('--once');
-  log('Research worker started', once ? '(one job)' : '(polling every 10 s)');
+  // --drain (the hosted run, .github/workflows/research-worker.yml): every waiting job, then stop, so no minutes are spent waiting
+  const drain = process.argv.includes('--drain');
+  log('Research worker started', once ? '(one job)' : drain ? '(until no job is waiting)' : '(polling every 10 s)');
   while (!stop) {
-    let outcome = null;
-    try { outcome = await pollOnce(deps); } catch (e) { log('Error:', e.message); }
-    if (once) break;
+    let outcome = null, failed = false;
+    try { outcome = await pollOnce(deps); } catch (e) { failed = true; log('Error:', e.message); }
+    if (once || (drain && (outcome === null || failed))) break;
     if (outcome === null) await new Promise(r => setTimeout(r, POLL_MS));
   }
   await proxy.close();
