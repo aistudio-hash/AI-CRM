@@ -1,5 +1,5 @@
 import type {
-  CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
@@ -87,6 +87,13 @@ export class CrocodialService {
     const o = await this.repo.overview();
     return { ...o, connections: o.connections.map(c => this.withCredential(c)) };
   }
+  /** One Admin account's branches, users, mapping and sync state (the database lets the Super Admin, and a CEO for connections they manage, read it). */
+  async account(id: unknown): Promise<CrocodialAccount> {
+    const r = await this.repo.account(parse(uuidSchema, id));
+    const a = r.accounts[0];
+    if (!a) throw new AppError('NOT_FOUND', 'Connection not found.');
+    return a;
+  }
   async rolloutSet(body: unknown): Promise<CrocodialAdminOverview> {
     const b = parse(crocodialRolloutSchema, body);
     await this.repo.rolloutSet(b.departmentId, b.division, b.allowed, b.note ?? null);
@@ -128,15 +135,15 @@ export class CrocodialService {
   /** Who can be mapped in a linked department: the manager of the connection only (the database checks it, and the department link). */
   mappingCandidates(id: string, query: unknown): Promise<CrocodialMappingCandidate[]> {
     const q = parse(crocodialMappingCandidatesQuerySchema, query ?? {});
-    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId);
+    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId, q.division);
   }
   mappingCheck(body: unknown): Promise<CrocodialMappingCheck> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingCreate(body: unknown): Promise<CrocodialMapping> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingApprove(id: string): Promise<CrocodialMapping> { return this.repo.mappingApprove(parse(uuidSchema, id)); }
   /** Count a mapping's activity from a date (null: from the first stored activity of that Crocodial user). Super Admin only, audited. */

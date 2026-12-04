@@ -195,6 +195,7 @@ export const leadTagsController = {
 export const crocodialController = {
   overview: (async ctx => ok(await svc(ctx).crocodial.overview())) as Handler,
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,
+  account: (async ctx => ok(await svc(ctx).crocodial.account(ctx.params.id))) as Handler,
   connectionSave: (async ctx => ok(await svc(ctx).crocodial.connectionSave(ctx.req.body))) as Handler,
   testConnection: (async ctx => ok(await svc(ctx).crocodial.testConnection(ctx.params.id, ctx.req.headers.host))) as Handler,
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
