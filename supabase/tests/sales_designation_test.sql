@@ -30,6 +30,9 @@ delete from test.sdm_saved;
 insert into test.sdm_saved select 'dh_side', coalesce(head_division, '-') from profiles where id = test.id('dh_wab');
 insert into test.sdm_saved select 'ceo', operations_head_id::text from department_operations_owner where department_id = test.dept('wabastore');
 update profiles set head_division = null where id = test.id('dh_wab');
+-- earlier tests may have left another Sales Department Head in wabastore (one per side): set them aside for this file
+insert into test.sdm_saved select 'head:' || id, status::text from profiles where role = 'DEPARTMENT_HEAD' and department_id = test.dept('wabastore') and head_division = 'SALES' and id <> test.id('dh_wab');
+update profiles set status = 'REVOKED' where id in (select substr(k, 6)::uuid from test.sdm_saved where k like 'head:%');
 delete from department_operations_owner where department_id = test.dept('wabastore');
 
 -- new people, all in the Sales team of wabastore: Team Members of every designation, one spare
@@ -220,6 +223,7 @@ select test.check(not exists (select 1 from information_schema.role_table_grants
 select test.check((select relrowsecurity from pg_class where oid = 'public.profiles'::regclass), 'security: row level security is still on for profiles');
 select test.check((select count(*) = 3 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('set_sales_designation', 'sales_profile_set', 'assert_sales_staff_allowed') and prosecdef and proconfig::text like '%search_path%'), 'security: the new functions are SECURITY DEFINER with a fixed search_path');
 reset role;
+update profiles p set status = x.v::account_status from test.sdm_saved x where x.k = 'head:' || p.id;
 update profiles set head_division = nullif((select v from test.sdm_saved where k = 'dh_side'), '-') where id = test.id('dh_wab');
 delete from department_operations_owner where department_id = test.dept('wabastore');
 insert into department_operations_owner (department_id, operations_head_id) select test.dept('wabastore'), v::uuid from test.sdm_saved where k = 'ceo';
