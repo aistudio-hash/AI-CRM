@@ -10,6 +10,7 @@ import { useOpenChatRequest } from '../chat/chatEvents';
 import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { DashboardShell, PageTitle, type ShellNavGroup } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
@@ -125,6 +126,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.TEAM_LEAD}
       title="Amuwa"
       subtitle={profile?.team?.name ? `${profile.team.name} team` : 'Team Lead'}
       ariaLabel="Team Lead navigation"

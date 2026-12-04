@@ -9,6 +9,7 @@ import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, groupNavItems } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
@@ -157,6 +158,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.BUSINESS_ASSOCIATE}
       title="Amuwa Sales"
       subtitle={roleLabel}
       ariaLabel="Sales navigation"

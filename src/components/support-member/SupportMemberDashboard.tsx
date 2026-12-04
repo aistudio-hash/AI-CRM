@@ -3,6 +3,7 @@ import { Bell, CalendarPlus, ClipboardList, FileSpreadsheet, FileText, FolderChe
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { DashboardShell, groupNavItems, type ShellNavGroup } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
@@ -129,6 +130,7 @@ export const SupportMemberDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.SUPPORT_MEMBER}
       title="Amuwa Support"
       subtitle="Support Team Member"
       ariaLabel="Support navigation"

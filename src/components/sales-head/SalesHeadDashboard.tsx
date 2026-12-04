@@ -5,6 +5,7 @@ import { ClipboardList } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, type ShellNavGroup } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { salesHeadNavGroups } from './salesHeadNav';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
@@ -135,6 +136,7 @@ export const SalesHeadDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.SALES_HEAD}
       title="Amuwa"
       subtitle={`${deptName} · Sales`}
       ariaLabel={`${roleName} navigation`}

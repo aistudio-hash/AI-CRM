@@ -4,6 +4,7 @@ import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, PageTitle, groupNavItems } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
@@ -90,6 +91,7 @@ export const TelecallerDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.TELECALLER}
       title="Amuwa Sales"
       subtitle="Telecaller"
       ariaLabel="Telecaller navigation"

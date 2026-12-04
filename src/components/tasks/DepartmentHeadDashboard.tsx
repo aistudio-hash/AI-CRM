@@ -45,6 +45,7 @@ import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { DashboardShell, type ShellNavGroup } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './head/HeadOverview';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
@@ -190,6 +191,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.DEPARTMENT_HEAD}
       title="Amuwa"
       subtitle={operationsHead ? `CEO · ${profile?.department?.name || 'Departments'}` : profile?.department?.name || 'Department'}
       ariaLabel={operationsHead ? 'CEO navigation' : 'Department Head navigation'}

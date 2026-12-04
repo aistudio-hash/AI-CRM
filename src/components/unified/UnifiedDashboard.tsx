@@ -12,6 +12,7 @@ import { useOpenChatRequest } from '../chat/chatEvents';
 import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { DashboardShell, type ShellNavGroup, type ShellNavItem } from '../layout/shell';
+import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
@@ -160,6 +161,7 @@ export const UnifiedDashboard: React.FC = () => {
 
   return (
     <DashboardShell
+      bottomBar={BOTTOM_BAR_PREFERENCES.UNIFIED}
       title={deptName}
       subtitle={UNIFIED_WHO_LABEL[who]}
       ariaLabel={`${deptName} navigation`}
