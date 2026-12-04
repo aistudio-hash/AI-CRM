@@ -352,3 +352,7 @@ code, pre, kbd {
 /* In-app feedback (src/components/feedback/AppFeedback.tsx): short entrances, none with reduced motion (motion-safe:) */
 @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* The phone bottom bar (src/components/layout/MobileBottomNav.tsx) sets --bottom-bar to its height while it is drawn (below 1024 px).
+   A page's own sticky footer (the Save bar of Quotation, Scope of Project ...) then sticks above it instead of under it. */
+main .sticky.bottom-0 { bottom: var(--bottom-bar, 0px); }

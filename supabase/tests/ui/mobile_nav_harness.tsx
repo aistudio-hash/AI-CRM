@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, PhoneCall, Target } from 'lucide-react';
+import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, MessageCircle, PhoneCall, Target } from 'lucide-react';
 import { DashboardShell, type ShellNavGroup } from '../../../src/components/layout/shell';
 import { MobileNav } from '../../../src/components/layout/MobileBottomNav';
 import { BOTTOM_BAR_PREFERENCES } from '../../../src/components/layout/mobileNav';
@@ -29,13 +29,22 @@ const GROUPS: ShellNavGroup[] = [
     { id: 'call-performance', label: 'My Call Performance', icon: Headphones },
     { id: 'crocodial-section', label: 'Crocodial', icon: PhoneCall }
   ] },
-  { label: 'Work', items: [{ id: 'tasks', label: 'Tasks', icon: ClipboardList }] }
+  { label: 'Work', items: [{ id: 'tasks', label: 'Tasks', icon: ClipboardList }, { id: 'chat', label: 'Chat', icon: MessageCircle }] }
 ];
 
-const Page: React.FC<{ page: string }> = ({ page }) => (
+// a long page with its own sticky Save bar (like Quotation and Scope of Project), and a full-height chat page with its composer at the bottom
+const Page: React.FC<{ page: string }> = ({ page }) => page === 'chat' ? (
+  <div className="ch-page" data-testid="chat-page">
+    <p data-testid="current-page">{page}</p>
+    <div style={{ flex: 1 }} />
+    <button type="button" data-testid="composer">Type a message</button>
+  </div>
+) : (
   <div>
     <p data-testid="current-page">{page}</p>
     {Array.from({ length: 60 }, (_, i) => <p key={i} className="py-2">Row {i + 1}</p>)}
+    <div className="sticky bottom-0 z-10 bg-white border-t" data-testid="sticky-save"><button type="button">Save quotation</button></div>
+    {Array.from({ length: 10 }, (_, i) => <p key={`b${i}`} className="py-2">After {i + 1}</p>)}
     <button type="button" data-testid="page-end">Last button on the page</button>
   </div>
 );
@@ -51,11 +60,12 @@ const Alone: React.FC = () => {
   );
 };
 
-const InShell: React.FC = () => {
+// withChoice false: a dashboard that names no bottom-bar pages of its own (HR, Accounts, ...)
+const InShell: React.FC<{ withChoice?: boolean }> = ({ withChoice = true }) => {
   const [page, setPage] = useState('home');
   return (
-    <DashboardShell title="Amuwa" subtitle="Telecaller" ariaLabel="Telecaller dashboard" groups={GROUPS} active={page} onSelect={setPage}
-      user={{ name: 'Priya Caller', role: 'Telecaller' }} onSignOut={() => undefined} bottomBar={BOTTOM_BAR_PREFERENCES.TELECALLER}>
+    <DashboardShell title="Amuwa" subtitle="Telecaller" ariaLabel="Telecaller dashboard" groups={GROUPS} active={page} onSelect={setPage} flush={page === 'chat'}
+      user={{ name: 'Priya Caller', role: 'Telecaller' }} onSignOut={() => undefined} bottomBar={withChoice ? BOTTOM_BAR_PREFERENCES.TELECALLER : undefined}>
       <Page page={page} />
     </DashboardShell>
   );
@@ -68,7 +78,7 @@ const Member: React.FC = () => {
 };
 
 let root: ReturnType<typeof createRoot> | null = null;
-w.mount = (which: 'alone' | 'shell' | 'member') => {
+w.mount = (which: 'alone' | 'shell' | 'shell-default' | 'member') => {
   root = createRoot(document.getElementById('root')!);
-  root.render(which === 'alone' ? <Alone /> : which === 'shell' ? <InShell /> : <Member />);
+  root.render(which === 'alone' ? <Alone /> : which === 'shell' ? <InShell /> : which === 'shell-default' ? <InShell withChoice={false} /> : <Member />);
 };

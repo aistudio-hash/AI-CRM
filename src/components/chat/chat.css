@@ -107,7 +107,9 @@ span.ch-file { cursor: default; }
 @media (prefers-reduced-motion: reduce) { .ch-spin { animation: none; } }
 
 /* ------------------------------------------------------------------ the chat page (list on the left, conversation on the right) */
-.ch-page { display: flex; flex-direction: column; background: var(--ch-panel); color: var(--ch-text); height: calc(100vh - var(--ch-top, 65px)); height: calc(100dvh - var(--ch-top, 65px)); min-height: 0; overflow: hidden; }
+.ch-page { display: flex; flex-direction: column; background: var(--ch-panel); color: var(--ch-text); height: calc(100vh - var(--ch-top, 65px) - var(--bottom-bar, 0px)); height: calc(100dvh - var(--ch-top, 65px) - var(--bottom-bar, 0px)); min-height: 0; overflow: hidden; }
+/* below 1024 px the top bar also shows the menu button and is 69 px tall (65 px on desktop): the page must not run under the bottom bar */
+@media (max-width: 1023.98px) { .ch-page { --ch-top: 69px; } }
 .ch-tabs { display: flex; gap: 4px; padding: 8px 12px; border-bottom: 1px solid var(--ch-border); background: var(--ch-panel); overflow-x: auto; flex: none; }
 .ch-tab { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 14px; border-radius: 999px; border: 0; background: transparent; color: var(--ch-muted); cursor: pointer; white-space: nowrap; }
 .ch-tab:hover { background: var(--ch-surface); }

@@ -47,6 +47,7 @@ import { DashboardShell, type ShellNavGroup } from '../layout/shell';
 import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './head/HeadOverview';
 import { CrocodialSection } from '../crocodial/CrocodialSection';
+import { offersCrocodial } from '../layout/mobileNav';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { HeadAssign } from './head/HeadAssign';
@@ -154,8 +155,9 @@ export const DepartmentHeadDashboard: React.FC = () => {
           { id: 'import', label: 'Import Customers', icon: FileSpreadsheet },
           { id: 'support', label: 'Support Desk', icon: Headset },
           { id: 'notices', label: 'Client Notices', icon: Megaphone },
-          // Crocodial (design 2026-12-04, 5.5): every Sales and Support head has it (not Accounts); the page says what is connected
-          ...(!isAccounts ? [{ id: 'crocodial-section', label: 'Crocodial', icon: PhoneCall }] : [])
+          // Crocodial (design 2026-12-04, 5.5): a Support head or a CEO (Sales and Support only, never Accounts or another department);
+          // the page says what is connected
+          ...(!isAccounts && (offersCrocodial(profile?.headDivision) || operationsHead) ? [{ id: 'crocodial-section', label: 'Crocodial', icon: PhoneCall }] : [])
         ]
       },
       {
@@ -171,7 +173,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
         ]
       }
     ];
-  }, [isAccounts, supportSide, operationsHead, waiting, chatUnread, reportsBadge, updateCounts?.pending]);
+  }, [isAccounts, supportSide, operationsHead, waiting, chatUnread, reportsBadge, updateCounts?.pending, profile?.headDivision]);
 
   // A Support Department Head may add a customer by hand (not only by sheet); it goes to an active Support team member of the department they work in.
   const supportPeople = useMemo(

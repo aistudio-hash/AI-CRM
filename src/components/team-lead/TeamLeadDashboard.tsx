@@ -25,6 +25,7 @@ import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
+import { offersCrocodial } from '../layout/mobileNav';
 import { CROCODIAL_SECTION_NAV_ID, CrocodialSection } from '../crocodial/CrocodialSection';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
@@ -99,11 +100,11 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           ...(crocodial.self ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'My Crocodial Leads', icon: ListChecks }] : []),
           ...(crocodial.team ? [{ id: 'crocodial', label: 'Team Crocodial Activity', icon: Users }] : [])
         ]
-      }] : [{
-        // nothing connected yet: the Crocodial page still has an entry and says so (design 2026-12-04, 5.5)
+      }] : offersCrocodial(profile?.team?.division) ? [{
+        // a Sales or Support Team Lead with nothing connected yet: the Crocodial page still has an entry and says so (design 2026-12-04, 5.5)
         label: 'Crocodial',
         items: [{ id: CROCODIAL_SECTION_NAV_ID, label: 'Crocodial', icon: PhoneCall }]
-      }]),
+      }] : []),
       {
         label: 'Team',
         items: [
@@ -126,7 +127,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         ]
       }
     ],
-    [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales, support]
+    [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales, support, profile?.team?.division]
   );
 
   return (

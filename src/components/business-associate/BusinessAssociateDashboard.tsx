@@ -163,7 +163,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
 
   return (
     <DashboardShell
-      bottomBar={BOTTOM_BAR_PREFERENCES.BUSINESS_ASSOCIATE}
+      // a Sales Team Member (no Sales role) works here too: their bar has Crocodial where a Business Associate's has Demo Schedule
+      bottomBar={profile?.salesSubRole === 'BUSINESS_ASSOCIATE' ? BOTTOM_BAR_PREFERENCES.BUSINESS_ASSOCIATE : BOTTOM_BAR_PREFERENCES.SALES_MEMBER}
       title="Amuwa Sales"
       subtitle={roleLabel}
       ariaLabel="Sales navigation"

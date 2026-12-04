@@ -63,6 +63,47 @@ export const NAV_DESCRIPTIONS: Readonly<Record<string, string>> = {
   crocodial: 'Calls your team made in the Crocodial app.',
   'crocodial-me': 'Calls you made in the Crocodial app.',
   'crocodial-leads': 'The leads given to you in the Crocodial app.',
+  // Field Visit (Telecaller, Business Associate, Sales Team Member)
+  'fv-overview': 'Your field visits and field leads at a glance.',
+  'fv-assigned': 'Leads your Department Head asked you to visit.',
+  'fv-add': 'Add a lead you met on a field visit.',
+  'fv-all': 'Every lead you can see: yours and your department\'s.',
+  'fv-mine': 'The leads you own.',
+  'fv-department': 'Leads of others in your department (view only).',
+  'fv-accounts': 'Leads sent to Accounts, waiting for payment to be confirmed.',
+  'fv-returned': 'Leads Accounts sent back: fix them and send again.',
+  'fv-my-visits': 'Plan, start and finish your visits.',
+  'fv-history': 'Visits you already finished.',
+  // Business Associate
+  quotation: 'Make a price offer for one of your contacts.',
+  'demo-management': 'Demos booked for the leads Telecallers gave you.',
+  // Support
+  'client-documents': 'Documents customers sent: check and approve them.',
+  'client-calendar': 'Meetings and reminders with your customers.',
+  handovers: 'New customers handed to your team to look after.',
+  // the unified department dashboards (Sales and Support together)
+  'sales-my-leads': 'The leads you own: call them and follow up.',
+  'sales-add-lead': 'Add a new lead.',
+  'sales-dept-leads': 'Every lead of your department.',
+  'sales-team-leads': 'The leads of your team.',
+  'sales-assign': 'Give leads to your people.',
+  'sales-follow-ups': 'Calls and visits you promised to do, by date.',
+  'sales-performance': 'How well the Sales people are doing.',
+  'sales-reports': 'Sales figures of your department.',
+  'support-customers': 'Customers who already bought from us.',
+  'support-tickets': 'Customer problems to solve.',
+  'support-desk': 'Customer problems that need a manager.',
+  'support-activity': 'What your Support team did today.',
+  'daily-reports': 'Tell your manager what you did today, before you leave.',
+  // the Sales Department Head and CEO
+  'leads-list': 'Every lead of your department.',
+  'leads-assign': 'Give leads to your people.',
+  'sheet-upload': 'Add many leads at once from an Excel sheet.',
+  'telecaller-sheets': 'Give Telecallers sheets of numbers to call.',
+  'field-visit-leads': 'Leads from field visits waiting for a Telecaller.',
+  'field-tracking': 'Where your field staff are right now.',
+  'assign-task': 'Give work to your people and see if it is done.',
+  'work-updates': 'Updates your people sent on their work.',
   // help and account
   notifications: 'Messages from the CRM about your work.',
   chat: 'Message your team.',
@@ -79,13 +120,15 @@ export type BottomBarRole =
 export const BOTTOM_BAR_PREFERENCES: Readonly<Record<BottomBarRole, readonly string[]>> = {
   TELECALLER: ['home', 'leads', 'crocodial-section', '__attendance'],
   BUSINESS_ASSOCIATE: ['home', 'leads', 'demos', '__attendance'],
+  // a Sales Team Member with no Sales role works in the Business Associate dashboard
   SALES_MEMBER: ['home', 'leads', 'crocodial-section', '__attendance'],
   SUPPORT_MEMBER: ['customers', 'my-clients', 'tickets', '__attendance'],
-  TEAM_LEAD: ['overview', 'customers', 'my-leads-group', 'crocodial-section'],
+  // after the first four, fall-backs: once someone is connected the Crocodial page gives way to the team's / the person's own
+  TEAM_LEAD: ['overview', 'customers', 'my-leads-group', 'crocodial-section', 'crocodial', 'crocodial-me'],
   SUPPORT_LEAD: ['dashboard', 'customers', 'tickets', 'crocodial-section'],
-  SALES_HEAD: ['overview', 'leads', 'customers', 'crocodial-section'],
+  SALES_HEAD: ['overview', 'leads', 'my-leads-group', 'crocodial-section', 'crocodial', 'crocodial-me'],
   DEPARTMENT_HEAD: ['overview', 'leads', 'customers', 'crocodial-section'],
-  UNIFIED: ['overview', 'leads', 'customers', 'crocodial-section']
+  UNIFIED: ['overview', 'sales-my-leads', 'support-customers', 'crocodial-section']
 };
 
 /** A bar button: always a page (a menu entry with sub-pages gives its first sub-page, under the entry's own name and icon). */
@@ -116,4 +159,18 @@ export function pickBottomItems(groups: ShellNavGroup[], preferred: readonly str
   for (const id of preferred) take(firstPageOf.get(id) ?? byId.get(id));
   for (const p of pages) take(p);
   return out;
+}
+
+/**
+ * Whether a person's menu has the Crocodial entry (design 2026-12-04, 5.5): the Sales and Support functions only. Other departments do not
+ * use the calling app, so an entry that could only say "not connected" would be noise there.
+ */
+export const offersCrocodial = (division: string | null | undefined): boolean => division === 'SALES' || division === 'SUPPORT';
+
+/**
+ * The bar of a dashboard that names no pages of its own: its own first three menu entries (an entry with sub-pages counts once and opens
+ * its first page) and Attendance. Without this the shell's shared entries (Attendance, Meetings, Notice Board, Wallet) would fill the bar.
+ */
+export function defaultBottomPreferences(ownGroups: ShellNavGroup[]): string[] {
+  return [...ownGroups.flatMap(g => g.items.map(i => i.id)).slice(0, 3), '__attendance'];
 }

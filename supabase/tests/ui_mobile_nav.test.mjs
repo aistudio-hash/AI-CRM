@@ -97,6 +97,21 @@ async function phoneChecks(mode) {
   const end = await page.getByTestId('page-end').boundingBox();
   const top = (await bar(page).boundingBox()).y;
   check(end.y + end.height <= top + 1, `${mode}: the bar does not cover the end of the page`, { end, top });
+  if (mode === 'shell') {
+    // a page's own sticky Save bar stays above the bottom bar while the page scrolls
+    await page.evaluate(() => window.scrollTo(0, 200));
+    const save = await page.getByTestId('sticky-save').boundingBox();
+    check(save.y + save.height <= top + 1, 'shell: a page\'s sticky Save bar is not hidden under the bottom bar', { save, top });
+    // the full-height Chat page: the composer is above the bar without scrolling
+    await bar(page).getByRole('button', { name: 'More' }).click();
+    await page.getByTestId('more-sheet').getByRole('button', { name: /^Chat\b/ }).click();
+    await page.getByTestId('composer').waitFor();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const composer = await page.getByTestId('composer').boundingBox();
+    const top2 = (await bar(page).boundingBox()).y;
+    check(composer.y + composer.height <= top2 + 1, 'shell: the Chat composer is not under the bottom bar', { composer, top2 });
+    check(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1), 'shell: the Chat page fits the screen (no page scroll)');
+  }
   check(errors.length === 0, `${mode}: no script errors`, errors);
   await ctx.close();
 }
@@ -121,11 +136,13 @@ async function memberChecks() {
   await bar(page).waitFor({ timeout: 10000 }).catch(() => undefined);
   check(await bar(page).isVisible(), `${typeof mode === 'string' ? mode : 'member'}: the bar is shown on a phone`, errors);
   const labels = (await bar(page).getByRole('button').allTextContents()).map(s => s.trim());
-  check(labels[0] === 'Home' && labels.includes('Leads') && labels.includes('Attendance') && labels[4] === 'More' && labels.length === 5, 'member: the Sales member\'s bar', labels);
+  // the Team Member layout is for people outside Sales and Support: their first pages and Attendance, no Crocodial
+  check(labels.join('|') === 'Home|My Leads|My Customers|Attendance|More', 'member: their own first pages and Attendance', labels);
   await bar(page).getByRole('button', { name: 'Leads' }).click();
   check(await page.getByTestId('current-page').textContent() === 'leads', 'member: Leads opens the first step of My Leads');
   await bar(page).getByRole('button', { name: 'More' }).click();
   const sheet = page.getByTestId('more-sheet');
+  check(await sheet.getByRole('button', { name: /^Crocodial\b/ }).count() === 0, 'member: no Crocodial entry outside Sales and Support');
   for (const name of ['Potential', 'Customer onboarding', 'My Customers', 'Notice Board', 'Settings']) check(await sheet.getByRole('button', { name: new RegExp(`^${name}\\b`) }).count() >= 1, `member: More lists ${name}`);
   await sheet.getByRole('button', { name: /^My Customers\b/ }).click();
   check(await page.getByTestId('current-page').textContent() === 'customers', 'member: choosing from More opens the page');
@@ -142,6 +159,14 @@ try {
   if (which === 'all' || which === 'alone') { await phoneChecks('alone'); await desktopChecks('alone'); }
   if (which === 'all' || which === 'shell') { await phoneChecks('shell'); await desktopChecks('shell'); }
   if (which === 'all' || which === 'member') await memberChecks();
+  if (which === 'all' || which === 'shell-default') {
+    // a dashboard that names no bottom-bar pages: its own first pages, then Attendance (not four of the shell's shared entries)
+    const { page, ctx } = await open('shell-default', { width: 390, height: 844 });
+    await bar(page).waitFor();
+    const labels = (await bar(page).getByRole('button').allTextContents()).map(s => s.trim());
+    check(labels.join('|') === 'Home|Leads|My Demos|Attendance|More', 'no choice: the dashboard\'s own first three pages and Attendance', labels);
+    await ctx.close();
+  }
   console.log(`${passed} checks passed`);
 } finally {
   await browser.close();

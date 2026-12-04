@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { BottomSheet } from '../common/BottomSheet';
 import type { ShellNavGroup } from './shell';
@@ -41,10 +41,22 @@ export const MobileNav: React.FC<{
   const tab = (on: boolean) =>
     `flex-1 min-w-0 min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight ${on ? 'text-blue-700' : 'text-slate-600'}`;
 
+  // tell the page how tall the bar is (--bottom-bar): the Chat page and pages' own sticky footers keep clear of it
+  const barRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = barRef.current;
+    const root = document.documentElement;
+    if (!small || !el) { root.style.removeProperty('--bottom-bar'); return; }
+    const set = () => root.style.setProperty('--bottom-bar', `${el.offsetHeight}px`);
+    set();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(set) : null;
+    ro?.observe(el);
+    return () => { ro?.disconnect(); root.style.removeProperty('--bottom-bar'); };
+  }, [small]);
   if (!small) return null;
   return (
     <>
-      <nav aria-label="Quick menu" data-testid="mobile-bottom-bar"
+      <nav ref={barRef} aria-label="Quick menu" data-testid="mobile-bottom-bar"
         className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 px-1 pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] flex">
         {items.map(it => {
           const Icon = it.icon;
