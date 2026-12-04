@@ -103,13 +103,11 @@ export class UserService {
     }
     // Sales designation and management level: the combination is checked BEFORE the account exists (a Telecaller is a Team Member only, the team / side must be
     // Sales, the reporting manager an active Team Lead of the team); the database checks again and again when the designation is saved.
-    if (input.salesDesignation) {
-      if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales designation.');
+    if (input.salesDesignation || input.managerId) {
+      if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales designation or a reporting manager.');
       await this.profiles.assertSalesStaffAllowed({
-        departmentId: homeDepartment ?? null, teamId: input.teamId ?? null, role: input.role, designation: input.salesDesignation, headDivision: input.headDivision, managerId: input.managerId
+        departmentId: homeDepartment ?? null, teamId: input.teamId ?? null, role: input.role, designation: input.salesDesignation ?? null, headDivision: input.headDivision, managerId: input.managerId
       });
-    } else if (input.managerId) {
-      throw new AppError('VALIDATION_ERROR', 'A reporting manager is chosen together with a Sales designation.');
     }
     const { details, salesSubRole, salesDesignation, managerId, aiStudioProjectIds, aiStudioLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
     void _departmentIds;
@@ -189,9 +187,9 @@ export class UserService {
         throw err;
       }
     }
-    if (salesDesignation) {
+    if (salesDesignation || managerId) {
       try {
-        await this.profiles.setSalesDesignation(id, salesDesignation);
+        if (salesDesignation) await this.profiles.setSalesDesignation(id, salesDesignation);
         // a Team Member's Team Lead: the Department Head / Super Admin name it (a Team Lead's own new member is theirs already)
         if (managerId && (await this.profiles.findById(id)).managerId !== managerId) await this.profiles.assignMemberToLead(id, managerId);
       } catch (err) {

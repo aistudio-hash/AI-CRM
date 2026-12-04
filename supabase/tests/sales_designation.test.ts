@@ -104,7 +104,7 @@ check(calls.indexOf('assertSalesStaffAllowed:TEAM_HEAD:BUSINESS_ASSOCIATE') >= 0
 check(calls.includes('setSalesDesignation:BUSINESS_ASSOCIATE') && calls.indexOf('setSalesDesignation:BUSINESS_ASSOCIATE') > calls.indexOf('createUser'), 'service: the designation is saved after the account');
 check(await outcome(() => service.create(actor('DEPARTMENT_HEAD'), body({ salesDesignation: 'TELECALLER', role: 'TEAM_HEAD' }))) === 'VALIDATION_ERROR' && !calls.includes('createUser'), 'service: a Telecaller Team Lead is refused and no account is made');
 check(await outcome(() => service.create(actor('TEAM_MEMBER'), body({ salesDesignation: 'SALES_EXECUTIVE' }))) === 'FORBIDDEN' && !calls.includes('createUser'), 'service: a Team Member cannot create anyone');
-check(await outcome(() => service.create(actor('DEPARTMENT_HEAD'), body({ managerId: uuid(7) }))) === 'VALIDATION_ERROR' && !calls.includes('createUser'), 'service: a reporting manager without a designation is refused');
+check(await outcome(() => service.create(actor('DEPARTMENT_HEAD'), body({ managerId: uuid(7) }))) === 'ok' && calls.includes('assertSalesStaffAllowed:TEAM_MEMBER:null') && calls.includes('assignMemberToLead'), 'service: a reporting manager without a designation is checked first and assigned');
 storedManager = null;
 check(await outcome(() => service.create(actor('DEPARTMENT_HEAD'), body({ salesDesignation: 'SALES_EXECUTIVE', managerId: uuid(7) }))) === 'ok' && calls.includes('assignMemberToLead'), 'service: the Team Lead of a new Team Member is assigned (Department Head / Super Admin)');
 failDesignation = true;
