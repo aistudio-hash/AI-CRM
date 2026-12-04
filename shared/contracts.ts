@@ -8239,6 +8239,13 @@ export interface CrocodialCallRow {
   /** the lead's original Crocodial status (now) */
   crocodialStatus: string | null;
 }
+/** (20270402000100) One real Admin account / branch / department / division combination the caller may filter by, with the people mapped in it. */
+export interface CrocodialFilterOption {
+  connectionId: string; connection: string;
+  branchId: number | null; branch: string | null;
+  departmentId: string; department: string;
+  division: CrocodialDivision; people: number;
+}
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
 
 // ---------------------------------------------------------------------------

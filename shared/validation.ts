@@ -696,6 +696,9 @@ export const pipelineListQuerySchema = z.object({
   /** (20270322000100) Created between these India days (both included). */
   createdFrom: isoDate.optional(),
   createdTo: isoDate.optional(),
+  /** (20270402000100) Leads carried by this Crocodial Admin account (connection) / owned by a Crocodial user of this branch of it. */
+  crocConnectionId: uuidSchema.optional(),
+  crocBranchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   /** (20270322000100) One team's leads (the RLS still decides whether the caller may see them). */
   teamId: uuidSchema.optional(),
   /** Follow-up window computed by the client in the user's timezone. */
@@ -4465,6 +4468,10 @@ export const crocodialCallsQuerySchema = z
     to: isoDate.optional(),
     personIds: csvOf(uuidSchema).optional(),
     departmentId: uuidSchema.optional(),
+    /** (20270402000100) the Crocodial Admin account (connection), one of its branches, and the Sales / Support division of the mapping */
+    connectionId: uuidSchema.optional(),
+    branchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    division: crocodialDivisionSchema.optional(),
     tagIds: csvOf(uuidSchema).optional(),
     stages: csvOf(z.enum(LEAD_STATUSES), 4).optional(),
     crocStatuses: csvOf(z.string().min(1).max(80)).optional(),

@@ -542,6 +542,8 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
   // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
   { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
+  // (20270402000100) the Admin account / branch / department / division filter options
+  { method: 'GET', path: '/crocodial/filter-options', handler: crocodial.filterOptions },
   { method: 'GET', path: '/crocodial/connections/:id/mapping-candidates', handler: crocodial.mappingCandidates },
   { method: 'POST', path: '/crocodial/mappings/check', handler: crocodial.mappingCheck },
   { method: 'POST', path: '/crocodial/mappings', handler: crocodial.mappingCreate, options: S },

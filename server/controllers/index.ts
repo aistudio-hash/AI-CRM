@@ -205,6 +205,7 @@ export const crocodialController = {
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,
+  filterOptions: (async ctx => ok(await svc(ctx).crocodial.filterOptions())) as Handler,
   mappingCandidates: (async ctx => ok(await svc(ctx).crocodial.mappingCandidates(ctx.params.id, ctx.req.query))) as Handler,
   mappingCheck: (async ctx => ok(await svc(ctx).crocodial.mappingCheck(ctx.req.body))) as Handler,
   mappingCreate: (async ctx => ok(await svc(ctx).crocodial.mappingCreate(ctx.req.body))) as Handler,

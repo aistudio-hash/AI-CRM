@@ -1,4 +1,4 @@
-import type { CrocodialCallsPage } from '../../shared/contracts.js';
+import type { CrocodialCallsPage, CrocodialFilterOption } from '../../shared/contracts.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
@@ -22,6 +22,8 @@ export class CrocodialRepository {
   calls(filter: Record<string, unknown>, sort: string, offset: number, limit: number) {
     return this.rpc<CrocodialCallsPage>('croc_calls_search', { p_filter: filter, p_sort: sort, p_offset: offset, p_limit: limit });
   }
+  /** (20270402000100) the Admin account / branch / department / division combinations the caller may filter by */
+  filterOptions() { return this.rpc<CrocodialFilterOption[]>('croc_filter_options'); }
   departmentLinkBranchSet(linkId: string, branch: number | null) {
     return this.rpc<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>('croc_department_link_branch_set', { p_link: linkId, p_branch: branch });
   }

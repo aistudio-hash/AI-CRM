@@ -10,6 +10,7 @@ import { UploadLeadsButton } from '../../leads/LeadUpload';
 import { TagChip } from '../../leadTags/TagChip';
 import { useLeadTags } from '../../leadTags/useLeadTags';
 import { FilterChips, FilterDrawer, MultiSelect, tagOptions, useSessionState, type FilterChip } from '../../leadTags/TagFilters';
+import { CrocodialSourceFilters, NO_CROC_SOURCE, crocSourceChips, useCrocodialFilterOptions, type CrocSource } from '../../crocodial/CrocodialSourceFilters';
 import { AccountsDetails, LEAD_SCOPE_EMPTY, LeadOwner, LeadScopeTabs, ReadOnlyLeadDialog, useLeadScopeCounts } from '../../leads/LeadScope';
 import {
   Avatar,
@@ -67,8 +68,8 @@ const LEAD_SORTS: { id: NonNullable<PipelineQuery['sort']>; label: string }[] = 
   { id: 'lastCall', label: 'Last call' },
   { id: 'owner', label: 'Employee name' }
 ];
-interface AdvancedFilters { tagIds: string[]; crocStatuses: string[]; createdFrom: string; createdTo: string; sort: NonNullable<PipelineQuery['sort']> }
-const NO_ADVANCED: AdvancedFilters = { tagIds: [], crocStatuses: [], createdFrom: '', createdTo: '', sort: 'newest' };
+interface AdvancedFilters { tagIds: string[]; crocStatuses: string[]; createdFrom: string; createdTo: string; sort: NonNullable<PipelineQuery['sort']>; source?: CrocSource }
+const NO_ADVANCED: AdvancedFilters = { tagIds: [], crocStatuses: [], createdFrom: '', createdTo: '', sort: 'newest', source: NO_CROC_SOURCE };
 const TAB_LABEL = (t: Tab) => (t === 'WITH_ACCOUNTS' ? 'With Accounts' : t === 'RETURNED' ? 'Returned from Accounts' : t ? LEAD_STATUS_LABEL[t] : 'All');
 
 /**
@@ -133,10 +134,15 @@ export const LeadsView: React.FC<{
   const searchRef = useRef<HTMLInputElement>(null);
   const requestSeq = useRef(0);
 
+  // (20270402000100) Crocodial Admin account / branch (options: the real combinations the caller may see; filtered in the database)
+  const source2: CrocSource = adv.source ?? NO_CROC_SOURCE;
+  const crocSourceOptions = useCrocodialFilterOptions(advancedOn);
   const advancedQuery: Partial<PipelineQuery> = advancedOn
     ? {
         leadTagIds: adv.tagIds.length ? adv.tagIds.join(',') : undefined,
         crocStatuses: adv.crocStatuses.length ? adv.crocStatuses.join(',') : undefined,
+        crocConnectionId: source2.connectionId || undefined,
+        crocBranchId: source2.branchId ? Number(source2.branchId) : undefined,
         createdFrom: adv.createdFrom || undefined,
         createdTo: adv.createdTo || undefined
       }
@@ -169,6 +175,7 @@ export const LeadsView: React.FC<{
     ...(advancedOn
       ? [
           ...adv.tagIds.map(id => ({ key: `tag:${id}`, label: `Tag: ${tagById.get(id)?.label || 'Unknown tag'}`, onRemove: () => setA({ tagIds: adv.tagIds.filter(x => x !== id) }) })),
+          ...crocSourceChips({ ...source2, division: '' }, crocSourceOptions, p => setA({ source: { ...source2, ...p } })),
           ...adv.crocStatuses.map(c => ({ key: `cs:${c}`, label: `Crocodial: ${c}`, onRemove: () => setA({ crocStatuses: adv.crocStatuses.filter(x => x !== c) }) })),
           ...(adv.createdFrom || adv.createdTo
             ? [{ key: 'created', label: `Created ${adv.createdFrom || '…'} to ${adv.createdTo || '…'}`, onRemove: () => setA({ createdFrom: '', createdTo: '' }) }]
@@ -235,7 +242,7 @@ export const LeadsView: React.FC<{
   // a changed filter starts again at page 1
   useEffect(() => setPage(1), [debounced, service, source, status, followUp, advKey, owner, lscope]);
   /** The tag counts follow the other filters; they are read again the next time the tag list is opened. */
-  useEffect(() => setTagCounts(null), [debounced, service, source, status, followUp, owner, adv.crocStatuses, adv.createdFrom, adv.createdTo]);
+  useEffect(() => setTagCounts(null), [debounced, service, source, status, followUp, owner, adv.crocStatuses, adv.createdFrom, adv.createdTo, source2.connectionId, source2.branchId]);
   const countTags = () => {
     if (tagCounts || !tags.length) return;
     pipelineApi
@@ -356,7 +363,7 @@ export const LeadsView: React.FC<{
             </div>
           </div>
           {advancedOn && (
-            <FilterDrawer activeCount={adv.tagIds.length + adv.crocStatuses.length + (adv.createdFrom || adv.createdTo ? 1 : 0)} label="More filters">
+            <FilterDrawer activeCount={adv.tagIds.length + adv.crocStatuses.length + (source2.connectionId ? 1 : 0) + (source2.branchId ? 1 : 0) + (adv.createdFrom || adv.createdTo ? 1 : 0)} label="More filters">
               {tags.length > 0 && (
                 <MultiSelect
                   label="Tags"
@@ -369,6 +376,7 @@ export const LeadsView: React.FC<{
                   emptyText="No tags yet."
                 />
               )}
+              <CrocodialSourceFilters options={crocSourceOptions} departmentId={scope?.departmentId} value={source2} onChange={source => setA({ source })} noDivision />
               {crocStatuses.length > 0 && (
                 <MultiSelect
                   label="Crocodial status"

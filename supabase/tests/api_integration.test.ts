@@ -15401,6 +15401,15 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422, 'tag filters API: the call filters are checked', r);
     r = await api('a', 'GET', `/crocodial/calls?tagIds=${interested}&sort=tagOrder&linked=LINKED&minSeconds=30`);
     check(r.status === 200, 'tag filters API: calls by lead tag, linked, minimum duration', r);
+    // (20270402000100) Crocodial Admin account / branch / division filters
+    r = await api('a', 'GET', '/crocodial/filter-options');
+    check(r.status === 200 && Array.isArray(r.json.data), 'account filters API: the Admin account / branch / division options answer (only what the caller may see)', r);
+    r = await api('a', 'GET', '/crocodial/calls?connectionId=11111111-1111-4111-8111-111111111111&branchId=4861&division=SUPPORT');
+    check(r.status === 200 && r.json.data.total === 0, 'account filters API: calls by Admin account, branch and division (an account the caller has no people in: none)', r);
+    r = await api('a', 'GET', '/crocodial/calls?connectionId=not-an-id');
+    check(r.status === 422, 'account filters API: the account filter is checked', r);
+    r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&crocConnectionId=11111111-1111-4111-8111-111111111111&crocBranchId=4861');
+    check(r.status === 200 && r.json.data.total === 0, 'account filters API: Leads by Admin account and branch', r);
   } finally {
     await db.query(`delete from public.customers where phone = $1`, [phone]);
   }

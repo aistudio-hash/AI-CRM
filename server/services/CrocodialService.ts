@@ -124,6 +124,8 @@ export class CrocodialService {
     const filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
     return this.repo.calls(filter, sort, (page - 1) * pageSize, pageSize);
   }
+  /** (20270402000100) the options of the Admin account / branch / department / division filters (real combinations, for the people the caller may see) */
+  filterOptions() { return this.repo.filterOptions(); }
   /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
   departmentLinkBranchSet(id: unknown, body: unknown) {
     return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
