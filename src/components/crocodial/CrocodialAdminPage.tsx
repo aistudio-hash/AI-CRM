@@ -10,7 +10,7 @@ import { crocodialApi } from '../../lib/api/endpoints';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { confirmAction } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
-import { Badge, FormField, Hint, Step, ui } from './ui';
+import { Badge, Disclosure, FormField, Hint, Step, ui } from './ui';
 
 import { ConnectionForm, HEALTH, MD_OFF, MappingCard, MappingForm, errText, linkBadge, when } from './CrocodialAdminParts';
 
@@ -103,71 +103,21 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
         </section>
       ) : null}
 
-      {isMd ? (
-        <section className={card}>
-          <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-5 pb-4 sm:px-6">
-            <div className="flex min-w-0 gap-3">
-              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></span>
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold leading-6">1. Rollout</h2>
-                <p className="mt-0.5 text-[13px] text-[#64748B]">Only these departments and divisions may use Crocodial. Every other one is <b className="font-medium text-slate-700">not configured</b> and is never contacted. Allowing one only gives permission: nothing is linked or switched on by it.</p>
-              </div>
-            </div>
-          </div>
-          <div className="space-y-4 px-4 pb-6 sm:px-6">
-            <ul className="divide-y divide-[#E5EAF1] rounded-lg border border-[#E5EAF1] text-sm" data-testid="croc-rollout">
-              {data.rollout.map(r => (
-                <li key={`${r.departmentId}-${r.division}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                  <span className="min-w-0 font-medium">{r.departmentName} · {divisionLabel(r.division)} {r.note ? <span className="text-[13px] font-normal text-[#64748B]">({r.note})</span> : null}</span>
-                  <span className="flex items-center gap-3">
-                    <Badge tone={r.allowed ? 'success' : 'neutral'}>{r.allowed ? 'Allowed' : 'Paused'}</Badge>
-                    <button type="button" className={r.allowed ? ui.btn.dangerSm : ui.btn.secondarySm} disabled={busy !== null}
-                      onClick={async () => { if (!r.allowed || await confirmAction({ title: `Pause Crocodial for ${r.departmentName} ${divisionLabel(r.division)}?`, description: `Its ${divisionLabel(r.division)} link is switched off and nobody's Crocodial data is shown or synced for it. Other divisions and branches are not touched. Nothing is deleted; you can allow it again.`, confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) void run(`ro-${r.departmentId}-${r.division}`, () => crocodialApi.setRollout({ departmentId: r.departmentId, division: r.division, allowed: !r.allowed })); }}>
-                      {r.allowed ? 'Pause' : 'Allow again'}
-                    </button>
-                  </span>
-                </li>
-              ))}
-              {!data.rollout.length ? <li className="px-4 py-3 text-[13px] text-[#64748B]">Nothing is allowed yet.</li> : null}
-            </ul>
-            <div className={`${ui.panel} grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end`} data-testid="croc-rollout-form">
-              <FormField label="CRM department" htmlFor="croc-ro-dept">
-                <select id="croc-ro-dept" className={ui.select} value={roDept} onChange={e => setRoDept(e.target.value)}>
-                  <option value="">Choose the department…</option>
-                  {(data.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-                </select>
-              </FormField>
-              <FormField label="Division" htmlFor="croc-ro-div">
-                <select id="croc-ro-div" className={ui.select} value={roDiv} onChange={e => setRoDiv(e.target.value as CrocodialDivision)}>
-                  {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-                </select>
-              </FormField>
-              {(() => {
-                const row = data.rollout.find(r => r.departmentId === roDept && r.division === roDiv);
-                return <button type="button" className={ui.btn.primary} disabled={busy !== null || !roDept || !!row?.allowed}
-                  onClick={() => void run(`ro-add`, () => crocodialApi.setRollout({ departmentId: roDept, division: roDiv, allowed: true }), `${(data.departments ?? []).find(d => d.id === roDept)?.name ?? 'The department'} ${divisionLabel(roDiv)} is allowed. Link a branch to it below; nothing is switched on yet.`)}>
-                  {row?.allowed ? 'Already allowed' : row ? 'Allow again' : 'Allow Crocodial'}
-                </button>;
-              })()}
-            </div>
-          </div>
-        </section>
-      ) : null}
 
-      <div className="space-y-4">
+      {!isMd ? <div className="space-y-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-2 text-base font-semibold leading-6"><PlugZap className="h-[18px] w-[18px] text-[#64748B]" aria-hidden /> {isMd ? '2. Connections' : 'Connections'}</h2>
-            <p className="mt-0.5 text-[13px] text-[#64748B]">{isMd ? 'Each Crocodial account, the departments it serves, its people and its sync.' : 'Your Crocodial accounts, the departments they serve and their people.'}</p>
+            <h2 className="flex items-center gap-2 text-base font-semibold leading-6"><PlugZap className="h-[18px] w-[18px] text-[#64748B]" aria-hidden /> Connections</h2>
+            <p className="mt-0.5 text-[13px] text-[#64748B]">Your Crocodial accounts, the departments they serve and their people.</p>
           </div>
-          {!adding ? <button type="button" className={ui.btn.secondary} onClick={() => setAdding(true)}>{isMd ? 'Add connection' : 'Connect Crocodial'}</button> : null}
+          {!adding ? <button type="button" className={ui.btn.secondary} onClick={() => setAdding(true)}>Connect Crocodial</button> : null}
         </div>
-        {adding ? <div className={`${card} p-4 sm:p-6`}><ConnectionForm isMd={isMd} departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
-          onSaved={() => { setAdding(false); setFlash(isMd ? 'Connection added (switched off). Test it next.' : 'Connection added (switched off). Save its Crocodial key next.'); load(); }} onCancel={() => setAdding(false)} /></div> : null}
+        {adding ? <div className={`${card} p-4 sm:p-6`}><ConnectionForm isMd={false} departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
+          onSaved={() => { setAdding(false); setFlash('Connection added (switched off). Save its Crocodial key next.'); load(); }} onCancel={() => setAdding(false)} /></div> : null}
         {!data.connections.length && !adding ? (
           <div className={`${card} flex flex-col items-center gap-2 px-6 py-10 text-center`}>
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-[#315BEF]"><PlugZap className="h-5 w-5" aria-hidden /></span>
-            <p className="text-[13px] text-[#64748B]">{isMd ? 'No connection yet.' : 'No connection yet. Use “Connect Crocodial” to connect a department you run.'}</p>
+            <p className="text-[13px] text-[#64748B]">No connection yet. Use “Connect Crocodial” to connect a department you run.</p>
           </div>
         ) : null}
         {!isMd && data.connections.map(c => {
@@ -286,9 +236,68 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
             </article>
           );
         })}
-      </div>
+      </div> : null}
 
-      <section className={card}>
+      {isMd ? (
+        <div className="space-y-3">
+          <Disclosure testId="croc-rollout-section" title={<span className="flex items-center gap-2"><ShieldCheck className="h-4 w-4 text-[#64748B]" aria-hidden />Rollout</span>}
+            summary={`${data.rollout.filter(r => r.allowed).length} department · division allowed`}>
+            <div className="space-y-4">
+              <p className="text-[13px] text-[#64748B]">Only these departments and divisions may use Crocodial. Every other one is <b className="font-medium text-slate-700">not configured</b> and is never contacted. Allowing one only gives permission: nothing is linked or switched on by it.</p>
+            <ul className="divide-y divide-[#E5EAF1] rounded-lg border border-[#E5EAF1] text-sm" data-testid="croc-rollout">
+              {data.rollout.map(r => (
+                <li key={`${r.departmentId}-${r.division}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <span className="min-w-0 font-medium">{r.departmentName} · {divisionLabel(r.division)} {r.note ? <span className="text-[13px] font-normal text-[#64748B]">({r.note})</span> : null}</span>
+                  <span className="flex items-center gap-3">
+                    <Badge tone={r.allowed ? 'success' : 'neutral'}>{r.allowed ? 'Allowed' : 'Paused'}</Badge>
+                    <button type="button" className={r.allowed ? ui.btn.dangerSm : ui.btn.secondarySm} disabled={busy !== null}
+                      onClick={async () => { if (!r.allowed || await confirmAction({ title: `Pause Crocodial for ${r.departmentName} ${divisionLabel(r.division)}?`, description: `Its ${divisionLabel(r.division)} link is switched off and nobody's Crocodial data is shown or synced for it. Other divisions and branches are not touched. Nothing is deleted; you can allow it again.`, confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) void run(`ro-${r.departmentId}-${r.division}`, () => crocodialApi.setRollout({ departmentId: r.departmentId, division: r.division, allowed: !r.allowed })); }}>
+                      {r.allowed ? 'Pause' : 'Allow again'}
+                    </button>
+                  </span>
+                </li>
+              ))}
+              {!data.rollout.length ? <li className="px-4 py-3 text-[13px] text-[#64748B]">Nothing is allowed yet.</li> : null}
+            </ul>
+            <div className={`${ui.panel} grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end`} data-testid="croc-rollout-form">
+              <FormField label="CRM department" htmlFor="croc-ro-dept">
+                <select id="croc-ro-dept" className={ui.select} value={roDept} onChange={e => setRoDept(e.target.value)}>
+                  <option value="">Choose the department…</option>
+                  {(data.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Division" htmlFor="croc-ro-div">
+                <select id="croc-ro-div" className={ui.select} value={roDiv} onChange={e => setRoDiv(e.target.value as CrocodialDivision)}>
+                  {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+                </select>
+              </FormField>
+              {(() => {
+                const row = data.rollout.find(r => r.departmentId === roDept && r.division === roDiv);
+                return <button type="button" className={ui.btn.primary} disabled={busy !== null || !roDept || !!row?.allowed}
+                  onClick={() => void run(`ro-add`, () => crocodialApi.setRollout({ departmentId: roDept, division: roDiv, allowed: true }), `${(data.departments ?? []).find(d => d.id === roDept)?.name ?? 'The department'} ${divisionLabel(roDiv)} is allowed. Link a branch to it below; nothing is switched on yet.`)}>
+                  {row?.allowed ? 'Already allowed' : row ? 'Allow again' : 'Allow Crocodial'}
+                </button>;
+              })()}
+            </div>
+            </div>
+          </Disclosure>
+          <Disclosure testId="croc-add-account" title={<span className="flex items-center gap-2"><PlugZap className="h-4 w-4 text-[#64748B]" aria-hidden />Add an Admin account</span>}
+            summary="A Crocodial account and the server setting that holds its token" open={adding} onToggle={setAdding}>
+            <ConnectionForm isMd departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
+              onSaved={() => { setAdding(false); setFlash('Connection added (switched off). Open it under Connection status and test it.'); load(); }} onCancel={() => setAdding(false)} />
+          </Disclosure>
+          <Disclosure testId="croc-history" title={<span className="flex items-center gap-2"><History className="h-4 w-4 text-[#64748B]" aria-hidden />History</span>} summary={`${data.audit.length} changes`}>
+          {!data.audit.length ? <p className="text-[13px] text-[#64748B]">No changes yet.</p> : (
+            <Paged items={data.audit} noun="changes">{rows => (
+            <ul className="divide-y divide-[#E5EAF1] text-[13px]" data-testid="croc-audit">
+              {rows.map((a, i) => <li key={i} className="flex flex-wrap gap-x-2 py-2.5"><span className="w-40 shrink-0 tabular-nums text-[#64748B]">{when(a.at)}</span><span className="min-w-0">{a.action === 'CROCODIAL_MAPPING_COUNT_FROM_SET' ? 'activity start date changed' : a.action.replace(/^CROCODIAL_/, '').replace(/_/g, ' ').toLowerCase()} · {a.actorName ?? 'system'}</span></li>)}
+            </ul>
+            )}</Paged>
+          )}
+          </Disclosure>
+        </div>
+      ) : (
+        <section className={card}>
         <div className="flex items-center gap-2 px-4 pt-5 pb-3 sm:px-6">
           <History className="h-[18px] w-[18px] text-[#64748B]" aria-hidden />
           <h2 className="text-base font-semibold leading-6">History</h2>
@@ -303,6 +312,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
           )}
         </div>
       </section>
+      )}
     </div>
   );
 };

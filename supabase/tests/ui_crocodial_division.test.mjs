@@ -132,6 +132,7 @@ try {
   const rows = page.getByTestId('croc-person');
 
   // 1. the rollout is not tied to M Pillar: any department and division can be allowed, one row each, and nothing else changes
+  await page.getByTestId('croc-rollout-section').locator('button[aria-expanded]').click();
   check(await page.getByTestId('croc-rollout').getByText('M Pillar · Sales').isVisible(), 'M Pillar Sales is still allowed, as it was');
   const roForm = page.getByTestId('croc-rollout-form');
   await roForm.getByLabel('CRM department').selectOption(WB);

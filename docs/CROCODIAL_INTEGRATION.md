@@ -842,12 +842,12 @@ account's overview and never on a department dashboard, and lead import holds a 
 ### Setting up an Admin account (Super Admin; nothing is switched on by these steps)
 
 1. **Token:** add the server setting `CROCODIAL_TOKEN_<NAME>` as a **Secret** of every server that runs the CRM (Cloudflare: Settings > Variables and Secrets). Any name of the form `CROCODIAL_TOKEN_[A-Z0-9_]` is resolved; no list is kept in code.
-2. **Connection:** Super Admin > Crocodial Integration > Add connection: a name and the setting name. Connection health must show "Credential detected: Yes".
-3. **Test connection:** reads the account's branches and users. Open the Account overview: branches, users, and any overlap with another connection.
-4. **1. Rollout:** allow the CRM department and division (Sales / Support). Allowing is permission only.
-5. **Branch picker:** choose the Crocodial branch, then **Link (stays off)** with the department and division. Never match branches to departments by name; use the ids shown.
-6. **4. People:** choose the division; the CRM employee list is the department's active staff of that division; map people by Crocodial user id and approve.
-7. Switch the link on (pilot first), then lead import only if wanted (Sales only).
+2. **Connection:** Super Admin > Crocodial Integration > *Add an Admin account*: a name and the setting name. Its *Technical details* (under Connection status) must show "Credential detected: Yes".
+3. **Test connection** (open the account under Connection status): reads the account's branches and users. Its *Settings* hold the Account overview: branches, users, and any overlap with another connection.
+4. **Rollout:** allow the CRM department and division (Sales / Support). Allowing is permission only.
+5. **Departments:** choose the department and division, then the Admin account and its Crocodial branch, and **Link (stays off)**. Never match branches to departments by name; use the ids shown.
+6. **People** (same department and division): *Map* a Crocodial user; the CRM employee list is the department's active staff of that division; map people by Crocodial user id and approve.
+7. Switch the link on in the department's *Settings* (pilot first), then lead import only if wanted (Sales only).
 
 A CRM department that has no team of the division has no eligible employees for it: a Sales rollout needs a Sales team in the department, a Support rollout a Support team (Super Admin > Departments / Teams).
 **Exception, migration `20270401000100_crocodial_unified_departments.sql`:** International and Reseller are *unified* Sales-and-Support departments; the CRM does not allow a Sales or Support team there (their staff sit in a General team).
@@ -920,21 +920,30 @@ Account → Branch → Division are dependent: each level offers only what fits 
 
 ## Admin page layout (no migration)
 
-The Super Admin > Crocodial Integration page was redesigned for readability. Nothing it does, reads or writes changed: every action, check,
-confirmation, permission and database call is the same, and the CEO's page keeps the same reduced set of sections. What moved:
+The Super Admin > Crocodial Integration page shows one thing at a time. Nothing it does, reads or writes changed: every action, check,
+confirmation, permission and database call is the same. The CEO's own page (Sales Head dashboard) keeps its earlier layout. Every section
+below is folded (one line) until opened, and a folded section is not loaded, so the account overview and the leads list are read only when
+opened.
 
-- **Each connection is one card.** Its header holds the name, account, managed-by and key lines, the health and On/Off badges and the
-  *Test connection*, *Switch on/off* and *Edit* actions. On the Managing Director's page a row of figures follows: Crocodial users (and how
-  many are mapped), branches, departments linked (and how many are on) and the last success.
-- **Working on a Crocodial branch** is a band above the steps: the branch search and picker, and the branch's own figures. Choosing a branch
-  still only selects what steps 3 to 5 show.
-- **3. Department mapping** (was *3. Departments this connection serves*): one row per linked department with its status badge and switch,
-  and a separate *Link a department to this branch* panel (*Link (stays off)*).
-- **4. Employee mapping** (was *4. People*): one card per person with the CRM employee and the Crocodial user side by side, a status badge
-  (*Approved · In effect*, *Approved · Not in effect* or *Pending*) and *Approve* / *Withdraw* / *Revoke*. An approved mapping's footer holds
-  *Counting activity from*, *Count all past activity*, the date choice and the last successful sync. When approved mappings are not in effect,
-  one notice above the list says why. *Propose a new mapping* is its own panel, with an empty state when every user of the branch is mapped.
-- **5. Synchronization** (was *5. Sync (read-only)*): *Sync now* in the step's header, a table with right-aligned row counts and a state
-  badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
+- **Connection status:** one line per Admin account: its name, the departments it serves, its status (what the server that answered sees,
+  or the stored status while that check loads), On/Off and the last successful sync. Opening it shows four facts (status, last successful
+  sync, people mapped of the account's users, last error) and *Test connection*, *Sync this account*, *Switch on/off* and *Edit*. Inside it:
+  - **Technical details:** which server answered, the credential setting, detected / format valid, times and what every server reported
+    (the former *Connection health* block, for this account only);
+  - **Settings:** the setting name, managed by, key (*Replace key*), the Account overview and the edit form.
+- **Departments:** choose a **Department** and a **Division** (Sales / Support); the choice is remembered for the browser tab. A line says which
+  Admin account and Crocodial branch serve it and whether the link is on. When two accounts serve the same department and division, an
+  **Admin account** picker chooses which one is shown. Then:
+  - **People** (open): the Crocodial users of the link's branch (every user of the account while the link names no branch), with the CRM
+    employee and the status: *Approved · In effect*, *Approved · Not in effect*, *Pending*, *Mapped to <department> <division>* or *Not mapped*.
+    *Map* picks that user in *Propose a new mapping* below; *Manage* opens the mapping (Approve, Withdraw / Revoke, counting activity from,
+    last sync). A pending mapping opens by itself. Someone missing from the employee list must first be a team member of that department and
+    division.
+  - **Sync:** the account's sync table and *Sync now* (it reads the whole account).
+  - **Leads in the CRM pipeline:** the account's leads panel.
+  - **Settings:** the link's Crocodial branch, its stage and *Switch on / off for this department*.
+  - A department and division allowed in Rollout but not linked shows a small form instead: Admin account, Crocodial branch,
+    **Link (stays off)**. One not allowed in Rollout says so.
+- **Rollout**, **Add an Admin account** and **History** are folded at the bottom.
 
 The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.

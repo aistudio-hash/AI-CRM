@@ -158,11 +158,14 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mount());
     await page.getByRole('heading', { name: 'Crocodial Integration' }).waitFor();
+    check(await page.getByTestId('croc-rollout-section').getAttribute('data-open') === 'false' && await page.getByTestId('croc-add-account').getAttribute('data-open') === 'false'
+      && await page.getByTestId('croc-history').getAttribute('data-open') === 'false' && !(await page.getByTestId('croc-rollout').count()), `${label}: Rollout, Add an Admin account and History start folded`);
+    await page.getByTestId('croc-rollout-section').locator('button[aria-expanded]').click();
     check(await page.getByTestId('croc-rollout').getByText(/M Pillar · Sales/).isVisible() && await page.getByText('Allowed', { exact: true }).isVisible(), `${label}: the rollout shows M Pillar Sales only`);
     check(lastCall('GET', '/crocodial/admin').auth === 'Bearer test-token', `${label}: read with the signed-in session`);
 
     // a connection: a pasted token is refused, the setting name is kept
-    await page.getByRole('button', { name: 'Add connection' }).click();
+    await page.getByTestId('croc-add-account').locator('button[aria-expanded]').click();
     await page.getByLabel('Connection name').fill('M Pillar');
     await page.getByLabel(/Crocodial account/).fill('M pillar corporation');
     await page.getByLabel(/Server setting that holds the token/).fill('rmd_abc-def');
@@ -239,6 +242,7 @@ try {
     await page.getByRole('button', { name: 'Approve' }).click();
     await page.getByText(/Approved by Root/).waitFor();
     check(lastCall('POST', '/crocodial/mappings/mmmmmmmm-0000-4000-8000-000000000001/approve'), `${label}: Approve asks the server`);
+    await page.getByTestId('croc-history').locator('button[aria-expanded]').click();
     check(await page.getByTestId('croc-audit').isVisible(), `${label}: the history is listed`);
 
     // earlier activity: count from the first stored record, or from a chosen day (audited)
