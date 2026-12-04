@@ -79,3 +79,13 @@ Employees see, preview, edit and resubmit their own submitted daily reports from
 each level of this hierarchy (AI Studio: Team Lead and HR forwarding; other departments: Team Lead, Department Head, the weekly Operations Head review).
 An edited report needs approval again, and a weekly report that already covered the day is sent back through its approval. See
 [DAILY_REPORT_PREVIOUS_REPORTS.md](DAILY_REPORT_PREVIOUS_REPORTS.md).
+
+## Direct visibility, no approval needed (migration 20270401000100)
+
+This section replaces what the sections above say about when a daily report reaches the next level (every department except AI Studio).
+
+A submitted daily report is visible at once to every higher authority: a Team Member's to their Team Lead, Department Head(s) and Operations Head;
+a Team Lead's to their Department Head(s) and Operations Head; a Department Head's to their Operations Head. Reviews stay, as information and for the
+weekly cycle, but nobody waits for one to see a report. A Team Member with no Team Lead now submits to the Department Head. The Operations Head's
+Department Reports open every department down to each Team Member. AI Studio's hierarchy is unchanged. See
+[DAILY_REPORT_DIRECT_VISIBILITY.md](DAILY_REPORT_DIRECT_VISIBILITY.md).

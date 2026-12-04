@@ -6,7 +6,7 @@ import { workReportsApi } from '../../lib/api/workReports';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { DailyReportForm } from './DailyReportForm';
 import { DailySummary } from './DailySummary';
-import { DepartmentReports } from './DepartmentReports';
+import { DailyReportHierarchy } from './hierarchy/DailyReportHierarchy';
 import { MemberApprovals } from './MemberApprovals';
 import { MyReports } from './MyReports';
 import { OperationsReports, ReportingOverview } from './OperationsReports';
@@ -26,22 +26,24 @@ import { DSW_OPEN_EVENT, peekDswForward } from './dsWeekly/dswEvents';
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 
+// (20270401000100) a submitted report is visible at once to every higher authority; reviewing is optional and never needed to see it
 const SUBTITLE: Record<ReportContext['level'], string> = {
-  MEMBER: 'Report your tasks each day. Your Team Lead and then your Department Head approve it.',
-  TEAM_LEAD: 'Approve your team\'s daily reports and send your own to your Department Head.',
-  DEPARTMENT_HEAD: 'Approve the daily reports your Team Leads passed on, follow every team and send the weekly report to the CEO (straight to HR when your department has none).',
-  OPERATIONS_HEAD: 'Review the weekly department reports and open a department down to every Team Member.',
-  SUPER_ADMIN: 'Every department\'s reports, from the Department Head down to each Team Member.'
+  MEMBER: 'Write your daily report, with or without assigned tasks. Once submitted, your Team Lead, Department Head and Operations Head see it at once.',
+  TEAM_LEAD: 'Every daily report of your team, as soon as it is submitted. Your own report reaches your Department Head and Operations Head at once.',
+  DEPARTMENT_HEAD: 'Every Team Lead and Team Member report of your department, as soon as it is submitted (no approval needed), and the weekly report.',
+  OPERATIONS_HEAD: 'Every daily report of your departments, from the Department Head down to each Team Member, as soon as it is submitted.',
+  SUPER_ADMIN: 'Every department\'s daily reports, from the Department Head down to each Team Member.'
 };
 
 /**
  * The Reports page, one for every dashboard in the reporting chain. What it shows follows the person's place in the chain (the database
  * says which: nothing here trusts a role chosen in the browser):
  *   Team Member: submit report, my reports.
- *   Team Lead: team member reports (first approval), my individual report.
- *   Department Head: team reports (a box per Team Lead and the package), pending approvals (second approval of Team Member reports,
- *   and the Team Leads' own reports), my individual report.
- *   Operations Head: one box per department, opening down to every Team Member.
+ *   Team Lead: team member reports (every submitted report at once), the optional review queue, my individual report.
+ *   Department Head: department reports (Team Lead and Team Member reports at once, a box per team), the optional review queue,
+ *   my individual report, the weekly report.
+ *   Operations Head: one box per department, opening down to every Department Head, Team Lead and Team Member report (20270401000100),
+ *   and the weekly department view.
  * Every form is the same standard daily form (DailyReportForm); the weekly cycle (Department Head -> Operations Head) has its own tabs.
  * Everything refreshes by itself when a report changes (useReportsLive): only the section on screen is read again.
  */
@@ -103,11 +105,9 @@ const ReportsWorkspace: React.FC = () => {
       setEditing(null);
       setFormKey(k => k + 1);
       // (20270319000100) the success message is shown only once the database confirmed the submission (onDone runs after work_report_submit answered)
-      const names = ctx?.reportsTo.map(x => x.name).join(', ') ?? '';
-      setBanner(ctx?.level === 'MEMBER'
-        ? `Daily report submitted successfully and sent to your Team Lead for approval.${names ? ` It is now Pending Team Lead Approval with ${names}.` : ''}`
-        : ctx?.level === 'TEAM_LEAD' ? `Daily report submitted successfully and sent to your Department Head for approval.${names ? ` It is waiting for ${names}.` : ''}`
-        : `"${r.title}" was submitted${names ? ` to ${names}` : ''}.`);
+      // (20270401000100) the report is visible to the whole hierarchy at once: no approval is needed for anyone to see it
+      const seen = (ctx?.visibleTo?.length ? ctx.visibleTo : ctx?.reportsTo ?? []).map(x => x.name).join(', ');
+      setBanner(`Daily report submitted successfully.${seen ? ` It is now visible to ${seen}.` : ''}`);
       if (ctx?.level === 'MEMBER') setTab('mine');
     } else {
       setEditing(r);
@@ -123,12 +123,14 @@ const ReportsWorkspace: React.FC = () => {
   const tabs =
     // (20270326000100) every level that writes daily reports has Previous Reports: its own submitted reports, preview, edit and resubmit
     ctx.level === 'MEMBER' ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports', badge: ctx.needsRevision }, { id: 'taskReports', label: 'Task Reports' }]
-    : ctx.level === 'TEAM_LEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports', badge: ctx.pendingReview }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
-    : ctx.level === 'DEPARTMENT_HEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Department Reports' }, { id: 'approvals', label: 'Pending Approvals', badge: ctx.pendingReview },
+    // (20270401000100) Team Member Reports / Department Reports show every submitted report at once (DailyReportHierarchy); the optional reviews
+    // moved to a Review Queue tab
+    : ctx.level === 'TEAM_LEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports' }, { id: 'review', label: 'Review Queue', badge: ctx.pendingReview }, { id: 'overview', label: 'Team Reporting Overview' }, { id: 'taskReports', label: 'Task Reports' }]
+    : ctx.level === 'DEPARTMENT_HEAD' ? [{ id: 'own', label: 'My Daily Reports', badge: ctx.needsRevision }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Department Reports' }, { id: 'approvals', label: 'Review Queue', badge: ctx.pendingReview },
         { id: 'summary', label: 'Daily Department Summary' }, { id: 'weekly', label: 'Weekly Department Report', badge: ctx.weeklyPending },
         // (20270328000100) Amuwa Design Studio's Department Head: the weekly reports built from the daily reports, forwarded to HR / the Superadmin
         ...(dsw.head ? [{ id: 'dsWeekly', label: 'Weekly Reports' }] : []), { id: 'taskReports', label: 'Task Reports' }]
-    : [{ id: 'departments', label: 'Department Reports' }, { id: 'weeklyApprovals', label: 'Weekly Approvals', badge: ctx.level === 'OPERATIONS_HEAD' ? ctx.weeklyPending : 0 }, { id: 'overview', label: 'Reporting Overview' }];
+    : [{ id: 'departments', label: 'Department Reports' }, { id: 'weeklyDepartments', label: 'Weekly Department View' }, { id: 'weeklyApprovals', label: 'Weekly Approvals', badge: ctx.level === 'OPERATIONS_HEAD' ? ctx.weeklyPending : 0 }, { id: 'overview', label: 'Reporting Overview' }];
 
   return (
     <div className="p-4 sm:p-6 space-y-4 max-w-6xl mx-auto" data-testid="reports-workspace">
@@ -143,7 +145,7 @@ const ReportsWorkspace: React.FC = () => {
 
       {tab === formTab && kind ? (
         <div className="space-y-4">
-          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} initial={editing} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
+          <DailyReportForm key={`${kind}-${formKey}`} kind={kind} reportsTo={reportsTo} visibleTo={(ctx.visibleTo ?? []).map(v => v.name)} initial={editing} onDone={onFormDone} onCancel={editing ? () => { setEditing(null); setFormKey(k => k + 1); } : undefined} />
           {ctx.level !== 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={ctx.level === 'TEAM_LEAD' ? openOwn : openReport} onEdit={startEdit} kind={kind} /> : null}
         </div>
       ) : null}
@@ -151,19 +153,21 @@ const ReportsWorkspace: React.FC = () => {
 
       {tab === 'previous' && kind ? <PreviousReports source="WORK_REPORT" reloadKey={refresh} onChanged={changed} /> : null}
 
-      {tab === 'team' && ctx.level === 'TEAM_LEAD' ? <ReviewInbox member title="Team Member daily reports" emptyText="No team member report is waiting for your approval." reloadKey={refresh} onOpen={openReport} /> : null}
+      {tab === 'team' && ctx.level === 'TEAM_LEAD' ? <DailyReportHierarchy level="TEAM_LEAD" reloadKey={refresh} onReview={openReport} /> : null}
+      {tab === 'review' && ctx.level === 'TEAM_LEAD' ? <ReviewInbox member title="Review Queue (optional)" emptyText="No team member report is waiting for your review. Reviews are optional: every report is already visible to your Department Head and Operations Head." reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'overview' && ctx.level === 'TEAM_LEAD' ? <TeamCollectiveBox reloadKey={refresh} onOpen={openReport} /> : null}
       {tab === 'summary' && ctx.level === 'DEPARTMENT_HEAD' ? <DailySummary reloadKey={refresh} /> : null}
       {tab === 'dsWeekly' && ctx.level === 'DEPARTMENT_HEAD' && dsw.head ? <DesignStudioWeekly reloadKey={refresh} /> : null}
       {tab === 'weekly' && ctx.level === 'DEPARTMENT_HEAD' ? <WeeklyDepartmentReport reloadKey={refresh} /> : null}
-      {tab === 'team' && ctx.level === 'DEPARTMENT_HEAD' ? <DepartmentReports reloadKey={refresh} onOpen={openReport} /> : null}
+      {tab === 'team' && ctx.level === 'DEPARTMENT_HEAD' ? <DailyReportHierarchy level="DEPARTMENT_HEAD" reloadKey={refresh} onReview={openReport} /> : null}
       {tab === 'approvals' && ctx.level === 'DEPARTMENT_HEAD' ? (
         <div className="space-y-4">
           <MemberApprovals reloadKey={refresh} onOpen={openReport} />
           <ReviewInbox title="Team Lead reports" emptyText="No Team Lead report is waiting for you." reloadKey={refresh} onOpen={openReport} />
         </div>
       ) : null}
-      {tab === 'departments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <OperationsReports reloadKey={refresh} onOpen={openReport} canDecide={ctx.level === 'OPERATIONS_HEAD'} withInbox={ctx.level === 'OPERATIONS_HEAD'} /> : null}
+      {tab === 'departments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <DailyReportHierarchy level={ctx.level} reloadKey={refresh} onReview={openReport} /> : null}
+      {tab === 'weeklyDepartments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <OperationsReports reloadKey={refresh} onOpen={openReport} canDecide={ctx.level === 'OPERATIONS_HEAD'} withInbox={ctx.level === 'OPERATIONS_HEAD'} /> : null}
       {tab === 'weeklyApprovals' && ctx.level === 'OPERATIONS_HEAD' ? (
         <div className="space-y-4">
           <WeeklyApprovals reloadKey={refresh} />

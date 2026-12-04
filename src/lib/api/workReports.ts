@@ -1,9 +1,10 @@
 import type {
-  DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyReportFunction, WeeklyRoutingItem, OperationsPeopleDaily,
+  DailyReportHierarchy, DailyReportView, DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyReportFunction, WeeklyRoutingItem, OperationsPeopleDaily,
   DepartmentReportBox, MemberApprovalList, ReportContext, ReportTaskOption, ReportInbox, ReportPackage, ReportsDepartmentDetail, OperationsReportBoard, TeamReportBox, WorkReportContent, WorkReportDetail,
   WorkReportSummary
 } from '../../../shared/contracts';
 import type { ReportPeriodType } from '../../../shared/reportFields';
+import type { DailyReportHierarchyQuery } from '../../../shared/validation';
 import { api } from './client';
 
 /** What the author fills in: nothing about the author, the team or the reviewer (the database reads those from the login). */
@@ -31,6 +32,10 @@ export const workReportsApi = {
   myTasks: () => api.get<ReportTaskOption[]>('/work-reports/my-tasks'),
   review: (id: string, decision: 'APPROVED' | 'REJECTED' | 'REVISION_REQUIRED', comment?: string) =>
     api.post<WorkReportDetail>(`/work-reports/${id}/review`, { decision, comment }),
+  /** (20270401000100) Every submitted daily report of the caller's hierarchy, at once (no approval needed). */
+  hierarchy: (q: DailyReportHierarchyQuery) => api.get<DailyReportHierarchy>('/work-reports/hierarchy', { ...q }),
+  /** (20270401000100) One daily report in full; reading it changes nothing. */
+  view: (id: string) => api.get<DailyReportView>(`/work-reports/hierarchy/reports/${id}`),
   teamBox: (from: string, to: string) => api.get<TeamReportBox>('/work-reports/team-box', { from, to }),
   department: (from: string, to: string) => api.get<DepartmentReportBox>('/work-reports/department', { from, to }),
   submitPackage: (p: { from: string; to: string; periodType: ReportPeriodType; note?: string }) => api.post<ReportPackage>('/work-reports/package', p),
