@@ -195,3 +195,119 @@ In International and Reseller, **Performance Management** is in the side panel o
 on the tasks their Team Lead gave them) and no performance page; the database refuses them as well. The Team Lead reviews the daily reports and finalizes each member's performance with a rating;
 the Department Head approves or returns the Team Lead's performance and reads the members'. Details: [TASK_DAILY_REPORTS_PERFORMANCE.md](TASK_DAILY_REPORTS_PERFORMANCE.md), section
 "International and Reseller: the strict hierarchy".
+
+# Operations Head over International and Reseller (migration 20270329000100)
+
+An Operations Head whose own function is **Sales** (the Sales CEO) could be given International and Reseller and still see none of their people, attendance, tasks, reports,
+customers or tickets. Cause: `private.scopes_of()` gave every assigned department the person's function (`profiles.head_division`), and a SALES-only scope matches no team of
+division `GENERAL` (the one team of a unified department) and hides Support. The migration makes the scope of a **unified** department (`departments.unified_sales_support`) the
+whole department for an Operations Head, like the Department Head of that department. Other departments keep the function; only the departments in `operations_head_departments`
+are reachable, so no Super Admin permission is granted. No row, department or person is created, renamed or changed.
+
+New page **International & Reseller** (her existing dashboard, first group of the menu, shown only when the database says she supervises a unified department): one department
+selector (All Assigned Departments / International / Reseller, taken from the database) plus team, employee and date filters over Overview (12 figures), Attendance (history by date, late =
+after 10:30), Team Members, Sales, Support, Assigned Tasks, Daily & Weekly Reports (weekly: only after submission up the chain), Performance and Meetings. It reads `unified_supervision(...)`
+(`GET /operations/unified-supervision`), read-only; Team Leads, Team Members and other departments' heads are refused. Tests: `supabase/tests/operations_unified_scope_test.sql`, the API block at the end of `api_integration.test.ts`.
+Rollout: run the migration in the Supabase SQL editor; the code works before (the page simply is not offered).
+
+# Sales CEO: International and Reseller in Attendance (migration 20270330000100)
+
+Reported: the Sales CEO's *Attendance → Team attendance → Department* list showed D Talk Corporation, Wabastar, Wabastore and Whatsbox but not
+International or Reseller, after the change above had been merged.
+
+**Root cause.** Attendance has no access rule of its own: the team list, summary cards, *Availability by department*, corrections and lunch breaks
+all use `private.scopes_of()` (through `attendance_team_visible`, `attendance_can_approve` and `attendance_lunch_overview`). The rule that makes
+International and Reseller *whole* departments for an Operations Head is in migration `20270329000100`, and migrations run only when the owner pastes
+them into the Supabase SQL editor. Until it runs, the live database still narrows those two departments to her Sales function, which matches no one
+(their only team is `GENERAL`), and the dropdown, built only from the people found, leaves them out. A test database with every migration except
+`20270329000100` gives exactly the reported list; with it, International and Reseller appear.
+
+**What `20270330000100` changes** (safe to run twice; no data changed):
+
+1. It restates `private.scopes_of()` (same definition as `20270329000100`), so running this file on its own also fixes the Attendance scope.
+2. `attendance_team_overview()` now offers **every department of the caller's own scope** in `departmentOptions` (real ids and names from
+   `private.scopes_of`, the same scope that decides who is listed), and *Availability by department* lists a supervised department that has no
+   matching employee as 0 of 0. HR, the Super Admin and Team Leads are offered the departments of the people they see, as before.
+
+**Dashboard (no migration).** With International or Reseller chosen as the active department, a whole department has no Sales/Support side, so the
+browser used to switch a Sales CEO to the generic Department Head dashboard. `applyScope()` (`src/lib/scope/activeScope.ts`) now keeps the Sales CEO
+dashboard for an Operations Head whose function is Sales.
+
+**Her account needs no data change**: her dashboard already shows International as one of her departments, which is only possible when the Super
+Admin has assigned it in *Operations Heads* (`operations_head_departments`). If a department is ever missing, the Super Admin adds it there
+(*Edit departments*); nothing is hard-coded by name.
+
+**Check in production** (Supabase SQL editor, read-only; replace the e-mail):
+
+```sql
+select d.name, s.division is null as whole_department
+  from private.scopes_of((select id from public.profiles where email = 'her-sign-in@example.com')) s
+  join public.departments d on d.id = s.department_id order by d.name;
+```
+
+International and Reseller must be listed with `whole_department = true`. Tests: `supabase/tests/sales_ceo_unified_attendance_test.sql` (the seeded
+International and Reseller departments, her four other departments, corrections, lunch breaks, new employees, a Team Lead and a Team Member refused,
+removal of a department) and `supabase/tests/active_scope.test.ts` (the dashboard).
+
+# International and Reseller whole in every scope source (migration 20270331000100)
+
+Reported again (4 December 2026) after `20270330000100` was merged and deployed: the Sales CEO's *Attendance → Team attendance → Department* list
+still showed only D Talk Corporation, Wabastar, Wabastore and Whatsbox. Her dashboard header reads *Sales CEO · International*, so International is
+her **home** department.
+
+**Data flow of Team attendance** (nothing else is involved): `AttendancePage` (`src/components/attendance/AttendancePage.tsx`, the *Team attendance*
+tab for every Department Head, opened from the Sales CEO dashboard's Attendance menu) → `TeamAttendance` (`src/components/attendance/TeamAttendance.tsx`)
+→ `attendanceApi.teamOverview()` (`src/lib/attendance.ts`) → the Supabase RPC `attendance_team_overview(...)`. The browser holds no department list,
+no role rule and no cache: the dropdown is `departmentOptions`, the cards are `totals`, *Availability by department* is `departments` and the table
+is `rows`, all from that one call, recomputed on every load. Who is listed is `private.attendance_team_visible` → `private.scope_covers` →
+`private.scopes_of(caller)`. There is no separate attendance permission and no RLS policy on this path (the function is `security definer`).
+
+**Root cause.** `private.scopes_of()` builds a head's scope from three sources: (1) the department the head is placed in
+(`profiles.department_id` with `profiles.head_division`), (2) older grants (`department_access`, with a function), and (3) an Operations Head's
+assigned departments (`operations_head_departments`). `20270329000100` made a unified department whole **only in source 3**. A Sales CEO whose
+International comes from source 1 (placed there with the function SALES before the department was flagged unified, and not listed in
+`operations_head_departments`), or whose Reseller comes from source 2 (an older SALES grant), still got a Sales-only scope there. A unified department
+has one `GENERAL` team and a head with no side, so a Sales-only scope covers **nobody** in it: no employees, no counts, no availability row. The
+earlier fixes changed only source 3, and their tests only placed the CEO in Wabastore and assigned the departments through source 3.
+
+**What `20270331000100` changes** (safe to run twice; only two functions are replaced, no data changed):
+
+1. `private.scopes_of()`: in a unified department (`departments.unified_sales_support`), any scope the person already holds, from any of the three
+   sources, is the whole department. The set of departments is unchanged (nobody gains a department), and every other department keeps its
+   function exactly as before (for example Wabastore stays Sales-only for a Sales CEO).
+2. `attendance_team_overview()` is restated unchanged from `20270330000100`, so running this one file fixes Team attendance even on a database
+   that missed the earlier file.
+
+**Check in production** (Supabase SQL editor, read-only; replace the e-mail). Her account, home department and functions:
+
+```sql
+select p.id, p.full_name, p.role, p.is_operations_head, p.head_division, d.name as home_department, d.unified_sales_support as home_is_unified
+  from public.profiles p left join public.departments d on d.id = p.department_id
+ where p.email = 'her-sign-in@example.com';
+```
+
+Where each department comes from (an empty result for International or Reseller means it was never assigned: the Super Admin adds it under *CEOs* →
+*Edit departments*):
+
+```sql
+with me as (select id, department_id from public.profiles where email = 'her-sign-in@example.com')
+select 'home' as source, d.name, d.id, d.unified_sales_support, null as division from me join public.departments d on d.id = me.department_id
+union all
+select 'assigned (CEOs page)', d.name, d.id, d.unified_sales_support, o.division from me join public.operations_head_departments o on o.profile_id = me.id join public.departments d on d.id = o.department_id
+union all
+select 'older grant', d.name, d.id, d.unified_sales_support, a.division from me join public.department_access a on a.profile_id = me.id join public.departments d on d.id = a.department_id
+order by 2;
+```
+
+The resulting scope (International and Reseller must show `whole_department = true`), and that the two departments are flagged:
+
+```sql
+select d.name, s.division is null as whole_department
+  from private.scopes_of((select id from public.profiles where email = 'her-sign-in@example.com')) s
+  join public.departments d on d.id = s.department_id order by d.name;
+select id, name, slug, unified_sales_support from public.departments where name ~* '\m(international|reseller)\M';
+```
+
+Tests: `supabase/tests/unified_whole_scope_test.sql` (reproduces the report with the earlier definition: International as the home department with
+SALES and Reseller as an older SALES grant list nobody; then, after this migration: dropdown, every employee of both departments, cards, availability
+counts equal to the table, the 10:30 late rule, Wabastore's Support still hidden, an unassigned department still hidden, a Team Lead unchanged).

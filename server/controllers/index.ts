@@ -88,6 +88,7 @@ export const employeesController = {
   dashboard: (async ctx => ok(await svc(ctx).employees.dashboard())) as Handler,
   departmentActivity: (async ctx => ok(await svc(ctx).employees.departmentActivity(ctx.params.id))) as Handler,
   departmentDetail: (async ctx => ok(await svc(ctx).employees.departmentDetail(ctx.params.id))) as Handler,
+  unifiedSupervision: (async ctx => ok(await svc(ctx).employees.unifiedSupervision(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).employees.directory(ctx.req.query))) as Handler,
   assignToLead: (async ctx => ok(await svc(ctx).employees.assignToLead(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   assignments: (async ctx => ok(await svc(ctx).employees.assignments(ctx.params.id))) as Handler
@@ -1212,6 +1213,21 @@ export const previousReportsController = {
   aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
   aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
   aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+export const designStudioWeeklyController = {
+  access: (async ctx => ok(await svc(ctx).designStudioWeekly.access())) as Handler,
+  weekly: (async ctx => ok(await svc(ctx).designStudioWeekly.weekly(ctx.req.query))) as Handler,
+  report: (async ctx => ok(await svc(ctx).designStudioWeekly.report(ctx.req.query))) as Handler,
+  reportPdf: (async ctx => ok(await svc(ctx).designStudioWeekly.reportPdf(ctx.req.query))) as Handler,
+  forward: (async ctx => ok(await svc(ctx).designStudioWeekly.forward(ctx.req.body), 201)) as Handler,
+  forwards: (async ctx => ok(await svc(ctx).designStudioWeekly.forwards(ctx.req.query))) as Handler,
+  forwardGet: (async ctx => ok(await svc(ctx).designStudioWeekly.forwardGet(ctx.params.id))) as Handler,
+  forwardPdf: (async ctx => ok(await svc(ctx).designStudioWeekly.forwardPdf(ctx.params.id))) as Handler,
+  review: (async ctx => ok(await svc(ctx).designStudioWeekly.review(ctx.params.id, ctx.req.body))) as Handler,
+  hrRecipients: (async ctx => ok(await svc(ctx).designStudioWeekly.hrRecipients())) as Handler,
+  setHrRecipient: (async ctx => ok(await svc(ctx).designStudioWeekly.setHrRecipient(ctx.req.body))) as Handler
 }
 
 // HR performance reviews and the consolidated report (HR), the Super Admin's performance views

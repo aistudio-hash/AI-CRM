@@ -22,7 +22,7 @@ import type {
   OperationsHeadReviewItem, OperationsOverviewRow,
   CustomerWorkflow, CustomerWorkflowStatuses, TcWorkflowStatus, MetaWorkflowStatus,
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
-  DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord,
+  DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
@@ -1202,6 +1202,7 @@ export const employeesApi = {
   dashboard: () => api.get<OperationsDashboard>('/operations/dashboard'),
   departmentActivity: (id: string) => api.get<OperationsActivityEntry[]>(`/operations/departments/${id}/activity`),
   departmentDetail: (id: string) => api.get<OperationsDepartmentDetail>(`/operations/departments/${id}`),
+  unifiedSupervision: (q: { section?: UnifiedSupervisionSection; departmentId?: string; teamId?: string; personId?: string; from?: string; to?: string }) => api.get<UnifiedSupervision>('/operations/unified-supervision', q),
   directory: (departmentId?: string) => api.get<DepartmentEmployeeDirectory>('/department/employees', { departmentId }),
   assignToLead: (memberId: string, body: { leadId: string; note?: string }) => api.post<null>(`/department/employees/${memberId}/assign-lead`, body),
   assignments: (memberId: string) => api.get<TeamAssignmentRecord[]>(`/department/employees/${memberId}/assignments`)

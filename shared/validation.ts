@@ -4593,3 +4593,59 @@ export const previousReportEditSchema = z
   .strict()
   .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
 export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;
+
+// ---- Supervision of the unified departments (International, Reseller) ----------------------------------------------------------
+export const unifiedSupervisionQuerySchema = z
+  .object({
+    section: z.enum(['OVERVIEW', 'TEAM', 'SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']).default('OVERVIEW'),
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    personId: uuidSchema.optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional()
+  })
+  .strict();
+export type UnifiedSupervisionQuery = z.infer<typeof unifiedSupervisionQuerySchema>;
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
+const dswRangeOk = (v: { from: string; to: string }) => v.from <= v.to;
+const dswRangeShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 30;
+export const dswWeekQuerySchema = z.object({ from: isoDate, to: isoDate }).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] });
+export const dswReportQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT'], { message: 'Choose an individual, team or department report.' }),
+  subjectId: uuidSchema.optional()
+}).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] })
+  .refine(v => v.type !== 'INDIVIDUAL' || !!v.subjectId, { message: 'Choose the employee.', path: ['subjectId'] });
+export type DswReportQuery = z.infer<typeof dswReportQuerySchema>;
+export const dswForwardSchema = z.object({
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT'], { message: 'Choose an individual, team or department report.' }),
+  subjectId: uuidSchema.nullable().optional(),
+  from: isoDate,
+  to: isoDate,
+  targets: z.array(z.enum(['HR', 'SUPER_ADMIN'])).min(1, 'Choose HR, the Super Admin, or both.').max(2),
+  requestId: uuidSchema
+}).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] })
+  .refine(v => v.type !== 'INDIVIDUAL' || !!v.subjectId, { message: 'Choose the employee.', path: ['subjectId'] });
+export type DswForwardInput = z.infer<typeof dswForwardSchema>;
+export const dswForwardsQuerySchema = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT']).optional(),
+  reviewStatus: z.enum(['PENDING', 'REVIEWED']).optional(),
+  departmentId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+}).strict();
+export type DswForwardsQuery = z.infer<typeof dswForwardsQuerySchema>;
+export const dswReviewSchema = z.object({
+  remarks: z.string().trim().max(2000, 'Keep the remarks under 2000 characters.').nullable().optional(),
+  reviewed: z.boolean()
+}).strict().refine(v => v.reviewed || !!v.remarks, { message: 'Write a remark or mark the report reviewed.', path: ['remarks'] });
+export const dswHrRecipientSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();

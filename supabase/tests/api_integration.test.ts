@@ -15864,6 +15864,152 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'previous reports API: the AI Studio report is resubmitted for approval', r);
 }
 
+// --- Operations Head (function Sales) supervises International and Reseller: the supervision API (migration 20270329000100) ---
+{
+  const deps = (await db.query(`select id, slug from public.departments where slug in ('international', 'reseller')`)).rows as { id: string; slug: string }[];
+  const dep = (slug: string) => deps.find(d => d.slug === slug)!.id;
+  const teamOf = async (slug: string) => (await db.query(`select id from public.teams where department_id = $1 order by created_at limit 1`, [dep(slug)])).rows[0].id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const ops = await mkUser('usOps', 'us.ops@example.com', 'US Ops Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: dep('international'), provisioned_head_division: 'SALES', provisioned_operations_head: true });
+  await db.query(`insert into public.operations_head_departments (profile_id, department_id, granted_by) values ($1, $2, $4), ($1, $3, $4) on conflict do nothing`, [ops, dep('international'), dep('reseller'), sa.id]);
+  const iMem = await mkUser('usIMem', 'us.imem@example.com', 'US Intl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('international') });
+  await mkUser('usRMem', 'us.rmem@example.com', 'US Resl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('reseller') });
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  await db.query(`insert into public.attendance_records (profile_id, attendance_date, punch_in_at) values ($1, $2::date, ($2 || ' 10:45 Asia/Kolkata')::timestamptz) on conflict do nothing`, [iMem, today]);
+  try {
+    let r = await api('usOps', 'GET', '/operations/unified-supervision');
+    const rows = (r.json.data?.rows ?? []) as any[];
+    check(r.status === 200 && rows.map(x => x.name).sort().join() === 'International,Reseller', 'supervision API: an Operations Head (function Sales) sees International and Reseller, under their own names', r.json);
+    check(rows.find(x => x.name === 'International').employees >= 2 && rows.find(x => x.name === 'International').late >= 1, 'supervision API: attendance of International shows the late punch-in (after 10:30)', r.json);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?section=TEAM&departmentId=${dep('reseller')}`);
+    check(r.status === 200 && r.json.data.rows.length >= 1 && r.json.data.rows.every((x: any) => x.department === 'Reseller'), 'supervision API: the department filter narrows to Reseller', r.json);
+    for (const section of ['SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']) {
+      r = await api('usOps', 'GET', `/operations/unified-supervision?section=${section}`);
+      check(r.status === 200 && r.json.data.section === section, `supervision API: the ${section} section answers`, r.json);
+    }
+    r = await api('usOps', 'GET', '/operations/unified-supervision?section=BOGUS');
+    check(r.status === 422, 'supervision API: an unknown section is refused (422)', r);
+    r = await api('usOps', 'GET', '/operations/unified-supervision?departmentId=not-a-uuid');
+    check(r.status === 422, 'supervision API: a malformed department id is refused (422)', r);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?departmentId=${(await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id}`);
+    check(r.status === 404 || r.status === 403, 'supervision API: another department is not revealed', r);
+    r = await api('usIMem', 'GET', '/operations/unified-supervision');
+    check(r.status === 403, 'supervision API: a Team Member is refused (403)', r);
+    r = await api('sa', 'GET', '/operations/unified-supervision');
+    check(r.status === 200 && r.json.data.departments.length >= 2, 'supervision API: the Super Admin sees every unified department', r);
+    r = await api('usOps', 'GET', '/operations/dashboard');
+    check(r.status === 200 && (r.json.data.departments as any[]).some(d => d.name === 'International' && d.function === null), 'supervision API: the Operations dashboard treats International as a whole department (no Sales-only function)', r.json);
+  } finally {
+    await db.query(`delete from public.attendance_records where profile_id = $1`, [iMem]);
+  }
+}
+
+// --- Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view built from the daily reports, PDFs, forwarding to
+// HR / the Superadmin, the recipients' review; nobody else ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const dsDept = (await one(`select id from public.departments where slug = 'designstudio'`)).id as string;
+  const head = await one(`select id from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false)
+                           and private.base_department(department_id) = $1 limit 1`, [dsDept]);
+  check(!!head, 'design studio weekly API: (setup) the department has a Department Head');
+  tokens.set('dswHead', tokenFor(head.id));
+  const lead = await one(`select id from public.profiles where email = 'dsr.lead.api@amuwa.com'`);
+  const member = await one(`select id from public.profiles where email = 'dsr.member.api@amuwa.com'`);
+  await db.query(`update public.profiles set manager_id = $1, approved_at = now() - interval '30 days' where id = $2`, [lead.id, member.id]);
+  tokens.set('dswLead', tokenFor(lead.id));
+  tokens.set('dswMember', tokenFor(member.id));
+  const otherHead = await one(`select p.id from public.profiles p join public.departments d on d.id = p.department_id where d.slug = 'wabastore' and p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE' limit 1`);
+  tokens.set('dswOtherHead', tokenFor(otherHead.id));
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const mon = (await one(`select (d - (extract(isodow from d)::int - 1))::text m from (select (now() at time zone 'Asia/Kolkata')::date d) x`)).m as string;
+  const sun = (await one(`select ($1::date + 6)::text s`, [mon])).s as string;
+
+  // a daily report of the member, approved by the Team Lead
+  let r = await api('dswMember', 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today,
+    content: { workCompleted: 'Designed the festival poster series for the client and shared the drafts', pendingWork: 'Final colours', remarks: 'Client review on Friday' } });
+  check(r.status === 201, 'design studio weekly API: (setup) the member writes a daily report', r);
+  const daily = r.json.data.id as string;
+  r = await api('dswMember', 'POST', `/work-reports/${daily}/submit`, {});
+  check(r.status === 200, 'design studio weekly API: (setup) and submits it', r);
+  r = await api('dswLead', 'POST', `/work-reports/${daily}/review`, { decision: 'APPROVED' });
+  check(r.status === 200, 'design studio weekly API: (setup) the Team Lead approves it', r);
+
+  r = await api('dswHead', 'GET', '/design-studio/weekly/access');
+  check(r.status === 200 && r.json.data.head === true && r.json.data.hr === false, 'design studio weekly API: the Department Head has the page', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  const me = r.json.data?.people?.find((p: any) => p.id === member.id);
+  check(r.status === 200 && r.json.data.department === 'Amuwa Design Studio' && me && me.days.some((d: any) => d.reportId === daily && d.approval === 'APPROVED' && d.pendingWork === 'Final colours')
+    && r.json.data.people.some((p: any) => p.kind === 'TEAM_LEAD'), 'design studio weekly API: the week is built from the daily reports, Team Leads included', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly?from=${mon}&to=2099-01-01`);
+  check(r.status === 422, 'design studio weekly API: at most 31 days (422)', r);
+  r = await api('dswMember', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 403, 'design studio weekly API: a Team Member is refused (403)', r);
+  r = await api('dswOtherHead', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 403, 'design studio weekly API: another department\'s Department Head is refused (403)', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly/report?type=INDIVIDUAL&subjectId=${otherHead.id}&from=${mon}&to=${sun}`);
+  check(r.status === 404, 'design studio weekly API: another department\'s employee is not found (404)', r);
+  r = await api(null, 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 401, 'design studio weekly API: not for visitors', r);
+
+  // the PDFs
+  for (const q of [`type=INDIVIDUAL&subjectId=${member.id}`, 'type=DEPARTMENT']) {
+    r = await api('dswHead', 'GET', `/design-studio/weekly/report/pdf?${q}&from=${mon}&to=${sun}`);
+    const bytes = r.json.data?.contentBase64 ? Buffer.from(r.json.data.contentBase64, 'base64') : Buffer.alloc(0);
+    check(r.status === 200 && bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 3000 && /\.pdf$/.test(r.json.data.fileName), `design studio weekly API: the PDF (${q.split('&')[0]})`, { status: r.status, size: bytes.length });
+  }
+
+  // forwarding
+  const payalId = (await one(`select id from public.profiles where email = 'im.payal@amuwa.com'`)).id as string;
+  r = await api('sa', 'POST', '/design-studio/weekly/hr-recipients', { profileId: payalId, allowed: true });
+  check(r.status === 200 && r.json.data.recipients.some((x: any) => x.name === 'Payal Chinchghare'), 'design studio weekly API: the Superadmin names Payal as the HR recipient', r);
+  const requestId = crypto.randomUUID();
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR', 'SUPER_ADMIN'], requestId });
+  check(r.status === 201 && r.json.data.forward.targets.length === 2, 'design studio weekly API: Send to Both', r);
+  const fwd = r.json.data.forward.id as string;
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR', 'SUPER_ADMIN'], requestId });
+  check(r.status === 201 && r.json.data.repeated === true && r.json.data.forward.id === fwd, 'design studio weekly API: a repeated request sends nothing twice', r);
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID() });
+  check(r.status === 409, 'design studio weekly API: the unchanged report is not sent to HR again (409)', r);
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'INDIVIDUAL', subjectId: member.id, from: mon, to: sun, targets: ['SUPER_ADMIN'], requestId: crypto.randomUUID() });
+  check(r.status === 201, 'design studio weekly API: Send to Superadmin (an individual report)', r);
+  const toSa = r.json.data.forward.id as string;
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID(), role: 'SUPER_ADMIN' });
+  check(r.status === 422, 'design studio weekly API: no other field is accepted (422)', r);
+  r = await api('dswLead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID() });
+  check(r.status === 403, 'design studio weekly API: a Team Lead cannot forward (403)', r);
+  const notes = (await one(`select count(*)::int n from public.notifications where type = 'DSW_WEEKLY_REPORT_RECEIVED' and entity_id = $1`, [fwd])).n as number;
+  check(notes >= 2, 'design studio weekly API: HR and the Superadmin are notified');
+
+  // the recipients
+  r = await api('imPayal', 'GET', '/design-studio/weekly/forwards');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === fwd) && !r.json.data.items.some((x: any) => x.id === toSa), 'design studio weekly API: Payal lists the reports sent to HR only', r);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 200 && r.json.data.content.people.length >= 1 && r.json.data.targets.length === 1, 'design studio weekly API: Payal opens the saved report', r);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${fwd}/pdf`);
+  check(r.status === 200 && Buffer.from(r.json.data.contentBase64, 'base64').subarray(0, 5).toString() === '%PDF-', 'design studio weekly API: Payal downloads the PDF', r.status);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${toSa}`);
+  check(r.status === 404, 'design studio weekly API: Payal cannot open a report sent only to the Superadmin (404)', r);
+  r = await api('imPayal', 'POST', `/design-studio/weekly/forwards/${fwd}/review`, { remarks: 'Received, thank you', reviewed: true });
+  check(r.status === 200 && r.json.data.targets[0].reviewStatus === 'REVIEWED', 'design studio weekly API: Payal adds remarks and marks it reviewed', r);
+  r = await api('imPayal', 'GET', '/design-studio/weekly/forwards?reviewStatus=PENDING');
+  check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === fwd), 'design studio weekly API: the review-status filter', r);
+  r = await api('imOtherHr', 'GET', '/design-studio/weekly/forwards');
+  check(r.status === 403, 'design studio weekly API: an HR member who is not named is refused (403)', r);
+  r = await api('sa', 'GET', '/design-studio/weekly/forwards?type=INDIVIDUAL');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === toSa), 'design studio weekly API: the Superadmin lists what was sent to the Superadmin', r);
+  r = await api('sa', 'POST', `/design-studio/weekly/forwards/${toSa}/review`, { remarks: 'Noted', reviewed: true });
+  check(r.status === 200, 'design studio weekly API: the Superadmin reviews it', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 200 && r.json.data.targets.some((t: any) => t.target === 'HR' && t.remarks === 'Received, thank you'), 'design studio weekly API: the Department Head sees HR\'s remarks', r);
+  r = await api('dswOtherHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 403 || r.status === 404, 'design studio weekly API: another department\'s head cannot open it', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
