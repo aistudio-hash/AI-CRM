@@ -81,6 +81,9 @@ import { WorkReportService } from './WorkReportService.js';
 // Daily Report: Previous Reports (20270326000100)
 import { PreviousReportRepository } from '../repositories/PreviousReportRepository.js';
 import { PreviousReportService } from './PreviousReportService.js';
+// Amuwa Design Studio weekly reports (20270328000100)
+import { DesignStudioWeeklyRepository } from '../repositories/DesignStudioWeeklyRepository.js';
+import { DesignStudioWeeklyService } from './DesignStudioWeeklyService.js';
 import { AiDesignStudioRepository } from '../repositories/AiDesignStudioRepository.js';
 import { AiDesignStudioService } from './AiDesignStudioService.js';
 import { HrReviewRepository } from '../repositories/HrReviewRepository.js';
@@ -184,6 +187,8 @@ export function createServices(db: SupabaseClient) {
     workReports: new WorkReportService(new WorkReportRepository(db)),
     // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems
     previousReports: new PreviousReportService(new PreviousReportRepository(db)),
+    // Amuwa Design Studio weekly reports, forwarded to HR / the Super Admin (20270328000100)
+    designStudioWeekly: new DesignStudioWeeklyService(new DesignStudioWeeklyRepository(db)),
     taskReports: new TaskReportService(new TaskReportRepository(db)),
     workTasks: new WorkTaskService(new WorkTaskRepository(db)),
     aiDesignStudio: new AiDesignStudioService(new AiDesignStudioRepository(db)),

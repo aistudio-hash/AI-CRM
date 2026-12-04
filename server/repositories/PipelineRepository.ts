@@ -315,6 +315,9 @@ export class PipelineRepository {
     if (q.leadTagIds?.length) query = query.in('lead_tag_id', q.leadTagIds);
     if (q.leadStatuses?.length) query = query.in('lead_status', q.leadStatuses);
     if (q.crocStatuses?.length) query = query.in('crocodial_status', q.crocStatuses.map(s => s.toLowerCase()));
+    // (20270402000100) the Crocodial Admin account / branch of the lead (computed columns that answer only for a lead the caller can read)
+    if (q.crocConnectionId) query = query.eq('crocodial_connection', q.crocConnectionId);
+    if (q.crocBranchId) query = query.eq('crocodial_branch', q.crocBranchId);
     if (q.createdFrom) query = query.gte('created_at', `${q.createdFrom}T00:00:00+05:30`);
     if (q.createdTo) query = query.lt('created_at', nextDayIst(q.createdTo));
     if (q.teamId) query = query.eq('team_id', q.teamId);

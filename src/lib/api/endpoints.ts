@@ -12,7 +12,7 @@ import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
-import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision } from '../../../shared/contracts';
+import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type {
@@ -22,7 +22,7 @@ import type {
   OperationsHeadReviewItem, OperationsOverviewRow,
   CustomerWorkflow, CustomerWorkflowStatuses, TcWorkflowStatus, MetaWorkflowStatus,
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
-  DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord,
+  DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
@@ -269,6 +269,9 @@ export interface PipelineQuery {
   leadTagIds?: string;
   leadStatuses?: string;
   crocStatuses?: string;
+  /** (20270402000100) the Crocodial Admin account (connection) and branch of the lead */
+  crocConnectionId?: string;
+  crocBranchId?: number;
   createdFrom?: string;
   createdTo?: string;
   teamId?: string;
@@ -1202,6 +1205,7 @@ export const employeesApi = {
   dashboard: () => api.get<OperationsDashboard>('/operations/dashboard'),
   departmentActivity: (id: string) => api.get<OperationsActivityEntry[]>(`/operations/departments/${id}/activity`),
   departmentDetail: (id: string) => api.get<OperationsDepartmentDetail>(`/operations/departments/${id}`),
+  unifiedSupervision: (q: { section?: UnifiedSupervisionSection; departmentId?: string; teamId?: string; personId?: string; from?: string; to?: string }) => api.get<UnifiedSupervision>('/operations/unified-supervision', q),
   directory: (departmentId?: string) => api.get<DepartmentEmployeeDirectory>('/department/employees', { departmentId }),
   assignToLead: (memberId: string, body: { leadId: string; note?: string }) => api.post<null>(`/department/employees/${memberId}/assign-lead`, body),
   assignments: (memberId: string) => api.get<TeamAssignmentRecord[]>(`/department/employees/${memberId}/assignments`)
@@ -1222,9 +1226,11 @@ export const leadUploadApi = {
 /** Crocodial integration: the Super Admin's configuration and an employee's own switch (the database decides who may do what). */
 export const crocodialApi = {
   /** (20270322000100) The Crocodial calls the caller may see: by lead tag, Counts as, Crocodial status, outcome, person and date; sorted and paged in the database. */
-  calls: (q: { from?: string; to?: string; personIds?: string; departmentId?: string; tagIds?: string; stages?: string; crocStatuses?: string; linked?: 'LINKED' | 'UNLINKED';
+  calls: (q: { from?: string; to?: string; personIds?: string; departmentId?: string; connectionId?: string; branchId?: number; division?: CrocodialDivision; tagIds?: string; stages?: string; crocStatuses?: string; linked?: 'LINKED' | 'UNLINKED';
     callTypes?: string; connected?: 'YES' | 'NO' | 'UNKNOWN'; minSeconds?: number; maxSeconds?: number; sort?: string; page?: number; pageSize?: number }) =>
     api.get<CrocodialCallsPage>('/crocodial/calls', { ...q }),
+  /** (20270402000100) the Admin account / branch / department / division combinations the caller may filter calls and leads by */
+  filterOptions: () => api.get<CrocodialFilterOption[]>('/crocodial/filter-options'),
   overview: () => api.get<CrocodialAdminOverview>('/crocodial/admin'),
   setRollout: (body: { departmentId: string; division: CrocodialDivision; allowed: boolean; note?: string | null }) => api.post<CrocodialAdminOverview>('/crocodial/rollout', body),
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>

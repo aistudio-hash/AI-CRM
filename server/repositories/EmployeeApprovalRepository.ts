@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsHeadAdmin, OperationsHeadsAdmin,
-  OperationsFunction, OperationsScopeItem, TeamAssignmentRecord
+  OperationsFunction, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision
 } from '../../shared/contracts.js';
-import type { EmployeeRequestInput } from '../../shared/validation.js';
+import type { EmployeeRequestInput, UnifiedSupervisionQuery } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
 const DB_ROLE: Record<EmployeeRequestInput['role'], 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER'> = {
@@ -63,6 +63,12 @@ export class EmployeeApprovalRepository {
   async dashboard(): Promise<OperationsDashboard> { return unwrap(await this.db.rpc('operations_dashboard')) as OperationsDashboard; }
   async departmentActivity(departmentId: string): Promise<OperationsActivityEntry[]> {
     return unwrap(await this.db.rpc('operations_department_activity', { p_department: departmentId, p_limit: 60 })) as OperationsActivityEntry[];
+  }
+  /** Read-only supervision of the unified departments (International, Reseller): the database decides which ones the caller supervises. */
+  async unifiedSupervision(q: UnifiedSupervisionQuery): Promise<UnifiedSupervision> {
+    return unwrap(await this.db.rpc('unified_supervision', {
+      p_section: q.section, p_department: q.departmentId ?? null, p_team: q.teamId ?? null, p_person: q.personId ?? null, p_from: q.from ?? null, p_to: q.to ?? null
+    })) as UnifiedSupervision;
   }
   async departmentDetail(departmentId: string): Promise<OperationsDepartmentDetail> {
     return unwrap(await this.db.rpc('operations_department_detail', { p_department: departmentId })) as OperationsDepartmentDetail;
