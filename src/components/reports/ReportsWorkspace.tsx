@@ -7,6 +7,7 @@ import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { DailyReportForm } from './DailyReportForm';
 import { DailySummary } from './DailySummary';
 import { DailyReportHierarchy } from './hierarchy/DailyReportHierarchy';
+import { MyDailyReports } from './hierarchy/MyDailyReports';
 import { MemberApprovals } from './MemberApprovals';
 import { MyReports } from './MyReports';
 import { OperationsReports, ReportingOverview } from './OperationsReports';
@@ -149,7 +150,8 @@ const ReportsWorkspace: React.FC = () => {
           {ctx.level !== 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={ctx.level === 'TEAM_LEAD' ? openOwn : openReport} onEdit={startEdit} kind={kind} /> : null}
         </div>
       ) : null}
-      {tab === mineTab && ctx.level === 'MEMBER' ? <MyReports reportsTo={reportsTo} reloadKey={refresh} onOpen={openReport} onEdit={startEdit} kind="MEMBER" /> : null}
+      {/* (Daily Reports redesign) the member's own reports in the same card layout as the managers' view */}
+      {tab === mineTab && ctx.level === 'MEMBER' ? <MyDailyReports reloadKey={refresh} onSubmitNew={() => { setEditing(null); setFormKey(k => k + 1); setTab(formTab); }} onPrevious={() => setTab('previous')} onEditDraft={startEdit} onChanged={changed} onOpenFull={openReport} /> : null}
 
       {tab === 'previous' && kind ? <PreviousReports source="WORK_REPORT" reloadKey={refresh} onChanged={changed} /> : null}
 
@@ -167,7 +169,7 @@ const ReportsWorkspace: React.FC = () => {
         </div>
       ) : null}
       {tab === 'departments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <DailyReportHierarchy level={ctx.level} reloadKey={refresh} onReview={openReport} /> : null}
-      {tab === 'weeklyDepartments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <OperationsReports reloadKey={refresh} onOpen={openReport} canDecide={ctx.level === 'OPERATIONS_HEAD'} withInbox={ctx.level === 'OPERATIONS_HEAD'} /> : null}
+      {tab === 'weeklyDepartments' && (ctx.level === 'OPERATIONS_HEAD' || ctx.level === 'SUPER_ADMIN') ? <OperationsReports reloadKey={refresh} onOpen={openReport} canDecide={ctx.level === 'OPERATIONS_HEAD'} withInbox={false} /> : null}
       {tab === 'weeklyApprovals' && ctx.level === 'OPERATIONS_HEAD' ? (
         <div className="space-y-4">
           <WeeklyApprovals reloadKey={refresh} />

@@ -46,6 +46,8 @@ const login = async (email, viewport = { width: 1440, height: 900 }, ready = 'na
   return p;
 };
 const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
+// an opened report box has loaded once its Work Completed field is there
+const loaded = async (p, m) => { current = p; await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="daily-report-detail"]')].every(e => e.querySelector('[data-testid="detail-work-completed"]')), null, { timeout: 20000 }).catch(() => fail(m)); };
 const live = async (p, fn, m, t = 25000, arg) => { current = p; await p.waitForFunction(fn, arg, { timeout: t }).catch(() => fail(`not shown: ${m}`)); };
 const openReports = async p => {
   current = p;
@@ -53,13 +55,6 @@ const openReports = async p => {
   await wait(p, '[data-testid="reports-workspace"]', 'the Reports page did not open');
 };
 const tab = (p, name) => p.getByRole('tab', { name });
-const expandAll = async p => {
-  for (let i = 0; i < 60; i++) {
-    const closed = p.locator('[data-testid="daily-report-hierarchy"] button[aria-expanded="false"]').first();
-    if (!(await closed.count())) break;
-    await closed.click();
-  }
-};
 const card = (p, name) => p.locator('[data-testid="daily-report-person"]').filter({ hasText: name }).first();
 const cardStatus = async (p, name) => card(p, name).getAttribute('data-status');
 const shot = (p, name) => p.screenshot({ path: `${OUT}/${name}.png`, fullPage: true });
@@ -112,74 +107,147 @@ await submit('dh@amuwa.com', { workCompleted: 'Reviewed revenue for the week wit
 await submit('acc.member@amuwa.com', { workCompleted: 'Reconciled the payments of the last week against the bank statement and sent the three differences to the client team.' });
 ok('Rahul (with a task), Mohan (no task), both Team Leads, the Department Head and an Accounts member submit; Rina submits nothing');
 
-// ------------------------------------------------------------------ 2. the Team Lead: a card per Team Member, at once, no approval
+// helpers for the redesigned page: a section's cards, the summary numbers, a filter by its label
+const section = (p, id) => p.getByTestId(id);
+const namesIn = async (p, id) => (await section(p, id).locator('[data-testid="daily-report-person"] p.font-bold').allInnerTexts()).map(x => x.trim());
+const summary = async p => { const t = await p.getByTestId('daily-report-summary').innerText(); const n = l => Number((t.match(new RegExp('(\\d+)\\s*' + l)) || [])[1]);; return { total: n('Total Employees'), submitted: n('Reports Submitted'), pending: n('Reports Pending'), text: t }; };
+const settle = p => live(p, () => !document.querySelector('[data-testid="daily-report-hierarchy"] [aria-busy="true"]'), 'the list reloads');
+// filters are looked up inside the Daily Reports filter bar (the dashboard may have other fields with the same label)
+const fl = (p, label) => p.getByTestId('daily-report-filters').getByLabel(label, { exact: true });
+const pick = async (p, label, value) => { await fl(p, label).selectOption(value); await p.waitForTimeout(150); await settle(p); };
+const optionLabels = async (p, label) => fl(p, label).locator('option').allInnerTexts();
+const cardCount = async p => p.locator('[data-testid="daily-report-person"]').count();
+
+// ------------------------------------------------------------------ 2. the Team Lead: a card per Team Member, a Team Member filter, the report inside the card
 const lead = await login('lead@amuwa.com');
 await openReports(lead);
 await tab(lead, /^Team Member Reports/).click();
 await wait(lead, '[data-testid="daily-report-person"]', 'the Team Lead\'s member cards did not show');
+await expect(await lead.getByRole('heading', { name: 'Team Member Reports', exact: true }).isVisible(), 'the page heading');
+const tlFilters = await lead.getByTestId('daily-report-filters').innerText();
+await expect(/Team Member/.test(tlFilters) && /Date/.test(tlFilters) && /Report Submission Status/.test(tlFilters) && /Clear Filters/.test(tlFilters), 'the Team Lead\'s filters: Team Member, Date, Report Submission Status, Clear Filters', tlFilters);
 await expect(await cardStatus(lead, 'Neha Shah') === 'SUBMITTED' && await cardStatus(lead, 'Rahul Mehta') === 'SUBMITTED', 'the Team Lead sees both members\' reports as Submitted, without approving them');
 await expect(await lead.locator('[data-testid="daily-report-person"]').filter({ hasText: 'Mohan Member' }).count() === 0, 'and only their own team (not the Delivery team)');
+const tlOpts = await optionLabels(lead, 'Team Member');
+await expect(tlOpts[0] === 'All Team Members' && tlOpts.includes('Neha Shah') && tlOpts.includes('Rahul Mehta') && !tlOpts.includes('Mohan Member'), 'the Team Member dropdown: All Team Members and only their own members', tlOpts);
 const tlCard = await card(lead, 'Neha Shah').innerText();
-await expect(/Sales Executive/.test(tlCard) && /Report date/.test(tlCard) && /Submitted/.test(tlCard) && /View Report/.test(tlCard), 'the card shows the name, designation, report date, status, submission time and View Report', tlCard);
+await expect(/Sales Executive/.test(tlCard) && /Team:/.test(tlCard) && /Submission time/.test(tlCard) && /Submitted/.test(tlCard) && /View Report/.test(tlCard) && !/Approv|Pending Submission/.test(tlCard),
+  'the card: name, designation, team, Submitted, submission time, View Report (no approval status)', tlCard);
+await pick(lead, 'Team Member', await fl(lead, 'Team Member').locator('option', { hasText: 'Neha Shah' }).getAttribute('value'));
+await expect(await cardCount(lead) === 1 && (await summary(lead)).total === 1, 'choosing a Team Member shows that member\'s card only, and the summary follows');
+await lead.getByTestId('clear-filters').click();
+await settle(lead);
+await expect(await cardCount(lead) === 2, 'Clear Filters brings every member back');
 await shot(lead, 'daily-2-team-lead-dashboard');
 await lead.getByRole('button', { name: 'View Neha Shah\'s daily report' }).click();
 await wait(lead, '[data-testid="daily-report-detail"]', 'Neha\'s report did not open');
-const nehaDetail = await lead.getByTestId('daily-report-detail').innerText();
+await loaded(lead, 'Neha\'s report did not load');
+const nehaDetail = await card(lead, 'Neha Shah').getByTestId('daily-report-detail').innerText();
 await expect(/Answered fourteen customer calls/.test(nehaDetail) && /Two customers asked for a call back/.test(nehaDetail) && /The dialler was slow/.test(nehaDetail)
-  && /No assigned tasks linked to this report\./.test(nehaDetail) && /Lead Person/.test(nehaDetail), 'the report opens in full: the three fields, no task (not an error), the reporting authority', nehaDetail.slice(0, 400));
+  && /Work Completed/.test(nehaDetail) && /Work Pending/.test(nehaDetail) && /Additional Note/.test(nehaDetail) && /Submitted without assigned tasks/.test(nehaDetail) && /Submission time/.test(nehaDetail),
+  'the report opens inside the card, in full: the three fields, submitted without assigned tasks', nehaDetail.slice(0, 500));
+await expect(await lead.getByTestId('daily-report-detail').count() === 1, 'the other cards stay closed');
+await lead.getByRole('button', { name: 'View Rahul Mehta\'s daily report' }).click();
+await live(lead, () => document.querySelectorAll('[data-testid="daily-report-detail"]').length === 2, 'a second report opens on its own');
+await loaded(lead, 'the second report did not load');
 await shot(lead, 'daily-3-team-lead-expanded-report');
-await lead.keyboard.press('Escape');
+await card(lead, 'Neha Shah').getByTestId('close-report').click();
+await live(lead, () => document.querySelectorAll('[data-testid="daily-report-detail"]').length === 1, 'Close Report closes that report only');
+ok('reports open and close independently');
 
-// ------------------------------------------------------------------ 3. the Department Head: Team Lead Reports, Team Member Reports by team
+// ------------------------------------------------------------------ 3. the Department Head: Team Lead / Team filter, Team Lead Reports and Team Member Reports
 const head = await login('dh@amuwa.com');
 await openReports(head);
 await tab(head, /^Department Reports/).click();
 await wait(head, '[data-testid="daily-report-summary"]', 'the Department Head\'s summary did not show');
-const sum = await head.getByTestId('daily-report-summary').innerText();
-await expect(/Team Leads/.test(sum) && /Team Members/.test(sum) && /Expected reports/.test(sum) && /Reports submitted/.test(sum) && /Reports pending/.test(sum) && /Submission/.test(sum), 'the summary cards', sum);
-await expect(await cardStatus(head, 'Lead Person') === 'SUBMITTED' && await cardStatus(head, 'Dina Delivery') === 'SUBMITTED', 'Team Lead Reports: both Team Leads\' own reports, at once');
-await head.getByRole('tab', { name: 'Team Member Reports' }).click();
-await expandAll(head);
-await expect(await cardStatus(head, 'Rahul Mehta') === 'SUBMITTED' && await cardStatus(head, 'Neha Shah') === 'SUBMITTED' && await cardStatus(head, 'Mohan Member') === 'SUBMITTED'
-  && await cardStatus(head, 'Rina Rao') === 'PENDING', 'Team Member Reports: every team, the reports without any approval, Rina pending');
+const dhSum = await summary(head);
+await expect(dhSum.total === await cardCount(head) && dhSum.submitted + dhSum.pending <= dhSum.total && dhSum.submitted >= 5, 'the summary: Total Employees, Reports Submitted, Reports Pending match the cards', dhSum);
+await expect(await section(head, 'section-team-leads').isVisible() && await section(head, 'section-team-members').isVisible(), 'two separate sections: Team Lead Reports and Team Member Reports');
+const dhLeads = await namesIn(head, 'section-team-leads');
+const dhMembers = await namesIn(head, 'section-team-members');
+await expect(dhLeads.includes('Lead Person') && dhLeads.includes('Dina Delivery') && !dhLeads.includes('Neha Shah'), 'Team Lead Reports: the Team Leads only', dhLeads);
+await expect(['Rahul Mehta', 'Neha Shah', 'Mohan Member', 'Rina Rao'].every(n => dhMembers.includes(n)) && !dhMembers.includes('Lead Person'), 'Team Member Reports: every member of every team', dhMembers);
+await expect(await cardStatus(head, 'Rina Rao') === 'PENDING' && /Not Submitted/.test(await card(head, 'Rina Rao').innerText()), 'Rina, who sent nothing, is shown as Not Submitted (her card is not hidden)');
+const dhOpts = await optionLabels(head, 'Team Lead / Team');
+await expect(dhOpts[0] === 'All Teams' && dhOpts.some(o => /Dina Delivery/.test(o)) && dhOpts.some(o => /Lead Person/.test(o)), 'the Team Lead / Team dropdown names every Team Lead', dhOpts);
 await shot(head, 'daily-4-department-head-dashboard');
+await pick(head, 'Team Lead / Team', await fl(head, 'Team Lead / Team').locator('option', { hasText: 'Dina Delivery' }).getAttribute('value'));
+const dinaLeads = await namesIn(head, 'section-team-leads');
+const dinaMembers = await namesIn(head, 'section-team-members');
+await expect(dinaLeads.join() === 'Dina Delivery' && dinaMembers.includes('Mohan Member') && dinaMembers.includes('Rina Rao') && !dinaMembers.includes('Neha Shah'),
+  'choosing a Team Lead shows their own report and their members\' reports only', { dinaLeads, dinaMembers });
+await expect((await summary(head)).total === dinaLeads.length + dinaMembers.length, 'the summary follows the filter');
+await shot(head, 'daily-4b-department-head-team-filter');
+await head.getByTestId('clear-filters').click();
+await settle(head);
 await head.getByRole('button', { name: 'View Rahul Mehta\'s daily report' }).click();
-await wait(head, '[data-testid="daily-report-detail"]', 'Rahul\'s report did not open');
-await expect(/Follow up the twelve demo leads/.test(await head.getByTestId('detail-tasks').innerText()), 'Scenario A: the assigned task is shown with the report');
+await wait(head, '[data-testid="detail-tasks"]', 'Rahul\'s report did not open with its task');
+await expect(/Follow up the twelve demo leads/.test(await head.getByTestId('detail-tasks').innerText()), 'a report with an assigned task shows the task');
 await shot(head, 'daily-5-department-head-expanded-report');
-await head.keyboard.press('Escape');
 
-// ------------------------------------------------------------------ 4. the Operations Head: every assigned department, every level
+// ------------------------------------------------------------------ 4. the Operations Head: Department filter; Department Head, Team Lead and Team Member Reports
 const opsHead = await login(OPS, undefined, 'text=Choose a department');
 await opsHead.getByText('Open dashboard').first().click();
 await wait(opsHead, 'nav button', 'the Operations Head dashboard did not open');
 await openReports(opsHead);
-await wait(opsHead, '[data-testid="daily-report-hierarchy"] button[aria-expanded]', 'the Operations Head\'s department boxes did not show');
-const opsText = await opsHead.getByTestId('daily-report-hierarchy').innerText();
-await expect(/Wabastore/i.test(opsText) && /Accounts/i.test(opsText), 'both assigned departments are listed', opsText.slice(0, 600));
-await expandAll(opsHead);
-await expect(await cardStatus(opsHead, 'Dev Head') === 'SUBMITTED', 'Department Head Reports: the Department Head\'s own report');
-await expect(await cardStatus(opsHead, 'Lead Person') === 'SUBMITTED' && await cardStatus(opsHead, 'Dina Delivery') === 'SUBMITTED', 'Team Lead Reports: the Team Leads\' reports (not only the Department Heads)');
-await expect(await cardStatus(opsHead, 'Neha Shah') === 'SUBMITTED' && await cardStatus(opsHead, 'Mohan Member') === 'SUBMITTED' && await cardStatus(opsHead, 'Arun Accounts') === 'SUBMITTED',
-  'Team Member Reports: the members of both departments, with and without tasks, without any approval');
+await wait(opsHead, '[data-testid="section-department-heads"]', 'the Operations Head\'s sections did not show');
+await expect(await opsHead.getByRole('heading', { name: 'Department Reports', exact: true }).isVisible(), 'the heading Department Reports');
+await expect(!/awaiting your decision/i.test(await opsHead.getByTestId('reports-workspace').innerText()), 'no "awaiting your decision" heading in Daily Reports');
+const depOpts = await optionLabels(opsHead, 'Department');
+await expect(depOpts[0] === 'All Assigned Departments' && depOpts.some(o => /Wabastore/i.test(o)) && depOpts.some(o => /Accounts/i.test(o)) && depOpts.length === 3, 'the Department dropdown: All Assigned Departments and the two assigned departments', depOpts);
+const opsHeads = await namesIn(opsHead, 'section-department-heads');
+const opsLeads = await namesIn(opsHead, 'section-team-leads');
+const opsMembers = await namesIn(opsHead, 'section-team-members');
+await expect(opsHeads.includes('Dev Head') && !opsHeads.includes('Lead Person'), 'Department Head Reports: the Department Heads', opsHeads);
+await expect(opsLeads.includes('Lead Person') && opsLeads.includes('Dina Delivery'), 'Team Lead Reports: the Team Leads (not only the Department Heads)', opsLeads);
+await expect(['Neha Shah', 'Mohan Member', 'Arun Accounts', 'Rina Rao'].every(n => opsMembers.includes(n)), 'Team Member Reports: the members of both departments, with and without tasks, without any approval', opsMembers);
+await expect(await cardStatus(opsHead, 'Dev Head') === 'SUBMITTED' && /Department:/.test(await card(opsHead, 'Neha Shah').innerText()), 'the cards name the department');
+const opsSum = await summary(opsHead);
+await expect(opsSum.total === opsHeads.length + opsLeads.length + opsMembers.length, 'the summary counts every card', opsSum);
 await shot(opsHead, 'daily-6-operations-head-dashboard');
+await pick(opsHead, 'Department', await fl(opsHead, 'Department').locator('option', { hasText: /Accounts/i }).getAttribute('value'));
+const accAll = [...await namesIn(opsHead, 'section-department-heads'), ...await namesIn(opsHead, 'section-team-leads'), ...await namesIn(opsHead, 'section-team-members')];
+await expect(accAll.includes('Arun Accounts') && !accAll.includes('Neha Shah') && !accAll.includes('Dev Head'), 'one department: only its employees and reports', accAll);
+await shot(opsHead, 'daily-6b-operations-head-department-filter');
+await opsHead.getByTestId('clear-filters').click();
+await settle(opsHead);
 await opsHead.getByRole('button', { name: 'View Mohan Member\'s daily report' }).click();
 await wait(opsHead, '[data-testid="daily-report-detail"]', 'Mohan\'s report did not open for the Operations Head');
-await expect(/Set up WhatsApp templates/.test(await opsHead.getByTestId('daily-report-detail').innerText()), 'the Operations Head opens a Team Member\'s report in full');
+await loaded(opsHead, 'Mohan\'s report did not load');
+await expect(/Set up WhatsApp templates/.test(await opsHead.getByTestId('daily-report-detail').innerText()), 'the Operations Head opens a Team Member\'s report in full (no task)');
 await shot(opsHead, 'daily-7-operations-head-expanded-report');
-await opsHead.keyboard.press('Escape');
-// filters: Pending reports
-await opsHead.getByLabel('Reports', { exact: true }).selectOption('PENDING');
-await live(opsHead, () => !document.querySelector('[data-testid="daily-report-hierarchy"] [aria-busy="true"]') && /Rina Rao/.test(document.querySelector('[data-testid="daily-report-hierarchy"]')?.innerText ?? '')
-  && !/Neha Shah/.test(document.querySelector('[data-testid="daily-report-hierarchy"]')?.innerText ?? ''), 'Pending reports: Rina only, not those who submitted', 25000);
-ok('the Pending Reports filter');
-await opsHead.getByLabel('Reports', { exact: true }).selectOption('');
-await opsHead.getByLabel('Employee name').fill('Arun');
+await pick(opsHead, 'Report Submission Status', 'PENDING');
+const pendingNames = [...await namesIn(opsHead, 'section-team-leads'), ...await namesIn(opsHead, 'section-team-members')];
+await expect(pendingNames.includes('Rina Rao') && !pendingNames.includes('Neha Shah'), 'Not Submitted: Rina, not those who submitted', pendingNames);
+await pick(opsHead, 'Report Submission Status', '');
+await fl(opsHead, 'Employee Name').fill('Arun');
 await live(opsHead, () => /Arun Accounts/.test(document.querySelector('[data-testid="daily-report-hierarchy"]')?.innerText ?? '')
   && !/Rahul Mehta/.test(document.querySelector('[data-testid="daily-report-hierarchy"]')?.innerText ?? ''), 'the employee name filter');
 ok('the employee name filter');
+// an earlier date: nobody wrote a report then (Not Submitted or no report due), and the cards are still shown
+const yesterday = (await q(`select ((now() at time zone 'Asia/Kolkata')::date - 1)::text d`))[0].d;
+await opsHead.getByTestId('clear-filters').click();
+await settle(opsHead);
+await fl(opsHead, 'Date').fill(yesterday);
+await settle(opsHead);
+await expect(await opsHead.locator('[data-testid="daily-report-person"][data-status="SUBMITTED"]').count() === 0 && await cardCount(opsHead) === opsSum.total, 'an earlier date: every employee card, none submitted');
 
-// ------------------------------------------------------------------ 5. live: a late report appears for the Team Lead without a reload
+// ------------------------------------------------------------------ 5. the Team Member: My Reports in the same card layout
+await neha.reload();
+await openReports(neha);
+await tab(neha, /^My Reports/).click();
+await wait(neha, '[data-testid="my-report-card"]', 'the member\'s report cards did not show');
+const myFilters = await neha.getByTestId('daily-report-filters').innerText();
+await expect(/Date/.test(myFilters) && /Report Submission Status/.test(myFilters) && await neha.getByRole('button', { name: 'Previous Reports' }).isVisible() && await neha.getByRole('button', { name: 'Submit Daily Report' }).first().isVisible(),
+  'My Reports: Date and status filters, Previous Reports and Submit Daily Report', myFilters);
+await expect(await neha.locator('[data-testid="my-report-card"][data-status="SUBMITTED"]').count() === 1, 'her report is Submitted');
+await neha.getByRole('button', { name: /^View the report of/ }).first().click();
+await wait(neha, '[data-testid="daily-report-detail"]', 'her own report did not open');
+await loaded(neha, 'her own report did not load');
+await expect(/Answered fourteen customer calls/.test(await neha.getByTestId('daily-report-detail').innerText()), 'she opens her own report in full');
+await shot(neha, 'daily-9-team-member-my-reports');
+
+// ------------------------------------------------------------------ 6. live: a late report appears for the Team Lead without a reload
 await submit('tm2.delivery@amuwa.com', { workCompleted: 'Closed four onboarding tickets and recorded a short training video for the new support executives.' });
 const dina = await login('tl.delivery@amuwa.com');
 await openReports(dina);
@@ -187,14 +255,16 @@ await tab(dina, /^Team Member Reports/).click();
 await live(dina, () => [...document.querySelectorAll('[data-testid="daily-report-person"]')].some(e => /Rina Rao/.test(e.textContent) && e.getAttribute('data-status') === 'SUBMITTED'), 'Rina\'s late report is visible to her Team Lead');
 ok('a report submitted later is visible at once');
 
-// ------------------------------------------------------------------ 6. phone width
+// ------------------------------------------------------------------ 7. phone width
 const phone = await login(OPS, { width: 390, height: 844 }, 'text=Choose a department');
 await phone.getByText('Open dashboard').first().click();
 await phone.getByLabel('Toggle menu').first().waitFor({ state: 'visible', timeout: 20000 }).catch(() => fail('the Operations Head dashboard did not open on a phone'));
 await phone.getByLabel('Toggle menu').first().click();   // phones: the menu opens first
 await phone.locator('nav button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/ }).first().click();
-await wait(phone, '[data-testid="daily-report-hierarchy"] button[aria-expanded]', 'the hierarchy did not show on a phone');
-await expandAll(phone);
+await wait(phone, '[data-testid="section-team-members"]', 'the sections did not show on a phone');
+await phone.getByRole('button', { name: 'View Neha Shah\'s daily report' }).click();
+await wait(phone, '[data-testid="daily-report-detail"]', 'the report did not open on a phone');
+await loaded(phone, 'the report did not load on a phone');
 const overflow = await phone.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
 await expect(overflow <= 1, 'no sideways scrolling on a phone', overflow);
 await shot(phone, 'daily-8-operations-head-phone');
