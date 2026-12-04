@@ -25,6 +25,7 @@ import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
+import { CROCODIAL_SECTION_NAV_ID, CrocodialSection } from '../crocodial/CrocodialSection';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { QuotationsPage } from '../quotations/QuotationsPage';
@@ -32,7 +33,7 @@ import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { IncentiveSetup } from '../income/IncentiveSetup';
 import { TelecallerPerformance } from '../hr/performance/TelecallerPerformance';
 
-export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance'] as const;
+export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'crocodial-section', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance'] as const;
 export type TeamLeadNav = (typeof TEAM_LEAD_NAVS)[number];
 
 const MY_SECTION: Record<'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments', PipelineSection> = {
@@ -98,7 +99,11 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           ...(crocodial.self ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'My Crocodial Leads', icon: ListChecks }] : []),
           ...(crocodial.team ? [{ id: 'crocodial', label: 'Team Crocodial Activity', icon: Users }] : [])
         ]
-      }] : []),
+      }] : [{
+        // nothing connected yet: the Crocodial page still has an entry and says so (design 2026-12-04, 5.5)
+        label: 'Crocodial',
+        items: [{ id: CROCODIAL_SECTION_NAV_ID, label: 'Crocodial', icon: PhoneCall }]
+      }]),
       {
         label: 'Team',
         items: [
@@ -178,6 +183,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}
       {nav === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
       {nav === 'crocodial-leads' && <CrocodialLeadsPanel title="My Crocodial Leads" hideWhenOff={false} />}
+      {nav === CROCODIAL_SECTION_NAV_ID && <CrocodialSection />}
     </DashboardShell>
   );
 };

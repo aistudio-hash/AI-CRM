@@ -37,11 +37,13 @@ const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-v
   // standard quotations (20270315000100): the department's quotations, the CEO's approvals
   'quotations',
   // demo performance and the language gap (20270318000100)
-  'demo-performance'];
+  'demo-performance',
+  // the Crocodial page with nothing connected yet (design 2026-12-04, 5.5)
+  'crocodial-section'];
 const sorted = (a: string[]) => [...a].sort();
 
 let m = ids({});
-check(JSON.stringify(m.labels) === JSON.stringify([undefined, 'Leads', 'My Sales', 'Work', 'Income & Reports', 'Customers', 'Team', 'Communication']), 'the Department Head\'s menu reads in sections: Overview on top, then Leads, My Sales, Work, Income & Reports, Customers, Team, Communication', m.labels);
+check(JSON.stringify(m.labels) === JSON.stringify([undefined, 'Leads', 'My Sales', 'Work', 'Income & Reports', 'Crocodial', 'Customers', 'Team', 'Communication']), 'the Department Head\'s menu reads in sections: Overview on top, then Leads, My Sales, Work, Income & Reports, Crocodial, Customers, Team, Communication', m.labels);
 check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted(OLD_TOP)), 'no entry of the old flat menu is lost (My Income moved into the Wallet); the only ones added are Assign Task and Employee Confirmation Reviews', m.top);
 check(new Set(m.all).size === m.all.length, 'no entry is listed twice (parents and their pages)');
 check(m.groups.every(g => g.items.length > 0), 'no section is empty');
@@ -63,8 +65,9 @@ check(m.top[0] === 'operations' && m.groups[0].items.map(i => i.id).join() === '
 check(!m.all.includes('lead-whatsapp') && !m.all.includes('field-visit-leads') && m.all.includes('field-tracking'), 'and has no Lead Welcome WhatsApp or field-visit assignment queue, but sees active field visits');
 check(m.all.filter(id => !PARENTS.has(id)).every(id => pages.includes(id)), 'all of its entries are pages too');
 
-// Crocodial: nothing unless the person is connected or oversees connected people
-check(!ids({}).labels.includes('Crocodial'), 'no Crocodial section when there is nothing to show');
+// Crocodial (design 2026-12-04, 5.5: every Sales and Support dashboard has it): with nothing connected, one entry whose page says so
+check(ids({}).labels.includes('Crocodial') && ids({}).all.includes('crocodial-section') && !ids({}).all.includes('crocodial-me'), 'nothing connected: the Crocodial page that says so');
+check(!ids({ crocodialSelf: true }).all.includes('crocodial-section') && !ids({ crocodialTeam: true }).all.includes('crocodial-section'), 'connected: the usual Crocodial pages instead');
 m = ids({ crocodialSelf: true });
 check(m.labels.indexOf('Crocodial') === m.labels.indexOf('Customers') - 1 && m.all.includes('crocodial-me') && m.all.includes('crocodial-leads') && !m.all.includes('crocodial'), 'a connected head sees My Crocodial Activity and My Crocodial Leads, before Customers');
 m = ids({ crocodialTeam: true });

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CalendarPlus, ClipboardList, FileSpreadsheet, FileText, FolderCheck, Headset, LayoutDashboard, ListChecks, PackageCheck, Receipt, Target, UserCheck, UserPlus, Users, Wallet } from 'lucide-react';
+import { Bell, CalendarPlus, ClipboardList, FileSpreadsheet, FileText, FolderCheck, Headset, LayoutDashboard, ListChecks, PackageCheck, Receipt, Target, UserCheck, UserPlus, Users, Wallet, PhoneCall } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { DashboardShell, groupNavItems, type ShellNavGroup } from '../layout/shell';
@@ -32,7 +32,8 @@ import { ExistingCustomerImport } from '../support/ExistingCustomerImport';
 import { RechargesPage } from '../recharges/RechargesPage';
 import { toast } from '../feedback/AppFeedback';
 
-export type SupportPage = 'customers' | 'my-clients' | 'tasks' | 'add-customer' | 'import' | 'tickets' | 'invoices' | 'notifications' | 'chat' | 'raise-issue' | 'work-reports' | PipelineSection | 'delivery' | 'client-documents' | 'client-calendar' | 'recharges';
+import { CROCODIAL_SECTION_NAV_ID, CrocodialSection } from '../crocodial/CrocodialSection';
+export type SupportPage = 'customers' | 'my-clients' | 'tasks' | 'add-customer' | 'import' | 'tickets' | 'invoices' | 'notifications' | 'chat' | 'raise-issue' | 'work-reports' | PipelineSection | 'delivery' | 'client-documents' | 'client-calendar' | 'recharges' | 'crocodial-section';
 
 const PIPELINE_PAGES: readonly string[] = ['leads', 'potential', 'onboarding', 'part-payments'];
 
@@ -57,6 +58,8 @@ const NAV: { id: SupportPage; label: string; icon: React.ElementType }[] = [
   { id: 'tickets', label: 'Tickets', icon: Headset },
   { id: 'invoices', label: 'Invoices', icon: FileText },
   { id: 'recharges', label: 'Recharges', icon: Receipt },
+  // Crocodial (design 2026-12-04, 5.5): every Sales and Support dashboard has it; it says so when the account is not connected
+  { id: CROCODIAL_SECTION_NAV_ID, label: 'Crocodial', icon: PhoneCall },
   { id: 'raise-issue', label: ISSUES_NAV.label, icon: ISSUES_NAV.icon },
   { id: 'chat', label: CHAT_NAV.label, icon: CHAT_NAV.icon },
   { id: 'notifications', label: 'Notification Center', icon: Bell }
@@ -121,7 +124,7 @@ export const SupportMemberDashboard: React.FC = () => {
     NAV.map(n => (n.id === 'notifications' ? { ...n, badge: unreadCount } : n.id === 'chat' ? { ...n, badge: chatUnread } : n.id === 'work-reports' ? { ...n, badge: reportsBadge } : n)),
     [
       { ids: ['customers'] },
-      { label: 'Work', ids: ['tasks', 'work-reports', 'tickets', 'delivery', 'invoices', 'recharges'] },
+      { label: 'Work', ids: ['tasks', 'work-reports', 'tickets', 'delivery', 'invoices', 'recharges', CROCODIAL_SECTION_NAV_ID] },
       { label: 'Customers', ids: ['my-clients', 'add-customer', 'import', 'client-documents', 'client-calendar'] },
       { label: 'My Leads', ids: ['leads', 'potential', 'onboarding', 'part-payments'] },
       { label: 'Team', ids: ['raise-issue', 'chat', 'notifications'] }
@@ -200,6 +203,8 @@ export const SupportMemberDashboard: React.FC = () => {
         <ReportsRoute />
       ) : page === 'notifications' ? (
         <NotificationsPage />
+      ) : page === CROCODIAL_SECTION_NAV_ID ? (
+        <CrocodialSection />
       ) : (
         <InvoicesPage data={invoices} onOpenCustomer={openCustomer} />
       )}

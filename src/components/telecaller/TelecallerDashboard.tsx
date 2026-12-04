@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, Target } from 'lucide-react';
+import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, PhoneCall, Target } from 'lucide-react';
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
@@ -23,7 +23,8 @@ import { LeadDialog, LeadsPage, telecallerLeadsApi } from './LeadsPage';
 import { TasksPage } from './TasksPage';
 import { MyCallPerformance } from '../hr/performance/TelecallerProfile';
 
-export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
+import { CROCODIAL_SECTION_NAV_ID, CrocodialSection } from '../crocodial/CrocodialSection';
+export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | 'crocodial-section' | FieldVisitPage;
 export interface TelecallerNavigate {
   (page: TelecallerPage, options?: { status?: string; addLead?: boolean; leadId?: string }): void;
 }
@@ -37,6 +38,8 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // sales incentives (20270119000100): what the telecaller has earned
   // weekly calls against the target (docs/hr-dashboard-upgrade.md, Phase 3): the Telecaller's own figures only
   { id: 'call-performance', label: 'My Call Performance', icon: Headphones },
+  // Crocodial (design 2026-12-04, 5.5): every Sales and Support dashboard has it; it says so when the account is not connected
+  { id: CROCODIAL_SECTION_NAV_ID, label: 'Crocodial', icon: PhoneCall },
   // Field Visit: planning and recording visits to leads, inside this same dashboard
   { id: FIELD_VISIT_GROUP_ID, label: 'Field Visit', icon: MapPinned, children: FIELD_VISIT_NAV },
   { ...REPORTS_NAV },
@@ -49,7 +52,7 @@ export function parseTelecallerPage(path: string): TelecallerPage {
   const seg = path.replace(/\/+$/, '').split('/')[4];
   const visit = fieldVisitPageFromSegment(seg);
   if (visit) return visit;
-  return seg === 'tasks' || seg === 'leads' || seg === 'demos' || seg === 'income' || seg === 'call-performance' || seg === 'notifications' || seg === 'raise-issue' || seg === 'work-reports' ? seg : 'home';
+  return seg === 'tasks' || seg === 'leads' || seg === 'demos' || seg === 'income' || seg === 'call-performance' || seg === 'notifications' || seg === 'raise-issue' || seg === 'work-reports' || seg === 'crocodial-section' ? seg : 'home';
 }
 
 /**
@@ -84,7 +87,7 @@ export const TelecallerDashboard: React.FC = () => {
   // the menu reads in sections, like the Team Member's: Home on top, then Sales, Work and Team
   const groups = groupNavItems(NAV.map(n => (n.id === REPORTS_NAV.id ? { ...n, badge: reportsBadge } : n)), [
     { ids: ['home'] },
-    { label: 'Sales', ids: ['leads', 'demos', FIELD_VISIT_GROUP_ID, 'income', 'call-performance'] },
+    { label: 'Sales', ids: ['leads', 'demos', FIELD_VISIT_GROUP_ID, 'income', 'call-performance', CROCODIAL_SECTION_NAV_ID] },
     { label: 'Work', ids: ['tasks', REPORTS_NAV.id] },
     { label: 'Team', ids: [ISSUES_NAV.id] }
   ]);
@@ -122,6 +125,7 @@ export const TelecallerDashboard: React.FC = () => {
         {page === 'income' && <OpenWalletInstead />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
         {page === 'notifications' && <NotificationsPage />}
+        {page === CROCODIAL_SECTION_NAV_ID && <CrocodialSection />}
         {page === 'raise-issue' && <IssuesRoute />}
         {page === 'work-reports' && <ReportsRoute />}
         {isFieldVisitPage(page) && (

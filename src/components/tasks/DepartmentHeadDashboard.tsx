@@ -22,8 +22,7 @@ import {
   Clock3,
   ClipboardCheck,
   SlidersHorizontal,
-  FileText
-} from 'lucide-react';
+  FileText, PhoneCall } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { HandoverBoard } from '../handover/HandoverBoard';
 import { ClientNotices } from '../notices/ClientNotices';
@@ -47,6 +46,7 @@ import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents'
 import { DashboardShell, type ShellNavGroup } from '../layout/shell';
 import { BOTTOM_BAR_PREFERENCES } from '../layout/mobileNav';
 import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './head/HeadOverview';
+import { CrocodialSection } from '../crocodial/CrocodialSection';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { HeadAssign } from './head/HeadAssign';
@@ -153,7 +153,9 @@ export const DepartmentHeadDashboard: React.FC = () => {
           ...(supportSide && !isAccounts ? [{ id: 'recharges', label: 'Recharges', icon: Receipt }] : []),
           { id: 'import', label: 'Import Customers', icon: FileSpreadsheet },
           { id: 'support', label: 'Support Desk', icon: Headset },
-          { id: 'notices', label: 'Client Notices', icon: Megaphone }
+          { id: 'notices', label: 'Client Notices', icon: Megaphone },
+          // Crocodial (design 2026-12-04, 5.5): every Sales and Support head has it (not Accounts); the page says what is connected
+          ...(!isAccounts ? [{ id: 'crocodial-section', label: 'Crocodial', icon: PhoneCall }] : [])
         ]
       },
       {
@@ -264,6 +266,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
       {nav === 'team' && <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} />}
+      {nav === 'crocodial-section' && <CrocodialSection />}
     </DashboardShell>
   );
 };

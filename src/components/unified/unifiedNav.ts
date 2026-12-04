@@ -15,7 +15,9 @@ export type UnifiedPage =
   // Work
   | 'tasks' | 'task-updates' | 'task-reports' | 'task-daily' | 'daily-reports' | 'performance'
   // Team and shared
-  | 'team' | 'team-attendance' | 'raise-issue' | 'chat' | 'notifications' | 'profile';
+  | 'team' | 'team-attendance' | 'raise-issue' | 'chat' | 'notifications' | 'profile'
+  // Crocodial (design 2026-12-04, 5.5)
+  | 'crocodial-section';
 
 export const UNIFIED_BASE = (userId: string) => `/unified/dashboard/${userId}`;
 
@@ -48,7 +50,8 @@ export const UNIFIED_PATHS: Record<UnifiedPage, string> = {
   'raise-issue': 'raise-issue',
   chat: 'chat',
   notifications: 'notifications',
-  profile: 'profile'
+  profile: 'profile',
+  'crocodial-section': 'crocodial'
 };
 
 const BY_PATH = new Map<string, UnifiedPage>(Object.entries(UNIFIED_PATHS).map(([page, p]) => [p, page as UnifiedPage]));
@@ -68,7 +71,8 @@ const ROLES: Record<UnifiedPage, UnifiedWho[]> = {
   'sales-performance': ['HEAD', 'LEAD'], 'sales-reports': ['HEAD'],
   'support-customers': ALL, 'support-tickets': ALL, 'support-desk': ['HEAD'], 'support-activity': ['HEAD', 'LEAD'],
   tasks: ALL, 'task-updates': ['HEAD'], 'task-reports': ['HEAD'], 'task-daily': ['HEAD'], 'daily-reports': ALL, performance: ['HEAD', 'LEAD'],
-  team: ['HEAD', 'LEAD'], 'team-attendance': ['HEAD'], 'raise-issue': ALL, chat: ALL, notifications: ALL, profile: ALL
+  team: ['HEAD', 'LEAD'], 'team-attendance': ['HEAD'], 'raise-issue': ALL, chat: ALL, notifications: ALL, profile: ALL,
+  'crocodial-section': ALL
 };
 export const canOpen = (who: UnifiedWho, page: UnifiedPage): boolean => ROLES[page].includes(who);
 
@@ -96,7 +100,9 @@ export function unifiedMenu(who: UnifiedWho): UnifiedMenuGroup[] {
     ...(who === 'LEAD' ? [leaf('sales-team-leads', 'Team Leads')] : []),
     ...(who !== 'HEAD' ? [leaf('sales-follow-ups', 'Lead Follow-ups')] : []),
     ...(who !== 'MEMBER' ? [leaf('sales-performance', 'Sales Performance')] : []),
-    ...(who === 'HEAD' ? [leaf('sales-reports', 'Sales Reports')] : [])
+    ...(who === 'HEAD' ? [leaf('sales-reports', 'Sales Reports')] : []),
+    // every Sales and Support dashboard has Crocodial (design 2026-12-04, 5.5); its page says so when the account is not connected
+    leaf('crocodial-section', 'Crocodial')
   ];
   const support: UnifiedMenuItem[] = [
     leaf('support-customers', who === 'MEMBER' ? 'My Customers' : 'Customers'),

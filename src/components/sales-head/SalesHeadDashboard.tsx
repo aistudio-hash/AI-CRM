@@ -54,6 +54,7 @@ import { SalesRoleListPage, SalesRolePersonPage } from './roles/SalesRoleSection
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
+import { CrocodialSection } from '../crocodial/CrocodialSection';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
 export { SALES_HEAD_BASE, parseSalesHeadPage };
 export type { SalesHeadNavigate, SalesHeadPage };
@@ -197,6 +198,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
       {page === 'crocodial-setup' && operationsHead && <CrocodialAdminPage scope="CEO" />}
       {page === 'crocodial-leads' && <CrocodialLeadsPanel title="My Crocodial Leads" hideWhenOff={false} />}
+      {page === 'crocodial-section' && <CrocodialSection />}
       {page === 'notices' && <ClientNotices />}
       {page === 'employee-reviews' && <MyReviews showSummary={!!profile?.isOperationsHead} />}
       {page === 'telecaller-performance' && <TelecallerPerformance />}

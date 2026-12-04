@@ -36,11 +36,11 @@ for (const who of WHO) {
   check(labelsOf(who, 'Sales').length > 0 && labelsOf(who, 'Support').length >= 2, `${who}: Sales and Support each have their pages`);
 }
 check(JSON.stringify(unifiedMenu('MEMBER').find(g => g.label === 'Sales')!.items.find(i => i.id === 'sales-my-leads')!.children!.map(c => c.label)) === JSON.stringify(['Leads', 'Potential', 'Customer onboarding', 'Part payments']), 'My Leads opens Leads, Potential, Customer onboarding and Part payments (the lead status steps)');
-check(labelsOf('HEAD', 'Sales').join('|') === 'Add Lead|My Leads|Department Leads|Lead Assignment|Sales Performance|Sales Reports', 'Department Head, Sales: department leads, lead assignment, performance and reports');
+check(labelsOf('HEAD', 'Sales').join('|') === 'Add Lead|My Leads|Department Leads|Lead Assignment|Sales Performance|Sales Reports|Crocodial', 'Department Head, Sales: department leads, lead assignment, performance, reports and Crocodial');
 check(labelsOf('HEAD', 'Support').join('|') === 'Customers|Support Tickets|Customer Issues|Team Activity', 'Department Head, Support: customers, tickets, customer issues, team activity');
-check(labelsOf('LEAD', 'Sales').join('|') === 'Add Lead|My Leads|Team Leads|Lead Follow-ups|Sales Performance', 'Team Lead, Sales: own leads, the team\'s leads, follow-ups, performance');
+check(labelsOf('LEAD', 'Sales').join('|') === 'Add Lead|My Leads|Team Leads|Lead Follow-ups|Sales Performance|Crocodial', 'Team Lead, Sales: own leads, the team\'s leads, follow-ups, performance, Crocodial');
 check(labelsOf('LEAD', 'Support').join('|') === 'Customers|Support Tickets|Team Activity', 'Team Lead, Support: the team\'s customers, tickets and activity');
-check(labelsOf('MEMBER', 'Sales').join('|') === 'Add Lead|My Leads|Lead Follow-ups', 'Team Member, Sales: add lead, my leads, follow-ups only');
+check(labelsOf('MEMBER', 'Sales').join('|') === 'Add Lead|My Leads|Lead Follow-ups|Crocodial', 'Team Member, Sales: add lead, my leads, follow-ups and Crocodial');
 check(labelsOf('MEMBER', 'Support').join('|') === 'My Customers|My Support Tickets', 'Team Member, Support: my customers and my tickets only');
 check(!labelsOf('MEMBER', 'Team').includes('Team Members') && labelsOf('LEAD', 'Team').includes('Team Members') && labelsOf('HEAD', 'Team').includes('Team Attendance'), 'only the Team Lead and the Department Head manage team members; only the head has Team Attendance');
 const headTasks = unifiedMenu('HEAD').find(g => g.label === 'Work')!.items[0];

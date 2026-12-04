@@ -82,15 +82,17 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
       },
       // Crocodial (read-only calling app): the head's own activity and leads when they are connected, and the connected people they cover;
       // a CEO always has Crocodial Integration (connect the departments they run), so the section is there before anything is connected
-      ...(o.crocodialSelf || o.crocodialTeam || o.operationsHead ? [{
+      // with nothing connected yet, one entry whose page says so (design 2026-12-04, 5.5: every Sales and Support dashboard has Crocodial)
+      {
         label: 'Crocodial',
         items: [
+          ...(!o.crocodialSelf && !o.crocodialTeam ? [{ id: 'crocodial-section', label: 'Crocodial', icon: PhoneCall }] : []),
           ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'My Crocodial Leads', icon: ListChecks }] : []),
           // a CEO's overview covers every Sales department they are assigned (department, team and employee drill-down, refresh, sync status)
           ...(o.crocodialTeam ? [{ id: 'crocodial', label: o.operationsHead ? 'Crocodial Overview' : 'Department Crocodial Activity', icon: Users }] : []),
           ...(o.operationsHead ? [{ id: 'crocodial-setup', label: 'Crocodial Integration', icon: PlugZap }] : [])
         ]
-      }] : []),
+      },
       {
         label: 'Customers',
         items: [

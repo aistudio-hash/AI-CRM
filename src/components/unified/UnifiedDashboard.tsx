@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity, Bell, CalendarCheck, ClipboardList, Clock3, FileText, Headset, LayoutDashboard, LineChart, ListChecks, Megaphone, Target, UserCheck, UserCircle, UserPlus, Users,
-  BarChart3, Briefcase, Crosshair
-} from 'lucide-react';
+  BarChart3, Briefcase, Crosshair, PhoneCall } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { useWorkTasks } from '../../lib/workTasks';
@@ -49,11 +48,13 @@ import {
   UNIFIED_BASE, UNIFIED_PATHS, UNIFIED_WHO_LABEL, canOpen, parseUnifiedPage, unifiedMenu, type UnifiedPage, type UnifiedWho
 } from './unifiedNav';
 
+import { CrocodialSection } from '../crocodial/CrocodialSection';
 const ICONS: Record<string, React.ElementType> = {
   overview: LayoutDashboard, 'sales-add-lead': UserPlus, 'sales-my-leads': Briefcase, 'sales-dept-leads': Target, 'sales-team-leads': Users, 'sales-assign': Crosshair,
   'sales-follow-ups': CalendarCheck, 'sales-performance': LineChart, 'sales-reports': BarChart3, 'support-customers': Users, 'support-tickets': Headset,
   'support-desk': Megaphone, 'support-activity': Activity, tasks: ClipboardList, 'tasks-group': ClipboardList, 'daily-reports': FileText, performance: LineChart,
-  team: UserCheck, 'team-attendance': Clock3, 'raise-issue': ISSUES_NAV.icon, chat: CHAT_NAV.icon, notifications: Bell, profile: UserCircle
+  team: UserCheck, 'team-attendance': Clock3, 'raise-issue': ISSUES_NAV.icon, chat: CHAT_NAV.icon, notifications: Bell, profile: UserCircle,
+  'crocodial-section': PhoneCall
 };
 
 const SECTION_OF: Partial<Record<UnifiedPage, PipelineSection>> = {
@@ -155,6 +156,7 @@ export const UnifiedDashboard: React.FC = () => {
       case 'chat': return <ChatRoute />;
       case 'notifications': return <NotificationsPage />;
       case 'profile': return <UnifiedProfile />;
+      case 'crocodial-section': return <CrocodialSection />;
       default: return <UnifiedOverview who={who} go={go} />;
     }
   })();
