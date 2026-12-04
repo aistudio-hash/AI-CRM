@@ -11,7 +11,7 @@ The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design i
 | Branch | `claude/ba-sales-pipeline` at `34e6a2bc`, up to date with `staging` (Telecaller / BA sync and the head-leads speed fix merged in) |
 | Target | `staging`. Never `main`, never production |
 | Pull request | Being opened by the owner on 2 Dec 2026 (base `staging`, "Able to merge"): https://github.com/shreya-amuwa/AI-CRM/compare/staging...claude/ba-sales-pipeline. Suggested title: *BA sales pipeline: Lead Pipeline page, more stages, Log contact, Home metrics, Mediocre label* |
-| Database migration | `supabase/migrations/20270401000100_ba_sales_pipeline.sql` (was `20270328000100_ba_sales_pipeline.sql`, renamed 4 Dec 2026 because staging's `20270328000100_crocodial_admin_accounts.sql` took the same timestamp; content unchanged), **already run on the staging database under its old name** (AI-CRM-STAGING, checked 2 Dec 2026) |
+| Database migration | `supabase/migrations/20270402000100_ba_sales_pipeline.sql` (was `20270328000100_ba_sales_pipeline.sql`, renamed 4 Dec 2026 because staging's `20270328000100_crocodial_admin_accounts.sql` took the same timestamp, then renamed again from `20270401000100` because staging's `20270401000100_crocodial_unified_departments.sql` took that one; content unchanged), **already run on the staging database under its old name** (AI-CRM-STAGING, checked 2 Dec 2026) |
 | Test site | https://test.amuwacorporation.com/, served by the Cloudflare Worker `ai-crm-staging`. **Currently running an old build** (section 4a) |
 
 ## 1a. State on 2 Dec 2026, evening
@@ -58,7 +58,7 @@ Nothing is hard-coded and no script writes to staging.
 
 1. **Finish opening the pull request** (base `staging`, compare `claude/ba-sales-pipeline`) with the prepared title and description.
    CI runs typecheck, build, the database suite, API and Worker tests on Linux. Wait for green checks, then merge into `staging`.
-2. ~~Run this branch's migration on staging~~: **done** (`20270328000100_ba_sales_pipeline.sql`, now `20270401000100_ba_sales_pipeline.sql`; same content, do not run again).
+2. ~~Run this branch's migration on staging~~: **done** (`20270328000100_ba_sales_pipeline.sql`, now `20270402000100_ba_sales_pipeline.sql`; same content, do not run again).
 3. **Run the other two migrations on the staging database** (AI-CRM-STAGING → SQL editor, each file pasted whole from the `staging` branch on
    GitHub, then Run; both are safe to run twice):
    - `supabase/migrations/20270327000100_telecaller_ba_sync.sql` (the sync; without it *Assigned Leads* / *Demo Management* fail)

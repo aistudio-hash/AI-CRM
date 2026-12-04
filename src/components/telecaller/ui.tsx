@@ -23,7 +23,7 @@ export const CALL_STATUS_STYLE: Record<CallStatus, string> = {
 export const CallStatusBadge: React.FC<{ status: CallStatus | null | undefined }> = ({ status }) =>
   status ? <span className={`${chip} ${CALL_STATUS_STYLE[status]}`}>{CALL_STATUS_LABELS[status]}</span> : <span className="text-slate-400">-</span>;
 
-// The stored value stays WARM (history, imports, reports); people see "Mediocre" (20270401000100 design, section 3).
+// The stored value stays WARM (history, imports, reports); people see "Mediocre" (20270402000100 design, section 3).
 export const TEMPERATURE_LABELS: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
 /** Hot is red, Mediocre (WARM) amber, Cold blue. */
 export const TEMPERATURE_STYLE: Record<LeadTemperature, string> = {
