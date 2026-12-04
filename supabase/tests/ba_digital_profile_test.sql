@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate Digital Profile (migration 20270329000100): who may start, store and read a website check, what the check is told
+-- Business Associate Digital Profile (migration 20270401000200): who may start, store and read a website check, what the check is told
 -- about the client (no phone, no e-mail), the website candidates, the stored runs, the daily limit, and that the migration is safe to run twice.
 -- Runs after the client research suite (uses its contacts "Hot Customer" and "Second Qualified", assigned to BA Beta).
 -- =============================================================================
@@ -88,7 +88,7 @@ select test.check((ba_digital_profile_latest(test.bac('Hot Customer')) ->> 'webs
 \echo '   the migration is safe to run twice'
 reset role;
 select count(*) as before_rows from public.ba_digital_profile \gset
-\i supabase/migrations/20270329000100_ba_digital_profile.sql
+\i supabase/migrations/20270401000200_ba_digital_profile.sql
 select test.check((select count(*) from public.ba_digital_profile) = :before_rows, 'running the migration again changes nothing');
 select test.check((select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'ba_digital_profile_%') = 3, 'and leaves exactly the three public functions');
 

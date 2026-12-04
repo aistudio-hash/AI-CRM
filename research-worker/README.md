@@ -23,7 +23,7 @@ npm run worker        # keeps polling every 10 seconds; Ctrl+C stops after the c
 npm run worker:once   # takes one waiting job and exits
 ```
 
-The database migration `20270330000100_ba_research_jobs.sql` must have been run first.
+The database migration `20270401000300_ba_research_jobs.sql` must have been run first.
 
 ## What it does for a job
 
@@ -34,7 +34,7 @@ The database migration `20270330000100_ba_research_jobs.sql` must have been run 
 5. Reads social media and reviews from what the client's own website links to and states: the linked Instagram profile (public counts only, as a logged-out visitor), a Google listing link, and a rating the website states about itself (labelled as such, not checked on Google). No link means "Requires manual confirmation", never a gap. Google Maps itself is not opened.
 6. Builds recommendations from the real service catalogue and stores the report (`ba_research_finish`). This version ends as **Partial**: Instagram accounts the website does not link to, and Google Maps reviews, are not researched.
 
-A **retry** (button "Retry failed checks") is handed the saved report and redoes only what was "Unable to verify", keeps everything verified, and stores a new merged report. It needs migration `20270331000100_ba_research_retry.sql`.
+A **retry** (button "Retry failed checks") is handed the saved report and redoes only what was "Unable to verify", keeps everything verified, and stores a new merged report. It needs migration `20270401000400_ba_research_retry.sql`.
 
 It never signs in, solves a CAPTCHA or bypasses a block, and always closes the browser.
 

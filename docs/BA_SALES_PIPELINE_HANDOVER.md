@@ -185,3 +185,17 @@ Branch `claude/ba-digital-profile`. **Nothing is committed** (the whole branch, 
 3. A receiver for Customer Qualification reports (they go to another project's `lead-update` function; the CRM has none): needs the owner's decision.
 4. Persisted pitch edits (migration, API, UI), identity candidate list with BA-confirmed branch, free-source benchmarks (dataset downloads need permission), real end-to-end run with the QA accounts (a person signs in).
 5. Limits to keep telling the owner: niche rules are fashion-only; open map data is thin (a live Pune saree run gave no competitor, honestly); Google reading is off by default; Obscura and CAPTCHA bypass were declined.
+
+## 4 Dec 2026 (evening): committed locally, migrations renamed, nothing pushed
+- `staging` gained `20270328000100_crocodial_admin_accounts.sql` and `20270330000100_crocodial_branch_division.sql`, which took two of our timestamps. Our four migrations were renamed so they sort after every migration on `staging`, in their old order. **Content unchanged** (git shows 100% renames; the retry file changed only in its header comment). They share no function or table with the Crocodial ones.
+
+  | Old name (already run on the staging database under it, where noted) | New name |
+  |---|---|
+  | `20270328000100_ba_sales_pipeline.sql` (run) | `20270401000100_ba_sales_pipeline.sql` |
+  | `20270329000100_ba_digital_profile.sql` (run) | `20270401000200_ba_digital_profile.sql` |
+  | `20270330000100_ba_research_jobs.sql` (run) | `20270401000300_ba_research_jobs.sql` |
+  | `20270331000100_ba_research_retry.sql` (run) | `20270401000400_ba_research_retry.sql` |
+
+  Nothing records migration file names in the database (they are pasted in the SQL editor, or applied in name order by `scripts/staging/apply-migrations.sh` on an empty database), so a file already run does not need running again. The dated sections above keep the old names as history.
+- `claude/ba-sales-pipeline`: `origin/staging` merged in, rename committed. `claude/ba-digital-profile`: work committed, then `claude/ba-sales-pipeline` merged in, renames committed. **Neither branch is pushed** (owner's decision, 4 Dec 2026).
+- When pushing: open the digital-profile PR with base `claude/ba-sales-pipeline` until that PR is merged into `staging`, then switch the base to `staging`.
