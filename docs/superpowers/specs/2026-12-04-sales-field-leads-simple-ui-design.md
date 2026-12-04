@@ -88,8 +88,9 @@ The owner chose **B, starting with A**. Everything is tested on test.amuwacorpor
   until the Telecaller completes it. It carries the location (latitude, longitude, accuracy, time) and the photo reference.
 - **Services, plans and the customer's name are not asked at creation.** They become required when the Telecaller **sends the lead to
   Accounts**, which already needs the amount and services; the database checks it there.
-- **Duplicates:** if the mobile number (last 10 digits) already belongs to a lead or customer of the company, **no new record is
-  created**. The Sales Executive sees "Already with us" and nothing about who owns it or its details. The visit (time, location,
+- **Duplicates (owner's decision: same department only):** if the mobile number (last 10 digits) already belongs to a lead or
+  customer **of the Sales Executive's department** (base department, as the Crocodial lead import matches), **no new record is
+  created**. A record with that number in another department does not count: a new lead is created in this department. The Sales Executive sees "Already with us" and nothing about who owns it or its details. The visit (time, location,
   photo, Sales Executive) is added to the existing record's history and its owner is notified.
 - **Retries / double taps:** the form sends a `clientRequestId`; a retry returns the same lead (as `create_lead_once` does today).
 - **What the Sales Executive sees afterwards:** their own leads only, with the date, the shop, the current stage in plain words
