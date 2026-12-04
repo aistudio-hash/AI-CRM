@@ -1,8 +1,6 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Activity, CheckCircle2, XCircle } from 'lucide-react';
+import React from 'react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 import type { CrocodialConnectionHealth as Health, CrocodialHealthReport, CrocodialRuntimeReport } from '../../../shared/contracts';
-import { ApiError } from '../../lib/api/client';
-import { crocodialApi } from '../../lib/api/endpoints';
 
 /**
  * Super Admin -> Crocodial Integration -> Connection health (croc_connection_health + this server's live check).
@@ -57,7 +55,7 @@ const Row: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }
   <div className="flex flex-wrap gap-x-2 py-1 border-b border-slate-100 last:border-0"><dt className="w-56 shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-slate-800">{children}</dd></div>
 );
 
-/** One connection's health: its state, the settings this server sees, and what every server reported. Same content as the page-wide panel. */
+/** One connection's health: its state, the settings this server sees, and what every server reported. Shown under Connection status > Technical details. */
 export const HealthDetails: React.FC<{ health: Health; server: CrocodialHealthReport['server'] }> = ({ health: h, server: s }) => {
   const cat = healthCategory(h);
   const mix = serverMismatch(h.runtimes);
@@ -110,31 +108,3 @@ export const HealthDetails: React.FC<{ health: Health; server: CrocodialHealthRe
     </div>
   );
 };
-
-export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ reloadKey }) => {
-  const [report, setReport] = useState<CrocodialHealthReport | null>(null);
-  const [error, setError] = useState('');
-  const load = useCallback(() => {
-    crocodialApi.connectionHealth().then(r => { setReport(r); setError(''); })
-      .catch(e => setError(e instanceof ApiError || e instanceof Error ? e.message : 'Connection health could not be loaded.'));
-  }, []);
-  useEffect(load, [load, reloadKey]);
-
-  if (error) return <p className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800" role="alert">{error}</p>;
-  if (!report) return <p className="text-xs text-slate-500" role="status">Checking connection health…</p>;
-  const s = report.server;
-  return (
-    <section className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3" aria-label="Connection health" data-testid="croc-health">
-      <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><Activity className="w-4 h-4" aria-hidden /> Connection health</h2>
-      <p className="text-xs text-slate-500">
-        This page was answered by <b className="text-slate-800" data-testid="croc-health-server">{serverName(s)}</b>
-        {s.deployment ? <> · deployment <span className="font-mono">{s.deployment}</span></> : null}{s.host ? <> · {s.host}</> : null}.
-        {' '}Each server that runs the CRM reads its own secrets; the token is never shown.
-      </p>
-      {!report.connections.length ? <p className="text-xs text-slate-500">No connection yet.</p> : null}
-      {report.connections.map(h => <HealthDetails key={h.connection.id} health={h} server={s} />)}
-    </section>
-  );
-};
-
-export default CrocodialConnectionHealth;
