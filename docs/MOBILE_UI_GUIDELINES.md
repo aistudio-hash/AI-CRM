@@ -105,3 +105,33 @@ Every other measured screen had no sideways scrolling at any of the 9 widths.
 * **Visual style debt:** about 112 gradients, 83 glass (`backdrop-blur`) effects and 198 `rounded-3xl` uses remain. They are mostly in
   `src/components/departments/*`. Changing them all in one pull request would conflict with every open branch, so they are cleaned up
   area by area, each in its own small pull request (see `RELEASE_PLAN.md`).
+
+## Bottom bar and More (phones and tablets)
+
+Design: `docs/superpowers/specs/2026-12-04-sales-field-leads-simple-ui-design.md` (5.4 Part A). Sales and Support staff mostly use
+Attendance, Leads and Add Lead, and found the long side menus confusing. Nothing was removed from any menu; the menu is easier to reach
+and explains itself.
+
+- **Below 1024 px** (where the side menu is a drawer) every dashboard on `DashboardShell`, and the Team Member layout, show a fixed bar at
+  the bottom: the role's four most-used pages and **More**. The open page is highlighted; More is highlighted when the open page is not
+  one of the four. From 1024 px the bar is not drawn at all (the side menu is there).
+- **More** lists the role's whole menu (including Attendance, Meetings, Notice Board, Wallet), in the same sections as the side menu, each
+  item with one line on what it is for. A menu entry with sub-pages is listed by its name with its pages under it.
+- **Desktop:** the same line appears when hovering a side-menu item.
+- The page reserves the bar's height (`pb-24` below `lg`, `pb-16` for full-height pages such as Chat), so the bar never covers the end
+  of a page.
+
+Where things live:
+- `src/components/layout/mobileNav.ts`: `NAV_DESCRIPTIONS` (one plain sentence per menu id, at most 90 characters, ending with a full
+  stop), `BOTTOM_BAR_PREFERENCES` (each role's four pages), `pickBottomItems` (a preferred page the person's menu lacks is skipped and
+  the slot is filled from the menu in order; a parent entry opens its first sub-page).
+- `src/components/layout/MobileBottomNav.tsx`: the bar and the More sheet (`MobileNav`), drawn from the same `ShellNavGroup[]` as the
+  side menu.
+- A dashboard chooses its four pages with `<DashboardShell bottomBar={BOTTOM_BAR_PREFERENCES.ROLE}>`; without it, the first four pages.
+
+**Adding a menu item:** give it a line in `NAV_DESCRIPTIONS` (simple words, what the person does there). An item without one shows only
+its name. Tests: `supabase/tests/mobile_nav.test.ts` (picker, descriptions, each role resolves to four pages) and
+`supabase/tests/ui_mobile_nav.test.mjs` (phone and desktop, the shell and the Team Member layout).
+
+Not yet: the older department-view sidebar (`src/components/layout/Sidebar.tsx`, the Super Admin's and HR's department workspaces) has no
+bottom bar yet; it follows in its own pull request.

@@ -938,3 +938,22 @@ confirmation, permission and database call is the same, and the CEO's page keeps
   badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
 
 The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.
+
+## Crocodial section on every Sales and Support dashboard (design 2026-12-04, 5.5)
+
+Performance will be measured from Crocodial, so every Sales and Support dashboard has a **Crocodial** menu entry, for every role:
+Telecaller, Business Associate, Sales Team Member, Support member, Support Lead, Department Head, the unified department dashboards, and
+(while nothing is connected for them) the Team Lead and the Sales Department Head / CEO, whose existing Crocodial pages take over once
+someone is connected.
+
+The page (`src/components/crocodial/CrocodialSection.tsx`) reads the same capabilities as the menus (`croc_refresh_capabilities`,
+`/crocodial/me`) and shows:
+- **connected:** My Crocodial Activity and My Crocodial Leads (the existing panels);
+- **a manager with connected people:** Team Crocodial Activity (the existing panel; `private.croc_can_view` decides who is in it);
+- **neither:** "Your Crocodial account isn't connected yet. Ask your administrator." (or "waiting for administrator approval"),
+  never an empty page or zeros;
+- **a failed request:** the error and **Try again**.
+
+Nothing new is read or shown: the figures are the existing ones until performance scoring is designed. Support people can be shown as
+connected only once mapping Support people is allowed (a separate pull request; today a mapping must be a Sales person).
+Test: `supabase/tests/ui_crocodial_section.test.mjs`.
