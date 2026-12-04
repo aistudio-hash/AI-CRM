@@ -1,5 +1,5 @@
 import type {
-  CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialLeadsV2
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialLeadsV2
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
@@ -88,6 +88,13 @@ export class CrocodialService {
     const o = await this.repo.overview();
     return { ...o, connections: o.connections.map(c => this.withCredential(c)) };
   }
+  /** One Admin account's branches, users, mapping and sync state (the database lets the Super Admin, and a CEO for connections they manage, read it). */
+  async account(id: unknown): Promise<CrocodialAccount> {
+    const r = await this.repo.account(parse(uuidSchema, id));
+    const a = r.accounts[0];
+    if (!a) throw new AppError('NOT_FOUND', 'Connection not found.');
+    return a;
+  }
   async rolloutSet(body: unknown): Promise<CrocodialAdminOverview> {
     const b = parse(crocodialRolloutSchema, body);
     await this.repo.rolloutSet(b.departmentId, b.division, b.allowed, b.note ?? null);
@@ -118,6 +125,8 @@ export class CrocodialService {
     const filter = Object.fromEntries(Object.entries(f).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length)));
     return this.repo.calls(filter, sort, (page - 1) * pageSize, pageSize);
   }
+  /** (20270402000100) the options of the Admin account / branch / department / division filters (real combinations, for the people the caller may see) */
+  filterOptions() { return this.repo.filterOptions(); }
   /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
   departmentLinkBranchSet(id: unknown, body: unknown) {
     return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
@@ -129,15 +138,15 @@ export class CrocodialService {
   /** Who can be mapped in a linked department: the manager of the connection only (the database checks it, and the department link). */
   mappingCandidates(id: string, query: unknown): Promise<CrocodialMappingCandidate[]> {
     const q = parse(crocodialMappingCandidatesQuerySchema, query ?? {});
-    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId);
+    return this.repo.mappingCandidates(parse(uuidSchema, id), q.departmentId, q.division);
   }
   mappingCheck(body: unknown): Promise<CrocodialMappingCheck> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCheck(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingCreate(body: unknown): Promise<CrocodialMapping> {
     const b = parse(crocodialMappingSchema, body);
-    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId);
+    return this.repo.mappingCreate(b.connectionId, b.externalEmployeeId, b.profileId, b.departmentId, b.division);
   }
   mappingApprove(id: string): Promise<CrocodialMapping> { return this.repo.mappingApprove(parse(uuidSchema, id)); }
   /** Count a mapping's activity from a date (null: from the first stored activity of that Crocodial user). Super Admin only, audited. */
@@ -213,12 +222,12 @@ export class CrocodialService {
     const q = parse(crocodialLeadsQuerySchema, query ?? {});
     return this.repo.leads(q.profileId ?? null, q.search || null, q.filter ?? 'ALL', q.page ?? 1, q.pageSize ?? 25);
   }
-  /** (20270325000200) The Crocodial Leads page (the database scopes it to what the caller may see). */
+  /** (20270403000200) The Crocodial Leads page (the database scopes it to what the caller may see). */
   leadsV2(query: unknown): Promise<CrocodialLeadsV2> {
     const q = parse(crocodialLeadsV2QuerySchema, query ?? {});
     return this.repo.leadsV2(q);
   }
-  // (20270325000100) users found in records (the owner login) and moving a mapping with history; the database checks who manages the connection
+  // (20270403000100) users found in records (the owner login) and moving a mapping with history; the database checks who manages the connection
   unlistedUsers(id: string) { return this.repo.unlistedUsers(parse(uuidSchema, id)); }
   unlistedLink(id: string, body: unknown) {
     const b = parse(crocodialUnlistedLinkSchema, body ?? {});
@@ -229,7 +238,7 @@ export class CrocodialService {
     return this.repo.mappingMove(parse(uuidSchema, id), b.toExternalEmployeeId, b.reason || null, b.apply ?? false);
   }
   ownerFallbackSet(id: string, body: unknown) { return this.repo.ownerFallbackSet(parse(uuidSchema, id), parse(crocodialOwnerFallbackSchema, body ?? {}).on); }
-  // (20270325000300) demos from Crocodial
+  // (20270403000300) demos from Crocodial
   demoStatuses(id: string) { return this.repo.demoStatuses(parse(uuidSchema, id)); }
   demoStatusSet(id: string, body: unknown) {
     const b = parse(crocodialDemoStatusSchema, body ?? {});

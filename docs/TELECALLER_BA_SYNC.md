@@ -1,0 +1,84 @@
+# Telecaller ⇄ Business Associate: one lead, one demo, both dashboards
+
+Design: `docs/superpowers/specs/2026-12-02-telecaller-ba-sync-design.md`. Migration: `supabase/migrations/20270327000100_telecaller_ba_sync.sql` (paste the whole file into the Supabase SQL editor; safe to run again; changes no existing data).
+
+## What it does
+
+A Telecaller and a Business Associate (BA) read **the same rows**: the lead (`customers`), the contact that hands it to a BA (`ba_contacts`, one per lead) and the demo (`ba_demos`). Nothing is copied between dashboards, so they cannot disagree.
+
+1. **Link.** The Super Admin or the Department Head links a Telecaller to a BA of the same department (*Demo setup → Telecaller → Business Associate*, or `PATCH /telecaller/ba-links/:telecallerId` with `{ "baId": "<uuid>" }`, `null` removes it). It is a row in `telecaller_ba_links`; no id or e-mail address is in the code, so it works for any Telecaller and BA.
+2. **Hand-over.** When a linked Telecaller saves a lead (new or changed), the lead goes to the linked BA at once: one `ba_contacts` row per lead (a unique key, so Cold → Hot never duplicates), and the BA gets one notification. A Telecaller **without** a link works as before (the *Convert* button).
+3. **Demo required.** The Telecaller presses **Demo required** on a lead. The lead's `demo_status` becomes *Demo Required* and the BA is told: "New Hot Lead received from QA Telecaller. Demo coordination required." Without a link, the department's least-busy BA is used (the same rule as *Convert*).
+4. **The BA coordinates.** *Assigned Leads* and *Demo Management* (BA dashboard) list the leads. Actions: View Lead, Contact Client, Schedule Demo, Reschedule Demo, Cancel Demo, Join Google Meet, Mark Demo Completed, Mark Client No-show, Add Demo Summary, Schedule Follow-up, and *Mark Demo Pending / Proposed / Confirmed / Follow-up Required*.
+5. **The Telecaller follows.** *My Demos* shows every one of their leads with a demo status, the BA, the date, the time and the Meet link. Each step the BA takes is a notification to the Telecaller.
+
+## One demo status, ten values
+
+`ba_contacts.demo_status`, shown on both dashboards.
+
+| Status | Who or what sets it |
+| --- | --- |
+| Demo Required | the Telecaller |
+| Demo Pending, Demo Proposed, Demo Confirmed, Follow-up Required | the BA (*Confirmed* only for a scheduled demo; *Pending / Proposed / Follow-up* only when no demo is scheduled) |
+| Demo Scheduled, Demo Rescheduled, Demo Completed, Demo Cancelled, Client No-show | **the demo itself**: a trigger on `ba_demos` derives them, whoever saves it (BA screen, Book demo, the demo runtime) |
+
+A lead that already has demos gets its status once when the migration runs. The existing demo statuses (`SCHEDULED / RESCHEDULED / COMPLETED / CANCELLED`, and `no_show`) are unchanged; this is a mapping on top, not a second demo record.
+
+**Qualification.** The database stores `HOT / WARM / COLD`. The BA and My Demos screens and the notifications call `WARM` **Mediocre**. The Telecaller's own lead form keeps the word *Warm*, because the rest of the CRM uses it.
+
+## Cards
+
+| BA dashboard (`GET /ba/metrics`) | Counts |
+| --- | --- |
+| Total Assigned Leads | contacts assigned to the BA |
+| Hot / Mediocre / Cold | those contacts by the lead's qualification |
+| Pending Demos | demo status Required, Pending or Proposed |
+| Upcoming Demos | scheduled or rescheduled demos that have not ended |
+| Today's Demos | scheduled, rescheduled or completed demos today (India time) |
+| Completed / Cancelled Demos | demos with that status |
+| Pending Follow-ups | not-completed contacts with a follow-up date due, or the status Follow-up Required |
+
+Telecaller (`GET /telecaller/demo-metrics`): Total Leads (their leads), My Demos (their leads that have a demo status), and the split by waiting / scheduled / completed / cancelled. The cards and the tables are computed from the same rows.
+
+## Live updates
+
+`ba_contacts` and `ba_demos` are added to Supabase Realtime (RLS-filtered: a BA receives only their own). The BA pages listen to them through the shared channel (`src/lib/realtimeShared.ts` via `useLiveReload`). A Telecaller cannot read `ba_contacts`, so their pages listen to their own `notifications` rows instead: every BA step sends one. Every page also reloads when the tab is shown again, the window is focused or the network comes back, so a dropped connection catches up and a refresh, or a new sign-in, shows the same data.
+
+## Notifications (one per event; `notify_once` dedupe keys)
+
+| To | When | Opens |
+| --- | --- | --- |
+| BA | a new lead from a linked Telecaller; demo required; the qualification really changed | Assigned Leads / Demo Management on that lead |
+| Telecaller | demo scheduled, rescheduled, completed, cancelled, client no-show; BA set Pending / Proposed / Confirmed / Follow-up | My Demos on that lead |
+
+Saving a lead again without a change sends nothing. A client no-show of a demo the same Telecaller booked is announced by the existing demo runtime, not twice.
+
+## Who can see what
+
+Every function checks the caller in the database. A BA reads and changes only contacts assigned to them (another BA gets *not found*; the tables return no rows); a Telecaller sees only their own leads' demos; a Telecaller cannot open BA pages and a BA cannot open Telecaller pages; a Support member can open neither. Heads and the Super Admin keep their existing read access to contacts.
+
+## Known limits
+
+* A demo handed back to another Business Associate (`demo_hand_back` / the re-match sweep) changes the demo's Business Associate but not the contact's. The new Business Associate runs it from Demo Schedule and may add the summary; the Assigned Leads list and the cards count by the contact, so they stay with the contact's Business Associate.
+* A change that only moves a demo's end time (not its start) does not notify the Telecaller.
+* The Telecaller cannot read `ba_contacts`, so their pages reload from their own notifications (every status change sends one) and when the tab is shown again.
+* A lead that is reassigned to another Telecaller takes its demo news with it: notifications and My Demos follow the lead's current owner.
+
+## The root cause this fixes
+
+* A lead reached a BA only through *Convert* (call status *Interested*) or *Book demo*; nothing connected a Telecaller to their BA.
+* *My Demos* listed only `booked_by = me` (`demo_bookings_mine`), so demos the BA scheduled for a lead never appeared there, and neither did a reschedule, completion or cancellation by the BA.
+* "Demo required" had no place to live before a demo row exists.
+* `ba_demo_save` / `ba_demo_status` never notified the Telecaller; `ba_contact` / `ba_demo` notifications had no page to open.
+* `ba_contacts` / `ba_demos` were not on Realtime; the BA pages loaded once.
+
+## Setting it up for staging / production
+
+1. Run `supabase/migrations/20270327000100_telecaller_ba_sync.sql` in the Supabase SQL editor (staging first).
+2. As Department Head or Super Admin: *Demo setup → Telecaller → Business Associate*, choose the BA for each Telecaller, Save.
+3. **Existing leads.** Linking does not move leads the Telecaller saved earlier (that would flood the BA). Open the lead and press **Save changes** (or *Convert*), and it is handed over; the database refuses a second contact.
+4. Google Meet links and e-mail invitations come from the existing Google Calendar and e-mail integration (`ba_demos` is mirrored to *Meetings*). On the test site, invitations obey the staging guard (`docs/TESTING_ENVIRONMENT.md`): only testers' addresses receive anything.
+
+## Tests
+
+`supabase/tests/telecaller_ba_sync_test.sql` (database: link, hand-over, no duplicates, status mapping, notifications, cards, access), `telecaller_ba_sync.test.ts` (unit: words, routing, validation), the "Telecaller ⇄ Business Associate synchronisation" block of `api_integration.test.ts`, `ui_book_demo.test.mjs` (My Demos at phone width) and `supabase/tests/e2e/run-telecaller-ba-sync.sh` (two signed-in browsers, Realtime, screenshots).

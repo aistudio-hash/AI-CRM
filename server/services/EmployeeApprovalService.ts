@@ -1,6 +1,6 @@
-import type { DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsHeadAdmin, OperationsHeadsAdmin, TeamAssignmentRecord } from '../../shared/contracts.js';
+import type { DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsHeadAdmin, OperationsHeadsAdmin, TeamAssignmentRecord, UnifiedSupervision } from '../../shared/contracts.js';
 import {
-  assignLeadSchema, employeeDecisionSchema, employeeRequestListQuerySchema, employeeRequestSchema, employeeResubmitSchema, operationsScopeApplySchema, operationsScopeSchema, uuidSchema,
+  assignLeadSchema, employeeDecisionSchema, employeeRequestListQuerySchema, employeeRequestSchema, employeeResubmitSchema, operationsScopeApplySchema, operationsScopeSchema, unifiedSupervisionQuerySchema, uuidSchema,
   type EmployeeRequestInput
 } from '../../shared/validation.js';
 import type { Actor } from '../auth/authenticate.js';
@@ -111,6 +111,8 @@ export class EmployeeApprovalService {
   dashboard(): Promise<OperationsDashboard> { return this.repo.dashboard(); }
   departmentActivity(id: string): Promise<OperationsActivityEntry[]> { return this.repo.departmentActivity(parse(uuidSchema, id)); }
   departmentDetail(id: string): Promise<OperationsDepartmentDetail> { return this.repo.departmentDetail(parse(uuidSchema, id)); }
+  /** International / Reseller supervision: validates the filters; the database decides which departments the caller supervises. */
+  unifiedSupervision(query: unknown): Promise<UnifiedSupervision> { return this.repo.unifiedSupervision(parse(unifiedSupervisionQuerySchema, query ?? {})); }
 
   // Department Head
   directory(query: unknown): Promise<DepartmentEmployeeDirectory> {

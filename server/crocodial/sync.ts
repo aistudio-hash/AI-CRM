@@ -111,7 +111,7 @@ export const TO_STORE: Record<SyncResource, { schema: z.ZodTypeAny; map: (r: any
 };
 
 /**
- * (20270325000100) What croc_sync_store_extra keeps besides the mapped fields: each lead's latest remark, and the names Crocodial gives the
+ * (20270403000100) What croc_sync_store_extra keeps besides the mapped fields: each lead's latest remark, and the names Crocodial gives the
  * people on a record (to list Crocodial users missing from the employee list). Kept apart from TO_STORE, whose keys are the shared field
  * map's (shared/crocodialFields.ts).
  */
@@ -195,7 +195,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
 }
 
 /**
- * The page's latest remarks and people's names (20270325000100). Best-effort and never throws: the records themselves are already stored,
+ * The page's latest remarks and people's names (20270403000100). Best-effort and never throws: the records themselves are already stored,
  * and a database without that migration yet (the app deployed first) keeps syncing without them. Returns the error, if any.
  */
 export async function storeExtra(db: SupabaseClient, connectionId: string, resource: SyncResource, rows: Record<string, unknown>[]): Promise<string | null> {
@@ -210,7 +210,7 @@ export async function storeExtra(db: SupabaseClient, connectionId: string, resou
 const isMissingFunction = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? '');
 
 export interface DemoScanSummary { opened: number; cleared: number; configured: boolean; error?: string }
-/** Demos from Crocodial (20270325000300): open requests for leads marked "Demo scheduled", see Crocodial updated after a demo. Never throws. */
+/** Demos from Crocodial (20270403000300): open requests for leads marked "Demo scheduled", see Crocodial updated after a demo. Never throws. */
 export async function scanDemos(db: SupabaseClient, connectionId: string): Promise<DemoScanSummary> {
   const { data, error } = await db.rpc('croc_demo_scan', { p_connection: connectionId });
   if (error) return { opened: 0, cleared: 0, configured: false, error: isMissingFunction(error) ? undefined : error.message.slice(0, 200) };

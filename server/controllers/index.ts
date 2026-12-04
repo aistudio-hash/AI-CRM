@@ -88,6 +88,7 @@ export const employeesController = {
   dashboard: (async ctx => ok(await svc(ctx).employees.dashboard())) as Handler,
   departmentActivity: (async ctx => ok(await svc(ctx).employees.departmentActivity(ctx.params.id))) as Handler,
   departmentDetail: (async ctx => ok(await svc(ctx).employees.departmentDetail(ctx.params.id))) as Handler,
+  unifiedSupervision: (async ctx => ok(await svc(ctx).employees.unifiedSupervision(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).employees.directory(ctx.req.query))) as Handler,
   assignToLead: (async ctx => ok(await svc(ctx).employees.assignToLead(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   assignments: (async ctx => ok(await svc(ctx).employees.assignments(ctx.params.id))) as Handler
@@ -195,6 +196,7 @@ export const leadTagsController = {
 export const crocodialController = {
   overview: (async ctx => ok(await svc(ctx).crocodial.overview())) as Handler,
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,
+  account: (async ctx => ok(await svc(ctx).crocodial.account(ctx.params.id))) as Handler,
   connectionSave: (async ctx => ok(await svc(ctx).crocodial.connectionSave(ctx.req.body))) as Handler,
   testConnection: (async ctx => ok(await svc(ctx).crocodial.testConnection(ctx.params.id, ctx.req.headers.host))) as Handler,
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
@@ -203,6 +205,7 @@ export const crocodialController = {
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,
+  filterOptions: (async ctx => ok(await svc(ctx).crocodial.filterOptions())) as Handler,
   mappingCandidates: (async ctx => ok(await svc(ctx).crocodial.mappingCandidates(ctx.params.id, ctx.req.query))) as Handler,
   mappingCheck: (async ctx => ok(await svc(ctx).crocodial.mappingCheck(ctx.req.body))) as Handler,
   mappingCreate: (async ctx => ok(await svc(ctx).crocodial.mappingCreate(ctx.req.body))) as Handler,
@@ -278,6 +281,7 @@ export const meetingsController = {
   presenceExit: (async ctx => ok(await svc(ctx).meetings.presenceExit())) as Handler,
   ceoRequests: (async ctx => ok(await svc(ctx).meetings.ceoRequests(ctx.req.query))) as Handler,
   directory: (async ctx => ok(await svc(ctx).meetings.directory(ctx.req.query))) as Handler,
+  directoryGroup: (async ctx => ok(await svc(ctx).meetings.directoryGroup(ctx.req.query))) as Handler,
   busy: (async ctx => ok(await svc(ctx).meetings.busy(ctx.req.body))) as Handler,
   settings: (async ctx => ok(await svc(ctx).meetings.settings())) as Handler,
   setAvailability: (async ctx => ok(await svc(ctx).meetings.setAvailability(ctx.req.body))) as Handler,
@@ -1066,6 +1070,16 @@ function roleParam(v: string | undefined): string { return (v ?? '').toUpperCase
 
 export const businessAssociateController = {
   home: (async ctx => ok(await svc(ctx).ba.home())) as Handler,
+  assignedLeads: (async ctx => ok(await svc(ctx).ba.assignedLeads(ctx.req.query))) as Handler,
+  metrics: (async ctx => ok(await svc(ctx).ba.metrics())) as Handler,
+  setDemoWorkflowStatus: (async ctx => ok(await svc(ctx).ba.setDemoWorkflowStatus(ctx.params.id, ctx.req.body))) as Handler,
+  addDemoSummary: (async ctx => ok(await svc(ctx).ba.addDemoSummary(ctx.params.id, ctx.req.body), 201)) as Handler,
+  touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
+  telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
+  telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
+  baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
+  setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
@@ -1201,6 +1215,31 @@ export const workReportsController = {
   weeklyPending: (async ctx => ok(await svc(ctx).workReports.weeklyPending())) as Handler,
   weeklyRouting: (async ctx => ok(await svc(ctx).workReports.weeklyRouting())) as Handler,
   weeklyReview: (async ctx => ok(await svc(ctx).workReports.weeklyReview(ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Daily Report: Previous Reports (20270326000100). The source is fixed by the route, never chosen by the browser's body.
+export const previousReportsController = {
+  workList: (async ctx => ok(await svc(ctx).previousReports.list('work', ctx.req.query))) as Handler,
+  workGet: (async ctx => ok(await svc(ctx).previousReports.get('work', ctx.params.id))) as Handler,
+  workEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('work', ctx.params.id, ctx.req.body))) as Handler,
+  aiStudioList: (async ctx => ok(await svc(ctx).previousReports.list('ai-studio', ctx.req.query))) as Handler,
+  aiStudioGet: (async ctx => ok(await svc(ctx).previousReports.get('ai-studio', ctx.params.id))) as Handler,
+  aiStudioEdit: (async ctx => ok(await svc(ctx).previousReports.editResubmit('ai-studio', ctx.params.id, ctx.req.body))) as Handler
+}
+
+// Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+export const designStudioWeeklyController = {
+  access: (async ctx => ok(await svc(ctx).designStudioWeekly.access())) as Handler,
+  weekly: (async ctx => ok(await svc(ctx).designStudioWeekly.weekly(ctx.req.query))) as Handler,
+  report: (async ctx => ok(await svc(ctx).designStudioWeekly.report(ctx.req.query))) as Handler,
+  reportPdf: (async ctx => ok(await svc(ctx).designStudioWeekly.reportPdf(ctx.req.query))) as Handler,
+  forward: (async ctx => ok(await svc(ctx).designStudioWeekly.forward(ctx.req.body), 201)) as Handler,
+  forwards: (async ctx => ok(await svc(ctx).designStudioWeekly.forwards(ctx.req.query))) as Handler,
+  forwardGet: (async ctx => ok(await svc(ctx).designStudioWeekly.forwardGet(ctx.params.id))) as Handler,
+  forwardPdf: (async ctx => ok(await svc(ctx).designStudioWeekly.forwardPdf(ctx.params.id))) as Handler,
+  review: (async ctx => ok(await svc(ctx).designStudioWeekly.review(ctx.params.id, ctx.req.body))) as Handler,
+  hrRecipients: (async ctx => ok(await svc(ctx).designStudioWeekly.hrRecipients())) as Handler,
+  setHrRecipient: (async ctx => ok(await svc(ctx).designStudioWeekly.setHrRecipient(ctx.req.body))) as Handler
 }
 
 // HR performance reviews and the consolidated report (HR), the Super Admin's performance views

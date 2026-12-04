@@ -1,4 +1,4 @@
-import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, Presentation, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
+import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, Globe2, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, Presentation, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
 import type { ShellNavGroup, ShellNavItem } from '../layout/shell';
 
 /**
@@ -9,6 +9,8 @@ import type { ShellNavGroup, ShellNavItem } from '../layout/shell';
  */
 export interface SalesHeadNavOptions {
   operationsHead: boolean;
+  /** The person supervises at least one unified Sales + Support department (International, Reseller): its supervision page is offered. */
+  unifiedDepartments?: boolean;
   crocodialSelf: boolean;
   crocodialTeam: boolean;
   pendingUpdates: number;
@@ -24,6 +26,7 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
       {
         items: [
           ...(o.operationsHead ? [{ id: 'operations', label: 'Operations Dashboard', icon: Building2 }] : []),
+          ...(o.operationsHead && o.unifiedDepartments ? [{ id: 'unified-supervision', label: 'International & Reseller', icon: Globe2 }] : []),
           { id: 'overview', label: 'Overview', icon: LayoutDashboard }
         ]
       },
@@ -83,7 +86,7 @@ export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
         label: 'Crocodial',
         items: [
           ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }] : []),
-          // (20270325000200..300) the leads page (their own and their department's) and the demos to assign of teams without a Team Lead
+          // (20270403000200..300) the leads page (their own and their department's) and the demos to assign of teams without a Team Lead
           ...(o.crocodialSelf || o.crocodialTeam ? [{ id: 'crocodial-leads', label: o.crocodialTeam ? 'Crocodial Leads' : 'My Crocodial Leads', icon: ListChecks }] : []),
           // a CEO's overview covers every Sales department they are assigned (department, team and employee drill-down, refresh, sync status)
           ...(o.crocodialTeam ? [{ id: 'crocodial', label: o.operationsHead ? 'Crocodial Overview' : 'Department Crocodial Activity', icon: Users }] : []),

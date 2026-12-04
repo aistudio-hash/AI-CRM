@@ -96,7 +96,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         label: 'Crocodial',
         items: [
           ...(crocodial.self ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }] : []),
-          // (20270325000200) the leads page: their own, and their people's
+          // (20270403000200) the leads page: their own, and their people's
           { id: 'crocodial-leads', label: crocodial.team ? 'Crocodial Leads' : 'My Crocodial Leads', icon: ListChecks },
           ...(crocodial.team ? [{ id: 'crocodial', label: 'Team Crocodial Activity', icon: Users }, { id: 'crocodial-demos', label: 'Demos to assign', icon: Presentation }] : [])
         ]

@@ -1,6 +1,6 @@
 -- =============================================================================
 -- Crocodial Leads page: croc_leads_v2(filters). Crocodial-style filters, status counts, sorting and paging over the whole set, scoped by
--- role. docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md, section 2. Run after 20270325000100. Read-only; safe to run twice.
+-- role. docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md, section 2. Run after 20270403000100. Read-only; safe to run twice.
 -- croc_leads (20270116000400) stays as it is for the screens that still call it.
 --
 -- f (jsonb), every key optional:

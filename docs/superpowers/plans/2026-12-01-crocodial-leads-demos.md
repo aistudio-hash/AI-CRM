@@ -26,7 +26,7 @@ demo scan, thin API routes, and four UI pieces (Leads page, Demos to assign, adm
 
 ---
 
-### Task 1: Owner login and history move (`20270325000100_crocodial_owner_link.sql`)
+### Task 1: Owner login and history move (`20270403000100_crocodial_owner_link.sql`)
 
 - [x] `crocodial_ext_people_seen`, `crocodial_ext_leads.latest_remark / assigned_to_name / created_by_name`, `crocodial_ext_employees.unlisted` (kept from being marked missing), `crocodial_connections.lead_owner_fallback`
 - [x] `croc_sync_store_extra(connection, resource, rows)` (service role)
@@ -34,11 +34,11 @@ demo scan, thin API routes, and four UI pieces (Leads page, Demos to assign, adm
 - [x] `croc_mapping_move(mapping, to_external, reason, apply)`: preview / apply, the old mapping ends at its own start, the new one starts at the old start, telecaller weeks recalculated, audited
 - [x] `croc_lead_owner_fallback_set`, `croc_connection_json` + `leadOwnerFallback`
 
-### Task 2: Leads page (`20270325000200_crocodial_leads_v2.sql`)
+### Task 2: Leads page (`20270403000200_crocodial_leads_v2.sql`)
 
 - [x] `croc_leads_v2(f jsonb)`: scope MINE / TEAM / DEPARTMENT / ALL / profile; search, status chips, created ranges, import, product, called, source, owner; sort and 25 / 50 / 100 paging
 
-### Task 3: Demo requests (`20270325000300_crocodial_demo_requests.sql`)
+### Task 3: Demo requests (`20270403000300_crocodial_demo_requests.sql`)
 
 - [x] `crocodial_demo_statuses`, `crocodial_demo_requests`, `ba_demos.booked_via` + `CROCODIAL`
 - [x] `croc_demo_scan`: clear closed requests, refresh open ones, open new ones (backlog once, re-queue only after leaving), one notice per Team Lead

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Crocodial leads, the owner-login link with history, and demos from Crocodial (migrations 20270325000100..300).
+-- Crocodial leads, the owner-login link with history, and demos from Crocodial (migrations 20270403000100..300).
 -- docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md. Runs after the other Crocodial tests (reuses cr_s1, cr_s2, cr_s3,
 -- cr_tl1, cr_tl2, gb_h, sa). Each migration is run twice (safe to re-run).
 -- =============================================================================
@@ -7,12 +7,12 @@
 \set QUIET 1
 \echo '--- Crocodial leads, owner link and demos'
 reset role;
-\i supabase/migrations/20270325000100_crocodial_owner_link.sql
-\i supabase/migrations/20270325000100_crocodial_owner_link.sql
-\i supabase/migrations/20270325000200_crocodial_leads_v2.sql
-\i supabase/migrations/20270325000200_crocodial_leads_v2.sql
-\i supabase/migrations/20270325000300_crocodial_demo_requests.sql
-\i supabase/migrations/20270325000300_crocodial_demo_requests.sql
+\i supabase/migrations/20270403000100_crocodial_owner_link.sql
+\i supabase/migrations/20270403000100_crocodial_owner_link.sql
+\i supabase/migrations/20270403000200_crocodial_leads_v2.sql
+\i supabase/migrations/20270403000200_crocodial_leads_v2.sql
+\i supabase/migrations/20270403000300_crocodial_demo_requests.sql
+\i supabase/migrations/20270403000300_crocodial_demo_requests.sql
 
 -- people: two Telecallers (one under each Team Lead) and a Business Associate of M Pillar Sales
 do $$

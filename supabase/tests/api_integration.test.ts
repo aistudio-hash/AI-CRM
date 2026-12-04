@@ -15401,9 +15401,142 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 422, 'tag filters API: the call filters are checked', r);
     r = await api('a', 'GET', `/crocodial/calls?tagIds=${interested}&sort=tagOrder&linked=LINKED&minSeconds=30`);
     check(r.status === 200, 'tag filters API: calls by lead tag, linked, minimum duration', r);
+    // (20270402000100) Crocodial Admin account / branch / division filters
+    r = await api('a', 'GET', '/crocodial/filter-options');
+    check(r.status === 200 && Array.isArray(r.json.data), 'account filters API: the Admin account / branch / division options answer (only what the caller may see)', r);
+    r = await api('a', 'GET', '/crocodial/calls?connectionId=11111111-1111-4111-8111-111111111111&branchId=4861&division=SUPPORT');
+    check(r.status === 200 && r.json.data.total === 0, 'account filters API: calls by Admin account, branch and division (an account the caller has no people in: none)', r);
+    r = await api('a', 'GET', '/crocodial/calls?connectionId=not-an-id');
+    check(r.status === 422, 'account filters API: the account filter is checked', r);
+    r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&crocConnectionId=11111111-1111-4111-8111-111111111111&crocBranchId=4861');
+    check(r.status === 200 && r.json.data.total === 0, 'account filters API: Leads by Admin account and branch', r);
   } finally {
     await db.query(`delete from public.customers where phone = $1`, [phone]);
   }
+}
+
+// ---------------------------------------------------------------------------
+// Telecaller <-> Business Associate synchronisation (20270327000100): the link, the automatic hand-over, the demo status on both dashboards, metrics, access
+// ---------------------------------------------------------------------------
+{
+  console.log('--- telecaller / business associate sync');
+  const serviceCode = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  const mkPerson = async (email: string, name: string, salesSubRole: string) => {
+    const x = await api('dh', 'POST', '/users', { email, fullName: name, password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole });
+    check(x.status === 201, `sync API: ${name} is created`, x);
+    return x.json.data.id as string;
+  };
+  const tcId = await mkPerson('sync.tc@amuwa.com', 'Sync Tele', 'TELECALLER');
+  const tcOtherId = await mkPerson('sync.tc2@amuwa.com', 'Sync Tele Two', 'TELECALLER');
+  const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
+  const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
+  tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
+
+  // ---- the link
+  r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
+  check(r.status === 403, 'sync API: a Telecaller cannot link themselves', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId: 'not-a-uuid' });
+  check(r.status === 422, 'sync API: the link is validated', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${baOtherId}`, { baId });
+  check(r.status === 422, 'sync API: only a Telecaller can be linked', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
+  check(r.status === 200 && r.json.data.baId === baId, 'sync API: the Department Head links the Telecaller to the Business Associate', r);
+  r = await api('dh', 'GET', '/telecaller/ba-links');
+  check(r.status === 200 && r.json.data.some((l: any) => l.telecallerId === tcId && l.baId === baId), 'sync API: and reads it back', r);
+  r = await api('stc2', 'GET', '/telecaller/ba-links');
+  check(r.status === 200 && r.json.data.length === 0, 'sync API: another Telecaller sees no link', r);
+
+  // ---- a lead saved by the linked Telecaller reaches the Business Associate, once
+  r = await api('stc', 'POST', '/telecaller/leads', lead('Sync Hot'));
+  check(r.status === 201, 'sync API: the Telecaller creates a Hot lead', r);
+  const syncLead = r.json.data.id as string;
+  r = await api('sba', 'GET', '/ba/assigned-leads');
+  const row = r.json.data.items?.find((x: any) => x.leadId === syncLead);
+  check(r.status === 200 && r.json.data.total === 1 && row && row.clientName === 'Sync Hot' && row.businessName === 'Sync Hot Co' && row.leadTemperature === 'HOT'
+    && row.sourceTelecaller.name === 'Sync Tele' && row.assignedBa.name === 'Sync Biz' && row.demoStatus === null && row.interestedServices.length === 1 && row.callRemarks === 'Wants a website',
+    'sync API: the Business Associate has the lead with its details, qualification, source Telecaller and assignee', r);
+  const syncContact = row.id as string;
+  r = await api('stc', 'PATCH', `/telecaller/leads/${syncLead}`, { leadTemperature: 'COLD', callStatus: 'INTERESTED' });
+  r = await api('stc', 'PATCH', `/telecaller/leads/${syncLead}`, { leadTemperature: 'HOT', callStatus: 'INTERESTED' });
+  check(r.status === 200, 'sync API: the qualification changes Hot -> Cold -> Hot', r);
+  check(Number((await db.query(`select count(*) from ba_contacts where lead_id = $1`, [syncLead])).rows[0].count) === 1 && Number((await db.query(`select count(*) from customers where name = 'Sync Hot'`)).rows[0].count) === 1,
+    'sync API: still one lead and one contact (no duplicate)');
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'BA_NEW_LEAD'`, [baId])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'BA_LEAD_QUALIFICATION'`, [baId])).rows[0].count) === 2, 'sync API: one new-lead notification and one per real qualification change');
+  r = await api('sba', 'GET', '/ba/assigned-leads?temperature=HOT&search=Sync');
+  check(r.status === 200 && r.json.data.total === 1, 'sync API: filters and search work', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?temperature=LUKEWARM');
+  check(r.status === 422, 'sync API: an unknown qualification is refused', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?demoStatus=MAYBE');
+  check(r.status === 422, 'sync API: an unknown demo status is refused', r);
+
+  // ---- demo required -> scheduled -> rescheduled -> completed, on both dashboards
+  r = await api('stc2', 'POST', `/telecaller/leads/${syncLead}/demo-required`, {});
+  check(r.status === 404, 'sync API: another Telecaller cannot ask for a demo on this lead', r);
+  r = await api('stc', 'POST', `/telecaller/leads/${syncLead}/demo-required`, { required: true, note: 'Wants the QR menu' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_REQUIRED', 'sync API: the Telecaller marks Demo Required', r);
+  r = await api('sba', 'GET', '/ba/assigned-leads?demoOnly=true');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_REQUIRED', 'sync API: Demo Management shows it with Demo Required', r);
+  r = await api('sba', 'GET', '/ba/metrics');
+  check(r.status === 200 && r.json.data.totalAssignedLeads === 1 && r.json.data.hotLeads === 1 && r.json.data.pendingDemos === 1 && r.json.data.upcomingDemos === 0, 'sync API: BA cards count it as a pending demo', r);
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  r = await api('sba', 'POST', '/ba/demos', { contactId: syncContact, title: 'Sync demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.google.com/abc-defg-hij' });
+  check(r.status === 201, 'sync API: the Business Associate schedules the demo', r);
+  const syncDemo = r.json.data.id as string;
+  r = await api('stc', 'GET', '/telecaller/demos');
+  check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_SCHEDULED' && r.json.data.items[0].demo.id === syncDemo && r.json.data.items[0].demo.meetingLink === 'https://meet.google.com/abc-defg-hij',
+    'sync API: the Telecaller\'s My Demos shows Demo Scheduled for the same demo record', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_CONFIRMED', note: 'Client confirmed on WhatsApp' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
+  check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
+  r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
+  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(3)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
+  check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
+  check(r.status === 422, 'sync API: an empty summary is refused', r);
+  await db.query(`update ba_demos set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where id = $1`, [syncDemo]);
+  r = await api('sba', 'POST', `/ba/demos/${syncDemo}/status`, { status: 'COMPLETED', feedback: 'Went well' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED', 'sync API: the Business Associate completes the demo', r);
+  r = await api('stc', 'GET', '/telecaller/demos');
+  check(r.json.data.items[0].demoStatus === 'DEMO_COMPLETED', 'sync API: the Telecaller sees Demo Completed', r);
+  r = await api('stc', 'GET', '/telecaller/demo-metrics');
+  check(r.status === 200 && r.json.data.myDemos === 1 && r.json.data.demosCompleted === 1 && r.json.data.totalLeads === 1, 'sync API: the Telecaller\'s cards: Total Leads and My Demos', r);
+  r = await api('sba', 'GET', '/ba/metrics');
+  check(r.json.data.completedDemos === 1 && r.json.data.upcomingDemos === 0 && r.json.data.cancelledDemos === 0, 'sync API: the BA cards: one completed demo', r);
+  check(Number((await db.query(`select count(*) from ba_demos where contact_id = $1`, [syncContact])).rows[0].count) === 1, 'sync API: one demo record for the lead');
+  for (const t of ['TC_DEMO_SCHEDULED', 'TC_DEMO_RESCHEDULED', 'TC_DEMO_COMPLETED']) {
+    check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = $2 and entity_type = 'tc_lead' and entity_id = $3`, [tcId, t, syncLead])).rows[0].count) === 1, `sync API: the Telecaller got exactly one ${t} notification that opens the lead`);
+  }
+
+  // ---- Contact client, follow-up, and who may not see any of it
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/touch`, { channel: 'CALL', note: 'Spoke to the owner' });
+  check(r.status === 201, 'sync API: Contact client is recorded', r);
+  r = await api('sba', 'POST', `/ba/contacts/${syncContact}/touch`, { channel: 'FAX' });
+  check(r.status === 422, 'sync API: only call, e-mail or WhatsApp', r);
+  r = await api('sba2', 'GET', '/ba/assigned-leads');
+  check(r.status === 200 && r.json.data.total === 0, 'sync API: another Business Associate has no assigned leads', r);
+  r = await api('sba2', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'FOLLOW_UP_REQUIRED' });
+  check(r.status === 404, 'sync API: and cannot change this lead\'s demo status', r);
+  r = await api('sba2', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'sneaky' });
+  check(r.status === 404, 'sync API: nor add to its demo', r);
+  r = await api('stc2', 'GET', '/telecaller/demos');
+  check(r.status === 200 && r.json.data.total === 0, 'sync API: another Telecaller sees none of these demos', r);
+  for (const [who, path] of [['stc', '/ba/assigned-leads'], ['stc', '/ba/metrics'], ['sba', '/telecaller/demos'], ['sba', '/telecaller/demo-metrics'], ['sm', '/telecaller/demos']] as const) {
+    r = await api(who, 'GET', path);
+    check(r.status === 403, `sync API: ${who} cannot open ${path}`, r);
+  }
+  r = await api(null, 'GET', '/ba/assigned-leads');
+  check(r.status === 401, 'sync API: nor a visitor', r);
+  // an unlinked Telecaller's lead is not handed over by itself
+  r = await api('stc2', 'POST', '/telecaller/leads', lead('Sync Unlinked', { phone: '9811234598' }));
+  check(r.status === 201 && Number((await db.query(`select count(*) from ba_contacts where lead_id = $1`, [r.json.data.id])).rows[0].count) === 0, 'sync API: a Telecaller without a link keeps the old way (Convert)', r);
+  r = await api('dh', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId: null });
+  check(r.status === 200 && r.json.data.baId === null, 'sync API: the link can be removed', r);
 }
 
 // ---------------------------------------------------------------------------
@@ -15641,6 +15774,249 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   for (const k of tmKeys) { if (envBefore[k] === undefined) delete process.env[k]; else process.env[k] = envBefore[k]; }
   await new Promise<void>(rs => mock.close(() => rs()));
+}
+
+// --- Notice and meeting delivery (20270325000100): a due scheduled notice reaches its audience when the board is read (not only by the
+// scheduler), Targeted counts the audience; meeting invitations to the caller's team reach the invited employee and nobody else ---
+{
+  const key = () => `ndx-${crypto.randomUUID().slice(0, 18)}`;
+  let r = await api('sa', 'POST', '/notices', { title: 'NDX Scheduled town hall', body: 'Town hall on Monday.', category: 'EVENT', audienceType: 'COMPANY',
+    clientRequestId: key(), publishAt: new Date(Date.now() + 10 * 60_000).toISOString() });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'notice delivery API: a notice with a later publish date is scheduled', r);
+  const sid = r.json.data.id as string;
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.total === 0 && r.json.data.expected >= 2, 'notice delivery API: before it goes out the receipts say how many it will reach', r);
+  // its time comes while the scheduler is off: nothing calls notice_release_due
+  await db.query(`update public.company_notices set publish_at = now() - interval '1 minute' where id = $1`, [sid]);
+  r = await api('a', 'GET', '/notices');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: an employee opening the board receives it', r);
+  r = await api('a', 'GET', '/notices');
+  const bells = (await db.query(`select count(*)::int n from public.notifications where type = 'COMPANY_NOTICE' and entity_id = $1 and recipient_id = $2`, [sid, memberA])).rows[0].n;
+  check(bells === 1, 'notice delivery API: with one bell notification, however often the board is read');
+  r = await api('accm', 'GET', '/notices/pending');
+  check(r.status === 200 && r.json.data.items.some((n: any) => n.id === sid), 'notice delivery API: another department\'s employee has it in the popup queue', r);
+  r = await api('sa', 'GET', `/notices/${sid}/receipts`);
+  check(r.status === 200 && r.json.data.status === 'PUBLISHED' && r.json.data.total >= 2 && r.json.data.total === r.json.data.expected,
+    'notice delivery API: Targeted counts everyone it is meant for', r);
+  await db.query(`update public.company_notices set status = 'ARCHIVED' where id = $1`, [sid]);
+
+  r = await api('th', 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 200 && r.json.data.some((p: any) => p.id === memberA) && !r.json.data.some((p: any) => p.id === salesTeamLeadId),
+    'meeting delivery API: "Invite my team" lists the Team Lead\'s team members', r);
+  r = await api('th', 'GET', '/meetings/directory/group?group=COMPANY');
+  check(r.status === 422, 'meeting delivery API: only the caller\'s team or department', r);
+  r = await api(null, 'GET', '/meetings/directory/group?group=TEAM');
+  check(r.status === 401, 'meeting delivery API: not for visitors', r);
+  const at = (days: number, hourUtc: number) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + days); d.setUTCHours(hourUtc, 0, 0, 0); return d.toISOString(); };
+  r = await api('th', 'POST', '/meetings', { title: 'MDX Sales weekly', startsAt: at(12, 6), endsAt: at(12, 7), mode: 'IN_PERSON', location: 'Room 4', attendeeIds: [memberA] });
+  check(r.status === 201 && r.json.data.status === 'SCHEDULED', 'meeting delivery API: a Team Lead schedules a meeting with a team member', r);
+  const mid = r.json.data.id as string;
+  r = await api('a', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && r.json.data.some((m: any) => m.id === mid && m.location === 'Room 4' && m.hostName), 'meeting delivery API: the team member sees it in their meetings', r);
+  r = await api('accm', 'GET', `/meetings?from=${encodeURIComponent(new Date().toISOString())}&to=${encodeURIComponent(at(40, 0))}`);
+  check(r.status === 200 && !r.json.data.some((m: any) => m.id === mid), 'meeting delivery API: an unrelated employee does not', r);
+  r = await api('accm', 'GET', `/meetings/${mid}`);
+  check(r.status === 404, 'meeting delivery API: nor can open it (404)', r);
+  await db.query(`delete from public.meetings where title like 'MDX %'`);
+}
+
+// --- Daily Report: Previous Reports (20270326000100): the author lists, previews, edits and resubmits their own submitted reports; nobody else can ---
+{
+  const words = (n: number) => Array.from({ length: n }, (_, i) => `edited${i}`).join(' ');
+  let r = await api('rcx_m1', 'GET', '/work-reports/previous');
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.items.every((i: any) => i.status !== 'DRAFT' && i.canEdit && Array.isArray(i.stages)),
+    'previous reports API: the member lists their submitted reports with the status at each level', r);
+  const item = r.json.data.items[0];
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?status=BOGUS');
+  check(r.status === 422, 'previous reports API: an unknown status filter is refused (422)', r);
+  r = await api('rcx_m1', 'GET', '/work-reports/previous?from=2027-02-01&to=2027-01-01');
+  check(r.status === 422, 'previous reports API: a reversed date range is refused (422)', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous?status=${item.finalStatus === 'RESUBMITTED' ? 'PENDING' : item.finalStatus}&pageSize=5`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id) && r.json.data.pageSize === 5, 'previous reports API: the status filter and the page size', r);
+  r = await api(null, 'GET', '/work-reports/previous');
+  check(r.status === 401, 'previous reports API: not for visitors', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.id === item.id && r.json.data.employeeName && r.json.data.reportDate === item.reportDate && 'workCompleted' in r.json.data,
+    'previous reports API: the preview reads the saved report', r);
+  r = await api('rcx_tl', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 404, 'previous reports API: the Team Lead cannot open it as their own previous report (404)', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: nobody else can edit it (404)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(9) });
+  check(r.status === 422, 'previous reports API: Work Completed below 10 words is refused (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), reportDate: '2020-01-01' });
+  check(r.status === 422, 'previous reports API: the report date cannot be sent (422)', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(12), pendingWork: 'Two calls left', remarks: null, expectedRevision: item.revision });
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED' && r.json.data.revision === item.revision + 1 && r.json.data.reportDate === item.reportDate
+    && r.json.data.revisions.length >= 1 && r.json.data.stages[0].status === 'RESUBMITTED', 'previous reports API: Save & Resubmit: a new version, back to the Team Lead, the date kept', r);
+  r = await api('rcx_m1', 'POST', `/work-reports/previous/${item.id}/resubmit`, { workCompleted: words(13), expectedRevision: item.revision });
+  check(r.status === 409, 'previous reports API: a second save of the old version is refused (409)', r);
+  r = await api('rcx_tl', 'GET', '/work-reports/inbox?status=SUBMITTED');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.id === item.id), 'previous reports API: the Team Lead has the edited report to approve', r);
+  r = await api('rcx_tl', 'POST', `/work-reports/${item.id}/review`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.status === 'PENDING_DEPARTMENT_HEAD', 'previous reports API: the Team Lead approves the edited report', r);
+  r = await api('rcx_m1', 'GET', `/work-reports/previous/${item.id}`);
+  check(r.status === 200 && r.json.data.stages[0].status === 'APPROVED' && r.json.data.stages[1].status === 'PENDING', 'previous reports API: the member sees the new approval', r);
+  const same = (await db.query(`select count(*)::int n from public.work_reports where author_id = (select author_id from public.work_reports where id = $1) and report_date = $2`, [item.id, item.reportDate])).rows[0].n;
+  check(same === 1, 'previous reports API: no duplicate report');
+
+  // AI Studio
+  r = await api('aim1', 'GET', '/ai-studio/previous-reports');
+  check(r.status === 200 && r.json.data.source === 'AI_STUDIO' && r.json.data.total >= 1, 'previous reports API: an AI Studio member lists their reports', r);
+  const ai = r.json.data.items[0];
+  r = await api('aim1', 'GET', `/ai-studio/previous-reports/${ai.id}`);
+  check(r.status === 200 && r.json.data.stages.some((s: any) => s.key === 'HR'), 'previous reports API: an AI Studio report shows the HR forwarding level', r);
+  r = await api('ail2', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(12) });
+  check(r.status === 404, 'previous reports API: another person cannot edit an AI Studio report (404)', r);
+  r = await api('aim1', 'POST', `/ai-studio/previous-reports/${ai.id}/resubmit`, { workCompleted: words(14), expectedRevision: ai.revision });
+  check(r.status === 200 && r.json.data.revision === ai.revision + 1 && ['PENDING_TL_APPROVAL', 'PENDING_DH_APPROVAL'].includes(r.json.data.status),
+    'previous reports API: the AI Studio report is resubmitted for approval', r);
+}
+
+// --- Operations Head (function Sales) supervises International and Reseller: the supervision API (migration 20270329000100) ---
+{
+  const deps = (await db.query(`select id, slug from public.departments where slug in ('international', 'reseller')`)).rows as { id: string; slug: string }[];
+  const dep = (slug: string) => deps.find(d => d.slug === slug)!.id;
+  const teamOf = async (slug: string) => (await db.query(`select id from public.teams where department_id = $1 order by created_at limit 1`, [dep(slug)])).rows[0].id as string;
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const ops = await mkUser('usOps', 'us.ops@example.com', 'US Ops Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: dep('international'), provisioned_head_division: 'SALES', provisioned_operations_head: true });
+  await db.query(`insert into public.operations_head_departments (profile_id, department_id, granted_by) values ($1, $2, $4), ($1, $3, $4) on conflict do nothing`, [ops, dep('international'), dep('reseller'), sa.id]);
+  const iMem = await mkUser('usIMem', 'us.imem@example.com', 'US Intl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('international') });
+  await mkUser('usRMem', 'us.rmem@example.com', 'US Resl Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf('reseller') });
+  const today = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
+  await db.query(`insert into public.attendance_records (profile_id, attendance_date, punch_in_at) values ($1, $2::date, ($2 || ' 10:45 Asia/Kolkata')::timestamptz) on conflict do nothing`, [iMem, today]);
+  try {
+    let r = await api('usOps', 'GET', '/operations/unified-supervision');
+    const rows = (r.json.data?.rows ?? []) as any[];
+    check(r.status === 200 && rows.map(x => x.name).sort().join() === 'International,Reseller', 'supervision API: an Operations Head (function Sales) sees International and Reseller, under their own names', r.json);
+    check(rows.find(x => x.name === 'International').employees >= 2 && rows.find(x => x.name === 'International').late >= 1, 'supervision API: attendance of International shows the late punch-in (after 10:30)', r.json);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?section=TEAM&departmentId=${dep('reseller')}`);
+    check(r.status === 200 && r.json.data.rows.length >= 1 && r.json.data.rows.every((x: any) => x.department === 'Reseller'), 'supervision API: the department filter narrows to Reseller', r.json);
+    for (const section of ['SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']) {
+      r = await api('usOps', 'GET', `/operations/unified-supervision?section=${section}`);
+      check(r.status === 200 && r.json.data.section === section, `supervision API: the ${section} section answers`, r.json);
+    }
+    r = await api('usOps', 'GET', '/operations/unified-supervision?section=BOGUS');
+    check(r.status === 422, 'supervision API: an unknown section is refused (422)', r);
+    r = await api('usOps', 'GET', '/operations/unified-supervision?departmentId=not-a-uuid');
+    check(r.status === 422, 'supervision API: a malformed department id is refused (422)', r);
+    r = await api('usOps', 'GET', `/operations/unified-supervision?departmentId=${(await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id}`);
+    check(r.status === 404 || r.status === 403, 'supervision API: another department is not revealed', r);
+    r = await api('usIMem', 'GET', '/operations/unified-supervision');
+    check(r.status === 403, 'supervision API: a Team Member is refused (403)', r);
+    r = await api('sa', 'GET', '/operations/unified-supervision');
+    check(r.status === 200 && r.json.data.departments.length >= 2, 'supervision API: the Super Admin sees every unified department', r);
+    r = await api('usOps', 'GET', '/operations/dashboard');
+    check(r.status === 200 && (r.json.data.departments as any[]).some(d => d.name === 'International' && d.function === null), 'supervision API: the Operations dashboard treats International as a whole department (no Sales-only function)', r.json);
+  } finally {
+    await db.query(`delete from public.attendance_records where profile_id = $1`, [iMem]);
+  }
+}
+
+// --- Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view built from the daily reports, PDFs, forwarding to
+// HR / the Superadmin, the recipients' review; nobody else ---
+{
+  const one = async (sql: string, args: unknown[] = []) => (await db.query(sql, args)).rows[0];
+  const dsDept = (await one(`select id from public.departments where slug = 'designstudio'`)).id as string;
+  const head = await one(`select id from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and not coalesce(is_operations_head, false)
+                           and private.base_department(department_id) = $1 limit 1`, [dsDept]);
+  check(!!head, 'design studio weekly API: (setup) the department has a Department Head');
+  tokens.set('dswHead', tokenFor(head.id));
+  const lead = await one(`select id from public.profiles where email = 'dsr.lead.api@amuwa.com'`);
+  const member = await one(`select id from public.profiles where email = 'dsr.member.api@amuwa.com'`);
+  await db.query(`update public.profiles set manager_id = $1, approved_at = now() - interval '30 days' where id = $2`, [lead.id, member.id]);
+  tokens.set('dswLead', tokenFor(lead.id));
+  tokens.set('dswMember', tokenFor(member.id));
+  const otherHead = await one(`select p.id from public.profiles p join public.departments d on d.id = p.department_id where d.slug = 'wabastore' and p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE' limit 1`);
+  tokens.set('dswOtherHead', tokenFor(otherHead.id));
+  const today = (await one(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).d as string;
+  const mon = (await one(`select (d - (extract(isodow from d)::int - 1))::text m from (select (now() at time zone 'Asia/Kolkata')::date d) x`)).m as string;
+  const sun = (await one(`select ($1::date + 6)::text s`, [mon])).s as string;
+
+  // a daily report of the member, approved by the Team Lead
+  let r = await api('dswMember', 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today,
+    content: { workCompleted: 'Designed the festival poster series for the client and shared the drafts', pendingWork: 'Final colours', remarks: 'Client review on Friday' } });
+  check(r.status === 201, 'design studio weekly API: (setup) the member writes a daily report', r);
+  const daily = r.json.data.id as string;
+  r = await api('dswMember', 'POST', `/work-reports/${daily}/submit`, {});
+  check(r.status === 200, 'design studio weekly API: (setup) and submits it', r);
+  r = await api('dswLead', 'POST', `/work-reports/${daily}/review`, { decision: 'APPROVED' });
+  check(r.status === 200, 'design studio weekly API: (setup) the Team Lead approves it', r);
+
+  r = await api('dswHead', 'GET', '/design-studio/weekly/access');
+  check(r.status === 200 && r.json.data.head === true && r.json.data.hr === false, 'design studio weekly API: the Department Head has the page', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  const me = r.json.data?.people?.find((p: any) => p.id === member.id);
+  check(r.status === 200 && r.json.data.department === 'Amuwa Design Studio' && me && me.days.some((d: any) => d.reportId === daily && d.approval === 'APPROVED' && d.pendingWork === 'Final colours')
+    && r.json.data.people.some((p: any) => p.kind === 'TEAM_LEAD'), 'design studio weekly API: the week is built from the daily reports, Team Leads included', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly?from=${mon}&to=2099-01-01`);
+  check(r.status === 422, 'design studio weekly API: at most 31 days (422)', r);
+  r = await api('dswMember', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 403, 'design studio weekly API: a Team Member is refused (403)', r);
+  r = await api('dswOtherHead', 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 403, 'design studio weekly API: another department\'s Department Head is refused (403)', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly/report?type=INDIVIDUAL&subjectId=${otherHead.id}&from=${mon}&to=${sun}`);
+  check(r.status === 404, 'design studio weekly API: another department\'s employee is not found (404)', r);
+  r = await api(null, 'GET', `/design-studio/weekly?from=${mon}&to=${sun}`);
+  check(r.status === 401, 'design studio weekly API: not for visitors', r);
+
+  // the PDFs
+  for (const q of [`type=INDIVIDUAL&subjectId=${member.id}`, 'type=DEPARTMENT']) {
+    r = await api('dswHead', 'GET', `/design-studio/weekly/report/pdf?${q}&from=${mon}&to=${sun}`);
+    const bytes = r.json.data?.contentBase64 ? Buffer.from(r.json.data.contentBase64, 'base64') : Buffer.alloc(0);
+    check(r.status === 200 && bytes.subarray(0, 5).toString() === '%PDF-' && bytes.length > 3000 && /\.pdf$/.test(r.json.data.fileName), `design studio weekly API: the PDF (${q.split('&')[0]})`, { status: r.status, size: bytes.length });
+  }
+
+  // forwarding
+  const payalId = (await one(`select id from public.profiles where email = 'im.payal@amuwa.com'`)).id as string;
+  r = await api('sa', 'POST', '/design-studio/weekly/hr-recipients', { profileId: payalId, allowed: true });
+  check(r.status === 200 && r.json.data.recipients.some((x: any) => x.name === 'Payal Chinchghare'), 'design studio weekly API: the Superadmin names Payal as the HR recipient', r);
+  const requestId = crypto.randomUUID();
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR', 'SUPER_ADMIN'], requestId });
+  check(r.status === 201 && r.json.data.forward.targets.length === 2, 'design studio weekly API: Send to Both', r);
+  const fwd = r.json.data.forward.id as string;
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR', 'SUPER_ADMIN'], requestId });
+  check(r.status === 201 && r.json.data.repeated === true && r.json.data.forward.id === fwd, 'design studio weekly API: a repeated request sends nothing twice', r);
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID() });
+  check(r.status === 409, 'design studio weekly API: the unchanged report is not sent to HR again (409)', r);
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'INDIVIDUAL', subjectId: member.id, from: mon, to: sun, targets: ['SUPER_ADMIN'], requestId: crypto.randomUUID() });
+  check(r.status === 201, 'design studio weekly API: Send to Superadmin (an individual report)', r);
+  const toSa = r.json.data.forward.id as string;
+  r = await api('dswHead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID(), role: 'SUPER_ADMIN' });
+  check(r.status === 422, 'design studio weekly API: no other field is accepted (422)', r);
+  r = await api('dswLead', 'POST', '/design-studio/weekly/forwards', { type: 'DEPARTMENT', from: mon, to: sun, targets: ['HR'], requestId: crypto.randomUUID() });
+  check(r.status === 403, 'design studio weekly API: a Team Lead cannot forward (403)', r);
+  const notes = (await one(`select count(*)::int n from public.notifications where type = 'DSW_WEEKLY_REPORT_RECEIVED' and entity_id = $1`, [fwd])).n as number;
+  check(notes >= 2, 'design studio weekly API: HR and the Superadmin are notified');
+
+  // the recipients
+  r = await api('imPayal', 'GET', '/design-studio/weekly/forwards');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === fwd) && !r.json.data.items.some((x: any) => x.id === toSa), 'design studio weekly API: Payal lists the reports sent to HR only', r);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 200 && r.json.data.content.people.length >= 1 && r.json.data.targets.length === 1, 'design studio weekly API: Payal opens the saved report', r);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${fwd}/pdf`);
+  check(r.status === 200 && Buffer.from(r.json.data.contentBase64, 'base64').subarray(0, 5).toString() === '%PDF-', 'design studio weekly API: Payal downloads the PDF', r.status);
+  r = await api('imPayal', 'GET', `/design-studio/weekly/forwards/${toSa}`);
+  check(r.status === 404, 'design studio weekly API: Payal cannot open a report sent only to the Superadmin (404)', r);
+  r = await api('imPayal', 'POST', `/design-studio/weekly/forwards/${fwd}/review`, { remarks: 'Received, thank you', reviewed: true });
+  check(r.status === 200 && r.json.data.targets[0].reviewStatus === 'REVIEWED', 'design studio weekly API: Payal adds remarks and marks it reviewed', r);
+  r = await api('imPayal', 'GET', '/design-studio/weekly/forwards?reviewStatus=PENDING');
+  check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === fwd), 'design studio weekly API: the review-status filter', r);
+  r = await api('imOtherHr', 'GET', '/design-studio/weekly/forwards');
+  check(r.status === 403, 'design studio weekly API: an HR member who is not named is refused (403)', r);
+  r = await api('sa', 'GET', '/design-studio/weekly/forwards?type=INDIVIDUAL');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === toSa), 'design studio weekly API: the Superadmin lists what was sent to the Superadmin', r);
+  r = await api('sa', 'POST', `/design-studio/weekly/forwards/${toSa}/review`, { remarks: 'Noted', reviewed: true });
+  check(r.status === 200, 'design studio weekly API: the Superadmin reviews it', r);
+  r = await api('dswHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 200 && r.json.data.targets.some((t: any) => t.target === 'HR' && t.remarks === 'Received, thank you'), 'design studio weekly API: the Department Head sees HR\'s remarks', r);
+  r = await api('dswOtherHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
+  check(r.status === 403 || r.status === 404, 'design studio weekly API: another department\'s head cannot open it', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

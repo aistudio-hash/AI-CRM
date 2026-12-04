@@ -6716,7 +6716,7 @@ export type CrocodialKeySource = 'DATABASE' | 'SERVER_SETTING' | 'NONE';
 export interface CrocodialConnection {
   id: string;
   name: string;
-  /** (20270325000100) a lead with no assignee counts as its creator's */
+  /** (20270403000100) a lead with no assignee counts as its creator's */
   leadOwnerFallback?: boolean;
   externalAccountLabel: string | null;
   /** The NAME of the server setting that holds the token (null: none; a CEO's connection has its key stored by the CRM). The token itself
@@ -6879,6 +6879,8 @@ export interface CrocodialHealthReport {
   server: { runtime: string; platform: 'cloudflare' | 'vercel' | 'node'; environment: string | null; deployment: string | null; host: string | null };
   connections: CrocodialConnectionHealth[];
 }
+/** (20270330000100) the function a Crocodial rollout, link or mapping is for. Support is configured by the Super Admin only. */
+export type CrocodialDivision = 'SALES' | 'SUPPORT';
 export interface CrocodialMapping {
   id: string;
   connectionId: string;
@@ -6888,7 +6890,7 @@ export interface CrocodialMapping {
   profileName: string;
   departmentId: string;
   departmentName: string | null;
-  division: 'SALES';
+  division: CrocodialDivision;
   roleSnapshot: { role?: string; salesSubRole?: string | null; teamId?: string | null; teamName?: string | null };
   status: 'PENDING' | 'APPROVED' | 'REVOKED';
   approvedByName: string | null;
@@ -6904,9 +6906,9 @@ export interface CrocodialMapping {
   lastSyncAt?: string | null;
 }
 export interface CrocodialAdminOverview {
-  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: 'SALES'; allowed: boolean; note: string | null; updatedAt: string }[];
+  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: CrocodialDivision; allowed: boolean; note: string | null; updatedAt: string }[];
   connections: CrocodialConnection[];
-  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: 'SALES'; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
+  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
     /** (20270307000100) when the Managing Director switched the link off */
     mdDisabledAt?: string | null;
     /** (20270321000100) the Crocodial branch this department link serves; empty = every branch of the account */
@@ -6917,6 +6919,33 @@ export interface CrocodialAdminOverview {
   externalEmployees: { connectionId: string; externalId: number; name: string | null; isActive: boolean | null; branchIds: number[]; lastSeenAt: string; missingSince: string | null; mappingStatus: 'PENDING' | 'APPROVED' | null }[];
   externalBranches: { connectionId: string; externalId: number; name: string | null; status: string | null; missingSince: string | null }[];
   audit: { at: string; action: string; actorName: string | null; entityId: string | null; metadata: Record<string, unknown> }[];
+}
+// ---- Crocodial Admin accounts (20270328000100): one connection = one Crocodial Admin account, read as a whole ----
+/** GET /crocodial/connections/:id/account: the account's branches, users, mapping and sync state. Counts only; no token and no token name. */
+export interface CrocodialAccountBranch {
+  id: number; name: string | null; status: string | null; missing: boolean;
+  /** users in the branch (a user of two branches counts in each) and the leads and calls of those users */
+  employees: number; leads: number; calls: number;
+  /** the CRM department this branch is mapped to, if any; viaEveryBranch: a link with no branch serves it */
+  link: { departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; leadImport: 'OFF' | 'PREVIEW' | 'IMPORT'; viaEveryBranch: boolean } | null;
+}
+export interface CrocodialAccountEmployee {
+  id: number; name: string | null; isActive: boolean | null; missing: boolean; branchIds: number[]; branchNames: string[];
+  calls: number; leads: number; lastCallAt: string | null;
+  mappingStatus: 'PENDING' | 'APPROVED' | null; mappedTo: string | null; mappedDepartment: string | null;
+}
+export interface CrocodialAccount {
+  connectionId: string; name: string; accountLabel: string | null; health: string; enabled: boolean;
+  lastError: string | null; lastSuccessAt: string | null; lastSyncAt: string | null; timezone: string | null;
+  /** false: the Outbound API fields this integration reads carry no manager, branch head or role, so none is shown */
+  managersAvailable: boolean;
+  counts: { branches: number; mappedBranches: number; unmappedBranches: number; employees: number; mappedEmployees: number; unmappedEmployees: number;
+            leads: number; calls: number; unattributedLeads: number; unattributedCalls: number };
+  branches: CrocodialAccountBranch[];
+  employees: CrocodialAccountEmployee[];
+  syncErrors: { resource: string; error: string; at: string | null }[];
+  /** other connections that read the same users or branches: two tokens of one Crocodial account (reported, never merged) */
+  overlaps: { connectionId: string; name: string; sharedEmployees: number; sharedBranches: number }[];
 }
 /** POST /crocodial/connections/:id/key (20270307000100): the key was tested and stored; never the key itself. */
 export interface CrocodialKeySaveResult { ok: true; last4: string; users: number }
@@ -7029,7 +7058,7 @@ export interface CrocodialLeads {
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
   }[];
 }
-/** (20270325000200) The Crocodial Leads page: croc_leads_v2. */
+/** (20270403000200) The Crocodial Leads page: croc_leads_v2. */
 export type CrocodialLeadScope = 'MINE' | 'TEAM' | 'DEPARTMENT' | 'ALL';
 export interface CrocodialLeadsV2Item {
   id: number; connectionId: string; name: string | null; company: string | null; city: string | null; email: string | null; status: string | null;
@@ -7056,7 +7085,7 @@ export interface CrocodialLeadsV2 {
   lastSyncAt?: string | null;
   items?: CrocodialLeadsV2Item[];
 }
-/** (20270325000100) A Crocodial user found in records but not in the account's employee list. */
+/** (20270403000100) A Crocodial user found in records but not in the account's employee list. */
 export interface CrocodialUnlistedUser {
   externalId: number; name: string | null; added: boolean;
   counts: CrocodialExtCounts;
@@ -7075,7 +7104,7 @@ export interface CrocodialMappingMove {
   applied: boolean;
   mapping?: CrocodialMapping;
 }
-/** (20270325000300) Demos from Crocodial. */
+/** (20270403000300) Demos from Crocodial. */
 export type CrocodialDemoRole = 'DEMO_SCHEDULED' | 'DEMO_DONE';
 export interface CrocodialDemoStatuses { connectionId: string; mapped: { status: string; role: CrocodialDemoRole }[]; seen: { status: string; count: number }[] }
 export type CrocodialDemoRequestStatus = 'OPEN' | 'ASSIGNED' | 'COMPLETED' | 'CANCELLED' | 'DISMISSED';
@@ -7623,6 +7652,8 @@ export interface NoticeReceipts {
   noticeId: string; status: CompanyNotice['status']; total: number; read: number; unread: number;
   acknowledged: number; notAcknowledged: number; readPercent: number; acknowledgedPercent: number; version: number;
   push: { devices: number; accepted: number; pending: number; failed: number; cancelled: number };
+  /** 20270325000100: how many people the audience holds now (a scheduled notice's reach); absent before that migration. */
+  expected?: number;
   rows: { profileId: string; name: string; department: string | null; notifiedAt: string | null; readAt: string | null; acknowledgedAt: string | null; acknowledgedVersion: number | null }[];
 }
 /** 20270202000100: the popup queue (Urgent first, then Important, then Normal; the oldest first inside a priority), the acknowledgement, and the CRM team's access */
@@ -8288,8 +8319,55 @@ export interface CrocodialCallRow {
   /** the lead's original Crocodial status (now) */
   crocodialStatus: string | null;
 }
+/** (20270402000100) One real Admin account / branch / department / division combination the caller may filter by, with the people mapped in it. */
+export interface CrocodialFilterOption {
+  connectionId: string; connection: string;
+  branchId: number | null; branch: string | null;
+  departmentId: string; department: string;
+  division: CrocodialDivision; people: number;
+}
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
 
+// ---------------------------------------------------------------------------
+// Telecaller <-> Business Associate synchronisation (migration 20270327000100; docs/TELECALLER_BA_SYNC.md)
+// ---------------------------------------------------------------------------
+/** The demo workflow of a lead. The Telecaller sets DEMO_REQUIRED, the Business Associate sets PENDING / PROPOSED / CONFIRMED / FOLLOW_UP_REQUIRED, the real demo sets the rest. */
+export const DEMO_WORKFLOW_STATUSES = ['DEMO_REQUIRED', 'DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_CONFIRMED', 'DEMO_RESCHEDULED', 'DEMO_COMPLETED', 'DEMO_CANCELLED', 'CLIENT_NO_SHOW', 'FOLLOW_UP_REQUIRED'] as const;
+export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
+/** The statuses a Business Associate may set by hand (the others follow from the demo itself). */
+export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
+export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
+  DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
+  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Completed', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
+};
+/** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
+export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
+export interface SyncedDemo {
+  id: string; title: string; status: DemoStatus; startsAt: string; endsAt: string; mode: 'ONLINE' | 'IN_PERSON'; location: string | null; meetingLink: string | null;
+  rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
+  /** set for a demo booked through the demo pipeline */
+  service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+}
+export interface BaAssignedLead {
+  id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
+  requirements: string | null; callRemarks: string | null; handoverNote: string | null; interestedServices: string[];
+  leadTemperature: LeadTemperature | null; callStatus: string | null; stage: BaStage;
+  demoRequired: boolean; demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; demo: SyncedDemo | null;
+  followUpDate: string | null; sourceTelecaller: { id: string; name: string } | null; assignedBa: { id: string; name: string } | null; assignedAt: string; lastUpdated: string;
+}
+export interface BaAssignedLeadList { total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[] }
+export interface BaDashboardMetrics {
+  today: string; totalAssignedLeads: number; hotLeads: number; mediocreLeads: number; coldLeads: number; pendingDemos: number; upcomingDemos: number;
+  todaysDemos: number; completedDemos: number; cancelledDemos: number; pendingFollowUps: number;
+}
+export interface TelecallerDemoRow {
+  id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
+  demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
+  followUpDate: string | null; lastUpdated: string;
+}
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
+export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
 export interface ManualIncomeEntry {
   id: string;
@@ -8449,3 +8527,178 @@ export interface DeskCustomerHistory {
   services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
   hasHistory: boolean;
 }
+
+// ---- Daily Report: Previous Reports (migration 20270326000100) ----
+/** The status at one reporting level, read from the report's own records (and the weekly report for the weekly levels). */
+export type PreviousStageStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED' | 'FORWARDED' | 'AWAITING_PREVIOUS' | 'NOT_APPLICABLE';
+export type PreviousStageKey = 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'HR';
+export type PreviousFinalStatus = 'PENDING' | 'RESUBMITTED' | 'APPROVED' | 'REJECTED' | 'RETURNED';
+export type PreviousReportSource = 'WORK_REPORT' | 'AI_STUDIO';
+export interface PreviousReportStage {
+  key: PreviousStageKey;
+  status: PreviousStageStatus;
+  by: string | null;
+  at: string | null;
+  comment: string | null;
+  note: string | null;
+}
+export interface PreviousReportItem {
+  id: string;
+  source: PreviousReportSource;
+  kind: string;
+  title: string | null;
+  reportDate: string;
+  tasks: { id: string | null; title: string | null; project: string | null }[];
+  workCompletedPreview: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  updatedAt: string;
+  revision: number;
+  editCount: number;
+  status: string;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+  canEdit: boolean;
+}
+export interface PreviousReportPage {
+  items: PreviousReportItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+  source: PreviousReportSource;
+}
+export interface PreviousReportRevision {
+  revision: number;
+  editedAt: string;
+  editedBy: string | null;
+  statusAtEdit: string;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  finalStatus: PreviousFinalStatus;
+  stages: PreviousReportStage[];
+}
+export interface PreviousReportDetail extends PreviousReportItem {
+  employeeName: string;
+  designation: string | null;
+  department: string | null;
+  team: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  completedTasks: string[];
+  history: { action: string; stage: string | null; by: string | null; at: string; comment: string | null; revision: number; fromStatus: string | null; toStatus: string | null }[];
+  revisions: PreviousReportRevision[];
+}
+
+// ---- Supervision of the unified departments (International, Reseller): migration 20270329000100 ----------------------------------
+export type UnifiedSupervisionSection = 'OVERVIEW' | 'TEAM' | 'SALES' | 'SUPPORT' | 'TASKS' | 'REPORTS' | 'PERFORMANCE' | 'MEETINGS';
+export interface UnifiedSupervisionOverviewRow {
+  id: string; name: string; employees: number; present: number; absent: number; late: number;
+  tasksAssigned: number; tasksCompleted: number; tasksPending: number; tasksOverdue: number; reportsSubmitted: number; reportsPending: number;
+  salesActivities: number; supportActivities: number; leads: number; appointments: number; ticketsOpen: number; ticketsResolved: number;
+}
+export interface UnifiedSupervision<Row = Record<string, unknown>> {
+  section: UnifiedSupervisionSection;
+  from: string; to: string; today: string;
+  /** The unified departments this person supervises (the selector's options, under their own names). */
+  departments: { id: string; name: string; slug: string }[];
+  teams: { id: string; name: string; departmentId: string }[];
+  people: { id: string; name: string; departmentId: string; teamId: string | null }[];
+  rows: Row[];
+  // section specific
+  stages?: Record<string, number>;
+  appointments?: Record<string, unknown>[];
+  customers?: number;
+  statuses?: Record<string, number>;
+  daily?: Record<string, unknown>[];
+  weekly?: Record<string, unknown>[];
+}
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
+export type DswReportType = 'INDIVIDUAL' | 'TEAM' | 'DEPARTMENT';
+export type DswTarget = 'HR' | 'SUPER_ADMIN';
+export type DswApproval = 'APPROVED' | 'PENDING' | 'RETURNED' | 'REJECTED' | 'MIXED' | 'NOT_SUBMITTED';
+export type DswSubmission = 'SUBMITTED' | 'PARTIAL' | 'MISSING' | 'NOT_EXPECTED';
+export interface DswDay {
+  reportId: string;
+  date: string;
+  status: string;
+  approval: 'APPROVED' | 'PENDING' | 'RETURNED' | 'REJECTED';
+  tlStatus: string | null;
+  dhStatus: string | null;
+  reviewer: string | null;
+  reviewComment: string | null;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  assignedTasks: string[];
+  completedTasks: string[];
+}
+export interface DswPerson {
+  id: string;
+  name: string;
+  designation: string | null;
+  kind: 'TEAM_LEAD' | 'MEMBER';
+  active: boolean;
+  teamId: string | null;
+  team: string;
+  leadId: string | null;
+  lead: string | null;
+  expectedDays: number;
+  submittedDays: number;
+  missingDays: number;
+  missingDates: string[];
+  approved: number;
+  pendingApproval: number;
+  returned: number;
+  rejected: number;
+  submission: DswSubmission;
+  approval: DswApproval;
+  /** Who approves this person's daily reports: the Team Lead (members), the Department Head (a Team Lead's own reports). */
+  approvalLevel: 'TEAM_LEAD' | 'DEPARTMENT_HEAD';
+  assignedTasks: string[];
+  completedTasks: string[];
+  days: DswDay[];
+}
+export interface DswSummary {
+  employees: number; teamLeads: number; members: number; expected: number; submitted: number; missing: number; pending: number;
+  approved: number; returned: number; assignedTasks: number; completedTasks: number; peopleWithoutReport: number;
+}
+export interface DswTeam { teamId: string | null; team: string; leads: string[]; people: number; submitted: number; missing: number; approved: number }
+export interface DswReport {
+  department: string;
+  departmentHeads: string[];
+  periodStart: string;
+  periodEnd: string;
+  generatedAt: string;
+  summary: DswSummary;
+  teams: DswTeam[];
+  people: DswPerson[];
+  reportType?: DswReportType;
+  subjectName?: string;
+}
+export interface DswTargetRow { target: DswTarget; reviewStatus: 'PENDING' | 'REVIEWED'; remarks: string | null; reviewedBy: string | null; reviewedAt: string | null; receivedAt?: string }
+export interface DswForward {
+  id: string;
+  department?: string;
+  reportType: DswReportType;
+  subjectProfileId: string | null;
+  subjectTeamId: string | null;
+  subjectName: string;
+  periodStart: string;
+  periodEnd: string;
+  version: number;
+  sentBy: string;
+  sentAt: string;
+  summary?: DswSummary;
+  targets: DswTargetRow[];
+  content?: DswReport;
+}
+export interface DswWeekly extends DswReport { forwards: DswForward[]; hrRecipients: string[] }
+export interface DswForwardResult { forward: DswForward; skipped: { target: DswTarget; sentAt: string }[]; repeated: boolean }
+export interface DswForwardPage { items: DswForward[]; total: number; page: number; pageSize: number; departments: { id: string; name: string }[] }
+export interface DswAccess { head: boolean; hr: boolean; superAdmin: boolean; department: string | null }
+export interface DswHrRecipients { recipients: { profileId: string; name: string; email: string; active: boolean }[]; candidates: { profileId: string; name: string; email: string }[] }

@@ -57,6 +57,8 @@ import {
   BA_STAGES,
   DEMO_MODES,
   DEMO_STATUSES,
+  DEMO_WORKFLOW_STATUSES,
+  BA_SETTABLE_DEMO_STATUSES,
   CALL_STATUSES,
   LEAD_TEMPERATURES,
   TEAM_DIVISIONS,
@@ -694,6 +696,9 @@ export const pipelineListQuerySchema = z.object({
   /** (20270322000100) Created between these India days (both included). */
   createdFrom: isoDate.optional(),
   createdTo: isoDate.optional(),
+  /** (20270402000100) Leads carried by this Crocodial Admin account (connection) / owned by a Crocodial user of this branch of it. */
+  crocConnectionId: uuidSchema.optional(),
+  crocBranchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   /** (20270322000100) One team's leads (the RLS still decides whether the caller may see them). */
   teamId: uuidSchema.optional(),
   /** Follow-up window computed by the client in the user's timezone. */
@@ -3576,7 +3581,7 @@ export const crocodialCredentialRefSchema = z
   .string()
   .trim()
   .transform(v => v.toUpperCase())
-  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_MPILLAR (never the token itself).'));
+  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_RESHMA (never the token itself).'));
 export const crocodialConnectionSaveSchema = z
   .object({
     id: uuidSchema.optional(),
@@ -3591,8 +3596,10 @@ export const crocodialConnectionSaveSchema = z
   .strict();
 // A Crocodial key pasted by its manager (Task 8): only its size here; the server normalises it and checks its shape and a live read
 export const crocodialKeySchema = z.object({ key: z.string({ required_error: 'Paste the Crocodial key.' }).max(5000, 'That is too long to be a Crocodial key.') }).strict();
+// (20270330000100) the function a rollout, a link or a mapping is for: Sales (the default everywhere) or Support (Super Admin only)
+export const crocodialDivisionSchema = z.enum(['SALES', 'SUPPORT'], { errorMap: () => ({ message: 'Choose Sales or Support.' }) });
 export const crocodialRolloutSchema = z
-  .object({ departmentId: uuidSchema, division: z.literal('SALES'), allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
+  .object({ departmentId: uuidSchema, division: crocodialDivisionSchema, allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
   .strict();
 // (20270321000100) the Crocodial branch a department link serves; null = every branch of the account
 export const crocodialLinkBranchSchema = z.object({ branchExternalId: z.number().int().positive().nullable() }).strict();
@@ -3600,19 +3607,20 @@ export const crocodialDepartmentLinkSchema = z
   .object({
     connectionId: uuidSchema,
     departmentId: uuidSchema,
-    division: z.literal('SALES'),
+    division: crocodialDivisionSchema,
     enabled: z.boolean(),
     stage: z.enum(['PILOT', 'PRODUCTION']).default('PILOT')
   })
   .strict();
 // (20270307000100) GET /crocodial/connections/:id/mapping-candidates
-export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema }).strict();
+export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema, division: crocodialDivisionSchema.default('SALES') }).strict();
 export const crocodialMappingSchema = z
   .object({
     connectionId: uuidSchema,
     externalEmployeeId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     profileId: uuidSchema,
-    departmentId: uuidSchema
+    departmentId: uuidSchema,
+    division: crocodialDivisionSchema.default('SALES')
   })
   .strict();
 export const crocodialRevokeSchema = z.object({ reason: z.string().trim().max(300).optional().nullable() }).strict();
@@ -3669,7 +3677,7 @@ export const crocodialLeadsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict();
-/** (20270325000200) The Crocodial Leads page filters (croc_leads_v2 checks them again). */
+/** (20270403000200) The Crocodial Leads page filters (croc_leads_v2 checks them again). */
 export const crocodialLeadsV2QuerySchema = z
   .object({
     scope: z.enum(['MINE', 'TEAM', 'DEPARTMENT', 'ALL']).optional(),
@@ -4517,6 +4525,10 @@ export const crocodialCallsQuerySchema = z
     to: isoDate.optional(),
     personIds: csvOf(uuidSchema).optional(),
     departmentId: uuidSchema.optional(),
+    /** (20270402000100) the Crocodial Admin account (connection), one of its branches, and the Sales / Support division of the mapping */
+    connectionId: uuidSchema.optional(),
+    branchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    division: crocodialDivisionSchema.optional(),
     tagIds: csvOf(uuidSchema).optional(),
     stages: csvOf(z.enum(LEAD_STATUSES), 4).optional(),
     crocStatuses: csvOf(z.string().min(1).max(80)).optional(),
@@ -4531,6 +4543,24 @@ export const crocodialCallsQuerySchema = z
   })
   .strict();
 
+// ---- Telecaller <-> Business Associate synchronisation (20270327000100)
+// a page number is capped so the offset can never overflow the database's integer
+const syncPageParams = { ...pageParams, page: z.coerce.number().int().min(1).max(100000).default(1) };
+export const baAssignedLeadsQuerySchema = z
+  .object({
+    search: trimmed(120).optional(),
+    temperature: z.enum(LEAD_TEMPERATURES).optional(),
+    demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
+    demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
+    ...syncPageParams
+  })
+  .strict();
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
+export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
+export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
+export const telecallerDemoRequiredSchema = z.object({ required: z.boolean().default(true), note: optionalText(1000) }).strict();
+export const telecallerBaLinkSchema = z.object({ baId: uuidSchema.nullable() }).strict();
 // ---- (20270323000100) Accounts desk: manual income, expense sides, GST tracking, customer history (the database checks the accountant)
 const pastIsoDate = isoDate.refine(v => {
   const d = new Date(`${v}T00:00:00`);
@@ -4598,3 +4628,88 @@ export const deskCustomersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+
+// ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
+export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
+
+// ---- Daily Report: Previous Reports (migration 20270326000100): the author's own reports, edit and resubmit ----
+export const PREVIOUS_REPORT_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'RETURNED', 'RESUBMITTED'] as const;
+export const previousReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    status: z.enum(PREVIOUS_REPORT_STATUSES, { message: 'Choose a valid approval status.' }).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10)
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type PreviousReportsQuery = z.infer<typeof previousReportsQuerySchema>;
+/** Edit and resubmit: only the three fields change (the report date, the tasks and the title stay as submitted). */
+export const previousReportEditSchema = z
+  .object({
+    workCompleted: z.string().max(4000, 'Keep each field under 4000 characters.'),
+    pendingWork: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    remarks: z.string().max(4000, 'Keep each field under 4000 characters.').nullable().optional(),
+    expectedRevision: z.number().int().min(1).optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => addReportWordIssues(ctx, { workCompleted: v.workCompleted, pendingWork: v.pendingWork, remarks: v.remarks }));
+export type PreviousReportEditInput = z.infer<typeof previousReportEditSchema>;
+
+// ---- Supervision of the unified departments (International, Reseller) ----------------------------------------------------------
+export const unifiedSupervisionQuerySchema = z
+  .object({
+    section: z.enum(['OVERVIEW', 'TEAM', 'SALES', 'SUPPORT', 'TASKS', 'REPORTS', 'PERFORMANCE', 'MEETINGS']).default('OVERVIEW'),
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    personId: uuidSchema.optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use the date format YYYY-MM-DD.').optional()
+  })
+  .strict();
+export type UnifiedSupervisionQuery = z.infer<typeof unifiedSupervisionQuerySchema>;
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
+const dswRangeOk = (v: { from: string; to: string }) => v.from <= v.to;
+const dswRangeShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 <= 30;
+export const dswWeekQuerySchema = z.object({ from: isoDate, to: isoDate }).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] });
+export const dswReportQuerySchema = z.object({
+  from: isoDate,
+  to: isoDate,
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT'], { message: 'Choose an individual, team or department report.' }),
+  subjectId: uuidSchema.optional()
+}).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] })
+  .refine(v => v.type !== 'INDIVIDUAL' || !!v.subjectId, { message: 'Choose the employee.', path: ['subjectId'] });
+export type DswReportQuery = z.infer<typeof dswReportQuerySchema>;
+export const dswForwardSchema = z.object({
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT'], { message: 'Choose an individual, team or department report.' }),
+  subjectId: uuidSchema.nullable().optional(),
+  from: isoDate,
+  to: isoDate,
+  targets: z.array(z.enum(['HR', 'SUPER_ADMIN'])).min(1, 'Choose HR, the Super Admin, or both.').max(2),
+  requestId: uuidSchema
+}).strict()
+  .refine(dswRangeOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(dswRangeShort, { message: 'Choose at most 31 days.', path: ['to'] })
+  .refine(v => v.type !== 'INDIVIDUAL' || !!v.subjectId, { message: 'Choose the employee.', path: ['subjectId'] });
+export type DswForwardInput = z.infer<typeof dswForwardSchema>;
+export const dswForwardsQuerySchema = z.object({
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  type: z.enum(['INDIVIDUAL', 'TEAM', 'DEPARTMENT']).optional(),
+  reviewStatus: z.enum(['PENDING', 'REVIEWED']).optional(),
+  departmentId: uuidSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20)
+}).strict();
+export type DswForwardsQuery = z.infer<typeof dswForwardsQuerySchema>;
+export const dswReviewSchema = z.object({
+  remarks: z.string().trim().max(2000, 'Keep the remarks under 2000 characters.').nullable().optional(),
+  reviewed: z.boolean()
+}).strict().refine(v => v.reviewed || !!v.remarks, { message: 'Write a remark or mark the report reviewed.', path: ['remarks'] });
+export const dswHrRecipientSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();

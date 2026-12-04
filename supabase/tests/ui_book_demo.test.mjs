@@ -51,7 +51,12 @@ async function api(route) {
     if (taken) { taken = false; return route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'CONFLICT', message: 'That time was just taken. Choose another time.' } }) }); }
     return ok(demo, 201);
   }
-  if (p === '/demo-pipeline/mine') return ok({ total: 1, items: [demo] });
+  // My Demos reads the lead's synchronised demo status (20270327000100), not only the demos this telecaller booked
+  if (p === '/telecaller/demos') return ok({ total: 1, page: 1, pageSize: 20, items: [{ id: 'c-1', leadId: 'lead-1', clientName: 'Gupta', businessName: 'Gupta Sweets', phone: '+971501234567', email: null, leadTemperature: 'HOT',
+    demoStatus: 'DEMO_SCHEDULED', demoStatusChangedAt: '2026-11-29T10:00:00Z', businessAssociate: { id: 'ba', name: 'Bina BA' }, followUpDate: null, lastUpdated: '2026-11-29T10:00:00Z',
+    demo: { id: 'd-1', title: 'Demo', status: 'SCHEDULED', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', mode: 'ONLINE', location: 'Google Meet', meetingLink: null, rescheduleCount: 0, noShow: null, feedback: null,
+      followUpNotes: null, updatedAt: '2026-11-29T10:00:00Z', service: 'Starter package', language: 'ta', clientLocalStart: 'Wed 02 Dec 2026, 10:00 AM', youInterpret: true } }] });
+  if (p === '/telecaller/demo-metrics') return ok({ totalLeads: 3, myDemos: 1, demosRequired: 0, demosScheduled: 1, demosCompleted: 0, demosCancelled: 0 });
   return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `unexpected ${p}` } }) });
 }
 

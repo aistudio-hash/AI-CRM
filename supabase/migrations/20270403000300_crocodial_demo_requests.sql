@@ -4,7 +4,7 @@
 -- attending pays the existing DEMO_COMPLETED split to the Business Associate and to the request's Telecaller (the Telecaller the lead was
 -- assigned to in Crocodial when it was marked; the Team Lead may change it with a reason). Nothing is written to Crocodial: the Telecaller
 -- is reminded to update the status there, and the request shows "Crocodial not updated yet" until a sync sees it. Pay never waits for it.
--- docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md, section 3. Run after 20270325000200. Additive; safe to run twice.
+-- docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md, section 3. Run after 20270403000200. Additive; safe to run twice.
 --
 -- * crocodial_demo_statuses: which Crocodial status means DEMO_SCHEDULED / DEMO_DONE, per connection (Super Admin / managing CEO).
 -- * crocodial_demo_requests: one per lead while OPEN or ASSIGNED; closed as COMPLETED / CANCELLED (from the demo) or DISMISSED (Team Lead).

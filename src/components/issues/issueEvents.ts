@@ -2,6 +2,7 @@ import { openReview } from '../hr/reviews/reviewUi';
 import { openHrTab } from '../hr/hrTabEvents';
 import { useEffect } from 'react';
 import { openReports } from '../reports/reportEvents';
+import { requestDswForward } from '../reports/dsWeekly/dswEvents';
 import { openAiStudio } from '../ai-studio/aiStudioEvents';
 import { openAttendance } from '../attendance/attendanceEvents';
 import { openAds } from '../ai-design-studio/adsEvents';
@@ -10,6 +11,7 @@ import { openWorkUpdate } from '../tasks/workUpdateEvents';
 import { openBugs } from '../bugs/bugEvents';
 import { openNotice } from '../notices/noticeEvents';
 import { openWallet, openWalletAdmin } from '../wallet/walletEvents';
+import { openSync, syncTargetOf } from '../business-associate/syncEvents';
 
 /** Other screens (a notification) can open the Raise an Issue page on one of the employee's own issues or meeting requests. */
 export const OPEN_ISSUES_EVENT = 'crm:open-issues';
@@ -69,12 +71,23 @@ export function useOpenHrCaseRequest(show: (detail: OpenHrCaseDetail) => void) {
 const EMPLOYEE_SIDE = new Set(['EMPLOYEE_ISSUE_UPDATED', 'EMPLOYEE_MEETING_UPDATED']);
 /** A notification about an employee issue or meeting request: open the right page on it. Returns false for any other notification. */
 export function openFromNotification(n: { type: string; entityType: string | null; entityId: string | null }): boolean {
+  // a lead handed to a Business Associate, a demo status change (20270327000100): the Assigned Leads / Demo Management / My Demos page, on that lead
+  const sync = syncTargetOf(n);
+  if (sync) { openSync(sync); return true; }
   // AI Design Studio (clients, notices, assignments, reports, issues): open its dashboard on the record
   if (n.entityType?.startsWith('ads_')) { openAds({ entityType: n.entityType, id: n.entityId ?? undefined }); return true; }
   // a work report notification (submitted, decided, sent back, package sent) opens the Reports page, on the report when it names one
   // a weekly report that reached HR opens HR's Performance Reviews; the consolidated report / analysis opens the Super Admin's Reports & Performance
   if (n.entityType === 'work_report_package' && n.type === 'REPORT_WEEKLY_SENT_TO_HR') { openHrCase({ section: 'reviews' }); return true; }
   if (n.entityType === 'hr_consolidated_report') { openReports({}); return true; }
+  // (20270328000100) a forwarded Design Studio weekly report: HR's Department Weekly Reports, the Superadmin's Reports & Performance, or (a review)
+  // the Department Head's Weekly Reports; each page opens the report it is asked for
+  if (n.entityType === 'dsw_forward') {
+    requestDswForward(n.entityId ?? null);
+    if (n.type === 'DSW_WEEKLY_REPORT_RECEIVED') openHrTab('hr_department_weekly');
+    openReports({});
+    return true;
+  }
   // AI Studio: a task or a daily report opens its page of the AI Studio dashboard, on that item
   // an attendance reminder (Punch In, lunch, Punch Out) opens the person's own attendance
   if (n.entityType === 'attendance') { openAttendance(); return true; }

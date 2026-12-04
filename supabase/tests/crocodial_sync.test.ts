@@ -188,7 +188,7 @@ function stubDb(begins: Record<string, any> = {}) {
   const rm = TO_STORE.remarks.map(TO_STORE.remarks.schema.parse({ id: 7, written_by: { id: 371 }, remark: 'Interested' }));
   check(rm.writtenBy === 371, 'a remark keeps who wrote it');
   check(!TO_STORE['call-logs'].schema.safeParse({ id: 'x' }).success, 'a row without a valid id is refused');
-  // (20270325000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
+  // (20270403000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
   const owner = TO_STORE_EXTRA.leads(TO_STORE.leads.schema.parse({ id: 2, assigned_to: { id: 340, name: 'Owner' }, created_by: { id: 340, name: 'Owner' }, latest_remark: 'Demo on Friday' }));
   check(owner.latestRemark === 'Demo on Friday' && owner.assignedToName === 'Owner' && owner.createdByName === 'Owner', 'a lead keeps its latest remark and the people\'s names', owner);
   const call = TO_STORE_EXTRA['call-logs'](TO_STORE['call-logs'].schema.parse({ id: 3, called_by: { id: 340, name: 'Owner' } }));

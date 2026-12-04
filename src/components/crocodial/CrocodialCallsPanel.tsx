@@ -6,6 +6,7 @@ import { crocodialApi, pipelineApi } from '../../lib/api/endpoints';
 import { TagChip } from '../leadTags/TagChip';
 import { FilterChips, FilterDrawer, MultiSelect, tagOptions, type FilterChip } from '../leadTags/TagFilters';
 import { useLeadTags } from '../leadTags/useLeadTags';
+import { CrocodialSourceFilters, NO_CROC_SOURCE, crocSourceChips, crocSourceParams, useCrocodialFilterOptions, type CrocSource } from './CrocodialSourceFilters';
 import { LEAD_STATUS_LABEL } from '../team-member/pipeline/shared';
 
 /**
@@ -38,8 +39,9 @@ interface Filters {
   linked: '' | 'LINKED' | 'UNLINKED';
   duration: keyof typeof DURATIONS | string;
   sort: string;
+  source: CrocSource;
 }
-const NONE: Filters = { personIds: [], tagIds: [], stages: [], crocStatuses: [], callTypes: [], connected: '', linked: '', duration: '', sort: 'newest' };
+const NONE: Filters = { source: NO_CROC_SOURCE, personIds: [], tagIds: [], stages: [], crocStatuses: [], callTypes: [], connected: '', linked: '', duration: '', sort: 'newest' };
 const sel = 'px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm';
 
 export const CrocodialCallsPanel: React.FC<{
@@ -59,6 +61,8 @@ export const CrocodialCallsPanel: React.FC<{
   const [error, setError] = useState('');
   const [n, setN] = useState(0);
   const { tags, byId } = useLeadTags(departmentId);
+  // (20270402000100) Crocodial account / branch / division: real combinations only (not on one person's own page)
+  const sourceOptions = useCrocodialFilterOptions(!personId);
   const key = JSON.stringify([f, from, to, departmentId, personId]);
   useEffect(() => setPage(1), [key]);
   useEffect(() => {
@@ -69,7 +73,7 @@ export const CrocodialCallsPanel: React.FC<{
     const csv = (a: string[]) => (a.length ? a.join(',') : undefined);
     crocodialApi
       .calls({
-        from, to, departmentId,
+        from, to, departmentId, ...crocSourceParams(f.source),
         personIds: personId ?? csv(f.personIds),
         tagIds: csv(f.tagIds), stages: csv(f.stages), crocStatuses: csv(f.crocStatuses), callTypes: csv(f.callTypes),
         connected: f.connected || undefined, linked: f.linked || undefined, minSeconds, maxSeconds,
@@ -86,6 +90,7 @@ export const CrocodialCallsPanel: React.FC<{
   const crocOptions = useMemo(() => statuses.map(x => ({ id: x.status, label: x.status })), [statuses]);
 
   const chips: FilterChip[] = [
+    ...crocSourceChips(f.source, sourceOptions, p => set({ source: { ...f.source, ...p } })),
     ...f.personIds.map(id => ({ key: `p:${id}`, label: `Employee: ${people?.find(p => p.id === id)?.name ?? 'Employee'}`, onRemove: () => set({ personIds: f.personIds.filter(x => x !== id) }) })),
     ...f.tagIds.map(id => ({ key: `t:${id}`, label: `Lead tag: ${byId.get(id)?.label ?? 'Unknown tag'}`, onRemove: () => set({ tagIds: f.tagIds.filter(x => x !== id) }) })),
     ...f.stages.map(s => ({ key: `s:${s}`, label: `Counts as: ${LEAD_STATUS_LABEL[s as LeadStatus]}`, onRemove: () => set({ stages: f.stages.filter(x => x !== s) }) })),
@@ -105,6 +110,7 @@ export const CrocodialCallsPanel: React.FC<{
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <FilterDrawer activeCount={chips.length} label="Call filters">
+          {!personId && <CrocodialSourceFilters options={sourceOptions} departmentId={departmentId} value={f.source} onChange={source => set({ source })} />}
           {people && people.length > 1 && !personId && (
             <MultiSelect label="Employee" testId="croc-calls-person" options={people.map(p => ({ id: p.id, label: p.name }))} value={f.personIds} onChange={personIds => set({ personIds })} searchPlaceholder="Search employees" />
           )}

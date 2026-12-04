@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarClock, ClipboardList, FileSignature, FileText, PlusCircle } from 'lucide-react';
-import { BA_STAGE_LABELS, type BaHome, type SubscriptionList } from '../../../shared/contracts';
+import { BA_STAGE_LABELS, type BaDashboardMetrics, type BaHome, type SubscriptionList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, pipelineApi } from '../../lib/api/endpoints';
 import { useAuth } from '../../context/AuthContext';
@@ -17,6 +17,8 @@ import { BA_CHANGED } from './ui';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { Paged } from '../common/Paged';
+import { useLiveReload } from '../../lib/useLiveReload';
+import { BaMetricCards } from './SyncParts';
 
 const greeting = () => {
   const h = new Date().getHours();
@@ -44,11 +46,14 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const { kpis, followUps, target, activities, leadSources } = workspace;
   const [subs, setSubs] = useState<SubscriptionList | null>(null);
   const [data, setData] = useState<BaHome | null>(null);
+  const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
   const load = useCallback(() => {
     setError(null);
     businessAssociateApi.home().then(d => alive.current && setData(d), err => alive.current && setError(errorMessage(err)));
+    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list
+    businessAssociateApi.metrics().then(m => alive.current && setMetrics(m), () => undefined);
     // the subscription counts are an extra: if they cannot be read the tiles show a dash, the rest of Home still works
     pipelineApi.subscriptionsList({ pageSize: 1 }).then(d => alive.current && setSubs(d), () => undefined);
   }, []);
@@ -65,6 +70,8 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
     };
   }, [load]);
 
+  // new leads, demo changes and the counts arrive without a refresh
+  useLiveReload(load, ['ba_contacts', 'ba_demos']);
   const first = (profile?.fullName || '').split(' ')[0];
   return (
     <div className="space-y-6">
@@ -74,6 +81,10 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       {/* Crocodial call activity next to the CRM's own demos (demo counts come from the CRM demo schedule, never from Crocodial) */}
       <CrocodialActivityPanel showDemos />
       <CrocodialLeadsPanel />
+      <section aria-label="Assigned leads and demos" className="space-y-2">
+        <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
+        <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+      </section>
       {data && (
         <>
           <section aria-label="Sales summary" className="grid grid-cols-2 xl:grid-cols-4 gap-4">

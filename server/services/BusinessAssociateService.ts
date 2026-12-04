@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type {
-  BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baContactUpdateSchema, baResearchSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema,
+  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
@@ -35,6 +35,24 @@ export class BusinessAssociateService {
   ) {}
 
   home(): Promise<BaHome> { return this.repo.home(); }
+
+  // ---- Telecaller <-> Business Associate synchronisation: both dashboards read the same lead / contact / demo rows (20270327000100)
+  assignedLeads(query: unknown): Promise<BaAssignedLeadList> { return this.repo.assignedLeads(parse(baAssignedLeadsQuerySchema, query ?? {})); }
+  metrics(): Promise<BaDashboardMetrics> { return this.repo.metrics(); }
+  setDemoWorkflowStatus(contactId: unknown, body: unknown): Promise<TelecallerDemoRow> {
+    const b = parse(baDemoWorkflowStatusSchema, body);
+    return this.repo.setDemoWorkflowStatus(parse(uuidSchema, contactId), b.status, b.note ?? null);
+  }
+  addDemoSummary(demoId: unknown, body: unknown): Promise<BaDemo> { return this.repo.addDemoSummary(parse(uuidSchema, demoId), parse(baDemoSummarySchema, body).summary); }
+  touchContact(contactId: unknown, body: unknown) { const b = parse(baContactTouchSchema, body); return this.repo.touchContact(parse(uuidSchema, contactId), b.channel, b.note ?? null); }
+  telecallerDemos(query: unknown): Promise<TelecallerDemoList> { return this.repo.telecallerDemos(parse(telecallerDemosQuerySchema, query ?? {})); }
+  telecallerDemoMetrics(): Promise<TelecallerDemoMetrics> { return this.repo.telecallerDemoMetrics(); }
+  demoRequired(leadId: unknown, body: unknown): Promise<TelecallerDemoRow> {
+    const b = parse(telecallerDemoRequiredSchema, body ?? {});
+    return this.repo.demoRequired(parse(uuidSchema, leadId), b.required, b.note ?? null);
+  }
+  baLinks(): Promise<TelecallerBaLink[]> { return this.repo.baLinks(); }
+  setBaLink(telecallerId: unknown, body: unknown) { return this.repo.setBaLink(parse(uuidSchema, telecallerId), parse(telecallerBaLinkSchema, body).baId); }
   assignees(): Promise<BaAssignee[]> { return this.repo.assignees(); }
   convertLead(leadId: unknown, body: unknown) {
     const i = parse(baConvertSchema, body ?? {});
