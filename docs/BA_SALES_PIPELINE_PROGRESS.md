@@ -127,9 +127,9 @@ A page per lead (opened from the lead page and from the Scope research panel) th
 no credits) and lists the social links found. Every finding is Found / Not found on the home page / Unknown with its source and time.
 
 - **Files:** `server/ba/digitalProfile.ts`, `src/lib/baDigitalProfile.ts`, `src/components/business-associate/DigitalProfilePage.tsx`, the BA block of `shared/{contracts,validation}.ts`,
-  repository / service / controller / route / `src/lib/api/endpoints.ts`, `supabase/migrations/20270401000200_ba_digital_profile.sql`,
+  repository / service / controller / route / `src/lib/api/endpoints.ts`, `supabase/migrations/20270402000200_ba_digital_profile.sql`,
   `supabase/tests/ba_digital_profile.test.ts` (73 checks) and `ba_digital_profile_test.sql` (one line each in `run-unit.sh` and `run.sh`).
-- **Migration `20270401000200_ba_digital_profile.sql`:** run by the owner on their Supabase test project (3 Dec 2026). Safe to run twice. Until it is run the page says it is not set up.
+- **Migration `20270402000200_ba_digital_profile.sql`:** run by the owner on their Supabase test project (3 Dec 2026). Safe to run twice. Until it is run the page says it is not set up.
 - **Results (local, Windows, PostgreSQL 16 scratch cluster):** unit file 74 ok; `npm run typecheck` clean; `vite build` passed; clean rebuild of all migrations + the Business Associate
   suites + the new SQL suite exit 0.
 - **Browser check (local app, owner's Supabase test project, signed in as QA Business Associate, one made-up `[SAMPLE]` lead assigned directly in the database):**
@@ -158,7 +158,7 @@ Design `docs/superpowers/specs/2026-12-03-ba-research-engine-design.md` (owner's
   Chromium was installed with `npx playwright-core install chromium` into the user's `ms-playwright` folder. Smoke test: python.org loads in about 3 s at a phone width and the browser closes.
 - **Built (step 4, first part):** `research-worker/src/probe.mjs` (booking, WhatsApp, chat, shop, contact form, fit at 390 px; findings in the `ResearchFinding` shape) + `research-worker/test/probe.test.mjs`
   (6 checks on fixture pages, no network; run with `node test/probe.test.mjs` in that folder). Real-site run on python.org: five Not Detected, mobile fit Verified.
-- **Built (step 3):** migration `20270401000300_ba_research_jobs.sql` (jobs and reports, one active job per client, 20 runs a day, worker steps claim/progress/finish for the service key only),
+- **Built (step 3):** migration `20270402000300_ba_research_jobs.sql` (jobs and reports, one active job per client, 20 runs a day, worker steps claim/progress/finish for the service key only),
   API `GET/POST/DELETE /ba/contacts/:id/research-job`, the page `ResearchWorkspacePage.tsx` (from the owner's mock-up: status strip, 8 summary cards, 10 tabs, real stage, "worker offline" notice,
   not-set-up message; sections without a stored source say "Not researched yet"), helpers `src/lib/baResearch.ts`. Reached from the lead page button "Business research".
   Tests: `ba_research_job_test.sql` (RED then GREEN, migration run twice), `ba_research_view.test.ts` (11), `ba_research_recommend.test.ts` (9); typecheck and `vite build` clean.
@@ -181,7 +181,7 @@ Design `docs/superpowers/specs/2026-12-03-ba-research-engine-design.md` (owner's
   A competitor failure never fails the job. Report gets `competitors` (type `ResearchCompetitorSection`, no migration: the report is JSON). Page: "Competitors identified" card, Competitors tab with the comparison table (client first) and plain insights such as "3 of 3 competitors whose website could be checked show online booking; not detected on this client's pages" (`comparisonTable`, `competitorInsights` in `src/lib/baResearch.ts`).
   Checks: worker 105 (competitors 23, runner 18), view 21. **Real run:** lead set to "Dental clinic", Pune; the worker returned 6 clinics (3 with readable websites, 1 unable to verify, 2 with no website listed) and the page showed the table and 3 insights.
   **Free-service reality:** the public Overpass servers are slow and flaky (30-50 s on the main one, one mirror had a broken database, repeated test calls got rate-limited), so a run can end with "Unable to verify: the free map service is busy" and then needs a retry later. Retry of failed checks is not built yet. Do not run it in a tight loop (fair use).
-- **Retry failed checks (3 Dec 2026):** migration `20270401000400_ba_research_retry.sql` (**the owner must run it**; needs `20270401000300` first): `ba_research_jobs.retry`, `ba_research_retry(p_contact)` (own client only, needs a saved report, one active job per client, counts towards the 20 runs a day), and `ba_research_claim` now returns `retry` and `previous` (the latest saved report; null for a normal run).
+- **Retry failed checks (3 Dec 2026):** migration `20270402000400_ba_research_retry.sql` (**the owner must run it**; needs `20270402000300` first): `ba_research_jobs.retry`, `ba_research_retry(p_contact)` (own client only, needs a saved report, one active job per client, counts towards the 20 runs a day), and `ba_research_claim` now returns `retry` and `previous` (the latest saved report; null for a normal run).
   API `POST /ba/contacts/:id/research-job/retry`. Worker (`run.mjs`): a retry redoes only what was "Unable to verify" (the client site if any page check failed, a failed competitor lookup as a whole, each competitor site that did not answer), merges into the saved report (`mergeFindings`: a new verdict replaces an old one, a new failure never replaces a verdict),
   keeps earlier sources, works out recommendations again and stores a NEW report (the earlier one stays). Own stages: Reading saved research / Retrying website check / Retrying competitor checks / Identifying digital opportunities / Generating final report. A retry with no saved report runs as a full run.
   Page: "Retry failed checks (N)" next to Refresh when something failed (`failedChecks` in `src/lib/baResearch.ts`: Unable to verify findings, failed competitor lookup, competitor sites that did not answer; restricted / to-confirm / no-website are not counted), the failed checks are named in the status strip, and the job reads "Retry of failed checks: ...".
@@ -223,12 +223,12 @@ Design `docs/superpowers/specs/2026-12-03-ba-research-engine-design.md` (owner's
 
 ## Stop point, 4 Dec 2026 (afternoon): ready for the owner's local test, nothing committed since 5ffa4e98
 Branch `claude/ba-digital-profile`. Commits so far are local only (never pushed). **Uncommitted:** the pitch storage (migration
-`20270401000500_ba_research_pitch.sql`, its API, `ba_research_pitch_test.sql`), the report's 11 sections and pitch guide (`ResearchWorkspacePage.tsx`,
+`20270402000500_ba_research_pitch.sql`, its API, `ba_research_pitch_test.sql`), the report's 11 sections and pitch guide (`ResearchWorkspacePage.tsx`,
 `baPitch.ts`, `baResearch.ts` `trustedReport`), the identity check (`research-worker/src/cq.mjs` `identityCheck`, `run.mjs` `recommendFor`), the demo
 detail "Business research" button, and two fixes in shared files: `vite.config.ts` (the dev API now receives `CRM_ENVIRONMENT`,
 `PRODUCTION_SUPABASE_HOST` and the staging e-mail settings; before, a local run against staging behaved like production) and `scripts/copy-ocr-assets.mjs`
 (paths with spaces; `npm run dev` / `npm run build` now work in this folder).
-- **Owner runs** `20270401000500_ba_research_pitch.sql` on AI-CRM-STAGING before testing pitch saving (the page says it is not set up until then).
+- **Owner runs** `20270402000500_ba_research_pitch.sql` on AI-CRM-STAGING before testing pitch saving (the page says it is not set up until then).
 - **Local run:** `.claude/launch.json` in the outer folder (name `crm-dev`, http://localhost:3000); worker: `cd research-worker; npm run build; node --env-file=../.env.local src/worker.mjs`.
 - **n8n:** read on 4 Dec (see `BA_RESEARCH_REUSE_COMPARISON.md` section 9): every code step is generated from the engine already vendored; not used.
 - **Test data written to staging:** two research jobs and reports for `[SAMPLE] Example Traders` (no requester), from worker runs with `RESEARCH_REUSE=0`.

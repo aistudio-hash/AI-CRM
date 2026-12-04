@@ -75,7 +75,7 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
     setSaved(undefined); setErr(null); setNote(null); setConfirmReplace(false);
     const show = (p: BaResearchPitch | null) => { const d = readDraft(); setText(d?.text ?? p?.body ?? built); setTextFrom(d ? d.reportId : p ? p.reportId : reportId); };
     businessAssociateApi.researchPitch(contactId).then(p => { if (live) { setSaved(p); show(p); } },
-      e => { if (live) { setSaved(null); show(null); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270401000500). You can still edit and copy it.' : errorMessage(e)); } });
+      e => { if (live) { setSaved(null); show(null); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270402000500). You can still edit and copy it.' : errorMessage(e)); } });
     return () => { live = false; };
   }, [contactId, reportId, built]); // eslint-disable-line react-hooks/exhaustive-deps
   if (saved === undefined) return <Spinner label="Loading the pitch…" />;

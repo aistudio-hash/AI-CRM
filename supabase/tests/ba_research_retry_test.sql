@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate research: retry of failed checks (migration 20270401000400). Only the Business Associate the client is assigned to may ask for it,
+-- Business Associate research: retry of failed checks (migration 20270402000400). Only the Business Associate the client is assigned to may ask for it,
 -- only when a saved report exists, it shares the one-active-job rule and the daily limit with a normal run, the worker is told it is a retry and is handed the
 -- saved report, a normal run is handed nothing, and the migration is safe to run twice.
 -- Runs after the research jobs suite (uses the contact "Hot Customer" (BA Beta)).
@@ -10,7 +10,7 @@
 reset role;
 -- The research jobs suite re-runs its own migration (to prove it is safe twice), which puts the older function definitions back; in production the newer
 -- migration runs after it, so run it here too before testing.
-\i supabase/migrations/20270401000400_ba_research_retry.sql
+\i supabase/migrations/20270402000400_ba_research_retry.sql
 delete from public.ba_research_reports;
 delete from public.ba_research_jobs;
 
@@ -73,7 +73,7 @@ select test.must_fail($$select ba_research_retry(gen_random_uuid())$$, 'an anony
 \echo '   the migration is safe to run twice'
 reset role;
 select count(*) as before_jobs from public.ba_research_jobs \gset
-\i supabase/migrations/20270401000400_ba_research_retry.sql
+\i supabase/migrations/20270402000400_ba_research_retry.sql
 select test.check((select count(*) from public.ba_research_jobs) = :before_jobs, 'running the migration again changes nothing');
 delete from public.ba_research_reports;
 delete from public.ba_research_jobs;

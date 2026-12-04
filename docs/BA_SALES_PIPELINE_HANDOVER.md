@@ -191,11 +191,13 @@ Branch `claude/ba-digital-profile`. **Nothing is committed** (the whole branch, 
 
   | Old name (already run on the staging database under it, where noted) | New name |
   |---|---|
-  | `20270328000100_ba_sales_pipeline.sql` (run) | `20270401000100_ba_sales_pipeline.sql` |
-  | `20270329000100_ba_digital_profile.sql` (run) | `20270401000200_ba_digital_profile.sql` |
-  | `20270330000100_ba_research_jobs.sql` (run) | `20270401000300_ba_research_jobs.sql` |
-  | `20270331000100_ba_research_retry.sql` (run) | `20270401000400_ba_research_retry.sql` |
+  | `20270328000100_ba_sales_pipeline.sql` (run) | `20270402000100_ba_sales_pipeline.sql` |
+  | `20270329000100_ba_digital_profile.sql` (run) | `20270402000200_ba_digital_profile.sql` |
+  | `20270330000100_ba_research_jobs.sql` (run) | `20270402000300_ba_research_jobs.sql` |
+  | `20270331000100_ba_research_retry.sql` (run) | `20270402000400_ba_research_retry.sql` |
+  | (new, 4 Dec) `ba_research_pitch` (run) | `20270402000500_ba_research_pitch.sql` |
 
   Nothing records migration file names in the database (they are pasted in the SQL editor, or applied in name order by `scripts/staging/apply-migrations.sh` on an empty database), so a file already run does not need running again. The dated sections above keep the old names as history.
+- **Renamed a second time (4 Dec, before the push):** `staging` then gained `20270401000100_crocodial_unified_departments.sql`, so all five moved from `202704010001..0500` to `202704020001..0500` (the names in the table). Again only names and header comments changed; all five are already on the staging database.
 - `claude/ba-sales-pipeline`: `origin/staging` merged in, rename committed. `claude/ba-digital-profile`: work committed, then `claude/ba-sales-pipeline` merged in, renames committed. **Neither branch is pushed** (owner's decision, 4 Dec 2026).
 - When pushing: open the digital-profile PR with base `claude/ba-sales-pipeline` until that PR is merged into `staging`, then switch the base to `staging`.

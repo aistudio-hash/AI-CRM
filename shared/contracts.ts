@@ -4216,7 +4216,7 @@ export interface BaClientResearch {
   /** true when this is a stored result (no new web search was made) */
   cached: boolean;
 }
-// ---- Business Associate: Digital Profile (20270401000200): what the client's website and social presence show, each finding with its source and time
+// ---- Business Associate: Digital Profile (20270402000200): what the client's website and social presence show, each finding with its source and time
 export type DpStatus = 'FOUND' | 'NOT_FOUND' | 'UNKNOWN';
 export type DpGroup = 'BASICS' | 'CONTENT' | 'MOBILE' | 'CONTACT' | 'TOOLS' | 'FILES';
 export interface DpCheck {
@@ -4254,7 +4254,7 @@ export interface BaDigitalProfile {
   createdAt: string;
 }
 
-// ---- Business Associate: research jobs and reports (20270401000300)
+// ---- Business Associate: research jobs and reports (20270402000300)
 export type ResearchState = 'VERIFIED_PRESENT' | 'NOT_DETECTED' | 'NO_VERIFIED_RESULT' | 'UNABLE_TO_VERIFY' | 'ACCESS_RESTRICTED' | 'NOT_APPLICABLE' | 'REQUIRES_CONFIRMATION';
 export type ResearchFindingKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'google_listing' | 'instagram' | 'social_activity' | 'ads_pixel' | 'ecommerce' | 'contact_form' | 'mobile';
 /** One thing the research looked for: what it found, where, and when. Nothing is a finding without its evidence. */
@@ -4356,7 +4356,7 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
-/** The sales pitch the Business Associate saved (20270401000500). reportId: the research report it was written from. */
+/** The sales pitch the Business Associate saved (20270402000500). reportId: the research report it was written from. */
 export interface BaResearchPitch {
   contactId: string;
   reportId: string | null;

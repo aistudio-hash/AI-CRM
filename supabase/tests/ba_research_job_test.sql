@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate research jobs and reports (migration 20270401000300): who may queue, cancel and read research, one active job per client,
+-- Business Associate research jobs and reports (migration 20270402000300): who may queue, cancel and read research, one active job per client,
 -- the daily limit, the worker's claim / progress / finish steps (service role only), partial results kept, and that the migration is safe to run twice.
 -- Runs after the digital profile suite (uses the contacts "Hot Customer" (BA Beta) and "Second Qualified").
 -- =============================================================================
@@ -101,7 +101,7 @@ select test.check((select x ->> 'business' from ba_research_claim('worker-3') x)
 
 \echo '   the migration is safe to run twice'
 select count(*) as before_jobs from public.ba_research_jobs \gset
-\i supabase/migrations/20270401000300_ba_research_jobs.sql
+\i supabase/migrations/20270402000300_ba_research_jobs.sql
 select test.check((select count(*) from public.ba_research_jobs) = :before_jobs, 'running the migration again changes nothing');
 delete from public.ba_research_reports;
 delete from public.ba_research_jobs;
