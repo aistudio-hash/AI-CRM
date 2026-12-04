@@ -27,6 +27,46 @@
 -- Reviews (Team Lead / Department Head approval) are kept as information and for the weekly cycle; they never decide visibility.
 -- =============================================================================
 
+-- 0. Preflight: this migration builds on earlier ones. If one has not been run on this database, stop here with its file name (changing nothing)
+--    instead of failing half-way with "missing FROM-clause entry for table r" (a column of work_reports that does not exist yet).
+do $$
+declare
+  v_missing text[] := '{}';
+  v_col record;
+begin
+  for v_col in
+    select * from (values
+      ('reviewed_by_name', '20261213000100_work_reports.sql'),
+      ('tl_status', '20261217000100_reports_two_level_approval.sql'),
+      ('dh_status', '20261217000100_reports_two_level_approval.sql'),
+      ('tl_reviewer_id', '20261217000100_reports_two_level_approval.sql'),
+      ('dh_reviewer_id', '20261217000100_reports_two_level_approval.sql'),
+      ('first_submitted_at', '20270326000100_daily_report_previous_reports.sql'),
+      ('last_edited_at', '20270326000100_daily_report_previous_reports.sql'),
+      ('edit_count', '20270326000100_daily_report_previous_reports.sql')
+    ) as c(col, file)
+  loop
+    if not exists (select 1 from information_schema.columns
+                   where table_schema = 'public' and table_name = 'work_reports' and column_name = v_col.col) then
+      v_missing := array_append(v_missing, v_col.file);
+    end if;
+  end loop;
+  if to_regclass('public.daily_report_revisions') is null then
+    v_missing := array_append(v_missing, '20270326000100_daily_report_previous_reports.sql');
+  end if;
+  if to_regprocedure('private.report_oh_ids(uuid)') is null and not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+                                                                            where n.nspname = 'private' and p.proname = 'report_oh_ids') then
+    v_missing := array_append(v_missing, '20261230000200_weekly_report_operations_routing.sql');
+  end if;
+  if not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'private' and p.proname = 'report_word_max') then
+    v_missing := array_append(v_missing, '20270312000100_daily_report_form.sql');
+  end if;
+  if cardinality(v_missing) > 0 then
+    raise exception 'Run these earlier migrations first, in order, then run this one again: %',
+      (select string_agg(f, ', ' order by f) from (select distinct unnest(v_missing) as f) d);
+  end if;
+end $$;
+
 -- 5. the three fields: Work Completed 150 words, Work Pending 100 words, Additional Note 50 words
 create or replace function private.report_word_max(p_completed text, p_pending text, p_note text)
 returns void language plpgsql immutable set search_path = '' as $$
