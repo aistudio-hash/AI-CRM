@@ -12,9 +12,10 @@ export function buildPitch(report: BaResearchReport | null): PitchSection[] {
   if (!report) return [];
   const b = report.business;
   const where = [b?.category, b?.city].filter(Boolean).join(', ');
-  const out: PitchSection[] = [{ title: 'Opening', lines: [`I looked at the public online presence of ${b?.name ?? 'this business'}${where ? ` (${where})` : ''} before this conversation, so I can talk about what I actually saw.`] }];
-
   const verified = report.findings.filter(x => x.state === 'VERIFIED_PRESENT').map(x => `${findingLabel(x.key)}: ${x.detail ?? 'verified'}`);
+  const looked = `I looked at the public online presence of ${b?.name ?? 'this business'}${where ? ` (${where})` : ''} before this conversation`;
+  const out: PitchSection[] = [{ title: 'Opening', lines: [verified.length ? `${looked}, so I can talk about what I actually saw.` : `${looked}, but I could not confirm much of it, so I would like to check a few things with you first.`] }];
+
   if (verified.length) out.push({ title: 'What I verified', lines: verified });
 
   const recs = [...report.recommendations].sort((x, y) => ORDER[x.priority] - ORDER[y.priority]);

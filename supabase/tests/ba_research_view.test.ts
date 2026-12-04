@@ -84,7 +84,7 @@ check(failedChecks(null).length === 0 && failedChecks(report([f('website', 'VERI
 const failed = failedChecks(report([f('website', 'UNABLE_TO_VERIFY'), f('chat', 'ACCESS_RESTRICTED'), f('mobile', 'REQUIRES_CONFIRMATION'), f('booking', 'UNABLE_TO_VERIFY')], {
   competitors: { state: 'VERIFIED_PRESENT', detail: null, items: [comp('Alt Dental', 'https://a.example', { website: 'UNABLE_TO_VERIFY' }), comp('Dixit Dental', 'https://d.example'), comp('No Site Dental', null)] }
 }));
-check(failed.join('|') === 'Website|Online appointment booking|Website of Alt Dental', 'unable-to-verify findings and competitor sites are listed; restricted, to-confirm and no-website ones are not', failed);
+check(failed.join('|') === 'Website|Online appointment booking|Competitor website: Alt Dental', 'unable-to-verify findings and competitor sites are listed; restricted, to-confirm and no-website ones are not', failed);
 check(failedChecks(report([f('website', 'VERIFIED_PRESENT')], { competitors: { state: 'UNABLE_TO_VERIFY', detail: 'busy', items: [] } })).join('|') === 'Competitor lookup', 'a failed competitor lookup is one retryable check');
 
 // ---- the worker may be offline

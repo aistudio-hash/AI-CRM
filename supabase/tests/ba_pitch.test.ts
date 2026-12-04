@@ -52,6 +52,9 @@ check(reordered[2].lines.map(l => l.split(':')[0]).join('|') === 'Online booking
 const none = buildPitch(report({ recommendations: [], toConfirm: [] }));
 check(none.map(s => s.title).join('|') === 'Opening|What I verified|Where I see opportunities|Next step' && /No Amuwa service is recommended/.test(none[2].lines.join(' ')), 'with no recommendation the pitch says so and leaves out the empty sections', none.map(s => s.title));
 check(buildPitch(report({ recommendations: [rec(), rec({ serviceName: 'Second', priority: 'MEDIUM' })] }))[3].lines.length === 1, 'the same question is asked once');
+check(/so I can talk about what I actually saw/.test(none[0].lines[0]), 'with verified findings the opening says the BA saw them', none[0]);
+const unverified = buildPitch(report({ findings: [], recommendations: [], toConfirm: [] }))[0].lines[0];
+check(/could not confirm much/.test(unverified) && !/actually saw/.test(unverified), 'with nothing verified the opening does not claim the BA saw anything', unverified);
 
 // a report with nothing verified: no verified section, no invented facts
 const bare = buildPitch(report({ findings: [f('website', 'UNABLE_TO_VERIFY')], recommendations: [], toConfirm: ['website'], business: undefined }));

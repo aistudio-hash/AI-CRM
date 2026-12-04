@@ -67,7 +67,7 @@ export function summaryCards(report: BaResearchReport | null, lastResearched?: s
     { label: 'Google reviews', value: reviewsValue(report, 'count'), tone: 'neutral' },
     { label: 'Competitors identified', value: competitorsValue(report), tone: 'neutral' },
     { label: 'Digital opportunities', value: report ? String(report.recommendations.length) : NONE, tone: 'neutral' },
-    { label: 'Research completeness', value: report ? `${c.resolved} of ${c.total} checks (${c.percent}%)` : NONE, tone: 'neutral' },
+    { label: 'Research completeness', value: report ? `${c.resolved} of ${c.total} client checks (${c.percent}%)` : NONE, tone: 'neutral' },
     { label: 'Last researched', value: lastResearched ?? NONE, tone: 'neutral' }
   ];
 }
@@ -121,7 +121,7 @@ export function failedChecks(report: BaResearchReport | null): string[] {
   const out = report.findings.filter(f => f.state === 'UNABLE_TO_VERIFY').map(f => findingLabel(f.key));
   const c = report.competitors;
   if (c?.state === 'UNABLE_TO_VERIFY') out.push('Competitor lookup');
-  for (const i of c?.items ?? []) if (i.website && i.signals.website === 'UNABLE_TO_VERIFY') out.push(`Website of ${i.name}`);
+  for (const i of c?.items ?? []) if (i.website && i.signals.website === 'UNABLE_TO_VERIFY') out.push(`Competitor website: ${i.name}`);
   return out;
 }
 
