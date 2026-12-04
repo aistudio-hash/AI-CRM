@@ -32,6 +32,8 @@ import { SalesReports } from './SalesReports';
 import { ContactSheets } from '../telecaller/ContactSheets';
 import { ServicePrices } from '../business-associate/ServicePrices';
 import { OperationsDashboard } from '../operations/OperationsDashboard';
+import { UnifiedSupervisionPage } from '../operations/UnifiedSupervisionPage';
+import { employeesApi } from '../../lib/api/endpoints';
 import { WorkUpdatesPanel, useWorkUpdateCounts } from '../tasks/WorkUpdates';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
 import { ActiveFieldVisits } from '../field-visit/ActiveFieldVisits';
@@ -84,6 +86,14 @@ export const SalesHeadDashboard: React.FC = () => {
   // reloaded when the active department changes (a CEO / multi-department head)
   const crocodial = useCrocodialNav(profile?.departmentId ?? null);
   const { counts: pipelineCounts } = usePipelineCounts();
+  // International / Reseller: the supervision page is offered only when the database says this person supervises a unified department
+  const [unifiedDepartments, setUnifiedDepartments] = useState(false);
+  useEffect(() => {
+    if (!operationsHead) return;
+    let live = true;
+    employeesApi.unifiedSupervision({ section: 'TEAM' }).then(d => { if (live) setUnifiedDepartments(d.departments.length > 0); }, () => { if (live) setUnifiedDepartments(false); });
+    return () => { live = false; };
+  }, [operationsHead, userId]);
 
   useEffect(() => {
     const onPop = () => { setPage(parseSalesHeadPage(window.location.pathname, home)); setPersonId(parseSalesHeadPerson(window.location.pathname)); };
@@ -113,10 +123,10 @@ export const SalesHeadDashboard: React.FC = () => {
   // the menu reads in sections, like the Department Head's (see salesHeadNav.ts)
   const groups: ShellNavGroup[] = useMemo(
     () => salesHeadNavGroups({
-      operationsHead, crocodialSelf: crocodial.self, crocodialTeam: crocodial.team, pendingUpdates: updateCounts?.pending || 0,
+      operationsHead, unifiedDepartments, crocodialSelf: crocodial.self, crocodialTeam: crocodial.team, pendingUpdates: updateCounts?.pending || 0,
       reportsBadge, chatUnread, reportsNav: REPORTS_NAV, issuesNav: ISSUES_NAV, chatNav: CHAT_NAV
     }),
-    [chatUnread, operationsHead, reportsBadge, crocodial.self, crocodial.team, updateCounts?.pending]
+    [chatUnread, operationsHead, unifiedDepartments, reportsBadge, crocodial.self, crocodial.team, updateCounts?.pending]
   );
 
   const roleName = operationsHead ? 'Sales CEO' : 'Sales Department Head';
@@ -148,6 +158,7 @@ export const SalesHeadDashboard: React.FC = () => {
       wide
     >
       {page === 'operations' && operationsHead && <OperationsDashboard />}
+      {page === 'unified-supervision' && operationsHead && <UnifiedSupervisionPage />}
       {page === 'overview' && <SalesOverview go={go} />}
       {page === 'leads-list' && <LeadList key={intent.n} initialFilter={intent.filter} go={go} />}
       {page === 'leads-assign' && <LeadAssign />}

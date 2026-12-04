@@ -8432,6 +8432,13 @@ export interface CrocodialCallRow {
   /** the lead's original Crocodial status (now) */
   crocodialStatus: string | null;
 }
+/** (20270402000100) One real Admin account / branch / department / division combination the caller may filter by, with the people mapped in it. */
+export interface CrocodialFilterOption {
+  connectionId: string; connection: string;
+  branchId: number | null; branch: string | null;
+  departmentId: string; department: string;
+  division: CrocodialDivision; people: number;
+}
 export interface CrocodialCallsPage { total: number; from: string; to: string; items: CrocodialCallRow[] }
 
 // ---------------------------------------------------------------------------
@@ -8698,3 +8705,113 @@ export interface PreviousReportDetail extends PreviousReportItem {
   history: { action: string; stage: string | null; by: string | null; at: string; comment: string | null; revision: number; fromStatus: string | null; toStatus: string | null }[];
   revisions: PreviousReportRevision[];
 }
+
+// ---- Supervision of the unified departments (International, Reseller): migration 20270329000100 ----------------------------------
+export type UnifiedSupervisionSection = 'OVERVIEW' | 'TEAM' | 'SALES' | 'SUPPORT' | 'TASKS' | 'REPORTS' | 'PERFORMANCE' | 'MEETINGS';
+export interface UnifiedSupervisionOverviewRow {
+  id: string; name: string; employees: number; present: number; absent: number; late: number;
+  tasksAssigned: number; tasksCompleted: number; tasksPending: number; tasksOverdue: number; reportsSubmitted: number; reportsPending: number;
+  salesActivities: number; supportActivities: number; leads: number; appointments: number; ticketsOpen: number; ticketsResolved: number;
+}
+export interface UnifiedSupervision<Row = Record<string, unknown>> {
+  section: UnifiedSupervisionSection;
+  from: string; to: string; today: string;
+  /** The unified departments this person supervises (the selector's options, under their own names). */
+  departments: { id: string; name: string; slug: string }[];
+  teams: { id: string; name: string; departmentId: string }[];
+  people: { id: string; name: string; departmentId: string; teamId: string | null }[];
+  rows: Row[];
+  // section specific
+  stages?: Record<string, number>;
+  appointments?: Record<string, unknown>[];
+  customers?: number;
+  statuses?: Record<string, number>;
+  daily?: Record<string, unknown>[];
+  weekly?: Record<string, unknown>[];
+}
+// ---- Amuwa Design Studio weekly reports (migration 20270328000100) ----
+export type DswReportType = 'INDIVIDUAL' | 'TEAM' | 'DEPARTMENT';
+export type DswTarget = 'HR' | 'SUPER_ADMIN';
+export type DswApproval = 'APPROVED' | 'PENDING' | 'RETURNED' | 'REJECTED' | 'MIXED' | 'NOT_SUBMITTED';
+export type DswSubmission = 'SUBMITTED' | 'PARTIAL' | 'MISSING' | 'NOT_EXPECTED';
+export interface DswDay {
+  reportId: string;
+  date: string;
+  status: string;
+  approval: 'APPROVED' | 'PENDING' | 'RETURNED' | 'REJECTED';
+  tlStatus: string | null;
+  dhStatus: string | null;
+  reviewer: string | null;
+  reviewComment: string | null;
+  submittedAt: string | null;
+  workCompleted: string | null;
+  pendingWork: string | null;
+  remarks: string | null;
+  assignedTasks: string[];
+  completedTasks: string[];
+}
+export interface DswPerson {
+  id: string;
+  name: string;
+  designation: string | null;
+  kind: 'TEAM_LEAD' | 'MEMBER';
+  active: boolean;
+  teamId: string | null;
+  team: string;
+  leadId: string | null;
+  lead: string | null;
+  expectedDays: number;
+  submittedDays: number;
+  missingDays: number;
+  missingDates: string[];
+  approved: number;
+  pendingApproval: number;
+  returned: number;
+  rejected: number;
+  submission: DswSubmission;
+  approval: DswApproval;
+  /** Who approves this person's daily reports: the Team Lead (members), the Department Head (a Team Lead's own reports). */
+  approvalLevel: 'TEAM_LEAD' | 'DEPARTMENT_HEAD';
+  assignedTasks: string[];
+  completedTasks: string[];
+  days: DswDay[];
+}
+export interface DswSummary {
+  employees: number; teamLeads: number; members: number; expected: number; submitted: number; missing: number; pending: number;
+  approved: number; returned: number; assignedTasks: number; completedTasks: number; peopleWithoutReport: number;
+}
+export interface DswTeam { teamId: string | null; team: string; leads: string[]; people: number; submitted: number; missing: number; approved: number }
+export interface DswReport {
+  department: string;
+  departmentHeads: string[];
+  periodStart: string;
+  periodEnd: string;
+  generatedAt: string;
+  summary: DswSummary;
+  teams: DswTeam[];
+  people: DswPerson[];
+  reportType?: DswReportType;
+  subjectName?: string;
+}
+export interface DswTargetRow { target: DswTarget; reviewStatus: 'PENDING' | 'REVIEWED'; remarks: string | null; reviewedBy: string | null; reviewedAt: string | null; receivedAt?: string }
+export interface DswForward {
+  id: string;
+  department?: string;
+  reportType: DswReportType;
+  subjectProfileId: string | null;
+  subjectTeamId: string | null;
+  subjectName: string;
+  periodStart: string;
+  periodEnd: string;
+  version: number;
+  sentBy: string;
+  sentAt: string;
+  summary?: DswSummary;
+  targets: DswTargetRow[];
+  content?: DswReport;
+}
+export interface DswWeekly extends DswReport { forwards: DswForward[]; hrRecipients: string[] }
+export interface DswForwardResult { forward: DswForward; skipped: { target: DswTarget; sentAt: string }[]; repeated: boolean }
+export interface DswForwardPage { items: DswForward[]; total: number; page: number; pageSize: number; departments: { id: string; name: string }[] }
+export interface DswAccess { head: boolean; hr: boolean; superAdmin: boolean; department: string | null }
+export interface DswHrRecipients { recipients: { profileId: string; name: string; email: string; active: boolean }[]; candidates: { profileId: string; name: string; email: string }[] }

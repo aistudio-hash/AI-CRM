@@ -61,4 +61,19 @@ check(scopeHeaders()['X-Active-Department'] === 'b' && scopeHeaders()['X-Active-
 setRequestScope(NO_SCOPE);
 check(Object.keys(scopeHeaders()).length === 0, 'no headers without a scope');
 
+// Sales CEO (Operations Head, function Sales) over International / Reseller: whole departments (no side), the CEO keeps the Sales CEO dashboard
+{
+  const ceo = { ...profile, isOperationsHead: true } as unknown as Profile;
+  const ceoScopes = { homeDepartmentId: 'a', activeDepartmentId: 'a', activeDivision: 'SALES',
+    departments: [dep('a', ['SALES']), dep('intl', [], true), dep('resl', ['SALES'], true)] } as unknown as MyDepartmentScopes;
+  const intl = applyScope(ceo, ceoScopes, normaliseScope(ceoScopes, { departmentId: 'intl', division: 'SALES' }))!;
+  check(intl.departmentId === 'intl' && intl.department?.name === 'INTL' && intl.headDivision === null && intl.defaultDashboard === 'sales-department-head',
+    'Sales CEO in International: whole department, still the Sales CEO dashboard', intl);
+  const resl = applyScope(ceo, ceoScopes, normaliseScope(ceoScopes, { departmentId: 'resl', division: null }))!;
+  check(resl.headDivision === null && resl.defaultDashboard === 'sales-department-head', 'Sales CEO in Reseller: whole department, still the Sales CEO dashboard', resl);
+  // a plain Department Head given a whole department keeps the generic dashboard (unchanged)
+  const plain = applyScope(profile, ceoScopes, normaliseScope(ceoScopes, { departmentId: 'intl', division: null }))!;
+  check(plain.defaultDashboard === 'department-head', 'a Department Head who is not a CEO: unchanged', plain);
+}
+
 console.log(`\n${passed} checks passed`);

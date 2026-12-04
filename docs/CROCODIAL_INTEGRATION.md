@@ -863,9 +863,32 @@ For them an active member of the department is eligible for either division. Eve
 
 
 
+## Filtering by Admin account, branch and division; Ashwini Rajput and Digitree Infotech (migration `20270402000100_crocodial_account_filters.sql`)
+
+**No new engine.** Ashwini Rajput (`CROCODIAL_TOKEN_ASHWINI`, Support) and Digitree Infotech (`CROCODIAL_TOKEN_SARIKA`, Dtalk Sales: note it is *SARIKA*, not `CROCODIAL_TOKEN_DIGITREE`) are two more Admin accounts. Secret resolution, authentication, branch / user discovery (account-wide, every page), sync, rollout, mapping by verified Crocodial user id and CRM employee id are the existing ones and work for any `CROCODIAL_TOKEN_*` name; no code is needed to add an account.
+
+**What the Crocodial API does not give** (so the CRM neither shows nor invents it): managers, branch heads, team leaders, roles and reporting lines (an employee has only id, name, active flag, branches and update time), demos and performance figures (the CRM's own demos and dashboards stay the source), and webhooks (data arrives by polling: the automatic sync and *Sync Now*; it is not real time). Manager / Team Leader / Employee filtering therefore uses the CRM's own teams and people.
+
+**New filters** (Calls and Leads; the database filters before the page is cut and the combinations are read from the real mappings the caller may see):
+
+| Filter | Calls | Leads |
+| --- | --- | --- |
+| Crocodial account (Admin account) | `connectionId` | `crocConnectionId` (`customers` computed column `crocodial_connection`) |
+| Branch | `branchId` (the mapping's branch) | `crocBranchId` (`crocodial_branch`: the branch of the Crocodial user who owns the lead, through the verified mapping) |
+| Division | `division` (the mapping's Sales / Support) | the existing department + division filter |
+| Department, team, employee, tags, Counts as, Crocodial status, call type / outcome, dates | existing | existing |
+
+Account → Branch → Division are dependent: each level offers only what fits the levels above, and a selection that stops fitting is cleared. `public.croc_filter_options()` returns the combinations (account, branch, department, division, people), only for people the caller may see (`private.croc_can_view`), so a Support member is offered their own account only and a caller with no Crocodial people sees no such filter. A Whatsbox Support person read through Ashwini never appears under the Sales account of Aarti, and the same Crocodial lead / call id in two accounts stays two different records.
+
+### Setting up Ashwini Rajput and Digitree Infotech (Super Admin; nothing is switched on automatically)
+
+1. **Ashwini Rajput**: add a connection with key name `CROCODIAL_TOKEN_ASHWINI`, *Test connection*, then in *Rollout* allow **Support** for Whatsbox, Digitree Infotech and Wabastore (Sales stays off for them: Aarti's account reads Sales). In *Branches*, link each Crocodial branch to its CRM department with division **Support**: Whatsbox, Digitree, Wabastore (a branch with no users, e.g. the default branch, is left unlinked). Turn the links and the connection on, then map users on the *Mapping* tab (the dropdown offers only active Support staff of that department).
+2. **Digitree Infotech (Dtalk Sales)**: add a connection with key name `CROCODIAL_TOKEN_SARIKA`, *Test connection*, read the branch names and ids it discovers, and link the Dtalk branch to the CRM department **D Talk Corporation**, division **Sales** (the department is not called "Digitree Infotech"). Map only users who are not already mapped through the DIVYA connection: the overlap guard refuses a second mapping of the same Crocodial user (*Several Admin accounts*), so Dtalk Sales is never counted twice. The Account overview lists any user or branch both accounts can read.
+3. **Check** with the account overview (branches, users, mapped / unmapped, overlaps), then use the filters above to compare.
+
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql`, then `20270401000100_crocodial_unified_departments.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql`, then `20270401000100_crocodial_unified_departments.sql`, then `20270402000100_crocodial_account_filters.sql` (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
@@ -894,3 +917,24 @@ For them an active member of the department is eligible for either division. Eve
 - **Pause.** Rollout → **Pause**. This switches the department link off. Nobody's data is shown or synced, and nothing is deleted.
 - **Stop calling Crocodial.** Switch the connection off, or remove the server setting. The connection then reports "token setting missing".
 - **Database.** The migration only adds tables and functions. No existing table, function or data is changed.
+
+## Admin page layout (no migration)
+
+The Super Admin > Crocodial Integration page was redesigned for readability. Nothing it does, reads or writes changed: every action, check,
+confirmation, permission and database call is the same, and the CEO's page keeps the same reduced set of sections. What moved:
+
+- **Each connection is one card.** Its header holds the name, account, managed-by and key lines, the health and On/Off badges and the
+  *Test connection*, *Switch on/off* and *Edit* actions. On the Managing Director's page a row of figures follows: Crocodial users (and how
+  many are mapped), branches, departments linked (and how many are on) and the last success.
+- **Working on a Crocodial branch** is a band above the steps: the branch search and picker, and the branch's own figures. Choosing a branch
+  still only selects what steps 3 to 5 show.
+- **3. Department mapping** (was *3. Departments this connection serves*): one row per linked department with its status badge and switch,
+  and a separate *Link a department to this branch* panel (*Link (stays off)*).
+- **4. Employee mapping** (was *4. People*): one card per person with the CRM employee and the Crocodial user side by side, a status badge
+  (*Approved · In effect*, *Approved · Not in effect* or *Pending*) and *Approve* / *Withdraw* / *Revoke*. An approved mapping's footer holds
+  *Counting activity from*, *Count all past activity*, the date choice and the last successful sync. When approved mappings are not in effect,
+  one notice above the list says why. *Propose a new mapping* is its own panel, with an empty state when every user of the branch is mapped.
+- **5. Synchronization** (was *5. Sync (read-only)*): *Sync now* in the step's header, a table with right-aligned row counts and a state
+  badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
+
+The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.

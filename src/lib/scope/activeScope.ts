@@ -77,12 +77,15 @@ export function applyScope(profile: Profile | null, scopes: MyDepartmentScopes |
   const dataId = dept.dataDepartmentId ?? dept.id;
   const same = dataId === profile.departmentId && (division ?? null) === (profile.headDivision ?? null) && dataId === dept.id;   // an entry whose id differs from its data department is a side department (Wabatalk): shown under its own name
   if (same) return profile;
+  // A Sales CEO (Operations Head whose function is Sales) supervises International / Reseller as WHOLE departments (no side, migration
+  // 20270329000100). Without a side the dashboard would fall back to the generic Department Head one; the CEO keeps their own dashboard.
+  const salesCeo = !!profile.isOperationsHead && profile.headDivision === 'SALES' && division === null && dept.wholeDepartment;
   return {
     ...profile,
     departmentId: dataId,
     department: { id: dataId, slug: dept.dataSlug ?? dept.slug, name: dept.name },
     headDivision: division,
-    defaultDashboard: division === 'SALES' ? 'sales-department-head' : 'department-head'
+    defaultDashboard: division === 'SALES' || salesCeo ? 'sales-department-head' : 'department-head'
   };
 }
 
