@@ -15,12 +15,53 @@ Design: `docs/superpowers/specs/2026-11-30-testing-environment-design.md`.
 
 ## 1. How a change travels
 
-1. A developer opens a pull request into `staging`. CI runs the automatic checks.
-2. Once it's merged, the test site updates by itself within a few minutes.
+```
+feature branch (from staging) ──PR──▶ staging ──(test on test.amuwacorporation.com)──▶ release PR: staging ──▶ main ──▶ live CRM
+```
+
+1. A developer starts the change from the latest `staging` on its own branch (`AGENTS.md` §1), and opens a pull request **into `staging`**.
+   CI runs the automatic checks.
+2. Once it's merged, the test site updates by itself within a few minutes. If the change has a database migration, the owner pastes it into
+   the **staging** SQL editor first.
 3. The testing team tests it there (§5), and reports problems on the test site's own **Bugs** page.
-4. When the team signs off, a pull request from `staging` into `main` releases it to the live CRM (`DEPLOYMENT_AND_ROLLBACK.md`).
+4. When the team signs off, a pull request from `staging` into `main` releases it to the live CRM (§1.1, `DEPLOYMENT_AND_ROLLBACK.md`).
 
 A new database migration is pasted into the **staging** SQL editor first, then, at release, into production. Staging is the rehearsal.
+
+### 1.1 Releasing what was tested (staging → main)
+
+On GitHub:
+
+1. **Pull requests → New pull request.** Set **base: `main`** and **compare: `staging`**.
+2. Title: `Release YYYY-MM-DD`. In the description, list:
+   - the pull requests it contains (GitHub shows them under **Commits**);
+   - every new migration to run in production;
+   - the testing team's sign-off.
+3. Wait for CI to be green. Merging it deploys the live CRM straight away.
+4. **Run the new migrations in the production SQL editor** before you merge, or right after, in timestamp order (`DEPLOYMENT_AND_ROLLBACK.md`
+   has a query that shows which have run). The screens work before their migration is run, but the new feature is missing until it is.
+5. Merge with **"Create a merge commit"**, never "Squash and merge" or "Rebase and merge". A squash gives `main` new commits that `staging`
+   does not have, so the next release shows old changes again and can conflict.
+6. Check the live CRM (`TESTING_CHECKLIST.md` §2). After the merge, `main` and `staging` hold the same code.
+
+From the command line, the same release is:
+
+```bash
+git fetch origin
+git checkout -b release/2026-12-02 origin/staging
+git push -u origin release/2026-12-02        # then open a pull request: base main, compare release/2026-12-02
+```
+
+**A change that failed testing** must not go out with the others: on its pull request into `staging`, click **Revert** (GitHub opens a revert
+pull request into `staging`), merge that, and release the rest. The fixed version comes back through a new pull request into `staging`.
+
+### 1.2 Keeping staging up to date
+
+- **After a release,** nothing is needed: `staging` and `main` match.
+- **A hotfix** that had to go straight to `main`: afterwards open a pull request **base `staging`, compare `main`** and merge it, so the next
+  release does not undo it and the test site has it too.
+- **To refresh the test site with everything on `main`** (e.g. `staging` fell behind): the same pull request, base `staging`, compare `main`.
+  If it conflicts, resolve it on a branch made from `staging`, keeping both sides.
 
 ## 2. What is real and what is caught
 
@@ -73,6 +114,17 @@ Do these in order. Keep every key in a password manager, never in chat or the re
    - Workers & Pages → Create → Import a repository, the same GitHub repository.
    - Production branch `staging`. Build command `npm run build`. Deploy command `npx wrangler deploy --env staging`. This creates the Worker
      `ai-crm-staging` (its name and the `CRM_ENVIRONMENT=staging` variable come from `wrangler.jsonc` `env.staging`).
+   - **Branch settings** (the Worker → Settings → Build). Check all three, then **Save**:
+     - **Production branch:** `staging`, not `main`. With `main`, every merge to `main` is deployed to the test site as well, so nothing is
+       tested before it is live.
+     - **Deploy command:** `npx wrangler deploy --env staging`. Without `--env staging`, the build targets the live Worker's settings
+       (`ai-crm`).
+     - **Previews (the "Previews" tab next to "Production", or Branch control) → "Builds for non-production branches": off**, the same as on
+       the live Worker `ai-crm`, which posts no check on pull requests. Otherwise every pull request branch is also built on
+       `ai-crm-staging` with the default non-production command (`npx wrangler versions upload`, no `--env staging`), which Cloudflare
+       refuses. Each pull request then shows a red **Workers Builds: ai-crm-staging** check, although its code is fine. (To keep staging
+       preview builds per pull request instead, leave it on and set **Non-production branch deploy command** to
+       `npx wrangler versions upload --env staging`.)
    - **Build variables:**
      - `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` (the **staging** project);
      - `VITE_CRM_ENVIRONMENT=staging`;

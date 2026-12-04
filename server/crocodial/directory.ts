@@ -61,7 +61,11 @@ export async function testCrocodialConnection(
       p_branches: br.rows.map(b => ({ id: b.id, name: (b.branch_name ?? '').trim(), status: b.status ?? null })),
       p_timezone: emp.timezone
     });
-    if (stored.error) throw new CrocodialError('ERROR', 'The employee list could not be saved.');
+    if (stored.error) {
+      // the database refuses a token that reads a different Crocodial account than this connection was set up for; say so, plainly
+      const m = /CONFLICT:\s*([^\n]+)/.exec(stored.error.message ?? '');
+      throw new CrocodialError('ERROR', m ? m[1].trim() : 'The employee list could not be saved.');
+    }
     await status('OK', null);
     return {
       ok: true, health: 'OK', message: `Connected. ${emp.rows.length} employees and ${br.rows.length} branches read.`,
