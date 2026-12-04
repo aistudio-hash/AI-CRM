@@ -202,16 +202,27 @@ try {
     check(await health.getByTestId('croc-health-mismatch').getByText(/Vercel \(production\)/).isVisible(),
       `${label}: a second server without the token is pointed out`);
     check(!(await health.getByText(/test-token|Bearer/).count()), `${label}: no token value on the page`);
-    // the account's branch is the context: nothing is mapped to it yet, so nobody can be mapped; selecting it wrote nothing
-    check(await page.getByTestId('croc-branch-unmapped').isVisible() && await page.getByTestId('croc-map-blocked').isVisible()
-      && !state.calls.some(c => c.path === '/crocodial/department-links'), `${label}: a branch with no department mapped says so, disables mapping and wrote nothing`);
-    // link M Pillar Sales to that branch (stays off), then map Sachin
-    const linkForm = page.getByTestId('croc-link-form');
-    await linkForm.getByLabel('CRM department').selectOption(MP);
+    // Departments: M Pillar · Sales is chosen; it is allowed but not linked yet, so the page offers the link form and maps nobody; nothing was written
+    check(await page.getByTestId('croc-departments').getByLabel('Department', { exact: true }).inputValue() === MP && await page.getByTestId('croc-departments').getByLabel('Division', { exact: true }).inputValue() === 'SALES',
+      `${label}: the department picker starts on the allowed department`);
+    check(await page.getByTestId('croc-dept-link-form').isVisible() && !(await page.getByTestId('croc-people').count())
+      && !state.calls.some(c => c.path === '/crocodial/department-links'), `${label}: a department with no link offers the link form, no people, and wrote nothing`);
+    // link M Pillar Sales to the account's branch (stays off), then map Sachin
+    const linkForm = page.getByTestId('croc-dept-link-form');
+    check(await linkForm.getByRole('button', { name: 'Link (stays off)' }).isDisabled(), `${label}: the branch must be chosen first`);
+    await linkForm.getByLabel('Crocodial branch').selectOption('121');
     await linkForm.getByRole('button', { name: 'Link (stays off)' }).click();
-    await page.getByText('Linked, off').waitFor();
-    check(lastCall('POST', '/crocodial/department-links').body.enabled === false && lastCall('POST', '/crocodial/department-links').body.division === 'SALES', `${label}: linking does not switch the department on`);
+    await page.getByTestId('croc-served-by').getByText('Linked, off').waitFor();
+    check(lastCall('POST', '/crocodial/department-links').body.enabled === false && lastCall('POST', '/crocodial/department-links').body.division === 'SALES'
+      && lastCall('POST', '/crocodial/department-links').body.departmentId === MP, `${label}: linking does not switch the department on`);
     check(lastCall('PATCH', '/crocodial/department-links/llllllll-0000-4000-8000-000000000001/branch')?.body.branchExternalId === 121, `${label}: the link serves the selected branch by its id`);
+    check(await page.getByTestId('croc-served-by').getByText(/M pillar corporation \(id 121\)/).isVisible(), `${label}: it says which account and branch serve the department`);
+    // People: the branch's Crocodial users, none mapped yet; "Map" chooses that user in the mapping form
+    const people = page.getByTestId('croc-people');
+    check(await people.getAttribute('data-open') === 'true' && await people.getByTestId('croc-person').count() === 2
+      && await people.getByTestId('croc-person').filter({ hasText: 'sachin' }).getByText('Not mapped').isVisible(), `${label}: People lists the branch's users and who is not mapped`);
+    await people.getByTestId('croc-person').filter({ hasText: 'Supriya' }).getByRole('button', { name: 'Map' }).click();
+    check(await page.getByLabel('Crocodial user').inputValue() === '371', `${label}: Map chooses that Crocodial user in the form`);
     await page.getByLabel('Crocodial user').selectOption('4138');
     await page.getByLabel(/CRM employee/).selectOption(SUPPORT);
     await page.getByTestId('croc-mapping-check').getByText('✗ Not Sales', { exact: false }).waitFor();
@@ -244,6 +255,7 @@ try {
     check(lastCall('POST', '/crocodial/mappings/mmmmmmmm-0000-4000-8000-000000000001/count-from').body.from === '2026-09-01', `${label}: or from a chosen day`);
 
     // sync: off until the connection is switched on; then Sync now, the counts and what is not attributed to anyone
+    await page.getByTestId('croc-dept-sync').locator('button[aria-expanded]').click();
     const syncNow = page.getByTestId('croc-sync').getByRole('button', { name: 'Sync now' });
     check(await page.getByText(/Not synced: the connection or its department is switched off/).isVisible() && await syncNow.isDisabled()
       && await conn.getByTestId('croc-account-sync').isDisabled(), `${label}: a connection that is off is not synced`);

@@ -1,13 +1,12 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
-import { AlertTriangle, Building2, CheckCircle2, Database, GitBranch, History, Info, Link2, Pencil, PlugZap, Power, RefreshCw, ShieldCheck, UserCheck, Users, XCircle } from 'lucide-react';
-import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
+import React, { useEffect, useState } from 'react';
+import { divisionLabel } from './CrocodialBranchLinks';
+import { AlertTriangle, Database, Link2, Power, RefreshCw, UserCheck, Users } from 'lucide-react';
+import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
-import { btn, Card, ErrorBanner, Field, inputCls, selectCls, Spinner } from '../team-member/pipeline/shared';
+import { btn, Field, inputCls } from '../team-member/pipeline/shared';
 import { confirmAction, promptInput } from '../feedback/AppFeedback';
-import { Paged } from '../common/Paged';
-import { Badge, FormField, Hint, Step, Stat, initials, ui, type Tone } from './ui';
+import { Badge, FormField, Hint, Step, initials, ui, type Tone } from './ui';
 
 
 /** Pieces of Super Admin / CEO > Crocodial Integration shared by its sections (moved out of CrocodialAdminPage.tsx; behaviour unchanged). */
@@ -203,7 +202,7 @@ export const SyncPanel: React.FC<{ status: CrocodialSyncStatus | undefined; busy
     r.lastError ? ['Failed', 'danger'] : r.running ? ['Running', 'info'] : r.inProgress ? ['First read in progress', 'warning'] : ['Up to date', 'success'];
   const th = 'px-4 py-2.5 text-xs font-medium text-[#64748B] whitespace-nowrap';
   return (
-    <Step n={5} title="Synchronization" testId="croc-sync"
+    <Step title="Synchronization" testId="croc-sync"
       hint="Read-only. Sync now reads the whole account and counts only people with an approved mapping."
       action={<button type="button" className={ui.btn.secondary} disabled={busy || !status.syncable} onClick={onSync} title={status.syncable ? undefined : 'Switch the connection and its department on first'}>
         <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} aria-hidden /> {busy ? 'Syncing…' : 'Sync now'}

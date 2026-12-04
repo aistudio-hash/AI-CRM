@@ -94,24 +94,28 @@ try {
   page.on('pageerror', e => errors.push(String(e)));
   await page.goto(base);
   await page.evaluate(() => window.mount());
-  // the Crocodial branch is the context: the picker lists every branch of the account by name and id, and what each one is mapped to
-  const picker = page.getByTestId('croc-branch-select');
-  await picker.waitFor();
-  const pickerOpts = await picker.locator('option').allTextContents();
-  check(pickerOpts.join(' | ') === 'Not tied to a branch (serves every branch) | M pillar corporation (id 121) · not mapped | DTalk (id 300) · not mapped', 'the picker lists the account\'s branches by name and id, with what each is mapped to', pickerOpts);
-  check(await picker.inputValue() === 'NONE', 'the links made before branches existed show under "not tied to a branch": M Pillar is as it was');
-  await page.getByLabel('Find a Crocodial branch').fill('dtalk');
-  const narrowed = (await picker.locator('option').allTextContents()).join(' | ');
-  check(narrowed.includes('DTalk') && !narrowed.includes('M pillar'), 'the branch list can be searched by name', narrowed);
-  await page.getByLabel('Find a Crocodial branch').fill('300');
-  check((await picker.locator('option').allTextContents()).join(' | ').includes('DTalk'), 'or by id');
-  await page.getByLabel('Find a Crocodial branch').fill('');
-  check(!calls.some(c => c.method !== 'GET'), 'choosing and searching branches wrote nothing');
+  // Departments: one department + division at a time; the department with a link comes first, and choosing writes nothing
+  const deptSel = page.getByTestId('croc-departments').getByLabel('Department', { exact: true });
+  await deptSel.waitFor();
+  const deptOpts = await deptSel.locator('option').allTextContents();
+  check(deptOpts.join(' | ') === 'D Talk Corporation | M Pillar', 'the department list is the allowed / linked departments, by name', deptOpts);
+  check(await deptSel.inputValue() === DT && await page.getByTestId('croc-departments').getByLabel('Division', { exact: true }).inputValue() === 'SALES', 'a linked department is shown first');
+  const servedBy = page.getByTestId('croc-served-by');
+  check(/Crocodial account/.test(await servedBy.innerText()) && /every branch/i.test(await servedBy.innerText()), 'it says which account serves it, and that the link names no branch yet', await servedBy.innerText());
+  check(!(await page.getByTestId('croc-departments').getByLabel('Admin account', { exact: true }).count()), 'one account serves it: no account picker');
+  // a link with no branch (older set-up): People lists every user of the account, and this department's mappings
+  const rows = page.getByTestId('croc-person');
+  check(await rows.count() === 4, 'every account user is listed while the link has no branch, plus the mapped person not in the user list', await rows.allInnerTexts());
+  check(await rows.filter({ hasText: 'Supriya' }).getByText('Mapped to M Pillar Sales').isVisible(), 'someone mapped in another department says where');
+  check(await rows.filter({ hasText: 'Divya' }).getByText('Approved · In effect').isVisible(), 'the approved mapping in effect says so');
+  check(await rows.filter({ hasText: 'DT caller' }).getByText('Not mapped').isVisible() && !(await page.getByText(/no CRM account/i).count()), 'an unmapped user is "Not mapped", never "has no CRM account"');
+  check(!calls.some(c => c.method !== 'GET'), 'choosing a department wrote nothing');
 
-  // D Talk's link takes branch 300 (the second action); M Pillar's link is not touched
+  // Settings: D Talk's link takes branch 300; M Pillar's link is not touched
+  await page.getByTestId('croc-dept-settings').locator('button[aria-expanded]').click();
   const dtBranch = page.getByLabel('Crocodial branch of D Talk Corporation · Sales');
   const opts = await dtBranch.locator('option').allTextContents();
-  check(opts.join(' | ') === 'Choose the branch it serves… | M pillar corporation (id 121) | DTalk (id 300)', 'each link not tied to a branch offers the account\'s branches by id', opts);
+  check(opts.join(' | ') === 'Every branch (choose the one it serves…) | M pillar corporation (id 121) | DTalk (id 300)', 'the link offers the account\'s branches by id', opts);
   await dtBranch.selectOption('300');
   await page.getByText('D Talk Corporation · Sales now serves the branch DTalk.').waitFor();
   const patches = calls.filter(c => c.method === 'PATCH');
@@ -119,24 +123,31 @@ try {
     'choosing DTalk saves the branch id for that link only', patches);
   check(o.departmentLinks[0].branchExternalId === null, 'M Pillar\'s link keeps serving every branch');
 
-  // switching to the DTalk branch shows its department, its people and its mapping; nothing of the other branch
-  await picker.selectOption('300');
-  check(await page.getByTestId('croc-link').count() === 1 && await page.getByTestId('croc-link').getByText('D Talk Corporation · Sales').isVisible(), 'the selected branch shows its mapped department');
+  // now only the DTalk branch's people, and the mapping made in it
+  await servedBy.getByText(/DTalk \(id 300\)/).waitFor();
+  check(await rows.count() === 3 && !(await rows.filter({ hasText: 'Supriya' }).count()), 'People lists only the DTalk branch\'s users and the mapping made there', await rows.allInnerTexts());
+  await rows.filter({ hasText: 'Divya' }).getByRole('button', { name: 'Manage' }).click();
   check(await page.getByTestId('croc-mapping').getByText(/branch DTalk \(id 300\)/).isVisible(), 'a mapping shows the Crocodial branch it came from');
   check(await page.getByTestId('croc-mapping-sync').first().textContent().then(t => /Last successful sync: .*2026/.test(t)), 'and the last successful sync');
-  check(await page.getByLabel(/CRM employee \(D Talk Corporation Sales\)/).isVisible(), 'the CRM employee label names the branch\'s department and division');
+  check(await page.getByLabel(/CRM employee \(D Talk Corporation Sales\)/).isVisible(), 'the CRM employee label names the department and division');
   const users = await page.getByLabel(/^Crocodial user/).locator('option').allTextContents();
   check(users.some(u => u.includes('DT caller')) && users.some(u => u.includes('DT associate')) && !users.some(u => u.includes('Supriya')),
     'only DTalk branch users are offered for mapping into DTalk Sales', users);
-  check(await page.getByTestId('croc-branch-sync').getByText(/Branch DTalk \(id 300\): 2 users/).isVisible(), 'the branch\'s own figures are shown, and choosing it started no sync');
-  check(!calls.some(c => /\/sync$/.test(c.path) && c.method === 'POST'), 'no sync was started by choosing a branch');
-  // switching back: no DTalk person or label is left behind
-  await picker.selectOption('121');
-  check(await page.getByTestId('croc-branch-unmapped').isVisible() && await page.getByTestId('croc-map-blocked').isVisible(), 'a branch with no department says so and mapping is disabled');
-  check(await page.getByTestId('croc-mapping').count() === 0 && await page.getByTestId('croc-mapping-form').count() === 0, 'no mapping or employee list of the other branch is left on screen');
-  await picker.selectOption('NONE');
-  const mpUsers = await page.getByLabel(/^Crocodial user/).locator('option').allTextContents();
-  check(mpUsers.some(u => u.includes('Supriya')) && await page.getByLabel(/CRM employee \(M Pillar Sales\)/).isVisible(), 'M Pillar\'s link, as it was, still maps from its own screen', mpUsers);
+  await rows.filter({ hasText: 'DT caller' }).getByRole('button', { name: 'Map' }).click();
+  check(await page.getByLabel(/^Crocodial user/).inputValue() === '9002', 'Map chooses that user in the form');
+  check(!calls.some(c => /\/sync$/.test(c.path) && c.method === 'POST'), 'no sync was started');
+
+  // switching department: nothing of D Talk is left (no open mapping, no chosen user)
+  await deptSel.selectOption(MP);
+  await page.getByLabel('CRM employee (M Pillar Sales)').waitFor();
+  check(await page.getByTestId('croc-mapping').count() === 0 && await page.getByLabel(/^Crocodial user/).inputValue() === '' && !(await rows.filter({ hasText: 'Divya' }).count()),
+    'no mapping or chosen user of the other department is left on screen');
+  check(await rows.filter({ hasText: 'Supriya' }).getByText('Approved · In effect').isVisible(), 'M Pillar\'s link, as it was, still shows its own mapping');
+  // Support is not allowed for M Pillar: the page says so and offers nothing
+  await page.getByTestId('croc-departments').getByLabel('Division', { exact: true }).selectOption('SUPPORT');
+  check(await page.getByTestId('croc-dept-not-allowed').isVisible() && !(await page.getByTestId('croc-dept-link-form').count()) && !(await page.getByTestId('croc-mapping-form').count()),
+    'a division not allowed in Rollout says so and offers no link or mapping');
+  await page.getByTestId('croc-departments').getByLabel('Division', { exact: true }).selectOption('SALES');
   // the account overview: loaded on request, shows the whole account and what is mapped, filters users, and never invents managers
   check(calls.every(c => !c.path.endsWith('/account')), 'the account overview is not read until it is opened');
   // the overview is in the account's Settings under Connection status
@@ -152,16 +163,16 @@ try {
   await page.getByLabel('Search users').fill('');
   await page.getByLabel('Filter by mapping').selectOption('MAPPED');
   check(await page.getByTestId('croc-account-employee').count() === 1, 'users can be filtered by mapping');
-  // the M Pillar link gets its branch while the screen is on "not tied to a branch": the screen moves to that branch (it used to stay on "not tied"
-  // while the list showed the branch, so picking it did nothing), and the older mapping with no branch of its own shows under its user's branch
-  await picker.selectOption('NONE');
+  // the M Pillar link gets its branch: the older mapping with no branch of its own shows under its user's branch
+  await page.getByTestId('croc-dept-settings').locator('button[aria-expanded]').click();
   await page.getByLabel('Crocodial branch of M Pillar · Sales').selectOption('121');
   await page.getByText('M Pillar · Sales now serves the branch M pillar corporation.').waitFor();
-  await page.waitForFunction(() => document.querySelector('[data-testid="croc-branch-select"]')?.value === '121');
-  check(await picker.inputValue() === '121' && !(await picker.locator('option').allTextContents()).some(t => t.startsWith('Not tied')), 'once every link names a branch, the screen is on that branch');
-  check(await page.getByTestId('croc-link').getByText('M Pillar · Sales').isVisible() && await page.getByTestId('croc-mapping-form').count() === 1, 'its department and the mapping form are shown');
-  check(await page.getByTestId('croc-mapping').filter({ hasText: 'Supriya Parab' }).count() === 1, 'the older mapping without a branch shows under the branch its Crocodial user is in');
+  await servedBy.getByText(/M pillar corporation \(id 121\)/).waitFor();
+  check(await rows.count() === 1 && await rows.filter({ hasText: 'Supriya' }).getByText('Approved · In effect').isVisible(), 'the older mapping without a branch shows under the branch its Crocodial user is in', await rows.allInnerTexts());
+  check(await page.getByTestId('croc-mapping-form').count() === 1, 'and the mapping form is shown');
   check(errors.length === 0, 'no page errors', errors);
+  await page.setViewportSize({ width: 390, height: 800 });
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'at phone width nothing runs off the screen');
 } finally {
   await browser.close();
   srv.close();
