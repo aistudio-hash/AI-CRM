@@ -72,6 +72,11 @@ declare
   v_designation_changed boolean;
   v_sub_role_changed boolean;
 begin
+  -- the Managing Director has no Sales designation; the existing Super Admin protections answer for that role, not this trigger
+  if new.role not in ('TEAM_MEMBER', 'TEAM_HEAD', 'DEPARTMENT_HEAD') then
+    new.sales_designation := null;
+    return new;
+  end if;
   if new.role = 'DEPARTMENT_HEAD' then
     v_sales := coalesce(new.head_division = 'SALES', false);
   else
