@@ -139,6 +139,9 @@ try {
   check(mpUsers.some(u => u.includes('Supriya')) && await page.getByLabel(/CRM employee \(M Pillar Sales\)/).isVisible(), 'M Pillar\'s link, as it was, still maps from its own screen', mpUsers);
   // the account overview: loaded on request, shows the whole account and what is mapped, filters users, and never invents managers
   check(calls.every(c => !c.path.endsWith('/account')), 'the account overview is not read until it is opened');
+  // the overview is in the account's Settings under Connection status
+  await page.getByTestId('croc-connection').first().locator('button[aria-expanded]').first().click();
+  await page.getByTestId('croc-settings').first().locator('button[aria-expanded]').click();
   await page.getByTestId('croc-account-open').click();
   await page.getByTestId('croc-account-counts').waitFor();
   check(/Branches not mapped\s*1/.test(await page.getByTestId('croc-account-counts').innerText().then(t => t.replace(/\n/g, ''))), 'the overview counts unmapped branches');

@@ -174,15 +174,29 @@ try {
     await page.getByRole('button', { name: 'Add connection' }).last().click();
     await page.getByTestId('croc-connection').waitFor();
     check(lastCall('POST', '/crocodial/connections').body.credentialRef === 'CROCODIAL_TOKEN_RESHMA', `${label}: the connection is saved with the setting name`);
-    check(await page.getByText('(set on this server)').isVisible() && await page.getByText('Not tested yet').first().isVisible(), `${label}: it says this server has the setting, not tested yet`);
+    // Connection status: one folded line per Admin account; nothing of its details is on the page until it is opened
+    const conn = page.getByTestId('croc-connection');
+    await conn.getByText('Not tested yet').first().waitFor();
+    check(await conn.getAttribute('data-open') === 'false' && !(await page.getByTestId('croc-health-connection').count()) && !(await page.getByTestId('croc-account-facts').count()),
+      `${label}: the account line is closed and its details are not shown`);
+    await conn.getByRole('button', { name: /M Pillar/ }).first().click();
+    check(await conn.getByTestId('croc-account-facts').getByText(/People mapped/i).isVisible(), `${label}: opening the account shows its summary`);
+    await conn.getByTestId('croc-settings').getByRole('button', { name: /Settings/ }).click();
+    check(await conn.getByTestId('croc-settings').getByText('(set on this server)').isVisible() && await conn.getByTestId('croc-key-source').isVisible(),
+      `${label}: Settings says this server has the setting, not tested yet`);
 
     // Test connection fills the Crocodial user list
     await page.getByTestId('croc-test').click();
     await page.getByTestId('croc-test-result').getByText(/Connected\. 2 employees/).waitFor();
     check(true, `${label}: Test connection reports what it read`);
     // Connection health: which server answered, the token detected there (yes / no, never the value), and a second server without it
-    const health = page.getByTestId('croc-health');
+    check(lastCall('POST', `/crocodial/connections/${state.o.connections[0].id}/test`), `${label}: Test connection asks the server`);
+    await conn.getByText('Successful connection').first().waitFor();
+    check(!(await page.getByTestId('croc-health-connection').count()), `${label}: technical details stay folded`);
+    await conn.getByTestId('croc-technical').getByRole('button', { name: /Technical details/ }).click();
+    const health = conn.getByTestId('croc-technical');
     await health.getByTestId('croc-health-category').getByText(/Successful connection/).waitFor();
+    check(await page.getByTestId('croc-health-connection').count() === 1, `${label}: technical details show this account only`);
     check(await page.getByTestId('croc-health-server').getByText('Cloudflare (production)').isVisible() && await health.getByText('v-42').first().isVisible(),
       `${label}: connection health names the server and deployment that answered`);
     check(await health.getByTestId('croc-health-mismatch').getByText(/Vercel \(production\)/).isVisible(),
@@ -230,11 +244,12 @@ try {
     check(lastCall('POST', '/crocodial/mappings/mmmmmmmm-0000-4000-8000-000000000001/count-from').body.from === '2026-09-01', `${label}: or from a chosen day`);
 
     // sync: off until the connection is switched on; then Sync now, the counts and what is not attributed to anyone
-    check(await page.getByText(/Not synced: the connection or its department is switched off/).isVisible() && await page.getByRole('button', { name: 'Sync now' }).isDisabled(),
-      `${label}: a connection that is off is not synced`);
-    await page.getByRole('button', { name: 'Switch on' }).first().click();
-    await page.getByRole('button', { name: 'Sync now' }).and(page.locator(':not([disabled])')).waitFor();
-    await page.getByRole('button', { name: 'Sync now' }).click();
+    const syncNow = page.getByTestId('croc-sync').getByRole('button', { name: 'Sync now' });
+    check(await page.getByText(/Not synced: the connection or its department is switched off/).isVisible() && await syncNow.isDisabled()
+      && await conn.getByTestId('croc-account-sync').isDisabled(), `${label}: a connection that is off is not synced`);
+    await conn.getByRole('button', { name: 'Switch on' }).click();
+    await syncNow.and(page.locator(':not([disabled])')).waitFor();
+    await syncNow.click();
     await page.getByText(/Sync: Call logs 18387 rows/).waitFor();
     check(lastCall('POST', `/crocodial/connections/${state.o.connections[0].id}/sync`), `${label}: Sync now asks the server`);
     check(await page.getByTestId('croc-sync').getByText(/18387 calls/).isVisible(), `${label}: what was stored is shown`);

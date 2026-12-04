@@ -14,7 +14,7 @@ import { crocodialApi } from '../../lib/api/endpoints';
  */
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const PLATFORM: Record<string, string> = { cloudflare: 'Cloudflare', vercel: 'Vercel', node: 'Node.js' };
-const serverName = (r: { platform: string; environment: string | null }) => `${PLATFORM[r.platform] ?? r.platform}${r.environment ? ` (${r.environment})` : ''}`;
+export const serverName = (r: { platform: string; environment: string | null }) => `${PLATFORM[r.platform] ?? r.platform}${r.environment ? ` (${r.environment})` : ''}`;
 
 export type HealthCategory = { label: string; tone: 'ok' | 'warn' | 'bad'; detail?: string };
 

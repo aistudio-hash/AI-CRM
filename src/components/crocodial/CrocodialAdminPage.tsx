@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
+import { CrocodialAccountStatus } from './CrocodialAccountStatus';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
-import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
 import { AlertTriangle, Building2, CheckCircle2, Database, GitBranch, History, Info, Link2, Pencil, PlugZap, Power, RefreshCw, ShieldCheck, UserCheck, Users, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
@@ -89,7 +88,15 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
       {flash ? <p className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0">{flash}</span></p> : null}
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
 
-      {isMd ? <CrocodialConnectionHealth reloadKey={reloads} /> : null}
+      {isMd ? (
+        <section className="space-y-3" aria-label="Connection status">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold leading-6"><PlugZap className="h-[18px] w-[18px] text-[#64748B]" aria-hidden /> Connection status</h2>
+            <p className="mt-0.5 text-[13px] text-[#64748B]">One line per Admin account. Open one for its summary; Technical details and Settings are inside it.</p>
+          </div>
+          <CrocodialAccountStatus data={data} sync={sync} busy={busy} run={run} reloadKey={reloads} cardError={cardError} onFlash={setFlash} reload={load} />
+        </section>
+      ) : null}
 
       {isMd ? (
         <section className={card}>
@@ -204,8 +211,9 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
             </div>
           ) : null;
           return (
-            <article key={c.id} className={`${card} overflow-hidden`} data-testid="croc-connection">
-              {editing === c.id ? <div className="p-4 sm:p-6"><ConnectionForm initial={c} isMd={isMd} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} /></div> : (
+            <article key={c.id} className={`${card} overflow-hidden`} data-testid={isMd ? 'croc-connection-work' : 'croc-connection'}>
+              {isMd ? <h3 className="px-4 pt-5 text-base font-semibold leading-6 text-[#172033] sm:px-6">{c.name} {c.externalAccountLabel ? <span className="font-normal text-[#64748B]">· {c.externalAccountLabel}</span> : null}</h3>
+              : editing === c.id ? <div className="p-4 sm:p-6"><ConnectionForm initial={c} isMd={isMd} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} /></div> : (
                 <div className="flex flex-wrap items-start gap-4 px-4 py-5 sm:px-6">
                   <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-[#315BEF] sm:grid"><PlugZap className="h-5 w-5" aria-hidden /></span>
                   <div className="min-w-0 flex-1 basis-64 break-words">
@@ -240,26 +248,16 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                   </div>
                 </div>
               )}
-              {isMd ? (
-                <div className="grid grid-cols-2 gap-px border-t border-[#E5EAF1] bg-[#E5EAF1] lg:grid-cols-4 [&>*]:bg-white">
-                  <Stat label="Crocodial users" value={accountUsers.length} sub={`· ${accountUsers.filter(e => e.mappingStatus === 'APPROVED').length} mapped`} />
-                  <Stat label="Branches" value={branches.length} />
-                  <Stat label="Departments linked" value={links.length} sub={`· ${links.filter(l => l.enabled).length} on`} />
-                  <Stat label="Last success" icon={c.lastSuccessAt ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : null}
-                    value={<span className="text-[15px]">{c.lastSuccessAt ? new Date(c.lastSuccessAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not yet'}</span>} />
-                </div>
-              ) : null}
-              {cardError?.id === c.id || t ? (
+              {!isMd && (cardError?.id === c.id || t) ? (
                 <div className="space-y-2 px-4 pb-4 sm:px-6">
                   {cardError?.id === c.id ? <p className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700" role="alert"><XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{cardError.text}</p> : null}
                   {t ? <p className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-[13px] ${t.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`} role="status" data-testid="croc-test-result">{t.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />} {t.message}</p> : null}
                 </div>
               ) : null}
-              <div className="space-y-5 border-t border-[#E5EAF1] px-4 py-5 sm:px-6">
+              {!isMd ? <div className="space-y-5 border-t border-[#E5EAF1] px-4 py-5 sm:px-6">
                 <CrocodialKeyForm connectionId={c.id} keySource={c.keySource ?? (c.credentialRef ? 'SERVER_SETTING' : 'NONE')} keyLast4={c.keyLast4} health={c.health}
                   onSaved={text => { if (text) setFlash(text); load(); }} />
-                {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
-              </div>
+              </div> : null}
 
               {isMd ? (<>
               <div className="space-y-3 border-t border-[#E5EAF1] bg-slate-50/70 px-4 py-5 sm:px-6">

@@ -333,3 +333,9 @@ export const MappingCard: React.FC<{
     </div>
   );
 };
+
+/** The message after "Sync now": what each resource read, or why nothing was read. */
+export const syncRunText = (r: Awaited<ReturnType<typeof crocodialApi.syncNow>>) => {
+  const rs = r.connections[0]?.resources ?? [];
+  return rs.length ? `Sync: ${rs.map(x => `${RESOURCE_LABEL[x.resource]} ${x.outcome === 'DONE' ? `${x.rows} rows` : x.outcome === 'PARTIAL' ? 'continues on the next run' : x.outcome.toLowerCase()}`).join(' · ')}.` : (r.connections[0]?.error ?? r.note ?? 'Nothing to sync.');
+};

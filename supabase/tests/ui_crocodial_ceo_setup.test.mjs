@@ -257,6 +257,11 @@ try {
     await page.getByTestId('croc-connection').first().waitFor();
     await page.waitForTimeout(200);
     const card = n => page.getByTestId('croc-connection').filter({ hasText: n });
+    // the MD's page folds each Admin account: open it and its Settings to read the key and who manages it
+    for (const n of ['D Talk live', 'M Pillar Sales', 'Unkeyed']) {
+      await card(n).locator('button[aria-expanded]').first().click();
+      await card(n).getByTestId('croc-settings').locator('button[aria-expanded]').click();
+    }
     check(await card('D Talk live').getByTestId('croc-managed-by').innerText().then(t => /Managed by/.test(t) && /Aarti CEO, Bela CEO/.test(t)), 'MD: "Managed by" lists the CEO names');
     check(/Managing Director only/.test(await card('M Pillar Sales').getByTestId('croc-managed-by').innerText()), 'MD: a connection no CEO manages says "Managing Director only"');
     check(await card('D Talk live').getByTestId('croc-key-source').innerText() === 'Key: Stored (•••• 1a2b)', 'MD: a stored key shows "Stored (•••• 1a2b)"');
