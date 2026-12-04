@@ -112,7 +112,13 @@ const submitted = async page => {
     const defs = await page.innerText('[data-testid="sales-role-definitions"]');
     const opts = await page.$$eval('#staff-sales-role option', os => os.map(o => o.textContent));
     check(/Sales Executive:.*no special Sales role/.test(defs) && /Business Associate:.*Business Associate role/.test(defs) && /same Sales dashboard/.test(defs), 'the Sales role dropdown says who is a Sales Executive and who is a Business Associate', defs);
-    check(opts[0] === 'Sales Executive (no special Sales role)' && opts.includes('Business Associate') && !opts.some(o => /Sales Team Member/.test(o)), 'the default choice is named Sales Executive, next to Business Associate', opts);
+    check(opts[0] === 'Sales Executive' && opts.includes('Telecaller') && opts.includes('Business Associate') && opts.includes('Business Partner') && !opts.some(o => /Sales Team Member/.test(o)), 'the default designation is Sales Executive, next to Telecaller, Business Associate and Business Partner', opts);
+    // a Telecaller is a Team Member only: the Role dropdown offers nothing else once it is chosen
+    check((await roleOptions(page)).join('|') === 'Team Member', 'Telecaller chosen: the Role dropdown offers Team Member only', await roleOptions(page));
+    await page.selectOption('#staff-sales-role', 'BUSINESS_ASSOCIATE');
+    check((await roleOptions(page)).join('|').includes('Team Lead'), 'Business Associate chosen: Team Lead is offered again', await roleOptions(page));
+    await page.selectOption('#staff-role', 'TEAM_MEMBER');
+    await page.selectOption('#staff-sales-role', 'TELECALLER');
   }
 
   await page.selectOption('#dept', 'ai-design-studio');

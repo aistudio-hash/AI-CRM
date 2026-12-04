@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, ReportingLine, ReportingManagerOptions, Role, SalesProfileChange } from '../../shared/contracts.js';
 import type { UserListQuery } from '../../shared/validation.js';
 import { compact, likePattern, pageRange, unwrap, unwrapOne } from './base.js';
 
-const COLUMNS = `id, email, full_name, avatar_url, phone, position, role, is_technical_consultant, is_meta_verifier, is_operations_head, sales_sub_role, hr_sub_role, head_division, default_dashboard, status, status_reason,
+const COLUMNS = `id, email, full_name, avatar_url, phone, position, role, is_technical_consultant, is_meta_verifier, is_operations_head, sales_sub_role, sales_designation, manager_id, hr_sub_role, head_division, default_dashboard, status, status_reason,
   department_id, team_id, approved_at, created_at,
   department:departments!profiles_department_id_fkey(id, slug, name),
   team:teams!profiles_team_in_department(id, name, division)`;
@@ -21,6 +21,8 @@ export function mapProfile(row: any): Profile {
     isMetaVerifier: !!row.is_meta_verifier,
     isOperationsHead: !!row.is_operations_head,
     salesSubRole: row.sales_sub_role ?? null,
+    salesDesignation: row.sales_designation ?? null,
+    managerId: row.manager_id ?? null,
     hrSubRole: row.hr_sub_role ?? null,
     headDivision: row.head_division ?? null,
     defaultDashboard: row.default_dashboard ?? null,
@@ -208,6 +210,38 @@ export class ProfileRepository {
 
   async setSalesSubRole(id: string, role: string | null): Promise<void> {
     unwrap(await this.db.rpc('set_sales_sub_role', { p_profile: id, p_role: role }));
+  }
+
+  // Sales designation and management level (docs/SALES_DESIGNATION_MANAGEMENT_LEVEL.md): every rule is checked again by the database function
+  async assertSalesStaffAllowed(args: { departmentId: string | null; teamId: string | null; role: Role; designation: string | null; headDivision?: string | null; managerId?: string | null }): Promise<void> {
+    unwrap(await this.db.rpc('assert_sales_staff_allowed', {
+      p_department: args.departmentId, p_team: args.teamId, p_role: args.role, p_designation: args.designation,
+      p_head_division: args.headDivision ?? null, p_manager: args.managerId ?? null
+    }));
+  }
+
+  async setSalesDesignation(id: string, designation: string): Promise<SalesProfileChange> {
+    return unwrap(await this.db.rpc('set_sales_designation', { p_profile: id, p_designation: designation })) as SalesProfileChange;
+  }
+
+  async setSalesProfile(id: string, args: { designation: string; role: Role; teamId?: string | null; headDivision?: string | null }): Promise<SalesProfileChange> {
+    return unwrap(await this.db.rpc('sales_profile_set', {
+      p_profile: id, p_designation: args.designation, p_role: args.role, p_team_id: args.teamId ?? null, p_head_division: args.headDivision ?? null
+    })) as SalesProfileChange;
+  }
+
+  async assignMemberToLead(memberId: string, leadId: string): Promise<void> {
+    unwrap(await this.db.rpc('assign_member_to_team_lead', { p_member: memberId, p_lead: leadId, p_note: null }));
+  }
+
+  async reportingLine(id: string): Promise<ReportingLine> {
+    return unwrap(await this.db.rpc('employee_reporting_line', { p_profile: id })) as ReportingLine;
+  }
+
+  async reportingManagerOptions(args: { departmentId: string | null; teamId: string | null; role: Role; headDivision?: string | null }): Promise<ReportingManagerOptions> {
+    return unwrap(await this.db.rpc('reporting_manager_options', {
+      p_department: args.departmentId, p_team: args.teamId, p_role: args.role, p_head_division: args.headDivision ?? null
+    })) as ReportingManagerOptions;
   }
 
   async delete(id: string): Promise<void> {

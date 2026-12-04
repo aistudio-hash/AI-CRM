@@ -1,4 +1,4 @@
-import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, ReportingLine, ReportingManagerOptions, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile } from '../../shared/contracts.js';
 import {
   departmentAccessApplySchema,
   departmentAccessSchema,
@@ -6,6 +6,8 @@ import {
   headDivisionSchema,
   operationsHeadSchema,
   salesSubRoleSchema,
+  salesProfileSchema,
+  reportingManagerOptionsQuerySchema,
   userAssignSchema,
   technicalConsultantSchema,
   metaVerifierSchema,
@@ -99,7 +101,17 @@ export class UserService {
       if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales role.');
       if (!input.teamId || (await this.profiles.teamDivision(input.teamId)) !== 'SALES') throw new AppError('VALIDATION_ERROR', 'A Sales role can only be given to a member of a Sales team.');
     }
-    const { details, salesSubRole, aiStudioProjectIds, aiStudioLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
+    // Sales designation and management level: the combination is checked BEFORE the account exists (a Telecaller is a Team Member only, the team / side must be
+    // Sales, the reporting manager an active Team Lead of the team); the database checks again and again when the designation is saved.
+    if (input.salesDesignation) {
+      if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales designation.');
+      await this.profiles.assertSalesStaffAllowed({
+        departmentId: homeDepartment ?? null, teamId: input.teamId ?? null, role: input.role, designation: input.salesDesignation, headDivision: input.headDivision, managerId: input.managerId
+      });
+    } else if (input.managerId) {
+      throw new AppError('VALIDATION_ERROR', 'A reporting manager is chosen together with a Sales designation.');
+    }
+    const { details, salesSubRole, salesDesignation, managerId, aiStudioProjectIds, aiStudioLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
     void _departmentIds;
     // A Meta Verifier who verifies for several departments: the Super Admin (or the Operations Head who owns them) gives them in the same step; the database
     // re-checks who may, and the account is not left half-made if it refuses.
@@ -177,6 +189,17 @@ export class UserService {
         throw err;
       }
     }
+    if (salesDesignation) {
+      try {
+        await this.profiles.setSalesDesignation(id, salesDesignation);
+        // a Team Member's Team Lead: the Department Head / Super Admin name it (a Team Lead's own new member is theirs already)
+        if (managerId && (await this.profiles.findById(id)).managerId !== managerId) await this.profiles.assignMemberToLead(id, managerId);
+      } catch (err) {
+        // Never leave a Sales employee without the designation or the Team Lead that was asked for.
+        await this.authAdmin.deleteUser(id).catch(() => undefined);
+        throw err;
+      }
+    }
     if (details) {
       try {
         await this.authAdmin.savePersonalDetails(id, details);
@@ -222,6 +245,45 @@ export class UserService {
     await this.refuseSuperAdminTarget(userId);
     await this.profiles.assign(userId, input.role, input.departmentId, input.teamId);
     return this.profiles.findById(userId);
+  }
+
+  /**
+   * Change a Sales employee's designation and/or management level (docs/SALES_DESIGNATION_MANAGEMENT_LEVEL.md). Without `role` only the designation changes.
+   * The database function decides who may and which combinations are allowed; this checks the shape and the roles the caller may place.
+   */
+  async setSalesProfile(actor: Actor, id: string, body: unknown): Promise<Profile> {
+    assertManager(actor);
+    const userId = parse(uuidSchema, id);
+    const input = parse(salesProfileSchema, body);
+    const current = await this.profiles.findById(userId);
+    assertNotSuperAdminTarget(current);
+    if (!input.role || input.role === current.role) {
+      if (input.role === 'DEPARTMENT_HEAD' && input.headDivision && input.headDivision !== current.headDivision) {
+        await this.profiles.setSalesProfile(userId, { designation: input.designation, role: input.role, headDivision: input.headDivision });
+      } else if (input.teamId && input.teamId !== current.teamId) {
+        assertCanAssignRole(actor, current.role, current.departmentId, input.teamId);
+        await this.profiles.setSalesProfile(userId, { designation: input.designation, role: current.role, teamId: input.teamId });
+      } else {
+        await this.profiles.setSalesDesignation(userId, input.designation);
+      }
+    } else {
+      const teamId = input.role === 'DEPARTMENT_HEAD' ? null : (input.teamId ?? current.teamId ?? null);
+      assertCanAssignRole(actor, input.role, current.departmentId, teamId);
+      await this.profiles.setSalesProfile(userId, { designation: input.designation, role: input.role, teamId, headDivision: input.headDivision });
+    }
+    return this.profiles.findById(userId);
+  }
+
+  /** Whom a person reports to: Team Member -> Team Lead -> Department Head -> CEO (the Managing Director when no CEO owns the department). */
+  reportingLine(id: string): Promise<ReportingLine> {
+    return this.profiles.reportingLine(parse(uuidSchema, id));
+  }
+
+  /** Who can be chosen as the reporting manager of a person about to be placed at a level; only people who may place that level can ask. */
+  reportingManagerOptions(actor: Actor, query: unknown): Promise<ReportingManagerOptions> {
+    assertManager(actor);
+    const q = parse(reportingManagerOptionsQuerySchema, query);
+    return this.profiles.reportingManagerOptions({ departmentId: q.departmentId ?? null, teamId: q.teamId ?? null, role: q.role, headDivision: q.headDivision });
   }
 
   /** Give a Sales team member a Sales role (Telecaller, ...) or clear it. The database lets only the Super Admin and the Department Head of that department do it. */

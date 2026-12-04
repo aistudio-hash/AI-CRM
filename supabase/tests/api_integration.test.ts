@@ -15864,6 +15864,91 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'previous reports API: the AI Studio report is resubmitted for approval', r);
 }
 
+// --- Sales designation and management level (docs/SALES_DESIGNATION_MANAGEMENT_LEVEL.md) ---------------------------------------------
+{
+  const pw = 'Sup3rSecret!';
+  const mk = (who: string, email: string, extra: Record<string, unknown>) => api(who, 'POST', '/users', { email, fullName: 'SDM ' + email.split('@')[0], password: pw, role: 'TEAM_MEMBER', teamId: sales.id, ...extra });
+  const accounts = async (email: string) => Number((await db.query(`select count(*) from auth.users where email = $1`, [email])).rows[0].count);
+
+  r = await mk('dh', 'sdm.tc@amuwa.com', { salesDesignation: 'TELECALLER' });
+  check(r.status === 201 && r.json.data.salesDesignation === 'TELECALLER' && r.json.data.salesSubRole === 'TELECALLER' && r.json.data.defaultDashboard === 'telecaller',
+    'designation API: a Telecaller Team Member gets the Telecaller dashboard', r);
+  const sdmTc = r.json.data.id as string;
+  r = await mk('dh', 'sdm.tctl@amuwa.com', { salesDesignation: 'TELECALLER', role: 'TEAM_HEAD' });
+  check(r.status === 422 && /Telecaller can only be a Team Member/.test(r.json.error.message) && (await accounts('sdm.tctl@amuwa.com')) === 0, 'designation API: a Telecaller Team Lead is refused and no account is left', r);
+  r = await mk('dh', 'sdm.bad@amuwa.com', { salesDesignation: 'ASTRONAUT' });
+  check(r.status === 422 && (await accounts('sdm.bad@amuwa.com')) === 0, 'designation API: an unknown designation is refused', r);
+  r = await mk('dh', 'sdm.sup@amuwa.com', { salesDesignation: 'SALES_EXECUTIVE', teamId: support.id });
+  check(r.status === 422 && (await accounts('sdm.sup@amuwa.com')) === 0, 'designation API: a Sales designation in a Support team is refused and no account is left', r);
+  r = await mk('a', 'sdm.nope@amuwa.com', { salesDesignation: 'SALES_EXECUTIVE' });
+  check(r.status === 403 && (await accounts('sdm.nope@amuwa.com')) === 0, 'designation API: a Team Member cannot create anybody', r);
+
+  r = await mk('dh', 'sdm.ba@amuwa.com', { salesDesignation: 'BUSINESS_ASSOCIATE', role: 'TEAM_HEAD' });
+  check(r.status === 201 && r.json.data.role === 'TEAM_HEAD' && r.json.data.salesDesignation === 'BUSINESS_ASSOCIATE' && r.json.data.salesSubRole === null && r.json.data.defaultDashboard === 'sales-lead',
+    'designation API: a Business Associate Team Lead opens the Sales Team Lead dashboard', r);
+  const sdmBaTl = r.json.data.id as string;
+  tokens.set('sdm_tl', tokenFor(sdmBaTl));
+  r = await mk('dh', 'sdm.se@amuwa.com', { salesDesignation: 'SALES_EXECUTIVE', managerId: salesTeamLeadId });
+  check(r.status === 201 && r.json.data.defaultDashboard === 'sales-member' && r.json.data.managerId === salesTeamLeadId, 'designation API: a Sales Executive Team Member reports to the chosen Team Lead', r);
+  const sdmSe = r.json.data.id as string;
+  r = await api('dh', 'GET', `/users/${sdmSe}/reporting-line`);
+  check(r.status === 200 && r.json.data.kind === 'TEAM_LEAD' && r.json.data.manager.id === salesTeamLeadId, 'designation API: the reporting line of a Team Member is their Team Lead', r);
+  r = await api('dh', 'GET', `/users/${salesTeamLeadId}/reporting-line`);
+  check(r.status === 200 && r.json.data.kind === 'DEPARTMENT_HEAD', 'designation API: the reporting line of a Team Lead is the Department Head', r);
+  r = await mk('dh', 'sdm.mgr@amuwa.com', { salesDesignation: 'SALES_EXECUTIVE', managerId: sdmSe });
+  check(r.status === 422 && (await accounts('sdm.mgr@amuwa.com')) === 0, 'designation API: a Team Member cannot report to a Team Member', r);
+  r = await mk('th', 'sdm.thba@amuwa.com', { salesDesignation: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 201 && r.json.data.salesDesignation === 'BUSINESS_ASSOCIATE' && r.json.data.defaultDashboard === 'business-associate', 'designation API: a Team Lead adds a Business Associate to their team', r);
+  r = await mk('dh', 'sdm.old@amuwa.com', {});
+  check(r.status === 201 && r.json.data.salesDesignation === 'SALES_EXECUTIVE' && r.json.data.defaultDashboard === 'sales-member', 'designation API: creating a Sales member the old way (no designation) still works: Sales Executive', r);
+  const sdmOld = r.json.data.id as string;
+
+  // existing employees
+  r = await api('a', 'GET', '/me');
+  check(r.status === 200 && r.json.data.salesDesignation === 'SALES_EXECUTIVE' && r.json.data.defaultDashboard === 'sales-member', 'designation API: an existing Sales Team Member is a Sales Executive with the same dashboard', r);
+
+  // change the designation / level
+  r = await api('a', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER' });
+  check(r.status === 403, 'designation API: a Team Member cannot change a designation', r);
+  r = await api('tl2', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER' });
+  check(r.status === 403 || r.status === 404, 'designation API: the Team Lead of another team cannot change it', r);
+  r = await api('th', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER' });
+  check(r.status === 200 && r.json.data.salesDesignation === 'BUSINESS_PARTNER' && r.json.data.salesSubRole === 'BUSINESS_PARTNER', 'designation API: the Team Lead of the team changes a Team Member\'s designation', r);
+  r = await api('th', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER', role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 403, 'designation API: a Team Lead cannot promote', r);
+  r = await api('dh', 'POST', `/users/${sdmTc}/sales-profile`, { designation: 'TELECALLER', role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 422, 'designation API: a Telecaller cannot be promoted to Team Lead', r);
+  r = await api('sa', 'POST', `/users/${sdmTc}/sales-profile`, { designation: 'TELECALLER', role: 'DEPARTMENT_HEAD', headDivision: 'SALES' });
+  check(r.status === 422, 'designation API: a Telecaller cannot be promoted to Department Head', r);
+  r = await api('dh', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER', role: 'DEPARTMENT_HEAD' });
+  check(r.status === 403, 'designation API: a Department Head cannot make a Department Head', r);
+  r = await api('dh', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'BUSINESS_PARTNER', role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 200 && r.json.data.role === 'TEAM_HEAD' && r.json.data.defaultDashboard === 'sales-lead' && r.json.data.salesDesignation === 'BUSINESS_PARTNER' && r.json.data.salesSubRole === null,
+    'designation API: a Business Partner is promoted to Team Lead: the dashboard follows the level', r);
+  r = await api('dh', 'POST', `/users/${sdmOld}/sales-profile`, { designation: 'TELECALLER', role: 'TEAM_MEMBER', teamId: sales.id });
+  check(r.status === 200 && r.json.data.role === 'TEAM_MEMBER' && r.json.data.defaultDashboard === 'telecaller', 'designation API: back to Team Member as a Telecaller (the only level a Telecaller has)', r);
+  r = await api('dh', 'POST', `/users/${salesTeamLeadId}/sales-profile`, { designation: 'SALES_EXECUTIVE', role: 'TEAM_MEMBER', teamId: sales.id });
+  check(r.status === 409 || r.status === 422, 'designation API: a Team Lead who still has Team Members cannot be moved down', r);
+  r = await api('dh', 'POST', `/users/${salesTeamLeadId}/sales-profile`, { designation: 'BUSINESS_ASSOCIATE', extra: 1 });
+  check(r.status === 422, 'designation API: unknown fields are refused', r);
+  r = await api('dh', 'POST', `/users/${salesTeamLeadId}/sales-profile`, { designation: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.salesDesignation === 'BUSINESS_ASSOCIATE' && r.json.data.role === 'TEAM_HEAD' && r.json.data.defaultDashboard === 'sales-lead', 'designation API: an existing Team Lead gets a designation; the level and dashboard do not change', r);
+  r = await api('dh', 'POST', `/users/${salesHeadId}/sales-profile`, { designation: 'BUSINESS_ASSOCIATE' });
+  check([200, 403, 404].includes(r.status), 'designation API: nobody changes their own or a peer Department Head\'s designation without the right', r);
+
+  // who can be chosen as the reporting manager
+  r = await api('dh', 'GET', `/reporting-manager-options?role=TEAM_MEMBER&teamId=${sales.id}`);
+  check(r.status === 200 && r.json.data.kind === 'TEAM_LEAD' && r.json.data.options.some((o: any) => o.id === salesTeamLeadId), 'designation API: the Team Leads of the team are offered for a Team Member', r);
+  r = await api('a', 'GET', `/reporting-manager-options?role=TEAM_MEMBER&teamId=${sales.id}`);
+  check(r.status === 403, 'designation API: a Team Member cannot ask', r);
+  r = await api('dh', 'GET', `/reporting-manager-options?role=DEPARTMENT_HEAD&departmentId=${wab.id}`);
+  check(r.status === 403, 'designation API: a Department Head cannot place another Department Head', r);
+  // the database holds even without the API
+  let blocked = '';
+  try { await db.query(`update public.profiles set role = 'TEAM_HEAD', sales_designation = 'TELECALLER' where id = $1`, [sdmTc]); } catch (e: any) { blocked = e.message; }
+  check(/Telecaller can only be a Team Member/.test(blocked), 'designation API: the database refuses a Telecaller Team Lead even for a direct write');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -51,6 +51,9 @@ import {
   NOTIFICATION_PRIORITIES,
   ROLES,
   SALES_SUB_ROLES,
+  SALES_DESIGNATIONS,
+  SALES_MANAGEMENT_LEVELS,
+  salesDesignationProblem,
   HEAD_DIVISIONS,
   SALES_LEAD_FILTERS,
   SALES_TASK_FILTERS,
@@ -323,6 +326,10 @@ export const userCreateSchema = z
     metaVerifier: z.boolean().optional(),
     /** Sales role of a Sales team member (Telecaller, ...). Only a Team Member of a Sales team has one. */
     salesSubRole: z.enum(SALES_SUB_ROLES).optional(),
+    /** Sales designation (Telecaller, Business Associate, Sales Executive, Business Partner) of a Sales Team Member, Team Lead or Department Head; the management level is `role`. */
+    salesDesignation: z.enum(SALES_DESIGNATIONS).optional(),
+    /** The Team Lead a new Sales Team Member reports to (Team Members only; the database checks the Team Lead is active and in the same team). */
+    managerId: uuidSchema.optional(),
     /** Sales or Support side of a Department Head (a department has one head for each). */
     headDivision: z.enum(HEAD_DIVISIONS).optional(),
     /** An Operations Head oversees several departments (the Super Admin makes one; a plain Department Head works in one department). */
@@ -383,6 +390,26 @@ export const userCreateSchema = z
   .refine(u => !(u.salesSubRole && u.technicalConsultant), {
     message: 'A person is either a Technical Consultant or has a Sales role.',
     path: ['salesSubRole']
+  })
+  .refine(u => !u.salesDesignation || !salesDesignationProblem(u.role, u.salesDesignation), {
+    message: 'A Telecaller can only be a Team Member.',
+    path: ['salesDesignation']
+  })
+  .refine(u => !(u.salesDesignation && u.salesSubRole), {
+    message: 'Choose the Sales designation or the Sales role, not both.',
+    path: ['salesDesignation']
+  })
+  .refine(u => !(u.salesDesignation && (u.technicalConsultant || u.metaVerifier)), {
+    message: 'A person is either in Sales with a designation or a Technical Consultant / Meta Verifier.',
+    path: ['salesDesignation']
+  })
+  .refine(u => !(u.salesDesignation && u.role === 'DEPARTMENT_HEAD') || u.headDivision === 'SALES', {
+    message: 'A Department Head with a Sales designation heads the Sales side.',
+    path: ['headDivision']
+  })
+  .refine(u => !u.managerId || u.role === 'TEAM_MEMBER', {
+    message: 'Only a Team Member chooses a Team Lead to report to.',
+    path: ['managerId']
   })
   .refine(u => !u.aiStudioLeadId || u.role === 'TEAM_MEMBER', {
     message: 'Only a Team Member has a Team Lead to choose.',
@@ -1804,6 +1831,34 @@ export const departmentAccessApplySchema = z
   .object({ pairs: z.array(z.object({ departmentId: uuidSchema, division: z.enum(HEAD_DIVISIONS) }).strict()).max(60) })
   .strict();
 export const salesSubRoleSchema = z.object({ role: z.enum(SALES_SUB_ROLES).nullable() }).strict();
+
+// ---------------------------------------------------------------------------
+// Sales designation and management level (docs/SALES_DESIGNATION_MANAGEMENT_LEVEL.md)
+// ---------------------------------------------------------------------------
+/** Change a Sales employee's designation and (optionally) management level in one step. A level that is not sent stays as it is. The database enforces the same rules. */
+export const salesProfileSchema = z
+  .object({
+    designation: z.enum(SALES_DESIGNATIONS),
+    role: z.enum(SALES_MANAGEMENT_LEVELS).optional(),
+    teamId: uuidSchema.optional(),
+    headDivision: z.enum(HEAD_DIVISIONS).optional()
+  })
+  .strict()
+  .refine(v => !v.role || !salesDesignationProblem(v.role, v.designation), {
+    message: 'A Telecaller can only be a Team Member.',
+    path: ['designation']
+  })
+  .refine(v => v.role === 'DEPARTMENT_HEAD' || !v.headDivision, { message: 'Only a Department Head has a Sales or Support side.', path: ['headDivision'] });
+export type SalesProfileInput = z.infer<typeof salesProfileSchema>;
+/** Who can be chosen as the reporting manager of a person placed in this level, department and team. */
+export const reportingManagerOptionsQuerySchema = z
+  .object({
+    role: z.enum(SALES_MANAGEMENT_LEVELS),
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    headDivision: z.enum(HEAD_DIVISIONS).optional()
+  })
+  .strict();
 
 /** One row of a contact sheet, read in the browser: the database checks every value again. */
 export const telecallerSheetRowSchema = z

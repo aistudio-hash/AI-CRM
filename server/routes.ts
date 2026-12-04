@@ -106,6 +106,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/users/:id/department-access', handler: users.setDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/department-access/apply', handler: users.applyDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/sales-sub-role', handler: users.setSalesSubRole, options: S },
+  { method: 'POST', path: '/users/:id/sales-profile', handler: users.setSalesProfile, options: S },
+  { method: 'GET', path: '/users/:id/reporting-line', handler: users.reportingLine },
+  { method: 'GET', path: '/reporting-manager-options', handler: users.reportingManagerOptions },
   { method: 'DELETE', path: '/users/:id', handler: users.remove, options: S },
 
   { method: 'POST', path: '/employee-requests', handler: employees.submit, options: S },

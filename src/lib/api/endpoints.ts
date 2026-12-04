@@ -28,6 +28,10 @@ import type {
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
+  SalesDesignation,
+  SalesManagementLevel,
+  ReportingLine,
+  ReportingManagerOptions,
   HeadDivision,
   MyDepartmentScopes,
   DepartmentAccessInfo, DepartmentHeadAccess, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem,
@@ -645,6 +649,10 @@ export const usersApi = {
   applyDepartmentAccess: (id: string, pairs: { departmentId: string; division: HeadDivision }[]) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access/apply`, { pairs }),
   setDepartmentAccess: (id: string, body: { departmentId: string; division: HeadDivision; granted: boolean }) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access`, body),
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
+  /** Sales designation and (optionally) management level in one step; without `role` only the designation changes. */
+  setSalesProfile: (id: string, body: { designation: SalesDesignation; role?: SalesManagementLevel; teamId?: string; headDivision?: HeadDivision }) => api.post<Profile>(`/users/${id}/sales-profile`, body),
+  reportingLine: (id: string) => api.get<ReportingLine>(`/users/${id}/reporting-line`),
+  reportingManagerOptions: (query: { role: SalesManagementLevel; departmentId?: string; teamId?: string; headDivision?: HeadDivision }) => api.get<ReportingManagerOptions>('/reporting-manager-options', query),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 

@@ -4,7 +4,7 @@ import {
   UserPlus, Users, CheckCircle2, AlertTriangle, ShieldCheck, Copy,
   RefreshCw, Ban, PauseCircle, PlayCircle, LayoutDashboard, ArrowUpCircle, Trash2, Lock, ChevronLeft, ChevronRight
 } from 'lucide-react';
-import { HEAD_DIVISIONS, HEAD_DIVISION_LABELS, SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type DepartmentHeadAccess, type HeadDivision, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
+import { HEAD_DIVISIONS, HEAD_DIVISION_LABELS, SALES_DESIGNATIONS, SALES_DESIGNATION_LABELS, SALES_EXECUTIVE_LABEL, salesDesignationTitle, salesLevelsForDesignation, type ReportingManagerOptions, type SalesDesignation, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type DepartmentHeadAccess, type HeadDivision, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
 import { BLOOD_GROUPS, DEPARTMENT_HR_DESIGNATION, DEPARTMENT_HR_OPTIONS, DESIGNATIONS, HR_DESIGNATIONS, HR_DESIGNATION_ROLE, designationProblem, isHrDesignation, userCreateSchema, type HrDesignation } from '../../../shared/validation';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
@@ -16,6 +16,7 @@ import { OperationsDepartmentsField } from './OperationsDepartmentsField';
 import { ProjectPicker } from '../ai-studio/ProjectPicker';
 import { VerifierDepartmentsDialog } from '../scope/VerifierDepartmentsDialog';
 import { OffboardingDialog } from '../scope/OffboardingDialog';
+import { SalesProfileDialog } from '../scope/SalesProfileDialog';
 import { ReassignmentQueuePanel } from '../scope/ReassignmentQueuePanel';
 import { buildHeadAssignment, type AssignableDepartment, type AssignableTeam, type HeadFunction } from '../../lib/scope/headAssignment';
 import {
@@ -134,7 +135,12 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
   // AI Studio: the project(s) of a new Team Lead / Team Member, and the Team Lead of a new Team Member
   const [aiProjects, setAiProjects] = useState<string[]>([]);
   const [aiLead, setAiLead] = useState('');
-  const [salesSubRole, setSalesSubRole] = useState<SalesSubRole | ''>('');
+  // The Sales designation (Telecaller, Business Associate, Sales Executive, Business Partner) is chosen separately from the management level (Role). The two
+  // older Team-Member-only Sales roles stay selectable in the same list: Influencer and Visit Sales (they have no designation).
+  const [salesPick, setSalesPick] = useState<SalesDesignation | 'INFLUENCER' | 'VISIT_SALES'>('SALES_EXECUTIVE');
+  const [managerId, setManagerId] = useState('');
+  const [managerInfo, setManagerInfo] = useState<ReportingManagerOptions | null>(null);
+  const [salesProfileFor, setSalesProfileFor] = useState<Profile | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const manage = view !== 'members';
   const showForm = view === 'manage' || view === 'directory' ? false : view !== 'members' || formOpen;
@@ -271,9 +277,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
   }, [formTeams, teamId, isTeamLead]);
   // a Sales role belongs to a Sales team only: leaving it (or the department) clears it
   const chosenDivision = teams.find(t => t.id === teamId)?.division;
-  useEffect(() => {
-    if (chosenDivision !== 'SALES') setSalesSubRole('');
-  }, [chosenDivision]);
+  // (the Sales designation is chosen only for a Sales placement: see showSalesDesignation)
 
   const loadMembers = useCallback(async () => {
     // the Add Member page shows no list, so it does not ask the database for one
@@ -385,7 +389,36 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
   const existingHead = role === 'DEPARTMENT_HEAD' && !operationsHead && headDivision ? headOfSide(headDivision) : null;
   // The Sales role (Telecaller, ...) is chosen for a Team Member of a Sales team, by the Super Admin, the Department Head or the Team Lead of that team.
   const canSetSalesRole = profile?.role === 'SUPER_ADMIN' || profile?.role === 'DEPARTMENT_HEAD' || profile?.role === 'TEAM_HEAD';
-  const showSalesRole = canSetSalesRole && role === 'TEAM_MEMBER' && !consultant && !metaVerifier && selectedTeam?.division === 'SALES';
+  // A Sales employee is placed in a Sales team (Team Member, Team Lead) or heads the Sales side (Department Head); only then is a designation chosen.
+  const showSalesDesignation = canSetSalesRole && !consultant && !metaVerifier && !operationsHead && !hrMode && !adsMode && !designMode
+    && (role === 'DEPARTMENT_HEAD' ? headDivision === 'SALES' : selectedTeam?.division === 'SALES');
+  const showSalesRole = showSalesDesignation && role === 'TEAM_MEMBER';
+  // Telecaller (and the two older Sales roles) is a Team Member only: the Role dropdown then offers nothing else, and the designation list never offers
+  // a Telecaller where the role is fixed to Team Lead / Department Head.
+  const salesTeamMemberOnly = showSalesDesignation && salesPick !== 'SALES_EXECUTIVE' && salesPick !== 'BUSINESS_ASSOCIATE' && salesPick !== 'BUSINESS_PARTNER';
+  const designationPick: SalesDesignation | null = (SALES_DESIGNATIONS as readonly string[]).includes(salesPick) ? (salesPick as SalesDesignation) : null;
+  // the default (Sales Executive) first, then the others
+  const salesPickChoices = (['SALES_EXECUTIVE', 'TELECALLER', 'BUSINESS_ASSOCIATE', 'BUSINESS_PARTNER'] as const).filter(d => lockedRole !== 'TEAM_HEAD' || salesLevelsForDesignation(d).includes('TEAM_HEAD'));
+  const roleChoices = salesTeamMemberOnly ? choices.filter(c => c === 'TEAM_MEMBER') : choices;
+  // leaving a Sales placement starts the designation again; picking a Telecaller moves the Role to Team Member (the only level it may have)
+  useEffect(() => {
+    if (!showSalesDesignation) { setSalesPick('SALES_EXECUTIVE'); setManagerId(''); }
+  }, [showSalesDesignation]);
+  useEffect(() => {
+    if (salesTeamMemberOnly && !lockedRole && choice !== 'TEAM_MEMBER' && allowedRoles.includes('TEAM_MEMBER')) setChoice('TEAM_MEMBER');
+  }, [salesTeamMemberOnly, lockedRole, choice, allowedRoles]);
+  // the reporting line of the person being added: a Team Member's Team Lead (chosen, optional), a Team Lead's Department Head, a Department Head's CEO (shown)
+  const placementRole: 'TEAM_MEMBER' | 'TEAM_HEAD' | 'DEPARTMENT_HEAD' = role === 'DEPARTMENT_HEAD' ? 'DEPARTMENT_HEAD' : role === 'TEAM_HEAD' ? 'TEAM_HEAD' : 'TEAM_MEMBER';
+  useEffect(() => {
+    setManagerInfo(null);
+    if (!showSalesDesignation || !departmentId || (placementRole !== 'DEPARTMENT_HEAD' && !teamId)) return;
+    let live = true;
+    usersApi.reportingManagerOptions({ role: placementRole, departmentId, teamId: placementRole === 'DEPARTMENT_HEAD' ? undefined : teamId }).then(
+      r => { if (live && Array.isArray(r?.options)) setManagerInfo(r); },
+      () => undefined
+    );
+    return () => { live = false; };
+  }, [showSalesDesignation, placementRole, departmentId, teamId]);
   const subDeptLabel = selectedTeam ? `${department?.name || ''} · ${selectedTeam.name}` : department?.name || departmentSlug;
 
   // Heads who work here without being placed here (shared heads) are listed too, with every department they work in.
@@ -410,7 +443,8 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
     setBloodGroup('');
     setEmergencyContact('');
     setContactNumber('');
-    setSalesSubRole('');
+    setSalesPick('SALES_EXECUTIVE');
+    setManagerId('');
     setAiProjects([]);
     setAiLead('');
     setHeadFn('');
@@ -529,7 +563,9 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
       technicalConsultant: consultant || undefined,
       metaVerifier: metaVerifier || undefined,
       verifierDepartmentIds: metaVerifier && canGiveVerifierDepts && verifierDepts.length ? verifierDepts.filter(id => id !== departmentId) : undefined,
-      salesSubRole: showSalesRole && salesSubRole ? salesSubRole : undefined,
+      salesSubRole: showSalesRole && !designationPick && (salesPick === 'INFLUENCER' || salesPick === 'VISIT_SALES') ? salesPick : undefined,
+      salesDesignation: showSalesDesignation && designationPick ? designationPick : undefined,
+      managerId: showSalesRole && managerId && !isTeamLead ? managerId : undefined,
       headDivision: headPlan?.headDivision,
       operationsHead: operationsHead || undefined,
       additionalAccess: headPlan && headPlan.additionalAccess.length ? headPlan.additionalAccess : undefined,
@@ -743,6 +779,9 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                   <Copy className="w-3 h-3" />
                 </button>
               </div>
+              {created.profile.salesDesignation && (
+                <div data-testid="created-sales-title">Designation: <strong>{salesDesignationTitle(created.profile.salesDesignation, created.profile.role)}</strong></div>
+              )}
               <div className="flex items-center gap-1.5">
                 <LayoutDashboard className="w-3.5 h-3.5" /> Default dashboard: <strong>{created.dashboard}</strong>
               </div>
@@ -806,7 +845,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                 value={choice}
                 onChange={e => setChoice(e.target.value as StaffChoice)}
               >
-                {choices.map(r => (
+                {roleChoices.map(r => (
                   <option key={r} value={r}>{r === 'TECHNICAL_CONSULTANT' ? TECHNICAL_CONSULTANT_LABEL : r === 'META_VERIFIER' ? META_VERIFIER_LABEL : r === 'OPERATIONS_HEAD' ? OPERATIONS_HEAD_LABEL : ROLE_LABELS[r]}</option>
                 ))}
               </select>
@@ -892,25 +931,48 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
             </>
           )}
 
-          {showSalesRole && (
-            <label className="block text-xs font-semibold text-slate-700">
-              Sales Role / Sales Sub-Role
-              <select
-                id="staff-sales-role"
-                className={`${inputClass} mt-1 cursor-pointer`}
-                value={salesSubRole}
-                onChange={e => setSalesSubRole(e.target.value as SalesSubRole | '')}
-              >
-                <option value="">{SALES_EXECUTIVE_LABEL} (no special Sales role)</option>
-                {SALES_SUB_ROLES.map(r => <option key={r} value={r}>{SALES_SUB_ROLE_LABELS[r]}</option>)}
-              </select>
-              <span className="block mt-1 font-normal text-slate-500">The person stays in the Sales team. Telecaller opens the Telecaller dashboard.</span>
-              <span className="block mt-1 font-normal text-slate-500" data-testid="sales-role-definitions">
-                <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.label}:</b> {SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.who}{' '}
-                <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label}:</b> {SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.who}{' '}
-                Both open the same Sales dashboard.
-              </span>
-            </label>
+          {showSalesDesignation && (
+            <div className="space-y-3" data-testid="sales-designation-block">
+              <label className="block text-xs font-semibold text-slate-700">
+                Sales Designation *
+                <select
+                  id="staff-sales-role"
+                  className={`${inputClass} mt-1 cursor-pointer`}
+                  value={salesPick}
+                  onChange={e => setSalesPick(e.target.value as typeof salesPick)}
+                  data-testid="staff-sales-designation"
+                >
+                  {salesPickChoices.map(d => <option key={d} value={d}>{SALES_DESIGNATION_LABELS[d]}</option>)}
+                  {role === 'TEAM_MEMBER' && SALES_SUB_ROLES.filter(r => r === 'INFLUENCER' || r === 'VISIT_SALES').map(r => <option key={r} value={r}>{SALES_SUB_ROLE_LABELS[r]}</option>)}
+                </select>
+                <span className="block mt-1 font-normal text-slate-500">
+                  What the person does. The Role above is their management level (Team Member, Team Lead or Department Head) and decides the dashboard and permissions.
+                  A Telecaller can only be a Team Member.
+                </span>
+                {role === 'TEAM_MEMBER' && (
+                  <span className="block mt-1 font-normal text-slate-500" data-testid="sales-role-definitions">
+                    <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.label}:</b> {SALES_ROLE_DEFINITIONS.SALES_EXECUTIVE.who}{' '}
+                    <b className="text-slate-700">{SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label}:</b> {SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.who}{' '}
+                    Both open the same Sales dashboard.
+                  </span>
+                )}
+              </label>
+              {role === 'TEAM_MEMBER' && !isTeamLead && managerInfo && (
+                <label className="block text-xs font-semibold text-slate-700">
+                  Reports to (Team Lead)
+                  <select className={`${inputClass} mt-1 cursor-pointer`} value={managerId} onChange={e => setManagerId(e.target.value)} data-testid="staff-reporting-manager">
+                    <option value="">Assign a Team Lead later</option>
+                    {managerInfo.options.map(o => <option key={o.id} value={o.id}>{o.name}{o.salesDesignation ? ` – ${SALES_DESIGNATION_LABELS[o.salesDesignation]}` : ''}</option>)}
+                  </select>
+                </label>
+              )}
+              {role !== 'TEAM_MEMBER' && managerInfo && (
+                <p className="text-xs text-slate-500" data-testid="staff-reporting-line">
+                  Reports to the {role === 'TEAM_HEAD' ? 'Department Head' : 'CEO'}:{' '}
+                  <strong className="text-slate-700">{managerInfo.options.length ? managerInfo.options.map(o => o.name).join(', ') : role === 'TEAM_HEAD' ? 'no Department Head yet' : 'the Managing Director (no CEO owns this department)'}</strong>.
+                </p>
+              )}
+            </div>
           )}
 
           {!hrMode && (
@@ -956,7 +1018,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
 
           <div className="p-2.5 rounded-xl bg-blue-50 border border-blue-100 text-[11px] text-blue-900 flex items-center gap-1.5">
             <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
-            Will open: <strong>{deptHrOption ? `${deptHrOption.label} dashboard (this department only)` : defaultDashboardLabel(role, needsTeam ? selectedTeam?.division : undefined, operationsHead ? undefined : department?.name, consultant, departmentSlug, showSalesRole ? salesSubRole || null : null, role === 'DEPARTMENT_HEAD' && !operationsHead ? headDivision || null : null, metaVerifier, operationsHead, hrMode && hrChoice === 'HR Recruiter' ? 'HR_RECRUITER' : null)}</strong>
+            Will open: <strong>{deptHrOption ? `${deptHrOption.label} dashboard (this department only)` : defaultDashboardLabel(role, needsTeam ? selectedTeam?.division : undefined, operationsHead ? undefined : department?.name, consultant, departmentSlug, showSalesRole && salesPick !== 'SALES_EXECUTIVE' ? salesPick : null, role === 'DEPARTMENT_HEAD' && !operationsHead ? headDivision || null : null, metaVerifier, operationsHead, hrMode && hrChoice === 'HR Recruiter' ? 'HR_RECRUITER' : null)}</strong>
           </div>
 
           {role === 'DEPARTMENT_HEAD' && !operationsHead && existingHead && (
@@ -1127,7 +1189,20 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                             Edit Access
                           </button>
                         )}
-                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : m.role === 'TEAM_MEMBER' && m.team.division === 'SALES' && !isTechnicalConsultant(m) ? ` · ${SALES_EXECUTIVE_LABEL}` : ''}</div>}
+                        {m.team && <div className="text-slate-400">{m.team.name}{m.salesDesignation ? ` · ${salesDesignationTitle(m.salesDesignation, m.role)}` : m.salesSubRole ? ` · ${SALES_SUB_ROLE_LABELS[m.salesSubRole]}` : m.role === 'TEAM_MEMBER' && m.team.division === 'SALES' && !isTechnicalConsultant(m) ? ` · ${SALES_EXECUTIVE_LABEL}` : ''}</div>}
+                        {!m.team && m.role === 'DEPARTMENT_HEAD' && m.salesDesignation && <div className="text-slate-400" data-testid={`sales-title-${m.id}`}>{salesDesignationTitle(m.salesDesignation, m.role)}</div>}
+                        {act && canSetSalesRole && m.status === 'ACTIVE' && m.id !== profile?.id && !isOperationsHead(m) && !isTechnicalConsultant(m)
+                          && (m.role === 'DEPARTMENT_HEAD' ? m.headDivision === 'SALES' && profile?.role === 'SUPER_ADMIN' : m.team?.division === 'SALES' && (m.role === 'TEAM_MEMBER' || profile?.role !== 'TEAM_HEAD')) && (
+                          <button
+                            type="button"
+                            onClick={() => setSalesProfileFor(m)}
+                            className="mt-1 block text-[11px] font-semibold text-blue-600 hover:text-blue-700"
+                            aria-label={`Edit designation and level of ${m.fullName}`}
+                            data-testid={`sales-profile-${m.id}`}
+                          >
+                            Edit designation &amp; level
+                          </button>
+                        )}
                         {act && canSetSalesRole && m.role === 'TEAM_MEMBER' && m.team?.division === 'SALES' && m.status === 'ACTIVE' && (
                           <label className="mt-1 block text-[11px] font-semibold text-blue-600">
                             <span className="sr-only">Sales role of {m.fullName}</span>
@@ -1284,6 +1359,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
         />
       )}
       {(profile?.role === 'SUPER_ADMIN' || profile?.role === 'DEPARTMENT_HEAD') && view !== 'members' && !lockedRole && <ReassignmentQueuePanel />}
+      {salesProfileFor && profile && <SalesProfileDialog member={salesProfileFor} actor={profile} onClose={() => setSalesProfileFor(null)} onSaved={() => { setActionNotice({ text: 'Designation and level saved.', ok: true }); void loadMembers(); setTimeout(() => setActionNotice(null), 6000); }} />}
       {offboardFor && <OffboardingDialog member={offboardFor} onClose={() => { setOffboardFor(null); void loadMembers(); }} />}
       {verifierFor && <VerifierDepartmentsDialog member={verifierFor} departments={operationsChoices} onClose={() => { setVerifierFor(null); void loadMembers(); }} />}
       {confirmBox && <ConfirmDialog request={confirmBox} onClose={() => setConfirmBox(null)} />}

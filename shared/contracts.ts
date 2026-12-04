@@ -51,6 +51,66 @@ export function salesRoleLabel(subRole: SalesSubRole | null | undefined): string
   return subRole ? SALES_SUB_ROLE_LABELS[subRole] : SALES_EXECUTIVE_LABEL;
 }
 
+// ---------------------------------------------------------------------------
+// Sales designation and management level (docs/SALES_DESIGNATION_MANAGEMENT_LEVEL.md)
+// The designation (what the person does) and the management level (where they sit; it decides the dashboard and the permissions) are chosen
+// separately. The level is the existing `role`; the CEO stays the separate Operations Head role and is not offered here.
+// ---------------------------------------------------------------------------
+export const SALES_DESIGNATIONS = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'SALES_EXECUTIVE', 'BUSINESS_PARTNER'] as const;
+export type SalesDesignation = (typeof SALES_DESIGNATIONS)[number];
+export const SALES_DESIGNATION_LABELS: Record<SalesDesignation, string> = {
+  TELECALLER: 'Telecaller',
+  BUSINESS_ASSOCIATE: 'Business Associate',
+  SALES_EXECUTIVE: 'Sales Executive',
+  BUSINESS_PARTNER: 'Business Partner'
+};
+/** The management levels a Sales employee can be given, in order (the CEO is a separate role and is never offered). */
+export const SALES_MANAGEMENT_LEVELS = ['TEAM_MEMBER', 'TEAM_HEAD', 'DEPARTMENT_HEAD'] as const;
+export type SalesManagementLevel = (typeof SALES_MANAGEMENT_LEVELS)[number];
+export const SALES_MANAGEMENT_LEVEL_LABELS: Record<SalesManagementLevel, string> = {
+  TEAM_MEMBER: 'Team Member',
+  TEAM_HEAD: 'Team Lead',
+  DEPARTMENT_HEAD: 'Department Head'
+};
+/** The management levels a designation may have: a Telecaller is a Team Member only; the others may be a Team Member, a Team Lead or a Department Head. */
+export function salesLevelsForDesignation(designation: SalesDesignation | null | undefined): readonly SalesManagementLevel[] {
+  if (!designation) return [];
+  return designation === 'TELECALLER' ? ['TEAM_MEMBER'] : SALES_MANAGEMENT_LEVELS;
+}
+/** The reason a designation / level pair is not allowed, or null when it is (the database enforces the same rule). */
+export function salesDesignationProblem(level: string, designation: string | null | undefined): string | null {
+  if (!designation) return null;
+  if (!(SALES_DESIGNATIONS as readonly string[]).includes(designation)) return 'Choose Telecaller, Business Associate, Sales Executive or Business Partner.';
+  if (level === 'TEAM_MEMBER') return null;
+  if (designation === 'TELECALLER') return 'A Telecaller can only be a Team Member.';
+  return level === 'TEAM_HEAD' || level === 'DEPARTMENT_HEAD' ? null : 'A Sales designation belongs to a Team Member, a Team Lead or a Department Head.';
+}
+/** "Business Associate – Team Lead": the designation and the management level together, wherever a Sales employee is shown. */
+export function salesDesignationTitle(designation: SalesDesignation | null | undefined, level: string): string {
+  const levelLabel = (SALES_MANAGEMENT_LEVEL_LABELS as Record<string, string>)[level];
+  if (!designation || !levelLabel) return levelLabel ?? '';
+  return `${SALES_DESIGNATION_LABELS[designation]} – ${levelLabel}`;
+}
+/** Whom a person reports to, by management level: Team Member -> Team Lead -> Department Head -> CEO (the Managing Director when no CEO owns the department). */
+export type ReportingLine = {
+  kind: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'CEO' | 'MANAGING_DIRECTOR' | null;
+  manager: { id: string; name: string; role: Role; salesDesignation: SalesDesignation | null } | null;
+};
+export type ReportingManagerOptions = {
+  kind: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'CEO';
+  required: boolean;
+  options: { id: string; name: string; salesDesignation: SalesDesignation | null }[];
+};
+export type SalesProfileChange = {
+  id: string;
+  role: Role;
+  teamId?: string | null;
+  salesDesignation: SalesDesignation | null;
+  salesSubRole: SalesSubRole | null;
+  defaultDashboard: DefaultDashboard | null;
+  managerId?: string | null;
+};
+
 /** Telecaller: the call status of a contact or a lead (separate from a lead's temperature). */
 export const CALL_STATUSES = ['PENDING', 'CONTACTED', 'INTERESTED', 'FOLLOW_UP_REQUIRED', 'NOT_INTERESTED', 'COMPLETED'] as const;
 export type CallStatus = (typeof CALL_STATUSES)[number];
@@ -161,6 +221,10 @@ export interface Profile {
   isOperationsHead?: boolean;
   /** Sales role of a Sales team member (Telecaller, Business Associate, ...); null for everybody else. */
   salesSubRole?: SalesSubRole | null;
+  /** Sales designation (Telecaller, Business Associate, Sales Executive, Business Partner) of a Sales Team Member, Team Lead or Department Head; null for everybody else. */
+  salesDesignation?: SalesDesignation | null;
+  /** The Team Lead a Team Member reports to (Team Members only). */
+  managerId?: string | null;
   /** HR designation of an HR employee: HR Assistant (the existing HR dashboard) or HR Recruiter (the recruiter dashboard); null for everybody else. */
   /** HR_DEPARTMENT: the HR of one business department (e.g. Digitree), placed in that department; HR scope = that department only. */
   hrSubRole?: 'HR_ASSISTANT' | 'HR_RECRUITER' | 'HR_DEPARTMENT' | null;

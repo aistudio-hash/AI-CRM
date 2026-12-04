@@ -145,7 +145,14 @@ await dh.locator('#staff-sales-role').waitFor({ timeout: 5000 }).catch(() => fai
 const salesOptions = await dh.locator('#staff-sales-role option').allInnerTexts();
 await expect(['Telecaller', 'Business Associate', 'Influencer', 'Visit Sales', 'Business Partner'].every(o => salesOptions.includes(o)), 'creation form: the Sales dropdown offers the five Sales roles', salesOptions);
 await dh.locator('#staff-role').selectOption('TEAM_HEAD');
-await expect((await dh.locator('#staff-sales-role').count()) === 0, 'creation form: not shown for a Team Lead');
+{
+  // a Team Lead has a designation too, but a Telecaller is a Team Member only: choosing Telecaller moves the Role back to Team Member and the Role list offers nothing else
+  const tlOptions = await dh.locator('#staff-sales-role option').allInnerTexts();
+  await expect(tlOptions.includes('Business Associate') && !tlOptions.includes('Influencer'), 'creation form: a Team Lead has a designation (no Influencer / Visit Sales)', tlOptions);
+  await dh.locator('#staff-sales-role').selectOption('TELECALLER');
+  await expect((await dh.locator('#staff-role').inputValue()) === 'TEAM_MEMBER' && (await dh.locator('#staff-role option').count()) === 1, 'creation form: choosing Telecaller leaves Team Member as the only level', await dh.locator('#staff-role option').allInnerTexts());
+  await dh.locator('#staff-sales-role').selectOption('SALES_EXECUTIVE');
+}
 await dh.locator('#staff-role').selectOption('TEAM_MEMBER');
 await dh.locator('#staff-sales-role').selectOption('TELECALLER');
 const onePw = crypto.randomBytes(9).toString('base64url') + '-Aa1';

@@ -3,6 +3,7 @@ import { Users, Megaphone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { sessionManager } from '../../services/sessionManager';
 import { ROLE_LABELS } from '../../lib/auth/roleMapping';
+import { salesDesignationTitle } from '../../../shared/contracts';
 import { AmuwaLogo } from '../common/AmuwaLogo';
 import { ClientNotices } from '../notices/ClientNotices';
 import { Dialog } from '../team-member/pipeline/shared';
@@ -99,7 +100,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateHome, showMenu = false
             <div className="hidden lg:block text-left min-w-0 max-w-[180px]">
               <span className="text-slate-900 text-sm font-semibold block leading-tight truncate">{user?.name}</span>
               <span className="text-slate-500 text-xs block truncate">
-                {user?.role === 'superadmin' ? 'Managing Director' : user?.role === 'team-lead' ? 'Team Lead' : user?.role === 'hr' && user.profile ? ROLE_LABELS[user.profile.role] : 'Staff Admin'}
+                {user?.profile?.salesDesignation && user.profile.role !== 'SUPER_ADMIN' ? salesDesignationTitle(user.profile.salesDesignation, user.profile.role) : user?.role === 'superadmin' ? 'Managing Director' : user?.role === 'team-lead' ? 'Team Lead' : user?.role === 'hr' && user.profile ? ROLE_LABELS[user.profile.role] : 'Staff Admin'}
               </span>
             </div>
 
