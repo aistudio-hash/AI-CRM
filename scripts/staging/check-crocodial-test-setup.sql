@@ -45,3 +45,9 @@ select 'link', c.name || ' > ' || d.name || ' ' || l.division, 'branch=' || coal
 union all
 select 'mappings', c.name, count(*) || ' (' || string_agg(distinct m.status, ',') || ')' from public.crocodial_employee_mappings m join public.crocodial_connections c on c.id = m.connection_id group by c.name
 order by 1, 2;
+
+-- PART 4: the branches each connection reads (from its last Test connection) and how many Crocodial users each holds
+select c.name as connection, b.external_id as branch_id, b.name as branch, b.status, b.missing_since is not null as missing,
+       (select count(*) from public.crocodial_ext_employees e where e.connection_id = c.id and e.missing_since is null and b.external_id = any (e.branch_ids)) as users
+  from public.crocodial_ext_branches b join public.crocodial_connections c on c.id = b.connection_id
+ order by c.name, b.name;
