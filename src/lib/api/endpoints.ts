@@ -12,7 +12,7 @@ import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
-import type { CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads } from '../../../shared/contracts';
+import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type {
@@ -269,6 +269,9 @@ export interface PipelineQuery {
   leadTagIds?: string;
   leadStatuses?: string;
   crocStatuses?: string;
+  /** (20270402000100) the Crocodial Admin account (connection) and branch of the lead */
+  crocConnectionId?: string;
+  crocBranchId?: number;
   createdFrom?: string;
   createdTo?: string;
   teamId?: string;
@@ -1223,27 +1226,31 @@ export const leadUploadApi = {
 /** Crocodial integration: the Super Admin's configuration and an employee's own switch (the database decides who may do what). */
 export const crocodialApi = {
   /** (20270322000100) The Crocodial calls the caller may see: by lead tag, Counts as, Crocodial status, outcome, person and date; sorted and paged in the database. */
-  calls: (q: { from?: string; to?: string; personIds?: string; departmentId?: string; tagIds?: string; stages?: string; crocStatuses?: string; linked?: 'LINKED' | 'UNLINKED';
+  calls: (q: { from?: string; to?: string; personIds?: string; departmentId?: string; connectionId?: string; branchId?: number; division?: CrocodialDivision; tagIds?: string; stages?: string; crocStatuses?: string; linked?: 'LINKED' | 'UNLINKED';
     callTypes?: string; connected?: 'YES' | 'NO' | 'UNKNOWN'; minSeconds?: number; maxSeconds?: number; sort?: string; page?: number; pageSize?: number }) =>
     api.get<CrocodialCallsPage>('/crocodial/calls', { ...q }),
+  /** (20270402000100) the Admin account / branch / department / division combinations the caller may filter calls and leads by */
+  filterOptions: () => api.get<CrocodialFilterOption[]>('/crocodial/filter-options'),
   overview: () => api.get<CrocodialAdminOverview>('/crocodial/admin'),
-  setRollout: (body: { departmentId: string; division: 'SALES'; allowed: boolean; note?: string | null }) => api.post<CrocodialAdminOverview>('/crocodial/rollout', body),
+  setRollout: (body: { departmentId: string; division: CrocodialDivision; allowed: boolean; note?: string | null }) => api.post<CrocodialAdminOverview>('/crocodial/rollout', body),
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>
     api.post<CrocodialConnection>('/crocodial/connections', body),
   testConnection: (id: string) => api.post<CrocodialTestResult>(`/crocodial/connections/${id}/test`, {}),
+  /** (20270328000100) the Admin account: branches, users, mapping, counts and overlaps */
+  account: (id: string) => api.get<CrocodialAccount>(`/crocodial/connections/${id}/account`),
   /** (20270307000100) test a Crocodial key with one live read, then store it encrypted; DELETE: "Disconnect" (the key is cleared, the connection switched off) */
   saveKey: (id: string, key: string) => api.post<CrocodialKeySaveResult>(`/crocodial/connections/${id}/key`, { key }),
   removeKey: (id: string) => api.delete<CrocodialConnection>(`/crocodial/connections/${id}/key`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
-  saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: 'SALES'; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
+  saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
     api.post<{ id: string }>('/crocodial/department-links', body),
   /** (20270307000100) who can be mapped in a linked department (for the MD and a CEO alike; not the users list, which a CEO sees only for their home department) */
-  mappingCandidates: (connectionId: string, departmentId: string) =>
-    api.get<CrocodialMappingCandidate[]>(`/crocodial/connections/${connectionId}/mapping-candidates`, { departmentId }),
-  checkMapping: (body: { connectionId: string; externalEmployeeId: number; profileId: string; departmentId: string }) =>
+  mappingCandidates: (connectionId: string, departmentId: string, division: CrocodialDivision = 'SALES') =>
+    api.get<CrocodialMappingCandidate[]>(`/crocodial/connections/${connectionId}/mapping-candidates`, { departmentId, division }),
+  checkMapping: (body: { connectionId: string; externalEmployeeId: number; profileId: string; departmentId: string; division?: CrocodialDivision }) =>
     api.post<CrocodialMappingCheck>('/crocodial/mappings/check', body),
-  createMapping: (body: { connectionId: string; externalEmployeeId: number; profileId: string; departmentId: string }) =>
+  createMapping: (body: { connectionId: string; externalEmployeeId: number; profileId: string; departmentId: string; division?: CrocodialDivision }) =>
     api.post<CrocodialMapping>('/crocodial/mappings', body),
   approveMapping: (id: string) => api.post<CrocodialMapping>(`/crocodial/mappings/${id}/approve`, {}),
   countMappingFrom: (id: string, from: string | null) => api.post<CrocodialMapping>(`/crocodial/mappings/${id}/count-from`, { from }),

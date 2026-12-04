@@ -696,6 +696,9 @@ export const pipelineListQuerySchema = z.object({
   /** (20270322000100) Created between these India days (both included). */
   createdFrom: isoDate.optional(),
   createdTo: isoDate.optional(),
+  /** (20270402000100) Leads carried by this Crocodial Admin account (connection) / owned by a Crocodial user of this branch of it. */
+  crocConnectionId: uuidSchema.optional(),
+  crocBranchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
   /** (20270322000100) One team's leads (the RLS still decides whether the caller may see them). */
   teamId: uuidSchema.optional(),
   /** Follow-up window computed by the client in the user's timezone. */
@@ -3578,7 +3581,7 @@ export const crocodialCredentialRefSchema = z
   .string()
   .trim()
   .transform(v => v.toUpperCase())
-  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_MPILLAR (never the token itself).'));
+  .pipe(z.string().regex(/^CROCODIAL_TOKEN_[A-Z0-9_]{1,40}$/, 'Enter the NAME of the server setting that holds the token, like CROCODIAL_TOKEN_RESHMA (never the token itself).'));
 export const crocodialConnectionSaveSchema = z
   .object({
     id: uuidSchema.optional(),
@@ -3593,8 +3596,10 @@ export const crocodialConnectionSaveSchema = z
   .strict();
 // A Crocodial key pasted by its manager (Task 8): only its size here; the server normalises it and checks its shape and a live read
 export const crocodialKeySchema = z.object({ key: z.string({ required_error: 'Paste the Crocodial key.' }).max(5000, 'That is too long to be a Crocodial key.') }).strict();
+// (20270330000100) the function a rollout, a link or a mapping is for: Sales (the default everywhere) or Support (Super Admin only)
+export const crocodialDivisionSchema = z.enum(['SALES', 'SUPPORT'], { errorMap: () => ({ message: 'Choose Sales or Support.' }) });
 export const crocodialRolloutSchema = z
-  .object({ departmentId: uuidSchema, division: z.literal('SALES'), allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
+  .object({ departmentId: uuidSchema, division: crocodialDivisionSchema, allowed: z.boolean(), note: z.string().trim().max(300).optional().nullable() })
   .strict();
 // (20270321000100) the Crocodial branch a department link serves; null = every branch of the account
 export const crocodialLinkBranchSchema = z.object({ branchExternalId: z.number().int().positive().nullable() }).strict();
@@ -3602,19 +3607,20 @@ export const crocodialDepartmentLinkSchema = z
   .object({
     connectionId: uuidSchema,
     departmentId: uuidSchema,
-    division: z.literal('SALES'),
+    division: crocodialDivisionSchema,
     enabled: z.boolean(),
     stage: z.enum(['PILOT', 'PRODUCTION']).default('PILOT')
   })
   .strict();
 // (20270307000100) GET /crocodial/connections/:id/mapping-candidates
-export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema }).strict();
+export const crocodialMappingCandidatesQuerySchema = z.object({ departmentId: uuidSchema, division: crocodialDivisionSchema.default('SALES') }).strict();
 export const crocodialMappingSchema = z
   .object({
     connectionId: uuidSchema,
     externalEmployeeId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER),
     profileId: uuidSchema,
-    departmentId: uuidSchema
+    departmentId: uuidSchema,
+    division: crocodialDivisionSchema.default('SALES')
   })
   .strict();
 export const crocodialRevokeSchema = z.object({ reason: z.string().trim().max(300).optional().nullable() }).strict();
@@ -4462,6 +4468,10 @@ export const crocodialCallsQuerySchema = z
     to: isoDate.optional(),
     personIds: csvOf(uuidSchema).optional(),
     departmentId: uuidSchema.optional(),
+    /** (20270402000100) the Crocodial Admin account (connection), one of its branches, and the Sales / Support division of the mapping */
+    connectionId: uuidSchema.optional(),
+    branchId: z.coerce.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional(),
+    division: crocodialDivisionSchema.optional(),
     tagIds: csvOf(uuidSchema).optional(),
     stages: csvOf(z.enum(LEAD_STATUSES), 4).optional(),
     crocStatuses: csvOf(z.string().min(1).max(80)).optional(),

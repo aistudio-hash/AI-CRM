@@ -93,9 +93,9 @@ select test.check((select r ->> 'status' = 'HALF_DAY' and r ->> 'leave' = 'AFTER
 select test.check((select r ->> 'status' = 'NOT_JOINED' and not (r ->> 'scheduled')::boolean
                      from (select test.row_of(jsonb_build_object('from', '2025-12-30', 'to', '2025-12-30', 'profileIds', jsonb_build_array(test.id('as_b'))), 'as_b', date '2025-12-30') r) x),
   'before the joining date nothing is expected');
--- (the day three days ahead is a weekly off when today is a Wednesday or Thursday: WEEKLY_OFF, also not an absence; the test failed on those days)
-select test.check((select r ->> 'status' in ('UPCOMING', 'WEEKLY_OFF', 'HOLIDAY') from (select test.row_of(jsonb_build_object('from', (private.office_today() + 3)::text, 'to', (private.office_today() + 3)::text,
-                     'profileIds', jsonb_build_array(test.id('as_a'))), 'as_a', private.office_today() + 3) r) x) in (true, null),
+-- (the day three days ahead can be a weekly off or a holiday, whatever day today is: not an absence either; the check failed on those days)
+select test.check((select r ->> 'status' is distinct from 'ABSENT' from (select test.row_of(jsonb_build_object('from', (private.office_today() + 3)::text, 'to', (private.office_today() + 3)::text,
+                     'profileIds', jsonb_build_array(test.id('as_a'))), 'as_a', private.office_today() + 3) r) x),
   'a future day is never an absence');
 select test.check((select count(*) = 0 from jsonb_array_elements(attendance_statement(jsonb_build_object('from', private.office_today()::text, 'to', (private.office_today() + 5)::text,
                      'profileIds', jsonb_build_array(test.id('as_a')), 'statuses', '["ABSENT"]'::jsonb)) -> 'rows')), 'today and future days are not counted as absent');

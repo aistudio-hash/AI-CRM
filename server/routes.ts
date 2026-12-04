@@ -536,6 +536,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/account', handler: crocodial.account },
   { method: 'POST', path: '/crocodial/connections/:id/test', handler: crocodial.testConnection, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },
@@ -544,6 +545,8 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
   // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
   { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
+  // (20270402000100) the Admin account / branch / department / division filter options
+  { method: 'GET', path: '/crocodial/filter-options', handler: crocodial.filterOptions },
   { method: 'GET', path: '/crocodial/connections/:id/mapping-candidates', handler: crocodial.mappingCandidates },
   { method: 'POST', path: '/crocodial/mappings/check', handler: crocodial.mappingCheck },
   { method: 'POST', path: '/crocodial/mappings', handler: crocodial.mappingCreate, options: S },
