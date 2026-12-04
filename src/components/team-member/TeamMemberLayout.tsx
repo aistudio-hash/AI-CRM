@@ -15,7 +15,9 @@ import {
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { memberTitle } from '../../lib/auth/roleMapping';
-import { NavButton, NavGroupLabel, SidebarBrand, SidebarFrame, TopBar } from '../layout/shell';
+import { NavButton, NavGroupLabel, SidebarBrand, SidebarFrame, TopBar, type ShellNavGroup } from '../layout/shell';
+import { MobileNav } from '../layout/MobileBottomNav';
+import { BOTTOM_BAR_PREFERENCES, describeNav } from '../layout/mobileNav';
 import { attendanceRequested } from '../attendance/attendanceEvents';
 import { StaffReminderBanner, useStaffReminders } from '../attendance/StaffReminders';
 import { closeMenu } from '../layout/menuState';
@@ -131,6 +133,15 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
   useOpenMeetingRequest(React.useCallback(() => handleNavClick(MEETINGS_NAV_ID as TeamMemberNav), []));
   useOpenNoticeRequest(React.useCallback(() => handleNavClick(NOTICES_NAV as TeamMemberNav), []));
   useOpenWalletRequest(React.useCallback(() => handleNavClick(WALLET_NAV as TeamMemberNav), []));
+  // the phone bottom bar and More read the same menu, in the same sections, with My Leads' pipeline steps as its pages
+  const mobileGroups: ShellNavGroup[] = [];
+  for (const item of navItems) {
+    const label = SECTION_LABEL[item.id];
+    if (label || mobileGroups.length === 0) mobileGroups.push({ label, items: [] });
+    mobileGroups[mobileGroups.length - 1].items.push(item.id === 'leads'
+      ? { id: 'my-leads-group', label: item.label, icon: item.icon, children: PIPELINE_CHILDREN.map(c => ({ id: c.id, label: c.label })) }
+      : { id: item.id, label: item.label, icon: item.icon });
+  }
   const displayName = user?.name || 'Team Member';
   const displayRole = memberTitle(user);
 
@@ -212,7 +223,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                 </div>
               );
             }
-            return <NavButton key={item.id} label={item.label} icon={Icon} badge={item.id === 'chat' ? chatUnread : item.id === 'work-reports' ? reportsBadge : undefined} active={currentNav === item.id} onClick={() => handleNavClick(item.id)} />;
+            return <NavButton key={item.id} label={item.label} icon={Icon} description={describeNav(item.id)} badge={item.id === 'chat' ? chatUnread : item.id === 'work-reports' ? reportsBadge : undefined} active={currentNav === item.id} onClick={() => handleNavClick(item.id)} />;
             })();
             return (
               <React.Fragment key={item.id}>
@@ -235,7 +246,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
           user={{ name: displayName, role: displayRole }}
           onSignOut={() => void logout()}
         />
-        <main className={currentNav === 'chat' ? 'flex-1 min-w-0' : 'flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-7 overflow-y-auto'}>
+        <main className={currentNav === 'chat' ? 'flex-1 min-w-0 pb-16 lg:pb-0' : 'flex-1 px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 sm:pb-24 lg:pb-7 overflow-y-auto'}>
           <StaffReminderBanner hidden={currentNav === 'chat'} />
           {currentNav === 'chat' && <ChatRoute />}
           {currentNav === 'raise-issue' && <IssuesRoute />}
@@ -248,6 +259,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
           <div hidden={currentNav === 'chat' || currentNav === 'raise-issue' || currentNav === 'work-reports' || (currentNav === 'income' && sales) || currentNav === ATTENDANCE_NAV_ID || currentNav === MEETINGS_NAV_ID || currentNav === NOTICES_NAV || currentNav === WALLET_NAV}>{children}</div>
         </main>
       </div>
+      <MobileNav groups={mobileGroups} active={currentNav} onSelect={id => handleNavClick(id as TeamMemberNav)} preferred={BOTTOM_BAR_PREFERENCES.SALES_MEMBER} />
     </div>
   );
 };

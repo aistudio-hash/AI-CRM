@@ -22,6 +22,7 @@ const built = await build({
   plugins: [{ name: 'stubs', setup(b) {
     b.onResolve({ filter: /services\/supabaseClient$/ }, () => ({ path: path.resolve('supabase/tests/ui/notice_board_supabase_stub.ts') }));
     b.onResolve({ filter: /\/context\/AuthContext$/ }, () => ({ path: path.resolve('supabase/tests/ui/chat_extras_auth_stub.ts') }));
+    b.onResolve({ filter: /context\/NotificationContext$/ }, () => ({ path: path.resolve('supabase/tests/ui/department_head_notifications_stub.tsx') }));
   } }]
 });
 const bundle = built.outputFiles[0].text;
@@ -53,7 +54,8 @@ const bar = page => page.getByTestId('mobile-bottom-bar');
 
 async function phoneChecks(mode) {
   const { page, ctx, errors } = await open(mode, { width: 390, height: 844 });
-  await bar(page).waitFor();
+  await bar(page).waitFor({ timeout: 10000 }).catch(() => undefined);
+  check(await bar(page).isVisible(), `${typeof mode === 'string' ? mode : 'member'}: the bar is shown on a phone`, errors);
   const labels = (await bar(page).getByRole('button').allTextContents()).map(s => s.trim());
   // alone, the menu has no Attendance (the shell adds it), so the fourth slot is filled from the menu in order
   const expected = mode === 'shell' ? 'Home|Leads|Crocodial|Attendance|More' : 'Home|Leads|Crocodial|My Demos|More';
@@ -102,7 +104,7 @@ async function phoneChecks(mode) {
 async function desktopChecks(mode) {
   const { page, ctx, errors } = await open(mode, { width: 1280, height: 800 });
   await page.getByTestId('current-page').waitFor();
-  check(!(await bar(page).isVisible()), `${mode} desktop: no bottom bar`);
+  check(await bar(page).count() === 0, `${mode} desktop: no bottom bar in the page at all (the side menu is the one menu)`);
   if (mode === 'shell') {
     const side = page.locator('#app-sidebar');
     for (const name of ['Attendance', 'Home', 'Leads', 'Tasks']) check(await side.getByRole('button', { name: new RegExp(`^${name}`) }).first().isVisible(), `shell desktop: the side menu still has ${name}`);
@@ -113,9 +115,33 @@ async function desktopChecks(mode) {
   await ctx.close();
 }
 
+// the Sales Team Member layout draws its own menu: the bar is the Sales member's (Home, the first Leads step, Attendance) and More has it all
+async function memberChecks() {
+  const { page, ctx, errors } = await open('member', { width: 390, height: 844 });
+  await bar(page).waitFor({ timeout: 10000 }).catch(() => undefined);
+  check(await bar(page).isVisible(), `${typeof mode === 'string' ? mode : 'member'}: the bar is shown on a phone`, errors);
+  const labels = (await bar(page).getByRole('button').allTextContents()).map(s => s.trim());
+  check(labels[0] === 'Home' && labels.includes('Leads') && labels.includes('Attendance') && labels[4] === 'More' && labels.length === 5, 'member: the Sales member\'s bar', labels);
+  await bar(page).getByRole('button', { name: 'Leads' }).click();
+  check(await page.getByTestId('current-page').textContent() === 'leads', 'member: Leads opens the first step of My Leads');
+  await bar(page).getByRole('button', { name: 'More' }).click();
+  const sheet = page.getByTestId('more-sheet');
+  for (const name of ['Potential', 'Customer onboarding', 'My Customers', 'Notice Board', 'Settings']) check(await sheet.getByRole('button', { name: new RegExp(`^${name}\\b`) }).count() >= 1, `member: More lists ${name}`);
+  await sheet.getByRole('button', { name: /^My Customers\b/ }).click();
+  check(await page.getByTestId('current-page').textContent() === 'customers', 'member: choosing from More opens the page');
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.getByTestId('page-end').scrollIntoViewIfNeeded();
+  const end = await page.getByTestId('page-end').boundingBox();
+  const top = (await bar(page).boundingBox()).y;
+  check(end.y + end.height <= top + 1, 'member: the bar does not cover the end of the page', { end, top });
+  check(errors.length === 0, 'member: no script errors', errors);
+  await ctx.close();
+}
+
 try {
   if (which === 'all' || which === 'alone') { await phoneChecks('alone'); await desktopChecks('alone'); }
   if (which === 'all' || which === 'shell') { await phoneChecks('shell'); await desktopChecks('shell'); }
+  if (which === 'all' || which === 'member') await memberChecks();
   console.log(`${passed} checks passed`);
 } finally {
   await browser.close();

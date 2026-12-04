@@ -1,8 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { MoreHorizontal } from 'lucide-react';
 import { BottomSheet } from '../common/BottomSheet';
 import type { ShellNavGroup } from './shell';
 import { describeNav, pickBottomItems } from './mobileNav';
+import { isDesktop } from './menuState';
+
+/** True below 1024 px (where the side menu is a drawer); follows window resizes and rotation. */
+function usePhoneOrTablet(): boolean {
+  const [small, setSmall] = useState(() => !isDesktop());
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const on = () => setSmall(!mq.matches);
+    on();
+    mq.addEventListener?.('change', on);
+    return () => mq.removeEventListener?.('change', on);
+  }, []);
+  return small;
+}
 
 /**
  * The phone and tablet bottom bar (below 1024 px, where the side menu is a drawer): four of the role's pages and More. More shows the
@@ -17,12 +32,16 @@ export const MobileNav: React.FC<{
   preferred?: readonly string[];
 }> = ({ groups, active, onSelect, preferred = [] }) => {
   const [moreOpen, setMoreOpen] = useState(false);
+  // on desktop the side menu is always there: the bar is not drawn at all (not merely hidden), so the page has one menu
+  const small = usePhoneOrTablet();
+  useEffect(() => { if (!small) setMoreOpen(false); }, [small]);
   const items = pickBottomItems(groups, preferred);
   const moreActive = !items.some(i => i.id === active);
   const choose = (id: string) => { setMoreOpen(false); onSelect(id); };
   const tab = (on: boolean) =>
     `flex-1 min-w-0 min-h-[52px] flex flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-semibold leading-tight ${on ? 'text-blue-700' : 'text-slate-600'}`;
 
+  if (!small) return null;
   return (
     <>
       <nav aria-label="Quick menu" data-testid="mobile-bottom-bar"

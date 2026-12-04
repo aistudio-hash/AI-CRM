@@ -15,6 +15,8 @@ import { useNoticeUnread } from '../notices/useNoticeUnread';
 import { useOpenWalletRequest } from '../wallet/walletEvents';
 import { GlobalSearchTrigger, useSearchPages } from '../search/GlobalSearch';
 import type { SearchPage } from '../../lib/search/searchEngine';
+import { MobileNav } from './MobileBottomNav';
+import { describeNav } from './mobileNav';
 
 // The Attendance section (20261230000400) is part of every dashboard's side panel; loaded only when opened.
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
@@ -98,11 +100,14 @@ export const NavButton: React.FC<{
   onClick: () => void;
   badge?: number;
   count?: number;
+  /** One plain line on what the page is for (shown on hover; the phone's More menu shows it under the name). */
+  description?: string;
   children?: React.ReactNode;
-}> = ({ label, icon: Icon, active, onClick, badge, count, children }) => (
+}> = ({ label, icon: Icon, active, onClick, badge, count, description, children }) => (
   <button
     type="button"
     onClick={onClick}
+    title={description}
     aria-current={active ? 'page' : undefined}
     className={`w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
       active ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
@@ -378,6 +383,8 @@ interface DashboardShellProps {
   ceoAvailability?: boolean;
   /** The Wallet entry (every employee dashboard); off for the Super Admin, who has no wallet. */
   wallet?: boolean;
+  /** The phone bottom bar's preferred pages (BOTTOM_BAR_PREFERENCES of mobileNav.ts); omitted: the first four pages of the menu. */
+  bottomBar?: readonly string[];
   children: React.ReactNode;
 }
 
@@ -400,6 +407,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   reminders = true,
   ceoAvailability = false,
   wallet = true,
+  bottomBar,
   children
 }) => {
   // only sections marked collapsible use this; the others are always open as before
@@ -497,6 +505,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
                   icon={it.icon}
                   badge={it.badge}
                   count={it.count}
+                  description={describeNav(it.id)}
                   active={shownActive === it.id}
                   onClick={() => {
                     select(it.id);
@@ -514,8 +523,10 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar left={topLeft} actions={topActions} user={user} onSignOut={onSignOut} />
         <ScopeBar />
-        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}</main>
+        <main className={`flex-1 min-w-0 w-full ${flush ? 'pb-16 lg:pb-0' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 pb-24 sm:pb-24 lg:pb-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}</main>
       </div>
+      {/* phones and tablets: the role's four pages and More, from the same menu (design 2026-12-04, 5.4) */}
+      <MobileNav groups={navGroups} active={shownActive} onSelect={id => select(id)} preferred={bottomBar} />
     </div>
   );
 };

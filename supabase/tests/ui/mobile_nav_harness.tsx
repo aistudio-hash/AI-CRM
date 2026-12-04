@@ -4,6 +4,7 @@ import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, PhoneCall, T
 import { DashboardShell, type ShellNavGroup } from '../../../src/components/layout/shell';
 import { MobileNav } from '../../../src/components/layout/MobileBottomNav';
 import { BOTTOM_BAR_PREFERENCES } from '../../../src/components/layout/mobileNav';
+import { TeamMemberLayout, type TeamMemberNav } from '../../../src/components/team-member/TeamMemberLayout';
 import './withAppFeedback';
 
 /**
@@ -60,8 +61,14 @@ const InShell: React.FC = () => {
   );
 };
 
+// the Sales Team Member layout (its own menu code): the same bar, from its own menu
+const Member: React.FC = () => {
+  const [page, setPage] = useState<TeamMemberNav>('home');
+  return <TeamMemberLayout activeNav={page} onSelectNav={setPage}><Page page={page} /></TeamMemberLayout>;
+};
+
 let root: ReturnType<typeof createRoot> | null = null;
-w.mount = (which: 'alone' | 'shell') => {
+w.mount = (which: 'alone' | 'shell' | 'member') => {
   root = createRoot(document.getElementById('root')!);
-  root.render(which === 'alone' ? <Alone /> : <InShell />);
+  root.render(which === 'alone' ? <Alone /> : which === 'shell' ? <InShell /> : <Member />);
 };
