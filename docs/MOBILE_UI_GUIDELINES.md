@@ -118,8 +118,8 @@ and explains itself.
 - **More** lists the role's whole menu (including Attendance, Meetings, Notice Board, Wallet), in the same sections as the side menu, each
   item with one line on what it is for. A menu entry with sub-pages is listed by its name with its pages under it.
 - **Desktop:** the same line appears when hovering a side-menu item.
-- The page reserves the bar's height (`pb-24` below `lg`, `pb-16` for full-height pages such as Chat), so the bar never covers the end
-  of a page.
+- The page reserves the bar's height (`pb-24` below `lg`), so the bar never covers the end of a page; full-height pages such as Chat
+  shrink by `--bottom-bar` instead.
 
 Where things live:
 - `src/components/layout/mobileNav.ts`: `NAV_DESCRIPTIONS` (one plain sentence per menu id, at most 90 characters, ending with a full
@@ -127,7 +127,11 @@ Where things live:
   the slot is filled from the menu in order; a parent entry opens its first sub-page).
 - `src/components/layout/MobileBottomNav.tsx`: the bar and the More sheet (`MobileNav`), drawn from the same `ShellNavGroup[]` as the
   side menu.
-- A dashboard chooses its four pages with `<DashboardShell bottomBar={BOTTOM_BAR_PREFERENCES.ROLE}>`; without it, the first four pages.
+- A dashboard chooses its four pages with `<DashboardShell bottomBar={BOTTOM_BAR_PREFERENCES.ROLE}>`; without it, its own first three
+  menu entries and Attendance (`defaultBottomPreferences`).
+- While drawn, the bar sets the CSS variable `--bottom-bar` to its height. The Chat page subtracts it, and a page's own sticky footer
+  (`sticky bottom-0` inside `<main>`, like the Save bar of Quotation) sticks above the bar (`src/index.css`). Use `sticky bottom-0` for
+  a new page footer and it works the same way.
 
 **Adding a menu item:** give it a line in `NAV_DESCRIPTIONS` (simple words, what the person does there). An item without one shows only
 its name. Tests: `supabase/tests/mobile_nav.test.ts` (picker, descriptions, each role resolves to four pages) and

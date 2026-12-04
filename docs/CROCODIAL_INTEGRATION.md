@@ -942,9 +942,11 @@ The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`);
 ## Crocodial section on every Sales and Support dashboard (design 2026-12-04, 5.5)
 
 Performance will be measured from Crocodial, so every Sales and Support dashboard has a **Crocodial** menu entry, for every role:
-Telecaller, Business Associate, Sales Team Member, Support member, Support Lead, Department Head, the unified department dashboards, and
-(while nothing is connected for them) the Team Lead and the Sales Department Head / CEO, whose existing Crocodial pages take over once
-someone is connected.
+Telecaller, Business Associate, Sales Team Member (on the Business Associate dashboard), Support member, Support Lead, a Support Department
+Head or a CEO on the Department Head dashboard, the unified department dashboards, and (while nothing is connected for them) a Sales or
+Support Team Lead and the Sales Department Head / CEO, whose existing Crocodial pages take over once someone is connected. People outside
+Sales and Support (the Team Member layout, HR, Accounts, other departments) get no entry (`offersCrocodial` in
+`src/components/layout/mobileNav.ts`). Technical Consultants and Meta Verifiers get none yet.
 
 The page (`src/components/crocodial/CrocodialSection.tsx`) reads the same capabilities as the menus (`croc_refresh_capabilities`,
 `/crocodial/me`) and shows:
