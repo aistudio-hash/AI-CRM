@@ -39,7 +39,12 @@ const o = {
   mappings: [{ id: 'mmmmmmmm-0000-4000-8000-000000000001', connectionId: CONN, externalEmployeeId: 9001, externalName: 'Divya', profileId: 'p1', profileName: 'Divya Sharma',
                departmentId: DT, departmentName: 'D Talk Corporation', division: 'SALES', roleSnapshot: { role: 'TEAM_HEAD', salesSubRole: null }, status: 'APPROVED',
                approvedByName: 'Root', approvedAt: now, effectiveFrom: now, endedAt: null, endReason: null, createdAt: now, live: true,
-               branchExternalId: 300, branchName: 'DTalk', lastSyncAt: '2026-11-30T05:00:00Z' }],
+               branchExternalId: 300, branchName: 'DTalk', lastSyncAt: '2026-11-30T05:00:00Z' },
+             // made before links had branches: no branch of its own (its Crocodial user is in branch 121)
+             { id: 'mmmmmmmm-0000-4000-8000-000000000002', connectionId: CONN, externalEmployeeId: 371, externalName: 'Supriya Mpillar', profileId: 'p2', profileName: 'Supriya Parab',
+               departmentId: MP, departmentName: 'M Pillar', division: 'SALES', roleSnapshot: { role: 'TEAM_MEMBER', salesSubRole: null }, status: 'APPROVED',
+               approvedByName: 'Root', approvedAt: now, effectiveFrom: now, endedAt: null, endReason: null, createdAt: now, live: true,
+               branchExternalId: null, branchName: null, lastSyncAt: '2026-11-30T05:00:00Z' }],
   externalEmployees: [emp(371, 'Supriya Mpillar', [121]), emp(9002, 'DT caller', [300]), emp(9003, 'DT associate', [300])],
   externalBranches: [{ connectionId: CONN, externalId: 121, name: 'M pillar corporation', status: 'active', missingSince: null },
                      { connectionId: CONN, externalId: 300, name: 'DTalk', status: 'active', missingSince: null }],
@@ -144,6 +149,15 @@ try {
   await page.getByLabel('Search users').fill('');
   await page.getByLabel('Filter by mapping').selectOption('MAPPED');
   check(await page.getByTestId('croc-account-employee').count() === 1, 'users can be filtered by mapping');
+  // the M Pillar link gets its branch while the screen is on "not tied to a branch": the screen moves to that branch (it used to stay on "not tied"
+  // while the list showed the branch, so picking it did nothing), and the older mapping with no branch of its own shows under its user's branch
+  await picker.selectOption('NONE');
+  await page.getByLabel('Crocodial branch of M Pillar · Sales').selectOption('121');
+  await page.getByText('M Pillar · Sales now serves the branch M pillar corporation.').waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="croc-branch-select"]')?.value === '121');
+  check(await picker.inputValue() === '121' && !(await picker.locator('option').allTextContents()).some(t => t.startsWith('Not tied')), 'once every link names a branch, the screen is on that branch');
+  check(await page.getByTestId('croc-link').getByText('M Pillar · Sales').isVisible() && await page.getByTestId('croc-mapping-form').count() === 1, 'its department and the mapping form are shown');
+  check(await page.getByTestId('croc-mapping').filter({ hasText: 'Supriya Parab' }).count() === 1, 'the older mapping without a branch shows under the branch its Crocodial user is in');
   check(errors.length === 0, 'no page errors', errors);
 } finally {
   await browser.close();

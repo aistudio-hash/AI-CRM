@@ -393,7 +393,10 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
           const mapLink = salesLinks.find(l => l.departmentId === mapDept[c.id]) ?? salesLinks[0];
           const branchOpts = branches.map(b => ({ externalId: b.externalId, name: b.name }));
           const picked = branchSel[c.id];
-          const sel = !isMd ? '' : picked !== undefined && (picked === NO_BRANCH || branchOpts.some(b => String(b.externalId) === picked)) ? picked : defaultBranchKey(branchOpts, links);
+          // "Not tied to a branch" only while a link has no branch: once its branch is set, that choice is gone from the list, so the screen moves to the branch
+          // (a kept choice made the list show the first branch while the page stayed on "not tied", and picking that branch then did nothing)
+          const hasUnbranched = links.some(l => l.branchExternalId == null);
+          const sel = !isMd ? '' : picked !== undefined && ((picked === NO_BRANCH && hasUnbranched) || branchOpts.some(b => String(b.externalId) === picked)) ? picked : defaultBranchKey(branchOpts, links);
           const branchLabel = sel === NO_BRANCH ? 'not tied to a branch' : sel ? `${branchOpts.find(b => String(b.externalId) === sel)?.name ?? 'Branch'} (id ${sel})` : '';
           const branchLinks = isMd ? linksOfBranch(links, sel) : [];
           const mapKey = `${c.id}|${sel}`;
@@ -405,7 +408,10 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
           const mapLinkMd = deptLinks.find(l => l.division === mapDivision);
           const everyBranch = !!allBranches[c.id] || !isMd || sel === '';
           const connMappings = data.mappings.filter(m => m.connectionId === c.id && m.status !== 'REVOKED');
-          const inBranch = (m: CrocodialMapping) => (sel === NO_BRANCH ? m.branchExternalId == null : m.branchExternalId === Number(sel));
+          // a mapping made before links had branches has no branch of its own: it belongs to the branch its Crocodial user is in
+          const userBranches = (m: CrocodialMapping) => data.externalEmployees.find(e => e.connectionId === c.id && e.externalId === m.externalEmployeeId)?.branchIds ?? [];
+          const inBranch = (m: CrocodialMapping) => (sel === NO_BRANCH ? m.branchExternalId == null
+            : m.branchExternalId === Number(sel) || (m.branchExternalId == null && !hasUnbranched && userBranches(m).includes(Number(sel))));
           const shownMappings = everyBranch ? connMappings : connMappings.filter(inBranch);
           const hiddenMappings = connMappings.length - connMappings.filter(inBranch).length;
           const branchUsers = sel && sel !== NO_BRANCH ? data.externalEmployees.filter(e => e.connectionId === c.id && !e.missingSince && e.branchIds.includes(Number(sel))) : [];
