@@ -519,6 +519,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/account', handler: crocodial.account },
   { method: 'POST', path: '/crocodial/connections/:id/test', handler: crocodial.testConnection, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },

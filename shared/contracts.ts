@@ -4007,7 +4007,7 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-// The pipeline in the order a client moves through it (20270328000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// The pipeline in the order a client moves through it (20270401000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
 // "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
 export const BA_STAGES = [
   'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
@@ -4064,7 +4064,7 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
-  // 20270328000100 (optional so an older database still type-checks at runtime)
+  // 20270401000100 (optional so an older database still type-checks at runtime)
   leadTemperature?: LeadTemperature | null;
   category?: string | null;
   location?: string | null;
@@ -4380,7 +4380,7 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
-  // 20270328000100
+  // 20270401000100
   filterCounts?: Partial<Record<BaLeadFilter, number>>;
   todaysDemos?: number;
   completedDemos?: number;
@@ -7061,6 +7061,8 @@ export interface CrocodialHealthReport {
   server: { runtime: string; platform: 'cloudflare' | 'vercel' | 'node'; environment: string | null; deployment: string | null; host: string | null };
   connections: CrocodialConnectionHealth[];
 }
+/** (20270330000100) the function a Crocodial rollout, link or mapping is for. Support is configured by the Super Admin only. */
+export type CrocodialDivision = 'SALES' | 'SUPPORT';
 export interface CrocodialMapping {
   id: string;
   connectionId: string;
@@ -7070,7 +7072,7 @@ export interface CrocodialMapping {
   profileName: string;
   departmentId: string;
   departmentName: string | null;
-  division: 'SALES';
+  division: CrocodialDivision;
   roleSnapshot: { role?: string; salesSubRole?: string | null; teamId?: string | null; teamName?: string | null };
   status: 'PENDING' | 'APPROVED' | 'REVOKED';
   approvedByName: string | null;
@@ -7086,9 +7088,9 @@ export interface CrocodialMapping {
   lastSyncAt?: string | null;
 }
 export interface CrocodialAdminOverview {
-  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: 'SALES'; allowed: boolean; note: string | null; updatedAt: string }[];
+  rollout: { departmentId: string; departmentName: string; departmentSlug: string; division: CrocodialDivision; allowed: boolean; note: string | null; updatedAt: string }[];
   connections: CrocodialConnection[];
-  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: 'SALES'; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
+  departmentLinks: { id: string; connectionId: string; departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; stage: 'PILOT' | 'PRODUCTION'; updatedAt: string;
     /** (20270307000100) when the Managing Director switched the link off */
     mdDisabledAt?: string | null;
     /** (20270321000100) the Crocodial branch this department link serves; empty = every branch of the account */
@@ -7099,6 +7101,33 @@ export interface CrocodialAdminOverview {
   externalEmployees: { connectionId: string; externalId: number; name: string | null; isActive: boolean | null; branchIds: number[]; lastSeenAt: string; missingSince: string | null; mappingStatus: 'PENDING' | 'APPROVED' | null }[];
   externalBranches: { connectionId: string; externalId: number; name: string | null; status: string | null; missingSince: string | null }[];
   audit: { at: string; action: string; actorName: string | null; entityId: string | null; metadata: Record<string, unknown> }[];
+}
+// ---- Crocodial Admin accounts (20270328000100): one connection = one Crocodial Admin account, read as a whole ----
+/** GET /crocodial/connections/:id/account: the account's branches, users, mapping and sync state. Counts only; no token and no token name. */
+export interface CrocodialAccountBranch {
+  id: number; name: string | null; status: string | null; missing: boolean;
+  /** users in the branch (a user of two branches counts in each) and the leads and calls of those users */
+  employees: number; leads: number; calls: number;
+  /** the CRM department this branch is mapped to, if any; viaEveryBranch: a link with no branch serves it */
+  link: { departmentId: string; departmentName: string; division: CrocodialDivision; enabled: boolean; leadImport: 'OFF' | 'PREVIEW' | 'IMPORT'; viaEveryBranch: boolean } | null;
+}
+export interface CrocodialAccountEmployee {
+  id: number; name: string | null; isActive: boolean | null; missing: boolean; branchIds: number[]; branchNames: string[];
+  calls: number; leads: number; lastCallAt: string | null;
+  mappingStatus: 'PENDING' | 'APPROVED' | null; mappedTo: string | null; mappedDepartment: string | null;
+}
+export interface CrocodialAccount {
+  connectionId: string; name: string; accountLabel: string | null; health: string; enabled: boolean;
+  lastError: string | null; lastSuccessAt: string | null; lastSyncAt: string | null; timezone: string | null;
+  /** false: the Outbound API fields this integration reads carry no manager, branch head or role, so none is shown */
+  managersAvailable: boolean;
+  counts: { branches: number; mappedBranches: number; unmappedBranches: number; employees: number; mappedEmployees: number; unmappedEmployees: number;
+            leads: number; calls: number; unattributedLeads: number; unattributedCalls: number };
+  branches: CrocodialAccountBranch[];
+  employees: CrocodialAccountEmployee[];
+  syncErrors: { resource: string; error: string; at: string | null }[];
+  /** other connections that read the same users or branches: two tokens of one Crocodial account (reported, never merged) */
+  overlaps: { connectionId: string; name: string; sharedEmployees: number; sharedBranches: number }[];
 }
 /** POST /crocodial/connections/:id/key (20270307000100): the key was tested and stored; never the key itself. */
 export interface CrocodialKeySaveResult { ok: true; last4: string; users: number }

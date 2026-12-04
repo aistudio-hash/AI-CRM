@@ -6,7 +6,8 @@
 import { CrocodialClient, CrocodialError, crocodialEmployeeSchema, crocodialToken, safeNextUrl } from '../../server/crocodial/client.js';
 import { testCrocodialConnection } from '../../server/crocodial/directory.js';
 import { CrocodialService } from '../../server/services/CrocodialService.js';
-import { crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialMappingSchema } from '../../shared/validation.js';
+import { crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialDepartmentLinkSchema, crocodialLeadsQuerySchema, crocodialMappingCandidatesQuerySchema, crocodialMappingSchema, crocodialRolloutSchema } from '../../shared/validation.js';
+import { CrocodialRepository } from '../../server/repositories/CrocodialRepository.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -39,7 +40,7 @@ const page = (rows: unknown[], next: string | null, extra: Record<string, unknow
   json(200, { success: true, data: rows, meta: { resource: 'employees', page: 1, per_page: 500, total: rows.length, timezone: 'Asia/Kolkata', next_page_url: next, ...extra }, filters: {} });
 
 // ---------------------------------------------------------------------------- token and next page
-check(crocodialToken('CROCODIAL_TOKEN_MPILLAR', { CROCODIAL_TOKEN_MPILLAR: ' abcdefgh12 ' } as any) === 'abcdefgh12', 'the token is read from the named server setting');
+check(crocodialToken('CROCODIAL_TOKEN_RESHMA', { CROCODIAL_TOKEN_RESHMA: ' abcdefgh12 ' } as any) === 'abcdefgh12', 'the token is read from the named server setting');
 check(crocodialToken('DATABASE_URL', { DATABASE_URL: 'postgres://secret' } as any) === null, 'a setting outside the CROCODIAL_TOKEN_ names is never read');
 check(crocodialToken('CROCODIAL_TOKEN_X', {} as any) === null, 'a missing setting means no token');
 check(safeNextUrl(`${B}/leads?per_page=500&page=1`, `${B}/leads?per_page=500&page=2`) === `${B}/leads?per_page=500&page=2`, 'the next page of the same address is followed');
@@ -133,6 +134,20 @@ function stubDb() {
   check(!r.ok && r.health === 'AUTH_FAILED' && s.calls.at(-1)!.args.p_health === 'AUTH_FAILED', 'a refused token is reported as such');
 }
 
+{
+  // a token that reads another Crocodial account than the one this connection was set up for: the database refuses, and the reason is shown
+  const calls: { fn: string; args: any }[] = [];
+  const db = { rpc: async (fn: string, args: any) => (calls.push({ fn, args }),
+    fn === 'croc_store_directory'
+      ? { data: null, error: { message: 'CONFLICT: This token reads a different Crocodial account than the one this connection was set up for (no user or branch in common). Nothing was changed. Add it as a new connection instead.' } }
+      : { data: {}, error: null }) } as any;
+  const { f } = fake([page([{ id: 9, name: 'Z', is_active: true, branches: [{ id: 5, branch_name: 'X' }] }], null), page([{ id: 5, branch_name: 'X', status: 'active' }], null)]);
+  const r = await testCrocodialConnection({ id: 'c1', credentialRef: 'CROCODIAL_TOKEN_MP' }, { db, env: { CROCODIAL_TOKEN_MP: TOKEN } as any, fetch: f, sleep, minGapMs: 0 });
+  check(!r.ok && /different Crocodial account/.test(r.message) && !/CONFLICT/.test(r.message) && !JSON.stringify(r).includes(TOKEN),
+    'a token for another account is refused with the reason, and the connection is not marked healthy', r);
+  check(calls.at(-1)!.fn === 'croc_connection_status' && calls.at(-1)!.args.p_health === 'ERROR', 'the connection records the error');
+}
+
 // ---------------------------------------------------------------------------- the service and the input
 {
   const repo = { overview: async () => ({ connections: [{ id: 'c1', credentialRef: 'CROCODIAL_TOKEN_MP' }, { id: 'c2', credentialRef: 'CROCODIAL_TOKEN_OTHER' }] }) } as any;
@@ -151,5 +166,31 @@ check(!crocodialCountFromSchema.safeParse({ from: '01/09/2026' }).success && !cr
 check(crocodialLeadsQuerySchema.safeParse({ search: 'ravi', filter: 'FOLLOW_UP_DUE', page: '2', pageSize: '25' }).success, 'leads: search, filter and a page');
 check(!crocodialLeadsQuerySchema.safeParse({ filter: 'EVERYTHING' }).success && !crocodialLeadsQuerySchema.safeParse({ pageSize: '500' }).success
   && !crocodialLeadsQuerySchema.safeParse({ token: 'x' }).success, 'leads: an unknown filter, a page over 100 or unknown fields are refused');
+
+// ---- (20270330000100) the division: Sales or Support, Sales by default, and the old database calls unchanged for Sales
+const ID = '11111111-1111-4111-8111-111111111111';
+check(crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'SUPPORT', allowed: true }).success && crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'SALES', allowed: false }).success,
+  'rollout: Sales or Support');
+check(!crocodialRolloutSchema.safeParse({ departmentId: ID, division: 'GENERAL', allowed: true }).success && !crocodialRolloutSchema.safeParse({ departmentId: ID, allowed: true }).success,
+  'rollout: any other division, or none, is refused');
+check(crocodialDepartmentLinkSchema.safeParse({ connectionId: ID, departmentId: ID, division: 'SUPPORT', enabled: false }).success
+  && !crocodialDepartmentLinkSchema.safeParse({ connectionId: ID, departmentId: ID, division: 'support', enabled: false }).success, 'link: Support is accepted, a made-up spelling is not');
+const mapBody = { connectionId: ID, externalEmployeeId: 1, profileId: ID, departmentId: ID };
+check(crocodialMappingSchema.parse(mapBody).division === 'SALES' && crocodialMappingSchema.parse({ ...mapBody, division: 'SUPPORT' }).division === 'SUPPORT',
+  'mapping: Sales unless Support is asked for');
+check(crocodialMappingCandidatesQuerySchema.parse({ departmentId: ID }).division === 'SALES' && !crocodialMappingCandidatesQuerySchema.safeParse({ departmentId: ID, division: 'ALL' }).success,
+  'candidates: Sales by default, an unknown division refused');
+{
+  const sent: { fn: string; args: Record<string, unknown> }[] = [];
+  const repo = new CrocodialRepository({ rpc: async (fn: string, args: Record<string, unknown>) => { sent.push({ fn, args }); return { data: [], error: null }; } } as never);
+  await repo.mappingCandidates(ID, ID);
+  await repo.mappingCheck(ID, 1, ID, ID);
+  await repo.mappingCreate(ID, 1, ID, ID, 'SALES');
+  check(sent.every(c => !('p_division' in c.args)), 'Sales calls the database exactly as before (so it works before the migration is run)', sent);
+  await repo.mappingCandidates(ID, ID, 'SUPPORT');
+  await repo.mappingCheck(ID, 1, ID, ID, 'SUPPORT');
+  await repo.mappingCreate(ID, 1, ID, ID, 'SUPPORT');
+  check(sent.slice(3).every(c => c.args.p_division === 'SUPPORT'), 'Support sends its division to the database, which checks it again', sent.slice(3));
+}
 
 console.log(`=== ${passed} CROCODIAL CHECKS PASSED ===`);

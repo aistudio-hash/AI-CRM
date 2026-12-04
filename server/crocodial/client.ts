@@ -3,7 +3,7 @@ import { resolveCredential } from './runtime.js';
 
 /**
  * Crocodial's Outbound API, read-only (docs/CROCODIAL_INTEGRATION.md). The token is read from the SERVER environment variable a connection
- * names (credential_ref, e.g. CROCODIAL_TOKEN_MPILLAR); it is sent only as the Authorization header and never logged, stored or returned.
+ * names (credential_ref, e.g. CROCODIAL_TOKEN_RESHMA); it is sent only as the Authorization header and never logged, stored or returned.
  * Only GET requests exist here: creating, editing or deleting in Crocodial is out of scope (its "Allow changes" stays off).
  *
  * Limits from the guide: 60 requests a minute per token, at most 500 rows a page, paging through meta.next_page_url.

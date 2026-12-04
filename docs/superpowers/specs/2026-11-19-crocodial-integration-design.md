@@ -215,7 +215,7 @@ Unmatched records (no approved mapping) are visible to the Super Admin only and 
 ## Left to the owner (cannot be done from this environment)
 
 1. **Find out how the accounts are set up in Crocodial:** is the screenshot two separate accounts, or two employees of one account? This decides one connection or two, and one token or two. The code supports either.
-2. **Create a token** in each Crocodial account (Setup → Outbound API), with "Allow changes" OFF. Store it as a server secret, for example `CROCODIAL_TOKEN_MPILLAR_SACHIN` (Vercel / Worker env).
+2. **Create a token** in each Crocodial account (Setup → Outbound API), with "Allow changes" OFF. Store it as a server secret, for example `CROCODIAL_TOKEN_RESHMA_SACHIN` (Vercel / Worker env).
 3. **In the admin page:**
    1. create the connection with that variable's name;
    2. run the connection test;
