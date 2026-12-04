@@ -133,9 +133,21 @@ out = await runJob(JOB, deps);
 check(out === 'CANCELLED', 'a job cancelled while it ran ends quietly when the result is refused');
 
 // ---- a crash ends in a plain failure, not a stack trace
+({ deps, log } = harness());
+out = await runJob(JOB, { ...deps, recommend: () => { throw new Error('boom: internal detail'); } });
+check(out === 'FAILED' && log.finish[0].status === 'FAILED' && log.finish[0].report === null && !/boom|internal/.test(log.finish[0].error), 'a crash is stored as Failed in plain words, without internal detail', log.finish[0]);
+
+// ---- the rules are told the client's category (booking only fits a business customers book a time with)
+({ deps, log } = harness());
+let seenCategory;
+out = await runJob({ ...JOB, category: 'Bakery' }, { ...deps, recommend: (findings, cat, category) => { seenCategory = category; return deps.recommend(findings, cat); } });
+check(out === 'PARTIAL' && seenCategory === 'Bakery', 'the client category reaches the recommendation rules', seenCategory);
+
+// ---- a crash reading the client's website (e.g. a script redirect mid-read) marks the website unable to verify; the job still ends with a result
 ({ deps, log } = harness({ analyzeThrows: true }));
 out = await runJob(JOB, deps);
-check(out === 'FAILED' && log.finish[0].status === 'FAILED' && log.finish[0].report === null && !/boom|internal/.test(log.finish[0].error), 'a crash is stored as Failed in plain words, without internal detail', log.finish[0]);
+const crashedSite = log.finish[0].report?.findings.find(x => x.key === 'website');
+check(out === 'PARTIAL' && crashedSite?.state === 'UNABLE_TO_VERIFY' && !/boom|internal/.test(crashedSite.detail), 'a website crash is Unable to verify in plain words, not a failed job', log.finish[0]);
 
 // =============================== retry of failed checks ===============================
 const sig = (website, booking = 'REQUIRES_CONFIRMATION', whatsapp = 'REQUIRES_CONFIRMATION', chat = 'REQUIRES_CONFIRMATION', mobile = 'REQUIRES_CONFIRMATION') => ({ website, booking, whatsapp, chat, mobile });

@@ -24,6 +24,12 @@ const r = out.recommendations[0];
 check(r.finding && r.evidenceUrl === 'https://acme.example/' && r.problem && r.why && r.benefit && r.discoveryQuestion && r.demoFeature, 'every recommendation carries finding, evidence, problem, why, benefit, question and demo feature', r);
 check(!/guarantee|will increase|\d+%/i.test(`${r.benefit} ${r.why} ${r.problem}`), 'no promised results or invented numbers');
 
+// ---- appointment booking is recommended only to a business customers book a time with
+const bookingFor = (category: string | null) => recommend([f('booking', 'NOT_DETECTED'), f('whatsapp', 'NOT_DETECTED')], CATALOGUE, category).recommendations.map(x => x.serviceCode).join('|');
+check(bookingFor('Bakery') === 'WHATSAPP_API' && bookingFor('Clothing store') === 'WHATSAPP_API', 'a bakery or a shop gets no Appointo for "no online booking"; other gaps still count', [bookingFor('Bakery'), bookingFor('Clothing store')]);
+check(bookingFor('Dental clinic') === 'APPOINTO|WHATSAPP_API' && bookingFor('Beauty salon') === 'APPOINTO|WHATSAPP_API' && bookingFor('Gym') === 'APPOINTO|WHATSAPP_API', 'a clinic, salon or gym still gets Appointo', [bookingFor('Dental clinic'), bookingFor('Beauty salon'), bookingFor('Gym')]);
+check(bookingFor(null) === 'APPOINTO|WHATSAPP_API' && bookingFor('  ') === 'APPOINTO|WHATSAPP_API', 'with no category on file the booking gap still counts (nothing says it does not fit)', bookingFor(null));
+
 // ---- no website found by search: an opportunity "subject to confirmation", never a statement that none exists
 out = recommend([f('website', 'NO_VERIFIED_RESULT', { evidenceUrl: null })], CATALOGUE);
 check(out.recommendations[0]?.serviceCode === 'AI_WEBSITE' && out.recommendations[0].confidence === 'MEDIUM' && /confirm/i.test(out.recommendations[0].why), 'no verified website: AI Website, medium confidence, to be confirmed with the client', out);

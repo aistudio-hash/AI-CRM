@@ -62,24 +62,28 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmReplace, setConfirmReplace] = useState(false);
-  // An unsaved edit survives switching tabs and a research refresh (this browser tab only); it is cleared once saved.
+  const [textFrom, setTextFrom] = useState<string | null>(reportId);   // the report the text in the box was written from
+  // An unsaved edit survives switching tabs and a research refresh (this browser tab only), with the report it was written from; it is cleared once saved.
   const draftKey = `ba.pitch.draft.${contactId}`;
-  const readDraft = () => { try { return window.sessionStorage.getItem(draftKey); } catch { return null; } };
-  const writeDraft = (v: string | null) => { try { if (v === null) window.sessionStorage.removeItem(draftKey); else window.sessionStorage.setItem(draftKey, v); } catch { /* storage blocked: the edit stays on screen only */ } };
-  const change = (v: string) => { setText(v); writeDraft(v); };
+  const readDraft = (): { reportId: string | null; text: string } | null => {
+    try { const raw = window.sessionStorage.getItem(draftKey); if (raw === null) return null; const d = JSON.parse(raw); return typeof d?.text === 'string' ? { reportId: d.reportId ?? null, text: d.text } : null; } catch { return null; }
+  };
+  const writeDraft = (v: { reportId: string | null; text: string } | null) => { try { if (v === null) window.sessionStorage.removeItem(draftKey); else window.sessionStorage.setItem(draftKey, JSON.stringify(v)); } catch { /* storage blocked: the edit stays on screen only */ } };
+  const change = (v: string, from = textFrom) => { setText(v); setTextFrom(from); writeDraft({ reportId: from, text: v }); };
   useEffect(() => {
     let live = true;
     setSaved(undefined); setErr(null); setNote(null); setConfirmReplace(false);
-    businessAssociateApi.researchPitch(contactId).then(p => { if (live) { setSaved(p); setText(readDraft() ?? p?.body ?? built); } },
-      e => { if (live) { setSaved(null); setText(readDraft() ?? built); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270401000500). You can still edit and copy it.' : errorMessage(e)); } });
+    const show = (p: BaResearchPitch | null) => { const d = readDraft(); setText(d?.text ?? p?.body ?? built); setTextFrom(d ? d.reportId : p ? p.reportId : reportId); };
+    businessAssociateApi.researchPitch(contactId).then(p => { if (live) { setSaved(p); show(p); } },
+      e => { if (live) { setSaved(null); show(null); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270401000500). You can still edit and copy it.' : errorMessage(e)); } });
     return () => { live = false; };
-  }, [contactId, built]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [contactId, reportId, built]); // eslint-disable-line react-hooks/exhaustive-deps
   if (saved === undefined) return <Spinner label="Loading the pitch…" />;
   const dirty = text !== (saved?.body ?? built);
-  const olderResearch = !!saved && saved.reportId !== reportId;
+  const olderResearch = textFrom !== reportId;   // a saved pitch or an unsaved edit written from earlier research
   const save = async () => {
     setSaving(true); setErr(null); setNote(null);
-    try { const p = await businessAssociateApi.saveResearchPitch(contactId, reportId, text); setSaved(p); setText(p.body); writeDraft(null); setNote('Saved in the CRM.'); }
+    try { const p = await businessAssociateApi.saveResearchPitch(contactId, reportId, text); setSaved(p); setText(p.body); setTextFrom(p.reportId); writeDraft(null); setNote('Saved in the CRM.'); }
     catch (e) { setErr(errorMessage(e)); } finally { setSaving(false); }
   };
   const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
@@ -88,14 +92,14 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
       <p className="text-slate-600">{saved ? `Your saved pitch (last saved ${dateTimeText(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ''}).` : 'Built only from what the research verified. Edit it and save it: the saved pitch stays in the CRM.'}</p>
       {olderResearch && !confirmReplace && (
         <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center gap-2">
-          <span className="flex-1 min-w-0">This pitch was saved from earlier research. Newer research exists; your pitch has not been changed.</span>
+          <span className="flex-1 min-w-0">This pitch was written from earlier research. Newer research exists; your text has not been changed.</span>
           <button type="button" className={tcBtn.secondary} onClick={() => setConfirmReplace(true)}>Use the new research's pitch</button>
         </div>
       )}
       {confirmReplace && (
         <div role="alertdialog" aria-label="Replace the pitch" className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center gap-2">
           <span className="flex-1 min-w-0">Replace the text in the box with the pitch built from the new research? Your saved pitch stays as it is until you press Save.</span>
-          <button type="button" className={tcBtn.primary} onClick={() => { change(built); setConfirmReplace(false); setNote('Rebuilt from the new research. Not saved yet.'); }}>Replace the text</button>
+          <button type="button" className={tcBtn.primary} onClick={() => { change(built, reportId); setConfirmReplace(false); setNote('Rebuilt from the new research. Not saved yet.'); }}>Replace the text</button>
           <button type="button" className={tcBtn.secondary} onClick={() => setConfirmReplace(false)}>Keep mine</button>
         </div>
       )}
@@ -104,7 +108,7 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
       <div className="flex flex-wrap items-center gap-2">
         <button type="button" className={tcBtn.primary} disabled={saving || (!dirty && !olderResearch && !!saved) || !text.trim()} onClick={() => void save()}>{saving ? 'Saving…' : 'Save pitch'}</button>
         <button type="button" className={tcBtn.secondary} onClick={copy}>Copy pitch</button>
-        {text !== built && <button type="button" className={tcBtn.secondary} onClick={() => { change(built); setNote('Rebuilt from the research. Not saved yet.'); }}>Rebuild from the research</button>}
+        {text !== built && <button type="button" className={tcBtn.secondary} onClick={() => { change(built, reportId); setNote('Rebuilt from the research. Not saved yet.'); }}>Rebuild from the research</button>}
         {dirty && !note && <span className="text-xs text-amber-800">Unsaved changes</span>}
         {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
       </div>

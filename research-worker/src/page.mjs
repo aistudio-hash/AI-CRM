@@ -68,9 +68,16 @@ export async function withGuardedPage(browser, url, { guard, navTimeoutMs = 25_0
     const refusedHeader = response?.headers()['x-egress-refused'];   // the proxy's own refusal page (plain http)
     if (refusedHeader) return { failed: REFUSAL_TEXT[refusedHeader] ?? NOT_ALLOWED };
     if (!response) return { failed: 'The page did not answer.' };
-    if (egress) finalUrl = page.url();   // the browser followed any redirects itself
     await page.waitForLoadState('load', { timeout: settleMs }).catch(() => {});   // let scripts add chat widgets and the like
-    return await fn({ page, status: response.status(), finalUrl });
+    const read = () => fn({ page, status: response.status(), finalUrl: egress ? page.url() : finalUrl });   // with the proxy the browser followed any redirects itself
+    try {
+      return await read();
+    } catch (e) {
+      // A script sent the page elsewhere while it was being read (e.g. a JavaScript redirect after load): let the new page settle and read it once more.
+      if (!/Execution context was destroyed|navigat/i.test(String(e?.message))) throw e;
+      await page.waitForLoadState('load', { timeout: settleMs }).catch(() => {});
+      return await read();
+    }
   } finally {
     await context.close();
   }

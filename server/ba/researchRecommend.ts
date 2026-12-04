@@ -22,7 +22,12 @@ interface Rule {
   benefit: string;
   question: string;
   demo: string;
+  /** when the business category is known, the rule applies only to categories this matches (unknown category: the rule applies) */
+  fits?: RegExp;
 }
+
+/** Businesses customers book a time with. A shop or bakery is not one of them, so "no online booking" there is not a gap worth selling against. */
+const BY_APPOINTMENT = /clinic|dent|doctor|hospital|physio|therap|diagnostic|patholog|lab\b|salon|spa\b|beauty|parlou?r|barber|nail|tattoo|makeup|gym|fitness|yoga|pilates|tutor|coach|class|academy|consult|lawyer|advocate|chartered accountant|vet|groom|photograph|repair|service cent|car wash/i;
 
 const RULES: Rule[] = [
   { key: 'website', when: ['NO_VERIFIED_RESULT'], service: 'AI_WEBSITE', priority: 'HIGH',
@@ -36,7 +41,7 @@ const RULES: Rule[] = [
     problem: 'Appointments may depend on phone calls and messages.',
     why: 'Appointo lets customers book without repeated manual messages.',
     benefit: 'Fewer back-and-forth messages when fixing a time.',
-    question: 'How do customers book an appointment today, and how much time does that take?', demo: 'Book a sample appointment end to end.' },
+    question: 'How do customers book an appointment today, and how much time does that take?', demo: 'Book a sample appointment end to end.', fits: BY_APPOINTMENT },
   { key: 'whatsapp', when: ['NOT_DETECTED'], service: 'WHATSAPP_API', priority: 'MEDIUM',
     finding: 'No WhatsApp contact option was detected on the inspected pages.',
     problem: 'Customers who prefer WhatsApp may have no direct way to start a conversation from the website.',
@@ -77,14 +82,14 @@ const serviceRank = (code: string) => { const i = SERVICE_ORDER.indexOf(code); r
 const SUGGESTED = ['AIQR', 'AI_CRM'];
 const UNCHECKED: ResearchState[] = ['UNABLE_TO_VERIFY', 'ACCESS_RESTRICTED', 'REQUIRES_CONFIRMATION'];
 
-/** Findings + the live catalogue -> recommendations (high priority first, one per service) and the findings to confirm with the client. */
-export function recommend(findings: ResearchFinding[], catalogue: { code: string; name: string }[]): { recommendations: Recommendation[]; toConfirm: FindingKey[]; suggestions: ResearchSuggestion[] } {
+/** Findings + the live catalogue (+ the business category, when known) -> recommendations (high priority first, one per service) and the findings to confirm with the client. */
+export function recommend(findings: ResearchFinding[], catalogue: { code: string; name: string }[], category: string | null = null): { recommendations: Recommendation[]; toConfirm: FindingKey[]; suggestions: ResearchSuggestion[] } {
   const byCode = new Map(catalogue.map(c => [c.code, c.name]));
   const toConfirm = findings.filter(x => UNCHECKED.includes(x.state)).map(x => x.key);
   const seen = new Set<string>();
   const recommendations: Recommendation[] = [];
   for (const x of findings) {
-    const rule = RULES.find(r => r.key === x.key && r.when.includes(x.state));
+    const rule = RULES.find(r => r.key === x.key && r.when.includes(x.state) && !(category?.trim() && r.fits && !r.fits.test(category)));
     const name = rule && byCode.get(rule.service);
     if (!rule || !name || seen.has(rule.service)) continue;
     seen.add(rule.service);

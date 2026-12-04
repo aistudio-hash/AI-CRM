@@ -21,6 +21,7 @@ const server = http.createServer((req, res) => {
   else if (req.url === '/chain') { res.statusCode = 302; res.setHeader('location', '/redirect'); res.end(); }
   else if (req.url === '/to-ok') { res.statusCode = 301; res.setHeader('location', '/ok'); res.end(); }
   else if (req.url === '/loop') { res.statusCode = 302; res.setHeader('location', '/loop'); res.end(); }
+  else if (req.url === '/js-redirect') { res.setHeader('content-type', 'text/html'); res.end(`<html><head><title>Moving</title></head><body><script>addEventListener('load', () => setTimeout(() => location.replace('/ok'), 0));</script></body></html>`); }
   else if (req.url === '/secret') { res.setHeader('content-type', 'text/html'); res.end('<title>internal</title>'); }
   else if (req.url === '/forbidden') { res.statusCode = 403; res.setHeader('content-type', 'text/html'); res.end('<title>No</title>'); }
   else if (req.url === '/slow') { setTimeout(() => { res.end('late'); }, 3000); }
@@ -48,6 +49,8 @@ check(full.findings[0].state === 'UNABLE_TO_VERIFY' && full.links.length === 0 &
 // ---- the page's own words about itself (title, description, main headings): the words the niche rules read
 let about = await analyzeSiteFull(browser, base + '/ok', { guard: allow, now: NOW, navTimeoutMs: 8000 });
 check(/Smile Clinic/.test(about.about) && /Family dentists in Pune/.test(about.about) && about.about.length <= 1500, 'a loaded page returns its title and description as `about`', about.about);
+const moved = await analyzeSiteFull(browser, base + '/js-redirect', { guard: allow, now: NOW, navTimeoutMs: 8000 });
+check(moved.findings[0].state === 'VERIFIED_PRESENT', 'a page that sends itself elsewhere with a script right after loading is still read, not a crash', moved.findings[0]);
 about = await analyzeSiteFull(browser, base + '/forbidden', { guard: allow, now: NOW, navTimeoutMs: 8000 });
 check(about.about === '', 'a page that could not be read has no about text');
 

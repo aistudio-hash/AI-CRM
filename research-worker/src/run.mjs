@@ -26,10 +26,10 @@ const PAGE_KEYS = new Set(['website', 'booking', 'whatsapp', 'chat', 'ecommerce'
  * Recommendations rest only on pages that are this business's. When the website loaded but is not confirmed as this business (identity UNCERTAIN),
  * what its pages show is kept on screen but no recommendation is built on it, and the website itself is something to confirm with the client.
  */
-function recommendFor(recommend, findings, catalogue, identity) {
+function recommendFor(recommend, findings, catalogue, identity, category = null) {
   const web = findings.find(x => x.key === 'website');
-  if (identity?.confidence !== 'UNCERTAIN' || web?.state !== 'VERIFIED_PRESENT') return recommend(findings, catalogue);
-  const r = recommend(findings.filter(x => !PAGE_KEYS.has(x.key)), catalogue);
+  if (identity?.confidence !== 'UNCERTAIN' || web?.state !== 'VERIFIED_PRESENT') return recommend(findings, catalogue, category);
+  const r = recommend(findings.filter(x => !PAGE_KEYS.has(x.key)), catalogue, category);
   return { ...r, toConfirm: ['website', ...r.toConfirm.filter(k => k !== 'website')] };
 }
 
@@ -217,7 +217,7 @@ async function retryJob(job, { progress, finish, analyze, discover, readInstagra
     if (!(await stage(RETRY_STAGES[4]))) return 'CANCELLED';
     // the identity is judged again only when the website was read again; otherwise the saved judgement stays
     const identity = fresh ? identityCheck({ business: job.business, city: job.city, website: fresh.findings.find(x => x.key === 'website'), about: fresh.about, instagramHandle: social?.instagramHandle ?? null }) : prev.identity;
-    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity);
+    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity, job.category ?? null);
     done.push(RETRY_STAGES[4]);
 
     if (!(await stage(RETRY_STAGES[5]))) return 'CANCELLED';
@@ -278,7 +278,10 @@ async function fullRun(job, { progress, finish, analyze, discover, readInstagram
 
     if (!(await stage(STAGES[1]))) return 'CANCELLED';
     let analysis;
-    if (site.url && !site.bad) analysis = await analyze(site.url);
+    if (site.url && !site.bad) {
+      try { analysis = await analyze(site.url); }   // a crash reading the site never stops the job
+      catch { analysis = noAnalysis([{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: site.url, detail: 'The website could not be checked.', checkedAt: now() }]); }
+    }
     else if (site.bad) analysis = noAnalysis([{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The website address on file could not be used.', checkedAt: now() }]);
     // No website on file: no public search is run in this version, so this is something to confirm with the client, never a gap.
     else analysis = noAnalysis([{ key: 'website', state: 'REQUIRES_CONFIRMATION', evidenceUrl: null, detail: 'No website is on file for this client. Ask the client.', checkedAt: now() }]);
@@ -298,7 +301,7 @@ async function fullRun(job, { progress, finish, analyze, discover, readInstagram
 
     if (!(await stage(STAGES[4]))) return 'CANCELLED';
     const identity = identityCheck({ business: job.business, city: job.city, website: web, about: analysis.about, instagramHandle: social.handle });
-    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity);
+    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity, job.category ?? null);
     done.push(STAGES[4]);
 
     if (!(await stage(STAGES[5]))) return 'CANCELLED';
