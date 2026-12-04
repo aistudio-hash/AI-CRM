@@ -76,3 +76,33 @@ export const Hint: React.FC<{ children: React.ReactNode; testId?: string; icon?:
 );
 
 export const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase() ?? '').join('') || '?';
+
+/**
+ * A section that opens and closes (one line while closed). Its body is mounted only while open, so what it shows is read only when asked for.
+ * `nested` is the quieter look of a section inside another.
+ */
+export const Disclosure: React.FC<{
+  title: React.ReactNode; summary?: React.ReactNode; right?: React.ReactNode; defaultOpen?: boolean; testId?: string; nested?: boolean;
+  open?: boolean; onToggle?: (open: boolean) => void; children: React.ReactNode;
+}> = ({ title, summary, right, defaultOpen = false, testId, nested, open: openProp, onToggle, children }) => {
+  const [own, setOwn] = React.useState(defaultOpen);
+  const open = openProp ?? own;
+  const id = React.useId();
+  const toggle = () => { setOwn(!open); onToggle?.(!open); };
+  return (
+    <div className={`min-w-0 rounded-xl border ${nested ? 'border-[#E5EAF1] bg-slate-50/60' : 'border-[#E5EAF1] bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)]'}`} data-testid={testId} data-open={open ? 'true' : 'false'}>
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1.5 ${nested ? 'px-3 py-2' : 'px-4 py-3 sm:px-5'}`}>
+        <button type="button" className={`flex min-w-0 flex-1 basis-56 items-center gap-2.5 rounded-md text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315BEF]/40`}
+          aria-expanded={open} aria-controls={id} onClick={toggle}>
+          <svg className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-90' : ''}`} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><path d="m9 6 6 6-6 6" /></svg>
+          <span className="min-w-0">
+            <span className={`block break-words font-semibold text-[#172033] ${nested ? 'text-[13px]' : 'text-[15px]'}`}>{title}</span>
+            {summary ? <span className="block break-words text-xs text-[#64748B]">{summary}</span> : null}
+          </span>
+        </button>
+        {right ? <div className="flex flex-wrap items-center gap-2">{right}</div> : null}
+      </div>
+      {open ? <div id={id} className={`min-w-0 border-t border-[#E5EAF1] ${nested ? 'px-3 py-3' : 'px-4 py-4 sm:px-5'}`}>{children}</div> : null}
+    </div>
+  );
+};

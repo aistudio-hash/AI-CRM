@@ -57,6 +57,60 @@ const Row: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }
   <div className="flex flex-wrap gap-x-2 py-1 border-b border-slate-100 last:border-0"><dt className="w-56 shrink-0 text-slate-500">{k}</dt><dd className="min-w-0 text-slate-800">{children}</dd></div>
 );
 
+/** One connection's health: its state, the settings this server sees, and what every server reported. Same content as the page-wide panel. */
+export const HealthDetails: React.FC<{ health: Health; server: CrocodialHealthReport['server'] }> = ({ health: h, server: s }) => {
+  const cat = healthCategory(h);
+  const mix = serverMismatch(h.runtimes);
+  return (
+    <div className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs" data-testid="croc-health-connection">
+      <div className={`rounded-lg border px-3 py-2 ${TONE[cat.tone]}`} role="status" data-testid="croc-health-category">
+        <b>{h.connection.name}: {cat.label}.</b>{cat.detail ? ` ${cat.detail}` : ''}
+      </div>
+      {h.lastSyncAt && cat.tone !== 'ok' ? (
+        <p className="text-slate-600" data-testid="croc-health-historical">Data read on {when(h.lastSyncAt)} is still shown on the dashboards, but the connection is not working now.</p>
+      ) : null}
+      {mix.withToken.length && mix.without.length ? (
+        <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900" data-testid="croc-health-mismatch">
+          More than one server runs the CRM. <b>{mix.withToken.map(serverName).join(', ')}</b> {mix.withToken.length === 1 ? 'has' : 'have'} the token;{' '}
+          <b>{mix.without.map(serverName).join(', ')}</b> {mix.without.length === 1 ? 'does' : 'do'} not. A server without the token no longer overwrites the
+          status, but it should either get the same secret or stop receiving the scheduled calls (on Vercel: set VERCEL_CRON_PAUSED=true).
+        </p>
+      ) : null}
+      <dl>
+        <Row k="Connection">{h.connection.name}{h.connection.enabled ? '' : ' (switched off)'}</Row>
+        <Row k="Expected credential setting"><span className="font-mono">{h.connection.credentialRef}</span></Row>
+        <Row k="Running backend">{PLATFORM[s.platform] ?? s.platform}</Row>
+        <Row k="Environment">{s.environment ?? '—'}</Row>
+        <Row k="Deployment">{s.deployment ? <span className="font-mono">{s.deployment}</span> : '—'}</Row>
+        <Row k="Credential detected (this server)"><YesNo v={h.current.credentialDetected} /></Row>
+        <Row k="Credential format valid"><YesNo v={h.current.credentialFormatValid} /></Row>
+        <Row k="Last connection test / sync">{when(h.connection.lastAttemptAt)}</Row>
+        <Row k="Last successful API response">{when(h.connection.lastSuccessAt)}</Row>
+        <Row k="Last complete sync">{when(h.lastSyncAt)}{h.syncRunning ? ' · running now' : h.syncInProgress ? ' · a large read continues on the next run' : ''}</Row>
+        <Row k="Latest recorded error">{h.connection.lastError ?? h.lastSyncError ?? 'None'}</Row>
+        <Row k="Connected people / refreshes (24 h)">{h.connectedPeople} / {h.refreshesToday}</Row>
+      </dl>
+      <div className="overflow-x-auto">
+        <table className="w-full text-left" data-testid="croc-health-runtimes">
+          <thead className="text-[11px] uppercase text-slate-500"><tr>{['Server', 'Deployment', 'Address', 'Token detected', 'Format valid', 'Reported'].map(x => <th key={x} className="py-1 pr-3 font-semibold">{x}</th>)}</tr></thead>
+          <tbody className="divide-y divide-slate-100">
+            {h.runtimes.map(r => (
+              <tr key={r.runtime}>
+                <td className="py-1 pr-3">{serverName(r)}{r.runtime === s.runtime ? ' (this page)' : ''}</td>
+                <td className="py-1 pr-3 font-mono">{r.deployment ?? '—'}</td>
+                <td className="py-1 pr-3">{r.host ?? '—'}</td>
+                <td className="py-1 pr-3"><YesNo v={r.credentialDetected} /></td>
+                <td className="py-1 pr-3"><YesNo v={r.credentialFormatValid} /></td>
+                <td className="py-1 pr-3 whitespace-nowrap">{when(r.reportedAt)} · {r.context.toLowerCase()}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+};
+
 export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ reloadKey }) => {
   const [report, setReport] = useState<CrocodialHealthReport | null>(null);
   const [error, setError] = useState('');
@@ -78,58 +132,7 @@ export const CrocodialConnectionHealth: React.FC<{ reloadKey?: number }> = ({ re
         {' '}Each server that runs the CRM reads its own secrets; the token is never shown.
       </p>
       {!report.connections.length ? <p className="text-xs text-slate-500">No connection yet.</p> : null}
-      {report.connections.map(h => {
-        const cat = healthCategory(h);
-        const mix = serverMismatch(h.runtimes);
-        return (
-          <div key={h.connection.id} className="rounded-xl border border-slate-200 p-3 space-y-2 text-xs" data-testid="croc-health-connection">
-            <div className={`rounded-lg border px-3 py-2 ${TONE[cat.tone]}`} role="status" data-testid="croc-health-category">
-              <b>{h.connection.name}: {cat.label}.</b>{cat.detail ? ` ${cat.detail}` : ''}
-            </div>
-            {h.lastSyncAt && cat.tone !== 'ok' ? (
-              <p className="text-slate-600" data-testid="croc-health-historical">Data read on {when(h.lastSyncAt)} is still shown on the dashboards, but the connection is not working now.</p>
-            ) : null}
-            {mix.withToken.length && mix.without.length ? (
-              <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-amber-900" data-testid="croc-health-mismatch">
-                More than one server runs the CRM. <b>{mix.withToken.map(serverName).join(', ')}</b> {mix.withToken.length === 1 ? 'has' : 'have'} the token;{' '}
-                <b>{mix.without.map(serverName).join(', ')}</b> {mix.without.length === 1 ? 'does' : 'do'} not. A server without the token no longer overwrites the
-                status, but it should either get the same secret or stop receiving the scheduled calls (on Vercel: set VERCEL_CRON_PAUSED=true).
-              </p>
-            ) : null}
-            <dl>
-              <Row k="Connection">{h.connection.name}{h.connection.enabled ? '' : ' (switched off)'}</Row>
-              <Row k="Expected credential setting"><span className="font-mono">{h.connection.credentialRef}</span></Row>
-              <Row k="Running backend">{PLATFORM[s.platform] ?? s.platform}</Row>
-              <Row k="Environment">{s.environment ?? '—'}</Row>
-              <Row k="Deployment">{s.deployment ? <span className="font-mono">{s.deployment}</span> : '—'}</Row>
-              <Row k="Credential detected (this server)"><YesNo v={h.current.credentialDetected} /></Row>
-              <Row k="Credential format valid"><YesNo v={h.current.credentialFormatValid} /></Row>
-              <Row k="Last connection test / sync">{when(h.connection.lastAttemptAt)}</Row>
-              <Row k="Last successful API response">{when(h.connection.lastSuccessAt)}</Row>
-              <Row k="Last complete sync">{when(h.lastSyncAt)}{h.syncRunning ? ' · running now' : h.syncInProgress ? ' · a large read continues on the next run' : ''}</Row>
-              <Row k="Latest recorded error">{h.connection.lastError ?? h.lastSyncError ?? 'None'}</Row>
-              <Row k="Connected people / refreshes (24 h)">{h.connectedPeople} / {h.refreshesToday}</Row>
-            </dl>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left" data-testid="croc-health-runtimes">
-                <thead className="text-[11px] uppercase text-slate-500"><tr>{['Server', 'Deployment', 'Address', 'Token detected', 'Format valid', 'Reported'].map(x => <th key={x} className="py-1 pr-3 font-semibold">{x}</th>)}</tr></thead>
-                <tbody className="divide-y divide-slate-100">
-                  {h.runtimes.map(r => (
-                    <tr key={r.runtime}>
-                      <td className="py-1 pr-3">{serverName(r)}{r.runtime === s.runtime ? ' (this page)' : ''}</td>
-                      <td className="py-1 pr-3 font-mono">{r.deployment ?? '—'}</td>
-                      <td className="py-1 pr-3">{r.host ?? '—'}</td>
-                      <td className="py-1 pr-3"><YesNo v={r.credentialDetected} /></td>
-                      <td className="py-1 pr-3"><YesNo v={r.credentialFormatValid} /></td>
-                      <td className="py-1 pr-3 whitespace-nowrap">{when(r.reportedAt)} · {r.context.toLowerCase()}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        );
-      })}
+      {report.connections.map(h => <HealthDetails key={h.connection.id} health={h} server={s} />)}
     </section>
   );
 };
