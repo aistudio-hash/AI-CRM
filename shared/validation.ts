@@ -3489,8 +3489,8 @@ export type AiStudioDailyReportInput = z.infer<typeof aiStudioDailyReportSchema>
 // (20270312000100) Work Completed is required, with at least 10 words; Work Pending and the Additional Note stay optional.
 export const DAILY_REPORT_FIELDS = [
   { key: 'workCompleted', label: 'Work Completed', minWords: 10, maxWords: 150 },
-  // (20270319000100) Work Pending up to 150 words (was 100)
-  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 150 },
+  // (20270401000100) Work Pending up to 100 words, as specified for every daily report (20270319000100 had raised it to 150)
+  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 100 },
   { key: 'remarks', label: 'Additional Note', minWords: 0, maxWords: 50 }
 ] as const;
 export type DailyReportFieldKey = (typeof DAILY_REPORT_FIELDS)[number]['key'];
@@ -4646,3 +4646,40 @@ export const dswReviewSchema = z.object({
   reviewed: z.boolean()
 }).strict().refine(v => v.reviewed || !!v.remarks, { message: 'Write a remark or mark the report reviewed.', path: ['remarks'] });
 export const dswHrRecipientSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();
+
+// ---- Daily reports: direct visibility through the hierarchy (20270401000100) ----
+/** The longest range the hierarchy view reads at once (the database refuses more). */
+export const DAILY_REPORT_HIERARCHY_MAX_DAYS = 93;
+export const dailyReportHierarchyQuerySchema = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    designation: z.string().trim().max(100).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    status: z.enum(['SUBMITTED', 'PENDING'], { message: 'Choose Submitted or Pending.' }).optional()
+  })
+  .strict()
+  .refine(d => d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] })
+  .refine(d => (Date.parse(d.to) - Date.parse(d.from)) / 86400000 < DAILY_REPORT_HIERARCHY_MAX_DAYS, {
+    message: `Choose at most ${DAILY_REPORT_HIERARCHY_MAX_DAYS} days.`, path: ['to']
+  });
+export type DailyReportHierarchyQuery = z.infer<typeof dailyReportHierarchyQuerySchema>;
+export type DailyReportRangePreset = 'TODAY' | 'YESTERDAY' | 'DATE' | 'THIS_WEEK' | 'LAST_WEEK' | 'CUSTOM';
+const isoOfDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** The dates of a filter preset; weeks run Monday to Sunday (ends after today are cut at today). today: YYYY-MM-DD. */
+export function dailyReportRange(preset: DailyReportRangePreset, today: string, date?: string, custom?: { from: string; to: string }): { from: string; to: string } {
+  const [y, m, d] = today.split('-').map(Number);
+  const base = new Date(y, m - 1, d);
+  const shift = (n: number) => { const x = new Date(base); x.setDate(x.getDate() + n); return isoOfDate(x); };
+  const dow = (base.getDay() + 6) % 7; // Monday = 0
+  switch (preset) {
+    case 'TODAY': return { from: today, to: today };
+    case 'YESTERDAY': return { from: shift(-1), to: shift(-1) };
+    case 'DATE': return { from: date || today, to: date || today };
+    case 'THIS_WEEK': return { from: shift(-dow), to: today };
+    case 'LAST_WEEK': return { from: shift(-dow - 7), to: shift(-dow - 1) };
+    case 'CUSTOM': return custom && custom.from && custom.to ? custom : { from: today, to: today };
+  }
+}

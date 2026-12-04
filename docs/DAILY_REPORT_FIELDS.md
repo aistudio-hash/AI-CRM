@@ -165,3 +165,9 @@ Run `20270319000100_daily_report_submit_fix.sql`, then deploy the app.
   date; the member cannot approve or edit their own submitted report; the Team Lead returns, the member resubmits, the Team Lead approves; a
   two-lead team; another team's Team Lead refused.
 * The unit, API and browser tests now check 150 words for Work Pending.
+
+## Work Pending 100 words (migration `20270401000100_daily_report_direct_visibility.sql`)
+
+This section replaces what the sections above say about Work Pending's limit: **at most 100 words** again, in every daily report (Task Daily Report,
+AI Studio, AI Design Studio, the work report), checked by the shared schema (`DAILY_REPORT_FIELDS`), the database (`private.report_word_max`) and the
+live counters. Work Completed stays 10 to 150 words and the Additional Note 50. See [DAILY_REPORT_DIRECT_VISIBILITY.md](DAILY_REPORT_DIRECT_VISIBILITY.md).

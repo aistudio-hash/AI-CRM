@@ -134,7 +134,7 @@ await expect((await q(`select count(*)::int n from public.work_reports where aut
 // ------------------------------------------------------------------ 7 / 8. the Team Lead has it to approve, and is notified
 await expect((await q(`select count(*)::int n from public.notifications where recipient_id = $1 and type = 'REPORT_EDITED_RESUBMITTED' and entity_type = 'work_report' and entity_id = $2`, [leadId, reportId]))[0].n === 1,
   '7. the Team Lead is notified that the report was modified (it opens the report)');
-await tab(lead, /^Team Member Reports/).click();
+await tab(lead, /^Review Queue/).click();   // (20270401000100) the optional reviews
 await live(lead, () => /Monday sales report/.test(document.body.innerText), '8. the edited report is in the Team Lead\'s reports to approve');
 await lead.getByRole('button', { name: 'Open report Monday sales report' }).click();
 await wait(lead, '[data-testid="report-detail"]', 'the report did not open for the Team Lead');
