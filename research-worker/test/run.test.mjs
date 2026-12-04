@@ -39,6 +39,7 @@ const fin = log.finish[0];
 check(fin.status === 'PARTIAL' && /not researched in this version/i.test(fin.error) && /Instagram/.test(fin.error) && /reviews/i.test(fin.error) && !/competitors/i.test(fin.error), 'the result says plainly what was not researched', fin.error);
 check(fin.report.business.name === 'Smile Clinic' && fin.report.findings.length === 5 && fin.report.recommendations.length === 1 && fin.report.toConfirm[0] === 'chat', 'the report holds findings, recommendations and what to confirm', fin.report);
 check(fin.report.sources[0].url === 'https://smile.example/' && fin.report.sources[0].provider === 'chromium', 'the website is listed as a source with its address', fin.report.sources);
+check(['CONFIRMED', 'LIKELY', 'UNCERTAIN'].includes(fin.report.identity?.confidence) && fin.report.identity.evidence.length > 0, 'the report says how sure it is that the website is this business, with the evidence', fin.report.identity);
 const comp = fin.report.competitors;
 check(comp.state === 'VERIFIED_PRESENT' && comp.items.length === 2 && comp.items[0].signals.booking === 'NOT_DETECTED' && comp.items[0].signals.website === 'VERIFIED_PRESENT', 'a competitor with a website gets the same page signals as the client', comp);
 check(Object.values(comp.items[1].signals).every(x => x === 'REQUIRES_CONFIRMATION') && comp.items[1].website === null, 'a competitor with no website listed is "to confirm" in every column, never a gap', comp.items[1]);
@@ -299,4 +300,13 @@ out = await runJob(JOB, deps);
 check(out === 'PARTIAL' && log.analyzed.length === 2 && !log.finish[0].report.reusedFrom, 'if the saved report cannot be fetched, a full run happens');
 check(log.finish[0].report.business.website === 'smile.example', 'a full run records the website it researched');
 
+// ---- a website that is not this business: its pages never become recommendations
+{
+  const { deps: d2, log: l2 } = harness();
+  await runJob({ ...JOB, business: "Kayani Bakery" }, d2);
+  const r2 = l2.finish[0].report;
+  check(r2.identity.confidence === "UNCERTAIN" && r2.findings.some(x => x.key === "booking" && x.state === "NOT_DETECTED"), "the pages of an unconfirmed website stay on screen", r2.identity);
+  check(r2.recommendations.length === 0 && r2.toConfirm[0] === "website", "but no recommendation is built on them, and the website is the first thing to confirm", { recs: r2.recommendations, toConfirm: r2.toConfirm });
+  check(log.finish[0].report.recommendations.length === 1 && log.finish[0].report.identity.confidence !== "UNCERTAIN", "a website that names the business keeps its recommendations");
+}
 console.log(`${passed} runner checks passed`);

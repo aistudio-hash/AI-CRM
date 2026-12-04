@@ -4356,6 +4356,14 @@ export interface BaResearchStatus {
   job: BaResearchJob | null;
   report: BaResearchReportRow | null;
 }
+/** The sales pitch the Business Associate saved (20270401000500). reportId: the research report it was written from. */
+export interface BaResearchPitch {
+  contactId: string;
+  reportId: string | null;
+  body: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
 export interface ServicePrice {
   serviceCode: string;
   name: string;

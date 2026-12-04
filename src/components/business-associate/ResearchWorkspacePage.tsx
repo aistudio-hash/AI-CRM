@@ -1,16 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-react';
-import type { BaContactDetail, BaResearchJob, BaResearchJobStatus, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
+import type { BaContactDetail, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { buildPitch, pitchText } from '../../lib/baPitch';
-import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, workerOfflineSuspected } from '../../lib/baResearch';
+import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, trustedReport, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TemperatureBadge, dateTimeText, tcBtn } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 
-const TABS = ['Overview', 'Website', 'Social media', 'Google reviews', 'Competitors', 'Digital presence', 'Missing features', 'Recommended products', 'Sales pitch', 'Research sources'] as const;
+const TABS = ['Business overview', 'Website', 'Instagram & social', 'Google reviews', 'Competitors', 'Digital strengths', 'Digital gaps', 'Missing or unverified', 'Recommended products', 'Sales pitch', 'Research sources'] as const;
 type Tab = (typeof TABS)[number];
 
 const JOB_TEXT: Record<BaResearchJobStatus, string> = { QUEUED: 'Queued', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', PARTIAL: 'Partially completed', FAILED: 'Failed', CANCELLED: 'Cancelled' };
@@ -50,24 +50,62 @@ const StateBadge: React.FC<{ state: ResearchFinding['state'] }> = ({ state }) =>
   <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ring-inset ${STATE_STYLE[state] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{STATE_TEXT[state]}</span>
 );
 
-/** The sales pitch built from the stored report. The BA can edit it; the edit is kept in this browser only (per saved report) and "Reset" rebuilds it from the research. */
-const PitchTab: React.FC<{ reportId: string; report: BaResearchReport }> = ({ reportId, report }) => {
-  const key = `ba.pitch.${reportId}`;
+/**
+ * The sales pitch. Built from the stored report until the Business Associate saves their own version in the CRM. A saved pitch is never replaced by newer
+ * research on its own: the screen says newer research exists and the Business Associate chooses (and still has to save).
+ */
+const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResearchReport }> = ({ contactId, reportId, report }) => {
   const built = pitchText(buildPitch(report));
-  const read = () => { try { return window.localStorage.getItem(key); } catch { return null; } };
-  const [text, setText] = useState(() => read() ?? built);
+  const [saved, setSaved] = useState<BaResearchPitch | null | undefined>(undefined);
+  const [text, setText] = useState('');
   const [note, setNote] = useState<string | null>(null);
-  useEffect(() => { setText(read() ?? built); setNote(null); }, [key, built]); // eslint-disable-line react-hooks/exhaustive-deps
-  const edit = (v: string) => { setText(v); setNote(null); try { window.localStorage.setItem(key, v); } catch { /* private mode: the edit stays on screen only */ } };
-  const reset = () => { setText(built); setNote('Rebuilt from the research.'); try { window.localStorage.removeItem(key); } catch { /* nothing saved to remove */ } };
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [confirmReplace, setConfirmReplace] = useState(false);
+  // An unsaved edit survives switching tabs and a research refresh (this browser tab only); it is cleared once saved.
+  const draftKey = `ba.pitch.draft.${contactId}`;
+  const readDraft = () => { try { return window.sessionStorage.getItem(draftKey); } catch { return null; } };
+  const writeDraft = (v: string | null) => { try { if (v === null) window.sessionStorage.removeItem(draftKey); else window.sessionStorage.setItem(draftKey, v); } catch { /* storage blocked: the edit stays on screen only */ } };
+  const change = (v: string) => { setText(v); writeDraft(v); };
+  useEffect(() => {
+    let live = true;
+    setSaved(undefined); setErr(null); setNote(null); setConfirmReplace(false);
+    businessAssociateApi.researchPitch(contactId).then(p => { if (live) { setSaved(p); setText(readDraft() ?? p?.body ?? built); } },
+      e => { if (live) { setSaved(null); setText(readDraft() ?? built); setErr(NOT_SET_UP.test(errorMessage(e)) ? 'Saving pitches is not set up on this database yet (migration 20270401000500). You can still edit and copy it.' : errorMessage(e)); } });
+    return () => { live = false; };
+  }, [contactId, built]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (saved === undefined) return <Spinner label="Loading the pitch…" />;
+  const dirty = text !== (saved?.body ?? built);
+  const olderResearch = !!saved && saved.reportId !== reportId;
+  const save = async () => {
+    setSaving(true); setErr(null); setNote(null);
+    try { const p = await businessAssociateApi.saveResearchPitch(contactId, reportId, text); setSaved(p); setText(p.body); writeDraft(null); setNote('Saved in the CRM.'); }
+    catch (e) { setErr(errorMessage(e)); } finally { setSaving(false); }
+  };
   const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-slate-600">Built only from what the research verified. Edit it freely: your changes stay in this browser for this research and are not saved to the CRM.</p>
-      <textarea aria-label="Sales pitch" value={text} onChange={e => edit(e.target.value)} rows={18} className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+      <p className="text-slate-600">{saved ? `Your saved pitch (last saved ${dateTimeText(saved.updatedAt)}${saved.updatedBy ? ` by ${saved.updatedBy}` : ''}).` : 'Built only from what the research verified. Edit it and save it: the saved pitch stays in the CRM.'}</p>
+      {olderResearch && !confirmReplace && (
+        <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-0">This pitch was saved from earlier research. Newer research exists; your pitch has not been changed.</span>
+          <button type="button" className={tcBtn.secondary} onClick={() => setConfirmReplace(true)}>Use the new research's pitch</button>
+        </div>
+      )}
+      {confirmReplace && (
+        <div role="alertdialog" aria-label="Replace the pitch" className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-wrap items-center gap-2">
+          <span className="flex-1 min-w-0">Replace the text in the box with the pitch built from the new research? Your saved pitch stays as it is until you press Save.</span>
+          <button type="button" className={tcBtn.primary} onClick={() => { change(built); setConfirmReplace(false); setNote('Rebuilt from the new research. Not saved yet.'); }}>Replace the text</button>
+          <button type="button" className={tcBtn.secondary} onClick={() => setConfirmReplace(false)}>Keep mine</button>
+        </div>
+      )}
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      <textarea aria-label="Sales pitch" value={text} onChange={e => { change(e.target.value); setNote(null); }} rows={20} maxLength={20000} className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={tcBtn.primary} onClick={copy}>Copy pitch</button>
-        <button type="button" className={tcBtn.secondary} onClick={reset}>Reset to the research</button>
+        <button type="button" className={tcBtn.primary} disabled={saving || (!dirty && !olderResearch && !!saved) || !text.trim()} onClick={() => void save()}>{saving ? 'Saving…' : 'Save pitch'}</button>
+        <button type="button" className={tcBtn.secondary} onClick={copy}>Copy pitch</button>
+        {text !== built && <button type="button" className={tcBtn.secondary} onClick={() => { change(built); setNote('Rebuilt from the research. Not saved yet.'); }}>Rebuild from the research</button>}
+        {dirty && !note && <span className="text-xs text-amber-800">Unsaved changes</span>}
         {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
       </div>
     </div>
@@ -125,7 +163,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
 
   const [contact, setContact] = useState<BaContactDetail | null>(null);
   const [status, setStatus] = useState<BaResearchStatus | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useState<Tab>('Business overview');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notSetUp, setNotSetUp] = useState(false);
@@ -169,12 +207,14 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   }
 
   const job = status?.job ?? null;
-  const report = status?.report?.report ?? null;
+  const report = trustedReport(status?.report?.report ?? null);
   const findings = report?.findings ?? [];
   const cards = summaryCards(report, status?.report ? dateTimeText(status.report.createdAt) : null);
   const comp = completeness(report);
   const failed = failedChecks(report);
   const gaps = findings.filter(f => f.state === 'NOT_DETECTED' || f.state === 'NO_VERIFIED_RESULT');
+  const strengths = findings.filter(f => f.state === 'VERIFIED_PRESENT');
+  const unverified = findings.filter(f => f.state === 'UNABLE_TO_VERIFY' || f.state === 'ACCESS_RESTRICTED' || f.state === 'REQUIRES_CONFIRMATION');
   const sources = [...(report?.sources ?? []).map(s => ({ url: s.url, label: s.title || s.url, note: `${s.provider} · ${dateTimeText(s.checkedAt)}` })),
     ...findings.filter(f => safeUrl(f.evidenceUrl)).map(f => ({ url: f.evidenceUrl as string, label: findingLabel(f.key), note: dateTimeText(f.checkedAt) }))];
 
@@ -218,21 +258,33 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
         ))}
       </section>
 
+      {report?.identity && (
+        <div role={report.identity.confidence === 'UNCERTAIN' ? 'alert' : undefined} className={`p-3 rounded-xl text-sm border ${report.identity.confidence === 'UNCERTAIN' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
+          <p className="font-semibold">{report.identity.confidence === 'CONFIRMED' ? 'Business identity confirmed' : report.identity.confidence === 'LIKELY' ? 'Business identity likely' : 'Business identity not confirmed: check before using these findings'}</p>
+          <ul className="list-disc pl-5 mt-1 space-y-0.5">{report.identity.evidence.map(e => <li key={e}>{e}</li>)}</ul>
+        </div>
+      )}
+
       <div role="tablist" aria-label="Research sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
         {TABS.map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 ${tab === t ? 'border-blue-700 text-blue-800 font-bold' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{t}</button>)}
       </div>
 
       <section role="tabpanel" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        {tab === 'Overview' && (
+        {tab === 'Business overview' && (
           <>
-            <h2 className="text-sm font-bold text-slate-900">Digital presence assessment</h2>
+            {contact && (
+              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+                {([['Business', contact.company || contact.name], ['Category', report?.business?.category], ['City', report?.business?.city], ['Address', contact.address], ['Phone (from the lead)', contact.phone], ['Lead temperature', contact.leadTemperature]] as const)
+                  .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-40 shrink-0 text-slate-500">{k}</dt><dd className="text-slate-900 break-words">{v}</dd></div>)}
+              </dl>
+            )}
+            <h2 className="text-sm font-bold text-slate-900 pt-2">Digital presence assessment</h2>
             {!report ? <Pending /> : <FindingList rows={findings.filter(f => ['website', 'instagram', 'google_listing', 'booking'].includes(f.key))} />}
             {report && <p className="text-xs text-slate-500">{comp.resolved} of {comp.total} checks reached a result; anything else says why it could not be verified.</p>}
-            {report?.identity && <p className="text-xs text-slate-600">Business identity: {report.identity.confidence.toLowerCase()}. Evidence: {report.identity.evidence.join('; ') || 'none recorded'}.</p>}
           </>
         )}
         {tab === 'Website' && <FindingList rows={WEBSITE_KEYS.map(k => findings.find(f => f.key === k)).filter((f): f is ResearchFinding => !!f)} />}
-        {tab === 'Social media' && (
+        {tab === 'Instagram & social' && (
           <div className="space-y-3 text-sm">
             <FindingList rows={findings.filter(f => f.key === 'instagram' || f.key === 'social_activity')} />
             {report && <p className="text-xs text-slate-500">Only the Instagram account the client's website links to is opened, and only what Instagram shows a visitor who is not logged in. Nothing is searched, so "Requires manual confirmation" means no link was found: ask the client for the handle.</p>}
@@ -253,11 +305,18 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           </div>
         )}
         {tab === 'Competitors' && (report ? <CompetitorsTab report={report} /> : <Pending />)}
-        {tab === 'Digital presence' && <FindingList rows={findings} />}
-        {tab === 'Missing features' && (
+        {tab === 'Digital strengths' && (!report ? <Pending /> : strengths.length === 0 ? <p className="text-sm text-slate-600">Nothing was verified as present yet. That is not proof the business lacks it: see "Missing or unverified".</p> : <FindingList rows={strengths} />)}
+        {tab === 'Digital gaps' && (
           <>
             {!report ? <Pending /> : gaps.length === 0 ? <p className="text-sm text-slate-600">Nothing was found missing on the inspected pages.</p> : <FindingList rows={gaps} />}
-            {report && report.toConfirm.length > 0 && <p className="text-sm text-slate-700">Could not be verified, so confirm with the client: {report.toConfirm.map(findingLabel).join(', ')}.</p>}
+            {report && <p className="text-xs text-slate-500">"Not detected" means it was looked for on the pages that loaded and not seen. It is a possible opportunity to confirm with the client, not proof.</p>}
+          </>
+        )}
+        {tab === 'Missing or unverified' && (
+          <>
+            {!report ? <Pending /> : unverified.length === 0 ? <p className="text-sm text-slate-600">Every check reached a result.</p> : <FindingList rows={unverified} />}
+            {report && report.toConfirm.length > 0 && <p className="text-sm text-slate-700">Confirm with the client: {report.toConfirm.map(findingLabel).join(', ')}.</p>}
+            {report && <p className="text-xs text-slate-500">Google rating and review count are always checked by hand: Google's terms do not allow the CRM to copy them (see "Google reviews").</p>}
           </>
         )}
         {tab === 'Recommended products' && (!report ? <Pending /> : <div className="space-y-4">{report.recommendations.length === 0 ? <p className="text-sm text-slate-600">No Amuwa service is recommended from the verified findings.</p> : (
@@ -281,7 +340,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
               <ul className="space-y-2">{report.suggestions!.map(s => <li key={s.serviceCode} className="rounded-xl border border-dashed border-slate-300 p-3 text-sm"><span className="font-bold text-slate-900">{s.serviceName}</span> <span className="text-xs font-semibold text-slate-500">Suggestion</span><span className="block text-slate-600">{s.why}</span></li>)}</ul>
             </div>
           )}</div>)}
-        {tab === 'Sales pitch' && (report && status?.report ? <PitchTab reportId={status.report.id} report={report} /> : <Pending />)}
+        {tab === 'Sales pitch' && (report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
         {tab === 'Research sources' && (sources.length === 0 ? <Pending /> : (
           <ul className="divide-y divide-slate-100 text-sm">
             {sources.map((s, i) => <li key={`${s.url}|${i}`} className="py-2 flex flex-wrap gap-x-3"><a href={safeUrl(s.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline break-all">{s.label}</a><span className="text-xs text-slate-500">{s.note}</span></li>)}

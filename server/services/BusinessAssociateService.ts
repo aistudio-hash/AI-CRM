@@ -1,10 +1,10 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema,
+  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
@@ -240,6 +240,11 @@ export class BusinessAssociateService {
   requestResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRequest(parse(uuidSchema, contactId)); }
   retryResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchRetry(parse(uuidSchema, contactId)); }
   cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
+  researchPitch(contactId: unknown): Promise<BaResearchPitch | null> { return this.repo.researchPitch(parse(uuidSchema, contactId)); }
+  saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {
+    const i = parse(baResearchPitchSchema, body);
+    return this.repo.saveResearchPitch(parse(uuidSchema, contactId), i.reportId, i.body);
+  }
 
   /**
    * Checks the client's website (typed, else the Scope profile's, else a verified research suggestion) and collects the social links found on it

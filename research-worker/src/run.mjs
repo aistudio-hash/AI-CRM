@@ -1,7 +1,7 @@
 // Runs one claimed research job: reports each real stage, stops the moment the person cancels, and always ends the job with a stored result or a plain failure.
 // All outside calls (database, browser, rules) are passed in, so this file holds only the order of work and the wording of the outcome.
 import { comparisonSignals } from './competitors.mjs';
-import { screenCompetitors } from './cq.mjs';
+import { identityCheck, screenCompetitors } from './cq.mjs';
 import { planReuse } from './reuse.mjs';
 import { googleFromWebsite, socialLinks } from './social.mjs';
 
@@ -22,6 +22,16 @@ const websiteUrl = raw => {
 const UNABLE = 'UNABLE_TO_VERIFY';
 // What a page check can report: these findings come from reading the client's own website.
 const PAGE_KEYS = new Set(['website', 'booking', 'whatsapp', 'chat', 'ecommerce', 'contact_form', 'mobile', 'ads_pixel']);
+/**
+ * Recommendations rest only on pages that are this business's. When the website loaded but is not confirmed as this business (identity UNCERTAIN),
+ * what its pages show is kept on screen but no recommendation is built on it, and the website itself is something to confirm with the client.
+ */
+function recommendFor(recommend, findings, catalogue, identity) {
+  const web = findings.find(x => x.key === 'website');
+  if (identity?.confidence !== 'UNCERTAIN' || web?.state !== 'VERIFIED_PRESENT') return recommend(findings, catalogue);
+  const r = recommend(findings.filter(x => !PAGE_KEYS.has(x.key)), catalogue);
+  return { ...r, toConfirm: ['website', ...r.toConfirm.filter(k => k !== 'website')] };
+}
 
 const NO_VERDICT = new Set(['UNABLE_TO_VERIFY', 'ACCESS_RESTRICTED', 'REQUIRES_CONFIRMATION']);
 
@@ -205,11 +215,13 @@ async function retryJob(job, { progress, finish, analyze, discover, readInstagra
     done.push(RETRY_STAGES[3]);
 
     if (!(await stage(RETRY_STAGES[4]))) return 'CANCELLED';
-    const { recommendations, toConfirm, suggestions } = recommend(findings, catalogue);
+    // the identity is judged again only when the website was read again; otherwise the saved judgement stays
+    const identity = fresh ? identityCheck({ business: job.business, city: job.city, website: fresh.findings.find(x => x.key === 'website'), about: fresh.about, instagramHandle: social?.instagramHandle ?? null }) : prev.identity;
+    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity);
     done.push(RETRY_STAGES[4]);
 
     if (!(await stage(RETRY_STAGES[5]))) return 'CANCELLED';
-    const report = { ...prev, ...(job.reusedFrom ? { reusedFrom: job.reusedFrom, business: { ...(prev.business ?? {}), category: job.category ?? null, city: job.city ?? null, website: job.scopeWebsite ?? null } } : {}), findings, recommendations, toConfirm, ...(suggestions?.length ? { suggestions } : { suggestions: undefined }), sources, ...(competitors ? { competitors } : {}), ...(reviews ? { reviews } : {}), ...(social ? { social } : {}) };
+    const report = { ...prev, ...(identity ? { identity } : {}), ...(job.reusedFrom ? { reusedFrom: job.reusedFrom, business: { ...(prev.business ?? {}), category: job.category ?? null, city: job.city ?? null, website: job.scopeWebsite ?? null } } : {}), findings, recommendations, toConfirm, ...(suggestions?.length ? { suggestions } : { suggestions: undefined }), sources, ...(competitors ? { competitors } : {}), ...(reviews ? { reviews } : {}), ...(social ? { social } : {}) };
     done.push(RETRY_STAGES[5]);
     if (!(await stage(RETRY_STAGES[5]))) return 'CANCELLED';
     return (await finish(job.jobId, 'PARTIAL', report, NOT_DONE)) ? 'PARTIAL' : 'CANCELLED';
@@ -285,13 +297,15 @@ async function fullRun(job, { progress, finish, analyze, discover, readInstagram
     done.push(STAGES[3]);
 
     if (!(await stage(STAGES[4]))) return 'CANCELLED';
-    const { recommendations, toConfirm, suggestions } = recommend(findings, catalogue);
+    const identity = identityCheck({ business: job.business, city: job.city, website: web, about: analysis.about, instagramHandle: social.handle });
+    const { recommendations, toConfirm, suggestions } = recommendFor(recommend, findings, catalogue, identity);
     done.push(STAGES[4]);
 
     if (!(await stage(STAGES[5]))) return 'CANCELLED';
     const report = {
       business: { name: job.business, category: job.category ?? null, city: job.city ?? null, website: job.scopeWebsite ?? null },
       findings, recommendations, toConfirm, ...(suggestions?.length ? { suggestions } : {}), competitors: competitors.section, reviews: social.reviews, social: { instagramHandle: social.handle },
+      identity,
       sources: [
         ...(loaded ? [{ url: web.evidenceUrl, title: 'Client website', provider: 'chromium', checkedAt: web.checkedAt }] : []),
         ...social.sources,

@@ -1967,6 +1967,8 @@ export const telecallerLeadUpdateSchema = telecallerLeadSchema.partial().extend(
 export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), filter: z.enum(BA_LEAD_FILTERS).optional(), ...pageParams }).strict();
 /** "Log contact" on an assigned lead (20270401000100). */
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
+/** The Business Associate's edited sales pitch (20270401000500). reportId: the research report it was written from. */
+export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),

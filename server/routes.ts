@@ -1015,6 +1015,8 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ba/contacts/:id/research-job', handler: ba.requestResearch, options: S },
   { method: 'POST', path: '/ba/contacts/:id/research-job/retry', handler: ba.retryResearch, options: S },
   { method: 'DELETE', path: '/ba/contacts/:id/research-job', handler: ba.cancelResearch, options: S },
+  { method: 'GET', path: '/ba/contacts/:id/research-pitch', handler: ba.researchPitch },
+  { method: 'PATCH', path: '/ba/contacts/:id/research-pitch', handler: ba.saveResearchPitch, options: S },
   { method: 'POST', path: '/ba/contacts/:id/notes', handler: ba.addNote },
   { method: 'POST', path: '/ba/contacts/:id/contact-log', handler: ba.logContact },
   { method: 'POST', path: '/ba/contacts/:id/reassign', handler: ba.reassign, options: S },

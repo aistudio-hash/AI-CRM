@@ -30,10 +30,16 @@ export function buildPitch(report: BaResearchReport | null): PitchSection[] {
   const questions = once(recs.map(r => r.discoveryQuestion));
   if (questions.length) out.push({ title: 'Questions to ask', lines: questions });
   const demos = once(recs.map(r => r.demoFeature));
-  if (demos.length) out.push({ title: 'What to show', lines: demos });
+  if (demos.length) out.push({ title: 'Recommended demo order', lines: demos.map((d, i) => `${i + 1}. ${d}`) });
   if (report.toConfirm.length) out.push({ title: 'Confirm with the client', lines: [`I could not verify these, so I will ask rather than assume: ${report.toConfirm.map(findingLabel).join(', ')}.`] });
+  // General preparation, not claims about this client: answers point back to the client's own words and to the official price list, never to invented figures.
+  if (recs.length) out.push({ title: 'Possible objections', lines: [
+    '"We already handle this ourselves." Ask how it works today and how much time it takes; show only the part that would save them that time.',
+    '"What does it cost?" Quote only from the current Amuwa price list or the quotation; never estimate a price or a result.',
+    '"Not now." Agree what they want to see first and a date to talk again.'
+  ] });
 
-  out.push({ title: 'Next step', lines: ['Offer a short demo of the points above and agree a day and time.'] });
+  out.push({ title: 'Next step', lines: ['Offer a short demo of the points above and agree a day and time.', 'After the call, send a short summary of what was discussed and the agreed date, and log the contact in the CRM.'] });
   return out;
 }
 

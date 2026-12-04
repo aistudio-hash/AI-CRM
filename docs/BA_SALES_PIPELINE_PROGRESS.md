@@ -220,3 +220,19 @@ Design `docs/superpowers/specs/2026-12-03-ba-research-engine-design.md` (owner's
 - After the owner runs the migration on staging and merges: link QA Telecaller to QA Business Associate in *Demo setup* (if not done), then the
   two-account browser check on https://test.amuwacorporation.com/ (each account signed in by a person).
 - Then PR 2 (assignment queue, Telecaller form fields, Telecaller progress view, Excel "Mediocre").
+
+## Stop point, 4 Dec 2026 (afternoon): ready for the owner's local test, nothing committed since 5ffa4e98
+Branch `claude/ba-digital-profile`. Commits so far are local only (never pushed). **Uncommitted:** the pitch storage (migration
+`20270401000500_ba_research_pitch.sql`, its API, `ba_research_pitch_test.sql`), the report's 11 sections and pitch guide (`ResearchWorkspacePage.tsx`,
+`baPitch.ts`, `baResearch.ts` `trustedReport`), the identity check (`research-worker/src/cq.mjs` `identityCheck`, `run.mjs` `recommendFor`), the demo
+detail "Business research" button, and two fixes in shared files: `vite.config.ts` (the dev API now receives `CRM_ENVIRONMENT`,
+`PRODUCTION_SUPABASE_HOST` and the staging e-mail settings; before, a local run against staging behaved like production) and `scripts/copy-ocr-assets.mjs`
+(paths with spaces; `npm run dev` / `npm run build` now work in this folder).
+- **Owner runs** `20270401000500_ba_research_pitch.sql` on AI-CRM-STAGING before testing pitch saving (the page says it is not set up until then).
+- **Local run:** `.claude/launch.json` in the outer folder (name `crm-dev`, http://localhost:3000); worker: `cd research-worker; npm run build; node --env-file=../.env.local src/worker.mjs`.
+- **n8n:** read on 4 Dec (see `BA_RESEARCH_REUSE_COMPARISON.md` section 9): every code step is generated from the engine already vendored; not used.
+- **Test data written to staging:** two research jobs and reports for `[SAMPLE] Example Traders` (no requester), from worker runs with `RESEARCH_REUSE=0`.
+- **Checks:** worker suite (11 suites, cq 36, runner 77) green; typecheck clean; `npm run build` passes; unit pitch 19, view 37, recommend 14;
+  DB suite up to and including `ba_research_pitch_test.sql` (15 checks) passed. The full DB suite after the pitch migration is still to run (before the push).
+- **Not done:** reuse of Customer Qualification reports (needs the owner's authorization to connect to live data); n8n execution quota (not visible through
+  the API); none of the changed screens has been seen signed in yet (the owner's test is the first look).

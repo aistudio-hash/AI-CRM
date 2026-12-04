@@ -137,3 +137,21 @@ export function googleReviewsLink(report: BaResearchReport | null): string | nul
   try { const u = new URL(own ?? ''); if (u.protocol === 'https:' && GOOGLE_HOST.test(u.hostname)) return u.toString(); } catch { /* not a link: use the search */ }
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, report.business?.city].filter(Boolean).join(' '))}`;
 }
+
+/** Everything read from the client's website, or reached through a link on it (Instagram, Google listing). */
+const FROM_SITE = new Set<ResearchFindingKey>(['website', 'booking', 'whatsapp', 'chat', 'ecommerce', 'contact_form', 'mobile', 'ads_pixel', 'instagram', 'google_listing', 'social_activity']);
+
+/**
+ * The report as the BA may use it. When the website loaded but is not confirmed as this business (identity UNCERTAIN), nothing read from it, or reached
+ * through it, is a fact about the client: each such finding becomes "Requires manual confirmation" with what was seen, a rating the site stated is dropped,
+ * and the website is the first thing to confirm. Every view and the pitch read this, so no screen states another business's facts as the client's.
+ */
+export function trustedReport(report: BaResearchReport | null): BaResearchReport | null {
+  if (!report || report.identity?.confidence !== 'UNCERTAIN') return report;
+  if (report.findings.find(f => f.key === 'website')?.state !== 'VERIFIED_PRESENT') return report;
+  const findings = report.findings.map(f => (FROM_SITE.has(f.key) && f.state !== 'REQUIRES_CONFIRMATION'
+    ? { ...f, state: 'REQUIRES_CONFIRMATION' as const, detail: `Seen on a website not confirmed as this business: ${f.detail ?? STATE_TEXT[f.state]}` }
+    : f));
+  const reviews = report.reviews?.origin === 'website' ? { ...report.reviews, state: 'REQUIRES_CONFIRMATION' as const, rating: null, count: null } : report.reviews;
+  return { ...report, findings, reviews, toConfirm: [...new Set<ResearchFindingKey>(['website', ...report.toConfirm])] };
+}

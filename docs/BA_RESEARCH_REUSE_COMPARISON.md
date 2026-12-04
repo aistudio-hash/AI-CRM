@@ -43,3 +43,20 @@ A pinned, unmodified copy of the engine plus a thin adapter in the worker. Rejec
 - Reviews and ratings come only from what the client's own site states, unless the owner turns on the logged-out Google reader (terms risk, off by default). Review counts and text from Google are not available for free.
 - The n8n workflow was not read; nothing in it is assumed.
 - Not ported yet: `validateReport` and `judgeFinding` (they need CQ's evidence structure, which the CRM does not produce), the website audit engine (`runAudit`), `resolveConflicts` (needs multi-platform listings).
+
+## 9. The n8n workflow, read on 4 Dec 2026 (read-only; nothing run, saved, published or changed)
+Workflow `Zc1NX00hZe3q8Dew` "Amuwa journey: research a business" on koku.app.n8n.cloud: **inactive**, 53 steps, 1,154 runs recorded (most from its 15-minute
+"find stuck jobs" schedule; last runs 1 Dec 2026).
+- **Every code step says "GENERATED from research/engine.mjs".** The workflow is the same engine the worker already vendors (pinned, hash-checked), wired
+  together with HTTP steps. Nothing in it is missing from `vendor/cq-engine.mjs`.
+- **Paid steps:** "Claude: search the web" (business discovery, Instagram handle, ratings and review counts, all found through Claude web search) and
+  "Claude: write the report", plus a Perplexity search step (paid). Google Places is switched off. Without these the workflow has no discovery source, so it cannot run free.
+- **Free steps:** the website audit (robots, pages, extra pages), Geoapify nearby search (needs its own API key), the request/duplicate guards, and the checks
+  and parsers (`validateReport`, `identityOf`, `localWriter`, `selectCompetitors`).
+- **Execution allowance:** the REST API shows no monthly execution quota (only the n8n billing page does), so it was not verified. It does not matter
+  for the choice below.
+
+**Decision:** no copy of the workflow and no n8n executions. The worker keeps calling the engine's functions directly (Chromium instead of Claude
+search, OpenStreetMap instead of Geoapify, the CRM's own rule-based writer). Added on 4 Dec: the engine's name matcher (`brandMatch`, `matchEntity`) now
+judges whether the website is this business (`identityCheck` in `src/cq.mjs`). When it is not confirmed, the pages stay on screen but **no recommendation
+is built on them**, and the website becomes the first thing to confirm with the client.

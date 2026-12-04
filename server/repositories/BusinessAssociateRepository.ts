@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -87,6 +87,8 @@ export class BusinessAssociateRepository {
   researchRetry(contactId: string) { return this.rpc<BaResearchJob>('ba_research_retry', { p_contact: contactId }); }
   researchCancel(contactId: string) { return this.rpc<BaResearchJob>('ba_research_cancel', { p_contact: contactId }); }
   researchStatus(contactId: string) { return this.rpc<BaResearchStatus>('ba_research_status', { p_contact: contactId }); }
+  researchPitch(contactId: string) { return this.rpc<BaResearchPitch | null>('ba_research_pitch_get', { p_contact: contactId }); }
+  saveResearchPitch(contactId: string, reportId: string | null, body: string) { return this.rpc<BaResearchPitch>('ba_research_pitch_save', { p_contact: contactId, p_report: reportId, p_body: body }); }
 
   scopeContext(contactId: string) { return this.rpc<ScopeContext>('ba_scope_context', { p_contact: contactId }); }
   scopes(contactId: string) { return this.rpc<BaScopeRow[]>('ba_scope_list', { p_contact: contactId }); }

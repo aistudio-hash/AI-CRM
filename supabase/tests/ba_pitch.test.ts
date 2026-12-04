@@ -3,6 +3,7 @@
  * into talking points with discovery questions and a demo plan, and never claims the client "has none" of something that was only "not detected" or not checked.
  */
 import { buildPitch, pitchText } from '../../src/lib/baPitch.js';
+import { trustedReport } from '../../src/lib/baResearch';
 import type { BaResearchReport, ResearchFinding, ResearchRecommendation } from '../../shared/contracts.js';
 
 let passed = 0;
@@ -32,13 +33,13 @@ check(buildPitch(null).length === 0 && pitchText([]) === '', 'with no stored res
 const sections = buildPitch(report());
 const text = pitchText(sections);
 const titles = sections.map(s => s.title);
-check(titles.join('|') === 'Opening|What I verified|Where I see opportunities|Questions to ask|What to show|Confirm with the client|Next step', 'a pitch has opening, verified facts, opportunities, questions, demo plan, items to confirm and a next step, in that order', titles);
+check(titles.join('|') === 'Opening|What I verified|Where I see opportunities|Questions to ask|Recommended demo order|Confirm with the client|Possible objections|Next step', 'a pitch has opening, verified facts, opportunities, questions, demo plan, items to confirm and a next step, in that order', titles);
 check(/Smile Clinic/.test(text) && /Dental clinic/.test(text) && /Pune/.test(text), 'it names the business, its category and city');
 check(sections[1].lines.some(l => /Website/.test(l) && /Loaded: Smile Clinic/.test(l)) && sections[1].lines.some(l => /Instagram/.test(l) && /2,345 followers/.test(l)), 'verified facts are listed with what was found');
 check(!sections[1].lines.some(l => /Online appointment booking|Chatbot/.test(l)), 'only verified findings are stated as facts (not detected and unable-to-verify ones are not)');
 check(sections[2].lines.length === 2 && /Online booking/.test(sections[2].lines[0]) && /Chatbot/.test(sections[2].lines[1]) && /Fewer missed calls/.test(sections[2].lines[0]), 'each recommendation is a talking point with its service and benefit, highest priority first', sections[2]);
 check(sections[3].lines.join('|') === 'How do patients book today?|Who answers patient questions after hours?', 'discovery questions come from the recommendations');
-check(sections[4].lines.join('|') === 'Booking page with live slots|Chatbot answering fees and timings', 'the demo plan comes from the recommendations');
+check(sections[4].lines.join('|') === '1. Booking page with live slots|2. Chatbot answering fees and timings', 'the demo plan comes from the recommendations');
 check(/Chatbot or live chat/.test(sections[5].lines.join(' ')) && /Google Business Profile/.test(sections[5].lines.join(' ')) && /ask rather than assume/i.test(sections[5].lines.join(' ')), 'what could not be verified is to confirm with the client, and says so');
 check(!/undefined|null|\[object/.test(text), 'no placeholder leaks into the text');
 check(!/\b(does not have|doesn't have|has no|lacks|missing)\b/i.test(text), 'the pitch never states that the client lacks something');
@@ -61,4 +62,13 @@ const comp = buildPitch(report({ findings: [f('website', 'VERIFIED_PRESENT'), f(
   { name: 'A', website: 'https://a.example', phone: null, sourceUrl: null, checkedAt: NOW, signals: { website: 'VERIFIED_PRESENT', booking: 'VERIFIED_PRESENT', whatsapp: 'NOT_DETECTED', chat: 'NOT_DETECTED', mobile: 'VERIFIED_PRESENT' } }] } }));
 check(comp.some(s => s.title === 'Compared with nearby businesses' && /1 of 1 competitors/.test(s.lines.join(' '))), 'a stored competitor comparison is included as the stored sentence', comp.map(s => s.title));
 
+// a website not confirmed as this business: nothing read from it is stated as the client's, and the website is the first thing to confirm
+{
+  const unc = buildPitch(trustedReport(report({ identity: { confidence: 'UNCERTAIN', evidence: ['not found'] } })));
+  const t = pitchText(unc);
+  check(!unc.some(s => s.title === 'What I verified') && !/Loaded: Smile Clinic|2,345 followers/.test(t), 'with the identity not confirmed, nothing from that website is stated as verified', unc);
+  check(/ask rather than assume: Website/.test(t), 'and the website is the first thing to confirm with the client', t);
+  const sure = buildPitch(trustedReport(report({ identity: { confidence: 'LIKELY', evidence: [] } })));
+  check(sure.some(s => s.title === 'What I verified'), 'a likely identity keeps the verified facts');
+}
 console.log(`${passed} sales pitch checks passed`);

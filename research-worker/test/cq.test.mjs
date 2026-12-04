@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { businessTypeOf, cqJob, rivalFromMap, screenCompetitors, parseReviews, ENGINE } from '../src/cq.mjs';
+import { businessTypeOf, cqJob, rivalFromMap, screenCompetitors, parseReviews, identityCheck, ENGINE } from '../src/cq.mjs';
 
 let passed = 0;
 const check = (ok, label, extra) => { if (!ok) { console.error('FAILED:', label, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); } passed++; console.log('ok -', label); };
@@ -107,4 +107,15 @@ if (existsSync(clone)) {
   check(JSON.stringify(o2.structured) === JSON.stringify(chitale.structured), 'the vendored and the original engine give identical Chitale results');
 }
 
+// ---- identity: is the website this business?
+{
+  const site = title => ({ state: 'VERIFIED_PRESENT', detail: `Loaded: ${title}` });
+  const both = identityCheck({ business: 'Smile Dental Clinic', city: 'Pune', website: site('Smile Dental Clinic'), about: 'Kothrud, Pune', instagramHandle: 'smiledental' });
+  check(both.confidence === 'CONFIRMED' && both.evidence.length === 3, 'name and city on the website confirm the business; the linked Instagram is named as evidence', both);
+  check(identityCheck({ business: 'Smile Dental Clinic', city: 'Pune', website: site('Smile Dental'), about: '' }).confidence === 'LIKELY', 'a brand that drops a word is still the name; without the city it is only likely');
+  const other = identityCheck({ business: 'Kayani Bakery', city: 'Pune', website: site('Welcome to Python.org'), about: 'The official home of the Python Programming Language' });
+  check(other.confidence === 'UNCERTAIN' && /may be another business/.test(other.evidence[0]), 'a website without the business name is uncertain and says why', other);
+  check(identityCheck({ business: 'X', city: null, website: { state: 'UNABLE_TO_VERIFY' } }).confidence === 'UNCERTAIN', 'no readable website: uncertain, never confirmed');
+  check(identityCheck({ business: 'Chitale Sweets', city: 'Pune', website: site('Best sweets'), about: 'Shop in Pune' }).confidence === 'UNCERTAIN', 'the trade word and the city alone never confirm a business');
+}
 console.log(`${passed} checks passed`);

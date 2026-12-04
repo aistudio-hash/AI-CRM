@@ -63,3 +63,24 @@ export function parseReviews(text) {
   const n = ENGINE.extractNumbers(String(text ?? ''));
   return { rating: n?.rating ?? null, reviews: n?.reviews ?? null, ratingType: n?.ratingType ?? '' };
 }
+
+/**
+ * Is the website (and the Instagram account it links to) this business? The engine's own name matcher (brandMatch: a brand often drops a word) on the
+ * page title and the page's own words, plus the city on the page. CONFIRMED: name and city on the site. LIKELY: name only. UNCERTAIN: the site did not
+ * load, or loaded without the name (it may be another business or an old domain): the screen then asks the BA to confirm before using any finding.
+ */
+export function identityCheck({ business, city, website, about = '', instagramHandle = null }) {
+  if (!website || website.state !== 'VERIFIED_PRESENT') return { confidence: 'UNCERTAIN', evidence: ['No website of this business could be read, so nothing confirms which business the findings belong to.'] };
+  // the site's own host counts too: many small-business pages are titled "Home" and carry the brand only in the domain (kayanibakerypune.com)
+  let host = '';
+  try { host = new URL(website.evidenceUrl ?? '').hostname.replace(/^www./, ''); } catch { /* no address: the page text alone */ }
+  const text = `${website.detail ?? ''} ${about} ${host}`;
+  const evidence = [];
+  const named = ENGINE.brandMatch(business, text);
+  if (named) evidence.push(`The business name "${business}" appears on the website.`);
+  else evidence.push(`The website loaded but the name "${business}" was not found on it: it may be another business or an old address. Confirm the website with the client.`);
+  const inCity = !!city && ENGINE.matchEntity(city, about);
+  if (inCity) evidence.push(`The city "${city}" appears on the website.`);
+  if (instagramHandle) evidence.push(`The Instagram account @${instagramHandle} is the one this website links to.`);
+  return { confidence: named && inCity ? 'CONFIRMED' : named ? 'LIKELY' : 'UNCERTAIN', evidence };
+}
