@@ -271,6 +271,8 @@ begin
   update public.profiles
      set role = p_role, department_id = v_department, team_id = v_team,
          head_division = case when p_role = 'DEPARTMENT_HEAD' then v_division else null end,
+         -- a Team Lead / Department Head reports through the department; a Team Member keeps their Team Lead only while they stay in the same team
+         manager_id = case when p_role = 'TEAM_MEMBER' and v_team is not distinct from t.team_id then t.manager_id else null end,
          sales_designation = p_designation
    where id = t.id returning * into t;
   if v_team is not null then

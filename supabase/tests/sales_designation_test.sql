@@ -124,8 +124,11 @@ select test.check(exists (select 1 from audit_logs where action = 'SALES_PROFILE
 reset role;
 select test.check(exists (select 1 from notifications where recipient_id = test.id('sdm_x1') and type = 'ROLE_CHANGED'), 'level: the person is told');
 set role authenticated;
+-- a Team Member who has a Team Lead is promoted: the old line is cleared (a Team Lead reports to the Department Head)
+reset role; update profiles set manager_id = test.id('th_wab') where id = test.id('sdm_se'); set role authenticated;
 -- a Sales Executive and a Business Partner as Team Lead
 select test.check((public.sales_profile_set(test.id('sdm_se'), 'SALES_EXECUTIVE', 'TEAM_HEAD', test.team('wabastore', 'Sales'))->>'defaultDashboard') = 'sales-lead', 'level: a Sales Executive promoted to Team Lead opens the Sales Team Lead dashboard');
+select test.check((select manager_id is null and role = 'TEAM_HEAD' from profiles where id = test.id('sdm_se')), 'level: the promoted person no longer has a Team Lead line');
 select test.check((public.sales_profile_set(test.id('sdm_bp'), 'BUSINESS_PARTNER', 'TEAM_HEAD', test.team('wabastore', 'Sales'))->>'defaultDashboard') = 'sales-lead', 'level: a Business Partner promoted to Team Lead opens the Sales Team Lead dashboard');
 -- a Telecaller can never be promoted
 select test.must_fail($$select public.sales_profile_set(test.id('sdm_tc'), 'TELECALLER', 'TEAM_HEAD', test.team('wabastore', 'Sales'))$$, 'level: a Telecaller cannot be promoted to Team Lead', 'only be a Team Member');

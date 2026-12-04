@@ -15899,7 +15899,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422 && (await accounts('sdm.mgr@amuwa.com')) === 0, 'designation API: a Team Member cannot report to a Team Member', r);
   r = await mk('th', 'sdm.thba@amuwa.com', { salesDesignation: 'BUSINESS_ASSOCIATE' });
   check(r.status === 201 && r.json.data.salesDesignation === 'BUSINESS_ASSOCIATE' && r.json.data.defaultDashboard === 'business-associate', 'designation API: a Team Lead adds a Business Associate to their team', r);
-  r = await mk('dh', 'sdm.old@amuwa.com', {});
+  r = await mk('dh', 'sdm.old@amuwa.com', { managerId: salesTeamLeadId });
   check(r.status === 201 && r.json.data.salesDesignation === 'SALES_EXECUTIVE' && r.json.data.defaultDashboard === 'sales-member', 'designation API: creating a Sales member the old way (no designation) still works: Sales Executive', r);
   const sdmOld = r.json.data.id as string;
 
