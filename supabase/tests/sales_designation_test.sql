@@ -24,6 +24,14 @@ begin
   raise exception 'TEST FAILED: % (statement succeeded)', p_label;
 end $$;
 
+-- fixtures this file borrows are put back at the end: the head of wabastore (no side, as in rls_test) and the CEO of the department
+create table if not exists test.sdm_saved (k text primary key, v text);
+delete from test.sdm_saved;
+insert into test.sdm_saved select 'dh_side', coalesce(head_division, '-') from profiles where id = test.id('dh_wab');
+insert into test.sdm_saved select 'ceo', operations_head_id::text from department_operations_owner where department_id = test.dept('wabastore');
+update profiles set head_division = null where id = test.id('dh_wab');
+delete from department_operations_owner where department_id = test.dept('wabastore');
+
 -- new people, all in the Sales team of wabastore: Team Members of every designation, one spare
 create or replace function test.sdm_mk(p_name text) returns uuid language sql as $$
   select test.create_auth_user(p_name, p_name || '@example.com', jsonb_build_object('full_name', 'SDM ' || p_name),
@@ -146,7 +154,8 @@ select test.check((public.sales_profile_set(test.id('sdm_x1'), 'BUSINESS_ASSOCIA
 select test.check((select role = 'TEAM_MEMBER' and sales_designation = 'BUSINESS_ASSOCIATE' and sales_sub_role = 'BUSINESS_ASSOCIATE' and default_dashboard = 'business-associate' from profiles where id = test.id('sdm_x1')), 'level: demoted back, the Business Associate Sales role and dashboard return');
 select test.check((select manager_id = test.id('sdm_se') from profiles where id = test.id('sdm_ba')), 'level: the members keep their reporting line');
 -- Team Lead of the team may change a Team Member's designation only
-reset role; set role authenticated; select test.login('sdm_se');
+reset role; update profiles set manager_id = test.id('sdm_se') where id = test.id('sdm_x2');
+set role authenticated; select test.login('sdm_se');
 select test.check((public.set_sales_designation(test.id('sdm_x2'), 'BUSINESS_PARTNER')->>'salesDesignation') = 'BUSINESS_PARTNER', 'set: a Team Lead changes the designation of a Team Member of the team');
 select test.must_fail($$select public.set_sales_designation(test.id('sdm_bp'), 'BUSINESS_ASSOCIATE')$$, 'set: a Team Lead cannot change another Team Lead''s designation', 'FORBIDDEN');
 select test.must_fail($$select public.sales_profile_set(test.id('sdm_x2'), 'BUSINESS_PARTNER', 'TEAM_HEAD', test.team('wabastore', 'Sales'))$$, 'level: a Team Lead cannot promote anybody', 'FORBIDDEN|Person not found');
@@ -163,6 +172,10 @@ reset role; set role anon; select set_config('request.jwt.claims', '', false);
 select test.must_fail($$select public.set_sales_designation(test.id('sdm_x2'), 'BUSINESS_ASSOCIATE')$$, 'set: not available to anonymous', 'permission denied');
 select test.must_fail($$select public.sales_profile_set(test.id('sdm_x2'), 'BUSINESS_ASSOCIATE', 'TEAM_HEAD', test.team('wabastore', 'Sales'))$$, 'level: not available to anonymous', 'permission denied');
 
+-- the Support-side Department Head of the same department has no say over Sales people
+reset role; update profiles set head_division = 'SUPPORT' where id = test.id('dh_wab'); set role authenticated; select test.login('dh_wab');
+select test.must_fail($$select public.set_sales_designation(test.id('sdm_x2'), 'BUSINESS_ASSOCIATE')$$, 'set: a Support-side Department Head cannot change a Sales designation', 'FORBIDDEN');
+reset role; update profiles set head_division = null where id = test.id('dh_wab'); set role authenticated;
 -- the Managing Director: a Department Head on the Sales side, then the dashboard follows the level
 reset role; set role authenticated; select test.login('sa');
 select test.check((public.sales_profile_set(test.id('sdm_x3'), 'SALES_EXECUTIVE', 'DEPARTMENT_HEAD', null, 'SALES')->>'defaultDashboard') = 'sales-department-head', 'level: a Sales Executive made Department Head opens the Sales Department Head dashboard');
@@ -206,4 +219,8 @@ reset role; select set_config('request.jwt.claims', '', false);
 select test.check(not exists (select 1 from information_schema.role_table_grants where table_name = 'profiles' and table_schema = 'public' and grantee = 'anon'), 'security: anonymous has no table grant on profiles');
 select test.check((select relrowsecurity from pg_class where oid = 'public.profiles'::regclass), 'security: row level security is still on for profiles');
 select test.check((select count(*) = 3 from pg_proc where pronamespace = 'public'::regnamespace and proname in ('set_sales_designation', 'sales_profile_set', 'assert_sales_staff_allowed') and prosecdef and proconfig::text like '%search_path%'), 'security: the new functions are SECURITY DEFINER with a fixed search_path');
+reset role;
+update profiles set head_division = nullif((select v from test.sdm_saved where k = 'dh_side'), '-') where id = test.id('dh_wab');
+delete from department_operations_owner where department_id = test.dept('wabastore');
+insert into department_operations_owner (department_id, operations_head_id) select test.dept('wabastore'), v::uuid from test.sdm_saved where k = 'ceo';
 \echo ALL SALES DESIGNATION CHECKS PASSED

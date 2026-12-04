@@ -189,9 +189,11 @@ begin
   if t.role = 'SUPER_ADMIN' or t.id = auth.uid() then
     raise exception 'FORBIDDEN: You cannot change your own designation or the Managing Director''s.' using errcode = '42501';
   end if;
+  -- can_manage_profile: the department and the Team Lead's own-members scope; can_view_profile: the Sales / Support side of a Department Head
   if not (private.my_role() = 'SUPER_ADMIN'
-          or (private.my_role() = 'DEPARTMENT_HEAD' and t.role <> 'DEPARTMENT_HEAD' and t.department_id = private.my_department_id())
-          or (private.my_role() = 'TEAM_HEAD' and t.role = 'TEAM_MEMBER' and t.team_id is not null
+          or (private.my_role() = 'DEPARTMENT_HEAD' and t.role <> 'DEPARTMENT_HEAD' and t.department_id = private.my_department_id() and private.can_manage_profile(t.id)
+              and private.can_view_profile(t.id, t.role, t.department_id, t.team_id))
+          or (private.my_role() = 'TEAM_HEAD' and t.role = 'TEAM_MEMBER' and t.team_id is not null and private.can_manage_profile(t.id)
               and t.team_id = (select p.team_id from public.profiles p where p.id = private.my_id()))) then
     raise exception 'FORBIDDEN: Only the Super Admin, the Department Head or the Team Lead of the team can change a Sales designation.' using errcode = '42501';
   end if;
