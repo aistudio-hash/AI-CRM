@@ -3948,6 +3948,8 @@ export interface LeadScopeCounts {
   department: number;
   toAccounts: number;
   returned: number;
+  /** false: this person sees only their own leads (no Department Leads view). Absent on a database that has not run 20270403000100. */
+  departmentView?: boolean;
 }
 /** What the Accounts workflow recorded for a lead that is with Accounts or was returned by them. */
 export interface LeadAccountsInfo {
