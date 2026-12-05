@@ -135,8 +135,9 @@ select test.must_fail($$select field_visit_complete((select id from fv where nam
 select test.fv_photo((select id from fv where name = 'tango2'));
 select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null)$$, 'a photo alone is not enough: the location is needed too', 'Add your location');
 select test.must_fail($$select field_visit_record_location((select id from fv where name = 'tango2'), 95, 10, 5)$$, 'a location that is not valid is refused', 'not valid');
-select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 18.5, 73.8, 15) ->> 'gpsCaptured')::boolean, 'the location can be added to a visit that was started without it');
-select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 1, 1, 1) ->> 'checkinLat')::numeric = 18.5, 'adding it again keeps the first position');
+select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 18.5, 73.8, 15) ->> 'locationAddedAt') is not null, 'the location can be added to a visit that was started without it');
+select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 1, 1, 1) ->> 'locationAddedLat')::numeric = 18.5, 'adding it again keeps the first position');
+select test.check(not (field_visit_record_location((select id from fv where name = 'tango2'), 1, 1, 1) ->> 'gpsCaptured')::boolean, 'a late location is NOT a check-in position (gpsCaptured stays false, so incentives are unchanged)');
 select test.check((field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null) ->> 'status') = 'COMPLETED', 'the second visit is completed once the location and a photo are there');
 select test.must_fail($$select field_visit_record_location((select id from fv where name = 'tango2'), 18.5, 73.8, 15)$$, 'the location cannot be changed after the visit is over', 'in progress');
 select test.must_fail($$select field_visit_photo_begin((select id from fv where name = 'tango2'), 'late.jpg', 'image/jpeg', 1000)$$, 'nor a photo added after the visit is over', 'in progress');

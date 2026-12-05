@@ -3916,6 +3916,10 @@ export interface LeadVisit {
   trackingStatus?: VisitTrackingStatus;
   trackingStartedAt?: string | null;
   trackingStoppedAt?: string | null;
+  /** A location added after the check-in (the visit was started without one). It never counts as a check-in position. */
+  locationAddedAt?: string | null;
+  locationAddedLat?: number | null;
+  locationAddedLng?: number | null;
   /** The photos of the visit (migration 20270404000100); absent before it runs. A visit needs one, and its location, before it can be completed. */
   photos?: LeadVisitPhoto[];
   createdAt: string;

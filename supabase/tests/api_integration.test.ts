@@ -7816,7 +7816,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ba1', 'POST', `/field-visits/${second}/location`, { latitude: 12.9, longitude: 77.5 });
   check(r.status === 404, "field visit API: nobody can add a location to somebody else's visit", r);
   r = await api('tca', 'POST', `/field-visits/${second}/location`, { latitude: 12.91, longitude: 77.51, accuracyMeters: 20 });
-  check(r.status === 200 && r.json.data.gpsCaptured === true && r.json.data.checkinLat === 12.91, 'field visit API: the location can be added to a visit in progress', r);
+  check(r.status === 200 && r.json.data.gpsCaptured === false && r.json.data.locationAddedLat === 12.91 && r.json.data.locationAddedAt, 'field visit API: the location can be added to a visit in progress (it is not a check-in position)', r);
   r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
   check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.photos.length === 1, 'field visit API: the second visit is completed', r);
   r = await api('tca', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);

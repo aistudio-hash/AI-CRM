@@ -262,7 +262,9 @@ export const VisitPhotos: React.FC<{ visit: LeadVisit }> = ({ visit }) => {
 export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void; onSaved: (v: LeadVisit) => void }> = ({ visit, onClose, onSaved }) => {
   const [form, setForm] = useState({ status: 'COMPLETED' as 'COMPLETED' | 'FOLLOW_UP_REQUIRED', outcome: '', notes: visit.notes ?? '', requirements: '', nextSteps: '', followUpDate: '' });
   // the proof of the visit (SALES-006): its location and at least one photo; the database refuses the outcome without both
-  const [located, setLocated] = useState(visit.gpsCaptured);
+  // before the migration the visit has no `photos` key: the screen then behaves as it did (the proof is not asked for)
+  const proofOn = visit.photos !== undefined;
+  const [located, setLocated] = useState(visit.gpsCaptured || !!visit.locationAddedAt);
   const [photos, setPhotos] = useState<LeadVisitPhoto[]>(visit.photos ?? []);
   const [proofBusy, setProofBusy] = useState<'location' | 'photo' | null>(null);
   const [proofError, setProofError] = useState<string | null>(null);
@@ -332,7 +334,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
     }
     setErrors({});
     setError(null);
-    if (!located || photos.length === 0) {
+    if (proofOn && (!located || photos.length === 0)) {
       setProofError(!located && photos.length === 0 ? 'Add your location and a photo of the visit before saving the outcome.' : !located ? 'Add your location before saving the outcome.' : 'Upload a photo of the visit before saving the outcome.');
       return;
     }
@@ -366,6 +368,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
             </button>
           ))}
         </div>
+        {proofOn && (
         <fieldset className="rounded-xl border border-slate-200 p-3 space-y-2" data-testid="visit-proof">
           <legend className="px-1 text-xs font-semibold text-slate-700">Proof of the visit (required)</legend>
           <div className="flex flex-wrap items-center gap-2 text-xs">
@@ -390,6 +393,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
           <p className="text-[11px] text-slate-500">A photo (PNG, JPEG or WebP, up to 5 MB, stored privately) and your location are needed to complete a visit. Until then the visit stays in progress.</p>
           {proofError && <p className="text-[11px] text-rose-600" role="alert" data-testid="visit-proof-error">{proofError}</p>}
         </fieldset>
+        )}
         <Field label="Outcome" required htmlFor="visit-outcome" error={errors.outcome}>
           <textarea id="visit-outcome" rows={3} className={inputCls} value={form.outcome} onChange={set('outcome')} maxLength={2000} />
         </Field>
@@ -458,6 +462,8 @@ export const LocationLine: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
     <span>
       Location captured by the device{visit.checkinAccuracyM !== null ? ` (±${visit.checkinAccuracyM} m)` : ''} · {dateTimeText(visit.checkinAt)}
     </span>
+  ) : visit.locationAddedAt ? (
+    <span>Location added during the visit (not at check-in) · {dateTimeText(visit.locationAddedAt)}</span>
   ) : visit.startedAt ? (
     <span>Location not captured{visit.locationNote ? ` · ${visit.locationNote}` : ''}</span>
   ) : (

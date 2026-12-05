@@ -11,6 +11,9 @@
 -- (2) at least one photo of the visit is stored. A visit without them simply stays IN_PROGRESS (a draft). New: field_visit_record_location (add the
 -- location to a visit that was started without it) and a photo upload (table lead_visit_photos, private bucket, same signed-upload steps as the
 -- other files). Visits already completed are NOT touched; only completing from now on needs the proof.
+-- A location added LATER is kept in its own columns (proof_*), never in gps_captured / checkin_*: gps_captured keeps meaning "the device position at
+-- check-in", which is what the Sales incentive for a completed visit (private.lead_visits_incentives) pays on. So adding a location late lets the visit be
+-- completed but changes no incentive.
 --
 -- NOT CHANGED. Scheduling, cancelling, assignments, tracking, incentives, the visit list functions. Nothing is deleted or rewritten.
 -- Safe to run twice. To roll back: re-create field_visit_start / field_visit_complete / lead_visit_json from 20261203000100 / 20261228000100 and
@@ -31,6 +34,12 @@ end $$;
 -- ---------------------------------------------------------------------------
 -- 2. The photo of a visit
 -- ---------------------------------------------------------------------------
+-- a location added after the check-in (the visit was started without one); gps_captured / checkin_* are never written by it
+alter table public.lead_visits add column if not exists proof_lat numeric(9, 6) check (proof_lat is null or proof_lat between -90 and 90);
+alter table public.lead_visits add column if not exists proof_lng numeric(9, 6) check (proof_lng is null or proof_lng between -180 and 180);
+alter table public.lead_visits add column if not exists proof_accuracy_m integer check (proof_accuracy_m is null or proof_accuracy_m between 0 and 1000000);
+alter table public.lead_visits add column if not exists proof_at timestamptz;
+
 create table if not exists public.lead_visit_photos (
   id uuid primary key default gen_random_uuid(),
   visit_id uuid not null references public.lead_visits (id) on delete cascade,
@@ -73,6 +82,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'nextFollowUp', v.next_follow_up, 'cancelReason', v.cancel_reason, 'startedAt', v.started_at, 'completedAt', v.completed_at,
     'gpsCaptured', v.gps_captured, 'checkinLat', v.checkin_lat, 'checkinLng', v.checkin_lng, 'checkinAccuracyM', v.checkin_accuracy_m,
     'checkinAt', v.checkin_at, 'locationNote', v.location_note,
+    'locationAddedAt', v.proof_at, 'locationAddedLat', v.proof_lat, 'locationAddedLng', v.proof_lng,
     'assignedBy', (select p.full_name from public.profiles p where p.id = v.assigned_by), 'assignmentId', v.assignment_id,
     'employee', jsonb_build_object('id', e.id, 'fullName', e.full_name), 'taskId', v.task_id,
     'trackingStatus', v.tracking_status, 'trackingStartedAt', v.tracking_started_at, 'trackingStoppedAt', v.tracking_stopped_at,
@@ -137,10 +147,9 @@ begin
   select * into v from public.lead_visits where id = p_id and employee_id = private.my_id() for update;
   if v.id is null then raise exception 'NOT_FOUND: Visit not found.' using errcode = 'P0001'; end if;
   if v.status <> 'IN_PROGRESS' then raise exception 'CONFLICT: The location can be added only while the visit is in progress.' using errcode = 'P0001'; end if;
-  if v.gps_captured then return private.lead_visit_json(v); end if; -- already there (a double click): the first position is never overwritten
+  if v.gps_captured or v.proof_at is not null then return private.lead_visit_json(v); end if; -- already there (a double click): the first position is never overwritten
   update public.lead_visits
-     set gps_captured = true, checkin_lat = round(p_lat, 6), checkin_lng = round(p_lng, 6), checkin_accuracy_m = greatest(0, coalesce(p_accuracy, 0)),
-         checkin_at = now(), location_note = null
+     set proof_lat = round(p_lat, 6), proof_lng = round(p_lng, 6), proof_accuracy_m = greatest(0, coalesce(p_accuracy, 0)), proof_at = now()
    where id = v.id returning * into v;
   select * into c from public.customers where id = v.lead_id;
   perform private.write_audit('FIELD_VISIT_LOCATION_ADDED', 'customer', c.id, c.department_id, c.team_id, jsonb_build_object('visit', v.id));
@@ -160,6 +169,7 @@ declare
   c public.customers;
   v_outcome text := nullif(btrim(coalesce(p_outcome, '')), '');
   v_photo boolean;
+  v_located boolean;
 begin
   perform private.require_field_visit_user();
   select * into v from public.lead_visits where id = p_id and employee_id = private.my_id() for update;
@@ -175,11 +185,12 @@ begin
   end if;
   -- SALES-006: no completion without the location of the visit and a stored photo of it; the visit stays in progress until both are there
   v_photo := exists (select 1 from public.lead_visit_photos f where f.visit_id = v.id and f.status = 'READY');
+  v_located := v.gps_captured or v.proof_at is not null;
   if v.status <> 'IN_PROGRESS' then
     raise exception 'VALIDATION_ERROR: Start the visit, then add your location and a photo of the visit, before recording the outcome.' using errcode = 'P0001';
-  elsif not v.gps_captured and not v_photo then
+  elsif not v_located and not v_photo then
     raise exception 'VALIDATION_ERROR: Add your location and a photo of the visit before recording the outcome.' using errcode = 'P0001';
-  elsif not v.gps_captured then
+  elsif not v_located then
     raise exception 'VALIDATION_ERROR: Add your location before recording the outcome.' using errcode = 'P0001';
   elsif not v_photo then
     raise exception 'VALIDATION_ERROR: Upload a photo of the visit before recording the outcome.' using errcode = 'P0001';

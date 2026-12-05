@@ -209,7 +209,7 @@ function useVisitDialogs() {
       {dialog?.kind === 'schedule' && <ScheduleVisitDialog lead={dialog.lead} onClose={() => setDialog(null)} onSaved={saved('The visit was scheduled.')} />}
       {dialog?.kind === 'edit' && <ScheduleVisitDialog lead={dialog.lead} visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit plan was updated.')} />}
       {dialog?.kind === 'start' && <StartVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit has started.')} />}
-      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
+      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => { setDialog(null); notifyChanged(); }} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
       {dialog?.kind === 'cancel' && <CancelVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit was cancelled.'))} />}
       {dialog?.kind === 'history' && <VisitHistoryDialog lead={dialog.lead} onClose={() => setDialog(null)} />}
     </>

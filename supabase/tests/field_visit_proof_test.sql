@@ -74,6 +74,20 @@ select test.must_fail($$select field_visit_complete((select v from fvp where k =
 select test.check((select count(*) = 5 from (select test.fvp_photo((select v from fvp where k = 'v3')) from generate_series(1, 5)) s), 'five photos can be added');
 select test.must_fail($$select field_visit_photo_begin((select v from fvp where k = 'v3'), 'six.jpg', 'image/jpeg', 1000)$$, 'but not a sixth', 'at most 5');
 
+\echo '   a late location is not a check-in position (incentives pay on the check-in position)'
+select test.login('sh_ba');
+insert into fvp select 'lead3', create_lead('{"name":"FVP Shop Three","company":"FVP Three Co","phone":"9811466604","leadSource":"Walk-in"}'::jsonb, test.svcs(1));
+insert into fvp select 'v4', (field_visit_schedule((select v from fvp where k = 'lead3'), test.today(), null, 'Road 4', 'Late location') ->> 'id')::uuid;
+select field_visit_cancel((select v from fvp where k = 'v3'), 'free the employee');
+select field_visit_start((select v from fvp where k = 'v4'));
+select field_visit_record_location((select v from fvp where k = 'v4'), 18.7, 73.7, 30);
+select test.fvp_photo((select v from fvp where k = 'v4'));
+select test.check((field_visit_complete((select v from fvp where k = 'v4'), 'COMPLETED', 'Done', null, null, null, null) ->> 'status') = 'COMPLETED', 'a visit started without a location is completed once the location is added');
+reset role;
+select test.check((select not gps_captured and checkin_lat is null and proof_lat = 18.7 and proof_at is not null from lead_visits where id = (select v from fvp where k = 'v4')), 'the late position is kept apart from the check-in position');
+select test.check((select count(*) = 0 from earnings e where e.event_ref = 'VISIT:' || (select v::text from fvp where k = 'v4')), 'and no visit incentive is earned for it');
+set role authenticated;
+
 \echo '   who may open a photo'
 select test.check((field_visit_photo_download((select v from fvp where k = 'photo'))).file_name = 'proof.jpg', 'the employee opens their own photo');
 select test.login('th_wab');
