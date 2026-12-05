@@ -227,7 +227,7 @@ select test.must_fail($$select tc_review_report((test.wk('tp_b')).id, '{"outcome
 select test.check(jsonb_array_length(tc_review_report((test.wk('tp_b')).id, jsonb_build_object('outcome', 'IMPROVEMENT_PLAN', 'fields', jsonb_build_object('performanceGap', 'Calls at 60% of target',
        'hrObservations', 'Script needs work', 'employeeExplanation', 'Network issues on two days', 'trainingRequirements', 'Call script training'),
        'actionItems', jsonb_build_array(jsonb_build_object('action', 'Script training', 'owner', 'Team Lead', 'due', '2026-11-20')), 'followUpDate', '2026-11-27',
-       'plan', jsonb_build_object('targets', '80% of the adjusted target for 3 weeks', 'support', 'Daily coaching', 'deadline', '2026-12-04'))) -> 'plans') = 1,
+       'plan', jsonb_build_object('targets', '80% of the adjusted target for 3 weeks', 'support', 'Daily coaching', 'deadline', (private.office_today() + 30)::text))) -> 'plans') = 1,
   'HR submits the report; the improvement plan starts');
 reset role;
 select test.check((test.wk('tp_b')).review_status = 'COMPLETED' and (select status = 'COMPLETED' from meetings where id = (test.wk('tp_b')).meeting_id), 'the review and its meeting are completed');
