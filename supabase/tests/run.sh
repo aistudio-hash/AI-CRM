@@ -17,6 +17,8 @@ for f in supabase/migrations/*.sql; do
 done
 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/rls_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+# right after the migrations, before the other suites create their own scratch tables in the public schema
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/schema_security_guard_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/payments_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/payment_workflow_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -301,5 +303,6 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/daily_report_direct_visibility_tes
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_sync_order_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_calls_fast_path_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_sync_status_fast_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/dashboard_scope_overview_fast_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 bash supabase/tests/staging_migrations.sh
