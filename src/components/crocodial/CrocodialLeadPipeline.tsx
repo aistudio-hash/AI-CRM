@@ -152,7 +152,7 @@ export const CrocodialLeadPipeline: React.FC<{ connectionId: string }> = ({ conn
                               catch (e) { setFlash(''); setError(`Tag “${saved.label}” was created, but mapping failed: ${errText(e)} Pick it in the select.`); }
                             }} />
                         ) : (
-                          <button type="button" className="text-[11px] font-semibold text-[#2F5BEA] hover:underline" disabled={busy !== null} onClick={() => setCreating(m.status)}>Create a tag from this status</button>
+                          <button type="button" className="text-[11px] font-semibold text-blue-600 hover:underline" disabled={busy !== null} onClick={() => setCreating(m.status)}>Create a tag from this status</button>
                         )}
                       </li>
                     );

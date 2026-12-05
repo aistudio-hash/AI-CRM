@@ -25,13 +25,13 @@ export const CallStatusBadge: React.FC<{ status: CallStatus | null | undefined }
 
 // The stored value stays WARM (history, imports, reports); people see "Mediocre" (20270403000100 design, section 3).
 export const TEMPERATURE_LABELS: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
-/** Hot is red, Mediocre (WARM) amber, Cold blue. */
+/** Hot is red, Mediocre (WARM) amber, Cold blue (sky: blue-* is the brand colour of the theme). */
 export const TEMPERATURE_STYLE: Record<LeadTemperature, string> = {
   HOT: 'bg-rose-50 text-rose-700',
   WARM: 'bg-amber-50 text-amber-700',
-  COLD: 'bg-blue-50 text-blue-700'
+  COLD: 'bg-sky-50 text-sky-700'
 };
-export const TEMPERATURE_DOT: Record<LeadTemperature, string> = { HOT: 'bg-rose-500', WARM: 'bg-amber-500', COLD: 'bg-blue-500' };
+export const TEMPERATURE_DOT: Record<LeadTemperature, string> = { HOT: 'bg-rose-500', WARM: 'bg-amber-500', COLD: 'bg-sky-500' };
 
 export const TemperatureBadge: React.FC<{ value: LeadTemperature | null | undefined }> = ({ value }) =>
   value ? (
