@@ -22,6 +22,7 @@ import {
   CancelVisitDialog,
   CompleteVisitDialog,
   LocationLine,
+  VisitPhotos,
   ScheduleVisitDialog,
   StartVisitDialog,
   VisitHistoryDialog,
@@ -208,7 +209,7 @@ function useVisitDialogs() {
       {dialog?.kind === 'schedule' && <ScheduleVisitDialog lead={dialog.lead} onClose={() => setDialog(null)} onSaved={saved('The visit was scheduled.')} />}
       {dialog?.kind === 'edit' && <ScheduleVisitDialog lead={dialog.lead} visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit plan was updated.')} />}
       {dialog?.kind === 'start' && <StartVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit has started.')} />}
-      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
+      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => { setDialog(null); notifyChanged(); }} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
       {dialog?.kind === 'cancel' && <CancelVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit was cancelled.'))} />}
       {dialog?.kind === 'history' && <VisitHistoryDialog lead={dialog.lead} onClose={() => setDialog(null)} />}
     </>
@@ -604,7 +605,7 @@ const VisitList: React.FC<{ mode: 'OPEN' | 'HISTORY'; tick: number; dialogs: Dia
                           </div>
                         ))}
                       <div className="sm:col-span-2 text-slate-500" data-testid="fv-location">
-                        <LocationLine visit={v} />
+                        <LocationLine visit={v} /> <VisitPhotos visit={v} />
                       </div>
                     </dl>
                   </li>

@@ -44,6 +44,8 @@ import type {
   FieldVisitLeadList,
   FieldVisitOverview,
   LeadVisit,
+  LeadVisitPhoto,
+  LeadVisitPhotoTicket,
   LeadVisitList,
   SalesVisitAssignee,
   VisitPriority,
@@ -743,6 +745,12 @@ export const fieldVisitApi = {
   complete: (id: string, body: { status: 'COMPLETED' | 'FOLLOW_UP_REQUIRED'; outcome: string; notes?: string | null; requirements?: string | null; nextSteps?: string | null; followUpDate?: string | null }) =>
     api.post<LeadVisit>(`/field-visits/${id}/complete`, body),
   cancel: (id: string, reason?: string | null) => api.post<LeadVisit>(`/field-visits/${id}/cancel`, { reason: reason || null }),
+  /** The device position for a visit started without it (a visit needs its location and a photo before it can be completed). */
+  recordLocation: (id: string, body: { latitude: number; longitude: number; accuracyMeters?: number | null }) => api.post<LeadVisit>(`/field-visits/${id}/location`, body),
+  photoBegin: (id: string, body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>(`/field-visits/${id}/photos`, body),
+  photoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/photos/${photoId}/complete`, {}),
+  photoAbort: (photoId: string) => api.post<null>(`/field-visits/photos/${photoId}/abort`, {}),
+  photoUrl: (photoId: string) => api.get<ClientDocumentUrl>(`/field-visits/photos/${photoId}/url`, { action: 'view' }),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
   cancelAssignment: (leadId: string) => api.delete<{ id: string; leadId: string }>(`/field-visits/assignments/${leadId}`),

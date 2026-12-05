@@ -3916,8 +3916,24 @@ export interface LeadVisit {
   trackingStatus?: VisitTrackingStatus;
   trackingStartedAt?: string | null;
   trackingStoppedAt?: string | null;
+  /** A location added after the check-in (the visit was started without one). It never counts as a check-in position. */
+  locationAddedAt?: string | null;
+  locationAddedLat?: number | null;
+  locationAddedLng?: number | null;
+  /** The photos of the visit (migration 20270404000100); absent before it runs. A visit needs one, and its location, before it can be completed. */
+  photos?: LeadVisitPhoto[];
   createdAt: string;
   updatedAt: string;
+}
+/** A stored photo of a field visit (the picture itself is opened through a short-lived link). */
+export interface LeadVisitPhoto { id: string; name: string; size: number; createdAt: string }
+export interface LeadVisitPhotoTicket {
+  photo: { id: string; name: string; mime: string; size: number };
+  bucket: string;
+  path: string;
+  provider: 'R2' | 'SUPABASE';
+  token: string;
+  upload?: { url: string; headers: Record<string, string> };
 }
 export interface LeadVisitList {
   total: number;

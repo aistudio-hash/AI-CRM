@@ -140,7 +140,7 @@ export function createServices(db: SupabaseClient) {
     performers: new PerformersService(new PerformersRepository(db)),
     recruitment: new RecruitmentService(new RecruitmentRepository(db)),
     training: new TrainingService(new TrainingRepository(db)),
-    fieldVisit: new FieldVisitService(new FieldVisitRepository(db)),
+    fieldVisit: new FieldVisitService(new FieldVisitRepository(db), new StorageRepository()),
     aiStudio: new AiStudioService(new AiStudioRepository(db)),
     telecaller: new TelecallerService(new TelecallerRepository(db), new StorageRepository()),
     leadUploads: new LeadUploadService(new LeadUploadRepository(db)),

@@ -1,8 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { LEAD_VISIT_STATUS_LABELS, type LeadVisit, type LeadVisitStatus } from '../../../shared/contracts';
-import { fieldVisitCompleteSchema, fieldVisitScheduleSchema } from '../../../shared/validation';
+import { Camera, Loader2, MapPin } from 'lucide-react';
+import { LEAD_VISIT_STATUS_LABELS, type LeadVisit, type LeadVisitPhoto, type LeadVisitStatus } from '../../../shared/contracts';
+import { FIELD_VISIT_PHOTO_MAX_BYTES, fieldVisitCompleteSchema, fieldVisitScheduleSchema } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { fieldVisitApi } from '../../lib/api/endpoints';
+import { looksLike } from '../../lib/checklistUpload';
+import { uploadToTicket } from '../../lib/uploadToTicket';
 import { captureLocation } from '../../services/fieldVisitStore';
 import { Dialog, ErrorBanner, Field, Pill, Spinner, btn, inputCls, todayIso, type Tone } from '../team-member/pipeline/shared';
 import { dateText, dateTimeText } from '../telecaller/ui';
@@ -203,7 +206,7 @@ export const StartVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void;
             </p>
             {phase === 'denied' && (
               <div role="alert" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs" data-testid="visit-gps-denied">
-                {reason} You can try again, or start the visit without a location. It will then be shown as <b>location not captured</b>.
+                {reason} You can try again, or start the visit without a location. It will then be shown as <b>location not captured</b>, and the location must be added before the visit can be completed.
               </div>
             )}
             <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -224,9 +227,89 @@ export const StartVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void;
   );
 };
 
+const PHOTO_MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp' };
+
+/** The photos of a visit: each opens in a new tab through a short-lived link the database allowed (the employee and the people who may see their work). */
+export const VisitPhotos: React.FC<{ visit: LeadVisit }> = ({ visit }) => {
+  const [problem, setProblem] = useState<string | null>(null);
+  const photos = visit.photos ?? [];
+  if (photos.length === 0) return null;
+  const open = async (id: string) => {
+    setProblem(null);
+    const tab = window.open('', '_blank');
+    try {
+      const { url } = await fieldVisitApi.photoUrl(id);
+      if (tab) { tab.opener = null; tab.location.href = url; } else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      setProblem(errorMessage(err));
+    }
+  };
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2" data-testid="visit-photos">
+      <span>Photos:</span>
+      {photos.map((p, i) => (
+        <button key={p.id} type="button" className="text-blue-700 underline underline-offset-2" onClick={() => void open(p.id)} title={p.name}>
+          Photo {i + 1}
+        </button>
+      ))}
+      {problem && <span className="text-rose-600" role="alert">{problem}</span>}
+    </span>
+  );
+};
+
 /** Record how the visit went. A follow-up needs its date; the lead's next follow-up is set only for the lead's own owner (the database decides). */
 export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void; onSaved: (v: LeadVisit) => void }> = ({ visit, onClose, onSaved }) => {
   const [form, setForm] = useState({ status: 'COMPLETED' as 'COMPLETED' | 'FOLLOW_UP_REQUIRED', outcome: '', notes: visit.notes ?? '', requirements: '', nextSteps: '', followUpDate: '' });
+  // the proof of the visit (SALES-006): its location and at least one photo; the database refuses the outcome without both
+  // before the migration the visit has no `photos` key: the screen then behaves as it did (the proof is not asked for)
+  const proofOn = visit.photos !== undefined;
+  const [located, setLocated] = useState(visit.gpsCaptured || !!visit.locationAddedAt);
+  const [photos, setPhotos] = useState<LeadVisitPhoto[]>(visit.photos ?? []);
+  const [proofBusy, setProofBusy] = useState<'location' | 'photo' | null>(null);
+  const [proofError, setProofError] = useState<string | null>(null);
+  const pick = useRef<HTMLInputElement>(null);
+
+  const addLocation = async () => {
+    if (proofBusy) return;
+    setProofBusy('location');
+    setProofError(null);
+    try {
+      const { location, error: why } = await captureLocation();
+      if (!location) throw new Error(`${why || 'Could not read the location.'} Allow the location in your browser, then try again.`);
+      await fieldVisitApi.recordLocation(visit.id, { latitude: location.lat, longitude: location.lng, accuracyMeters: location.accuracyMeters });
+      setLocated(true);
+    } catch (err) {
+      setProofError(errorMessage(err));
+    } finally {
+      setProofBusy(null);
+    }
+  };
+
+  const addPhoto = async (file: File | undefined) => {
+    if (!file || proofBusy) return;
+    setProofError(null);
+    const mime = PHOTO_MIME[file.name.split('.').pop()?.toLowerCase() ?? ''] ?? '';
+    if (!mime) { setProofError('The visit photo must be a PNG, JPEG or WebP image.'); return; }
+    if (file.size === 0) { setProofError('This file is empty.'); return; }
+    if (file.size > FIELD_VISIT_PHOTO_MAX_BYTES) { setProofError('The photo is larger than 5 MB.'); return; }
+    setProofBusy('photo');
+    let id: string | null = null;
+    try {
+      if (!(await looksLike(file, mime))) throw new Error(`${file.name} is not a real image of that type.`);
+      const ticket = await fieldVisitApi.photoBegin(visit.id, { fileName: file.name, mimeType: mime, sizeBytes: file.size });
+      id = ticket.photo.id;
+      await uploadToTicket(ticket, file, mime);
+      const done = await fieldVisitApi.photoComplete(id);
+      id = null;
+      setPhotos(p => [...p, done]);
+    } catch (err) {
+      setProofError(errorMessage(err));
+      if (id) void fieldVisitApi.photoAbort(id).catch(() => undefined);
+    } finally {
+      setProofBusy(null);
+    }
+  };
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -251,6 +334,11 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
     }
     setErrors({});
     setError(null);
+    if (proofOn && (!located || photos.length === 0)) {
+      setProofError(!located && photos.length === 0 ? 'Add your location and a photo of the visit before saving the outcome.' : !located ? 'Add your location before saving the outcome.' : 'Upload a photo of the visit before saving the outcome.');
+      return;
+    }
+    setProofError(null);
     guard.current = true;
     setBusy(true);
     try {
@@ -280,6 +368,32 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
             </button>
           ))}
         </div>
+        {proofOn && (
+        <fieldset className="rounded-xl border border-slate-200 p-3 space-y-2" data-testid="visit-proof">
+          <legend className="px-1 text-xs font-semibold text-slate-700">Proof of the visit (required)</legend>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={`inline-flex items-center gap-1.5 ${located ? 'text-emerald-700' : 'text-amber-800'}`} data-testid="visit-proof-location">
+              <MapPin className="w-3.5 h-3.5" aria-hidden /> {located ? 'Location captured' : 'Location not captured yet'}
+            </span>
+            {!located && (
+              <button type="button" className={btn.secondary} onClick={() => void addLocation()} disabled={proofBusy !== null} data-testid="visit-proof-add-location">
+                {proofBusy === 'location' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null} Add my location
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className={`inline-flex items-center gap-1.5 ${photos.length ? 'text-emerald-700' : 'text-amber-800'}`} data-testid="visit-proof-photo">
+              <Camera className="w-3.5 h-3.5" aria-hidden /> {photos.length ? `${photos.length} photo${photos.length === 1 ? '' : 's'} added` : 'No photo yet'}
+            </span>
+            <input ref={pick} type="file" accept="image/png,image/jpeg,image/webp" hidden data-testid="visit-photo-file" onChange={e => { void addPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+            <button type="button" className={btn.secondary} onClick={() => pick.current?.click()} disabled={proofBusy !== null || photos.length >= 5} data-testid="visit-proof-add-photo">
+              {proofBusy === 'photo' ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden /> : null} {photos.length ? 'Add another photo' : 'Upload a photo'}
+            </button>
+          </div>
+          <p className="text-[11px] text-slate-500">A photo (PNG, JPEG or WebP, up to 5 MB, stored privately) and your location are needed to complete a visit. Until then the visit stays in progress.</p>
+          {proofError && <p className="text-[11px] text-rose-600" role="alert" data-testid="visit-proof-error">{proofError}</p>}
+        </fieldset>
+        )}
         <Field label="Outcome" required htmlFor="visit-outcome" error={errors.outcome}>
           <textarea id="visit-outcome" rows={3} className={inputCls} value={form.outcome} onChange={set('outcome')} maxLength={2000} />
         </Field>
@@ -348,6 +462,8 @@ export const LocationLine: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
     <span>
       Location captured by the device{visit.checkinAccuracyM !== null ? ` (±${visit.checkinAccuracyM} m)` : ''} · {dateTimeText(visit.checkinAt)}
     </span>
+  ) : visit.locationAddedAt ? (
+    <span>Location added during the visit (not at check-in) · {dateTimeText(visit.locationAddedAt)}</span>
   ) : visit.startedAt ? (
     <span>Location not captured{visit.locationNote ? ` · ${visit.locationNote}` : ''}</span>
   ) : (
@@ -400,7 +516,7 @@ export const VisitHistoryDialog: React.FC<{ lead: Pick<VisitLead, 'leadId' | 'na
                   </div>
                 ))}
               <div className="sm:col-span-2 text-slate-500">
-                <LocationLine visit={v} />
+                <LocationLine visit={v} /> <VisitPhotos visit={v} />
                 {v.completedAt ? ` · Finished ${dateTimeText(v.completedAt)}` : ''}
               </div>
             </dl>

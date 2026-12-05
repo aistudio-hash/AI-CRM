@@ -1912,6 +1912,23 @@ export const fieldVisitCompleteSchema = z
   })
   .strict()
   .refine(v => v.status !== 'FOLLOW_UP_REQUIRED' || !!v.followUpDate, { message: 'Enter the next follow-up date.', path: ['followUpDate'] });
+/** The location added to a visit that was started without one, and the photo of a visit (SALES-006, migration 20270404000100). */
+export const FIELD_VISIT_PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const FIELD_VISIT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const fieldVisitLocationSchema = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracyMeters: z.number().int().min(0).max(1_000_000).nullable().optional()
+  })
+  .strict();
+export const fieldVisitPhotoSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The photo needs a name.').max(200),
+    mimeType: z.enum(FIELD_VISIT_PHOTO_TYPES, { errorMap: () => ({ message: 'The visit photo must be a PNG, JPEG or WebP image.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(FIELD_VISIT_PHOTO_MAX_BYTES, 'Photos can be at most 5 MB.')
+  })
+  .strict();
 export const fieldVisitCancelSchema = z.object({ reason: optionalText(500) }).strict();
 export const salesVisitAssignSchema = z
   .object({ leadId: uuidSchema, assigneeId: uuidSchema, priority: z.enum(VISIT_PRIORITIES).default('NORMAL'), instructions: optionalText(1000) })

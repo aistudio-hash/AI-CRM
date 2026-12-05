@@ -11,7 +11,15 @@ create or replace function test.today() returns date language sql stable as $$ s
 select test.create_auth_user('fv_inf', 'fv.inf@amuwa.com', '{"full_name":"FV Influencer"}',
   jsonb_build_object('provisioned_by', test.id('th_wab'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('wabastore', 'Sales')));
 update profiles set sales_sub_role = 'INFLUENCER' where id = test.id('fv_inf');
-grant execute on function test.fv_id(text), test.today() to authenticated;
+-- a stored photo for a visit of the signed-in person (what the upload steps do, without the file)
+create or replace function test.fv_photo(p_visit uuid, p_name text default 'visit.jpg') returns uuid language plpgsql as $$
+declare r public.lead_visit_photos;
+begin
+  r := public.field_visit_photo_begin(p_visit, p_name, 'image/jpeg', 120000);
+  perform public.field_visit_photo_complete(r.id, 120000, 'etag');
+  return r.id;
+end $$;
+grant execute on function test.fv_id(text), test.today(), test.fv_photo(uuid, text) to authenticated;
 set role authenticated;
 
 \echo '   fixtures'
@@ -108,6 +116,9 @@ select test.check((field_visit_leads_list('VISIT_SCHEDULED') -> 'items' -> 0 ->>
 select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango1'), 'FOLLOW_UP_REQUIRED', 'Met the owner', null, null, null, null)$$, 'Follow-up Required needs a follow-up date', 'follow-up date');
 select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango1'), 'COMPLETED', '', null, null, null, null)$$, 'an outcome is required', 'outcome');
 select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango1'), 'COMPLETED', 'Met', null, null, null, test.today() - 1)$$, 'a follow-up date in the past is refused', 'past');
+select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango1'), 'COMPLETED', 'Met the owner', null, null, null, null)$$, 'SALES-006: a visit cannot be completed without a photo', 'photo');
+select test.check((select count(*) = 1 from jsonb_array_elements(field_visit_list('OPEN', 'IN_PROGRESS') -> 'items') x where x ->> 'id' = (select id::text from fv where name = 'tango1')), 'and it stays in progress (a draft)');
+select test.fv_photo((select id from fv where name = 'tango1'));
 select test.check((field_visit_complete((select id from fv where name = 'tango1'), 'FOLLOW_UP_REQUIRED', 'Met the owner, he wants a quotation', 'Liked the demo', 'WhatsApp API and AI QR menu', 'Send the quotation', test.today() + 5) ->> 'status') = 'FOLLOW_UP_REQUIRED', 'the visit is recorded with its outcome and a follow-up');
 select test.check((field_visit_complete((select id from fv where name = 'tango1'), 'COMPLETED', 'again', null, null, null, null) ->> 'status') = 'FOLLOW_UP_REQUIRED', 'completing again changes nothing');
 select test.check((select count(*) = 1 from jsonb_array_elements(field_visit_leads_list('FOLLOW_UP') -> 'items') x where x ->> 'name' = 'FV Tango' and x ->> 'nextFollowUp' = (test.today() + 5)::text and x ->> 'lastVisit' is not null), 'the lead is under Follow-up Required, with its last visit and next follow-up');
@@ -120,7 +131,16 @@ insert into fv values ('tango2', null, gen_random_uuid());
 update fv set id = (field_visit_schedule(test.fv_id('FV Tango'), test.today() + 6, '15:00', 'Shop 4, MG Road', 'Quotation meeting', null, (select req from fv where name = 'tango2')) ->> 'id')::uuid where name = 'tango2';
 select field_visit_start((select id from fv where name = 'tango2'));
 select test.check((select not (x ->> 'gpsCaptured')::boolean from jsonb_array_elements(field_visit_list('OPEN') -> 'items') x where x ->> 'id' = (select id::text from fv where name = 'tango2')), 'a visit started without a location is NOT marked as captured');
-select test.check((field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null) ->> 'status') = 'COMPLETED', 'the second visit is completed');
+select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null)$$, 'SALES-006: without a location and a photo the visit cannot be completed', 'location and a photo');
+select test.fv_photo((select id from fv where name = 'tango2'));
+select test.must_fail($$select field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null)$$, 'a photo alone is not enough: the location is needed too', 'Add your location');
+select test.must_fail($$select field_visit_record_location((select id from fv where name = 'tango2'), 95, 10, 5)$$, 'a location that is not valid is refused', 'not valid');
+select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 18.5, 73.8, 15) ->> 'locationAddedAt') is not null, 'the location can be added to a visit that was started without it');
+select test.check((field_visit_record_location((select id from fv where name = 'tango2'), 1, 1, 1) ->> 'locationAddedLat')::numeric = 18.5, 'adding it again keeps the first position');
+select test.check(not (field_visit_record_location((select id from fv where name = 'tango2'), 1, 1, 1) ->> 'gpsCaptured')::boolean, 'a late location is NOT a check-in position (gpsCaptured stays false, so incentives are unchanged)');
+select test.check((field_visit_complete((select id from fv where name = 'tango2'), 'COMPLETED', 'Quotation accepted', null, null, null, null) ->> 'status') = 'COMPLETED', 'the second visit is completed once the location and a photo are there');
+select test.must_fail($$select field_visit_record_location((select id from fv where name = 'tango2'), 18.5, 73.8, 15)$$, 'the location cannot be changed after the visit is over', 'in progress');
+select test.must_fail($$select field_visit_photo_begin((select id from fv where name = 'tango2'), 'late.jpg', 'image/jpeg', 1000)$$, 'nor a photo added after the visit is over', 'in progress');
 select test.check((jsonb_array_length(field_visit_list('HISTORY', null, test.fv_id('FV Tango')) -> 'items') = 2), 'the lead''s visit history holds both visits');
 select test.check((select count(distinct x ->> 'id') = 2 and bool_or(x ->> 'outcome' like 'Met the owner%') and bool_or(x ->> 'outcome' = 'Quotation accepted') from jsonb_array_elements(field_visit_list('HISTORY', null, test.fv_id('FV Tango')) -> 'items') x), 'each keeps its own outcome');
 select test.check((field_visit_overview() ->> 'completed')::int = 1, 'Completed Field Visits counts the completed one');
@@ -167,6 +187,7 @@ select test.login('sh_ba');
 select test.check((select (x ->> 'canVisit')::boolean from jsonb_array_elements(field_visit_leads_list('MINE', 'FV Bravo') -> 'items') x), 'my own lead can be visited');
 select field_visit_schedule(test.fv_id('FV Bravo'), test.today(), '09:00', '12 MG Road, Pune', 'First meeting', null, gen_random_uuid());
 select field_visit_start((select (x ->> 'id')::uuid from jsonb_array_elements(field_visit_list('OPEN', null, test.fv_id('FV Bravo')) -> 'items') x limit 1), 18.5, 73.8, 20);
+select test.fv_photo((select (x ->> 'id')::uuid from jsonb_array_elements(field_visit_list('OPEN', 'IN_PROGRESS', test.fv_id('FV Bravo')) -> 'items') x limit 1));
 select field_visit_complete((select (x ->> 'id')::uuid from jsonb_array_elements(field_visit_list('OPEN', 'IN_PROGRESS', test.fv_id('FV Bravo')) -> 'items') x limit 1), 'FOLLOW_UP_REQUIRED', 'Wants the price list', null, null, 'Send prices', test.today() + 3);
 reset role;
 select test.check((select (next_follow_up_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date + 3 from customers where name = 'FV Bravo'), 'the follow-up of a visit on my own lead becomes the lead''s next follow-up');
