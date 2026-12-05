@@ -402,17 +402,17 @@ code, pre, kbd {
 }
 
 /*
- * Light and Dark Mode (src/lib/theme.ts, docs/MOBILE_UI_GUIDELINES.md "Light and Dark Mode"). The colours above read the theme variables
- * from tailwind.config.js; these are the few values that have no colour class of their own.
+ * Colour themes (src/lib/theme.ts, docs/MOBILE_UI_GUIDELINES.md "Colour themes"). The colours above read the theme variables from
+ * tailwind.config.js; these are the few values of the dark themes (html.dark) that have no colour class of their own.
  */
-html[data-theme='dark'] :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+html.dark :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
   color-scheme: dark;
 }
-html[data-theme='dark'] :where(main tbody tr:not([class*='bg-'])):hover {
+html.dark :where(main tbody tr:not([class*='bg-'])):hover {
   background-color: rgb(var(--c-slate-100));
 }
-html[data-theme='dark'] .glass-panel,
-html[data-theme='dark'] .glass-panel-hover:hover {
+html.dark .glass-panel,
+html.dark .glass-panel-hover:hover {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 /* while the theme switches, every colour fades over a quarter second instead of jumping (removed again after the switch) */
@@ -426,37 +426,37 @@ html.theme-switching *::after {
 }
 
 /*
- * Light Mode navigation: the sidebar (.app-nav) and the sign-in brand panel are a light cream panel (navy-900). Their classes were made
- * for a dark panel (white text, white washes), so in Light Mode those become charcoal text, a light orange active entry and light
- * warm grey lines. Dark Mode keeps the dark navy panel as it is.
+ * Light sidebar (themes with html.nav-light, such as Cream & Orange and Royal Purple, and the default theme before one is applied): the sidebar (.app-nav) and the sign-in brand
+ * panel are a light panel (navy-900). Their classes were made for a dark panel (white text, white washes), so here those take the
+ * theme's --nav-* colours: dark text, a tinted active entry and light lines. Themes with a dark sidebar keep the classes as they are.
  */
-html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']),
-html:not([data-theme='dark']) .app-brand-panel {
-  color: #242424;
+html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']),
+html:is(.nav-light, :not([data-theme])) .app-brand-panel {
+  color: rgb(var(--nav-text));
 }
-html:not([data-theme='dark']) .app-nav .bg-white\/\[0\.09\] {
-  background-color: #FFE2CC;
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/\[0\.09\] {
+  background-color: rgb(var(--nav-active));
 }
-html:not([data-theme='dark']) .app-nav :is(.hover\:bg-white\/\[0\.05\]:hover, .hover\:bg-white\/\[0\.08\]:hover) {
-  background-color: #FFF0E0;
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.hover\:bg-white\/\[0\.05\]:hover, .hover\:bg-white\/\[0\.08\]:hover) {
+  background-color: rgb(var(--nav-hover));
 }
-html:not([data-theme='dark']) .app-nav .bg-white\/15 {
-  background-color: #FFD3A5;
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/15 {
+  background-color: rgb(var(--nav-count));
 }
-html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) .bg-white\/\[0\.07\] {
+html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) .bg-white\/\[0\.07\] {
   background-color: rgba(36, 36, 36, 0.05);
 }
-html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
-html:not([data-theme='dark']) .app-nav.border-white\/\[0\.06\] {
-  border-color: #F0E9DF;
+html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
+html:is(.nav-light, :not([data-theme])) .app-nav.border-white\/\[0\.06\] {
+  border-color: rgb(var(--nav-line));
 }
-html:not([data-theme='dark']) .app-nav .text-amber-200 {
+html:is(.nav-light, :not([data-theme])) .app-nav .text-amber-200 {
   color: #B45309;
 }
 /* the orange accents of the sign-in panel: readable on the cream panel */
-html:not([data-theme='dark']) .app-brand-panel :is(.text-cyan-300, .text-cyan-200) {
-  color: #E85500;
+html:is(.nav-light, :not([data-theme])) .app-brand-panel :is(.text-cyan-300, .text-cyan-200) {
+  color: rgb(var(--nav-brand));
 }
-html:not([data-theme='dark']) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
-  box-shadow: 0 0 0 1px #F0E9DF, 0 2px 6px rgba(36, 36, 36, 0.06);
+html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
+  box-shadow: 0 0 0 1px rgb(var(--nav-line)), 0 2px 6px rgba(36, 36, 36, 0.06);
 }

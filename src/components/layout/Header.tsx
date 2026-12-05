@@ -7,7 +7,7 @@ import { ClientNotices } from '../notices/ClientNotices';
 import { Dialog } from '../team-member/pipeline/shared';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { BrandMark, MenuButton, SignOutButton, ThemeToggle } from './shell';
+import { BrandMark, MenuButton, SignOutButton, ThemePicker, ThemeToggle } from './shell';
 import { GlobalSearchTrigger } from '../search/GlobalSearch';
 
 interface HeaderProps {
@@ -88,6 +88,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateHome, showMenu = false
           <GlobalSearchTrigger />
           <LeaveCenter />
           <NotificationBell />
+          <ThemePicker />
           <ThemeToggle />
 
           {/* User Profile & Logout */}
