@@ -31,21 +31,29 @@ No production figure appears in this document, and no load test was run against 
 
 This branch does **not** reduce the bundle (it adds about 1 KB for the fixes). Bundle work is FE-02 in the roadmap.
 
-What each role downloads before its landing screen is usable (measured from the chunk graph of the same build: every chunk reachable
-through static imports):
+What each role downloads before its landing screen is usable (measured from the chunk graph of each build: every chunk reachable
+through static imports), total with the shell, gzip. "Before" is the December baseline; "after batch 2" has the menu pages of six
+dashboards loaded on demand (`src/lib/lazyPage.tsx`) and JSZip loaded on first use:
 
-| Role | Dashboard's own chunks, raw / gzip | Total with the shell, raw / gzip |
-| --- | --- | --- |
-| The shell every staff user loads (entry, `App`, vendors, shared chunks) | | 1,079 KB / 307 KB |
-| Sales Head | 1,535 KB / 463 KB | 2,614 KB / 771 KB |
-| Unified dashboard | 1,425 KB / 430 KB | 2,505 KB / 737 KB |
-| Department Head | 1,382 KB / 411 KB | 2,462 KB / 718 KB |
-| Support Lead | 1,262 KB / 382 KB | 2,342 KB / 689 KB |
-| Support Member | 902 KB / 281 KB | 1,982 KB / 588 KB |
-| Team Member | 747 KB / 235 KB | 1,827 KB / 542 KB |
-| Super Admin | 544 KB / 164 KB | 1,624 KB / 472 KB |
-| Accounts | 499 KB / 145 KB | 1,579 KB / 452 KB |
-| Telecaller | 362 KB / 120 KB | 1,442 KB / 428 KB |
+| Role | Before | After batch 2 | |
+| --- | ---: | ---: | --- |
+| The shell every staff user loads (entry, `App`, vendors, shared chunks) | 307 KB | 307 KB | unchanged |
+| Sales Head | 771 KB | 524 KB | -32% |
+| Unified dashboard | 737 KB | 529 KB | -28% |
+| Department Head | 718 KB | 488 KB | -32% |
+| Support Lead | 689 KB | 510 KB | -26% |
+| Support Member | 588 KB | 571 KB | -3% (not converted yet) |
+| Team Member | 542 KB | 519 KB | -4% (not converted yet) |
+| Super Admin | 472 KB | 475 KB | unchanged |
+| Accounts | 452 KB | 332 KB | -27% |
+| Telecaller | 428 KB | 382 KB | -11% |
+
+Raw sizes before: Sales Head 2,614 KB, Unified 2,505 KB, Department Head 2,462 KB, Support Lead 2,342 KB, Support Member 1,982 KB, Team
+Member 1,827 KB, Super Admin 1,624 KB, Accounts 1,579 KB, Telecaller 1,442 KB; the shell 1,079 KB. All JavaScript together grew from
+6.41 MB to 6.49 MB in 339 files (it was 277): the same code, cut into more pieces that are fetched when their page is opened.
+
+What is left: the 307 KB shell (it contains the chat and the member layout, which `App.tsx` imports for everybody) and the Support
+Member and Team Member dashboards, whose pages are rendered in a way the conversion did not cover.
 
 ### 2.2 Largest chunks (measured, build)
 
@@ -56,7 +64,7 @@ through static imports):
 ### 2.3 Requests at staff sign-in, before any dashboard call (counted from code)
 
 `GET /me`; `POST` sign-in report; department scopes (Department Heads only); departments; latest 100 `crm_leads` (direct read) plus a
-channel; notifications list and unread count plus a channel; chat settings, then chat key status; attendance reminder settings;
+channel (since batch 2 only when a screen that shows them is opened); notifications list and unread count plus a channel; chat settings, then chat key status; attendance reminder settings;
 pending notices; bug-report access; notice unread count; chat unread plus a channel; work-report context; a device check after 4 s.
 **About 12 to 14 API calls, one direct read, three channels.** Each API call is two round trips to the database server
 (`api_session` and the query), so sign-in alone costs roughly 25 to 30 Cloudflare → Contabo round trips.
@@ -129,7 +137,7 @@ was never created (both handled by migration `20270407000100`).
 | `GET /pipeline/customers/:id` | 1 + 1 + 5 in parallel + up to 3 in a row (**up to 5 waits**) | 1 + 1 + 8 in parallel (**3 waits**) |
 | Any successful write under `/pipeline/customers/*` | handler + at least 2 dispatch calls and the sends, before the answer | handler only; the dispatch runs after the answer |
 | `POST /users`, any write under `/employee-requests/*`, `/accounts/finance/*` | + the mail dispatch before the answer | after the answer |
-| `GET /pipeline/leads/tag-counts` | up to 60 to 120 | unchanged (API-02) |
+| `GET /pipeline/leads/tag-counts` (when the tag filter is opened) | one list query per tag with every column and joined detail, plus a `teams` lookup per tag | one count-only query per tag, the `teams` lookup once (batch 2). Still one call per tag (API-02) |
 | Payment with invoice | about 15 to 17 | unchanged (API-03) |
 
 Tickets list in the browser (`useTickets`): 4 waits in a row (tickets → history → customers → read markers), now 2 (tickets, history
@@ -156,7 +164,7 @@ Targets to hold new work to. They are proposals until the live baseline of secti
 | API calls on a landing screen, after the shell | at most 4 | Department Head, Team Member, Support dashboards exceed it |
 | Shell calls at sign-in | at most 5 | 12 to 14 |
 | Rows downloaded by one list request | at most 100 (server paging) | the browser-side ticket, task and invoice hooks read 500 to 5,000 |
-| JavaScript before the landing screen is usable | at most 350 KB gzip for any role | 428 KB (Telecaller) to 771 KB (Sales Head) |
+| JavaScript before the landing screen is usable | at most 350 KB gzip for any role | 332 KB (Accounts) to 571 KB (Support Member); it was 428 to 771 KB |
 | Crocodial accounts read at the same time | 2 | 2 |
 | Scheduled jobs at the same time on the database | 1 heavy job (sync, reconcile, backup) at a time | not enforced across job types |
 
