@@ -35,7 +35,9 @@ export async function healthCheck() {
     return { status: 'misconfigured', checks, staging };
   }
   const { error } = await getAnonClient().rpc('list_registration_options');
-  checks.database = error ? `error ${error.code || ''}: ${error.message}` : 'ok (migrations applied)';
+  // the error's code only: the message can carry table, column or host names, and this endpoint needs no sign-in (the full text is in the log)
+  if (error) console.error('[health] the database check failed:', { code: error.code, message: error.message });
+  checks.database = error ? `error ${error.code || 'unknown'}` : 'ok (migrations applied)';
   return { status: error ? 'degraded' : 'ok', checks, staging, time: new Date().toISOString() };
 }
 

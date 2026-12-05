@@ -277,7 +277,7 @@ export const meetingsController = {
   saveBookingLink: (async ctx => ok(await svc(ctx).meetings.saveBookingLink(ctx.req.body))) as Handler,
   setDelegates: (async ctx => ok(await svc(ctx).meetings.setDelegates(ctx.req.body))) as Handler,
   googleStatus: (async ctx => ok(await svc(ctx).meetings.googleStatus())) as Handler,
-  googleConnect: (async ctx => ok(svc(ctx).meetings.googleConnect(ctx.actor))) as Handler,
+  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
   googleDisconnect: (async ctx => ok(await svc(ctx).meetings.googleDisconnect(ctx.actor))) as Handler,
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200)
   summary: (async ctx => ok(await svc(ctx).meetings.summary(ctx.params.id))) as Handler,

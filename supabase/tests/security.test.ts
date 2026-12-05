@@ -113,6 +113,15 @@ check(r.status !== 401 && r.status !== 403, 'the right secret passes the authent
 check(!JSON.stringify(r.body).includes('second-secret'), 'the secret is never echoed');
 
 delete process.env.WEBHOOK_SECRET;
+// no secret configured: nothing is accepted (it used to accept anybody's request), unless the deployment says so in so many words
+r = await call(webhookHandler, { method: 'POST', body: lead, headers: { 'x-real-ip': '203.0.113.20' } });
+check(r.status === 503 && !/supabase|key|secret=/i.test(JSON.stringify(r.body)), 'without WEBHOOK_SECRET the lead webhook refuses the request (503) and explains nothing more', r);
+r = await call(webhookPathHandler, { method: 'POST', query: { path: ['wabastore', 'whatsapp'] }, body: lead, headers: { 'x-real-ip': '203.0.113.20' } });
+check(r.status === 503, 'the same on the address with the department in it', r);
+process.env.WEBHOOK_ALLOW_UNSIGNED = 'true';
+r = await call(webhookHandler, { method: 'POST', body: lead, headers: { 'x-real-ip': '203.0.113.20' } });
+check(r.status !== 503 && r.status !== 401, 'WEBHOOK_ALLOW_UNSIGNED=true is the deliberate way to accept requests without a secret', r);
+delete process.env.WEBHOOK_ALLOW_UNSIGNED;
 for (let i = 0; i < 130; i++) r = await call(webhookHandler, { method: 'POST', body: 'not json', headers: { 'x-real-ip': '203.0.113.9' } });
 check(r.status === 429, 'a flood from one address is rate limited', r);
 

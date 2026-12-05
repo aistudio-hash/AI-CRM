@@ -1,0 +1,143 @@
+name: Database backup check
+
+# Two questions about the nightly backup (.github/workflows/db-backup.yml), answered automatically:
+#   * every day: is there a backup from the last 26 hours in the bucket? A backup job that silently stopped is found the next morning,
+#     not on the day the backup is needed.
+#   * every Sunday (and on demand): can the newest backup be restored? It is downloaded, decrypted and restored into a throw-away
+#     PostgreSQL that exists only for this run, and scripts/ops/restore-drill.sh checks what came back (tables, functions, policies,
+#     row-level security, sign-in accounts, how old the newest row is). The live database is never contacted.
+# Uses the same repository secrets as the backup: R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BACKUP_BUCKET and, when the
+# backups are encrypted, BACKUP_PASSPHRASE. Does nothing until they are set.
+# The restore runs on the image named in the repository VARIABLE SUPABASE_POSTGRES_IMAGE (Settings -> Secrets and variables -> Actions
+# -> Variables): set it to the exact image of the server's database container (docker inspect, e.g. supabase/postgres:15.8.1.060), so the
+# drill restores into the same PostgreSQL as production. Without it a plain postgres:17 is used, which reports what it cannot hold.
+# See docs/architecture/SELF_HOSTED_SUPABASE_OPERATIONS.md §6.
+
+on:
+  schedule:
+    - cron: '23 3 * * *'  # 08:53 IST every day: after the 01:47 IST backup, at the start of the working day
+    - cron: '41 4 * * 0'  # 10:11 IST on Sundays: the restore drill
+  workflow_dispatch:
+    inputs:
+      restore:
+        description: 'Also restore the newest backup into a throw-away database and check it'
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: ${{ vars.SUPABASE_POSTGRES_IMAGE || 'postgres:17' }}
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    env:
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+      AWS_DEFAULT_REGION: auto
+      MAX_AGE_HOURS: 26
+    steps:
+      - name: Check the configuration
+        id: cfg
+        run: |
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$R2_BACKUP_BUCKET" ]; then
+            echo "::notice::The backup bucket is not configured yet (see the secrets listed in .github/workflows/db-backup.yml). Nothing to check."
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Is there a backup from the last 26 hours?
+        id: newest
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          # newest object under daily/: "date time size key" lines, sorted by time
+          LINE="$(aws s3 ls "s3://$R2_BACKUP_BUCKET/daily/" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" | sort | tail -1)"
+          if [ -z "$LINE" ]; then echo "::error::The backup bucket holds no backup at all."; exit 1; fi
+          KEY="$(echo "$LINE" | awk '{print $4}')"
+          SIZE="$(echo "$LINE" | awk '{print $3}')"
+          WHEN="$(echo "$LINE" | awk '{print $1" "$2}')"
+          AGE_H=$(( ( $(date -u +%s) - $(date -u -d "$WHEN" +%s) ) / 3600 ))
+          echo "key=$KEY" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Newest backup"
+            echo "- file: \`daily/$KEY\`"
+            echo "- stored: $WHEN UTC ($AGE_H hours ago)"
+            echo "- size: $SIZE bytes"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$SIZE" -lt 10000 ]; then echo "::error::The newest backup is only $SIZE bytes: it cannot be a database."; exit 1; fi
+          if [ "$AGE_H" -ge "$MAX_AGE_HOURS" ]; then
+            echo "::error::The newest backup is $AGE_H hours old (daily/$KEY). The nightly backup did not run or failed: open Actions -> Database backup."
+            exit 1
+          fi
+          echo "::notice::The newest backup is $AGE_H hours old (daily/$KEY, $SIZE bytes)."
+
+      # The restore drill: Sundays and on demand
+      - name: Decide whether to restore
+        id: drill
+        if: steps.cfg.outputs.run == 'true'
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.restore }}" = "true" ]; then echo "run=true" >> "$GITHUB_OUTPUT";
+          elif [ "${{ github.event.schedule }}" = "41 4 * * 0" ]; then echo "run=true" >> "$GITHUB_OUTPUT";
+          else echo "run=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        if: steps.drill.outputs.run == 'true'
+
+      - name: Install the PostgreSQL 17 client
+        if: steps.drill.outputs.run == 'true'
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "/usr/lib/postgresql/17/bin" >> "$GITHUB_PATH"
+
+      - name: Download and decrypt the newest backup
+        if: steps.drill.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          KEY="${{ steps.newest.outputs.key }}"
+          aws s3 cp "s3://$R2_BACKUP_BUCKET/daily/$KEY" "$RUNNER_TEMP/$KEY" --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors
+          case "$KEY" in
+            *.gpg)
+              if [ -z "$BACKUP_PASSPHRASE" ]; then echo "::error::The backup is encrypted but the BACKUP_PASSPHRASE secret is not set."; exit 1; fi
+              gpg --batch --yes --pinentry-mode loopback --passphrase-fd 0 --decrypt --output "$RUNNER_TEMP/crm.dump" "$RUNNER_TEMP/$KEY" <<< "$BACKUP_PASSPHRASE"
+              shred -u "$RUNNER_TEMP/$KEY" ;;
+            *) mv "$RUNNER_TEMP/$KEY" "$RUNNER_TEMP/crm.dump" ;;
+          esac
+          ls -lh "$RUNNER_TEMP/crm.dump"
+
+      - name: Restore into a throw-away database and check it
+        if: steps.drill.outputs.run == 'true'
+        env:
+          PGHOST: localhost
+          PGPORT: 5432
+          PGUSER: postgres
+          PGPASSWORD: postgres
+        run: |
+          set -o pipefail
+          # the report holds counts, sizes and table names only (no row contents)
+          bash scripts/ops/restore-drill.sh "$RUNNER_TEMP/crm.dump" crm_restore_drill | tee "$RUNNER_TEMP/drill.txt"
+          status=${PIPESTATUS[0]}
+          { echo "### Restore drill"; echo '```'; cat "$RUNNER_TEMP/drill.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          shred -u "$RUNNER_TEMP/crm.dump"
+          exit $status

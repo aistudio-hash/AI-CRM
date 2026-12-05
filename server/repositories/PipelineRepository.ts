@@ -298,7 +298,10 @@ export class PipelineRepository {
    * exact count, with exactly the same filters as the list. `teamIds`: the division's teams when the caller already looked them up.
    */
   async list(q: PipelineListQuery, actorId: string, only?: { count: true; teamIds?: string[] }): Promise<Paginated<PipelineCustomer>> {
-    let columns = only ? 'id' : BASE_COLUMNS;
+    // The page is chosen first, by id only (filters, order, range, exact total), and the details are then read for the rows of that page.
+    // Asked for in one request, the database fetched the owner, the creator, the services and the onboarding row of EVERY matching
+    // customer before it could sort and keep 25 of them: about 2 seconds for a list of 32,000 leads, against about 0.1 seconds this way.
+    let columns = 'id';
     if (q.service) columns += ', service_filter:customer_services!inner(service_code)';
     const needsOnboarding = q.onboarding || q.review || q.forwarded || q.intake || q.addons || q.handover || q.handoverMine;
     if (needsOnboarding) {
@@ -376,7 +379,12 @@ export class PipelineRepository {
       .order(sort.column, { ascending: sort.ascending, nullsFirst: false })
       .order('id')
       .range(...pageRange(q));
-    const rows = unwrap({ data, error }) as any[];
+    const ids = (unwrap({ data, error }) as unknown as { id: string }[]).map(r => r.id);
+    if (!ids.length) return { items: [], page: q.page, pageSize: q.pageSize, total: count ?? 0 };
+    // the details of the page's rows, read as the caller (row security applies again), put back in the page's order
+    const detail = unwrap(await this.db.from('customers').select(BASE_COLUMNS).in('id', ids)) as any[];
+    const byId = new Map(detail.map(r => [r.id as string, r]));
+    const rows = ids.map(id => byId.get(id)).filter(Boolean);
     return { items: rows.map(mapPipelineCustomer), page: q.page, pageSize: q.pageSize, total: count ?? rows.length };
   }
 

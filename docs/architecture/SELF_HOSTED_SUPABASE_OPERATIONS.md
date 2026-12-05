@@ -63,6 +63,10 @@ For each setting: the direction, why, the cost, the risk, whether it needs a res
 "current" column is filled from block 2 of the diagnostics. **Apply none of this without approval**; apply one group at a time, during a
 quiet hour, after a backup, and watch for a day before the next.
 
+The same proposal as statements, grouped and commented out, ready to be applied one approved group at a time:
+`supabase/maintenance/proposed_postgres_settings.sql`. An example of the container-side settings (memory limits, log rotation, ports bound to
+the machine itself, PostgREST's pool) is in `docs/architecture/examples/docker-compose.override.example.yml`.
+
 How to apply on the Supabase Docker stack: add the settings to the database service's `command:` (`-c name=value`) or a mounted
 `postgresql.conf` include, never by editing files inside the container (they are lost on re-create). `alter system` also works and is
 recorded in `postgresql.auto.conf` on the data volume; undo with `alter system reset <name>; select pg_reload_conf();`.
@@ -220,7 +224,13 @@ Worker holds.
 
 Do it once now and then monthly. A backup that was never restored is not known to work.
 
-**Alert:** the nightly job should fail loudly. Add a check that the newest object in the backup bucket is younger than 26 hours.
+**Alert and automated drill (added in batch 4).** `.github/workflows/db-backup-verify.yml` checks every morning that the newest object in
+the backup bucket is younger than 26 hours, and every Sunday downloads it, decrypts it and restores it into a throw-away PostgreSQL that
+exists only for that run, where `scripts/ops/restore-drill.sh` checks what came back (tables, functions and policies against the backup's
+own list, row-level security, sign-in accounts, a Super Admin, the triggers on `auth.users`, how old the newest row is). Set the
+repository variable `SUPABASE_POSTGRES_IMAGE` to the server's database image so the drill restores into the same PostgreSQL. The script
+can also be run by hand against any scratch server. It does not replace opening the CRM against a restored copy (steps 4 and 5 above)
+once in a while, and it does nothing while GitHub Actions is refusing jobs (OPS-04 in the audit).
 
 ## 7. Single points of failure
 
