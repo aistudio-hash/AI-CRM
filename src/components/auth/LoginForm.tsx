@@ -194,7 +194,7 @@ export const LoginForm: React.FC = () => {
         )}
 
         {/* Main Card Container */}
-        <div className="w-full max-w-[440px] bg-white p-5 sm:p-8 rounded-2xl shadow-[0_1px_2px_rgba(21,41,31,0.04),0_16px_40px_rgba(21,41,31,0.08)] border border-slate-200 relative z-10">
+        <div className="w-full max-w-[440px] bg-white p-5 sm:p-8 rounded-2xl shadow-[0_1px_2px_rgba(28,23,18,0.04),0_16px_40px_rgba(28,23,18,0.08)] border border-slate-200 relative z-10">
           
           {/* Accounts are created by managers (Team Members & Access); there is no self sign-up. */}
           {/* Header Title & Subtitle */}

@@ -32,7 +32,7 @@ export const SalesLeadsSubNav: React.FC<{ activeTab: ActiveTab; onSelectTab: (ta
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(child.id)}
               className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
-                active ? 'bg-white/[0.09] shadow-[inset_3px_0_0_0_#A8C882] font-bold text-white' : 'font-medium text-navy-100/75 hover:bg-white/[0.05] hover:text-white'
+                active ? 'bg-white/[0.09] shadow-[inset_3px_0_0_0_rgb(var(--c-nav-accent))] font-bold text-white' : 'font-medium text-navy-100/75 hover:bg-white/[0.05] hover:text-white'
               }`}
             >
               <span aria-hidden="true" className={`w-5 h-5 rounded-md inline-flex items-center justify-center text-[10px] font-bold shrink-0 ${active ? child.activeBadge : child.badge}`}>

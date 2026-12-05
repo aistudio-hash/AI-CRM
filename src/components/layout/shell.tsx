@@ -99,13 +99,13 @@ export const navStyles = {
   panel: 'app-nav bg-navy-900 text-navy-100 border-r border-white/[0.06]',
   item: (active: boolean) =>
     `group w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
-      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#A8C882]' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_rgb(var(--c-nav-accent))]' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
     }`,
   subItem: (active: boolean) =>
     `w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[13.5px] text-left transition-colors ${
-      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#A8C882]' : 'text-navy-100/75 font-medium hover:bg-white/[0.05] hover:text-white'
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_rgb(var(--c-nav-accent))]' : 'text-navy-100/75 font-medium hover:bg-white/[0.05] hover:text-white'
     }`,
-  icon: (active: boolean) => `w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-cyan-300' : 'text-navy-300 group-hover:text-navy-100'}`,
+  icon: (active: boolean) => `w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-[rgb(var(--c-nav-accent))]' : 'text-navy-300 group-hover:text-navy-100'}`,
   label: 'px-2.5 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-navy-300',
   count: (active: boolean) => `shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 ${active ? 'bg-white/15 text-white' : 'bg-white/[0.07] text-navy-200'}`,
   badge: 'shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 bg-amber-400/[0.16] text-amber-200',
@@ -333,7 +333,7 @@ export const ThemeToggle: React.FC = () => {
 /** The signed-in person: initials, name and role. */
 export const UserChip: React.FC<{ name: string; role: string }> = ({ name, role }) => (
   <div className="flex items-center gap-2.5 pl-2.5 ml-1">
-    <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_#DFF0E2]" aria-hidden="true">
+    <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_rgb(var(--c-blue-100))]" aria-hidden="true">
       {initialsOf(name)}
     </div>
     <div className="hidden sm:block leading-tight min-w-0">

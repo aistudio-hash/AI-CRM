@@ -80,8 +80,8 @@ export const HeadReports: React.FC<{ data: WorkTaskData }> = ({ data }) => {
           <div className="grid grid-cols-1 lg:grid-cols-[280px_minmax(0,1fr)] gap-4">
             <Card className="p-5 flex items-center gap-5" label="Completion">
               <svg viewBox="0 0 100 100" className="w-24 h-24 shrink-0 -rotate-90" role="img" aria-label={`${s.pct}% completion`}>
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#E7E9EE" strokeWidth="10" />
-                <circle cx="50" cy="50" r="42" fill="none" stroke="#3C7A4E" strokeWidth="10" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - s.pct / 100)} />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" className="text-slate-200" strokeWidth="10" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="currentColor" className="text-blue-600" strokeWidth="10" strokeLinecap="round" strokeDasharray={circ} strokeDashoffset={circ * (1 - s.pct / 100)} />
               </svg>
               <div>
                 <div className="text-[32px] leading-none font-extrabold text-slate-900">{s.pct}%</div>

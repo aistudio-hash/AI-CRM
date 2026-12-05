@@ -1,6 +1,8 @@
 /**
  * The shared design language of every dashboard (the Department Head design handoff):
- *  - sage neutrals, a deep bottle-green navigation, an emerald primary with mint active states and a pistachio accent (Shades of Green),
+ *  - Light Mode: a warm yellow and orange theme (Light Yellow page, white cards, Pumpkin primary, Deep Orange active navigation,
+ *    Sandy Brown secondary accents, Light Orange highlights, warm beige borders, charcoal text);
+ *  - Dark Mode: a premium blue theme (deep navy page, dark navy sidebar, blue-grey cards, Royal Blue primary, soft blue highlights);
  *  - 14px cards / 10px controls, borders instead of heavy shadows, Manrope everywhere.
  * Dashboards use these tokens through the normal Tailwind classes (slate-*, blue-*, rounded-*, shadow-*),
  * so changing them here restyles all of them together without touching their content.
@@ -15,57 +17,68 @@ import plugin from 'tailwindcss/plugin.js';
 /*
  * Light and Dark Mode (docs/MOBILE_UI_GUIDELINES.md, "Light and Dark Mode"). Every colour class (slate-*, blue-*, emerald-* ...) reads a
  * CSS variable, so one class shows the light value by default and the dark value under html[data-theme="dark"]: pages need no dark:
- * classes. LIGHT is the green palette exactly as before; DARK is written out for the brand scales and worked out for the others.
+ * classes. The class names stay as they are: slate-* are the neutrals, blue-* (and indigo-*) the brand colour, navy-* the navigation,
+ * cyan-* the light accent.
  */
 const LIGHT = {
-  // sage and eucalyptus neutrals: page #F5F7F3, hairline borders #DFE6DC, muted text #5F6E5E (fern), ink #151F17 (jungle)
-  slate: { 50: '#F5F7F3', 100: '#EDF1EB', 200: '#DFE6DC', 300: '#C5D3BC', 400: '#8F9E8D', 500: '#5F6E5E', 600: '#4A5849', 700: '#364236', 800: '#222C22', 900: '#151F17', 950: '#0D140E' },
-  // primary actions: emerald #3C7A4E (deepened from #4E8A5E so white text stays readable), Kelly #2F633A for hover / text on tints,
-  // mint #DFF0E2 and #EEF6EE for selected states and tints (blue and indigo share it)
-  blue: { 50: '#EEF6EE', 100: '#DFF0E2', 200: '#C6DFC9', 300: '#A3C9A9', 400: '#74A982', 500: '#4E8A5E', 600: '#3C7A4E', 700: '#2F633A', 800: '#2A4B30', 900: '#213B27', 950: '#162A1B' },
-  // the deep greens of the navigation (the class name stays "navy"): bottle #15291F panel, hunter #344B38, pine and jungle
-  navy: { 50: '#EEF3EE', 100: '#D9E4DA', 200: '#B5C7B7', 300: '#8FA691', 400: '#6F8771', 500: '#4F6852', 600: '#344B38', 700: '#22392A', 800: '#1B3024', 900: '#15291F', 950: '#0F1A12' },
-  // the light accent (the "cyan" classes): pistachio #C3DDA2 and apple #A8C882 for the active marker and highlights, grass and meadow below
-  cyan: { 50: '#F3F8EA', 100: '#E5F0D3', 200: '#D7E0B2', 300: '#C3DDA2', 400: '#A8C882', 500: '#7EA05A', 600: '#5E8549', 700: '#4A6B3A', 800: '#3B5530', 900: '#2E4226', 950: '#1F2D1A' },
-  // olive #5D6B36 and moss #4F5D30 for supporting accents (the "teal" classes)
-  teal: { 50: '#F2F4E8', 100: '#E3E8CC', 200: '#C9D2A1', 300: '#A8B577', 400: '#879753', 500: '#6E7D40', 600: '#5D6B36', 700: '#4F5D30', 800: '#404B28', 900: '#333C21', 950: '#232A16' },
-  // semantic status colours (tint + ink): a professional green, a soft amber and a muted red; the other shades are Tailwind's
-  emerald: { ...defaultColors.emerald, 50: '#E9F7F0', 100: '#D2EFE0', 700: '#15683F', 800: '#105131' },
-  green: { ...defaultColors.green, 50: '#E9F7F0', 100: '#D2EFE0', 700: '#15683F', 800: '#105131' },
-  amber: { ...defaultColors.amber, 50: '#FFF5E6', 100: '#FDE7C4', 700: '#93500A', 800: '#733E07' },
-  orange: { ...defaultColors.orange, 50: '#FFF5E6', 100: '#FDE7C4', 700: '#93500A', 800: '#733E07' },
-  rose: { ...defaultColors.rose, 50: '#FDEEEE', 100: '#F9DADA', 500: '#DC4A50', 600: '#C23B41', 700: '#A02A2F', 800: '#7F2025' },
-  red: { ...defaultColors.red, 50: '#FDEEEE', 100: '#F9DADA', 500: '#DC4A50', 600: '#C23B41', 700: '#A02A2F', 800: '#7F2025' }
+  // warm neutrals: page Light Yellow #FFFBDC, warm beige borders #F0E3C8, muted text #6F6252, charcoal text #1C1712
+  slate: { 50: '#FFFBDC', 100: '#FBF3DF', 200: '#F0E3C8', 300: '#E0CDA9', 400: '#A6957C', 500: '#6F6252', 600: '#56493C', 700: '#3F352B', 800: '#2B241D', 900: '#1C1712', 950: '#110D0A' },
+  // the brand colour: Pumpkin #FF8237 primary buttons, Deep Orange #FF5900 on hover, Sandy Brown #FFAA6E secondary,
+  // Light Orange #FFD3A5 highlights and selected states, cream tints (blue and indigo share it)
+  blue: { 50: '#FFF6EA', 100: '#FFEBD3', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#FF9550', 600: '#FF8237', 700: '#FF5900', 800: '#A63A00', 900: '#7A2B00', 950: '#4F1C00' },
+  // the navigation (the class name stays "navy"): a warm charcoal panel #231C17 with cream text, so the orange stays an accent
+  navy: { 50: '#F6F1EA', 100: '#EDE4D8', 200: '#D3C6B4', 300: '#A99A8A', 400: '#857768', 500: '#62574B', 600: '#4A4037', 700: '#372F28', 800: '#2B241F', 900: '#231C17', 950: '#1A1511' },
+  // the light accent (the "cyan" classes): Light Orange and Sandy Brown
+  cyan: { 50: '#FFF8EE', 100: '#FFEEDA', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#F28C45', 600: '#D96F28', 700: '#B0561A', 800: '#874214', 900: '#64310F', 950: '#3F1F09' }
 };
 LIGHT.indigo = LIGHT.blue;
-for (const f of ['yellow', 'lime', 'sky', 'violet', 'purple', 'fuchsia', 'pink', 'gray']) LIGHT[f] = defaultColors[f];
+// status colours (green, amber, red ...) and the rest keep Tailwind's own scales
+for (const f of ['teal', 'emerald', 'green', 'amber', 'orange', 'rose', 'red', 'yellow', 'lime', 'sky', 'violet', 'purple', 'fuchsia', 'pink', 'gray']) LIGHT[f] = defaultColors[f];
 
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
-// Dark Mode surfaces: the page (very dark green / charcoal) and the cards and panels (dark forest green)
-const DARK_PAGE = '#0B120E';
-const DARK_CARD = '#131D17';
+// Dark Mode surfaces: the page (deep navy) and the cards and panels
+const DARK_PAGE = '#0B1220';
+const DARK_CARD = '#16243A';
 const hex = h => h.replace('#', '').match(/../g).map(x => parseInt(x, 16));
 const rgb = h => hex(h).join(' ');
 const mix = (a, b, t) => '#' + hex(a).map((v, i) => Math.round(v * t + hex(b)[i] * (1 - t)).toString(16).padStart(2, '0')).join('');
+const washes = (c, page) => ({
+  50: mix(c[500], page, 0.14), 100: mix(c[500], page, 0.22), 200: mix(c[500], page, 0.34), 300: mix(c[400], page, 0.6),
+  400: c[400], 500: c[500], 600: c[600], 700: c[300], 800: c[200], 900: c[100], 950: c[50]
+});
 
 const DARK = {
-  // inverted sage neutrals: slate-50 is the page, slate-200 the subtle borders, slate-500 the grey-green secondary text, slate-900 off-white text
-  slate: { 50: DARK_PAGE, 100: '#18231C', 200: '#26352C', 300: '#34463A', 400: '#6C7F71', 500: '#9AAB9E', 600: '#B3C1B6', 700: '#C9D4CB', 800: '#DDE5DE', 900: '#EEF3EE', 950: '#F7FAF6' },
-  // emerald buttons keep their colour; tints become dark green and the ink on them soft mint
-  blue: { 50: '#132A1C', 100: '#183424', 200: '#21452F', 300: '#336648', 400: '#7CC892', 500: '#5FB07A', 600: '#3C7A4E', 700: '#A9DDB6', 800: '#C9EBD1', 900: '#E2F4E6', 950: '#F1FAF2' },
-  // the navigation is deep jungle green in Dark Mode
-  navy: { ...LIGHT.navy, 900: '#0E1A12', 950: '#08110B' }
+  // cool blue-grey neutrals: slate-50 is the page, slate-200 the borders, slate-500 the secondary text, slate-900 the off-white text
+  slate: { 50: DARK_PAGE, 100: '#1A2A44', 200: '#243652', 300: '#30466A', 400: '#6B7FA0', 500: '#94A3BD', 600: '#AFBCD1', 700: '#C8D2E2', 800: '#DCE3EE', 900: '#EDF2F9', 950: '#F7F9FC' },
+  // Royal Blue #2563EB primary, #3B82F6 secondary, soft blue #60A5FA highlights, #1E3A5F selected backgrounds, light blue ink on tints
+  blue: { 50: '#172A4A', 100: '#1E3A5F', 200: '#24487A', 300: '#2F5C9C', 400: '#60A5FA', 500: '#3B82F6', 600: '#2563EB', 700: '#93C5FD', 800: '#BFDBFE', 900: '#DBEAFE', 950: '#EFF6FF' },
+  // the sidebar is dark navy blue #101B30
+  navy: { 50: '#EEF2F8', 100: '#D6DEEB', 200: '#B3C0D6', 300: '#8395B3', 400: '#64779A', 500: '#4A5C7E', 600: '#34456A', 700: '#24345A', 800: '#16243A', 900: '#101B30', 950: '#0B1220' },
+  // the light accent is soft blue in Dark Mode
+  cyan: washes(defaultColors.sky, DARK_PAGE)
 };
 DARK.indigo = DARK.blue;
 // every other scale: tints become dark washes of the colour, inks become its light shades, solid colours stay
-for (const f of Object.keys(LIGHT)) {
-  if (DARK[f]) continue;
-  const c = LIGHT[f];
-  DARK[f] = {
-    50: mix(c[500], DARK_PAGE, 0.14), 100: mix(c[500], DARK_PAGE, 0.22), 200: mix(c[500], DARK_PAGE, 0.34), 300: mix(c[400], DARK_PAGE, 0.6),
-    400: c[400], 500: c[500], 600: c[600], 700: c[300], 800: c[200], 900: c[100], 950: c[50]
-  };
-}
+for (const f of Object.keys(LIGHT)) if (!DARK[f]) DARK[f] = washes(LIGHT[f], DARK_PAGE);
+
+// Dark Mode solid fills (a primary button, a dark tooltip, a coloured banner) and everything inside them use these scales: the blue
+// brand colour for blue-*, Tailwind's slate for dark slate fills, and the light scales of the status colours.
+const SOLID = { ...LIGHT, slate: defaultColors.slate, blue: defaultColors.blue, indigo: defaultColors.blue, cyan: defaultColors.sky };
+delete SOLID.navy;
+
+// The colour of coloured text (text-*-500/600/700, a link, an icon, a figure). Orange text needs to be deeper than an orange fill to
+// be readable on white, and in Dark Mode coloured text is lifted to a light shade so it reads on the dark cards.
+const INKED = Object.keys(LIGHT).filter(f => f !== 'slate' && f !== 'navy');
+const INK_SHADES = ['500', '600', '700'];
+const orangeInk = { 500: '#D9560A', 600: '#C74A00', 700: '#B33F00' };
+const ink = {
+  light: f => (f === 'blue' || f === 'indigo' ? orangeInk : f === 'cyan' ? { 500: '#C2621F', 600: '#A9521A', 700: LIGHT.cyan[700] } : LIGHT[f]),
+  dark: f => ({ 500: DARK[f][400], 600: DARK[f][400], 700: DARK[f][700] }),
+  solid: f => SOLID[f]
+};
+const inks = mode => Object.fromEntries(INKED.flatMap(f => INK_SHADES.map(s => [`--c-${f}-ink${s}`, rgb(ink[mode](f)[s])])));
+// the accent of the active navigation entry: Deep Orange, soft blue in Dark Mode
+const NAV_ACCENT = { light: '#FF5900', dark: '#60A5FA' };
 
 const themeColors = { control: { light: 'rgb(var(--c-slate-50) / <alpha-value>)', card: 'rgb(var(--c-card) / <alpha-value>)', cardHover: 'rgb(var(--c-slate-100) / <alpha-value>)', border: 'rgb(var(--c-slate-200) / <alpha-value>)' } };
 for (const f of Object.keys(LIGHT)) themeColors[f] = Object.fromEntries(SHADES.map(s => [s, `rgb(var(--c-${f}-${s}) / <alpha-value>)`]));
@@ -74,28 +87,21 @@ const vars = palette => Object.fromEntries(Object.entries(palette).flatMap(([f, 
 const D = 'html[data-theme="dark"]';
 const esc = c => c.replace(/:/g, '\\:').replace(/\//g, '\\/');
 const darkRules = {};
-const INKED = Object.keys(LIGHT).filter(f => f !== 'slate' && f !== 'navy');
-// coloured text (a link, an icon, a figure) reads "ink" variables: in Dark Mode text-*-500/600 are lifted to the 400 shade so they read on
-// the dark cards, while bg-*-500/600 keep their colour
-const inks = mode => Object.fromEntries(INKED.flatMap(f => ['500', '600'].map(s => [`--c-${f}-ink${s}`, rgb(mode === 'dark' ? DARK[f][400] : LIGHT[f][s])])));
-for (const f of INKED) for (const s of ['500', '600']) darkRules[`${D} .text-${f}-${s}`] = { color: `rgb(var(--c-${f}-ink${s}))` };
-// A solid fill (a primary button, a dark tooltip or header, a coloured banner) keeps the light-mode scale of its colour for itself and
-// everything inside it: it looks as it does in Light Mode, and its light text (text-slate-100 on bg-slate-900, text-blue-100 on
-// bg-blue-600) stays light instead of turning into the dark tint.
-const lightScale = f => Object.fromEntries(SHADES.map(s => [`--c-${f}-${s}`, rgb(LIGHT[f][s])]));
-for (const f of Object.keys(LIGHT)) {
-  if (f === 'navy') continue;
+for (const f of INKED) for (const s of INK_SHADES) darkRules[`html .text-${f}-${s}`] = { color: `rgb(var(--c-${f}-ink${s}) / var(--tw-text-opacity, 1))` };
+const scale = (palette, f) => Object.fromEntries(SHADES.map(s => [`--c-${f}-${s}`, rgb(palette[f][s])]));
+// A solid fill keeps the SOLID scale of its colour (and slate) for itself and everything inside it: a blue button stays Royal Blue and
+// its light text (text-blue-100 on bg-blue-600, text-slate-100 on bg-slate-900) stays light instead of turning into the dark tint.
+for (const f of Object.keys(SOLID)) {
   const solid = f === 'slate' ? ['700', '800', '900', '950'] : ['500', '600', '700', '800', '900', '950'];
   const sel = solid.flatMap(s => [`${D} .bg-${f}-${s}`, `${D} .${esc('hover:bg-' + f + '-' + s)}:hover`]);
-  darkRules[sel.join(', ')] = { ...lightScale(f), ...(f === 'slate' ? {} : lightScale('slate')), ...inks('light'), '--c-card': rgb('#FFFFFF') };
+  darkRules[sel.join(', ')] = { ...scale(SOLID, f), ...(f === 'slate' ? {} : scale(SOLID, 'slate')), ...inks('solid'), '--c-card': rgb('#FFFFFF') };
 }
-// The navigation and the sign-in panel (bg-navy-*) are dark in both modes and their content is already made for a dark background:
-// inside them every other colour keeps its Light Mode value, only the navy itself turns deep jungle green.
-const { navy: _navy, ...notNavy } = LIGHT;
+// The navigation and the sign-in panel (bg-navy-*) are dark in both modes and their content is made for a dark background: inside them
+// the other colours use the SOLID scales, only the navy itself turns dark navy blue.
 darkRules[['700', '800', '900', '950'].flatMap(s => [`${D} .bg-navy-${s}`, `${D} .${esc('hover:bg-navy-' + s)}:hover`]).join(', ')] = {
-  ...vars(notNavy), ...inks('light'), '--c-card': rgb('#FFFFFF')
+  ...Object.assign({}, ...Object.keys(SOLID).map(f => scale(SOLID, f))), ...inks('solid'), '--c-card': rgb('#FFFFFF')
 };
-// white surfaces become the dark forest-green card (the --c-card variable); white text stays white
+// white surfaces become the dark card (the --c-card variable); white text stays white
 const card = a => (a ? `rgb(var(--c-card) / ${a})` : 'rgb(var(--c-card))');
 darkRules[[`${D} .bg-white`, `${D} .${esc('hover:bg-white')}:hover`, `${D} .${esc('focus:bg-white')}:focus`, `${D} .${esc('focus-within:bg-white')}:focus-within`].join(', ')] = { 'background-color': card() };
 for (const a of ['50', '60', '70', '80', '90', '95']) darkRules[`${D} .${esc('bg-white/' + a)}`] = { 'background-color': card(`0.${a.replace(/0$/, '')}`) };
@@ -103,12 +109,12 @@ darkRules[[`${D} .border-white`, `${D} .divide-white > * + *`].join(', ')] = { '
 darkRules[`${D} .ring-white`] = { '--tw-ring-color': card() };
 darkRules[`${D} .ring-offset-white`] = { '--tw-ring-offset-color': card() };
 // `theme-light`: a block that always shows Light Mode, such as the paper preview of an invoice or a quotation
-darkRules[`${D} .theme-light`] = { ...vars(LIGHT), ...inks('light'), '--c-card': rgb('#FFFFFF'), 'color-scheme': 'light' };
+darkRules[`${D} .theme-light`] = { ...vars(LIGHT), ...inks('light'), '--c-card': rgb('#FFFFFF'), '--c-nav-accent': rgb(NAV_ACCENT.light), 'color-scheme': 'light' };
 
 const themePlugin = plugin(({ addBase }) => {
   addBase({
-    ':root': { ...vars(LIGHT), ...inks('light'), '--c-card': rgb('#FFFFFF'), 'color-scheme': 'light' },
-    [D]: { ...vars(DARK), ...inks('dark'), '--c-card': rgb(DARK_CARD), 'color-scheme': 'dark' },
+    ':root': { ...vars(LIGHT), ...inks('light'), '--c-card': rgb('#FFFFFF'), '--c-nav-accent': rgb(NAV_ACCENT.light), 'color-scheme': 'light' },
+    [D]: { ...vars(DARK), ...inks('dark'), '--c-card': rgb(DARK_CARD), '--c-nav-accent': rgb(NAV_ACCENT.dark), 'color-scheme': 'dark' },
     ...darkRules
   });
 });
@@ -137,12 +143,12 @@ export default {
         '3xl': '18px'
       },
       boxShadow: {
-        sm: '0 1px 2px rgba(21, 41, 31, 0.04)',
-        DEFAULT: '0 1px 3px rgba(21, 41, 31, 0.06)',
-        md: '0 4px 12px rgba(21, 41, 31, 0.06)',
-        lg: '0 8px 24px rgba(21, 41, 31, 0.08)',
-        xl: '0 12px 32px rgba(21, 41, 31, 0.10)',
-        '2xl': '0 20px 48px rgba(21, 41, 31, 0.14)'
+        sm: '0 1px 2px rgba(28, 23, 18, 0.04)',
+        DEFAULT: '0 1px 3px rgba(28, 23, 18, 0.06)',
+        md: '0 4px 12px rgba(28, 23, 18, 0.06)',
+        lg: '0 8px 24px rgba(28, 23, 18, 0.08)',
+        xl: '0 12px 32px rgba(28, 23, 18, 0.10)',
+        '2xl': '0 20px 48px rgba(28, 23, 18, 0.14)'
       }
     }
   },

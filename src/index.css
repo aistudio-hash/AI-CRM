@@ -1,4 +1,4 @@
-/* Shared dashboard design language: Manrope, cool slate neutrals, a deep navy navigation, an electric-blue primary and a cyan accent (see tailwind.config.js). */
+/* Shared dashboard design language: Manrope and the Light / Dark Mode colour themes of tailwind.config.js. */
 :root {
   --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -60,12 +60,12 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 /* One visible keyboard focus ring for every dashboard control. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #3C7A4E;
+  outline: 2px solid rgb(var(--c-blue-600));
   outline-offset: 2px;
 }
-/* On the navy navigation the focus ring is cyan, so it stays visible. */
+/* On the dark navigation the focus ring is the navigation accent, so it stays visible. */
 .app-nav :where(a, button, [tabindex]):focus-visible {
-  outline-color: #A8C882;
+  outline-color: rgb(var(--c-nav-accent));
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 0;
@@ -111,7 +111,7 @@ code, pre, kbd {
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
   border: 1px solid rgb(var(--c-slate-200));
-  box-shadow: 0 1px 3px rgba(21, 41, 31, 0.05);
+  box-shadow: 0 1px 3px rgba(28, 23, 18, 0.05);
 }
 
 .glass-panel-hover {
@@ -122,7 +122,7 @@ code, pre, kbd {
   background: rgb(var(--c-card));
   border-color: rgb(var(--c-blue-300));
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(21, 41, 31, 0.08);
+  box-shadow: 0 8px 24px rgba(28, 23, 18, 0.08);
 }
 
 /* Floating Ambient Orbs Keyframes */
@@ -373,7 +373,7 @@ code, pre, kbd {
 }
 /* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
 :where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
-  accent-color: #3C7A4E;
+  accent-color: rgb(var(--c-blue-600));
 }
 :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
   color-scheme: light;
@@ -393,7 +393,7 @@ code, pre, kbd {
   font-variant-numeric: tabular-nums;
 }
 :where(main tbody tr:not([class*='bg-'])):hover {
-  background-color: #F3F7F1;
+  background-color: rgb(var(--c-slate-50));
 }
 @media (prefers-reduced-motion: reduce) {
   :where(button, a, input, select, textarea, summary) {
@@ -409,7 +409,7 @@ html[data-theme='dark'] :where(input[type='date'], input[type='datetime-local'],
   color-scheme: dark;
 }
 html[data-theme='dark'] :where(main tbody tr:not([class*='bg-'])):hover {
-  background-color: #18231C;
+  background-color: rgb(var(--c-slate-100));
 }
 html[data-theme='dark'] .glass-panel,
 html[data-theme='dark'] .glass-panel-hover:hover {
