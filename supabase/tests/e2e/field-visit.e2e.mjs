@@ -145,7 +145,7 @@ await dlg.locator('#lead-company').fill('Kavya Stores');
 await dlg.locator('#lead-phone').fill('9811234570');
 await dlg.locator('#lead-address').fill('5 Brigade Road, Bengaluru');
 await dlg.locator('[aria-label="Interested service"] button').first().click();
-await dlg.getByRole('radio', { name: 'Warm' }).click();
+await dlg.getByRole('radio', { name: 'Mediocre' }).click();
 await dlg.getByRole('button', { name: 'Add Lead' }).dblclick();
 await t1.getByTestId('fv-page-MINE').waitFor({ timeout: 15000 }).catch(() => fail('Add Lead: the My Leads page did not open after saving'));
 await t1.locator('[data-testid="fv-lead-row"]', { hasText: 'Kavya Field Lead' }).waitFor({ timeout: 15000 }).catch(() => fail('Add Lead: the new lead is not in My Leads'));
@@ -213,6 +213,17 @@ await expect(/Enter the next follow-up date/.test(await od.innerText()), 'Outcom
 await od.locator('#visit-requirements').fill('Google Business Profile and ads');
 await od.locator('#visit-next-steps').fill('Send the quotation');
 await od.locator('#visit-followup').fill(inDays(2));
+// SALES-006: no outcome without the proof of the visit (the location was refused at the start, and no photo was added yet)
+await od.getByRole('button', { name: 'Save outcome' }).click();
+await expect(/Add your location and a photo/.test(await od.getByTestId('visit-proof-error').innerText().catch(() => '')), 'Outcome: refused without the location and a photo', await od.innerText());
+await expect((await q(`select v.status from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Kavya Field Lead'`))[0].status === 'IN_PROGRESS', 'Outcome: the visit stays in progress');
+await od.getByTestId('visit-photo-file').setInputFiles({ name: 'visit.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+await od.getByTestId('visit-proof-photo').filter({ hasText: '1 photo added' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the photo was not accepted', od.innerText()));
+await od.getByRole('button', { name: 'Save outcome' }).click();
+await expect(/Add your location before/.test(await od.getByTestId('visit-proof-error').innerText().catch(() => '')), 'Outcome: a photo alone is not enough, the location is needed too');
+await t1.evaluate(() => { navigator.geolocation.getCurrentPosition = ok => ok({ coords: { latitude: 12.9716, longitude: 77.5946, accuracy: 25 } }); });
+await od.getByTestId('visit-proof-add-location').click();
+await od.getByTestId('visit-proof-location').filter({ hasText: 'Location captured' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the location could not be added'));
 await od.getByRole('button', { name: 'Save outcome' }).click();
 await notice(t1, 'The visit outcome was saved.');
 const done = (await q(`select v.status, v.outcome, v.next_follow_up::text d, (c.next_follow_up_at at time zone 'Asia/Kolkata')::date::text lead_d, c.payment_workflow from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Kavya Field Lead'`))[0];
@@ -275,7 +286,7 @@ await sh.screenshot({ path: `${OUT}/fv-4-assign.png` });
 const b1 = await loginGeo('fv.ba@amuwa.com', 'aside nav button');
 await b1.waitForURL(/\/business-associate\/dashboard\//, { timeout: 15000 }).catch(() => fail('the Business Associate did not land on /business-associate/dashboard/…: ' + b1.url()));
 labels = await menuLabels(b1);
-await expect(['Dashboard', 'Leads', 'BA Tasks', 'Quotation', 'Demo Schedule', 'Scope of Project', 'Field Visit'].every(l => labels.includes(l)), 'Business Associate: the existing menu is kept and Field Visit is added', labels);
+await expect(['Dashboard', 'Leads', 'Assigned Leads', 'Quotation', 'Demo Schedule', 'Scope of Project', 'Field Visit'].every(l => labels.includes(l)), 'Business Associate: the existing menu is kept and Field Visit is added', labels);
 await fvNav(b1, 'Field Visit');
 await expect(JSON.stringify(await groupOf(b1)) === JSON.stringify(NAV_ORDER), 'Business Associate: the same ten pages', await groupOf(b1));
 await fvNav(b1, 'Department Head Assigned Leads');
@@ -309,6 +320,9 @@ await expect(!/verified/i.test(await text(b1)), 'Start with location: described 
 await b1.locator('[data-testid="fv-visit-row"]', { hasText: 'Rahul Lead One' }).getByTestId('fv-complete').click();
 const bo = b1.getByRole('dialog');
 await bo.locator('#visit-outcome').fill('Certificate collected');
+await expect((await bo.getByTestId('visit-proof-location').innerText()).includes('Location captured'), 'Outcome: a visit started with the location needs only the photo');
+await bo.getByTestId('visit-photo-file').setInputFiles({ name: 'visit.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+await bo.getByTestId('visit-proof-photo').filter({ hasText: '1 photo added' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the photo was not accepted'));
 await bo.getByRole('button', { name: 'Save outcome' }).click();
 await notice(b1, 'The visit outcome was saved.');
 const bdone = (await q(`select v.status, c.owner_id, (c.next_follow_up_at is null) no_fu from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Rahul Lead One'`))[0];
@@ -333,7 +347,7 @@ await b1.locator('[data-testid="fv-visit-row"]', { hasText: 'Rahul Lead One' }).
 // ------------------------------------------------------------------ 4. The Sales Team Member (works in the unified Sales dashboard, the Business Associate dashboard)
 const r1 = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
 labels = await menuLabels(r1);
-await expect(['Dashboard', 'Leads', 'My Customers', 'Field Visit', 'BA Tasks'].every(l => labels.includes(l)), 'Sales Team Member: the unified Sales menu has the Sales pages, the Business Associate pages and Field Visit', labels);
+await expect(['Dashboard', 'Leads', 'My Customers', 'Field Visit', 'Assigned Leads'].every(l => labels.includes(l)), 'Sales Team Member: the unified Sales menu has the Sales pages, the Business Associate pages and Field Visit', labels);
 await fvNav(r1, 'Field Visit');
 await expect(JSON.stringify(await groupOf(r1)) === JSON.stringify(NAV_ORDER), 'Sales Team Member: the same ten pages', await groupOf(r1));
 await fvNav(r1, 'Field Visit Overview');

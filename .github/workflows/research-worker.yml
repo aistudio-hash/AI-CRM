@@ -1,0 +1,60 @@
+name: Research worker
+
+# Runs the Business Associate research worker (research-worker/) on a free GitHub runner: it takes every waiting research job of the
+# STAGING CRM, runs it, and stops (--drain), so minutes are spent only while there is work. Started by the CRM's API when a Business Associate
+# asks for research (server/ba/researchDispatch.ts), or by hand from the Actions tab. No schedule: a timer would spend minutes with nothing to do.
+# Free allowance for a private repository on GitHub Free: about 2,000 Linux minutes a month; without a payment method GitHub stops runs
+# when they are used up (it does not bill). One research run costs roughly 2-3 minutes including setup.
+# Does nothing until these repository secrets are set (Settings -> Secrets and variables -> Actions):
+#   RESEARCH_SUPABASE_URL                the STAGING project URL (never production: the worker refuses the production host)
+#   RESEARCH_SUPABASE_SERVICE_ROLE_KEY   the STAGING service-role key
+#   PRODUCTION_SUPABASE_HOST             the production database host, which the worker refuses to touch
+#   GEOAPIFY_API_KEY                     optional: a free-plan Geoapify key, used only when the free OpenStreetMap servers fail
+# Note: GitHub starts a workflow_dispatch workflow only from a file on the default branch (main), so this works once the file is on main.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: research-worker
+  cancel-in-progress: false
+
+jobs:
+  research:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SUPABASE_URL: ${{ secrets.RESEARCH_SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RESEARCH_SUPABASE_SERVICE_ROLE_KEY }}
+      PRODUCTION_SUPABASE_HOST: ${{ secrets.PRODUCTION_SUPABASE_HOST }}
+      GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+    steps:
+      - name: Check the configuration
+        id: cfg
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$PRODUCTION_SUPABASE_HOST" ]; then
+            echo "Research worker secrets are not set; nothing to do."; echo "ready=false" >> "$GITHUB_OUTPUT"
+          else echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.cfg.outputs.ready == 'true'
+      - uses: actions/setup-node@v4
+        if: steps.cfg.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: research-worker/package-lock.json
+      - name: Install the worker and its browser
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: research-worker
+        run: |
+          npm ci
+          npm install --no-save esbuild@0.21.5
+          npx playwright-core install --with-deps chromium
+          npm run build
+      - name: Run every waiting research job
+        if: steps.cfg.outputs.ready == 'true'
+        working-directory: research-worker
+        run: node src/worker.mjs --drain

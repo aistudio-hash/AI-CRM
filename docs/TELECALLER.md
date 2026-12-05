@@ -68,6 +68,13 @@ only on the server to record the stored file's reference.
 `supabase/tests/telecaller_test.sql` (database), the Telecaller block of `api_integration.test.ts` (API), `telecaller_sheet.test.ts` (Excel reader and
 validation), and `supabase/tests/e2e/run-telecaller.sh` (real browser: creation form, upload, Home / Tasks / Leads, routing, permissions, phone width).
 
+## Who sees the Department Leads (SALES-002, migration `20270403000100_sales_member_own_leads_only.sql`)
+The lead filters (All, My, Department, To Accounts, Returned by Accounts) are answered by `private.lead_scope_ids()`. Only an active **Telecaller** or
+**Business Associate** gets the read-only view of the other owners' leads in the department's Sales teams (`private.lead_scope_department_view()`).
+A **Sales Team Member without a Sales role** sees only their own leads and counts: Department Leads is 0, All Leads equals My Leads, and the
+screen hides the Department Leads tab (`lead_scope_counts().departmentView = false`). The Field Visit lists use the same function, so they follow.
+Team Lead, Department Head, CEO and MD scope is the `customers` row policy and is unchanged. To restore the old view for plain Sales Team Members,
+re-create `private.lead_scope_ids()` and `public.lead_scope_counts()` from `20270127000100` / `20261129000100`.
 
 ## Note (payment workflow)
 

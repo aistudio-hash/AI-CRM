@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Building2, Check, Clock, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import type { Conversation, LeadStatus, LeadTag, PaymentOverview, PipelineCustomerDetail, ServiceCatalogItem, ServiceRequirement } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
@@ -8,6 +8,7 @@ import { ApiError, errorMessage } from '../../../lib/api/client';
 import { pipelineApi } from '../../../lib/api/endpoints';
 import { leadTagsApi } from '../../../lib/api/leadTags';
 import { toast } from '../../../lib/feedback/feedbackStore';
+import { focusFirstInvalid } from '../../../lib/focusFirstInvalid';
 import { TagChip } from '../../leadTags/TagChip';
 import { useLeadTags } from '../../leadTags/useLeadTags';
 import { fmtDate, PaymentHistory, rupees, WorkflowBadge } from '../../payments/PaymentBits';
@@ -173,7 +174,7 @@ const ServicePicker: React.FC<{
             </button>
           );
         })}
-        {error && <p className="w-full text-[11px] text-rose-600">{error}</p>}
+        {error && <p className="w-full text-[11px] text-rose-600" data-field-error>{error}</p>}
         <RequirementsPreview services={services} value={value} />
       </div>
     );
@@ -343,6 +344,7 @@ export const AddLeadView: React.FC<{
   const [terms, setTerms] = useState<Record<string, TermsDraft>>({});
   const [termErrors, setTermErrors] = useState<Record<string, TermsErrors>>({});
   const [errors, setErrors] = useState<Errors>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // AI Website: the client onboarding section appears while the service is ticked; what is typed in it is kept if it is unticked and ticked again
@@ -403,6 +405,7 @@ export const AddLeadView: React.FC<{
     if (form.leadSource === 'Other' && !otherSource.trim()) {
       setErrors({ leadSource: 'Type the lead source.' });
       setError('Please fix the highlighted fields.');
+      focusFirstInvalid(formRef.current);
       return;
     }
     const payload = {
@@ -439,6 +442,7 @@ export const AddLeadView: React.FC<{
             ? 'Fill in the AI Website client onboarding details.'
             : 'Please fix the highlighted fields.'
       );
+      focusFirstInvalid(formRef.current);
       return;
     }
     setErrors({});
@@ -462,6 +466,7 @@ export const AddLeadView: React.FC<{
     } catch (err) {
       setErrors(apiFieldErrors(err));
       setError(errorMessage(err));
+      focusFirstInvalid(formRef.current);
     } finally {
       setSaving(false);
     }
@@ -480,7 +485,7 @@ export const AddLeadView: React.FC<{
   );
 
   return (
-    <form onSubmit={submit} className="space-y-4 max-w-5xl" noValidate>
+    <form ref={formRef} onSubmit={submit} className="space-y-4 max-w-5xl" noValidate>
       <div>
         <Breadcrumb items={[{ label: 'Leads', onClick: onCancel }, { label: 'New lead' }]} />
         <h1 className="text-2xl font-bold text-slate-900 mt-1">Add a new lead</h1>
@@ -893,6 +898,7 @@ export const EditLeadView: React.FC<{
       if (!c.ok) {
         setAiwErrors(c.errors);
         setError('Fill in the AI Website client onboarding details.');
+        focusFirstInvalid(document.querySelector('main') ?? document);
         return false;
       }
       body.aiWebsiteOnboarding = c.body;
@@ -901,6 +907,7 @@ export const EditLeadView: React.FC<{
     if (Object.keys(body).length === 0 && !tagChange) return true;
     if (Array.isArray(body.services) && (body.services as string[]).length === 0) {
       setErrors({ services: 'Select at least one service.' });
+      focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     }
     setSaving(true);
@@ -918,6 +925,7 @@ export const EditLeadView: React.FC<{
     } catch (err) {
       setErrors(apiFieldErrors(err));
       setError(errorMessage(err));
+      focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     } finally {
       setSaving(false);

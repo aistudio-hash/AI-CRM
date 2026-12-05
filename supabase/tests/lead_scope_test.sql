@@ -38,8 +38,14 @@ select test.login('ls_visit');
 select test.must_fail($$select lead_scope_counts()$$, 'a Sales member with another Sales role (Visit Sales) is refused', 'FORBIDDEN');
 select test.must_fail($$select lead_scope_list('ALL')$$, 'and the list', 'FORBIDDEN');
 select test.login('tm_a');
-select test.check((lead_scope_counts() ->> 'mine')::int = test.ls_count('MINE', 'tm_a') and (lead_scope_counts() ->> 'department')::int = test.ls_count('DEPARTMENT', 'tm_a'), 'a Sales member without a Sales role (works as a Business Associate) gets the filters over their own department');
-select test.check((select count(*) = 1 from jsonb_array_elements(lead_scope_list('DEPARTMENT', 'LS Alpha') -> 'items') x where not (x ->> 'isMine')::boolean and not (x ? 'notes' and x ->> 'notes' is not null)), 'and sees a colleague''s lead read-only, without notes');
+-- SALES-002 (20270403000100): a Sales member without a Sales role sees ONLY their own leads and counts, not the department's
+select test.check((lead_scope_counts() ->> 'mine')::int = test.ls_count('MINE', 'tm_a') and (lead_scope_counts() ->> 'department')::int = 0
+              and (lead_scope_counts() ->> 'all')::int = (lead_scope_counts() ->> 'mine')::int and (lead_scope_counts() ->> 'departmentView')::boolean = false,
+              'a Sales member without a Sales role gets only their own leads: Department Leads is 0 and All Leads equals My Leads');
+select test.check((select count(*) = 0 from jsonb_array_elements(lead_scope_list('DEPARTMENT', null, null, null, 1, 100) -> 'items') x)
+              and (select count(*) = 0 from jsonb_array_elements(lead_scope_list('ALL', 'LS ', null, null, 1, 100) -> 'items') x where not (x ->> 'isMine')::boolean), 'and sees no colleague''s lead (not a Business Associate''s, a Telecaller''s, a Team Lead''s or a Head''s) in any filter');
+select test.check((select count(*) = 0 from jsonb_array_elements(lead_scope_list('TO_ACCOUNTS', null, null, null, 1, 100) -> 'items') x where not (x ->> 'isMine')::boolean)
+              and (select count(*) = 0 from jsonb_array_elements(lead_scope_list('RETURNED', null, null, null, 1, 100) -> 'items') x where not (x ->> 'isMine')::boolean), 'nor a colleague''s lead that is with Accounts or returned');
 select test.check((select count(*) = 0 from jsonb_array_elements(lead_scope_list('ALL', 'LS Elsewhere') -> 'items') x), 'but never another department''s');
 select test.login('sup_plain');
 select test.must_fail($$select lead_scope_counts()$$, 'a Support member is refused', 'FORBIDDEN');
@@ -68,6 +74,7 @@ select test.check((lead_scope_list('ALL', null, 'Referral') ->> 'total')::int >=
 select test.check((lead_scope_list('ALL', null, null, null, 1, 2) -> 'items' -> 0 ->> 'id') is distinct from (lead_scope_list('ALL', null, null, null, 2, 2) -> 'items' -> 0 ->> 'id'), 'pagination moves through the list');
 select test.check((lead_scope_list('ALL') -> 'statusCounts') is not null, 'the status counts of the filter are returned');
 select test.login('tc_a');
+select test.check((lead_scope_counts() ->> 'departmentView')::boolean, 'a Telecaller keeps the Department Leads view');
 select test.check((lead_scope_counts() ->> 'mine')::int = test.ls_count('MINE', 'tc_a') and (lead_scope_counts() ->> 'department')::int = test.ls_count('DEPARTMENT', 'tc_a'), 'a Telecaller gets the same filters over the same department');
 select test.check((select count(*) = 1 from jsonb_array_elements(lead_scope_list('DEPARTMENT', 'LS Alpha') -> 'items') x), 'a Telecaller sees a Business Associate colleague''s lead (read-only)');
 select test.login('ba_x');
