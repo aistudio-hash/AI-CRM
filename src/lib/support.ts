@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sharedLoad } from './sharedLoad';
 import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
 
@@ -525,6 +526,42 @@ export interface TicketData {
   reload: () => Promise<void>;
 }
 
+/**
+ * One download of the tickets the signed-in person may see (with teamIds: only those teams'), their history and the customers' names.
+ * Overdue tickets move up a level (RM -> Team Lead -> Department Head) first. The database also does this every 5 minutes on its own
+ * schedule; this only makes a screen that opens exactly at the deadline current. It is a write, so a tab asks at most once per 5 minutes.
+ */
+async function fetchTickets(teamIds?: string[]): Promise<{ rows: any[]; updates: any[]; customers: Map<string, CustomerInfo> }> {
+  if (Date.now() - lastEscalationCall >= ESCALATION_CALL_EVERY_MS) {
+    lastEscalationCall = Date.now();
+    await db().rpc('escalate_overdue_tickets').then(() => undefined, () => undefined);
+  }
+  // With teamIds (Super Admin / Department Head looking at one sub-department): only those teams' tickets.
+  const none = ['00000000-0000-0000-0000-000000000000'];
+  let tq = db().from('support_tickets').select('*').order('updated_at', { ascending: false }).limit(1000);
+  if (teamIds) tq = tq.in('team_id', teamIds.length ? teamIds : none);
+  const updatesOf = (scopedIds: string[] | null) => {
+    let uq = db().from('support_ticket_updates').select('*').order('created_at', { ascending: true }).limit(5000);
+    if (scopedIds) uq = uq.in('ticket_id', scopedIds.length ? scopedIds : none);
+    return uq;
+  };
+  // Reads that do not depend on each other travel together: the tickets and (when not narrowed to some teams) the history go out at
+  // once; the customers' names (and the history of a narrowed list) need the tickets' ids, so they follow together.
+  const allUpdates = teamIds ? null : updatesOf(null);
+  const [t, uAll] = await Promise.all([tq, allUpdates]);
+  const rows = t.data || [];
+  const ids = [...new Set(rows.map((r: any) => r.customer_id))];
+  const [u, c] = await Promise.all([
+    uAll ?? updatesOf(rows.map((r: any) => r.id)),
+    ids.length ? db().from('customers').select('id, name, customer_code, company, phone, email').in('id', ids) : null
+  ]);
+  const firstError = t.error || u.error;
+  if (firstError) throw new Error(cleanDbError(firstError.message));
+  const customers = new Map<string, CustomerInfo>();
+  (c?.data || []).forEach((x: any) => customers.set(x.id, { name: x.name, code: x.customer_code, company: x.company, phone: x.phone, email: x.email }));
+  return { rows, updates: u.data || [], customers };
+}
+
 /** Every ticket (and its history) the signed-in user may see, kept live. */
 export function useTickets(teamIds?: string[]): TicketData {
   const teamKey = teamIds?.join(',');
@@ -541,42 +578,15 @@ export function useTickets(teamIds?: string[]): TicketData {
     if (!r.error) setReads(new Map((r.data || []).map((x: any) => [x.ticket_id as string, x.read_at as string])));
   }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (fresh: boolean) => {
     try {
-      // Overdue tickets move up a level (RM -> Team Lead -> Department Head) before the list is read. The database
-      // also does this every 5 minutes on its own schedule; this only makes a screen that opens exactly at the deadline current.
-      // It is a write, so a tab asks at most once per 5 minutes instead of on every reload of the list (Realtime, filters, focus).
-      if (Date.now() - lastEscalationCall >= ESCALATION_CALL_EVERY_MS) {
-        lastEscalationCall = Date.now();
-        await db().rpc('escalate_overdue_tickets').then(() => undefined, () => undefined);
-      }
-      // With teamIds (Super Admin / Department Head looking at one sub-department): only those teams' tickets.
-      const none = ['00000000-0000-0000-0000-000000000000'];
-      let tq = db().from('support_tickets').select('*').order('updated_at', { ascending: false }).limit(1000);
-      if (teamIds) tq = tq.in('team_id', teamIds.length ? teamIds : none);
-      const updatesOf = (scopedIds: string[] | null) => {
-        let uq = db().from('support_ticket_updates').select('*').order('created_at', { ascending: true }).limit(5000);
-        if (scopedIds) uq = uq.in('ticket_id', scopedIds.length ? scopedIds : none);
-        return uq;
-      };
-      // Reads that do not depend on each other travel together: the tickets, the read markers and (when not narrowed to some teams) the
-      // history go out at once; the customers' names (and the history of a narrowed list) need the tickets' ids, so they follow together.
+      // the read markers go out with the list (their own small request); the list itself is shared with every other ticket list of this
+      // tab that asks at the same moment (src/lib/sharedLoad.ts), unless this reload follows the person's own change
       const readsDone = reloadReads().catch(() => undefined);
-      const allUpdates = teamIds ? null : updatesOf(null);
-      const [t, uAll] = await Promise.all([tq, allUpdates]);
-      const rows = t.data || [];
-      const ids = [...new Set(rows.map((r: any) => r.customer_id))];
-      const [u, c] = await Promise.all([
-        uAll ?? updatesOf(rows.map((r: any) => r.id)),
-        ids.length ? db().from('customers').select('id, name, customer_code, company, phone, email').in('id', ids) : null
-      ]);
-      const firstError = t.error || u.error;
-      if (firstError) throw new Error(cleanDbError(firstError.message));
-      const cust = new Map<string, CustomerInfo>();
-      (c?.data || []).forEach((x: any) => cust.set(x.id, { name: x.name, code: x.customer_code, company: x.company, phone: x.phone, email: x.email }));
+      const { rows, updates: history, customers } = await sharedLoad(`tickets:${teamKey ?? '*'}`, () => fetchTickets(teamIds), fresh);
       await readsDone;
-      setTickets(rows.map((r: any) => toTicket(r, cust)));
-      setUpdates((u.data || []).map(toUpdateRow));
+      setTickets(rows.map((r: any) => toTicket(r, customers)));
+      setUpdates(history.map(toUpdateRow));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load tickets.');
@@ -588,21 +598,25 @@ export function useTickets(teamIds?: string[]): TicketData {
 
   // One load at a time: a burst of reasons to reload (two tables changing together, the tab getting both "focus" and "visible" when it
   // comes back) joins the load in flight and causes at most one more after it, instead of one full download each.
-  const flight = useRef<{ running: Promise<void> | null; again: boolean }>({ running: null, again: false });
+  const flight = useRef<{ running: Promise<void> | null; again: boolean; fresh: boolean }>({ running: null, again: false, fresh: false });
   // the newest loader: a load that started for one team selection finishes, and the one that follows it reads the selection of now
   const latestLoad = useRef(load);
   latestLoad.current = load;
-  const reload = useCallback((): Promise<void> => {
+  const run = useCallback((fresh: boolean): Promise<void> => {
     const f = flight.current;
     if (f.running) {
       f.again = true;
+      f.fresh = f.fresh || fresh;
       return f.running;
     }
+    f.fresh = fresh;
     f.running = (async () => {
       try {
         do {
+          const wantFresh = f.fresh;
           f.again = false;
-          await latestLoad.current();
+          f.fresh = false;
+          await latestLoad.current(wantFresh);
         } while (f.again);
       } finally {
         f.running = null;
@@ -610,23 +624,27 @@ export function useTickets(teamIds?: string[]): TicketData {
     })();
     return f.running;
   }, []);
+  // what the screens call after an action of the person's own: always a new download, so the change is on screen
+  const reload = useCallback((): Promise<void> => run(true), [run]);
+  // mounting, a live change, the tab coming back: may share the download another ticket list of this tab has under way
+  const refresh = useCallback((): Promise<void> => run(false), [run]);
 
   useEffect(() => {
-    void reload();
-  }, [reload, teamKey]);
-  useRealtime('support_tickets', () => void reload());
-  useRealtime('support_ticket_updates', () => void reload());
+    void refresh();
+  }, [refresh, teamKey]);
+  useRealtime('support_tickets', () => void refresh());
+  useRealtime('support_ticket_updates', () => void refresh());
   useRealtime('support_ticket_reads', () => void reloadReads());
   // No timer: a tab that comes back into view catches up (SLA deadlines may have passed meanwhile).
   useEffect(() => {
-    const onVisible = () => document.visibilityState === 'visible' && void reload();
+    const onVisible = () => document.visibilityState === 'visible' && void refresh();
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onVisible);
     return () => {
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onVisible);
     };
-  }, [reload]);
+  }, [refresh]);
   return { tickets, updates, reads, loading, error, reload };
 }
 
