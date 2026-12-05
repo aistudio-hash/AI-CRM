@@ -274,6 +274,18 @@ ok('Sheet Upload: the Team Lead sees the lead in their own My Leads');
 await tlPage.context().close();
 current = sh;
 
+// SALES-001: the Hot and Cold Leads cards open the Lead List with a way back to the dashboard
+for (const [card, tab] of [['stat-hot-leads', /Hot Leads/], ['stat-cold-leads', /Cold Leads/]]) {
+  await page(sh, 'Overview');
+  await sh.getByTestId(card).click();
+  await sh.getByTestId('lead-list-back').waitFor({ timeout: 15000 }).catch(() => fail(`${card}: the Lead List opened from the card has no back button`));
+  await expect(await sh.getByRole('tab', { name: tab, selected: true }).count() === 1, `${card}: the list opens on its own filter`);
+  await sh.getByTestId('lead-list-back').click();
+  await sh.getByTestId('stat-total-leads').waitFor({ timeout: 15000 }).catch(() => fail(`${card}: Back did not return to the dashboard`));
+  ok(`${card}: Back returns to the dashboard`);
+}
+await page(sh, 'Lead List');
+await expect(await sh.getByTestId('lead-list-back').count() === 0, 'Lead List opened from the menu has no back button (it is the page itself)');
 // ------------------------------------------------------------------ 4. Lead List
 await page(sh, 'Lead List');
 await sh.getByRole('tab', { name: /Hot Leads/ }).waitFor({ timeout: 15000 });

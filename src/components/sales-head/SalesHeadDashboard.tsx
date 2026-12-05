@@ -160,7 +160,7 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'operations' && operationsHead && <OperationsDashboard />}
       {page === 'unified-supervision' && operationsHead && <UnifiedSupervisionPage />}
       {page === 'overview' && <SalesOverview go={go} />}
-      {page === 'leads-list' && <LeadList key={intent.n} initialFilter={intent.filter} go={go} />}
+      {page === 'leads-list' && <LeadList key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />}
       {page === 'leads-assign' && <LeadAssign />}
       {page === 'sheet-upload' && <LeadAssign title="Sheet Upload" />}
       {(page === 'my-leads' || page === 'my-potential' || page === 'my-onboarding' || page === 'my-part-payments') && (
