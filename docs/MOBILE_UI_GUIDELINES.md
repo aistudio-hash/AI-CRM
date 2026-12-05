@@ -117,7 +117,7 @@ The colour values of each token are now set per theme: see *Light and Dark Mode*
 | --- | --- |
 | `slate-*` | Page, borders, text |
 | `blue-*` / `indigo-*` | The brand colour: primary actions, links, active tints |
-| `navy-*` | The navigation panel, the sign-in brand panel, avatars |
+| `navy-*` | The navigation panel, avatars |
 | `cyan-*` | The light accent: small highlights |
 | `emerald-*` / `amber-*` / `rose-*` / `sky-*` | Status: success, warning, error, Cold leads (tint + ink) |
 
@@ -129,12 +129,13 @@ The colour values of each token are now set per theme: see *Light and Dark Mode*
 * **Global defaults** (`src/index.css`, the "Enterprise defaults" block): checkboxes, radios and sliders in the primary colour, light
   native date pickers, a placeholder colour, short colour transitions on controls, aligned figures in tables and a quiet hover on table
   rows. Each rule is inside `:where()`, so it has no specificity: a class a page sets always wins.
-* **Sign-in.** On large screens a solid brand panel names what the CRM is for (no figures); the form on the right is unchanged.
+* **Sign-in.** The sign-in form, centred under the Amuwa logo on every screen size (the side panel was removed with the colour themes).
 * Still solid colours only (see *Visual style* above): no gradients and no glass on the new pieces.
 
 ## Light and Dark Mode (2026-12)
 
-Every staff screen has a **Light Mode** (the default) and a **Dark Mode**. The sun / moon button in the top bar (`ThemeToggle` in
+Every staff screen has a **Light Mode** and a **Dark Mode**; *Colour themes* below adds more themes of each kind and the picker. The
+table shows Cream & Orange and Premium Blue. The sun / moon button in the top bar (`ThemeToggle` in
 `src/components/layout/shell.tsx`, also in the department `Header.tsx`) switches the whole CRM at once with a short colour fade (none when
 the device asks for reduced motion). The client portal (`/client`), public booking and set-password pages keep their own look.
 
@@ -157,8 +158,8 @@ the device asks for reduced motion). The client portal (`/client`), public booki
 * `bg-white` becomes the dark card in Dark Mode; `text-white` stays white. Coloured text (`text-*-500/600/700`) reads an "ink" variable:
   a deeper orange in Light Mode so it is readable on white, a light shade in Dark Mode so it is readable on the cards.
 * A solid fill (`bg-blue-600`, `bg-slate-900`, a coloured banner) keeps its colour and the light text inside it in Dark Mode.
-* The sidebar and the sign-in brand panel (`.app-nav`, `.app-brand-panel`) use classes made for a dark panel; in Light Mode
-  `src/index.css` gives them charcoal text, a light orange active row and light lines.
+* The sidebar (`.app-nav`) uses classes made for a dark panel; in the themes with a light sidebar (`html.nav-light`) `src/index.css`
+  gives them the theme's `--nav-*` colours: dark text, a tinted active row and light lines.
 * `theme-light` on a block always shows Light Mode (the invoice and quotation previews). Printing always uses Light Mode.
 * Cold leads use `sky-*` (a real blue), so they stay apart from the orange brand colour and the amber of Mediocre.
 
@@ -169,3 +170,27 @@ screen and the first paint. Nothing is stored on the server. `src/main.tsx` appl
 **For new screens.** Use the normal token classes (`bg-white`, `slate-*`, `blue-*`, status colours) and check both modes. Avoid
 hard-coded hex colours (`text-[#...]`, inline `style` colours): they do not follow the theme. When a colour must be set in code (an SVG
 chart), use `rgb(var(--c-blue-600))` or `currentColor` with a text class.
+
+## Colour themes (2026-12)
+
+There are eight colour themes, four light and four dark. Each is one entry in `THEMES` in `tailwind.config.js` (its neutrals, brand
+colour, sidebar and accent, plus for a dark theme its page, card and solid-fill colours) and one entry in `THEMES` in `src/lib/theme.ts`
+(its name, swatch and phone bar colour, and whether its sidebar is light).
+
+| Light themes | Dark themes |
+| --- | --- |
+| **Royal Purple** (default): lavender page `#F7F5FC`, light lilac sidebar, violet `#7C3AED` buttons | **Midnight Green** (default): page `#0B120E`, jungle sidebar `#0E1A12`, emerald `#2F8F55` buttons, mint highlights |
+| **Cream & Orange**: pale cream yellow page, light cream sidebar, pumpkin `#FF8237` buttons | **Premium Blue**: deep navy page `#0B1220`, royal blue `#2563EB` buttons |
+| **Classic Navy**: cool grey page, deep navy sidebar `#0B1836`, electric blue `#2556F0` buttons | **Charcoal Orange**: charcoal page `#111111`, pumpkin buttons |
+| **Forest Green**: sage page, bottle green sidebar `#15291F`, emerald `#3C7A4E` buttons | **Deep Plum**: plum page `#120E1A`, violet `#7C3AED` buttons |
+
+* **Choosing.** The palette button in the top bar (`ThemePicker` in `src/components/layout/shell.tsx`) lists every theme with a swatch.
+  The sun / moon button (`ThemeToggle`) goes to the person's dark theme and back to their light theme: the last ones they picked, else
+  Midnight Green and Royal Purple. On a phone the top bar has no room for both, so only the palette button shows.
+* **Remembering.** Per signed-in person in the browser: `amuwa.theme.<user id>` (the theme) and `amuwa.theme.<user id>.light` /
+  `.dark` (where the switch goes), plus the same keys without the id (`amuwa_theme_mode`) for the sign-in screen and the first paint.
+  With nothing remembered the CRM opens in Royal Purple. Printing and the invoice / quotation previews use Royal Purple too.
+* **On the page.** `html[data-theme]` names the theme, `html.dark` marks a dark theme (and the `dark:` classes), `html.nav-light` a
+  light theme with a light sidebar. `:root` keeps the Cream & Orange values for pages outside the theme switch.
+* **Adding a theme.** Add it to both `THEMES` lists, check every dashboard in it (light: text readable on white; dark: no white
+  surfaces), and keep the status colours (green, amber, red, sky for Cold leads) readable.
