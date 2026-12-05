@@ -29,17 +29,19 @@ import { DemoSchedulePage } from './DemoSchedulePage';
 import { AssignedLeadsPage } from './AssignedLeadsPage';
 import { useOpenSyncRequest } from './syncEvents';
 import { ScopePage } from './ScopePage';
+import { DigitalProfilePage } from './DigitalProfilePage';
+import { ResearchWorkspacePage } from './ResearchWorkspacePage';
 import { SubscriptionsPage } from './SubscriptionsPage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 
-export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management';
+export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
 /** The pages of the Business Associate pages that also take a client (and document) to open. */
 type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
 type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
-export interface BaTarget { contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
+export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
 /**
@@ -73,7 +75,8 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   // the leads the Telecallers handed over and their demos (20270327000100), both read from the same records the Telecaller sees
   { id: 'assigned-leads', label: 'Assigned Leads', icon: Inbox },
   { id: 'demo-management', label: 'Demo Management', icon: Video },
-  { id: 'tasks', label: 'BA Tasks', icon: ClipboardList },
+  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270403000100)
+  { id: 'tasks', label: 'Lead Pipeline', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
   { id: 'scope', label: 'Scope of Project', icon: FileSignature },
@@ -100,7 +103,7 @@ const SECTIONS_OF_NAV = [
 const SEGMENT: Record<Section, string> = {
   ...FIELD_VISIT_SEGMENT,
   home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
-  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management',
+  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management', 'digital-profile': 'digital-profile', research: 'research',
   quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
   customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
   settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
@@ -196,7 +199,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           )}
           {page === 'assigned-leads' && <AssignedLeadsPage key={key} mode="leads" go={go} initialContactId={target.contactId} />}
           {page === 'demo-management' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} />}
-          {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} />}
+          {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} initialFilter={target.filter} />}
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
             <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={next => open(next)} />
           )}
@@ -214,6 +217,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
+          {page === 'digital-profile' && <DigitalProfilePage key={key} go={go} initialContactId={target.contactId} />}
+          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}

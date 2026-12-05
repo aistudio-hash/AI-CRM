@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -33,11 +33,14 @@ export class BusinessAssociateRepository {
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });
   }
-  reassign(contactId: string, assigneeId: string) { return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId }); }
-
-  contacts(i: { search?: string; stage?: string; page: number; pageSize: number }) {
-    return this.rpc<BaContactList>('ba_contacts_list', { p_search: i.search || null, p_stage: i.stage ?? null, p_page: i.page, p_page_size: i.pageSize });
+  reassign(contactId: string, assigneeId: string, reason: string | null) {
+    return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId, p_reason: reason });
   }
+
+  contacts(i: { search?: string; stage?: string; filter?: string; page: number; pageSize: number }) {
+    return this.rpc<BaContactList>('ba_contacts_list', { p_search: i.search || null, p_stage: i.stage ?? null, p_page: i.page, p_page_size: i.pageSize, p_filter: i.filter ?? null });
+  }
+  logContact(id: string, channel: string, note: string | null) { return this.rpc<BaContactDetail>('ba_contact_log', { p_id: id, p_channel: channel, p_note: note }); }
   contact(id: string) { return this.rpc<BaContactDetail>('ba_contact_get', { p_id: id }); }
   updateContact(id: string, fields: Record<string, unknown>) { return this.rpc<BaContactDetail>('ba_contact_update', { p_id: id, p_fields: fields }); }
   addNote(id: string, note: string) { return this.rpc<{ ok: true }>('ba_contact_note_add', { p_id: id, p_note: note }); }
@@ -74,6 +77,19 @@ export class BusinessAssociateRepository {
   researchPauseTavily(contactId: string) { return this.rpc<null>('ba_research_pause_tavily', { p_contact: contactId }); }
   researchLatest(contactId: string) { return this.rpc<BaClientResearch | null>('ba_research_latest', { p_contact: contactId }); }
 
+  // Digital Profile (website and social checks)
+  digitalProfileBegin(contactId: string) { return this.rpc<DigitalProfileBegin>('ba_digital_profile_begin', { p_contact: contactId }); }
+  digitalProfileRecord(contactId: string, r: { website: string | null; source: string | null; analysis: unknown; social: unknown }) {
+    return this.rpc<BaDigitalProfile>('ba_digital_profile_record', { p_contact: contactId, p_website: r.website, p_source: r.source, p_analysis: r.analysis, p_social: r.social });
+  }
+  digitalProfileLatest(contactId: string) { return this.rpc<BaDigitalProfile | null>('ba_digital_profile_latest', { p_contact: contactId }); }
+  researchRequest(contactId: string) { return this.rpc<BaResearchJob>('ba_research_request', { p_contact: contactId }); }
+  researchRetry(contactId: string) { return this.rpc<BaResearchJob>('ba_research_retry', { p_contact: contactId }); }
+  researchCancel(contactId: string) { return this.rpc<BaResearchJob>('ba_research_cancel', { p_contact: contactId }); }
+  researchStatus(contactId: string) { return this.rpc<BaResearchStatus>('ba_research_status', { p_contact: contactId }); }
+  researchPitch(contactId: string) { return this.rpc<BaResearchPitch | null>('ba_research_pitch_get', { p_contact: contactId }); }
+  saveResearchPitch(contactId: string, reportId: string | null, body: string) { return this.rpc<BaResearchPitch>('ba_research_pitch_save', { p_contact: contactId, p_report: reportId, p_body: body }); }
+
   scopeContext(contactId: string) { return this.rpc<ScopeContext>('ba_scope_context', { p_contact: contactId }); }
   scopes(contactId: string) { return this.rpc<BaScopeRow[]>('ba_scope_list', { p_contact: contactId }); }
   scope(id: string) { return this.rpc<BaScope>('ba_scope_get', { p_id: id }); }
@@ -96,6 +112,13 @@ export interface FileRecord { bucket: string; path: string; provider: string; re
 export interface StoredFile { bucket: string; path: string; provider: string | null; fileName: string }
 const fileArgs = (id: string, f: FileRecord) => ({ p_id: id, p_bucket: f.bucket, p_path: f.path, p_provider: f.provider, p_ref: f.reference, p_etag: f.etag, p_size: f.size });
 
+export interface DigitalProfileBegin {
+  business: string | null;
+  city: string | null;
+  scopeWebsite: string | null;
+  researchWebsite: string | null;
+  researchSources: { url: string; title?: string }[];
+}
 export interface ResearchBegin {
   cached: BaClientResearch | null;
   key?: string;

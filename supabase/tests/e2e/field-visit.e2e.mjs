@@ -145,7 +145,7 @@ await dlg.locator('#lead-company').fill('Kavya Stores');
 await dlg.locator('#lead-phone').fill('9811234570');
 await dlg.locator('#lead-address').fill('5 Brigade Road, Bengaluru');
 await dlg.locator('[aria-label="Interested service"] button').first().click();
-await dlg.getByRole('radio', { name: 'Warm' }).click();
+await dlg.getByRole('radio', { name: 'Mediocre' }).click();
 await dlg.getByRole('button', { name: 'Add Lead' }).dblclick();
 await t1.getByTestId('fv-page-MINE').waitFor({ timeout: 15000 }).catch(() => fail('Add Lead: the My Leads page did not open after saving'));
 await t1.locator('[data-testid="fv-lead-row"]', { hasText: 'Kavya Field Lead' }).waitFor({ timeout: 15000 }).catch(() => fail('Add Lead: the new lead is not in My Leads'));
@@ -275,7 +275,7 @@ await sh.screenshot({ path: `${OUT}/fv-4-assign.png` });
 const b1 = await loginGeo('fv.ba@amuwa.com', 'aside nav button');
 await b1.waitForURL(/\/business-associate\/dashboard\//, { timeout: 15000 }).catch(() => fail('the Business Associate did not land on /business-associate/dashboard/…: ' + b1.url()));
 labels = await menuLabels(b1);
-await expect(['Dashboard', 'Leads', 'BA Tasks', 'Quotation', 'Demo Schedule', 'Scope of Project', 'Field Visit'].every(l => labels.includes(l)), 'Business Associate: the existing menu is kept and Field Visit is added', labels);
+await expect(['Dashboard', 'Leads', 'Assigned Leads', 'Quotation', 'Demo Schedule', 'Scope of Project', 'Field Visit'].every(l => labels.includes(l)), 'Business Associate: the existing menu is kept and Field Visit is added', labels);
 await fvNav(b1, 'Field Visit');
 await expect(JSON.stringify(await groupOf(b1)) === JSON.stringify(NAV_ORDER), 'Business Associate: the same ten pages', await groupOf(b1));
 await fvNav(b1, 'Department Head Assigned Leads');
@@ -333,7 +333,7 @@ await b1.locator('[data-testid="fv-visit-row"]', { hasText: 'Rahul Lead One' }).
 // ------------------------------------------------------------------ 4. The Sales Team Member (works in the unified Sales dashboard, the Business Associate dashboard)
 const r1 = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
 labels = await menuLabels(r1);
-await expect(['Dashboard', 'Leads', 'My Customers', 'Field Visit', 'BA Tasks'].every(l => labels.includes(l)), 'Sales Team Member: the unified Sales menu has the Sales pages, the Business Associate pages and Field Visit', labels);
+await expect(['Dashboard', 'Leads', 'My Customers', 'Field Visit', 'Assigned Leads'].every(l => labels.includes(l)), 'Sales Team Member: the unified Sales menu has the Sales pages, the Business Associate pages and Field Visit', labels);
 await fvNav(r1, 'Field Visit');
 await expect(JSON.stringify(await groupOf(r1)) === JSON.stringify(NAV_ORDER), 'Sales Team Member: the same ten pages', await groupOf(r1));
 await fvNav(r1, 'Field Visit Overview');

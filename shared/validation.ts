@@ -55,6 +55,8 @@ import {
   SALES_LEAD_FILTERS,
   SALES_TASK_FILTERS,
   BA_STAGES,
+  BA_LEAD_FILTERS,
+  BA_CONTACT_CHANNELS,
   DEMO_MODES,
   DEMO_STATUSES,
   DEMO_WORKFLOW_STATUSES,
@@ -1952,7 +1954,7 @@ export const telecallerLeadSchema = z
     leadSource: leadCreateSchema.shape.leadSource,
     notes: leadCreateSchema.shape.notes,
     services: serviceCodes.min(1, 'Select the service the customer is interested in.'),
-    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Warm or Cold.' }) }),
+    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Mediocre or Cold.' }) }),
     callStatus: z.enum(CALL_STATUSES, { errorMap: () => ({ message: 'Choose the call status.' }) }),
     followUpDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional())
   })
@@ -1965,7 +1967,11 @@ export const telecallerLeadUpdateSchema = telecallerLeadSchema.partial().extend(
 
 
 // ---- Business Associate ----
-export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), ...pageParams }).strict();
+export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), filter: z.enum(BA_LEAD_FILTERS).optional(), ...pageParams }).strict();
+/** "Log contact" on an assigned lead (20270403000100). */
+export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
+/** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
+export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),
@@ -1977,7 +1983,7 @@ export const baContactUpdateSchema = z
   .refine(v => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the note.') }).strict();
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
-export const baReassignSchema = z.object({ assigneeId: uuidSchema }).strict();
+export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
 
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
@@ -2028,6 +2034,8 @@ export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });
 // Business Associate: client research (web). force = search again even when a result of the last 30 days is stored.
 export const baResearchSchema = z.object({ force: z.boolean().optional() }).strict();
+// Business Associate: Digital Profile. website = the address to check; left out, the Scope profile's (or a verified research) website is used.
+export const baDigitalProfileSchema = z.object({ website: trimmed(300).optional() }).strict();
 
 const instant = z.string().datetime({ offset: true, message: 'Enter a valid date and time.' });
 const baDemoFields = z.object({

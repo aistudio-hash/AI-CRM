@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { DemoDayPanel } from '../demo-pipeline/DemoDayPanel';
-import { CalendarClock, ChevronLeft, ChevronRight, Eye, List, Plus } from 'lucide-react';
+import { CalendarClock, ChevronLeft, ChevronRight, Eye, List, Microscope, Plus } from 'lucide-react';
 import type { BaDemo, DemoStatus } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
@@ -29,7 +29,7 @@ const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getH
 const live = (d: BaDemo) => d.status === 'SCHEDULED' || d.status === 'RESCHEDULED';
 
 /** Demo Schedule: book, move, cancel and complete client demos. Invitations and reminders are NOT sent from here: the meeting is recorded in the CRM only. */
-export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: string; openNew?: boolean }> = ({ initialContactId, openNew }) => {
+export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: string; openNew?: boolean }> = ({ go, initialContactId, openNew }) => {
   const [demos, setDemos] = useState<BaDemo[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -106,7 +106,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
       </Card>
 
       {form && <DemoForm demo={form.demo} date={form.date} contactId={form.contactId} onClose={() => setForm(null)} onSaved={(d, created) => changed(created ? `The demo with ${d.client} is scheduled.` : d.status === 'RESCHEDULED' ? 'The demo was rescheduled.' : 'The demo was updated.')} />}
-      {detail && !form && !finish && <DemoDetail demo={detail} onClose={() => setDetail(null)} onEdit={() => { setForm({ demo: detail }); }} onFinish={status => setFinish({ demo: detail, status })} onAuthorised={d => { setDetail(d); setDemos(list => list && list.map(x => (x.id === d.id ? d : x))); }} />}
+      {detail && !form && !finish && <DemoDetail demo={detail} onClose={() => setDetail(null)} onEdit={() => { setForm({ demo: detail }); }} onFinish={status => setFinish({ demo: detail, status })} onAuthorised={d => { setDetail(d); setDemos(list => list && list.map(x => (x.id === d.id ? d : x))); }} onResearch={() => go('research', { contactId: detail.contactId })} />}
       {finish && <FinishDialog demo={finish.demo} status={finish.status} onClose={() => setFinish(null)} onDone={d => changed(`The demo was marked ${STATUS_LABEL[d.status].toLowerCase()}.${finish.status === 'COMPLETED' && finishTick.current && !d.authorisedPersonAttended ? ' The authorised-person tick was not saved: open the demo and tick it again.' : ''}`)} onTick={v => { finishTick.current = v; }} />}
     </div>
   );
@@ -149,7 +149,7 @@ const CalendarView: React.FC<{ month: Date; setMonth: (d: Date) => void; demos: 
   );
 };
 
-const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => void; onFinish: (s: 'COMPLETED' | 'CANCELLED') => void; onAuthorised: (d: BaDemo) => void }> = ({ demo: d, onClose, onEdit, onFinish, onAuthorised }) => (
+const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => void; onFinish: (s: 'COMPLETED' | 'CANCELLED') => void; onAuthorised: (d: BaDemo) => void; onResearch: () => void }> = ({ demo: d, onClose, onEdit, onFinish, onAuthorised, onResearch }) => (
   <Dialog title={d.title} description={`${d.client}${d.company ? ` · ${d.company}` : ''}`} onClose={onClose}>
     <div className="flex items-center gap-2"><StatusBadge s={d.status} />{d.rescheduleCount > 0 && <span className="text-xs text-slate-500">Rescheduled {d.rescheduleCount}×</span>}</div>
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
@@ -161,6 +161,7 @@ const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => vo
     {d.status === 'COMPLETED' && <AuthorisedTick demo={d} onChanged={onAuthorised} />}
     <div className="flex flex-wrap justify-end gap-2 pt-1">
       <button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button>
+      <button type="button" className={tcBtn.secondary} onClick={onResearch}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
       {live(d) && <>
         <button type="button" className={tcBtn.secondary} onClick={() => onFinish('CANCELLED')}>Cancel demo</button>
         <button type="button" className={tcBtn.secondary} onClick={onEdit}>Edit / Reschedule</button>

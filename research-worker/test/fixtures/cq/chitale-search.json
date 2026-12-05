@@ -1,0 +1,642 @@
+{
+ "model": "claude-haiku-5-5",
+ "stop_reason": "end_turn",
+ "usage": {
+  "input_tokens": 27643,
+  "cache_creation_input_tokens": 0,
+  "cache_read_input_tokens": 0,
+  "cache_creation": {
+   "ephemeral_5m_input_tokens": 0,
+   "ephemeral_1h_input_tokens": 0
+  },
+  "output_tokens": 3352,
+  "output_tokens_details": {
+   "thinking_tokens": 1311
+  },
+  "service_tier": "standard",
+  "inference_geo": "global",
+  "speed": "standard",
+  "server_tool_use": {
+   "web_search_requests": 3,
+   "web_fetch_requests": 0
+  }
+ },
+ "content": [
+  {
+   "type": "thinking"
+  },
+  {
+   "type": "server_tool_use",
+   "name": "web_search",
+   "input": {
+    "query": "Chitale Bandhu Mithaiwale Pune"
+   }
+  },
+  {
+   "type": "server_tool_use",
+   "name": "web_search",
+   "input": {
+    "query": "Chitale Bandhu Mithaiwale Pune Instagram"
+   }
+  },
+  {
+   "type": "server_tool_use",
+   "name": "web_search",
+   "input": {
+    "query": "best restaurants, cafes and food shops in Pune rating reviews"
+   }
+  },
+  {
+   "type": "web_search_tool_result",
+   "content": [
+    {
+     "type": "web_search_result",
+     "title": "CHITALE BANDHU MITHAIWALE, Pune - 759/54 Fergussion College Rd ...",
+     "url": "https://www.tripadvisor.in/Restaurant_Review-g297654-d8034043-Reviews-Chitale_Bandhu_Mithaiwale-Pune_Pune_District_Maharashtra.html",
+     "page_age": "3022 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://en.wikipedia.org/wiki/Chitale_Bandhu_Mithaiwale",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://in.linkedin.com/company/chitale-bandhu-mithaiwale",
+     "page_age": "2917 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://www.facebook.com/CBM1950/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu",
+     "url": "https://www.chitalebandhu.in/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale, Pune University, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-pune-university",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale, Warje, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-warje",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale, Sadashiv Peth, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-1-sadashiv-peth",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Menu of Chitale Bandhu Mithaiwale, R Deccan Mall, Pune",
+     "url": "https://magicpin.in/Pune/R-Deccan-Mall/Restaurant/Chitale-Bandhu-Mithaiwale/store/83188/menu",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "page_age": "2653 days ago"
+    }
+   ]
+  },
+  {
+   "type": "web_search_tool_result",
+   "content": [
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale Sus (@chitale.bandhu_sus) • Instagram ...",
+     "url": "https://www.instagram.com/chitale.bandhu_sus/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://www.instagram.com/chitale.bandhu_wakadstore/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://en.wikipedia.org/wiki/Chitale_Bandhu_Mithaiwale",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://in.linkedin.com/company/chitale-bandhu-mithaiwale",
+     "page_age": "2917 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale",
+     "url": "https://www.facebook.com/CBM1950/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu",
+     "url": "https://www.chitalebandhu.in/",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale, Dhankawadi, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-dhankawadi",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "page_age": "2653 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale Shop in Pune, Maharashtra",
+     "url": "http://www.chitalegroup.com/Media%20Gallery/Group%20Video%20Gallery/Chitale%20Bandhu%20Mithaiwale%20shop%20in%20Pune",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Chitale Bandhu Mithaiwale in Aundh, Pune",
+     "url": "https://www.allaboutcity.in/pune/chitale-bandhu-mithaiwale-aundh-pune-bsid00056590",
+     "page_age": null
+    }
+   ]
+  },
+  {
+   "type": "web_search_tool_result",
+   "content": [
+    {
+     "type": "web_search_result",
+     "title": "THE 10 BEST Cafés in Pune (Updated 2026) - Tripadvisor",
+     "url": "https://www.tripadvisor.co.uk/Restaurants-g297654-c8-Pune_Pune_District_Maharashtra.html",
+     "page_age": "2507 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "THE 10 BEST Cafés in Pune (Updated 2026) - Tripadvisor",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-c8-Pune_Pune_District_Maharashtra.html",
+     "page_age": "4563 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "The 10 Best Cafés for Lunch in Pune - Tripadvisor",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-c8-zfp30-Pune_Pune_District_Maharashtra.html",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "The 10 Best Cafés with Outdoor Seating in Pune - Tripadvisor",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-c8-zfp6-Pune_Pune_District_Maharashtra.html",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "The 10 Best Late Night Cafés in Pune - Tripadvisor",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-c8-zfp8-Pune_Pune_District_Maharashtra.html",
+     "page_age": "2448 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "THE 10 BEST Restaurants in Pune (Updated October 2026)",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-Pune_Pune_District_Maharashtra.html",
+     "page_age": "1423 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "Restaurants in Pune: See 5,868 restaurants with 69,484",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-oa60-Pune_Pune_District_Maharashtra.html",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "THE 10 BEST Cheap Eats in Pune - Tripadvisor",
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-zfp16-Pune_Pune_District_Maharashtra.html",
+     "page_age": null
+    },
+    {
+     "type": "web_search_result",
+     "title": "Best Restaurants in Pune — Compare 30 Top-Rated Spots — WIB",
+     "url": "https://wibest.in/restaurants/pune/",
+     "page_age": "177 days ago"
+    },
+    {
+     "type": "web_search_result",
+     "title": "29 best cafes in pune (2026) - i visited all of them, honest reviews",
+     "url": "https://www.rahul.biz/blog/best-cafes-in-pune-honest-review",
+     "page_age": "247 days ago"
+    }
+   ]
+  },
+  {
+   "type": "thinking"
+  },
+  {
+   "type": "text",
+   "text": "[OWN] Chitale Bandhu Mithaiwale | Official website | web: "
+  },
+  {
+   "type": "text",
+   "text": "**Website**: http://www.chitalebandhu.in",
+   "citations": [
+    {
+     "url": "https://in.linkedin.com/company/chitale-bandhu-mithaiwale",
+     "title": "Chitale Bandhu Mithaiwale",
+     "cited_text": "Welcome to the world of taste & happiness | Since 1950 | Chitale Bandhu Mithaiwale, Established in 1950 is one of the leading manufacturers of Indian ..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " (LinkedIn company page)\n\n[OWN] Chitale Bandhu Mithaiwale | Sadashiv Peth, 777 Bajirao Road HQ outlet | Facebook: the page lists "
+  },
+  {
+   "type": "text",
+   "text": "Page 777, Sadashiv Peth., Pune, India, Maharashtra",
+   "citations": [
+    {
+     "url": "https://www.facebook.com/CBM1950/",
+     "title": "Chitale Bandhu Mithaiwale",
+     "cited_text": "# Chitale Bandhu Mithaiwale\nChitale Bandhu Mithaiwale\n\n## Intro\n**Page** · Food & beverage CHITALE BANDHU MITHAIWALE is responsible for this Page 777,..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " and a "
+  },
+  {
+   "type": "text",
+   "text": "Price Range · $$",
+   "citations": [
+    {
+     "url": "https://www.facebook.com/CBM1950/",
+     "title": "Chitale Bandhu Mithaiwale",
+     "cited_text": "# Chitale Bandhu Mithaiwale\nChitale Bandhu Mithaiwale\n\n## Intro\n**Page** · Food & beverage CHITALE BANDHU MITHAIWALE is responsible for this Page 777,..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; no follower or rating count appeared in the results.\n\n[OWN] Chitale Bandhu Mithaiwale | Pune University outlet | Zomato: "
+  },
+  {
+   "type": "text",
+   "text": "4.4",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-pune-university",
+     "title": "Chitale Bandhu Mithaiwale, Pune University, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.4\n\nMithai, Desserts\n\n+919000000005\n\n## Order Online\n### More Info\n#### Report an error in this listing\n##### Direction\n\n..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; no review count shown in the result.\n\n[OWN] Chitale Bandhu Mithaiwale | Warje outlet | Zomato: "
+  },
+  {
+   "type": "text",
+   "text": "4.5",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-warje",
+     "title": "Chitale Bandhu Mithaiwale, Warje, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.5\n\n874\n\nMithai, Street Food, Maharashtrian\n\n101, Survey 116, Spark Avenue, Near Rahul Park, Warje, Pune\n\nCloses in 35 mi..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ", with "
+  },
+  {
+   "type": "text",
+   "text": "874",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-warje",
+     "title": "Chitale Bandhu Mithaiwale, Warje, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.5\n\n874\n\nMithai, Street Food, Maharashtrian\n\n101, Survey 116, Spark Avenue, Near Rahul Park, Warje, Pune\n\nCloses in 35 mi..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " shown beside the rating (label not visible in the result).\n\n[OWN] Chitale Bandhu Mithaiwale | Sadashiv Peth outlet | Zomato: "
+  },
+  {
+   "type": "text",
+   "text": "4.4",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-1-sadashiv-peth",
+     "title": "Chitale Bandhu Mithaiwale, Sadashiv Peth, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.4\n\nMithai, Street Food, Maharashtrian\n\n362, Opposite Vitthal Mandir Dattawadi, Sadashiv Peth, Pune\n\nOpen now 11am – 10pm..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; "
+  },
+  {
+   "type": "text",
+   "text": "₹300 for two",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-1-sadashiv-peth",
+     "title": "Chitale Bandhu Mithaiwale, Sadashiv Peth, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.4\n\nMithai, Street Food, Maharashtrian\n\n362, Opposite Vitthal Mandir Dattawadi, Sadashiv Peth, Pune\n\nOpen now 11am – 10pm..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; no review count shown.\n\n[OWN] Chitale Bandhu Mithaiwale | Dhankawadi outlet | Zomato: Dining Ratings "
+  },
+  {
+   "type": "text",
+   "text": "4.3",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-dhankawadi",
+     "title": "Chitale Bandhu Mithaiwale, Dhankawadi, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\nDining Ratings\n\n4.3\n\n75\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\nShop 16, Tirupati Comlex, Dhankawadi, Pune\n..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " and "
+  },
+  {
+   "type": "text",
+   "text": "75",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-dhankawadi",
+     "title": "Chitale Bandhu Mithaiwale, Dhankawadi, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\nDining Ratings\n\n4.3\n\n75\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\nShop 16, Tirupati Comlex, Dhankawadi, Pune\n..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " (count label not visible); the page says "
+  },
+  {
+   "type": "text",
+   "text": "See all 65 Chitale Bandhu Mithaiwale outlets in Pune",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-dhankawadi",
+     "title": "Chitale Bandhu Mithaiwale, Dhankawadi, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\nDining Ratings\n\n4.3\n\n75\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\nShop 16, Tirupati Comlex, Dhankawadi, Pune\n..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ".\n\n[OWN] Chitale Bandhu | Deccan Gymkhana (759/54) outlet | Zomato: "
+  },
+  {
+   "type": "text",
+   "text": "4.5",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "cited_text": "# Chitale Bandhu\n4.5\n\n728\n\nDining Ratings\n\n4.6\n\n8,344\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\n759/54, Deccan Gymkhana, Pune\n\nOpen now 8..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " with "
+  },
+  {
+   "type": "text",
+   "text": "728",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "cited_text": "# Chitale Bandhu\n4.5\n\n728\n\nDining Ratings\n\n4.6\n\n8,344\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\n759/54, Deccan Gymkhana, Pune\n\nOpen now 8..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " shown; a separate block on the same page shows "
+  },
+  {
+   "type": "text",
+   "text": "4.6",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "cited_text": "# Chitale Bandhu\n4.5\n\n728\n\nDining Ratings\n\n4.6\n\n8,344\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\n759/54, Deccan Gymkhana, Pune\n\nOpen now 8..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " and "
+  },
+  {
+   "type": "text",
+   "text": "8,344",
+   "citations": [
+    {
+     "url": "https://www.zomato.com/pune/chitale-bandhu-mithaiwale-deccan-gymkhana",
+     "title": "Chitale Bandhu, Deccan Gymkhana, Pune",
+     "cited_text": "# Chitale Bandhu\n4.5\n\n728\n\nDining Ratings\n\n4.6\n\n8,344\n\nDelivery Ratings\n\nMithai, Street Food, Maharashtrian\n\n759/54, Deccan Gymkhana, Pune\n\nOpen now 8..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ", with labels that are not clear in the text.\n\n[OWN] Chitale Bandhu Mithaiwale | R Deccan Mall, FC Road outlet | magicpin: "
+  },
+  {
+   "type": "text",
+   "text": "4.3 (3579)",
+   "citations": [
+    {
+     "url": "https://magicpin.in/Pune/R-Deccan-Mall/Restaurant/Chitale-Bandhu-Mithaiwale/store/83188/menu",
+     "title": "Menu of Chitale Bandhu Mithaiwale, R Deccan Mall, Pune",
+     "cited_text": "# Chitale Bandhu Mithaiwale\n4.3 (3579)·R Deccan Mall, FC Road, Pune·Open now·8:30 AM – 8:30 PM\n\nPure Veg Mithai Street Food Ice Cream Desserts Takeawa..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; Open 8:30 AM – 8:30 PM.\n\n[OWN] Chitale Bandhu Mithaiwale | FC Road (Fergusson College Rd) outlet | Tripadvisor: "
+  },
+  {
+   "type": "text",
+   "text": "rated 4.4 of 5 on Tripadvisor",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.in/Restaurant_Review-g297654-d8034043-Reviews-Chitale_Bandhu_Mithaiwale-Pune_Pune_District_Maharashtra.html",
+     "title": "CHITALE BANDHU MITHAIWALE, Pune - 759/54 Fergussion College Rd ...",
+     "cited_text": "Chitale Bandhu Mithaiwale, Pune: See 64 unbiased reviews of Chitale Bandhu Mithaiwale, rated 4.4 of 5 on Tripadvisor and ranked #109 of 2,761 restaura..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " from "
+  },
+  {
+   "type": "text",
+   "text": "64 unbiased reviews",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.in/Restaurant_Review-g297654-d8034043-Reviews-Chitale_Bandhu_Mithaiwale-Pune_Pune_District_Maharashtra.html",
+     "title": "CHITALE BANDHU MITHAIWALE, Pune - 759/54 Fergussion College Rd ...",
+     "cited_text": "Chitale Bandhu Mithaiwale, Pune: See 64 unbiased reviews of Chitale Bandhu Mithaiwale, rated 4.4 of 5 on Tripadvisor and ranked #109 of 2,761 restaura..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ".\n\n[OWN] Chitale Bandhu Mithaiwale | Aundh outlet | AllAboutCity directory: listed as "
+  },
+  {
+   "type": "text",
+   "text": "Open 24 Hours",
+   "citations": [
+    {
+     "url": "https://www.allaboutcity.in/pune/chitale-bandhu-mithaiwale-aundh-pune-bsid00056590",
+     "title": "Chitale Bandhu Mithaiwale in Aundh, Pune",
+     "cited_text": "Find Chitale Bandhu Mithaiwale in Aundh, Pune\n\n# Chitale Bandhu Mithaiwale\n\n  ^Claim This Business Sweet Shops\n\nAundh, Pune **+912000000004** **Open 2..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; no rating or review count shown (\"Reviews not available right now\").\n\n[OWN] Chitale Bandhu Mithaiwale | Sadashiv Peth/Bajirao Road HQ | LinkedIn company page: "
+  },
+  {
+   "type": "text",
+   "text": "3,147 followers on LinkedIn",
+   "citations": [
+    {
+     "url": "https://in.linkedin.com/company/chitale-bandhu-mithaiwale",
+     "title": "Chitale Bandhu Mithaiwale",
+     "cited_text": "Welcome to the world of taste & happiness | Since 1950 | Chitale Bandhu Mithaiwale, Established in 1950 is one of the leading manufacturers of Indian ..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ".\n\n[OWN] Chitale Bandhu Mithaiwale | Sus branch | Instagram (@chitale.bandhu_sus): "
+  },
+  {
+   "type": "text",
+   "text": "93 Followers, 5 Following, 198 Posts",
+   "citations": [
+    {
+     "url": "https://www.instagram.com/chitale.bandhu_sus/",
+     "title": "Chitale Bandhu Mithaiwale Sus (@chitale.bandhu_sus) • Instagram ...",
+     "cited_text": "93 Followers, 5 Following, 198 Posts - See Instagram photos and videos from Chitale Bandhu Mithaiwale Sus (@chitale.bandhu_sus)\n\n93 Followers, 5 Follo..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ".\n\n[OWN] Chitale Bandhu Mithaiwale | Wakad branch | Instagram (@chitale.bandhu_wakadstore): "
+  },
+  {
+   "type": "text",
+   "text": "354 Followers, 45 Following, 66 Posts",
+   "citations": [
+    {
+     "url": "https://www.instagram.com/chitale.bandhu_wakadstore/",
+     "title": "Chitale Bandhu Mithaiwale",
+     "cited_text": "354 Followers, 45 Following, 66 Posts - See Instagram photos and videos from Chitale Bandhu Mithaiwale | Wakad Branch (@chitale.bandhu_wakadstore)\n\n35..."
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": ".\n\n[NOTFOUND] Swiggy listing for Chitale Bandhu in Pune: no result appeared in the searches.\n\n[NOTFOUND] Practo listing: no result appeared in the searches.\n\n[NOTFOUND] Justdial listing: no result appeared in the searches.\n\n[NOTFOUND] Google Business Profile rating and review count: not returned by the searches; I did not run a separate Google search.\n\n[NOTFOUND] Main (non-branch) Chitale Bandhu Instagram account with its follower count: only branch accounts appeared.\n\n[NOTFOUND] Facebook follower or like count for CBM1950: not shown in the results.\n\n[RIVAL] Vohuman Cafe | Camp, Pune | Tripadvisor: "
+  },
+  {
+   "type": "text",
+   "text": "4.3 of 5 bubbles (338 reviews)",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.co.uk/Restaurants-g297654-c8-Pune_Pune_District_Maharashtra.html",
+     "title": "THE 10 BEST Cafés in Pune (Updated 2026) - Tripadvisor",
+     "cited_text": "Vohuman Cafe\n\n4.3\n\n4.3 of 5 bubbles\n\n(338 reviews)\n\nThe best cheese omelette along with bun maska and a hot tea made our day. "
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; the cafe's own online channels were not visible in the results.\n\n[RIVAL] Vaishali Restaurant | Pune (area not shown in results) | Tripadvisor: "
+  },
+  {
+   "type": "text",
+   "text": "4.2",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-Pune_Pune_District_Maharashtra.html",
+     "title": "THE 10 BEST Restaurants in Pune (Updated October 2026)",
+     "cited_text": "Vaishali Restaurant\n\n4.2\n\n4.2 of 5 bubbles\n\n(2,314 reviews)"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": " with "
+  },
+  {
+   "type": "text",
+   "text": "(2,314 reviews)",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-Pune_Pune_District_Maharashtra.html",
+     "title": "THE 10 BEST Restaurants in Pune (Updated October 2026)",
+     "cited_text": "Vaishali Restaurant\n\n4.2\n\n4.2 of 5 bubbles\n\n(2,314 reviews)"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; its online channels were not visible in the results.\n\n[RIVAL] Pune Baking Company | Pune (area not shown in results) | Tripadvisor: "
+  },
+  {
+   "type": "text",
+   "text": "4.8 of 5 bubbles (275 reviews)",
+   "citations": [
+    {
+     "url": "https://www.tripadvisor.in/Restaurants-g297654-c8-Pune_Pune_District_Maharashtra.html",
+     "title": "THE 10 BEST Cafés in Pune (Updated 2026) - Tripadvisor",
+     "cited_text": "Pune Baking Company\n\n4.8\n\n4.8 of 5 bubbles\n\n(275 reviews)\n\nGreat Cakes & Tasty Food.\n\n"
+    }
+   ]
+  },
+  {
+   "type": "text",
+   "text": "; its online channels were not visible in the results."
+  }
+ ]
+}
