@@ -14,22 +14,24 @@ import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents'
 import { navigateTo } from '../../utils/router';
 import { useWorkTasks } from '../../lib/workTasks';
 import { useSupportInvoices, useTickets } from '../../lib/support';
-import { CustomerProfile, CustomersPage } from './CustomersPage';
-import { TasksPage } from './TasksPage';
-import { AddCustomerPage } from './AddCustomerPage';
-import { TicketsWithDesk } from './DeskTickets';
-import { InvoicesPage } from './InvoicesPage';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { HandoverBoard } from '../handover/HandoverBoard';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
-import { DeliveryQueue } from '../delivery/DeliveryQueue';
-import { ClientDocumentsReview } from '../client-portal/ClientDocumentsReview';
-import { ClientActivityManager } from '../client-portal/ClientActivityManager';
-import { ExistingCustomerImport } from '../support/ExistingCustomerImport';
-import { RechargesPage } from '../recharges/RechargesPage';
 import { toast } from '../feedback/AppFeedback';
+import { CustomerProfile, CustomersPage } from './CustomersPage';
+import { lazyPage } from '../../lib/lazyPage';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
+const AddCustomerPage = lazyPage(() => import('./AddCustomerPage'), 'AddCustomerPage');
+const TicketsWithDesk = lazyPage(() => import('./DeskTickets'), 'TicketsWithDesk');
+const InvoicesPage = lazyPage(() => import('./InvoicesPage'), 'InvoicesPage');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
+const DeliveryQueue = lazyPage(() => import('../delivery/DeliveryQueue'), 'DeliveryQueue');
+const ClientDocumentsReview = lazyPage(() => import('../client-portal/ClientDocumentsReview'), 'ClientDocumentsReview');
+const ClientActivityManager = lazyPage(() => import('../client-portal/ClientActivityManager'), 'ClientActivityManager');
+const ExistingCustomerImport = lazyPage(() => import('../support/ExistingCustomerImport'), 'ExistingCustomerImport');
+const RechargesPage = lazyPage(() => import('../recharges/RechargesPage'), 'RechargesPage');
 
 export type SupportPage = 'customers' | 'my-clients' | 'tasks' | 'add-customer' | 'import' | 'tickets' | 'invoices' | 'notifications' | 'chat' | 'raise-issue' | 'work-reports' | PipelineSection | 'delivery' | 'client-documents' | 'client-calendar' | 'recharges';
 

@@ -967,3 +967,12 @@ From the December 2026 architecture audit (`docs/architecture/ARCHITECTURE_AUDIT
 Both migrations are safe to run twice and touch no data. The code works before they are run (the order of accounts is then the old
 one, and the calls list the old speed). To go back: re-run `croc_sync_due` from `20270307000100` and `croc_calls_search` from
 `20270402000100`.
+
+## Sync status no longer slows down with the number of calls (migration `20270408000100`)
+
+`croc_sync_status` (the Super Admin's *Synchronization* step: *Stored* and *Not attributed*) asked for every stored call, follow-up and lead
+whether its Crocodial user had a mapping in effect at that time, with one small query per record. On 2,000,000 calls (scratch database)
+the page took 102 seconds; a signed-in request is cancelled after 8, so the page would have stopped opening at roughly 150,000 calls. The
+same rule is now applied to all records at once: 2.2 seconds on the same data, the same JSON
+(`supabase/tests/crocodial_sync_status_fast_test.sql` compares it with the previous function). Safe to run twice, no data touched. To
+go back: re-run `croc_sync_status` from `20270115000200`.
