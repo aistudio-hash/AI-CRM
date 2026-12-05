@@ -7,7 +7,7 @@ import { aiStudioApi } from '../../lib/api/aiStudio';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { openFromNotification } from '../issues/issueEvents';
-import { DashboardShell, groupNavItems, type ShellNavGroup } from '../layout/shell';
+import { DashboardShell, groupNavItems, navStyles, type ShellNavGroup } from '../layout/shell';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
 import { AiStudioOverviewPage } from './AiStudioOverview';
@@ -86,8 +86,8 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       user={{ name: user?.name || 'Managing Director', role: 'Managing Director' }}
       onSignOut={() => void logout()}
       footerExtra={
-        <button type="button" onClick={onExit} className="w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm font-semibold text-blue-700 hover:bg-blue-50">
-          <ArrowLeft className="w-[18px] h-[18px]" aria-hidden="true" /> Back to Managing Director
+        <button type="button" onClick={onExit} className={navStyles.item(false)}>
+          <ArrowLeft className={navStyles.icon(false)} aria-hidden="true" /> Back to Managing Director
         </button>
       }
       topLeft={<div className="hidden lg:block text-sm text-slate-500">AI Studio · Department Head workspace</div>}

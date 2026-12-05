@@ -105,3 +105,27 @@ Every other measured screen had no sideways scrolling at any of the 9 widths.
 * **Visual style debt:** about 112 gradients, 83 glass (`backdrop-blur`) effects and 198 `rounded-3xl` uses remain. They are mostly in
   `src/components/departments/*`. Changing them all in one pull request would conflict with every open branch, so they are cleaned up
   area by area, each in its own small pull request (see `RELEASE_PLAN.md`).
+
+## Visual identity: navy navigation, electric-blue primary (2026-12)
+
+The whole CRM takes its colours, radii and shadows from `tailwind.config.js`, so the identity is set there and every dashboard follows
+without page-by-page edits. Pages keep using the normal classes (`slate-*`, `blue-*`, `emerald-*`, `amber-*`, `rose-*`).
+
+| Token | Use | Values |
+| --- | --- | --- |
+| `slate-*` | Page, borders, text | page `#F4F6FA`, borders `#E2E7EF`, muted text `#637087`, ink `#111A2E` |
+| `blue-*` / `indigo-*` | Primary actions, links, active tints | primary `#2556F0`, tint `#EEF3FF`, ink on tint `#1B43C6` |
+| `navy-*` (new) | The navigation panel, the sign-in brand panel, avatars | panel `#0B1836` (`navy-900`) |
+| `cyan-*` | The accent: the active marker in the navigation, small highlights | marker `#22C3E0` |
+| `emerald-*` / `amber-*` / `rose-*` | Status: success, warning, error (tint + ink) | muted tones, readable on white |
+
+* **Navigation.** Every sidebar uses `navStyles` from `src/components/layout/shell.tsx`: the shell's own menu, the department sidebar
+  (`layout/Sidebar.tsx`), the Team Member menu and the Sales leads sub-menu. The active row has a light tint and a cyan marker on its left
+  edge. Something new rendered inside a sidebar must use `navStyles` (light text on navy), not the page classes.
+* **Brand.** `BrandMark` (the Amuwa mark on a white tile) is used wherever the logo is small: the sidebar brand block and the department
+  top bar. The full logo (`AmuwaLogo`) stays for the places it is large.
+* **Global defaults** (`src/index.css`, the "Enterprise defaults" block): checkboxes, radios and sliders in the primary colour, light
+  native date pickers, a placeholder colour, short colour transitions on controls, aligned figures in tables and a quiet hover on table
+  rows. Each rule is inside `:where()`, so it has no specificity: a class a page sets always wins.
+* **Sign-in.** On large screens a solid navy panel names what the CRM is for (no figures); the form on the right is unchanged.
+* Still solid colours only (see *Visual style* above): no gradients and no glass on the new pieces.
