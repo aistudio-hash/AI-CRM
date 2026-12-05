@@ -938,3 +938,32 @@ confirmation, permission and database call is the same, and the CEO's page keeps
   badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
 
 The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.
+
+## Sync schedule, account order and the calls list (migrations `20270407000100`, `20270407000200`)
+
+From the December 2026 architecture audit (`docs/architecture/ARCHITECTURE_AUDIT.md`, CROC-01 to CROC-03, DB-01, DB-02).
+
+- **The hourly sync is hourly.** `croc_sync_due` skips a connection synced within the interval it is given. The server passed the whole
+  setting (60 minutes), but a run stamps its connection a few seconds *after* its tick, so at the next tick the stamp was a few seconds
+  younger than an hour and the connection was "not due yet": every second tick was skipped. The server now passes the setting less half a
+  5-minute tick (`dueInterval` in `server/crocodial/sync.ts`: 3,450 seconds for the default). To see the real gaps on a database: block 17
+  of `supabase/maintenance/performance_diagnostics.sql`.
+- **Two accounts at a time, oldest sync first.** A scheduled run read the accounts one after another, in the order they were created,
+  inside one time budget; with five accounts the last ones were the ones cut off. Each account has its own token and its own rows, so a
+  run now reads two side by side (`CONNECTION_CONCURRENCY`), and `croc_sync_due` returns never-synced accounts first, then the one whose
+  last run is oldest. One account failing still never stops the others.
+- **A Refresh never starts the full re-read.** The weekly full re-read rewrites every stored row of an account. It was started by any
+  read of a single connection, which included an employee's *Sync My Data* / *Sync My Team*; it is now started only by the Super Admin's
+  **Sync now**, as this document always said.
+- **A lead's calls have their index.** Two earlier migrations meant to replace `crocodial_ext_calls_lead` with (connection, lead, call
+  time newest first) but reused the existing index's name with `create index if not exists`, so nothing changed. The index now exists as
+  `crocodial_ext_calls_lead_recent`; the old one is dropped.
+- **The calls list is faster and answers exactly as before.** When a request does not filter or sort by the lead (tag, stage, Crocodial
+  status, linked / unlinked), `croc_calls_search` reads the calls per person through the existing index, counts and sorts them on their
+  own, and looks up the lead, link, customer and tag for the rows of the page only. On 2,000,000 calls (scratch database): a Team
+  Member's list 459 → 54 ms, the Super Admin's 30-day list 1,502 → 414 ms (`docs/architecture/PERFORMANCE_BASELINE.md` §3.1). The total
+  stays exact. `supabase/tests/crocodial_calls_fast_path_test.sql` compares the new function with the previous one for 1,232 requests.
+
+Both migrations are safe to run twice and touch no data. The code works before they are run (the order of accounts is then the old
+one, and the calls list the old speed). To go back: re-run `croc_sync_due` from `20270307000100` and `croc_calls_search` from
+`20270402000100`.

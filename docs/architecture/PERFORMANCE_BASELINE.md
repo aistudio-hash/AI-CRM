@@ -1,0 +1,182 @@
+# Performance baseline and benchmarks (December 2026)
+
+What was measured, under which conditions, before and after the changes on this branch, and what could **not** be measured. Findings
+are in `ARCHITECTURE_AUDIT.md`.
+
+## 1. What these numbers are, and are not
+
+| Kind | Meaning here |
+| --- | --- |
+| **Measured, scratch database** | A local PostgreSQL 16.15 on the audit machine, built from every migration, one connection, warm cache (the third run of each query), `fsync` off. Good for ratios between "before" and "after" on the same machine. **Not** what users will see: no network, no concurrency, different hardware from the Contabo server |
+| **Measured, build** | `npm run build` on this branch; gzip level 6 |
+| **Counted from code** | Requests per screen, read from the source, not observed in a browser |
+| **Not measured** | Everything on the live system: page load, LCP, INP, CLS, TTFB, API P50 / P95 / P99, throughput, error rate, Worker time, the Cloudflare → Contabo latency, CPU, memory, steal time, disk latency, connection use, behaviour during a Crocodial sync. The live CRM, the test site, the Supabase endpoint and the server were not reachable from the audit environment. Section 5 says how to collect them |
+
+No production figure appears in this document, and no load test was run against any deployed system.
+
+## 2. Frontend
+
+### 2.1 JavaScript bundle (measured, build)
+
+| | Before | After this branch |
+| --- | --- | --- |
+| JavaScript files | 276 | 277 |
+| All JavaScript, raw | 6,404,879 B | 6,406,954 B |
+| CSS, raw | 499,304 B | unchanged |
+| Entry `index` | 45.7 KB raw / 15.9 KB gzip | same |
+| `vendor-react` | 141.0 KB / 45.3 KB | same |
+| `vendor-supabase` | 226.7 KB / 58.7 KB | same |
+| `App` (the staff shell) | 303.8 KB / 86.0 KB | 304.8 KB / 86.4 KB |
+| shared chunk Rollup names `useChatUnread` | 199.7 KB / 53.0 KB | same |
+
+This branch does **not** reduce the bundle (it adds about 1 KB for the fixes). Bundle work is FE-02 in the roadmap.
+
+What each role downloads before its landing screen is usable (measured from the chunk graph of the same build: every chunk reachable
+through static imports):
+
+| Role | Dashboard's own chunks, raw / gzip | Total with the shell, raw / gzip |
+| --- | --- | --- |
+| The shell every staff user loads (entry, `App`, vendors, shared chunks) | | 1,079 KB / 307 KB |
+| Sales Head | 1,535 KB / 463 KB | 2,614 KB / 771 KB |
+| Unified dashboard | 1,425 KB / 430 KB | 2,505 KB / 737 KB |
+| Department Head | 1,382 KB / 411 KB | 2,462 KB / 718 KB |
+| Support Lead | 1,262 KB / 382 KB | 2,342 KB / 689 KB |
+| Support Member | 902 KB / 281 KB | 1,982 KB / 588 KB |
+| Team Member | 747 KB / 235 KB | 1,827 KB / 542 KB |
+| Super Admin | 544 KB / 164 KB | 1,624 KB / 472 KB |
+| Accounts | 499 KB / 145 KB | 1,579 KB / 452 KB |
+| Telecaller | 362 KB / 120 KB | 1,442 KB / 428 KB |
+
+### 2.2 Largest chunks (measured, build)
+
+`App` 304 KB, `WabastorePanel` 227 KB, `vendor-supabase` 227 KB, `useChatUnread` 200 KB, `ClientApp` 168 KB,
+`BusinessAssociateDashboard` 163 KB, `InvoiceRequests` 148 KB, `vendor-react` 141 KB, `MeetingsPage` 140 KB, `HRDepartmentPanel` 129 KB,
+`AccountsDashboard` 122 KB, `jszip` 98 KB.
+
+### 2.3 Requests at staff sign-in, before any dashboard call (counted from code)
+
+`GET /me`; `POST` sign-in report; department scopes (Department Heads only); departments; latest 100 `crm_leads` (direct read) plus a
+channel; notifications list and unread count plus a channel; chat settings, then chat key status; attendance reminder settings;
+pending notices; bug-report access; notice unread count; chat unread plus a channel; work-report context; a device check after 4 s.
+**About 12 to 14 API calls, one direct read, three channels.** Each API call is two round trips to the database server
+(`api_session` and the query), so sign-in alone costs roughly 25 to 30 Cloudflare → Contabo round trips.
+
+Landing screens add (counted from code): Super Admin about 1 call; Team Lead 3 to 4; Telecaller 2 to 3; Accounts 4 plus the desk;
+Department Head about 4 API calls plus 9 to 10 direct reads; Team Member about 2 API calls plus 7 direct reads of 500 rows each; Support
+Member and Support Lead about 3 API calls plus about 13 direct reads.
+
+## 3. Database
+
+### 3.1 Crocodial lists at scale (measured, scratch database)
+
+Data: `scripts/perf/seed-crocodial.sql` on top of the test organization: 5 connections, 140 mappings (28 people on each connection),
+**2,000,000 calls** spread over the last 278 days (216,830 in the last 30 days), 300,000 Crocodial leads, 30,000 verified links. The
+seed inserts calls in an order unrelated to their time, which is the worst case for reading by index; real calls arrive roughly in
+time order. Timing: `scripts/perf/bench-crocodial.sh` (each query three times, the third shown), milliseconds.
+
+`croc_calls_search`, the Calls list (`GET /crocodial/calls`), before and after migration `20270407000200`:
+
+| Who | Request | Before | After | |
+| --- | --- | ---: | ---: | --- |
+| Super Admin | last 30 days, newest, page 1 | 1,502 | 414 | 3.6× |
+| Super Admin | last 30 days, newest, page 50 | 1,101 | 379 | 2.9× |
+| Super Admin | all 2,000,000 calls ("last 365 days"), page 1 | 5,383 | 4,418 | 1.2× |
+| Super Admin | 30 days, longest first | 1,095 | 450 | 2.4× |
+| Super Admin | 30 days, connected and outgoing only | 633 | 264 | 2.4× |
+| Super Admin | 30 days, linked leads only (takes the previous path) | 372 | 263 to 404 | unchanged path |
+| Department Head | last 30 days, newest, page 1 | 1,075 | 434 | 2.5× |
+| Department Head | all calls, page 1 | 4,159 | 3,186 | 1.3× |
+| Team Member | last 30 days, newest, page 1 | 459 | 54 | 8.5× |
+| Team Member | last 30 days, newest, page 50 | 533 | 65 | 8.2× |
+| Team Member | all own calls, page 1 | 590 | 295 | 2.0× |
+| Team Member | 30 days, longest first | 561 | 44 | 12.8× |
+| Team Member | 30 days, connected and outgoing only | 327 | 41 | 8.0× |
+
+Why: before, the planner read the whole call table and joined each call to its lead, link, customer and tag before counting. After,
+calls are read per person through the existing index and the four lookups run for the 20 rows shown. The work now follows the calls
+**of the period and of the people the caller may see**, not the size of the table, which is what matters as the table grows for
+years. The answers are identical (`supabase/tests/crocodial_calls_fast_path_test.sql`: 1,232 requests compared, all the same).
+
+Honest limits:
+
+- The whole-company, whole-history view is still 3 to 4.4 s here, because the list shows an **exact** total and so must visit every
+  matching call. That is close to the 8-second limit Supabase sets for a signed-in request. If such a view becomes common, the choices
+  are a shorter maximum period, an "over 10,000" total, or a daily summary table (roadmap §5).
+- A request that filters or sorts by the lead (tag, stage, Crocodial status, linked) takes the previous path and is no faster.
+
+Other calls measured on the same data (unchanged by this branch): a person's own Crocodial leads, page 1: under 1 ms; filter options:
+10 to 72 ms.
+
+### 3.2 Customers and leads under row security (earlier measurement, still valid)
+
+`docs/PERFORMANCE_AUDIT.md` (November 2026, 101,222 customers on a scratch database) measured the set-based row-security rewrite:
+Department Head lead count 27,343 → 39 ms, page of leads 29,005 → 37 ms, `customer_pipeline_counts()` 62,945 → 69 ms. Those changes
+are in place; they were not re-measured here. Remaining from that audit: search (`ilike`) 0.2 to 0.5 s, `customer_summary()` 0.14 to
+0.48 s.
+
+### 3.3 Schema facts (measured, scratch database)
+
+376 tables, all with row security; 1,102 indexes; 143 policies; 2,755 functions; 245 triggers; 38 tables published to Realtime; 474
+foreign keys without a supporting index (most are audit columns that are never filtered on); 1 exact duplicate index and 1 index that
+was never created (both handled by migration `20270407000100`).
+
+### 3.4 Database calls per API request (counted from code)
+
+| Request | Before | After |
+| --- | --- | --- |
+| Any staff request, before the handler | 1 (`api_session`) | 1 |
+| Typical read | 1 + 1 | same |
+| `GET /pipeline/customers/:id` | 1 + 1 + 5 in parallel + up to 3 in a row (**up to 5 waits**) | 1 + 1 + 8 in parallel (**3 waits**) |
+| Any successful write under `/pipeline/customers/*` | handler + at least 2 dispatch calls and the sends, before the answer | handler only; the dispatch runs after the answer |
+| `POST /users`, any write under `/employee-requests/*`, `/accounts/finance/*` | + the mail dispatch before the answer | after the answer |
+| `GET /pipeline/leads/tag-counts` | up to 60 to 120 | unchanged (API-02) |
+| Payment with invoice | about 15 to 17 | unchanged (API-03) |
+
+Tickets list in the browser (`useTickets`): 4 waits in a row (tickets → history → customers → read markers), now 2 (tickets, history
+and read markers together; then customers). Marking one ticket read used to re-download up to 1,000 tickets and 5,000 history rows on
+every open screen of that person; it now re-reads only the read markers. A tab that comes back to the front used to run the whole
+download twice (it gets both a focus and a visibility event); it now runs once.
+
+### 3.5 Crocodial sync (counted from code, not observed)
+
+| | Before | After |
+| --- | --- | --- |
+| Real interval at the default "every 60 minutes" | about 120 minutes (inferred; confirm with block 17 of `performance_diagnostics.sql`) | 60 minutes |
+| Accounts per scheduled run | one after another, creation order, 25 s budget | two at a time, oldest sync first, same budget |
+| Idle run, per account | at least 6 Crocodial calls (1.2 s apart) and about 17 database calls | same per account |
+| Full re-read (rewrites every row of an account) | Super Admin's Sync now **and any employee's Refresh**, when a week has passed | Sync now only |
+
+## 4. Performance budgets (proposed)
+
+Targets to hold new work to. They are proposals until the live baseline of section 5 exists.
+
+| Budget | Proposed limit | Today |
+| --- | --- | --- |
+| Database round trips per interactive API request (after `api_session`) | 1 for a read, 2 for a write; anything above needs a reason in the pull request | most endpoints meet it; exceptions are listed in the audit (API-02, API-03, API-05, API-06) |
+| API calls on a landing screen, after the shell | at most 4 | Department Head, Team Member, Support dashboards exceed it |
+| Shell calls at sign-in | at most 5 | 12 to 14 |
+| Rows downloaded by one list request | at most 100 (server paging) | the browser-side ticket, task and invoice hooks read 500 to 5,000 |
+| JavaScript before the landing screen is usable | at most 350 KB gzip for any role | 428 KB (Telecaller) to 771 KB (Sales Head) |
+| Crocodial accounts read at the same time | 2 | 2 |
+| Scheduled jobs at the same time on the database | 1 heavy job (sync, reconcile, backup) at a time | not enforced across job types |
+
+Response-time targets from the brief (dashboard under 2 s, common read P95 under 300 ms, complex filter P95 under 800 ms, LCP 2.5 s,
+INP 200 ms, CLS 0.1) cannot be judged without live measurements; see below.
+
+## 5. Collecting the live baseline (needs the owner)
+
+1. **Server:** on the Contabo host, `bash scripts/ops/contabo-readonly-diagnostics.sh > server-report.txt 2>&1`. Read-only; prints
+   no secrets.
+2. **Database:** paste `supabase/maintenance/performance_diagnostics.sql` into Studio's SQL editor one block at a time during a normal
+   working hour. Read-only. Block 10 (top statements by total time) and block 17 (real Crocodial sync gaps) are the two that decide
+   the next priorities.
+3. **API timings:** the Worker already writes one JSON line per request with the time taken (`server/app.ts`, `API_ACCESS_LOG`).
+   Cloudflare dashboard → the `ai-crm` Worker → Logs: export a working day, then P50 / P95 / P99 per route pattern.
+4. **Round-trip latency Cloudflare → Contabo:** `GET /api/v1/health/database` reports how long the database took to answer one tiny
+   query from the Worker. Twenty calls a few seconds apart give the floor every database call pays.
+5. **Browser:** on the test site, per role, with the browser's network panel open: `localStorage.setItem('crm.apiDebug', '1')`, reload,
+   open the landing screen, then `crmApiReport()` in the console (calls sent, shared and average time per route). Lighthouse (mobile
+   profile) on the sign-in page and one dashboard for LCP, INP and CLS.
+6. **Load test:** only against the testing environment, never production, after confirming it has its own database. A k6 script that
+   signs in test accounts and replays the request mix of step 3 at 10, 25, 50, 100 and 200 concurrent users, with outbound e-mail and
+   WhatsApp in test mode, while watching `vmstat` and `docker stats` on the server.
