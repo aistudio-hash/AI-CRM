@@ -8362,7 +8362,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && Object.values(created).every((c: any) => r.json.data.items.some((m: any) => m.id === c.id && m.status === 'ACTIVE')), 'the new members are in the Team Lead\'s Team Members list at once', r.json.data.total);
   r = await api('dh', 'GET', '/users?pageSize=100');
   check(Object.values(created).every((c: any) => r.json.data.items.some((m: any) => m.id === c.id)), 'and in the Department Head\'s');
-  check(Number((await db.query(`select count(*) c from public.audit_logs where action = 'USER_CREATED' and actor_id = $1`, [thProfile.id])).rows[0].c) >= 6, 'every creation is in the audit log with the Team Lead as the actor');
+  // the four Sales roles above and the plain member (Visit Sales was removed in 20270403000100: one creation fewer)
+  check(Number((await db.query(`select count(*) c from public.audit_logs where action = 'USER_CREATED' and actor_id = $1`, [thProfile.id])).rows[0].c) >= 5, 'every creation is in the audit log with the Team Lead as the actor');
 
   // ---- what a Team Lead cannot do, also straight through the API
   r = await api('th', 'POST', '/users', mk('tl.bad1@amuwa.com', { role: 'TEAM_HEAD' }));
