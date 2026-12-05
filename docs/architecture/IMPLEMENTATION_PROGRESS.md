@@ -16,7 +16,7 @@ Documents: `ARCHITECTURE_AUDIT.md` (findings and issue ids), `PERFORMANCE_BASELI
 | 3. Frontend | Batch 2: pages loaded on demand in six dashboards, shared downloads for tickets and tasks, legacy leads only where shown. Boot endpoint, Support Member / Team Member dashboards and the shell not started |
 | 4. Backend and database structure | Not started |
 | 5. Security hardening | SEC-04 fixed. SEC-01 to SEC-03 need the owner. Rest not started |
-| 6. Crocodial | CROC-01 to CROC-03 fixed. CROC-04 to CROC-06 not started |
+| 6. Crocodial | CROC-01 to CROC-03 fixed, the calls list and the sync status made fast. CROC-04 to CROC-06 not started |
 | 7. Server | Proposal written. Nothing applied. Waiting for diagnostics and approval |
 | 8. Scalability and reliability | Not started |
 | 9. Final validation | Not started |
@@ -110,6 +110,43 @@ Measured (build, gzip, total before a landing screen is usable): Sales Head 771 
 - **A page's "Loading" line**: a page opened for the first time shows it for the moment its code arrives; the dashboard's frame and menu
   stay. After a release, a tab that still has the old version reloads itself as it already did for other on-demand code
   (`src/lib/chunkReload.ts`).
+
+## Batch 3 (pull request into `staging`, December 2026)
+
+Batches 1 and 2 were merged (#412, #413). The two migrations of batch 1 and the one below are for the owner to run.
+
+### What changed
+
+| Issue | Change | Files |
+| --- | --- | --- |
+| DB-04 | `croc_sync_status` decides "not attributed" for all records at once instead of running a function per stored call | migration `20270408000100`, test `crocodial_sync_status_fast_test.sql` |
+| FE-02 | The Support Member dashboard loads its menu pages on demand (588 → 496 KB gzip before its landing screen) | `src/components/support-member/SupportMemberDashboard.tsx` |
+| TEST-02 | CI: the API and Worker suites run in their own job, beside the database suite. The existing job keeps its name in case it is a required check | `.github/workflows/ci.yml` |
+| Network | Smart Placement switched on for the **testing** Worker only, to measure whether running the Worker near the database shortens API calls | `wrangler.jsonc` (`env.staging`) |
+
+### Migration for the owner to run
+
+`supabase/migrations/20270408000100_croc_sync_status_set_based.sql` (safe to run twice, no data touched, no permission changed; the
+code does not depend on it).
+
+### Decisions made, and why
+
+- **No boot endpoint (FE-03).** Sign-in requests already travel side by side; merging them saves twelve sign-in checks in the database
+  but no waiting time, and one slow part would hold back the rest. The cheaper parts of FE-03 were done in batch 2.
+- **`chat_unread_summary` was examined and left** (DB-09): the obvious reordering does not help, and a set-based access rule needs live
+  figures to justify it.
+- **CROC-04 left** until the diagnostics show whether held links are being rewritten in production.
+- **Smart Placement only on the testing Worker.** It is reversible by deleting one block; production needs the comparison and approval.
+- **Unit tests are not in CI** (TEST-03). Not added here: the eight checks that already fail on `staging` would turn every pull
+  request red. They should be fixed by the owners of those areas first.
+
+### How to judge Smart Placement on the testing site
+
+1. Before this is deployed, note the `ms` of a few API access-log lines of the testing Worker (Cloudflare → `ai-crm-staging` → Logs) for
+   one read route, for example `GET /api/v1/me`.
+2. After deployment, use the testing site normally for a while (placement needs traffic before it decides), then compare the same route.
+   The response header `cf-placement` says where the Worker ran (`remote-...` when it was moved, `local-...` when not).
+3. If the times are not better, delete the `placement` block from `env.staging`.
 
 ## Outstanding risks
 

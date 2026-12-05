@@ -42,7 +42,7 @@ dashboards loaded on demand (`src/lib/lazyPage.tsx`) and JSZip loaded on first u
 | Unified dashboard | 737 KB | 529 KB | -28% |
 | Department Head | 718 KB | 488 KB | -32% |
 | Support Lead | 689 KB | 510 KB | -26% |
-| Support Member | 588 KB | 571 KB | -3% (not converted yet) |
+| Support Member | 588 KB | 496 KB | -16% (batch 3) |
 | Team Member | 542 KB | 519 KB | -4% (not converted yet) |
 | Super Admin | 472 KB | 475 KB | unchanged |
 | Accounts | 452 KB | 332 KB | -27% |
@@ -112,6 +112,18 @@ Honest limits:
   are a shorter maximum period, an "over 10,000" total, or a daily summary table (roadmap §5).
 - A request that filters or sorts by the lead (tag, stage, Crocodial status, linked) takes the previous path and is no faster.
 
+`croc_sync_status`, the Super Admin's Crocodial sync status (`GET /crocodial/sync`), before and after migration `20270408000100`, same
+data, as Super Admin:
+
+| | Before | After |
+| --- | ---: | ---: |
+| 2,000,000 calls, 300,000 leads, 5 connections | 102,466 ms | 2,176 ms |
+
+Before, a small query ran for every stored call, three times over, to decide whether its Crocodial user was mapped at the time. A signed-in
+request is cancelled after 8 seconds, so by simple proportion the page would have stopped opening at roughly 150,000 calls. After, the
+same question is answered for all rows at once. The two versions return the same JSON on this data and in
+`supabase/tests/crocodial_sync_status_fast_test.sql`.
+
 Other calls measured on the same data (unchanged by this branch): a person's own Crocodial leads, page 1: under 1 ms; filter options:
 10 to 72 ms.
 
@@ -164,7 +176,7 @@ Targets to hold new work to. They are proposals until the live baseline of secti
 | API calls on a landing screen, after the shell | at most 4 | Department Head, Team Member, Support dashboards exceed it |
 | Shell calls at sign-in | at most 5 | 12 to 14 |
 | Rows downloaded by one list request | at most 100 (server paging) | the browser-side ticket, task and invoice hooks read 500 to 5,000 |
-| JavaScript before the landing screen is usable | at most 350 KB gzip for any role | 332 KB (Accounts) to 571 KB (Support Member); it was 428 to 771 KB |
+| JavaScript before the landing screen is usable | at most 350 KB gzip for any role | 332 KB (Accounts) to 529 KB (Unified); it was 428 to 771 KB |
 | Crocodial accounts read at the same time | 2 | 2 |
 | Scheduled jobs at the same time on the database | 1 heavy job (sync, reconcile, backup) at a time | not enforced across job types |
 
