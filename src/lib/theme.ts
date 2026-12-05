@@ -36,7 +36,8 @@ export const THEMES: ThemeInfo[] = [
   { id: 'plum', name: 'Deep Plum', scheme: 'dark', swatch: ['#120E1A', '#171122', '#7C3AED'], bar: '#171122' }
 ];
 
-const DEFAULT: Record<ThemeScheme, ThemeId> = { light: 'light', dark: 'dark' };
+// the themes used until a person chooses their own: Royal Purple, and Midnight Green for the dark side of the sun / moon switch
+const DEFAULT: Record<ThemeScheme, ThemeId> = { light: 'royal', dark: 'midnight' };
 const LAST_KEY = 'amuwa_theme_mode';
 const userKey = (userId: string) => `amuwa.theme.${userId}`;
 
@@ -58,7 +59,7 @@ const store = (key: string, id: ThemeId) => {
   }
 };
 
-let current: ThemeId = 'light';
+let current: ThemeId = DEFAULT.light;
 let signedIn: string | null = null;
 const listeners = new Set<() => void>();
 
@@ -84,11 +85,11 @@ function apply(id: ThemeId, animate: boolean) {
   listeners.forEach(l => l());
 }
 
-/** Before the first render: the last theme used in this browser (Cream & Orange when there is none). */
+/** Before the first render: the last theme used in this browser (the default light theme when there is none). */
 export function initTheme(): void {
-  apply(read(LAST_KEY) ?? 'light', false);
+  apply(read(LAST_KEY) ?? DEFAULT.light, false);
   // printouts (an invoice, a report) are always in the default light theme
-  window.addEventListener('beforeprint', () => paint('light'));
+  window.addEventListener('beforeprint', () => paint(DEFAULT.light));
   window.addEventListener('afterprint', () => paint(current));
 }
 
@@ -125,7 +126,7 @@ const subscribe = (l: () => void) => {
 
 /** The current theme, re-rendering when it changes. */
 export function useTheme(): ThemeId {
-  return useSyncExternalStore(subscribe, () => current, () => 'light');
+  return useSyncExternalStore(subscribe, () => current, () => DEFAULT.light);
 }
 
 /** Whether the current theme is a dark one. */

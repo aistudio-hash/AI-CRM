@@ -426,12 +426,11 @@ html.theme-switching *::after {
 }
 
 /*
- * Light sidebar (themes with html.nav-light, such as Cream & Orange and Royal Purple, and the default theme before one is applied): the sidebar (.app-nav) and the sign-in brand
- * panel are a light panel (navy-900). Their classes were made for a dark panel (white text, white washes), so here those take the
+ * Light sidebar (themes with html.nav-light, such as Cream & Orange and Royal Purple, and the default theme before one is applied): the
+ * sidebar (.app-nav) is a light panel (navy-900). Its classes were made for a dark panel (white text, white washes), so here those take the
  * theme's --nav-* colours: dark text, a tinted active entry and light lines. Themes with a dark sidebar keep the classes as they are.
  */
-html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']),
-html:is(.nav-light, :not([data-theme])) .app-brand-panel {
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']) {
   color: rgb(var(--nav-text));
 }
 html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/\[0\.09\] {
@@ -443,19 +442,15 @@ html:is(.nav-light, :not([data-theme])) .app-nav :is(.hover\:bg-white\/\[0\.05\]
 html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/15 {
   background-color: rgb(var(--nav-count));
 }
-html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) .bg-white\/\[0\.07\] {
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/\[0\.07\] {
   background-color: rgba(36, 36, 36, 0.05);
 }
-html:is(.nav-light, :not([data-theme])) :is(.app-nav, .app-brand-panel) :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
 html:is(.nav-light, :not([data-theme])) .app-nav.border-white\/\[0\.06\] {
   border-color: rgb(var(--nav-line));
 }
 html:is(.nav-light, :not([data-theme])) .app-nav .text-amber-200 {
   color: #B45309;
-}
-/* the orange accents of the sign-in panel: readable on the cream panel */
-html:is(.nav-light, :not([data-theme])) .app-brand-panel :is(.text-cyan-300, .text-cyan-200) {
-  color: rgb(var(--nav-brand));
 }
 html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
   box-shadow: 0 0 0 1px rgb(var(--nav-line)), 0 2px 6px rgba(36, 36, 36, 0.06);

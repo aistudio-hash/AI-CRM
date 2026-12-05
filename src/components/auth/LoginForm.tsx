@@ -11,7 +11,6 @@ import {
   TrendingUp,
   Headphones,
   User,
-  ShieldCheck,
   Clock,
   ChevronDown,
   LogIn,
@@ -128,51 +127,12 @@ export const LoginForm: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex font-sans">
-      {/* The brand panel (large screens): the navigation colours and what the CRM is for. Decorative only: the form is on the right. */}
-      <aside className="hidden lg:flex w-[44%] max-w-[620px] shrink-0 relative overflow-hidden flex-col justify-between p-12 xl:p-14 app-brand-panel bg-navy-900 text-white" aria-hidden="true">
-        <div className="relative flex items-center gap-3">
-          <span className="w-12 h-12 rounded-xl bg-white flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
-            <img src="/favicon-192.png" alt="" className="w-8 h-8 object-contain" />
-          </span>
-          <div className="leading-tight">
-            <div className="text-lg font-extrabold tracking-tight">Amuwa</div>
-            <div className="text-xs text-navy-300">Corporation CRM</div>
-          </div>
-        </div>
-        <div className="relative max-w-md">
-          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200">
-            <ShieldCheck className="w-3.5 h-3.5" /> Staff workspace
-          </div>
-          <h1 className="mt-5 text-[34px] xl:text-[40px] leading-[1.1] font-extrabold tracking-[-0.025em]">
-            Every team, every customer, <span className="text-cyan-300">one workspace.</span>
-          </h1>
-          <p className="mt-4 text-[15px] leading-relaxed text-navy-200">
-            Sales, Support, HR and Accounts work from the same records, with each person seeing only their own scope.
-          </p>
-          <ul className="mt-8 space-y-3 text-sm text-navy-100">
-            {[
-              [TrendingUp, 'Leads, follow-ups and the sales pipeline'],
-              [Headphones, 'Customer support and onboarding'],
-              [Clock, 'Attendance, meetings and daily reports']
-            ].map(([Icon, text]) => {
-              const I = Icon as React.ElementType;
-              return (
-                <li key={text as string} className="flex items-center gap-3">
-                  <span className="w-8 h-8 rounded-lg bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0"><I className="w-4 h-4 text-cyan-300" /></span>
-                  {text as string}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-        <div className="relative text-xs text-navy-300">Signed-in sessions are protected and limited per person.</div>
-      </aside>
       <div className="flex-1 min-w-0 flex flex-col justify-between items-center px-4 py-4 sm:py-6 relative overflow-hidden selection:bg-blue-500/20">
 
       <div className="w-full flex-1 flex flex-col justify-center items-center z-10 my-auto py-2 sm:py-4">
         
         {/* Prominent Large Logo Component with Soft Glow */}
-        <div className="mb-3 sm:mb-4 text-center flex justify-center lg:hidden">
+        <div className="mb-3 sm:mb-4 text-center flex justify-center">
           <AmuwaLogo size="md" />
         </div>
 

@@ -49,7 +49,7 @@ const PISTACHIO = { 50: '#F3F8EA', 100: '#E5F0D3', 200: '#D7E0B2', 300: '#C3DDA2
  * the themes that have one. `accent` marks the active navigation entry.
  */
 const THEMES = {
-  // Cream & Orange (the default): pale cream yellow page, light cream sidebar, pumpkin buttons, light orange active entry
+  // Cream & Orange (also the colours of :root, used by pages outside the theme switch): pale cream yellow page, light cream sidebar, pumpkin buttons, light orange active entry
   light: {
     slate: { 50: '#FFFBDC', 100: '#FAF7F0', 200: '#F0E9DF', 300: '#E3DCD1', 400: '#A3A3A3', 500: '#777777', 600: '#5E5E5E', 700: '#474747', 800: '#333333', 900: '#242424', 950: '#171717' },
     blue: ORANGE,
@@ -76,7 +76,7 @@ const THEMES = {
     cyan: PISTACHIO,
     accent: '#A8C882'
   },
-  // Royal Purple: lavender page, light lilac sidebar, violet buttons, light violet active entry
+  // Royal Purple (the default light theme): lavender page, light lilac sidebar, violet buttons, light violet active entry
   royal: {
     slate: { 50: '#F7F5FC', 100: '#F1EEF8', 200: '#E6E1F2', 300: '#D3CBE6', 400: '#9C94B3', 500: '#6B6480', 600: '#544E66', 700: '#3E394D', 800: '#2A2636', 900: '#1C1926', 950: '#110F18' },
     blue: defaultColors.violet,
@@ -98,7 +98,7 @@ const THEMES = {
     accent: '#60A5FA',
     solid: { slate: defaultColors.slate, blue: defaultColors.blue, cyan: defaultColors.sky }
   },
-  // Midnight Green: very dark green page, deep jungle sidebar, forest cards, emerald buttons, mint highlights
+  // Midnight Green (the default dark theme): very dark green page, deep jungle sidebar, forest cards, emerald buttons, mint highlights
   midnight: {
     dark: true,
     page: '#0B120E',
@@ -197,8 +197,8 @@ for (const a of ['50', '60', '70', '80', '90', '95']) rules[`${D} .${esc('bg-whi
 rules[[`${D} .border-white`, `${D} .divide-white > * + *`].join(', ')] = { 'border-color': card() };
 rules[`${D} .ring-white`] = { '--tw-ring-color': card() };
 rules[`${D} .ring-offset-white`] = { '--tw-ring-offset-color': card() };
-// `theme-light`: a block that always shows the default light theme, such as the paper preview of an invoice or a quotation
-rules[`${D} .theme-light`] = themeVars(THEMES.light);
+// `theme-light`: a block that always shows the default light theme (Royal Purple), such as the paper preview of an invoice or a quotation
+rules[`${D} .theme-light`] = themeVars(THEMES.royal);
 
 const themePlugin = plugin(({ addBase }) => {
   addBase({
