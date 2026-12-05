@@ -15,14 +15,16 @@ export const HEAD_DIVISION_LABELS: Record<HeadDivision, string> = { SALES: 'Sale
 export const ACCOUNT_STATUSES = ['PENDING', 'ACTIVE', 'SUSPENDED', 'REVOKED', 'REJECTED'] as const;
 export type AccountStatus = (typeof ACCOUNT_STATUSES)[number];
 
-/** What a Sales team member is: stored next to the team (it never replaces it). Only Telecaller has a dashboard so far. */
-export const SALES_SUB_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'INFLUENCER', 'VISIT_SALES', 'BUSINESS_PARTNER'] as const;
+/**
+ * What a Sales team member is: stored next to the team (it never replaces it). No Sales role is the Sales Executive, who also does the field
+ * visits: the separate Visit Sales role was removed (20270403000100).
+ */
+export const SALES_SUB_ROLES = ['TELECALLER', 'BUSINESS_ASSOCIATE', 'INFLUENCER', 'BUSINESS_PARTNER'] as const;
 export type SalesSubRole = (typeof SALES_SUB_ROLES)[number];
 export const SALES_SUB_ROLE_LABELS: Record<SalesSubRole, string> = {
   TELECALLER: 'Telecaller',
   BUSINESS_ASSOCIATE: 'Business Associate',
   INFLUENCER: 'Influencer',
-  VISIT_SALES: 'Visit Sales',
   BUSINESS_PARTNER: 'Business Partner'
 };
 
@@ -97,7 +99,7 @@ export type DefaultDashboard =
   | 'unified-head'
   | 'unified-lead'
   | 'unified-member'
-  /** A Sales sub-role that has no dashboard of its own yet: 'sales-business-associate', 'sales-influencer', 'sales-visit-sales', 'sales-business-partner'. */
+  /** A Sales sub-role that has no dashboard of its own yet: 'sales-business-associate', 'sales-influencer', 'sales-business-partner'. */
   | `sales-${string}`
   | 'team-member';
 

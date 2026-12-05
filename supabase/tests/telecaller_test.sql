@@ -33,15 +33,18 @@ select set_sales_sub_role(test.id('tc_a'), null);
 select test.login('dh_wbx');
 select test.must_fail($$select set_sales_sub_role(test.id('tc_a'), 'TELECALLER')$$, 'the Department Head of another department cannot', 'FORBIDDEN');
 select test.login('dh_wab');
-select test.must_fail($$select set_sales_sub_role(test.id('tc_a'), 'MANAGER')$$, 'only the five sub-roles exist', 'Choose');
+select test.must_fail($$select set_sales_sub_role(test.id('tc_a'), 'MANAGER')$$, 'only the four sub-roles exist', 'Choose');
+-- Visit Sales was removed (20270403000100): the Sales Executive (a Sales member with no Sales role) does the field visits
+select test.must_fail($$select set_sales_sub_role(test.id('tc_a'), 'VISIT_SALES')$$, 'Visit Sales is no longer a Sales role', 'Choose');
 select test.must_fail($$select set_sales_sub_role(test.id('th_wab'), 'TELECALLER')$$, 'a Team Lead cannot be a Telecaller', 'Team Member');
 select test.check((set_sales_sub_role(test.id('tc_a'), 'TELECALLER') ->> 'defaultDashboard') = 'telecaller', 'a Department Head sets Telecaller: the dashboard becomes telecaller');
 select set_sales_sub_role(test.id('tc_b'), 'TELECALLER');
-select test.check((set_sales_sub_role(test.id('tc_v'), 'VISIT_SALES') ->> 'defaultDashboard') = 'sales-visit-sales', 'another sub-role gets its own dashboard value, never the Telecaller one');
+select test.check((set_sales_sub_role(test.id('tc_v'), 'INFLUENCER') ->> 'defaultDashboard') = 'sales-influencer', 'another sub-role gets its own dashboard value, never the Telecaller one');
 select test.check((set_sales_sub_role(test.id('tc_v'), null) ->> 'defaultDashboard') = 'sales-member', 'clearing the sub-role restores the Sales member dashboard');
 select test.login('sa');
 select set_sales_sub_role(test.id('tc_x'), 'TELECALLER');
 reset role;
+select test.must_fail($$update public.profiles set sales_sub_role = 'VISIT_SALES' where id = test.id('tc_v')$$, 'the profile itself cannot hold Visit Sales any more', 'profiles_sales_sub_role_check');
 select test.check((select department_id = test.dept('wabastore') and team_id = test.team('wabastore', 'Sales') and role = 'TEAM_MEMBER' from profiles where id = test.id('tc_a')),
   'the sub-role does not change the department or the team');
 select test.check((select default_dashboard = 'sales-member' from profiles where id = test.id('tm_a')), 'other Sales members are unchanged');

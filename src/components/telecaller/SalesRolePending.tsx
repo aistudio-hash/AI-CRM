@@ -5,7 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { AmuwaLogo } from '../common/AmuwaLogo';
 
 /**
- * A Sales member whose Sales role (Business Associate, Influencer, Visit Sales, Business Partner) has no dashboard yet. They never
+ * A Sales member whose Sales role (Influencer, Business Partner) has no dashboard yet. They never
  * land on another role's dashboard; the role is stored, and the dashboard will open here once it exists.
  */
 export const SalesRolePending: React.FC = () => {

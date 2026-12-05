@@ -3,6 +3,7 @@
 import { SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, salesRoleLabel } from '../../shared/contracts.js';
 import { defaultDashboardLabel, toAuthUser } from '../../src/lib/auth/roleMapping.js';
 import { getRedirectForRole, validateRouteAccess, type ParsedRoute } from '../../src/utils/router.js';
+import { salesSubRoleSchema } from '../../shared/validation.js';
 
 let passed = 0;
 const check = (ok: boolean, name: string, extra?: unknown) => {
@@ -59,4 +60,10 @@ check(/^Support Team Member Dashboard/.test(label(null, 'SUPPORT')), 'a Support 
 // both open the very same dashboard
 check(getRedirectForRole(toAuthUser(profile({ salesSubRole: 'BUSINESS_ASSOCIATE' }))) === getRedirectForRole(salesMember), 'a Sales Executive and a Business Associate open the same dashboard address');
 
+// Visit Sales was removed (20270403000100): the Sales Executive (no Sales role) does the field visits
+check(!(SALES_SUB_ROLES as readonly string[]).includes('VISIT_SALES') && SALES_SUB_ROLES.join() === 'TELECALLER,BUSINESS_ASSOCIATE,INFLUENCER,BUSINESS_PARTNER',
+  'the Sales roles are Telecaller, Business Associate, Influencer and Business Partner (no Visit Sales)');
+check(!salesSubRoleSchema.safeParse({ role: 'VISIT_SALES' }).success && salesSubRoleSchema.safeParse({ role: null }).success,
+  'setting Visit Sales is refused; no Sales role (Sales Executive) is accepted');
+check(!Object.values(SALES_SUB_ROLE_LABELS).includes('Visit Sales'), 'no screen offers "Visit Sales"');
 console.log(`=== SALES DASHBOARD ROUTING TESTS PASSED (${passed}) ===`);

@@ -63,15 +63,12 @@ The owner chose **B, starting with A**. Everything is tested on test.amuwacorpor
 ## 5. Decisions
 
 ### 5.1 Sales Executive role
-- The existing Sales role code `VISIT_SALES` is kept internally (incentive rules, reports, checks keep working) and is **shown as
-  "Sales Executive" everywhere** (create-staff form, Team Members & Access, income and incentive screens, Crocodial panels). The label
-  "Visit Sales" disappears from the CRM. The live database has no `VISIT_SALES` person today (checked 2026-12-04), so nothing migrates.
-- Who sets it: as today (Super Admin and the Department Head), plus a Sales CEO for departments they cover **(my call: consistent with
-  the CEO's other staff powers below)**.
-- A Sales Executive gets **their own simple dashboard** (replacing today's "dashboard not set up yet" page `/sales-role/:id`):
-  Home, Add Lead, My Leads, Attendance, More (mockups 1 and 2). It is built on the shared frame of section 5.3.
-- The **Field Visit menu of Telecallers, Business Associates and Sales Team Members stays** (the owner's rule: nothing is removed).
-  The Sales Executive is the field role; the others may still use it.
+- **Owner's decision (2026-12-05): the existing Sales Executives do the field visits, and the Visit Sales role is removed.** A Sales Executive is
+  a Sales Team Member with no Sales role (`docs/SALES_ROLES.md`); they already work in the Sales dashboard (the Business Associate dashboard).
+  Visit Sales was removed in `20270403000100_remove_visit_sales.sql` (nobody had it).
+- So there is no new role: the Sales Executive's existing dashboard gets the quick field lead (section 5.2) and its bar
+  (Home, Add Lead, My Leads, Attendance) in pull request 2. **Every page they have today stays** (the owner's rule: nothing is removed).
+- The **Field Visit menu of Telecallers, Business Associates and Sales Team Members stays**.
 
 ### 5.2 Quick field lead
 - **Fields:** mobile number (required), shop name (required), photo of the visiting card or shop board, location. The existing

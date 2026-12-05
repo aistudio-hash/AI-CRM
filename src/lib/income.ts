@@ -94,7 +94,7 @@ export const LEVELS = [
   { value: 'TEAM_MEMBER', label: 'Team Members' }, { value: 'TEAM_HEAD', label: 'Team Leads' }, { value: 'DEPARTMENT_HEAD', label: 'Department Heads' }
 ];
 export const SUB_ROLES = [
-  { value: 'TELECALLER', label: 'Telecallers' }, { value: 'BUSINESS_ASSOCIATE', label: 'Business Associates' }, { value: 'VISIT_SALES', label: 'Visit Sales (field)' },
+  { value: 'TELECALLER', label: 'Telecallers' }, { value: 'BUSINESS_ASSOCIATE', label: 'Business Associates' },
   { value: 'INFLUENCER', label: 'Influencers' }, { value: 'BUSINESS_PARTNER', label: 'Business Partners' }
 ];
 

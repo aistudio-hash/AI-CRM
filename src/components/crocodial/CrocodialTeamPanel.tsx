@@ -21,7 +21,7 @@ const daysAgo = (n: number) => ymd(new Date(Date.now() - n * 86_400_000));
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 const hours = (s: number) => (s >= 3600 ? `${(s / 3600).toFixed(1)} h` : `${Math.round(s / 60)} min`);
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? '—' : `${v}%`);
-const ROLE: Record<string, string> = { TELECALLER: 'Telecaller', BUSINESS_ASSOCIATE: 'Business Associate', INFLUENCER: 'Influencer', VISIT_SALES: 'Visit Sales', BUSINESS_PARTNER: 'Business Partner' };
+const ROLE: Record<string, string> = { TELECALLER: 'Telecaller', BUSINESS_ASSOCIATE: 'Business Associate', INFLUENCER: 'Influencer', BUSINESS_PARTNER: 'Business Partner' };
 
 /** A head's or Team Lead's own role, shown where they have no team (heads sit above teams). */
 const HEAD_ROLE: Record<string, string> = { DEPARTMENT_HEAD: 'Department Head', TEAM_HEAD: 'Team Lead' };

@@ -59,8 +59,12 @@ function check(cond: unknown, label: string, extra?: unknown) {
 // ---- the database allowlist is the registry ----------------------------------------------------------------------------------------
 {
   const sql = readFileSync('supabase/migrations/20270301000100_dashboard_explorer.sql', 'utf8');
+  // the LATEST migration that (re)defines the function wins (20270403000100 removed Visit Sales from the allowlist)
+  const latest = (fn: string) => readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).sort()
+    .map(f => readFileSync(`supabase/migrations/${f}`, 'utf8')).filter(t => t.includes(`function private.${fn}()\nreturns text[]`)).pop() ?? sql;
   const arr = (fn: string) => {
-    const body = sql.slice(sql.indexOf(`function private.${fn}()`));
+    const src = latest(fn);
+    const body = src.slice(src.indexOf(`function private.${fn}()`));
     return [...body.slice(0, body.indexOf(']::text[]')).matchAll(/'([a-z0-9-]+)'/g)].map(m => m[1]);
   };
   check(JSON.stringify(arr('dashboard_explorer_ids')) === JSON.stringify([...DASHBOARD_IDS]), 'the migration\'s dashboard allowlist equals shared/dashboardExplorer.ts', { db: arr('dashboard_explorer_ids') });

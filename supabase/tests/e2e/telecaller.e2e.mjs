@@ -128,8 +128,8 @@ const mk = async (email, fullName, extra = {}) => {
   return api(root, 'POST', '/users', { email, fullName, password: pw, role: 'TEAM_MEMBER', teamId: salesTeam.id, ...extra });
 };
 const toTwo = await mk('tele.two@amuwa.com', 'Tele Two', { salesSubRole: 'TELECALLER' });
-const biz = await mk('biz.assoc@amuwa.com', 'Visit Sales Person', { salesSubRole: 'VISIT_SALES' });
-ok('fixture: a Telecaller and a Visit Sales person were created through the API (Sales role at creation)');
+const biz = await mk('biz.assoc@amuwa.com', 'Influencer Person', { salesSubRole: 'INFLUENCER' });
+ok('fixture: a Telecaller and an Influencer were created through the API (Sales role at creation)');
 
 // ------------------------------------------------------------------ 1. the Department Head creates a Telecaller in the form
 const dh = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'nav button');
@@ -143,7 +143,7 @@ await expect((await dh.locator('#staff-sales-role').count()) === 0, 'creation fo
 await teamSelect.selectOption({ label: 'Sales (sales)' });
 await dh.locator('#staff-sales-role').waitFor({ timeout: 5000 }).catch(() => fail('creation form: the Sales role dropdown does not show for a Sales team'));
 const salesOptions = await dh.locator('#staff-sales-role option').allInnerTexts();
-await expect(['Telecaller', 'Business Associate', 'Influencer', 'Visit Sales', 'Business Partner'].every(o => salesOptions.includes(o)), 'creation form: the Sales dropdown offers the five Sales roles', salesOptions);
+await expect(['Telecaller', 'Business Associate', 'Influencer', 'Business Partner'].every(o => salesOptions.includes(o)) && !salesOptions.includes('Visit Sales'), 'creation form: the Sales dropdown offers the four Sales roles (Visit Sales was removed)', salesOptions);
 await dh.locator('#staff-role').selectOption('TEAM_HEAD');
 await expect((await dh.locator('#staff-sales-role').count()) === 0, 'creation form: not shown for a Team Lead');
 await dh.locator('#staff-role').selectOption('TEAM_MEMBER');
@@ -420,7 +420,7 @@ await rahul.waitForFunction(() => location.pathname.startsWith('/business-associ
 ok('routing: a Sales member cannot open the Telecaller dashboard');
 await rahul.close();
 const ba = await login('biz.assoc@amuwa.com', { width: 1440, height: 900 }, 'text=dashboard is not set up yet');
-await expect(/\/sales-role\//.test(ba.url()) && !/Today's Focus/.test(await ba.locator('body').innerText()), 'routing: a Visit Sales person sees a "not set up yet" page, never the Telecaller or Sales dashboard', ba.url());
+await expect(/\/sales-role\//.test(ba.url()) && !/Today's Focus/.test(await ba.locator('body').innerText()), 'routing: an Influencer sees a "not set up yet" page, never the Telecaller or Sales dashboard', ba.url());
 await ba.screenshot({ path: `${OUT}/tc-8-sales-role-pending.png` });
 await ba.close();
 const tlPage = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'nav button');

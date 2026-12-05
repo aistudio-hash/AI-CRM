@@ -6523,8 +6523,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.defaultDashboard === 'telecaller', 'telecaller API: so does the Super Admin', r);
   const tcB = r.json.data.id as string;
   tokens.set('tcb', tokenFor(tcB));
-  r = await api('dh', 'POST', '/users', { email: 'va@amuwa.com', fullName: 'Visit Alpha', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole: 'VISIT_SALES' });
-  check(r.status === 201 && r.json.data.salesSubRole === 'VISIT_SALES' && r.json.data.defaultDashboard === 'sales-visit-sales', 'telecaller API: another Sales role is stored with its own dashboard value, not the Telecaller one', r);
+  // Visit Sales was removed (20270403000100): the Sales Executive (no Sales role) does the field visits
+  r = await api('dh', 'POST', '/users', { email: 'vs.gone@amuwa.com', fullName: 'Visit Gone', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole: 'VISIT_SALES' });
+  check(r.status === 422, 'telecaller API: Visit Sales is no longer a Sales role', r);
+  r = await api('dh', 'POST', '/users', { email: 'va@amuwa.com', fullName: 'Visit Alpha', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, salesSubRole: 'INFLUENCER' });
+  check(r.status === 201 && r.json.data.salesSubRole === 'INFLUENCER' && r.json.data.defaultDashboard === 'sales-influencer', 'telecaller API: another Sales role is stored with its own dashboard value, not the Telecaller one', r);
   tokens.set('va', tokenFor(r.json.data.id));
   r = await api('dh', 'POST', '/users', { email: 'plain@amuwa.com', fullName: 'Plain Member', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id });
   check(r.status === 201 && r.json.data.salesSubRole === null && r.json.data.defaultDashboard === 'sales-member', 'telecaller API: a member created without a Sales role is unchanged', r);
@@ -8339,7 +8342,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const thProfile = (await api('th', 'GET', '/me')).json.data;
 
   // ---- the Sales roles: every one of them, created by the Team Lead, active at once
-  const roles: [string, string][] = [['TELECALLER', 'telecaller'], ['BUSINESS_ASSOCIATE', 'business-associate'], ['INFLUENCER', 'sales-influencer'], ['VISIT_SALES', 'sales-visit-sales'], ['BUSINESS_PARTNER', 'sales-business-partner']];
+  const roles: [string, string][] = [['TELECALLER', 'telecaller'], ['BUSINESS_ASSOCIATE', 'business-associate'], ['INFLUENCER', 'sales-influencer'], ['BUSINESS_PARTNER', 'sales-business-partner']];
   const created: Record<string, any> = {};
   for (const [role, dash] of roles) {
     r = await api('th', 'POST', '/users', mk(`tl.${role.toLowerCase()}@amuwa.com`, { salesSubRole: role }));
@@ -8386,7 +8389,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422 || r.status === 403, 'a Team Lead cannot make a head of a side', r);
   // the Sales role can also be changed later, by the Team Lead of the team, for a member of the team only
   r = await api('th', 'POST', `/users/${plainId}/sales-sub-role`, { role: 'VISIT_SALES' });
-  check(r.status === 200 && r.json.data.salesSubRole === 'VISIT_SALES', 'the Team Lead sets a Sales role on a member of their team afterwards', r);
+  check(r.status === 422, 'Visit Sales cannot be set any more (removed: Sales Executives do the field visits)', r);
+  r = await api('th', 'POST', `/users/${plainId}/sales-sub-role`, { role: 'BUSINESS_PARTNER' });
+  check(r.status === 200 && r.json.data.salesSubRole === 'BUSINESS_PARTNER', 'the Team Lead sets a Sales role on a member of their team afterwards', r);
   r = await api('tl2', 'POST', `/users/${plainId}/sales-sub-role`, { role: 'TELECALLER' });
   check(r.status === 403 || r.status === 404, 'the Team Lead of another team cannot', r);
   r = await api('th', 'POST', `/users/${thProfile.id}/sales-sub-role`, { role: 'TELECALLER' });

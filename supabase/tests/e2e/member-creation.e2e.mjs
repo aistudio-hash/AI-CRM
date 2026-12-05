@@ -81,7 +81,7 @@ const assoc = await lead.getByTestId('lead-association').innerText();
 await expect(/Wabastore/.test(assoc) && /Sales/.test(assoc) && /Lead Person/.test(assoc) && /no approval/i.test(assoc), 'the form shows the department, the team and the Team Lead the member reports to', assoc);
 await expect((await lead.locator('#staff-sales-role').count()) === 1, 'the Sales role dropdown shows for a Team Lead of a Sales team');
 const opts = await lead.locator('#staff-sales-role option').allInnerTexts();
-await expect(['Telecaller', 'Business Associate', 'Influencer', 'Visit Sales', 'Business Partner'].every(o => opts.includes(o)), 'it offers the five Sales roles', opts);
+await expect(['Telecaller', 'Business Associate', 'Influencer', 'Business Partner'].every(o => opts.includes(o)) && !opts.includes('Visit Sales'), 'it offers the four Sales roles (Visit Sales was removed)', opts);
 await expect((await lead.locator('select').filter({ has: lead.locator('option', { hasText: 'Operations Head' }) }).count()) === 1, 'the form shows the designation dropdown');
 
 const created = {};
@@ -106,7 +106,6 @@ const rows = [
   ['Tele Lead', `tele.${tag}@amuwa.com`, 'TELECALLER', 'telecaller'],
   ['Biz Lead', `biz.${tag}@amuwa.com`, 'BUSINESS_ASSOCIATE', 'business-associate'],
   ['Influ Lead', `influ.${tag}@amuwa.com`, 'INFLUENCER', 'sales-influencer'],
-  ['Visit Lead', `visit.${tag}@amuwa.com`, 'VISIT_SALES', 'sales-visit-sales'],
   ['Partner Lead', `partner.${tag}@amuwa.com`, 'BUSINESS_PARTNER', 'sales-business-partner'],
   ['Plain Lead', `plain.${tag}@amuwa.com`, '', 'sales-member']
 ];
