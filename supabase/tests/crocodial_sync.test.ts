@@ -107,14 +107,46 @@ function stubDb(begins: Record<string, any> = {}) {
   const inner = s.db.rpc;
   s.db.rpc = async (fn: string, a: any) => { if (fn === 'croc_sync_due') seen.due.push(a); if (fn === 'croc_sync_begin') seen.begin.push(a); return inner(fn, a); };
   await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
-  check(seen.due[0]?.p_min_interval === '60 minutes', 'a scheduled run asks for connections not synced in the last hour (the default)', seen.due[0]);
+  // the hourly tick must find a connection that was stamped a few seconds AFTER the previous tick due again: the interval asked for is the
+  // setting less half a 5-minute tick, never the whole hour (with the whole hour every second tick was skipped: a sync every two hours)
+  check(seen.due[0]?.p_min_interval === '3450 seconds', 'a scheduled run asks for connections not synced in the last hour, less half a tick (the default)', seen.due[0]);
   check(seen.begin.length > 0 && seen.begin.every(b => 'p_full_every' in b && b.p_full_every === null), 'a scheduled run never asks for a full re-read on its own', seen.begin);
   seen.due.length = 0; seen.begin.length = 0;
   await runCrocodialSync({ db: s.db, env: { ...env, CROCODIAL_SYNC_EVERY_MINUTES: '30' }, fetch: f as any, sleep, minGapMs: 0 });
-  check(seen.due[0]?.p_min_interval === '30 minutes', 'the interval follows CROCODIAL_SYNC_EVERY_MINUTES', seen.due[0]);
+  check(seen.due[0]?.p_min_interval === '1650 seconds', 'the interval follows CROCODIAL_SYNC_EVERY_MINUTES', seen.due[0]);
+  seen.due.length = 0; seen.begin.length = 0;
+  await runCrocodialSync({ db: s.db, env: { ...env, CROCODIAL_SYNC_EVERY_MINUTES: '5' }, fetch: f as any, sleep, minGapMs: 0 });
+  check(seen.due[0]?.p_min_interval === '150 seconds', 'the shortest setting (5 minutes) still leaves a positive interval', seen.due[0]);
   seen.due.length = 0; seen.begin.length = 0;
   await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, connectionId: 'c1' });
   check(seen.begin.length > 0 && seen.begin.every(b => b.p_full_every === '7 days'), 'Sync now still does the weekly full re-read when it is due', seen.begin);
+  // an employee's Refresh reads one connection as well, but never starts the full re-read (it rewrites every row of the account)
+  seen.due.length = 0; seen.begin.length = 0;
+  await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, connectionId: 'c1', context: 'REFRESH' });
+  check(seen.begin.length > 0 && seen.begin.every(b => b.p_full_every === null), 'a Refresh never asks for the full re-read', seen.begin);
+}
+
+// ---------------------------------------------------------------------------- several Admin accounts: side by side, two at a time, each on its own
+{
+  const ids = ['c1', 'c2', 'c3', 'c4', 'c5'];
+  let running = 0;
+  let most = 0;
+  const { f } = crocodial({});
+  const slow = async (url: string) => { running++; most = Math.max(most, running); await new Promise(r => setTimeout(r, 5)); running--; return f(url); };
+  const s = stubDb();
+  const inner = s.db.rpc;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_sync_due') return { data: ids.map(id => ({ id, credentialRef: 'CROCODIAL_TOKEN_MP' })), error: null };
+    // the third account's directory cannot be stored: an unexpected failure of one account
+    if (fn === 'croc_store_directory' && a.p_connection === 'c3') throw new Error('boom');
+    return inner(fn, a);
+  };
+  const r = await runCrocodialSync({ db: s.db, env, fetch: slow as any, sleep, minGapMs: 0, budgetMs: 60_000 });
+  check(r.connections.length === 5 && ids.every(id => r.connections.some(c => c.connectionId === id)), 'every due account is read in one run', r.connections.map(c => c.connectionId));
+  check(most === 2, 'at most two accounts are read at the same time', most);
+  check(r.connections.filter(c => c.health === 'OK').length === 4 && r.connections.find(c => c.connectionId === 'c3')!.health !== 'OK',
+    'one account failing does not stop the others', r.connections.map(c => [c.connectionId, c.health]));
+  check(ids.filter(id => id !== 'c3').every(id => s.finishes.filter(x => x.p_connection === id && x.p_outcome === 'DONE').length === 4), 'each of the other accounts read all four resources');
 }
 {
   let n = 0;
