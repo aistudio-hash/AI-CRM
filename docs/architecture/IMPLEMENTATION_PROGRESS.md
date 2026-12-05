@@ -4,7 +4,24 @@ The running log of the architecture, performance and security initiative, so a l
 decisions. Update it with every pull request of the initiative. Never put a secret in it.
 
 Documents: `ARCHITECTURE_AUDIT.md` (findings and issue ids), `PERFORMANCE_BASELINE.md` (measurements),
-`OPTIMISATION_ROADMAP.md` (target and order), `SELF_HOSTED_SUPABASE_OPERATIONS.md` (server).
+`OPTIMISATION_ROADMAP.md` (target and order), `SELF_HOSTED_SUPABASE_OPERATIONS.md` (server). How to work in this
+repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/`.
+
+## Current state (update this section first when stopping or handing over)
+
+*Last updated: 5 December 2026, end of the knowledge-transfer task.*
+
+| | |
+| --- | --- |
+| Task in hand | None in progress. The last task wrote the engineering knowledge base (`docs/engineering/`), the decision records (`docs/architecture/decisions/`), `CLAUDE.md` and the restructured `AGENTS.md` |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (documentation only; see the pull request list on GitHub for its number and state) |
+| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4) |
+| Waiting on the owner | (1) GitHub Actions billing: no CI job and no nightly backup runs until it is fixed. (2) Run the four migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200` on the testing database, then production. (3) Set `WEBHOOK_SECRET` on both Workers. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
+| Not blocked: good next tasks | the eight failing unit checks, then a unit job in CI (TEST-01, TEST-03); on-demand pages for the Team Member and Team Lead dashboards (FE-02); `customer_pipeline_counts` and the lead list's count at scale; `chat_unread_summary` set-based (DB-09); Crocodial held links and safer resume (CROC-04, CROC-05) |
+| Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
+
+How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
 
 ## Status
 
@@ -183,6 +200,22 @@ Batch 3 was merged as #414 while this work was under way, so batch 4 is its own 
 - **Google Calendar: a cookie, the only one the API sets.** It is HttpOnly, lasts ten minutes and is sent only to Google's return address.
 - **SEC-07, SEC-10 not done; SEC-08 partly**: reasons in the audit register.
 - **Nothing on the server was applied.** Phase 7 produced what can be reviewed and applied by somebody with access.
+
+## Batch 5: knowledge transfer (documentation only, December 2026)
+
+No application code changed. Written so that a later agent or developer does not have to repeat the audit.
+
+| What | Where |
+| --- | --- |
+| Canonical agent rules, restructured: a "start here" section (the system in ten lines, what to read for which task, the things never to do), the real test commands, production rules, hand-over and knowledge upkeep | `AGENTS.md` |
+| Claude Code entry point that imports the above | `CLAUDE.md` |
+| Knowledge base: context, architecture map, workflow and Definition of Done, code patterns, database, security, performance, testing, business rules, Crocodial, infrastructure and troubleshooting, learnings | `docs/engineering/` (13 files; `README.md` is the navigation map) |
+| Eleven decision records with their evidence and the conditions for revisiting them | `docs/architecture/decisions/` |
+| Corrections to instructions that had gone stale | `docs/KT_GUIDE.md`, `docs/TESTING_CHECKLIST.md`, `docs/CANDIDATE_PORTAL.md` (a note) |
+
+Deliberately not created, to keep one source for each thing: a second role matrix (the existing `docs/ROLE_AND_PERMISSION_MATRIX.md`
+stays the matrix), a separate known-issues file (the register in `ARCHITECTURE_AUDIT.md` §5), separate API, troubleshooting and
+Definition-of-Done files (sections of the guides).
 
 ## Outstanding risks
 

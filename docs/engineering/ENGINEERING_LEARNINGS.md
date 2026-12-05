@@ -1,0 +1,157 @@
+# Engineering learnings
+
+Things that went wrong, or were discovered the hard way, in this repository: what happened, why, what fixed it, and how not to
+repeat it. Only verified entries. Add to it after any significant change that teaches something reusable
+([DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md) §9); correct an entry that turns out wrong.
+
+Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anything) / **Fix** / **Prevention** / **Proof**.
+
+## Database and scale
+
+### L-01 One slow dashboard function took the whole API down at scale
+
+- **Problem:** in a local load test with 100,000 customers the API stopped answering from 50 simultaneous people: every route returned 503 after exactly 10 seconds.
+- **Where:** `dashboard_scope_overview` and `private.scope_customers / scope_tickets / scope_tasks / scope_people`.
+- **Cause:** the scope functions evaluated `private.my_role()`, `private.my_department_id()` and `private.lead_sees(...)` **once per row**, and the overview called `scope_customers` ten times. One call ran over two minutes (92 s for a single pass as a Department Head). Each call held one of PostgREST's ten connections, so a few heads opening their dashboard starved every other request. Nothing looked slow on the small real data.
+- **Fix:** scalar sub-selects so per-person questions run once per call; the Team Lead rule written as a set (`private.my_direct_people()`); the overview decides the scope once and reuses the ids. Migration `20270408000200`.
+- **Result:** over 120 s → 2.1 s (Department Head), 1.1 s (Team Lead). Load test: no errors up to 200 people.
+- **Prevention:** [DATABASE_GUIDE.md](DATABASE_GUIDE.md) §5. Time every list, counter and permission helper on scale data **as a Department Head and a Team Lead**, not only as the Super Admin. Treat a multi-second function as an availability risk.
+- **Proof:** `supabase/tests/dashboard_scope_overview_fast_test.sql`; `docs/architecture/CAPACITY_AND_LOAD_TESTING.md` §2.
+
+### L-02 A list with joined details computed the details for every match
+
+- **Problem:** `GET /pipeline/customers` took 2.2 s per page at 32,000 leads, while the same filter and sort alone took 40 ms.
+- **Where:** `server/repositories/PipelineRepository.ts` (`list`).
+- **Cause:** PostgREST turns embedded relations (`owner:profiles(...)`, `services:customer_services(...)`) into lateral joins placed **before** the `ORDER BY ... LIMIT`. PostgreSQL then computes them, under row-level security, for all 32,000 rows to return 25.
+- **Fix:** select the ids of the page (same filters, order, range, exact count), then read the details `in (ids)` and put them back in order. One more round trip.
+- **Prevention:** any PostgREST list that embeds relations over a table that grows uses the two-step form. To see what PostgREST really sends: `log_min_duration_statement` on a scratch server.
+- **Proof:** `npm run test:api` (the list's checks are unchanged); the load test before and after.
+
+### L-03 A lookup function per stored row in a status page
+
+- **Problem:** the Super Admin's Crocodial sync status took 102 s on 2,000,000 calls; at about 150,000 it would pass the 8-second limit and stop opening.
+- **Where:** `croc_sync_status` calling `private.croc_person_at(connection, user, time)` for every call, follow-up and lead.
+- **Fix:** the helper's rule written in place as `not exists (...)` against the mappings, computed once for all connections; the per-user list and the total share one pass. Migration `20270408000100`. 102 s → 2.2 s.
+- **What did not work at first:** replacing the function call with `not exists` *inside the correlated sub-queries* only got to 11.5 s, because each still ran per connection with a poor plan. Moving the work into common table expressions grouped by connection got to 2.2 s.
+- **Proof:** `supabase/tests/crocodial_sync_status_fast_test.sql`.
+
+### L-04 Joining before paging, and the planner reading a whole table
+
+- **Problem:** the Crocodial calls list took 0.5 to 1.5 s on 2,000,000 calls; a Team Member's own list took 460 ms for a few thousand calls.
+- **Cause:** (1) every call of the period was joined to its lead, link, customer and tag before counting and taking 20; (2) inside the function the planner chose a hash join that read all calls, because it could not estimate how few people the caller sees.
+- **Fix:** count and sort the calls alone, join the details for the page; read calls per person through the existing index with `cross join lateral (... offset 0)`. Migration `20270407000200`. Team Member 459 → 54 ms.
+- **Honest limit:** the whole-history view for the Super Admin barely improved (5.4 → 4.4 s) because the total is exact.
+- **Prevention:** look at the plan **inside** the function with `auto_explain`; a query that is fast when typed can be slow inside `plpgsql`.
+
+### L-05 A "due" interval equal to the scheduler's tick skips every second run
+
+- **Problem:** the Crocodial sync, set to hourly, ran about every two hours (inferred from the code; reproduced in a test).
+- **Where:** `croc_sync_due` and `server/crocodial/sync.ts`.
+- **Cause:** a run stamps `last_run_at` a few seconds **after** its tick. At the next tick, exactly one interval later, the stamp is a few seconds younger than the interval, so the connection is "not due".
+- **Fix:** ask for the setting less half a tick (`dueInterval`).
+- **Prevention:** whenever a job's "run again after X" equals its trigger period, subtract a margin, and test the boundary.
+- **Proof:** `supabase/tests/crocodial_sync_order_test.sql`, `crocodial_sync.test.ts`.
+
+### L-06 `create index if not exists` matches the name, not the definition
+
+- **Problem:** two migrations meant to replace an index with a better one and did nothing, for months.
+- **Where:** `crocodial_ext_calls_lead` in `20270304000100` and `20270322000100`.
+- **Cause:** they reused the existing index's name; "if not exists" saw the name and skipped.
+- **Fix:** a new name, then drop the old (`20270407000100`). A test asserts the definition, not just the existence.
+- **Prevention:** a changed index gets a new name. Assert `indexdef` in the test.
+
+### L-07 Indexes that look like duplicates may differ in direction
+
+- **Problem:** an earlier audit listed two "exact duplicate" indexes; a script built to drop four found only one that really was.
+- **Cause:** the comparison ignored sort direction (`indoption`). `(conversation_id, seq desc)` is not `(conversation_id, seq)`.
+- **Fix:** the migration compares keys, operator classes, direction, expressions and condition in the catalog before dropping, and drops only the plain copy of a constraint's index.
+- **Prevention:** never drop an index on a name or column-list match. [DATABASE_GUIDE.md](DATABASE_GUIDE.md) §7.
+
+### L-08 Finding the latest definition of a function
+
+- **Problem:** reading an old definition and "fixing" behaviour that was already changed.
+- **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
+- **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
+
+## API and frontend
+
+### L-09 Work after a write was holding the answer
+
+- **Problem:** every successful save under `/pipeline/customers/*` waited for the e-mail and WhatsApp dispatch (two or more database calls plus sending, up to 14 s of budget).
+- **Fix:** `afterResponse(c, ...)` (Cloudflare `waitUntil`). Kept waiting only where the person pressed a button to send and looks at the result.
+- **Prevention:** anything that is not part of the answer goes after it, and must be recoverable by the scheduled dispatch.
+
+### L-10 The same list downloaded once per mounted hook
+
+- **Problem:** `useTickets` (13 call sites) and `useWorkTasks` (21) each downloaded up to 6,000 rows, at sign-in and on every live change; marking one ticket read re-downloaded everything.
+- **Fix:** `sharedLoad` shares a download that is under way; read markers are re-read on their own; one load at a time per hook.
+- **What to watch:** a reload after the person's own change must not join a download that started before the change (`fresh`).
+- **Prevention:** a hook that downloads a list is a shared resource; a dashboard that needs a number asks for the number.
+
+### L-11 Older answers overwriting newer ones
+
+- **Problem:** six list screens could show the result for "ab" after the result for "abc".
+- **Fix:** `useLatestRequest` (`src/lib/latestRequest.ts`); debounce typing.
+- **Prevention:** every list that reloads on a filter uses it.
+
+### L-12 Lazy loading: where it helps and where it hurts
+
+- **Finding:** role dashboards imported every page statically: 428 to 771 KB gzip before a landing screen. `lazyPage` for menu pages brought it to 332 to 529 KB.
+- **What did not work:** making sections *inside* a page lazy (two loading flashes); making the landing page lazy (the first screen waits twice). Both were reverted.
+- **Not solved:** the 307 KB shell. Its shared chunk is mostly Zod, icons and the API layer, used everywhere.
+
+### L-13 The shared-browser leak was in storage, not in the API
+
+- **Problem:** after sign-out the previous person's lead names and numbers were still in `localStorage` and in memory.
+- **Fix:** `forgetCachedLeads()` on sign-out.
+- **Prevention:** business data is not stored in the browser; anything kept in memory is dropped on sign-out. [CODE_PATTERNS.md](CODE_PATTERNS.md) §1.8.
+
+## Security
+
+### L-14 "Optional until configured" is "open"
+
+- **Problem:** the lead webhook accepted anybody's request while `WEBHOOK_SECRET` was unset, writing with the server's key.
+- **Fix:** refuse (503) with no secret; `WEBHOOK_ALLOW_UNSIGNED=true` as the explicit opt-out.
+- **Prevention:** an inbound endpoint with no secret configured refuses. [SECURITY_GUIDE.md](SECURITY_GUIDE.md) §4.
+
+### L-15 A signed state is not a session
+
+- **Problem:** "Connect Google Calendar": the callback has no CRM login, and the signed state named only the employee, so a link sent to a colleague attached the colleague's calendar.
+- **Fix:** bind the state to the browser that started it (a random value in an HttpOnly cookie sent only to the callback; its hash in the state).
+- **Prevention:** any flow that returns from a third party without the CRM's token must prove it is the same browser.
+
+### L-16 A removed secret is still in history
+
+- **Finding:** two third-party keys committed in September 2026 were removed from the files in November, with no record of rotation.
+- **Prevention:** a committed secret is rotated at the provider. Editing it out changes nothing.
+
+## Process and tooling
+
+### L-17 The unit suite is not in CI, and CI can be silently off
+
+- **Finding:** `npm run test:unit` is not run by GitHub Actions, so eight failing checks sat on `staging`. Separately, for a period every Actions job was refused for a billing reason, so no check ran at all and the nightly backup was refused too.
+- **Prevention:** run the unit suite locally; when checks fail instantly with no log, read the annotations; do not assume "CI is red" means the code is wrong, or "CI passed" means the unit tests ran.
+
+### L-18 Telling your failures from the ones already there
+
+- **Method:** run the failing test on an untouched copy of `staging` (`git worktree add`), or with the `staging` versions of the files you touched. Used several times here; it avoided both blaming and hiding.
+- **Also found:** one browser test fails only after 18:30 UTC, when India's date has moved on. A test that passes in the morning and fails at night is about time.
+
+### L-19 A pull request can be merged while you are still adding to it
+
+- **Problem:** more commits were made on a branch whose pull request had just been merged; the push was skipped, and the merged pull request's description was overwritten with text about the new work (restored at once).
+- **Prevention:** before pushing or editing a pull request, check its state. If it was merged, start again from `staging` and open a new one.
+
+### L-20 Tools that bite
+
+- `supabase/tests/run.sh` is read by bash while it runs: editing it mid-run changes that run.
+- SQL tests depend on the suite's order; one can fail when re-run alone on a used database.
+- Some suites leave tables in `public`: a whole-schema assertion has to run right after the migrations.
+- `npm audit fix --omit=dev` removes development dependencies from `node_modules`; run `npm install` after.
+- Browser tests time out on a busy machine: do not run them alongside a load test or the database suite if it can be avoided.
+
+### L-21 What could not be learned from the repository
+
+The live system was never reachable during this work. Not known, and not to be assumed: production's data volumes, response times,
+the server's configuration and location, which Crocodial accounts are enabled, whether the testing environment is really separate,
+whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists how each can be verified.

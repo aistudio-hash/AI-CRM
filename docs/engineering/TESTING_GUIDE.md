@@ -1,0 +1,161 @@
+# Testing guide
+
+The real commands, what each suite proves, how to get a local stack, and what a change must test. `docs/TESTING_CHECKLIST.md` has the
+manual smoke test after a deployment; `docs/TESTING_ENVIRONMENT.md` describes the testing site.
+
+## 1. The commands that exist
+
+There is no linter and no separate frontend test runner. These are all of them (`package.json`):
+
+| Command | What it runs | Needs | Time (local) |
+| --- | --- | --- | --- |
+| `npm run typecheck` | `tsc` for the frontend, the server and the Worker | - | 1 min |
+| `npm run build` | type check, Vite build, the documentation sites | - | 2 min |
+| `npm run test:unit` | `supabase/tests/run-unit.sh`: every `*.test.ts` (logic, validation, guards, with fakes) and every `ui_*.test.mjs` (Chromium, real components, mocked API) | Chromium for the browser part; a current build for some | 20 min |
+| `npm run test:db` | `supabase/tests/run.sh`: builds a database from every migration, then about 250 SQL test files (permissions and rules, as each role) | PostgreSQL 15+ superuser on a throw-away server | 25 min |
+| `npm run test:api` | `supabase/tests/run-api.sh`: the real API → PostgREST → PostgreSQL over HTTP | PostgreSQL + a PostgREST 12 binary (`POSTGREST_BIN`) | 10 min |
+| `npm run test:worker` | `supabase/tests/run-worker.sh`: the built app in the real Workers runtime, with cron and the lead webhook | the same | 5 min |
+| `supabase/tests/e2e/run-<area>.sh` | 39 end-to-end browser flows against a throw-away stack (chat, dashboards, invoices, telecaller, ...) | the same + `playwright-core` + Chromium; see `supabase/tests/e2e/README.md` | per script |
+| `node scripts/mobile-audit/run.mjs` | no sideways scroll at 9 widths | a build | optional |
+| `scripts/perf/bench-*.sh`, `scripts/load/local-load.sh` | benchmarks and the load test | a scratch database with scale data | on demand |
+| `scripts/ops/restore-drill.sh <dump>` | restores a backup into a new scratch database and checks it | a scratch server | on demand |
+
+CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:db`, `test:api` and `test:worker`. **It does not run `test:unit`**: run
+it locally. If CI shows failures with no log, read the check run's annotations: in December 2026 every job was refused for an account
+billing reason.
+
+A single test, without the whole suite:
+
+```bash
+# one unit test
+t=crocodial_sync; npx esbuild supabase/tests/$t.test.ts --bundle --platform=node --format=esm --packages=external \
+  --outfile=./.unit_$t.tmp.mjs --log-level=warning && node ./.unit_$t.tmp.mjs; rm -f ./.unit_$t.tmp.mjs
+# one browser test (after npm run build)
+node supabase/tests/ui_crocodial.test.mjs
+# one SQL test, on a database a full run left behind (tests are written to run in the suite's order)
+PGTZ=Asia/Kolkata psql -q -v ON_ERROR_STOP=1 -d crm_rls_test -o /dev/null -f supabase/tests/<name>_test.sql
+```
+
+## 2. A local database and stack
+
+```bash
+# a throw-away PostgreSQL (any 15+; never Supabase, never anything with real data)
+initdb -D ~/crm_scratch -A trust -U postgres && pg_ctl -D ~/crm_scratch -o '-p 5433' -l ~/crm_scratch/log start
+export PGHOST=localhost PGPORT=5433 PGUSER=postgres
+
+npm run test:db                                   # creates and fills the database crm_rls_test (TEST_DB=<name> to choose another)
+POSTGREST_BIN=/path/to/postgrest npm run test:api # PostgREST v12.2.3, the version CI downloads (see ci.yml)
+POSTGREST_BIN=/path/to/postgrest npm run test:worker
+```
+
+To inspect the schema or time a query without running the tests, build a database by hand:
+
+```bash
+psql -q -c "create database crm_audit"
+psql -q -d crm_audit -f supabase/tests/supabase_shim.sql          # the roles and the auth schema Supabase provides
+for f in supabase/migrations/*.sql; do psql -q -v ON_ERROR_STOP=1 -d crm_audit -f "$f" >/dev/null; done
+psql -q -d crm_audit -o /dev/null -f supabase/tests/rls_test.sql   # the test organisation and personas (optional)
+```
+
+All 361 migrations apply in about 20 seconds.
+
+## 3. Writing a SQL test
+
+The SQL suite is where permissions are proved. Conventions (see any `supabase/tests/*_test.sql`):
+
+```sql
+\set ON_ERROR_STOP 1
+\set QUIET 1
+\echo '--- <area>: <what>'
+reset role;
+\i supabase/migrations/<your migration>.sql      -- twice: proves it is safe to run again
+\i supabase/migrations/<your migration>.sql
+
+set role authenticated;
+select test.login('tm_a');                        -- act as a persona
+select test.must_fail($$select public.thing(...)$$, 'a Team Member of another team is refused', 'NOT_FOUND');
+reset role;
+select test.check((select ...), 'what must be true');
+\echo '=== <AREA> TESTS PASSED ==='
+```
+
+- Helpers (defined in `supabase/tests/rls_test.sql`): `test.login(name)`, `test.id(name)`, `test.dept(slug)`, `test.team(slug, name)`,
+  `test.check(bool, label)`, `test.must_fail(sql, label, pattern)`.
+- Personas created by `rls_test.sql` include `sa` (Super Admin), `dh_wab`, `dh_wbx`, `dh_acc` (Department Heads), `th_wab`, `th_wbx`,
+  `th_gen`, `sup_th` (Team Leads), `tm_a`, `tm_b`, `tm_c`, `tm_d1`, `tm_s2` (Team Members), `acc_m`, `hr_head`, `tc_dash`, `rm_lead`,
+  `rm_member`, `client_a`, and pending / late accounts. Later suites add their own; create what a test needs and remove it at the end.
+- Register the file with **one line** in `supabase/tests/run.sh` (never remove another line). A test that must see a clean schema goes
+  right after `rls_test.sql`; one that benefits from everybody's data goes near the end.
+- Synthetic data only. Use `now()`-relative dates and remember the business day is India's (`PGTZ=Asia/Kolkata` in the runner).
+- To change a function without changing its answer, use the equivalence method ([DATABASE_GUIDE.md](DATABASE_GUIDE.md) §6).
+
+API checks go in **one `{ ... }` block** just before the final line of `supabase/tests/api_integration.test.ts`; unit tests are a new
+`supabase/tests/<name>.test.ts` added to the list in `supabase/tests/run-unit.sh` (`AGENTS.md` §4).
+
+## 4. What a change must test
+
+| Kind | Cases |
+| --- | --- |
+| Positive | the expected result; the right rows written; the right notification or audit entry; the screen shows it |
+| Negative | invalid and missing input; signed out; an inactive account; a person outside the scope (§5); a wrong id; an invalid state transition |
+| Edge | empty lists; the page-size limits; a double submit and a retry; two people at once on the same record; the outside service failing; an older database without the new migration |
+| Regression | the existing tests of the area, unchanged; the workflows that share the same tables |
+| Security | the same refusals through the API as through the screen; counts, exports and search restricted like the list ([SECURITY_GUIDE.md](SECURITY_GUIDE.md) §8) |
+| Performance | for a list, counter, policy or permission helper: timed on scale data as a Department Head and a Team Lead, before and after ([PERFORMANCE_GUIDE.md](PERFORMANCE_GUIDE.md) §6) |
+
+A feature is not verified because it builds, or because the function returns: use the screen as the role that will use it. Automated
+tests must never send a real e-mail, WhatsApp message or push (the suites use fakes; the testing site delivers only to testers).
+
+## 5. Role matrix for a feature
+
+Fill this in for every protected feature (in the plan, then as tests). "Sees" means lists, detail, counts, search and exports alike.
+
+| Role | May open it? | Which records | May do which actions | Test as |
+| --- | --- | --- | --- | --- |
+| Super Admin (Managing Director) | | all, or one department | | `sa` |
+| CEO (Operations Head: Sales, Support or both) | | the departments and side in their scope | | an Operations Head persona |
+| Department Head: Sales side / Support side / no side | | own department; own side only | | `dh_wab` and a head of the other side |
+| Department Head of another department | | none of this department | | `dh_wbx` |
+| Team Lead | | own team; own direct people | | `th_wab` |
+| Team Lead of another team | | none | | `th_wbx` |
+| Team Member | | own records | | `tm_a` |
+| Another Team Member, same team | | not the first one's | | `tm_b` |
+| Telecaller / Business Associate | | own contacts and leads | | their personas |
+| Technical Consultant / Meta Verifier | | customers handed to them | | `tc_dash` and the verifier |
+| Accounts: Head, Team Lead, Member | | finance records, by department where set | | `dh_acc`, `acc_m` |
+| HR: Admin Head, Recruiter, Assistant | | HR records; nothing of the pipeline | | `hr_head` |
+| Client | | own customer only | | `client_a` |
+| Signed out; pending / suspended account | | nothing | | no login; `pending_d` |
+
+Do not assume that access to a page means access to every record or action on it: test the record of another team, another
+department and the other side explicitly. The approved permissions are in `docs/ROLE_AND_PERMISSION_MATRIX.md` and
+[BUSINESS_RULES.md](BUSINESS_RULES.md); if they do not answer a case, ask before deciding.
+
+## 6. Failures that are not yours (re-check; they may have been fixed)
+
+As of 5 December 2026 these fail on `staging` without any change:
+
+| Test | Failing check |
+| --- | --- |
+| `no_hardcoded_secrets` | a token-shaped literal in `src/dashboard-preview/runtime/demoSupabase.ts` |
+| `no_native_dialogs` | `confirm(` in `server/repositories/InternshipRepository.ts` and `server/services/InternshipService.ts` (method names, not dialogs) |
+| `notification_category` | `DAILY_REPORT_SUBMITTED`, `DAILY_REPORT_UPDATED` have no category |
+| `ai_studio`, `sales_role_dashboards`, `issue_routing`, `performance_sidebar` | one check each |
+| `ui_hr_shell` | the HR menu is not found |
+| `ui_task_reports_performance` | fails only after 18:30 UTC (the date in India is then the next day) |
+| `ui_hr_awards` | an occasional Playwright race; passes on a rerun |
+
+To tell yours from these: run the failing test on an untouched copy of `staging` (`git worktree add /tmp/wt origin/staging`, link
+`node_modules`, run the one test). Never skip, delete or weaken a test to get green; if a test must change because behaviour changed
+on purpose, say so in the pull request.
+
+## 7. Traps
+
+- **Browser tests read `dist/assets`**: run `npm run build` first, or they test the old build.
+- **A label change** breaks every browser test that reads that text.
+- **`npm run test:db` takes about 25 minutes**; run the one SQL test while developing, the whole suite before pushing.
+- **`run.sh` is read by bash as it runs**: editing it during a run changes that run.
+- **SQL tests depend on order**: one that passes in the suite can fail when re-run alone on a used database.
+- **`npm audit fix --omit=dev` prunes development dependencies** from `node_modules`; run `npm install` afterwards.
+- **A loaded machine** makes browser tests time out: do not run the unit suite together with a load test.
+- **Leftover scratch tables**: some suites create tables in `public`; a whole-schema assertion must run right after the migrations.

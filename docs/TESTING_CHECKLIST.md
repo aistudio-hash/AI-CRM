@@ -5,7 +5,9 @@ deployment (`DEPLOYMENT_AND_ROLLBACK.md`).
 
 ## 1. Automated (every pull request, and on `main`)
 
-Run locally before pushing (`AGENTS.md` §6). The same checks run in CI (`.github/workflows/ci.yml`).
+Run locally before pushing (`AGENTS.md` §6). CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:db`, `test:api` and
+`test:worker`; it does **not** run `test:unit`, so run that locally. How to run one test, set up a local stack and tell an existing
+failure from your own: `docs/engineering/TESTING_GUIDE.md`.
 
 ```bash
 npm ci

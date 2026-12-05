@@ -1,13 +1,66 @@
 # Rules for AI coding agents (Codex, Claude Code and others)
 
 Every agent working in this repository follows these rules. They exist so that several agents (and people) can work at the
-same time without breaking `main`, without merge conflicts and without losing anyone's work.
+same time without breaking `main`, without merge conflicts and without losing anyone's work, and so that nobody has to rediscover how
+this system works before changing it.
+
+This file is the **canonical** instruction file. `CLAUDE.md` only points here. The knowledge behind the rules is in
+`docs/engineering/` (start at `docs/engineering/README.md`): read the two or three files its table names for your task, not all of them.
 
 **Every change goes through the testing environment first** (`docs/TESTING_ENVIRONMENT.md`): pull requests go into `staging`, which deploys
 test.amuwacorporation.com. The owner releases tested work from `staging` to `main` (the live CRM).
 
 **Before writing code, plan the change (section 8).** Then build it on its own branch (section 1), keep it conflict-free (sections 2 to 4)
 and prove it works (section 6).
+
+## 0. Start here
+
+### 0.1 The system in ten lines
+
+* **What:** the Amuwa group's CRM: sales pipeline, accounts and invoices, client onboarding, support, HR, attendance, meetings, reports,
+  chat, and the Crocodial calling integration. Repository: `aistudio-hash/AI-CRM`.
+* **Frontend:** React 18 + Vite + Tailwind single-page app (`src/`), a hand-written router, **no data-fetching library**.
+* **API:** one Hono app (`server/`), about 1,050 routes: route → controller → service (Zod) → repository (one database call).
+* **Runtime:** one Cloudflare Worker serves the app and the API and runs the cron jobs (`worker/`, `wrangler.jsonc`).
+* **Database:** PostgreSQL behind **self-hosted Supabase** on a small shared server (4 vCPU, 8 GB), reached over HTTPS through PostgREST.
+  The Worker opens no PostgreSQL connection. Every database call is a network round trip.
+* **Security:** the database is the boundary. All data access is made as the signed-in person; row-level security and
+  `security definer` functions decide everything. Roles are four stored values plus flags (`docs/engineering/BUSINESS_RULES.md`).
+* **Schema changes:** migrations in `supabase/migrations/`, run **by hand** by the owner, possibly days after the code is deployed.
+* **Tests:** `supabase/tests/` (SQL, unit, browser, API, Worker). There is no linter.
+
+### 0.2 What to read
+
+| Task | Read (in `docs/engineering/` unless a path is given) |
+| --- | --- |
+| First time here | `PROJECT_CONTEXT.md`, `ARCHITECTURE_MAP.md` |
+| A screen | `CODE_PATTERNS.md` §1, `TESTING_GUIDE.md` |
+| An API endpoint | `CODE_PATTERNS.md` §2, `SECURITY_GUIDE.md` |
+| A migration or a database function | `DATABASE_GUIDE.md`, `SECURITY_GUIDE.md`, section 3 below |
+| Something slow | `PERFORMANCE_GUIDE.md`, `DATABASE_GUIDE.md` §5 |
+| Who may see or do what | `BUSINESS_RULES.md`, `docs/ROLE_AND_PERMISSION_MATRIX.md` |
+| A business workflow | `BUSINESS_RULES.md` §4 and the feature's `docs/*.md` |
+| Crocodial | `CROCODIAL_GUIDE.md` |
+| The server, an outage, backups, a deployment | `INFRASTRUCTURE_GUIDE.md` |
+| Continuing unfinished work | `docs/architecture/IMPLEMENTATION_PROGRESS.md` ("Current state") |
+| Questioning an earlier design choice | `docs/architecture/decisions/` |
+
+### 0.3 Never
+
+These hold whatever the task says, unless the owner explicitly asks for that exact thing in that conversation:
+
+1. Never push to `main` or `staging`, force-push a shared branch, or merge untested work.
+2. Never run a migration or any writing SQL on the production or testing database. Prepare it, prove it on a scratch database, list it in the pull request.
+3. Never change server, Docker, firewall, SSH, Supabase Auth or production Worker configuration, restart a container, rotate a secret, or deploy to production.
+4. Never switch off or weaken row-level security, a permission check or a test to make something work or go faster.
+5. Never trust a role, id, department, side, price or total sent by the browser. Never rely on hiding something in the screen.
+6. Never put a secret, key, token or real customer data in code, tests, logs, documents or chat; never expose the service-role key to the browser.
+7. Never delete data or drop a column unless the task explicitly says so.
+8. Never send a real e-mail, WhatsApp message or push from a test; never load-test production.
+9. Never change a role, a scope rule or a business workflow to simplify an implementation. Ask.
+10. Never report something as working, tested or faster unless you saw it. Say what was not verified.
+
+Section 9 has the detail on production; `docs/engineering/SECURITY_GUIDE.md` on security.
 
 ## 1. Branches: never push to `main` or `staging`
 
@@ -41,6 +94,9 @@ If there are conflicts, resolve them so that **both sides' work is kept** (see s
 
 ## 3. Database migrations (`supabase/migrations/`)
 
+* **Read the current definition before changing a function.** About 360 migrations redefine functions many times and the latest wins:
+  `grep -in "function public.<name>" supabase/migrations/*.sql` (later files write `CREATE OR REPLACE` in upper case) and read the last
+  match, or ask a scratch database (`docs/engineering/DATABASE_GUIDE.md` §1).
 * **Never edit a migration that is already on `staging` or `main`.** It may already have been run on the test or the live database. Fix
   things in a new migration.
 * **Name a new migration with a timestamp later than every migration on the latest `staging` and `main`:** `YYYYMMDDHHMMSS_short_name.sql`.
@@ -56,6 +112,11 @@ If there are conflicts, resolve them so that **both sides' work is kept** (see s
   `raise exception 'NOT_FOUND: ...' / 'VALIDATION_ERROR: ...' / 'FORBIDDEN: ...' / 'CONFLICT: ...'`, and `revoke all ... from public, anon` +
   `grant execute ... to authenticated` after each public function.
 * Never delete data or drop columns in a migration unless the task explicitly asks for it.
+* **The code must work before the migration is run, and the migration with the old code:** the code deploys automatically, the migration is
+  run by a person later.
+* **No per-row function calls** in a policy or a `where` over a table that grows: every large slowdown found in this database had that
+  shape (`docs/engineering/DATABASE_GUIDE.md` §5). To change a hot function without changing its answer, keep the old body in a test and
+  compare (§6 there).
 * In the pull request description, list every migration file that the owner must run in the Supabase SQL editor.
 
 ## 4. Avoiding merge conflicts
@@ -92,15 +153,20 @@ General rules:
 
 ```bash
 npm ci                 # once
-npm run typecheck      # frontend + server
+npm run typecheck      # frontend + server + Worker
 npm run build
-npm run test:unit
+npm run test:unit      # unit tests and the browser tests (browser tests read dist/: build first)
 npm run test:db        # needs a local PostgreSQL (see supabase/tests/run.sh)
 npm run test:api       # needs PostgreSQL + PostgREST (see supabase/tests/run-api.sh)
+npm run test:worker    # the built app in the Workers runtime (same needs)
 ```
 
-The same checks run on GitHub (`.github/workflows/ci.yml`). **Do not push a branch that fails them**, and never skip, delete or weaken a
-test to make it pass. If you remove a feature, update the tests that used it (including `supabase/tests/e2e/*`).
+`docs/engineering/TESTING_GUIDE.md` has the set-up, how to run one test, and what a change must test (including the refusals for each role).
+
+GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:db`, `test:api` and `test:worker`. **It does not run `test:unit`: run it
+locally.** **Do not push a branch that fails these checks because of your change**, and never skip, delete or weaken a test to make it
+pass. A few unit checks fail on `staging` independently of current work (`TESTING_GUIDE.md` §6 lists them and shows how to tell them from
+yours). If you remove a feature, update the tests that used it (including `supabase/tests/e2e/*`).
 
 ## 7. Commits and pull requests
 
@@ -172,5 +238,37 @@ Split a large plan into several small pull requests that each work on their own 
 
 ### 8.5 Definition of done
 
-A task is done only when: the plan's requirements are met, permissions are enforced in the database and tested, all checks in section 6
-pass, the branch is up to date with `staging` with no conflicts, the docs are updated, and the pull request lists the migrations to run and the checks performed.
+A task is done only when: the plan's requirements are met, permissions are enforced in the database and tested (including a refusal for
+somebody outside the scope), all checks in section 6 pass, the branch is up to date with `staging` with no conflicts, the docs are updated,
+and the pull request lists the migrations to run, the checks performed **with their real results**, and what was not tested. Anything that
+could not be verified is marked pending or blocked, never counted as done. The full checklist is `docs/engineering/DEVELOPMENT_WORKFLOW.md` §6.
+
+### 8.6 The ten steps, and the review before you finish
+
+Understand → investigate → root cause → alternatives → plan → implement → test → review your diff → document → report.
+`docs/engineering/DEVELOPMENT_WORKFLOW.md` has each step for this codebase, the questions to ask of any solution, the common symptoms
+and their usual causes, and the self-review to run before calling a change done.
+
+## 9. Production and infrastructure
+
+* The database server is a 4 vCPU, 8 GB machine shared with the whole Supabase stack. Do not propose settings sized for a larger,
+  dedicated database server; do not propose raising `max_connections`.
+* What the repository does **not** tell you (the containers, PostgreSQL's settings, the gateway, where the server is, whether the
+  testing environment is isolated, whether backups run): do not state it as fact. `docs/engineering/PROJECT_CONTEXT.md` marks what is verified.
+* Anything on the list in section 0.3 points 2, 3 and 8 needs the owner's explicit approval, each time. A proposal gives the evidence,
+  the benefit, the risk, the downtime, the backup needed first and the way back (`docs/engineering/INFRASTRUCTURE_GUIDE.md` §2).
+* Before testing against a deployed system, confirm which database it uses and that its outbound messages are in test mode.
+* No new service (Redis, queues, KV, Hyperdrive, a replica) without a measured problem it solves (`docs/architecture/decisions/0003-no-new-infrastructure.md`).
+
+## 10. Keep the knowledge current
+
+* **Stopping part-way** (a usage limit, a switch to another model or agent): commit and push to your branch, and update the "Current state"
+  section at the top of `docs/architecture/IMPLEMENTATION_PROGRESS.md` with what is done, what is half done, the test results, the blockers
+  and the exact next step (`docs/engineering/DEVELOPMENT_WORKFLOW.md` §8).
+* **After a significant change**, write back what the next person would otherwise have to rediscover: a trap or cause in
+  `docs/engineering/ENGINEERING_LEARNINGS.md`, a pattern in `CODE_PATTERNS.md` or `DATABASE_GUIDE.md`, a measurement in
+  `PERFORMANCE_GUIDE.md`, a decision as an ADR in `docs/architecture/decisions/`, an open problem in the register of
+  `docs/architecture/ARCHITECTURE_AUDIT.md` §5. Not for trivial changes.
+* Mark what kind of statement it is (verified, decision, proposal, known limit, open question), and correct an earlier entry that is
+  wrong: previous work is evidence, not law.
+* When a document and the code disagree, the code and the latest migration are right; fix the document.
