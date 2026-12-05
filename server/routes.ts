@@ -987,6 +987,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/field-visits/lead-queue', handler: fieldVisit.leadQueue },
   { method: 'GET', path: '/field-visits/lead-queue/:leadId/telecallers', handler: fieldVisit.leadTelecallers },
   { method: 'POST', path: '/field-visits/lead-queue/:leadId/assign', handler: fieldVisit.leadAssign, options: S },
+  { method: 'POST', path: '/field-visits/photos/:id/complete', handler: fieldVisit.photoComplete },
+  { method: 'POST', path: '/field-visits/photos/:id/abort', handler: fieldVisit.photoAbort },
+  { method: 'GET', path: '/field-visits/photos/:id/url', handler: fieldVisit.photoUrl },
   { method: 'GET', path: '/field-visits/:id/tracking', handler: fieldVisit.trackingTrail },
   { method: 'POST', path: '/field-visits/:id/tracking/start', handler: fieldVisit.trackingStart },
   { method: 'POST', path: '/field-visits/:id/tracking/points', handler: fieldVisit.trackingPoints },
@@ -997,6 +1000,8 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/field-visits/:id', handler: fieldVisit.update },
   { method: 'POST', path: '/field-visits/:id/start', handler: fieldVisit.start },
   { method: 'POST', path: '/field-visits/:id/complete', handler: fieldVisit.complete },
+  { method: 'POST', path: '/field-visits/:id/location', handler: fieldVisit.recordLocation },
+  { method: 'POST', path: '/field-visits/:id/photos', handler: fieldVisit.photoBegin, options: S },
   { method: 'POST', path: '/field-visits/:id/cancel', handler: fieldVisit.cancel },
   // the five filters of the Lead section (Telecaller and Business Associate); the database refuses everybody else
   { method: 'GET', path: '/lead-scope', handler: telecaller.leadScope },

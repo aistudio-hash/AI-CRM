@@ -213,6 +213,17 @@ await expect(/Enter the next follow-up date/.test(await od.innerText()), 'Outcom
 await od.locator('#visit-requirements').fill('Google Business Profile and ads');
 await od.locator('#visit-next-steps').fill('Send the quotation');
 await od.locator('#visit-followup').fill(inDays(2));
+// SALES-006: no outcome without the proof of the visit (the location was refused at the start, and no photo was added yet)
+await od.getByRole('button', { name: 'Save outcome' }).click();
+await expect(/Add your location and a photo/.test(await od.getByTestId('visit-proof-error').innerText().catch(() => '')), 'Outcome: refused without the location and a photo', await od.innerText());
+await expect((await q(`select v.status from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Kavya Field Lead'`))[0].status === 'IN_PROGRESS', 'Outcome: the visit stays in progress');
+await od.getByTestId('visit-photo-file').setInputFiles({ name: 'visit.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+await od.getByTestId('visit-proof-photo').filter({ hasText: '1 photo added' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the photo was not accepted', od.innerText()));
+await od.getByRole('button', { name: 'Save outcome' }).click();
+await expect(/Add your location before/.test(await od.getByTestId('visit-proof-error').innerText().catch(() => '')), 'Outcome: a photo alone is not enough, the location is needed too');
+await t1.evaluate(() => { navigator.geolocation.getCurrentPosition = ok => ok({ coords: { latitude: 12.9716, longitude: 77.5946, accuracy: 25 } }); });
+await od.getByTestId('visit-proof-add-location').click();
+await od.getByTestId('visit-proof-location').filter({ hasText: 'Location captured' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the location could not be added'));
 await od.getByRole('button', { name: 'Save outcome' }).click();
 await notice(t1, 'The visit outcome was saved.');
 const done = (await q(`select v.status, v.outcome, v.next_follow_up::text d, (c.next_follow_up_at at time zone 'Asia/Kolkata')::date::text lead_d, c.payment_workflow from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Kavya Field Lead'`))[0];
@@ -309,6 +320,9 @@ await expect(!/verified/i.test(await text(b1)), 'Start with location: described 
 await b1.locator('[data-testid="fv-visit-row"]', { hasText: 'Rahul Lead One' }).getByTestId('fv-complete').click();
 const bo = b1.getByRole('dialog');
 await bo.locator('#visit-outcome').fill('Certificate collected');
+await expect((await bo.getByTestId('visit-proof-location').innerText()).includes('Location captured'), 'Outcome: a visit started with the location needs only the photo');
+await bo.getByTestId('visit-photo-file').setInputFiles({ name: 'visit.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64') });
+await bo.getByTestId('visit-proof-photo').filter({ hasText: '1 photo added' }).waitFor({ timeout: 20000 }).catch(() => fail('Outcome: the photo was not accepted'));
 await bo.getByRole('button', { name: 'Save outcome' }).click();
 await notice(b1, 'The visit outcome was saved.');
 const bdone = (await q(`select v.status, c.owner_id, (c.next_follow_up_at is null) no_fu from lead_visits v join customers c on c.id = v.lead_id where c.name = 'Rahul Lead One'`))[0];

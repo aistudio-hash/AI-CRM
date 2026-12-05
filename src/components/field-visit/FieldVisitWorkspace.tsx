@@ -22,6 +22,7 @@ import {
   CancelVisitDialog,
   CompleteVisitDialog,
   LocationLine,
+  VisitPhotos,
   ScheduleVisitDialog,
   StartVisitDialog,
   VisitHistoryDialog,
@@ -604,7 +605,7 @@ const VisitList: React.FC<{ mode: 'OPEN' | 'HISTORY'; tick: number; dialogs: Dia
                           </div>
                         ))}
                       <div className="sm:col-span-2 text-slate-500" data-testid="fv-location">
-                        <LocationLine visit={v} />
+                        <LocationLine visit={v} /> <VisitPhotos visit={v} />
                       </div>
                     </dl>
                   </li>

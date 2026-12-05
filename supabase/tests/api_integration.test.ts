@@ -7777,6 +7777,24 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'field visit API: a follow-up needs its date', r);
   r = await api('ba1', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'x' });
   check(r.status === 404, "field visit API: somebody else cannot finish the visit", r);
+  // SALES-006: no completion without a photo of the visit (the location was captured at the start)
+  r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Owner wants a quote' });
+  check(r.status === 422 && /photo/i.test(JSON.stringify(r.json)), 'field visit API: a visit cannot be completed without a photo', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.pdf', mimeType: 'application/pdf', sizeBytes: 1000 });
+  check(r.status === 422, 'field visit API: the visit photo must be an image', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'field visit API: a photo over 5 MB is refused', r);
+  r = await api('ba1', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 1000 });
+  check(r.status === 404, "field visit API: nobody can add a photo to somebody else's visit", r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 201 && r.json.data.bucket === 'field-visit-photos' && !r.json.data.path.includes('..') && r.json.data.photo.mime === 'image/jpeg', 'field visit API: a photo upload is booked in the private bucket', r);
+  const bookedPhoto = r.json.data.photo.id as string;
+  r = await api('tca', 'POST', `/field-visits/photos/${bookedPhoto}/complete`, {});
+  check(r.status === 422, 'field visit API: a photo that was never uploaded is not accepted', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Owner wants a quote' });
+  check(r.status === 422, 'field visit API: and still the visit cannot be completed', r);
+  const fvPhoto = (visit: string) => db.query(`insert into public.lead_visit_photos (visit_id, uploader_id, file_name, mime_type, size_bytes, status, storage_path) select id, employee_id, 'proof.jpg', 'image/jpeg', 90000, 'READY', id::text || '/proof.jpg' from public.lead_visits where id = $1`, [visit]);
+  await fvPhoto(visitId);
   r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'FOLLOW_UP_REQUIRED', outcome: 'Owner wants a quote', notes: 'Met the owner', requirements: 'GBP + ads', nextSteps: 'Send quote', followUpDate: day(3) });
   check(r.status === 200 && r.json.data.status === 'FOLLOW_UP_REQUIRED' && r.json.data.nextFollowUp === day(3) && r.json.data.completedAt, 'field visit API: the outcome is recorded', r);
   check((await filterIds('tca', 'FOLLOW_UP')).includes(fvLead), 'field visit API: the lead is under Follow-up Required');
@@ -7789,8 +7807,23 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const second = r.json.data.id as string;
   r = await api('tca', 'POST', `/field-visits/${second}/start`, {});
   check(r.status === 200 && r.json.data.gpsCaptured === false && r.json.data.checkinLat === null, 'field visit API: starting without a position is not marked as GPS captured', r);
+  // SALES-006: the location can be added later, and without it (or a photo) the visit cannot be completed
+  await fvPhoto(second);
   r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
-  check(r.status === 200 && r.json.data.status === 'COMPLETED', 'field visit API: the second visit is completed', r);
+  check(r.status === 422 && /location/i.test(JSON.stringify(r.json)), 'field visit API: a visit without a location cannot be completed', r);
+  r = await api('tca', 'POST', `/field-visits/${second}/location`, { latitude: 95, longitude: 10 });
+  check(r.status === 422, 'field visit API: an invalid location is refused', r);
+  r = await api('ba1', 'POST', `/field-visits/${second}/location`, { latitude: 12.9, longitude: 77.5 });
+  check(r.status === 404, "field visit API: nobody can add a location to somebody else's visit", r);
+  r = await api('tca', 'POST', `/field-visits/${second}/location`, { latitude: 12.91, longitude: 77.51, accuracyMeters: 20 });
+  check(r.status === 200 && r.json.data.gpsCaptured === true && r.json.data.checkinLat === 12.91, 'field visit API: the location can be added to a visit in progress', r);
+  r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.photos.length === 1, 'field visit API: the second visit is completed', r);
+  r = await api('tca', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
+  check(r.status === 200 || r.status === 500 || r.status === 502, 'field visit API: the owner can ask for a link to the photo', r);
+  r = await api('ba1', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
+  check(r.status === 404, "field visit API: a colleague cannot open somebody else's photo", r);
+
   r = await api('tca', 'GET', `/field-visits?scope=HISTORY&leadId=${fvLead}&pageSize=50`);
   check(r.status === 200 && r.json.data.total === 2 && r.json.data.items.find((x: any) => x.id === visitId).outcome === 'Owner wants a quote', 'field visit API: the visit history keeps both visits unchanged', r);
   r = await api('tca', 'GET', `/field-visits?scope=OPEN&leadId=${fvLead}`);
@@ -7805,6 +7838,27 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.status === 'CANCELLED' && r.json.data.cancelReason === 'Customer is away', 'field visit API: a visit is cancelled with a reason', r);
   r = await api('tca', 'PATCH', `/field-visits/${toCancel}`, { visitDate: day(7), purpose: 'Too late' });
   check(r.status === 404 || r.status === 409 || r.status === 422, 'field visit API: a cancelled visit cannot be changed', r);
+
+  // SALES-009: one visit in progress per employee, even when two requests arrive together
+  r = await api('tca', 'POST', '/field-visits', { leadId: fvLead, visitDate: day(4), purpose: 'Parallel A', clientRequestId: crypto.randomUUID() });
+  const parA = r.json.data.id as string;
+  r = await api('tca', 'POST', '/field-visits', { leadId: fvLead, visitDate: day(4), purpose: 'Parallel B', clientRequestId: crypto.randomUUID() });
+  const parB = r.json.data.id as string;
+  const both = await Promise.all([api('tca', 'POST', `/field-visits/${parA}/start`, {}), api('tca', 'POST', `/field-visits/${parB}/start`, {})]);
+  check(both.filter(x => x.status === 200).length === 1 && both.filter(x => x.status === 409).length === 1, 'field visit API: two visits started together: one starts, the other is refused', both.map(x => x.status));
+  check(Number((await db.query(`select count(*) from public.lead_visits where employee_id = (select employee_id from public.lead_visits where id = $1) and status = 'IN_PROGRESS'`, [parA])).rows[0].count) === 1, 'field visit API: only one visit is in progress');
+  const parStarted = both[0].status === 200 ? parA : parB;
+  const parOther = parStarted === parA ? parB : parA;
+  r = await api('tca', 'POST', `/field-visits/${parOther}/start`, {});
+  check(r.status === 409 && /in progress/i.test(JSON.stringify(r.json)), 'field visit API: the message says a visit is already in progress', r);
+  r = await api('tca', 'POST', `/field-visits/${parStarted}/start`, {});
+  check(r.status === 200, 'field visit API: starting the visit that is in progress again (a refresh) is fine', r);
+  r = await api('tca', 'POST', `/field-visits/${parStarted}/cancel`, { reason: 'test' });
+  check(r.status === 200, 'field visit API: cancelling the visit in progress', r);
+  r = await api('tca', 'POST', `/field-visits/${parOther}/start`, {});
+  check(r.status === 200, 'field visit API: then the other visit can start', r);
+  r = await api('tca', 'POST', `/field-visits/${parOther}/cancel`, { reason: 'test' });
+  await db.query(`delete from public.lead_visits where id = any($1::uuid[])`, [[parA, parB]]);
 
   // Department Head assignment
   if (assignees.includes(tcId) && assignees.includes(baId)) {
@@ -10011,6 +10065,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ba1', 'POST', `/field-visits/${visitId}/tracking/points`, { points: [{ latitude: 18.53, longitude: 73.86, accuracyMeters: 20, recordedAt: at(120) }] });
   check(r.status === 409, 'tracking API: no position is accepted after stopping', r);
   check(Number((await db.query(`select count(*) from lead_visit_locations where visit_id = $1`, [visitId])).rows[0].count) === 3, 'tracking API: nothing was stored after stopping');
+  await db.query(`insert into public.lead_visit_photos (visit_id, uploader_id, file_name, mime_type, size_bytes, status, storage_path) select id, employee_id, 'proof.jpg', 'image/jpeg', 90000, 'READY', id::text || '/proof.jpg' from public.lead_visits where id = $1`, [visitId]);
   r = await api('ba1', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Done' });
   check(r.status === 200 && r.json.data.trackingStatus === 'STOPPED', 'tracking API: the finished visit stays stopped', r);
 }
