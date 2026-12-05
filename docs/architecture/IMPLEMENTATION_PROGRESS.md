@@ -148,9 +148,9 @@ code does not depend on it).
    The response header `cf-placement` says where the Worker ran (`remote-...` when it was moved, `local-...` when not).
 3. If the times are not better, delete the `placement` block from `env.staging`.
 
-## Batch 4: Phases 5, 7, 8 and 9 (same pull request as batch 3, December 2026)
+## Batch 4: Phases 5, 7, 8 and 9 (pull request into `staging`, December 2026)
 
-Batch 3 (#414) was still open when this work started, so it continues on the same branch and pull request.
+Batch 3 was merged as #414 while this work was under way, so batch 4 is its own pull request.
 
 ### What changed
 
