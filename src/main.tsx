@@ -10,6 +10,7 @@ import { installChunkReload } from './lib/chunkReload';
 import { watchOverlays } from './lib/overlayScrollLock';
 import './index.css';
 import { EnvironmentBanner } from './components/common/EnvironmentBanner';
+import { initTheme } from './lib/theme';
 
 const ClientApp = React.lazy(() => import('./client/ClientApp'));
 const PublicBooking = React.lazy(() => import('./components/meetings/PublicBooking'));
@@ -41,6 +42,9 @@ const isClientRoute = /^\/client(\/|$)/.test(window.location.pathname);
 const isStaffSetPassword = window.location.pathname.replace(/\/+$/, '') === '/set-password';
 // Booking links (/book/<link>) and the guest's private link (/book/manage/<token>): public pages, no sign-in, their own small bundle.
 const isPublicBooking = /^\/book\/[^/]+/.test(window.location.pathname);
+// Light / Dark Mode: the staff CRM only (the client dashboard, booking and set-password pages keep their own light look); applied before
+// the first render so the page never flashes the other theme
+if (!isClientRoute && !isPublicBooking && !isStaffSetPassword) initTheme();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

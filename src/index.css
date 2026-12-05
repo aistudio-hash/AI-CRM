@@ -1,4 +1,4 @@
-/* Shared dashboard design language: Manrope, cool slate neutrals, a deep navy navigation, an electric-blue primary and a cyan accent (see tailwind.config.js). */
+/* Shared dashboard design language: Manrope and the Light / Dark Mode colour themes of tailwind.config.js. */
 :root {
   --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -12,8 +12,8 @@
 
 body {
   font-family: var(--font-body);
-  background-color: #F4F6FA;
-  color: #111A2E;
+  background-color: rgb(var(--c-slate-50));
+  color: rgb(var(--c-slate-900));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
@@ -60,12 +60,12 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 /* One visible keyboard focus ring for every dashboard control. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #2556F0;
+  outline: 2px solid rgb(var(--c-blue-600));
   outline-offset: 2px;
 }
-/* On the navy navigation the focus ring is cyan, so it stays visible. */
+/* On the dark navigation the focus ring is the navigation accent, so it stays visible. */
 .app-nav :where(a, button, [tabindex]):focus-visible {
-  outline-color: #5FD5EC;
+  outline-color: rgb(var(--c-nav-accent));
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 0;
@@ -94,11 +94,11 @@ code, pre, kbd {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CCD4E0;
+  background: rgb(var(--c-slate-300));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94A0B5;
+  background: rgb(var(--c-slate-400));
 }
 .app-nav::-webkit-scrollbar-thumb,
 .app-nav ::-webkit-scrollbar-thumb {
@@ -107,11 +107,11 @@ code, pre, kbd {
 
 /* Glassmorphism Premium Light Panel */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgb(var(--c-card) / 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #E2E7EF;
-  box-shadow: 0 1px 3px rgba(15, 26, 51, 0.05);
+  border: 1px solid rgb(var(--c-slate-200));
+  box-shadow: 0 1px 3px rgba(36, 36, 36, 0.05);
 }
 
 .glass-panel-hover {
@@ -119,10 +119,10 @@ code, pre, kbd {
 }
 
 .glass-panel-hover:hover {
-  background: #FFFFFF;
-  border-color: #93AEFF;
+  background: rgb(var(--c-card));
+  border-color: rgb(var(--c-blue-300));
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(15, 26, 51, 0.08);
+  box-shadow: 0 8px 24px rgba(36, 36, 36, 0.08);
 }
 
 /* Floating Ambient Orbs Keyframes */
@@ -368,18 +368,18 @@ code, pre, kbd {
  * that sets its own class (a row colour, a hover, a transition) keeps it, and these only fill the gaps.
  */
 ::selection {
-  background: #DDE7FF;
-  color: #111A2E;
+  background: rgb(var(--c-blue-100));
+  color: rgb(var(--c-slate-900));
 }
 /* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
 :where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
-  accent-color: #2556F0;
+  accent-color: rgb(var(--c-blue-600));
 }
 :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
   color-scheme: light;
 }
 :where(input, select, textarea)::placeholder {
-  color: #94A0B5;
+  color: rgb(var(--c-slate-400));
   opacity: 1;
 }
 /* calm colour changes on every control */
@@ -393,10 +393,70 @@ code, pre, kbd {
   font-variant-numeric: tabular-nums;
 }
 :where(main tbody tr:not([class*='bg-'])):hover {
-  background-color: #F7F9FD;
+  background-color: rgb(var(--c-slate-50));
 }
 @media (prefers-reduced-motion: reduce) {
   :where(button, a, input, select, textarea, summary) {
     transition: none;
   }
+}
+
+/*
+ * Light and Dark Mode (src/lib/theme.ts, docs/MOBILE_UI_GUIDELINES.md "Light and Dark Mode"). The colours above read the theme variables
+ * from tailwind.config.js; these are the few values that have no colour class of their own.
+ */
+html[data-theme='dark'] :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+  color-scheme: dark;
+}
+html[data-theme='dark'] :where(main tbody tr:not([class*='bg-'])):hover {
+  background-color: rgb(var(--c-slate-100));
+}
+html[data-theme='dark'] .glass-panel,
+html[data-theme='dark'] .glass-panel-hover:hover {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+/* while the theme switches, every colour fades over a quarter second instead of jumping (removed again after the switch) */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-property: background-color, color, border-color, fill, stroke, outline-color !important;
+  transition-duration: 250ms !important;
+  transition-timing-function: ease-out !important;
+}
+
+/*
+ * Light Mode navigation: the sidebar (.app-nav) and the sign-in brand panel are a light cream panel (navy-900). Their classes were made
+ * for a dark panel (white text, white washes), so in Light Mode those become charcoal text, a light orange active entry and light
+ * warm grey lines. Dark Mode keeps the dark navy panel as it is.
+ */
+html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']),
+html:not([data-theme='dark']) .app-brand-panel {
+  color: #242424;
+}
+html:not([data-theme='dark']) .app-nav .bg-white\/\[0\.09\] {
+  background-color: #FFE2CC;
+}
+html:not([data-theme='dark']) .app-nav :is(.hover\:bg-white\/\[0\.05\]:hover, .hover\:bg-white\/\[0\.08\]:hover) {
+  background-color: #FFF0E0;
+}
+html:not([data-theme='dark']) .app-nav .bg-white\/15 {
+  background-color: #FFD3A5;
+}
+html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) .bg-white\/\[0\.07\] {
+  background-color: rgba(36, 36, 36, 0.05);
+}
+html:not([data-theme='dark']) :is(.app-nav, .app-brand-panel) :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
+html:not([data-theme='dark']) .app-nav.border-white\/\[0\.06\] {
+  border-color: #F0E9DF;
+}
+html:not([data-theme='dark']) .app-nav .text-amber-200 {
+  color: #B45309;
+}
+/* the orange accents of the sign-in panel: readable on the cream panel */
+html:not([data-theme='dark']) .app-brand-panel :is(.text-cyan-300, .text-cyan-200) {
+  color: #E85500;
+}
+html:not([data-theme='dark']) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
+  box-shadow: 0 0 0 1px #F0E9DF, 0 2px 6px rgba(36, 36, 36, 0.06);
 }

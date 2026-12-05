@@ -128,8 +128,8 @@ export const LoginForm: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex font-sans">
-      {/* The brand panel (large screens): the deep navy identity and what the CRM is for. Decorative only: the form is on the right. */}
-      <aside className="hidden lg:flex w-[44%] max-w-[620px] shrink-0 relative overflow-hidden flex-col justify-between p-12 xl:p-14 bg-navy-900 text-white" aria-hidden="true">
+      {/* The brand panel (large screens): the navigation colours and what the CRM is for. Decorative only: the form is on the right. */}
+      <aside className="hidden lg:flex w-[44%] max-w-[620px] shrink-0 relative overflow-hidden flex-col justify-between p-12 xl:p-14 app-brand-panel bg-navy-900 text-white" aria-hidden="true">
         <div className="relative flex items-center gap-3">
           <span className="w-12 h-12 rounded-xl bg-white flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
             <img src="/favicon-192.png" alt="" className="w-8 h-8 object-contain" />
@@ -194,7 +194,7 @@ export const LoginForm: React.FC = () => {
         )}
 
         {/* Main Card Container */}
-        <div className="w-full max-w-[440px] bg-white p-5 sm:p-8 rounded-2xl shadow-[0_1px_2px_rgba(15,26,51,0.04),0_16px_40px_rgba(15,26,51,0.08)] border border-slate-200 relative z-10">
+        <div className="w-full max-w-[440px] bg-white p-5 sm:p-8 rounded-2xl shadow-[0_1px_2px_rgba(36,36,36,0.04),0_16px_40px_rgba(36,36,36,0.08)] border border-slate-200 relative z-10">
           
           {/* Accounts are created by managers (Team Members & Access); there is no self sign-up. */}
           {/* Header Title & Subtitle */}
