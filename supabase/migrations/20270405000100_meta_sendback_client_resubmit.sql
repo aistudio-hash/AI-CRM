@@ -88,4 +88,21 @@ create trigger customer_onboarding_entries_client_resubmit after insert or updat
   for each row when (new.saved_by_client and new.status = 'SAVED')
   execute function private.tg_entries_client_resubmit();
 
+-- META-001: who sent it back. Sales cannot read the verifier's profile (and should not), so the name is written next to returned_by
+-- at the moment of the send-back and shown with the customer.
+alter table public.customer_onboarding add column if not exists returned_by_name text;
+create or replace function private.tg_onboarding_returned_by_name()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  new.returned_by_name := case when new.returned_by is null then null
+                               else (select p.full_name from public.profiles p where p.id = new.returned_by) end;
+  return new;
+end $$;
+revoke all on function private.tg_onboarding_returned_by_name() from public, anon, authenticated;
+drop trigger if exists customer_onboarding_returned_by_name on public.customer_onboarding;
+create trigger customer_onboarding_returned_by_name before insert or update of returned_by on public.customer_onboarding
+  for each row execute function private.tg_onboarding_returned_by_name();
+update public.customer_onboarding o set returned_by_name = p.full_name
+  from public.profiles p where p.id = o.returned_by and o.returned_by_name is distinct from p.full_name;
+
 notify pgrst, 'reload schema';

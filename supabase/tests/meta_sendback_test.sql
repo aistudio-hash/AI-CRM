@@ -59,6 +59,8 @@ select test.check((select count(*) = 2 from jsonb_array_elements(customer_onboar
                     where i -> 'entry' ->> 'status' = 'REJECTED' and length(coalesce(i -> 'entry' ->> 'reviewNote', '')) > 0), 'with each wrong item and the reason');
 select test.check(((customer_pipeline_counts() -> 'onboarding' ->> 'RETURNED')::int) >= 2, 'the Sent back count includes both');
 select test.check((select count(*) = 1 from customers where id = (select id from sb where name = 'meta') and (select returned_at is not null from customer_onboarding where customer_id = id)), 'listed as sent back');
+select test.check((select length(coalesce(o.returned_by_name, '')) > 0 from customer_onboarding o where o.customer_id = (select id from sb where name = 'meta')),
+  'and says who sent it back (the verifier''s name is kept with the send-back, Sales cannot read that profile)');
 select test.login('tm_c');
 select test.check((select count(*) = 0 from customers where id in (select id from sb)), 'Sales of another department sees none of it');
 select test.must_fail($$select customer_onboarding_checklist((select id from sb where name = 'meta'))$$, 'nor the checklist', 'NOT_FOUND');

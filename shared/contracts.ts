@@ -756,6 +756,8 @@ export interface CustomerOnboarding {
   /** Set when the Technical Consultant sent it back for re-verification. */
   returnedAt: string | null;
   returnNote: string | null;
+  /** Who sent it back (the verifier's name, kept with the send-back because Sales cannot read that profile). */
+  returnedByName?: string | null;
   mandatorySaved: number;
   itemsTotal: number;
   itemsSaved: number;

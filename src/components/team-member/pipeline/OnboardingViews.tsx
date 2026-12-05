@@ -74,6 +74,11 @@ const ONBOARDING_STATE: Record<OnboardingFilter, { label: string; tone: Tone }> 
 };
 /** Who sent a customer back: the Meta Verifier for a WhatsApp / Meta service, the Technical Consultant for the rest. */
 const sentBackBy = (route?: 'META' | 'TECHNICAL' | null) => (route === 'META' ? 'Meta Verifier' : 'Technical Consultant');
+/** "Meta Verifier Priya" sent it back, and to whom: the customer's owner (the Sales person it belongs to). */
+const sentBackFrom = (c: PipelineCustomer) => {
+  const who = sentBackBy(c.onboarding?.verificationRoute);
+  return c.onboarding?.returnedByName ? `${who} ${c.onboarding.returnedByName}` : `the ${who}`;
+};
 const onboardingState = (saved: number, total: number, returned = false): OnboardingFilter =>
   returned ? 'RETURNED' : saved >= total ? 'READY_FOR_HANDOVER' : saved === 0 ? 'WAITING_ON_CLIENT' : 'COLLECTING';
 
@@ -248,7 +253,7 @@ export const OnboardingListView: React.FC<{
                   {returned && (
                     <div className="mt-3 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800" role="note">
                       <div className="font-bold">
-                        Sent back by the {sentBackBy(c.onboarding?.verificationRoute)} · {shortDate(c.onboarding!.returnedAt!)}
+                        Sent back by {sentBackFrom(c)}{c.owner ? ` to ${c.owner.fullName}` : ''} · {shortDate(c.onboarding!.returnedAt!)}
                       </div>
                       <div className="mt-0.5 font-semibold">
                         {toFix > 0 ? `${toFix} item${toFix === 1 ? '' : 's'} to correct` : 'Everything is corrected - send it again'}
@@ -475,7 +480,7 @@ export const OnboardingCustomerView: React.FC<{ id: string; onBack: () => void; 
 
       {mode === 'sales' && returned && (
         <div role="alert" className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900">
-          <div className="text-sm font-bold">Sent back by the {sentBackBy(c.onboarding?.verificationRoute)} for re-verification</div>
+          <div className="text-sm font-bold">Sent back by {sentBackFrom(c)}{c.owner ? ` to ${c.owner.fullName}` : ''} for re-verification</div>
           <p className="text-xs mt-0.5">
             Sent back on {longDate(c.onboarding?.returnedAt)}.
             {c.onboarding?.returnNote ? ` “${c.onboarding.returnNote}”` : ''}
