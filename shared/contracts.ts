@@ -4230,9 +4230,10 @@ export interface SalesLeadAssignee {
   name: string;
   team: string;
   teamId: string;
-  role: 'Team Lead' | 'Team Member' | 'Department Head';
-  /** (20270303000100) DEPARTMENT_HEAD is offered to a Sales CEO only; the department is the recipient's */
-  kind?: 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'TEAM_MEMBER' | 'TELECALLER';
+  /** 'Myself': the signed-in head (kind SELF, Assign to Myself, 20270403000200) */
+  role: 'Team Lead' | 'Team Member' | 'Department Head' | 'Myself';
+  /** (20270303000100) DEPARTMENT_HEAD is offered to a Sales CEO only; the department is the recipient's. SELF (20270403000200): the caller, first */
+  kind?: 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'TEAM_MEMBER' | 'TELECALLER' | 'SELF';
   departmentId?: string;
   department?: string;
   subRole: SalesSubRole | null;

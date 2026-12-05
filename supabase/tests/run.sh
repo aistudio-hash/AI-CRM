@@ -277,6 +277,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_pipeline_test.sql 2>&1 | sed 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_runtime_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_performance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_intern_management_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_only_internship_reviews_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/hr_team_members_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_call_tag_filters_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_account_filters_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -289,5 +290,6 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/design_studio_weekly_test.sql 2>&1
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_ceo_unified_attendance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/unified_whole_scope_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/daily_report_direct_visibility_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/sales_lead_self_assignment_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 bash supabase/tests/staging_migrations.sh

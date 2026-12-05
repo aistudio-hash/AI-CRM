@@ -23,6 +23,15 @@ async function rpc<T>(fn: string, args: Record<string, unknown> = {}): Promise<T
 
 export type Assignment = 'MINE' | 'TEAM' | 'DECISION';
 
+/** A person a Sales Team Lead may give a lead to (20270403000200): themself (SELF, first) or one of their own members. */
+export interface SalesTlAssignee {
+  id: string;
+  name: string;
+  role: 'Myself' | 'Team Member';
+  kind: 'SELF' | 'TEAM_MEMBER';
+  openLeads: number;
+}
+
 export interface TlMemberLoad {
   id: string;
   fullName: string;
@@ -138,6 +147,11 @@ export const teamLeadApi = {
       p_page: q.page,
       p_page_size: q.pageSize
     }),
+  /** Sales Team Lead (20270403000200): who a lead of the team can go to, Myself first (the database's own list). */
+  salesLeadAssignees: () => rpc<SalesTlAssignee[]>('sales_team_lead_lead_assignees'),
+  /** Sales Team Lead: give a lead of the team to themself (Assign to Myself) or one of their own members; the database checks both. */
+  assignSalesLead: (customerId: string, assigneeId: string) =>
+    rpc<{ customerId: string; assignee: string; self: boolean }>('sales_team_lead_assign_lead', { p_customer: customerId, p_assignee: assigneeId }),
   /** Keep with me (the lead's own id) or assign to a member of the lead's team. */
   assign: (customerId: string, assigneeId: string) => rpc<void>('team_lead_assign_customer', { p_customer: customerId, p_assignee: assigneeId }),
   /** One ticket and its history, for the ticket detail (read access follows RLS). */

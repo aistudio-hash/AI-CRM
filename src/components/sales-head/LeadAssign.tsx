@@ -81,7 +81,7 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
   useEffect(load, [load]);
   // with a single Telecaller there is nothing to choose
   useEffect(() => {
-    if (people && people.length === 1 && !assigneeId) setAssigneeId(people[0].id);
+    if (people && people.length === 1 && people[0].kind !== 'SELF' && !assigneeId) setAssigneeId(people[0].id);
   }, [people, assigneeId]);
 
   const assignee = people?.find(p => p.id === assigneeId) ?? null;
@@ -160,7 +160,9 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
         setConfirming(false);
         return;
       }
-      let text = r.mode === 'LEADS'
+      let text = assignee.kind === 'SELF'
+        ? `${r.summary.valid} leads from ${picked.fileName} are now assigned to you, in My Leads.`
+        : r.mode === 'LEADS'
         ? `${r.summary.valid} leads from ${picked.fileName} are now in ${assignee.name}'s pipeline (My Leads).`
         : `${r.summary.valid} contacts from ${picked.fileName} were given to ${assignee.name}, who will call them.`;
       if (r.summary.invalid + r.summary.duplicates > 0) text += ` ${r.summary.invalid + r.summary.duplicates} rows were left out (see the history).`;
@@ -189,7 +191,9 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
   // a Sales CEO covers several departments: the list can be narrowed to one (the department is always the recipient's, decided by the server)
   const departments = people ? [...new Map(people.filter(p => p.departmentId).map(p => [p.departmentId as string, p.department ?? 'Department'])).entries()] : [];
   const shown = people ? people.filter(p => !deptFilter || p.departmentId === deptFilter) : [];
-  const groupsOfPeople = ROLE_GROUPS.map(r => ({ role: r, list: shown.filter(p => roleOf(p) === r) })).filter(g => g.list.length);
+  const groupsOfPeople = ROLE_GROUPS.map(r => ({ role: r, list: shown.filter(p => p.kind !== 'SELF' && roleOf(p) === r) })).filter(g => g.list.length);
+  // Assign to Myself (20270403000200): offered by the database for the signed-in head only, always first; the server sets the owner to them
+  const self = shown.find(p => p.kind === 'SELF') ?? null;
   const multiDept = departments.length > 1;
   const sheetDepts = new Set(sheets.map(s => s.department).filter(Boolean));
   const openFailed = (sheet: SalesSheet) => {
@@ -222,6 +226,7 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
               <label htmlFor="la-assignee" className="block text-xs font-medium text-slate-600 mb-1">Give the sheet to <span aria-hidden="true">*</span></label>
               <select id="la-assignee" className={tcInput} value={assigneeId} onChange={e => setAssigneeId(e.target.value)}>
                 <option value="">Choose a Sales person…</option>
+                {self && <option value={self.id} data-testid="assign-self">Assign to Myself ({self.openLeads ?? 0} open leads)</option>}
                 {groupsOfPeople.map(g => (
                   <optgroup key={g.role} label={`${g.role}s`}>
                     {g.list.map(p => <option key={p.id} value={p.id}>{p.name} · {roleOf(p)} · {p.role === 'Department Head' ? p.department : p.team}{multiDept && p.role !== 'Department Head' && p.department ? ` (${p.department})` : ''} ({p.mode === 'TELECALLER' ? `${p.openContacts} calls pending` : `${p.openLeads ?? 0} open leads`})</option>)}
@@ -230,7 +235,9 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
               </select>
               {assignee && (
                 <p className="mt-1.5 text-xs text-slate-500" data-testid="assign-mode">
-                  {assignee.mode === 'TELECALLER'
+                  {assignee.kind === 'SELF'
+                    ? `The valid rows become new leads in your own pipeline (My Leads)${assignee.department ? `, in ${assignee.department}` : ''}. They are recorded as assigned to yourself.`
+                    : assignee.mode === 'TELECALLER'
                     ? 'The Telecaller sees these contacts in their Tasks, calls them, and turns the interested ones into leads.'
                     : assignee.role === 'Department Head'
                     ? `${assignee.name} is the Sales Department Head of ${assignee.department ?? 'the department'} (${assignee.openLeads ?? 0} open leads now). The valid rows become leads in their pipeline; they are notified, see that you assigned them, and forward them to their Team Leads and Team Members.`
@@ -323,7 +330,7 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
               )}
               <div className="flex justify-end gap-2">
                 <button type="button" className={tcBtn.secondary} onClick={reset} disabled={assigning}>Cancel</button>
-                <button type="button" className={tcBtn.primary} onClick={() => setConfirming(true)} disabled={blocked || assigning}>Review and give {check.summary.valid} {assignee?.mode === 'LEADS' ? 'leads' : 'contacts'} to {assignee?.name ?? 'the Sales person'}</button>
+                <button type="button" className={tcBtn.primary} onClick={() => setConfirming(true)} disabled={blocked || assigning}>Review and give {check.summary.valid} {assignee?.mode === 'LEADS' ? 'leads' : 'contacts'} to {assignee?.kind === 'SELF' ? 'myself' : assignee?.name ?? 'the Sales person'}</button>
               </div>
             </div>
           )}
@@ -331,11 +338,11 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
       )}
 
       {confirming && check && assignee && picked && (
-         <Dialog title={`Give this sheet to ${assignee.name}?`} description="Please check who receives it." onClose={() => !assigning && setConfirming(false)} persistent={assigning}>
+         <Dialog title={assignee.kind === 'SELF' ? 'Assign this sheet to yourself?' : `Give this sheet to ${assignee.name}?`} description="Please check who receives it." onClose={() => !assigning && setConfirming(false)} persistent={assigning}>
           <div className="space-y-4">
             <dl className="grid grid-cols-2 gap-3 text-sm">
-              <div><dt className="text-[11px] font-semibold text-slate-500">Give to</dt><dd className="font-bold text-slate-900" data-testid="confirm-name">{assignee.name}</dd></div>
-              <div><dt className="text-[11px] font-semibold text-slate-500">Role</dt><dd className="text-slate-900" data-testid="confirm-role">{roleOf(assignee)} · {assignee.role === 'Department Head' ? assignee.department : assignee.team}</dd></div>
+              <div><dt className="text-[11px] font-semibold text-slate-500">Give to</dt><dd className="font-bold text-slate-900" data-testid="confirm-name">{assignee.kind === 'SELF' ? `Myself (${assignee.name})` : assignee.name}</dd></div>
+              <div><dt className="text-[11px] font-semibold text-slate-500">Role</dt><dd className="text-slate-900" data-testid="confirm-role">{roleOf(assignee)} · {assignee.role === 'Department Head' || assignee.kind === 'SELF' ? assignee.department : assignee.team}</dd></div>
               {assignee.department && <div><dt className="text-[11px] font-semibold text-slate-500">Department</dt><dd className="text-slate-900" data-testid="confirm-department">{assignee.department}</dd></div>}
               <div><dt className="text-[11px] font-semibold text-slate-500">Note</dt><dd className="text-slate-900 break-words">{note.trim() || '-'}</dd></div>
               <div><dt className="text-[11px] font-semibold text-slate-500">Sheet</dt><dd className="text-slate-900 break-all">{picked.fileName}</dd></div>

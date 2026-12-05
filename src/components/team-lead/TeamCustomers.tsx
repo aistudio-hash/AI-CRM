@@ -1,11 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, UserCheck } from 'lucide-react';
 import type { PipelineCustomer, PipelineStage } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { pipelineApi } from '../../lib/api/endpoints';
 import { rupees, PaymentStatusBadge } from '../payments/PaymentBits';
 import { PageTitle } from '../layout/shell';
-import { Card, fieldCls, ghostBtn, LoadingLine, Tabs } from '../tasks/head/headParts';
+import { Card, fieldCls, ghostBtn, LoadingLine, primaryBtn, Tabs } from '../tasks/head/headParts';
+import { teamLeadApi, type SalesTlAssignee } from '../../lib/teamLead';
+import { userMessage } from '../../lib/feedback/errors';
+import { toast } from '../feedback/AppFeedback';
+import { Dialog, ErrorBanner } from '../team-member/pipeline/shared';
 
 const PAGE_SIZE = 20;
 type Tab = PipelineStage | 'WITH_ACCOUNTS';
@@ -31,6 +35,13 @@ export const TeamCustomers: React.FC = () => {
   const [rows, setRows] = useState<PipelineCustomer[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  // Assign Lead (20270403000200): the database's list for a Sales Team Lead (Myself first). Without it (an older database) there is no Assign column.
+  const [assignees, setAssignees] = useState<SalesTlAssignee[] | null>(null);
+  const [assigning, setAssigning] = useState<PipelineCustomer | null>(null);
+  const loadAssignees = useCallback(() => {
+    teamLeadApi.salesLeadAssignees().then(setAssignees, () => setAssignees(null));
+  }, []);
+  useEffect(loadAssignees, [loadAssignees]);
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -57,6 +68,7 @@ export const TeamCustomers: React.FC = () => {
   useEffect(load, [load]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const canAssign = stage === 'LEAD' && !!assignees && assignees.length > 0;
   return (
     <div className="space-y-5">
       <PageTitle title="Team Customers" subtitle="Everyone your team is working with, by stage." />
@@ -93,6 +105,7 @@ export const TeamCustomers: React.FC = () => {
                   <th className="py-2.5 px-3 font-semibold">Next follow-up</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Deal</th>
                   <th className="py-2.5 pl-3 pr-5 font-semibold">Payment</th>
+                  {canAssign && <th className="py-2.5 pl-3 pr-5 font-semibold text-right">Assign</th>}
                 </tr>
               </thead>
               <tbody>
@@ -107,6 +120,13 @@ export const TeamCustomers: React.FC = () => {
                     <td className={`py-3 px-3 ${c.nextFollowUpAt && new Date(c.nextFollowUpAt) < new Date() && stage !== 'ONBOARDING' && stage !== 'WITH_ACCOUNTS' ? 'font-bold text-rose-700' : 'text-slate-600'}`}>{fmt(c.nextFollowUpAt)}</td>
                     <td className="py-3 px-3 text-right">{rupees(c.dealAmount)}</td>
                     <td className="py-3 pl-3 pr-5">{c.paymentStatus ? <PaymentStatusBadge status={c.paymentStatus} /> : '-'}</td>
+                    {canAssign && (
+                      <td className="py-3 pl-3 pr-5 text-right">
+                        <button type="button" className={`${ghostBtn} !h-8 !px-2.5 text-xs`} onClick={() => setAssigning(c)} aria-label={`Assign lead ${c.company || c.name}`}>
+                          <UserCheck className="w-3.5 h-3.5" aria-hidden="true" /> Assign
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -126,6 +146,62 @@ export const TeamCustomers: React.FC = () => {
           </div>
         </div>
       </Card>
+      {assigning && assignees && (
+        <AssignTeamLead
+          lead={assigning}
+          people={assignees}
+          onClose={() => setAssigning(null)}
+          onDone={(message) => {
+            setAssigning(null);
+            toast.success(message);
+            load();
+            loadAssignees();
+          }}
+        />
+      )}
     </div>
+  );
+};
+
+/** The Sales Team Lead's Assign Lead dropdown: Assign to Myself first, then their own members. The database checks the lead and the person. */
+const AssignTeamLead: React.FC<{ lead: PipelineCustomer; people: SalesTlAssignee[]; onClose: () => void; onDone: (message: string) => void }> = ({ lead, people, onClose, onDone }) => {
+  const [who, setWho] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState<string | null>(null);
+  const self = people.find(p => p.kind === 'SELF') ?? null;
+  const members = people.filter(p => p.kind !== 'SELF');
+  const label = lead.company || lead.name;
+  const submit = async () => {
+    if (!who || busy) return;
+    setBusy(true);
+    setProblem(null);
+    try {
+      const r = await teamLeadApi.assignSalesLead(lead.id, who);
+      onDone(r.self ? `${label} is now assigned to you, in My Leads.` : `${label} is now assigned to ${r.assignee}.`);
+    } catch (e) {
+      setProblem(userMessage(e, 'The lead could not be assigned. Please try again.'));
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog title={`Assign ${label}`} description={`Now with ${lead.owner?.fullName ?? 'nobody'}. Give it to yourself or a member of your team.`} onClose={() => !busy && onClose()}>
+      <div className="space-y-4">
+        {problem && <ErrorBanner message={problem} />}
+        <label htmlFor="tl-lead-assign" className="block text-xs font-semibold text-slate-700">
+          Assign to
+          <select id="tl-lead-assign" className={`${fieldCls} mt-1`} value={who} onChange={e => setWho(e.target.value)}>
+            <option value="">Choose…</option>
+            {self && <option value={self.id}>Assign to Myself ({self.openLeads} open leads)</option>}
+            {members.map(m => <option key={m.id} value={m.id}>{m.name} · Team Member ({m.openLeads} open leads)</option>)}
+          </select>
+        </label>
+        <div className="flex justify-end gap-2">
+          <button type="button" className={ghostBtn} onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className={primaryBtn} disabled={!who || busy} onClick={() => void submit()}>
+            {busy ? 'Assigning…' : 'Assign lead'}
+          </button>
+        </div>
+      </div>
+    </Dialog>
   );
 };

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, ClipboardCheck, History, RotateCcw, UserCog } from 'lucide-react';
+import { AlertTriangle, ClipboardCheck, History, UserCog } from 'lucide-react';
 import { hrReviewsApi } from '../../../lib/api/endpoints';
-import { confirmAction, promptInput, toast } from '../../feedback/AppFeedback';
+import { confirmAction, toast } from '../../feedback/AppFeedback';
 import {
   DECISIONS, RATING_SCALE, RECOMMENDATIONS, REVIEW_TEXT_FIELDS, reviewCriteria, roleFamily,
   type ReviewDetail, type ReviewerRole, type ReviewEvaluation
@@ -56,99 +56,23 @@ const EvaluationView: React.FC<{ e: ReviewEvaluation; type: 'PROBATION' | 'INTER
   );
 };
 
-/** The Department Head's / CEO's evaluation form (save a draft, submit when complete). */
-const EvaluationForm: React.FC<{ d: ReviewDetail; role: 'DH' | 'CEO'; onSaved: (d: ReviewDetail) => void }> = ({ d, role, onSaved }) => {
-  const type = d.cycleType;
-  const family = roleFamily(d.employee.designation, d.employee.salesSubRole);
-  const crit = reviewCriteria(type, role, family);
-  const mine = d.evaluations.find(e => e.role === role && e.round === d.round);
-  const [ratings, setRatings] = useState<Record<string, number | null>>(mine?.ratings ?? {});
-  const [answers, setAnswers] = useState<Record<string, string>>(mine?.answers ?? {});
-  const [rec, setRec] = useState<string>(mine?.recommendation ?? '');
-  const [busy, setBusy] = useState(false);
-  const set = (k: string, v: string) => setAnswers(a => ({ ...a, [k]: v }));
-  const save = async (submit: boolean) => {
-    if (submit && !(await confirmAction({ title: `Submit your ${role === 'DH' ? 'Department Head' : 'CEO'} evaluation?`, description: 'HR is told at once. After submitting, the report can only change if HR returns it for revision.',
-      details: [`${d.employeeName} · ${typeLabel(type)}`, `Recommendation: ${recLabel(type, rec || null)}`], confirmLabel: 'Submit evaluation' }))) return;
-    setBusy(true);
-    try {
-      const clean = Object.fromEntries(Object.entries(answers).filter(([, v]) => v.trim()));
-      const r = await hrReviewsApi.save(d.id, { role, ratings, answers: clean, recommendation: rec || null, submit });
-      toast.success(submit ? 'Evaluation submitted to HR.' : 'Draft saved. It is not submitted yet.');
-      onSaved(r);
-    } catch (e) { toast.error(errText(e, 'The evaluation could not be saved.')); } finally { setBusy(false); }
-  };
-  return (
-    <Section title={`Your evaluation (${role === 'DH' ? 'Department Head' : 'CEO'})`} icon={ClipboardCheck} testId="review-form">
-      {mine?.status === 'RETURNED' && <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-2 py-1">Returned for revision: {mine.returnedReason}</p>}
-      <div className="space-y-2">
-        {crit.map(c => (
-          <div key={c.key} className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <label htmlFor={`rate-${c.key}`} className="text-sm text-slate-700">{c.label}</label>
-            <select id={`rate-${c.key}`} className={selectCls} value={c.key in ratings ? (ratings[c.key] === null ? 'na' : String(ratings[c.key])) : ''}
-              onChange={e => setRatings(r => { const n = { ...r }; if (e.target.value === '') delete n[c.key]; else n[c.key] = e.target.value === 'na' ? null : Number(e.target.value); return n; })}>
-              <option value="">Not rated</option>
-              {RATING_SCALE.map(s => <option key={s.value} value={s.value}>{s.value} – {s.label}</option>)}
-              <option value="na">Not applicable</option>
-            </select>
-          </div>
-        ))}
-      </div>
-      <div className="grid sm:grid-cols-2 gap-2">
-        {REVIEW_TEXT_FIELDS[role][type].map(f => (
-          <label key={f.key} className="text-xs font-semibold text-slate-600">{f.label}
-            <textarea className={`${inputCls} mt-1`} rows={2} maxLength={4000} value={answers[f.key] ?? ''} onChange={e => set(f.key, e.target.value)} /></label>
-        ))}
-      </div>
-      <fieldset className="space-y-1"><legend className="text-xs font-semibold text-slate-600">Overall recommendation</legend>
-        {RECOMMENDATIONS[type].map(o => (
-          <label key={o.value} className="flex items-center gap-2 text-sm"><input type="radio" name={`rec-${role}`} value={o.value} checked={rec === o.value} onChange={() => setRec(o.value)} />{o.label}</label>
-        ))}
-      </fieldset>
-      {rec === 'EXTEND' && (
-        <div className="grid sm:grid-cols-3 gap-2">
-          <label className="text-xs font-semibold text-slate-600">Proposed extension (months)
-            <select className={`${selectCls} w-full mt-1`} value={answers.extensionMonths ?? ''} onChange={e => set('extensionMonths', e.target.value)}>
-              <option value="">Choose</option>{[1, 2, 3, 4, 5, 6].map(n => <option key={n} value={n}>{n}</option>)}</select></label>
-          <label className="text-xs font-semibold text-slate-600 sm:col-span-2">Improvement expected
-            <input className={`${inputCls} mt-1`} value={answers.improvementExpectations ?? ''} onChange={e => set('improvementExpectations', e.target.value)} /></label>
-          <label className="text-xs font-semibold text-slate-600">Recommended review date
-            <input type="date" className={`${inputCls} mt-1`} value={answers.recommendedReviewDate ?? ''} onChange={e => set('recommendedReviewDate', e.target.value)} /></label>
-        </div>
-      )}
-      {rec && (
-        <label className="block text-xs font-semibold text-slate-600">{rec === 'NOT_CONFIRM' || rec === 'NOT_CONTINUE' ? 'Detailed reason (required)' : rec === 'EXTEND' ? 'Reason for the extension (required)' : 'Reason'}
-          <textarea className={`${inputCls} mt-1`} rows={3} maxLength={4000} value={answers.recommendationReason ?? ''} onChange={e => set('recommendationReason', e.target.value)} /></label>
-      )}
-      <div className="flex flex-wrap gap-2 justify-end">
-        <button type="button" className={btn.secondary} disabled={busy} onClick={() => void save(false)}>Save draft</button>
-        <button type="button" className={btn.primary} disabled={busy} onClick={() => void save(true)}>Submit evaluation</button>
-      </div>
-    </Section>
-  );
-};
-
 /** HR's evaluation and the final decision. */
 const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => void }> = ({ d, onDone }) => {
   const type = d.cycleType;
-  // a probation confirmation is HR's decision alone (20270321000100); an internship still needs both management reports
-  const reportsIn = type === 'PROBATION' || (d.dh.status === 'SUBMITTED' && d.ceo.status === 'SUBMITTED');
+  // HR's decision alone: confirmations (20270321000100) and internship reviews (20270403000100) need no management report
   const hrPrev = d.evaluations.find(e => e.role === 'HR' && e.round === d.round);
   const [answers, setAnswers] = useState<Record<string, string>>(hrPrev?.answers ?? {});
   const [ratings, setRatings] = useState<Record<string, number | null>>(hrPrev?.ratings ?? {});
   const [decision, setDecision] = useState('');
   const [reason, setReason] = useState('');
   const [f, setF] = useState<Record<string, string>>({});
-  const [exceptional, setExceptional] = useState(false);
   const [busy, setBusy] = useState(false);
-  const needsReports = decision && decision !== 'HOLD' && !reportsIn;
   const submit = async () => {
     const body: Record<string, unknown> = { decision, reason, hrEvaluation: { ratings, answers: Object.fromEntries(Object.entries(answers).filter(([, v]) => v.trim())) } };
     if (decision === 'CONFIRM' && f.effectiveDate) body.effectiveDate = f.effectiveDate;
     if (decision === 'EXTEND') { if (f.newDate) body.newDate = f.newDate; else if (f.months) body.extensionMonths = Number(f.months); body.expectations = f.expectations ?? ''; }
     if (decision === 'HOLD') body.nextReviewDate = f.nextReviewDate;
     if (decision === 'CONVERT') { if (f.fullTimeEffectiveDate) body.fullTimeEffectiveDate = f.fullTimeEffectiveDate; if (f.probationMonths) body.probationMonths = Number(f.probationMonths); }
-    if (needsReports) body.exceptional = exceptional;
     const label = DECISIONS[type].find(x => x.value === decision)?.label ?? decision;
     const ok = await confirmAction({
       title: `${label}: ${d.employeeName}?`, variant: decision === 'NOT_CONFIRM' || decision === 'NOT_CONTINUE' ? 'destructive' : undefined,
@@ -156,8 +80,7 @@ const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => voi
         : decision === 'NOT_CONFIRM' || decision === 'NOT_CONTINUE' ? 'This records the decision only. The account is not changed; any exit follows the offboarding process.'
         : decision === 'CONVERT' ? 'The same employee record becomes full-time (same employee ID and history). A full-time probation review is opened; nothing is confirmed by this.'
         : 'This is recorded with your name and the reasons.',
-      details: type === 'PROBATION' ? ['Approved by HR (no Department Head or CEO report is needed)']
-        : [`Department Head: ${d.dh.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, `CEO: ${d.ceo.status === 'SUBMITTED' ? 'submitted' : 'not submitted'}`, ...(needsReports ? ['Exceptional decision (a report is missing)'] : [])],
+      details: ['Decided by HR (no Department Head or CEO report is needed)'],
       confirmLabel: label
     } as Parameters<typeof confirmAction>[0]);
     if (!ok) return;
@@ -170,7 +93,6 @@ const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => voi
   };
   return (
     <Section title={type === 'INTERNSHIP' ? 'HR evaluation and internship decision' : 'HR evaluation and final confirmation decision'} icon={ClipboardCheck} testId="decision-form">
-      {!reportsIn && <p className="text-xs rounded-lg bg-amber-50 border border-amber-200 text-amber-900 px-2 py-1" role="status">Both management reports are required before the final decision{d.canDecideException ? ' (or record an exceptional decision with a documented reason).' : '. Only "On hold" is possible now.'}</p>}
       <div className="grid sm:grid-cols-2 gap-2">
         {REVIEW_TEXT_FIELDS.HR[type].map(x => (
           <label key={x.key} className="text-xs font-semibold text-slate-600">{x.label}
@@ -215,10 +137,6 @@ const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => voi
       )}
       <label className="block text-xs font-semibold text-slate-600">Supporting reasons (required{decision === 'NOT_CONFIRM' || decision === 'NOT_CONTINUE' ? ', in detail' : ''})
         <textarea className={`${inputCls} mt-1`} rows={3} maxLength={4000} value={reason} onChange={e => setReason(e.target.value)} data-testid="decision-reason" /></label>
-      {needsReports && d.canDecideException && (
-        <label className="flex items-start gap-2 text-xs text-amber-900"><input type="checkbox" checked={exceptional} onChange={e => setExceptional(e.target.checked)} />
-          Record an exceptional decision without both management reports (the reason above must explain why, 30 characters at least).</label>
-      )}
       <div className="flex justify-end"><button type="button" className={btn.primary} disabled={busy || !decision} onClick={() => void submit()}>Record decision</button></div>
     </Section>
   );
@@ -240,12 +158,6 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
   const reassign = async (role: ReviewerRole, profileId: string, reason: string) => {
     try { changed(await hrReviewsApi.reassign(d.id, role, profileId, reason)); setPicking(null); toast.success('Review reassigned. The new reviewer was told.'); }
     catch (e) { toast.error(errText(e, 'The review could not be reassigned.')); }
-  };
-  const giveBack = async (role: 'DH' | 'CEO') => {
-    const reason = await promptInput({ title: `Return the ${ROLE_LABEL[role]} report for revision?`, label: 'What should be revised', required: true, multiline: true, confirmLabel: 'Return for revision' });
-    if (!reason) return;
-    try { changed(await hrReviewsApi.returnForRevision(d.id, role, reason)); toast.success('Returned for revision. The reviewer was told.'); }
-    catch (e) { toast.error(errText(e, 'The report could not be returned.')); }
   };
   const startNow = async () => {
     try { changed(await hrReviewsApi.start(d.id)); toast.success('Review started: the reviewers are assigned.'); } catch (e) { toast.error(errText(e, 'The review could not be started.')); }
@@ -289,10 +201,12 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
         {d.meetings.length > 0 && <p className="text-xs text-slate-600">HR meetings in the period: {d.meetings.map(m => `${m.title} (${fmtDate(m.startsAt)})`).join('; ')}</p>}
       </Section>
 
-      <Section title={d.cycleType === 'PROBATION' ? 'HR approval' : 'Reviewers and reports'} icon={UserCog} testId="review-reports">
-        {d.cycleType === 'PROBATION' && <p className="text-xs text-slate-500">Employee confirmations are approved by HR only. No Department Head or CEO report is needed.</p>}
+      <Section title="HR approval" icon={UserCog} testId="review-reports">
+        {/* HR only: confirmations (20270321000100) and internship reviews (20270403000100); a report written before that stays below as history */}
+        <p className="text-xs text-slate-500">{d.cycleType === 'PROBATION' ? 'Employee confirmations are approved by HR only. No Department Head or CEO report is needed.'
+          : 'Internship reviews are handled by HR only. No Department Head or CEO report is needed.'}</p>
         <div className="grid sm:grid-cols-3 gap-2">
-          {((d.cycleType === 'PROBATION' ? ['HR'] : ['DH', 'CEO', 'HR']) as ReviewerRole[]).map(r => {
+          {(['HR'] as ReviewerRole[]).map(r => {
             const s = r === 'DH' ? d.dh : r === 'CEO' ? d.ceo : d.hr;
             return (
               <div key={r} className="rounded-xl border border-slate-200 p-2 text-xs space-y-1">
@@ -301,7 +215,6 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
                 <ReportStatus status={s.status} />
                 <div className="flex flex-wrap gap-1 pt-1">
                   {d.canReassign && s.status !== 'SUBMITTED' && <button type="button" className={btn.secondary} onClick={() => setPicking({ role: r, to: '', reason: '' })}>Reassign</button>}
-                  {d.isHr && pending && r !== 'HR' && s.status === 'SUBMITTED' && <button type="button" className={btn.secondary} onClick={() => void giveBack(r as 'DH' | 'CEO')}><RotateCcw className="w-3.5 h-3.5" aria-hidden />Return</button>}
                 </div>
               </div>
             );
@@ -326,9 +239,6 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
           <div className="mt-2 space-y-2">{earlier.map(e => <EvaluationView key={e.id} e={e} type={d.cycleType} family={family} />)}</div></details>}
       </Section>
 
-      {pending && d.cycleType === 'INTERNSHIP' && (d.myRole === 'DH' || d.myRole === 'CEO') && (d.myRole === 'DH' ? d.dh : d.ceo).status !== 'SUBMITTED' && (
-        <EvaluationForm key={`${d.round}-${d.myRole}`} d={d} role={d.myRole} onSaved={changed} />
-      )}
       {d.canDecide && <DecisionForm key={d.round} d={d} onDone={changed} />}
 
       {(d.decisions.length > 0 || d.extensions.length > 0 || d.assignments.length > 0 || d.reminders.length > 0) && (

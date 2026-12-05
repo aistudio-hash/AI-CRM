@@ -7087,7 +7087,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   // ---- Lead Assign: the sheet goes to a Telecaller
   const tcA = (await db.query(`select id from profiles where sales_sub_role = 'TELECALLER' and status = 'ACTIVE' order by created_at limit 1`)).rows[0].id as string;
   r = await api('sh', 'GET', '/sales-head/lead-assignees');
-  check(r.status === 200 && r.json.data.every((x: any) => x.team === 'Sales' && (x.subRole === 'TELECALLER' ? x.mode === 'TELECALLER' : x.mode === 'LEADS'))
+  // the first row may be "Myself" (Assign to Myself, 20270403000200): the head themself, no team
+  check(r.status === 200 && r.json.data.filter((x: any) => x.kind !== 'SELF').every((x: any) => x.team === 'Sales' && (x.subRole === 'TELECALLER' ? x.mode === 'TELECALLER' : x.mode === 'LEADS'))
     && r.json.data.some((x: any) => x.id === tcA) && r.json.data.some((x: any) => x.id === memberA) && r.json.data.some((x: any) => x.id === salesTeamLeadId)
     && !r.json.data.some((x: any) => x.id === deliveryMember), 'sales head API: the Sales Telecallers, Team Members and Team Leads can be given a sheet (20270101000400), not Support', r);
   r = await api('sh', 'GET', '/sales-head/team-people');
@@ -14209,8 +14210,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   tokens.set('sh', tokenFor(salesHeadId));
   try {
     r = await api('ceo', 'GET', '/sales-head/lead-assignees');
-    check(r.status === 200 && r.json.data[0]?.role === 'Department Head' && r.json.data.some((x: any) => x.id === salesHeadId && x.role === 'Department Head' && x.departmentId === shDept && x.department)
-      && !r.json.data.some((x: any) => x.id === ceoId), 'sales CEO API: the CEO is offered the Sales Department Head first, with the department (not themselves)', r);
+    // after "Myself" (the CEO themself, kind SELF, 20270403000200) when offered
+    check(r.status === 200 && r.json.data.filter((x: any) => x.kind !== 'SELF')[0]?.role === 'Department Head' && r.json.data.some((x: any) => x.id === salesHeadId && x.role === 'Department Head' && x.departmentId === shDept && x.department)
+      && !r.json.data.some((x: any) => x.id === ceoId && x.kind !== 'SELF'), 'sales CEO API: the CEO is offered the Sales Department Head first, with the department (themselves only as Myself)', r);
     r = await api('sh', 'GET', '/sales-head/lead-assignees');
     check(r.status === 200 && !r.json.data.some((x: any) => x.role === 'Department Head'), 'sales CEO API: a Department Head is not offered Department Heads', r);
     const rows = [{ row: 2, name: 'CEO Api One', phone: '9870077001' }, { row: 3, name: 'CEO Api Two', phone: '9870077002', email: 'two@ceoapi.example' }];
@@ -14780,10 +14782,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === cyc), 'internship API: not among the confirmations', r);
     r = await api('a', 'GET', `/hr/reviews/${cyc}`);
     check(r.status === 404, 'internship API: the intern cannot open their own review', r);
-    r = await api('hr', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'CONVERT', reason: 'Both reports recommend conversion' });
-    check(r.status === 409, 'internship API: the decision waits for the Department Head and CEO reports', r);
-    await db.query(`insert into public.hr_review_evaluations (cycle_id, round, reviewer_role, status, ratings, recommendation, submitted_at, version)
-                    select $1, 1, x.r, 'SUBMITTED', '{"overall": 4}', 'CONVERT', now(), 1 from (values ('DH'), ('CEO')) x(r) on conflict do nothing`, [cyc]);
+    // Internship Reviews are HR only (20270403000100): the Department Head neither lists nor opens nor decides it, and HR needs no management report
+    r = await api('dh', 'GET', `/hr/reviews/${cyc}`);
+    check(r.status === 404, 'internship API: the Department Head cannot open an internship review (HR only)', r);
+    r = await api('dh', 'GET', '/hr/reviews/mine');
+    check(r.status === 200 && !JSON.stringify(r.json).includes(cyc), 'internship API: nor find it in their own review queue', r);
+    r = await api('dh', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'CONVERT', reason: 'Both reports recommend conversion' });
+    check(r.status === 404 || r.status === 403, 'internship API: nor decide it', r);
     r = await api('hr', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'CONFIRM', reason: 'Both reports recommend conversion' });
     check(r.status === 422, 'internship API: an internship is never "confirmed"', r);
     r = await api('a', 'POST', `/hr/reviews/${cyc}/decide`, { decision: 'CONVERT', reason: 'Both reports recommend conversion' });
@@ -16081,6 +16086,32 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const notes = (await db.query(`select n.type, count(*)::int c from public.notifications n where n.entity_id = $1 group by n.type order by n.type`, [id])).rows;
   check(JSON.stringify(notes) === JSON.stringify([{ type: 'DAILY_REPORT_SUBMITTED', c: 2 }, { type: 'REPORT_SUBMITTED', c: 1 }]),
     'daily report visibility: the Team Lead, the Department Head and the Operations Head are notified once each', notes);
+}
+
+// ---------------------------------------------------------------------------
+// Assign to Myself (20270403000200): the Sales Department Head gives a sheet's leads to themself; nobody else can use their id
+// ---------------------------------------------------------------------------
+{
+  tokens.set('sh', tokenFor(salesHeadId));
+  r = await api('sh', 'GET', '/sales-head/lead-assignees');
+  check(r.status === 200 && r.json.data[0]?.kind === 'SELF' && r.json.data[0]?.id === salesHeadId && r.json.data[0]?.role === 'Myself',
+    'assign to myself API: Myself is the first choice, for the signed-in head', r);
+  const rows = [{ row: 2, name: 'Self Api One', phone: '9870099101' }, { row: 3, name: 'Self Api Two', phone: '9870099102' }];
+  const hash = crypto.createHash('sha256').update('self-api-sheet').digest('hex');
+  try {
+    r = await api('sh', 'POST', '/sales-head/sheets', { assigneeId: salesHeadId, fileName: 'self-api.csv', hash, rows, commit: true });
+    check(r.status === 200 && r.json.data.committed && r.json.data.assignee.self === true && r.json.data.assignee.id === salesHeadId,
+      'assign to myself API: the head assigns the sheet to themself', r);
+    r = await api('sh', 'POST', '/sales-head/sheets', { assigneeId: salesHeadId, fileName: 'self-api.csv', hash, rows, commit: true });
+    check(r.status === 409, 'assign to myself API: a retry does not import it twice (409)', r);
+    const own = (await db.query(`select count(*)::int c from public.customers where phone in ('9870099101', '9870099102') and owner_id = $1`, [salesHeadId])).rows[0].c;
+    check(own === 2, 'assign to myself API: both leads are the head\'s own (My Leads)', own);
+    r = await api('a', 'POST', '/sales-head/sheets', { assigneeId: memberA, fileName: 'self-api-tm.csv', hash: crypto.createHash('sha256').update('self-api-tm').digest('hex'), rows, commit: false });
+    check(r.status === 403, 'assign to myself API: a Team Member cannot assign a sheet to themself (403)', r);
+  } finally {
+    await db.query(`delete from public.customers where phone in ('9870099101', '9870099102')`);
+    await db.query(`delete from public.sales_lead_sheets where file_name = 'self-api.csv'`);
+  }
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

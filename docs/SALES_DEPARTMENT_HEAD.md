@@ -222,3 +222,41 @@ the active department, never the Sales Department Heads: `sales_lead_assignees` 
   - `private.can_assign_customer_owner` from `20261220000200_department_head_leads.sql`;
   - `croc_refresh_capabilities` from `20270204000100_crocodial_scoped_refresh.sql`.
 - The new functions can stay unused.
+
+## Assign to Myself (migration `20270403000200_sales_lead_self_assignment.sql`)
+
+The Sales Operational Head (Sales CEO), the Sales Department Head and the Sales Team Lead can give a lead to themselves. "Assign to Myself"
+is the first choice in the existing Assign Lead dropdown. Every other choice stays.
+
+- **Where it appears:**
+  - Lead Assign / Sheet Upload: the "Give the sheet to" dropdown. This is the bulk path: every valid row of the sheet.
+  - Lead List: the dialog for an unassigned enquiry.
+  - Sales Team Lead: Team Customers > Leads has a new **Assign** button. Before this, the page was read-only and a Sales Team Lead had no
+    Assign Lead control. Its dropdown is "Assign to Myself" first, then the Team Lead's own active members.
+    - Backed by `sales_team_lead_lead_assignees()` and `sales_team_lead_assign_lead()`.
+    - It follows the rule Support Team Leads already have (`team_lead_assign_customer`): a lead the Team Lead can already see (their own
+      or their direct members', in their team, LEAD stage) goes to themself or one of those members. Never another team, another lead's
+      members or Support.
+    - The member it was taken from is told, and the new member is notified.
+    - On an older database (functions not run yet) the button does not appear.
+  - Combined Sales + Support departments (International, Reseller): Lead Assign on the unified dashboard (head) and Team Leads > Assign (Team Lead).
+- **Owner:** always the signed-in user (`auth.uid()`). The browser only chooses "Myself"; it never sends a department or another person's
+  id for this.
+- **Where the lead goes:** the department where the user's own leads are always kept: their team, or for a head `private.lead_team_of`.
+  - The database offers "Myself" only when that is a department the user may assign Sales leads in (`private.sales_self_lead_department()`).
+  - An enquiry can be taken only when that is the active department. Otherwise the user sees a clear message and nothing is saved.
+  - A head of a combined Sales + Support department now keeps their own leads in the department's only team. Before, they could not own a lead.
+- **Record:**
+  - Each lead is in the user's My Leads.
+  - Its activity history has "Lead added from the sheet ... (assigned to myself by ...)" (`LEAD_CREATED`), `LEAD_ASSIGNED` for an
+    enquiry, or `CUSTOMER_REASSIGNED` "(Team Lead, assigned to myself)" for a Team Lead.
+  - The audit entry carries `"self": true`.
+  - Nobody is notified about their own leads.
+- **Safety:**
+  - A retry or a double click does not import a sheet twice (same-file check, per-department advisory lock).
+  - Duplicates are left out as before.
+  - Team Members, Telecallers and Support staff still cannot use Lead Assign.
+- **Tests:**
+  - `supabase/tests/sales_lead_self_assignment_test.sql`
+  - `supabase/tests/ui_ceo_lead_assign.test.mjs`
+  - `supabase/tests/ui_team_lead_assign.test.mjs`

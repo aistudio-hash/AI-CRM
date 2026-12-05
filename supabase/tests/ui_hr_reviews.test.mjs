@@ -1,7 +1,7 @@
 // Browser test of the confirmation / internship review screens (docs/hr-dashboard-upgrade.md), at desktop and phone width: HR's Employee
 // Confirmations (HR-only since 20270321000100: no Department Head / CEO columns, a Confirm column whose button confirms in the database), a review
-// page with HR's approval and decision, the Internship Reviews list that keeps its three reports, and the Department Head's internship queue and
-// evaluation form (draft, submit). The components are the real ones; the API is a fake.
+// page with HR's approval and decision, and the Internship Reviews list and review (HR only since 20270403000100: no Department Head / CEO
+// reports). The components are the real ones; the API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -177,36 +177,29 @@ try {
     const wideHr = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wideHr <= 1, `${label}: no sideways scrolling (HR)`, wideHr);
 
-    // ---- HR: Internship Reviews keep the Department Head / CEO reports
-    row = internRow(); evals = [];
+    // ---- HR: Internship Reviews are HR only (20270403000100): no Department Head / CEO cards, columns or reports; HR decides
+    mode = 'hr'; calls = []; row = { ...internRow(), dh: { reviewer: null, status: 'NOT_STARTED' }, ceo: { reviewer: null, status: 'NOT_STARTED' } }; evals = [];
     await page.goto(base);
     await page.evaluate(() => window.mountHr('INTERNSHIP'));
-    await page.getByTestId('card-pending-dh').waitFor();
+    await page.getByTestId('review-cards').waitFor();
+    check(await page.getByTestId('card-pending-dh').count() === 0 && await page.getByTestId('card-pending-ceo').count() === 0, `${label}: no Department Head / CEO cards on Internship Reviews`);
     if (label === 'desktop') {
-      const iheads = await page.getByTestId('review-table').locator('thead th').allInnerTexts();
-      check(iheads.includes('Department Head') && iheads.includes('CEO') && !iheads.includes('Confirm'), `${label}: Internship Reviews still show the Department Head and CEO columns`, iheads);
+      await page.getByTestId('review-table').waitFor();
+      const iheads = (await page.getByTestId('review-table').locator('thead th').allInnerTexts()).map(h => h.trim());
+      check(!iheads.includes('Department Head') && !iheads.includes('CEO') && iheads.includes('HR') && !iheads.includes('Confirm'), `${label}: Internship Reviews show HR only`, iheads);
+      await page.getByRole('button', { name: 'View details' }).first().click();
+    } else {
+      await page.getByTestId('review-list-mobile').waitFor();
+      const m = await page.getByTestId('review-list-mobile').innerText();
+      check(!/DH|CEO/.test(m) && /HR/.test(m), `${label}: the phone card shows HR only`, m);
+      await page.getByTestId('review-list-mobile').locator('button').first().click();
     }
-
-    // ---- the Department Head
-    mode = 'dh'; calls = []; row = internRow(); evals = [];
-    await page.goto(base);
-    await page.evaluate(() => window.mountMine());
-    await page.getByTestId('my-reviews').waitFor();
-    check(/112\/120 days present/.test(await page.getByTestId('my-reviews').innerText()), `${label}: the queue shows the attendance line`);
-    await page.getByRole('button', { name: 'Submit review' }).click();
-    await page.getByTestId('review-form').waitFor();
-    await page.locator('#rate-calling').selectOption('4');
-    await page.locator('#rate-work_quality').selectOption('na');
-    await page.getByRole('button', { name: 'Save draft' }).click();
-    await page.getByText('Draft saved. It is not submitted yet.').first().waitFor();
-    check(calls.some(c => c.path.endsWith('/evaluation') && c.body.submit === false && c.body.ratings.calling === 4 && c.body.ratings.work_quality === null && c.body.role === 'DH'),
-      `${label}: a draft is saved with the ratings ("not applicable" is null)`);
-    await page.getByRole('radio', { name: 'Successfully complete internship', exact: true }).check();
-    await page.getByRole('button', { name: 'Submit evaluation' }).click();
-    await page.getByRole('dialog').filter({ hasText: 'Submit your Department Head evaluation?' }).getByRole('button', { name: 'Submit evaluation' }).click();
-    await page.getByText('Evaluation submitted to HR.').first().waitFor();
-    check(calls.some(c => c.path.endsWith('/evaluation') && c.body.submit === true && c.body.recommendation === 'COMPLETE'), `${label}: submitting sends the recommendation`);
-    check(await page.getByTestId('review-form').count() === 0, `${label}: after submitting the form is closed (no silent change)`);
+    await page.getByTestId('review-detail').waitFor();
+    const it = await page.getByTestId('review-reports').innerText();
+    check(/handled by HR only/.test(it) && !/Department Head|CEO/.test(it.replace(/No Department Head or CEO report is needed\./, '')), `${label}: the review shows HR approval only`, it);
+    check(await page.getByTestId('decision-form').count() === 1 && !/Both management reports/.test(await page.getByTestId('decision-form').innerText()),
+      `${label}: HR can decide without management reports`);
+    check(await page.getByTestId('review-form').count() === 0, `${label}: no Department Head / CEO evaluation form`);
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 1, `${label}: no sideways scrolling`, wide);
     check(errors.length === 0, `${label}: no script errors and no browser dialogs`, errors);

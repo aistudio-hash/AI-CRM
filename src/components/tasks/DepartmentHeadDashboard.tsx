@@ -20,7 +20,6 @@ import {
   UserPlus,
   Users,
   Clock3,
-  ClipboardCheck,
   SlidersHorizontal,
   FileText
 } from 'lucide-react';
@@ -49,7 +48,6 @@ import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './he
 import { QuotationsPage } from '../quotations/QuotationsPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { HeadAssign } from './head/HeadAssign';
-import { MyReviews } from '../hr/reviews/MyReviews';
 import { HeadReports } from './head/HeadReports';
 import { HeadDaily } from './head/HeadDaily';
 import { HeadSearch } from './head/HeadSearch';
@@ -159,8 +157,6 @@ export const DepartmentHeadDashboard: React.FC = () => {
         label: 'Team',
         items: [
           { id: 'team-attendance', label: 'Team Attendance', icon: CalendarCheck },
-          // confirmation / internship reviews assigned to this head or CEO (docs/hr-dashboard-upgrade.md)
-          { id: 'employee-reviews', label: 'Internship Reviews', icon: ClipboardCheck },
           { id: 'team', label: 'Team Members & Access', icon: UserPlus },
           { ...ISSUES_NAV },
           { ...CHAT_NAV, badge: chatUnread },
@@ -248,7 +244,6 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'invoices' && !isAccounts && <HeadInvoicesPage />}
       {nav === 'recharges' && supportSide && <RechargesPage />}
       {nav === 'team-attendance' && <HeadAttendancePage />}
-      {nav === 'employee-reviews' && <MyReviews showSummary={operationsHead} />}
       {nav === 'notices' && <ClientNotices />}
       {nav === 'import' && <ExistingCustomerImport onDone={() => go('customers')} />}
       {nav === 'payments' && <AccountsConfirmations />}

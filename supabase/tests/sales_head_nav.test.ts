@@ -30,8 +30,7 @@ const ids = (o: Partial<SalesHeadNavOptions>) => {
 const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-visits-group', 'assign-task', 'tasks', 'work-updates', 'performance', 'telecaller-group', 'business-associate-group', 'top-performers',
   // My Income is part of the Wallet (in every dashboard's shell), so it is no longer a menu entry here
   'income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
-  // the HR dashboard upgrade (docs/hr-dashboard-upgrade.md): the confirmation / internship reviews assigned to the head or CEO
-  'employee-reviews',
+  // Internship Reviews were here (docs/hr-dashboard-upgrade.md) until they became HR only (20270403000100)
   // the demo pipeline (20270316000100): BA products and capacity, demo lengths
   'demo-setup',
   // standard quotations (20270315000100): the department's quotations, the CEO's approvals
@@ -49,7 +48,8 @@ check(m.groups[0].items.map(i => i.id).join() === 'overview', 'Overview is alone
 const section = (label: string) => m.groups.find(g => g.label === label)!.items.map(i => i.id);
 check(section('Leads').join() === 'leads,sheet-upload,telecaller-sheets,field-visits-group,lead-whatsapp', 'Leads holds the lead flow: Lead list / assign, Sheet Upload, Telecaller Sheets, Field Visits, Lead Welcome WhatsApp', section('Leads'));
 check(section('My Sales').join() === 'my-leads-group', 'My Sales holds the head\'s own leads (My Income is part of the Wallet)');
-check(section('Team').join() === 'team,employee-reviews,telecaller-group,business-associate-group', 'Team holds Team Members & Access, the Employee Confirmation Reviews and the role lists');
+check(section('Team').join() === 'team,telecaller-group,business-associate-group', 'Team holds Team Members & Access and the role lists (Internship Reviews are HR only)');
+check(!m.all.includes('employee-reviews') && !('employee-reviews' in PATHS), 'no Internship Reviews entry or address for a Sales head / CEO (HR only, 20270403000100)');
 check(section('Communication').join() === 'raise-issue,chat,notifications', 'Communication holds Raise an Issue, Chat and the Notification Center');
 
 // every entry opens a page that exists (a parent only opens its list)

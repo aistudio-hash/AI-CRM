@@ -14,7 +14,8 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
  * HR dashboard > Employee Confirmations / Internship Reviews (docs/hr-dashboard-upgrade.md, Phases 1 and 4). Every card filters the list; a row opens
  * the review. The database returns only what the viewer may see (HR: everything; Department HR: their department; reviewers: theirs).
  * Employee Confirmations are approved by HR only (20270321000100): no Department Head / CEO columns, and a Confirm button per row that confirms
- * the existing record in the database (Pending and Overdue alike). Internship reviews keep their three reports.
+ * the existing record in the database (Pending and Overdue alike). Internship Reviews are HR only too (20270403000100): no Department Head / CEO
+ * reports, cards or columns; HR reviews and decides.
  */
 export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initialFilters?: Filters }> = ({ type, initialFilters }) => {
   const [filters, setFilters] = useState<Filters>(initialFilters ?? {});
@@ -67,7 +68,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
   return (
     <div className="space-y-4" data-testid={intern ? 'internship-reviews' : 'employee-confirmations'}>
       <HrPageHeader icon={intern ? GraduationCap : ClipboardCheck} title={intern ? 'Internship Reviews' : 'Employee Confirmations'}
-        subtitle={intern ? 'Three-month internship evaluations: Department Head, CEO and HR reports, then HR\'s decision.'
+        subtitle={intern ? 'Three-month internship evaluations: HR reviews each intern and records the decision. Reminders go to HR 10 and 4 days before the due date.'
           : 'Probation completion: HR reviews and confirms each employee. Reminders go to HR 10 and 4 days before the confirmation date.'}
         actions={<button type="button" className={btn.secondary} onClick={() => void load()} disabled={loading}><RefreshCw className="w-3.5 h-3.5" aria-hidden />Refresh</button>} />
       {error && <ErrorBanner message={error} onRetry={() => void load()} />}
@@ -77,8 +78,6 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
           {intern && <StatCard label="Upcoming internship reviews" value={c.internshipsUpcoming} active={filters.window === 'UPCOMING'} onClick={() => toggle('window', 'UPCOMING')} />}
           {!intern && <StatCard label="Due within 10 days" value={c.due10} active={filters.window === 'DUE_10'} onClick={() => toggle('window', 'DUE_10')} />}
           {!intern && <StatCard label="Due within 4 days" value={c.due4} tone="warn" active={filters.window === 'DUE_4'} onClick={() => toggle('window', 'DUE_4')} />}
-          {intern && <StatCard label="Pending Department Head reviews" value={c.pendingDh} active={filters.pendingRole === 'DH'} onClick={() => toggle('pendingRole', 'DH')} testId="card-pending-dh" />}
-          {intern && <StatCard label="Pending CEO reviews" value={c.pendingCeo} active={filters.pendingRole === 'CEO'} onClick={() => toggle('pendingRole', 'CEO')} testId="card-pending-ceo" />}
           <StatCard label="Pending HR decisions" value={c.pendingHr} tone="warn" active={filters.pendingRole === 'HR'} onClick={() => toggle('pendingRole', 'HR')} />
           <StatCard label="Overdue" value={c.overdue} tone="danger" active={filters.window === 'OVERDUE'} onClick={() => toggle('window', 'OVERDUE')} />
           {!intern && <StatCard label="Confirmed" value={c.confirmed} active={filters.window === 'CONFIRMED'} onClick={() => toggle('window', 'CONFIRMED')} />}
@@ -116,7 +115,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
           <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="min-w-full text-xs" data-testid="review-table">
               <thead className="bg-slate-50 text-slate-600"><tr>
-                {(intern ? ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Completion', 'Remaining', 'Department Head', 'CEO', 'HR', 'Status', '']
+                {(intern ? ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Completion', 'Remaining', 'HR', 'Status', '']
                   : ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Confirmation', 'Remaining', 'HR', 'Status', 'Confirm']).map(h =>
                   <th key={h} scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">{h}</th>)}
               </tr></thead>
@@ -130,7 +129,6 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.joiningDate)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.dueDate)}{r.round > 1 && <span className="block text-slate-500">was {fmtDate(r.originalEnd)}</span>}</td>
                   <td className={`px-3 py-2 whitespace-nowrap ${r.daysLeft < 0 && r.status === 'PENDING' ? 'text-rose-700 font-semibold' : ''}`}>{intern ? daysText(r) : remainingText(r)}</td>
-                  {intern && <><td className="px-3 py-2"><ReportStatus status={r.dh.status} /></td><td className="px-3 py-2"><ReportStatus status={r.ceo.status} /></td></>}
                   <td className="px-3 py-2"><ReportStatus status={r.hr.status} /></td><td className="px-3 py-2"><OverallStatus status={r.overall} /></td>
                   {intern ? <td className="px-3 py-2"><button type="button" className={btn.secondary} onClick={() => openReview(r.id)}>View details</button></td>
                     : <td className="px-3 py-2"><ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} /></td>}
@@ -174,7 +172,7 @@ const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode }> = ({ r
       <p className="text-xs text-slate-500">{r.employeeCode} · {r.department ?? '–'} · {r.designation ?? '–'}</p>
       <p className="text-xs text-slate-700">Due {fmtDate(r.dueDate)} · {confirmCell ? remainingText(r) : daysText(r)}</p>
       <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">
-        {!confirmCell && <>DH <ReportStatus status={r.dh.status} /> CEO <ReportStatus status={r.ceo.status} /> </>}HR <ReportStatus status={r.hr.status} />
+        HR <ReportStatus status={r.hr.status} />
       </div>
     </button>
     {confirmCell && <div className="flex justify-end">{confirmCell}</div>}

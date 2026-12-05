@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, Eye, MapPinned, Search, UserCheck } from 'lucide-react';
-import { SALES_LEAD_FILTERS, type SalesTeamPerson, type SalesLeadDetail, type SalesLeadFilter, type SalesLeadList, type SalesLeadRow } from '../../../shared/contracts';
+import { SALES_LEAD_FILTERS, type SalesLeadAssignee, type SalesTeamPerson, type SalesLeadDetail, type SalesLeadFilter, type SalesLeadList, type SalesLeadRow } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { toast } from '../feedback/AppFeedback';
 import { userMessage } from '../../lib/feedback/errors';
@@ -255,13 +255,20 @@ const AssignInbound: React.FC<{ lead: SalesLeadRow; people: SalesTeamPerson[]; o
   const [who, setWho] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Assign to Myself (20270403000200): offered only when the database lists the signed-in head as "Myself"; it sets the owner to them
+  const [self, setSelf] = useState<SalesLeadAssignee | null>(null);
+  useEffect(() => {
+    let live = true;
+    salesHeadApi.assignees().then(list => live && setSelf(list.find(p => p.kind === 'SELF') ?? null), () => live && setSelf(null));
+    return () => { live = false; };
+  }, []);
   const submit = async () => {
     if (!who || busy) return;
     setBusy(true);
     setError(null);
     try {
       const r = await salesHeadApi.assignInbound(lead.id, who);
-      onDone(r.assignee);
+      onDone(self && who === self.id ? 'you (My Leads)' : r.assignee);
     } catch (e) {
       // shown inside the dialog, so the person can choose someone else and try again (never raw server text)
       setError(userMessage(e, 'The lead could not be assigned. Please try again.'));
@@ -276,7 +283,8 @@ const AssignInbound: React.FC<{ lead: SalesLeadRow; people: SalesTeamPerson[]; o
           Sales team member
           <select className={`${tcInput} mt-1`} value={who} onChange={e => setWho(e.target.value)}>
             <option value="">Choose…</option>
-            {people.map(p => <option key={p.id} value={p.id}>{p.name} · {p.role} · {p.team}</option>)}
+            {self && <option value={self.id}>Assign to Myself</option>}
+            {people.filter(p => p.id !== self?.id).map(p => <option key={p.id} value={p.id}>{p.name} · {p.role} · {p.team}</option>)}
           </select>
         </label>
         <div className="flex justify-end gap-2">

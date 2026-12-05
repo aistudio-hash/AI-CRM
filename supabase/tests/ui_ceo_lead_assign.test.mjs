@@ -26,6 +26,8 @@ const built = await build({
 const bundle = built.outputFiles[0].text;
 
 const PEOPLE = [
+  // Assign to Myself (20270403000200): the database lists the signed-in head first as "Myself"
+  { id: 'me', name: 'Kiran Self', team: null, teamId: null, role: 'Myself', kind: 'SELF', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 5, departmentId: 'd1', department: 'M Pillar' },
   { id: 'h1', name: 'Asha Head', team: null, teamId: null, role: 'Department Head', kind: 'DEPARTMENT_HEAD', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 4, departmentId: 'd1', department: 'M Pillar' },
   { id: 'h2', name: 'Bala Head', team: null, teamId: null, role: 'Department Head', kind: 'DEPARTMENT_HEAD', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 0, departmentId: 'd2', department: 'Whatsbox' },
   { id: 't1', name: 'Chetan Lead', team: 'Sales', teamId: 'tm1', role: 'Team Lead', kind: 'TEAM_LEAD', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 2, departmentId: 'd1', department: 'M Pillar' }
@@ -93,13 +95,15 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mountLeadAssign());
     await page.locator('#la-assignee').waitFor();
+    const firstChoice = await page.locator('#la-assignee option').evaluateAll(os => os.filter(o => o.value).map(o => ({ v: o.value, t: o.textContent }))[0]);
+    check(firstChoice && firstChoice.v === 'me' && /^Assign to Myself/.test(firstChoice.t), `${label}: Assign to Myself is the first choice for the CEO`, firstChoice);
     const groups = await page.locator('#la-assignee optgroup').evaluateAll(gs => gs.map(g => g.label));
     check(groups[0] === 'Department Heads' && groups.includes('Team Leads'), `${label}: the CEO sees the Department Heads first`, groups);
     const headText = await page.locator('#la-assignee option[value="h1"]').innerText();
     check(/Asha Head · Department Head · M Pillar \(4 open leads\)/.test(headText), `${label}: a head is shown with their department and open leads`, headText);
     await page.locator('#la-dept').selectOption('d2');
     const left = await page.locator('#la-assignee option').evaluateAll(os => os.map(o => o.value).filter(Boolean));
-    check(left.length === 1 && left[0] === 'h2', `${label}: the department choice narrows the list`, left);
+    check(left.length === 1 && left[0] === 'h2', `${label}: the department choice narrows the list (Myself stays with its own department)`, left);
     await page.locator('#la-dept').selectOption('');
     await page.locator('#la-assignee').selectOption('h1');
     check(/Sales Department Head of M Pillar/.test(await page.getByTestId('assign-mode').innerText()), `${label}: what happens is explained for a Department Head`);
@@ -140,6 +144,22 @@ try {
     const fw = calls.find(c => c.path === '/sales-head/received-sheets/r1/forward');
     check(fw && fw.body.assigneeId === 't1' && fw.body.count === 2, `${label}: forwarding sends the member and the number`, fw?.body);
     check(/1 open with you · 2 forwarded/.test(await page.getByTestId('received-sheets').innerText()), `${label}: the list is refreshed`);
+
+    // ---- Assign to Myself (the Department Head): first in the dropdown, the request names the signed-in head only, the success says My Leads
+    const headFirst = await page.locator('#la-assignee option').evaluateAll(os => os.filter(o => o.value).map(o => o.textContent)[0]);
+    check(/^Assign to Myself/.test(headFirst ?? ''), `${label}: Assign to Myself is the first choice for the Department Head`, headFirst);
+    await page.locator('#la-assignee').selectOption('me');
+    check(/your own pipeline \(My Leads\)/.test(await page.getByTestId('assign-mode').innerText()), `${label}: what happens is explained for oneself`);
+    const b64s = await page.evaluate(() => window.makeSheet([['Contact Name', 'Company Name', 'Phone Number', 'Email', 'Remarks'], ['Mohan Rao', '', '9811100011', '', ''], ['Leela Nair', '', '9811100012', '', '']]));
+    const selfFile = path.join(tmp, `self-${label}.xlsx`);
+    writeFileSync(selfFile, Buffer.from(b64s, 'base64'));
+    await page.locator('#la-file').setInputFiles(selfFile);
+    await page.getByRole('button', { name: /Review and give 2 leads to myself/ }).click();
+    check(/Myself \(Kiran Self\)/.test(await page.getByTestId('confirm-name').innerText()), `${label}: the confirmation says Myself`);
+    await page.getByRole('button', { name: 'Confirm and assign' }).click();
+    await page.getByRole('status').filter({ hasText: /now assigned to you, in My Leads/ }).waitFor();
+    const selfCommit = calls.filter(c => c.method === 'POST' && c.path === '/sales-head/sheets' && c.body.commit).at(-1);
+    check(selfCommit && selfCommit.body.assigneeId === 'me' && !('departmentId' in selfCommit.body), `${label}: the request names only the signed-in head`, selfCommit?.body);
 
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 1, `${label}: no sideways scrolling`, wide);

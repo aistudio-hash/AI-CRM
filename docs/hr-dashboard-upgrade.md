@@ -235,3 +235,37 @@ reports stay in the database (history).
 **Tests:** `hr_review_cycles_test.sql` (HR-only reminders and decisions, the Confirm button on Pending, Overdue and On hold, saved dates, duplicates,
 every refusal, no re-overdue after a planner run; the Department Head / CEO mechanics on an internship cycle), `hr_email_test.sql`, and the
 "reviews API" checks of `api_integration.test.ts`.
+
+## HR-only Internship Reviews (migration `20270403000100_hr_only_internship_reviews.sql`)
+
+Internship Reviews are handled by HR only, like Employee Confirmations (`20270321000100`).
+
+- **Who:** HR staff and the department's own HR (`private.rv_is_hr_for`). Department Heads, Sales / Support CEOs (Operations Heads),
+  Team Leads, Team Members and the intern have no access.
+- **Database:** for an `INTERNSHIP` cycle, `private.rv_can_view` allows HR only. Every review function checks it first:
+  - `hr_review_detail`, `hr_review_save`, `hr_review_return`, `hr_review_start` and `hr_review_decide` answer anyone else with
+    `NOT_FOUND`, whatever link or API call is used.
+  - `hr_reviews_list` hides the cycle from them.
+  - `hr_review_my_queue` lists only what the caller may open.
+- **Reviewers:** a new internship gets no Department Head or CEO reviewer (`private.rv_assign`), and no "reviewer missing" issue is raised.
+  - The T-10 / T-4 reminders go to HR only (`private.rv_remind`).
+  - `hr_review_reassign` refuses the Department Head and CEO roles.
+  - HR decides without management reports (`hr_review_decide`).
+  - The "pending Department Head / CEO" cards are always 0.
+- **Screens:**
+  - "Internship Reviews" is removed from the Department Head dashboard, the Sales Department Head / Sales CEO dashboard, their page
+    addresses and the shared head page list. The head-only `MyReviews` page is deleted.
+  - HR's Internship Reviews list and review page show HR only: no Department Head / CEO cards, columns, reports or evaluation form.
+  - A notification link opened by a head now shows "Review not found".
+- **Unchanged:**
+  - The HR intern tools (`hr/internships/*`, `20270320000100`): Intern / Employee, joining date, default 3-month due date, manual due date,
+    Upcoming / Overdue, status, Confirm, Resend Mail and overdue cleared after confirming. These were already limited to the HR intern managers.
+  - The heads' employee, attendance, task and report pages.
+- **Data:** nothing is deleted.
+  - Old Department Head / CEO assignments, reports and e-mails stay as history.
+  - Only the `config_issue` flag of open internships is cleared.
+- **Tests:**
+  - `supabase/tests/hr_only_internship_reviews_test.sql`
+  - the internship block of `supabase/tests/api_integration.test.ts`
+  - `supabase/tests/ui_hr_reviews.test.mjs`
+  - `supabase/tests/sales_head_nav.test.ts`
