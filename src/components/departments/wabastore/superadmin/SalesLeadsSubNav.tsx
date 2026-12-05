@@ -21,7 +21,7 @@ export const SalesLeadsSubNav: React.FC<{ activeTab: ActiveTab; onSelectTab: (ta
   const count = (k: Key): number | undefined =>
     k === 'leads' ? data?.leads?.all : k === 'potential' ? data?.potential?.all : k === 'onboarding' ? data?.onboarding?.all : data?.partPayments;
   return (
-    <ul role="group" aria-label="Leads" className="mt-1 ml-3 pl-2 border-l border-slate-100 space-y-0.5">
+    <ul role="group" aria-label="Leads" className="mt-1 ml-3 pl-2 border-l border-white/10 space-y-0.5">
       {CHILDREN.map(child => {
         const active = activeTab === child.id;
         const n = count(child.key);
@@ -31,8 +31,8 @@ export const SalesLeadsSubNav: React.FC<{ activeTab: ActiveTab; onSelectTab: (ta
               type="button"
               aria-current={active ? 'page' : undefined}
               onClick={() => onSelectTab(child.id)}
-              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
-                active ? 'bg-white shadow-sm ring-1 ring-slate-200 font-bold text-slate-900' : 'font-medium text-slate-600 hover:bg-slate-50'
+              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs text-left transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 ${
+                active ? 'bg-white/[0.09] shadow-[inset_3px_0_0_0_#22C3E0] font-bold text-white' : 'font-medium text-navy-100/75 hover:bg-white/[0.05] hover:text-white'
               }`}
             >
               <span aria-hidden="true" className={`w-5 h-5 rounded-md inline-flex items-center justify-center text-[10px] font-bold shrink-0 ${active ? child.activeBadge : child.badge}`}>
@@ -40,7 +40,7 @@ export const SalesLeadsSubNav: React.FC<{ activeTab: ActiveTab; onSelectTab: (ta
               </span>
               <span className="flex-1 leading-tight font-sans">{child.label}</span>
               {n !== undefined && (
-                <span className={`text-[10px] font-semibold ${active ? `px-1.5 py-0.5 rounded-md ${child.badge}` : 'text-slate-400'}`} aria-label={`${n} ${child.label.toLowerCase()}`}>
+                <span className={`text-[10px] font-semibold ${active ? `px-1.5 py-0.5 rounded-md ${child.badge}` : 'text-navy-300'}`} aria-label={`${n} ${child.label.toLowerCase()}`}>
                   {n}
                 </span>
               )}

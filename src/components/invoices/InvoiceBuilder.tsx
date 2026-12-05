@@ -175,12 +175,14 @@ const AgreementNote: React.FC<{ prefill: InvoicePrefill; customerId: string; fil
 export const InvoiceBuilder: React.FC<{
   customer?: { id: string; label: string } | null;
   addon?: { requestId: string; customerId: string; label: string } | null;
+  /** What this builder may make. Invoices of the agreed services come from the customer's recorded payments (Create Invoice on the customer), so screens pass ADDON / ADDITIONAL only. */
+  purposes?: readonly InvoicePurpose[];
   onClose: () => void;
   onDone: (r: InvoiceRunResult) => void;
-}> = ({ customer: presetCustomer, addon, onClose, onDone }) => {
+}> = ({ customer: presetCustomer, addon, purposes = INVOICE_PURPOSES, onClose, onDone }) => {
   const preset = addon ? { id: addon.customerId, label: addon.label } : presetCustomer ?? null;
   const [picked, setPicked] = useState<{ id: string; label: string } | null>(preset);
-  const [purpose, setPurpose] = useState<InvoicePurpose>(addon ? 'ADDON' : 'SERVICES');
+  const [purpose, setPurpose] = useState<InvoicePurpose>(addon ? 'ADDON' : purposes[0] ?? 'SERVICES');
   const [search, setSearch] = useState('');
   const [customers, setCustomers] = useState<InvoiceCustomer[] | null>(null);
   const [prefill, setPrefill] = useState<InvoicePrefill | null>(null);
@@ -426,7 +428,7 @@ export const InvoiceBuilder: React.FC<{
           {!addon && (
             <Field label="This invoice is for" htmlFor="inv-purpose">
               <select id="inv-purpose" className={selectCls} value={purpose} disabled={busy} onChange={e => setPurpose(e.target.value as InvoicePurpose)}>
-                {INVOICE_PURPOSES.map(p => (
+                {purposes.map(p => (
                   <option key={p} value={p} disabled={p === 'ADDON'}>
                     {PURPOSE_LABEL[p]}
                     {p === 'ADDON' ? ' (start it from Business Verification)' : ''}

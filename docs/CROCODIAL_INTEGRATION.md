@@ -917,3 +917,24 @@ Account → Branch → Division are dependent: each level offers only what fits 
 - **Pause.** Rollout → **Pause**. This switches the department link off. Nobody's data is shown or synced, and nothing is deleted.
 - **Stop calling Crocodial.** Switch the connection off, or remove the server setting. The connection then reports "token setting missing".
 - **Database.** The migration only adds tables and functions. No existing table, function or data is changed.
+
+## Admin page layout (no migration)
+
+The Super Admin > Crocodial Integration page was redesigned for readability. Nothing it does, reads or writes changed: every action, check,
+confirmation, permission and database call is the same, and the CEO's page keeps the same reduced set of sections. What moved:
+
+- **Each connection is one card.** Its header holds the name, account, managed-by and key lines, the health and On/Off badges and the
+  *Test connection*, *Switch on/off* and *Edit* actions. On the Managing Director's page a row of figures follows: Crocodial users (and how
+  many are mapped), branches, departments linked (and how many are on) and the last success.
+- **Working on a Crocodial branch** is a band above the steps: the branch search and picker, and the branch's own figures. Choosing a branch
+  still only selects what steps 3 to 5 show.
+- **3. Department mapping** (was *3. Departments this connection serves*): one row per linked department with its status badge and switch,
+  and a separate *Link a department to this branch* panel (*Link (stays off)*).
+- **4. Employee mapping** (was *4. People*): one card per person with the CRM employee and the Crocodial user side by side, a status badge
+  (*Approved · In effect*, *Approved · Not in effect* or *Pending*) and *Approve* / *Withdraw* / *Revoke*. An approved mapping's footer holds
+  *Counting activity from*, *Count all past activity*, the date choice and the last successful sync. When approved mappings are not in effect,
+  one notice above the list says why. *Propose a new mapping* is its own panel, with an empty state when every user of the branch is mapped.
+- **5. Synchronization** (was *5. Sync (read-only)*): *Sync now* in the step's header, a table with right-aligned row counts and a state
+  badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
+
+The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.

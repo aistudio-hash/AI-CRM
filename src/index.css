@@ -1,4 +1,4 @@
-/* Shared dashboard design language: Manrope, neutral greys, indigo accent (see tailwind.config.js). */
+/* Shared dashboard design language: Manrope, cool slate neutrals, a deep navy navigation, an electric-blue primary and a cyan accent (see tailwind.config.js). */
 :root {
   --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -12,8 +12,10 @@
 
 body {
   font-family: var(--font-body);
-  background-color: #F7F8FA;
-  color: #111827;
+  background-color: #F4F6FA;
+  color: #111A2E;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
@@ -58,8 +60,12 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 /* One visible keyboard focus ring for every dashboard control. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #2F5BEA;
+  outline: 2px solid #2556F0;
   outline-offset: 2px;
+}
+/* On the navy navigation the focus ring is cyan, so it stays visible. */
+.app-nav :where(a, button, [tabindex]):focus-visible {
+  outline-color: #5FD5EC;
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 0;
@@ -85,14 +91,18 @@ code, pre, kbd {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F1F2F4;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C4C9D2;
+  background: #CCD4E0;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2F5BEA;
+  background: #94A0B5;
+}
+.app-nav::-webkit-scrollbar-thumb,
+.app-nav ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* Glassmorphism Premium Light Panel */
@@ -100,8 +110,8 @@ code, pre, kbd {
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #E7E9EE;
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.05);
+  border: 1px solid #E2E7EF;
+  box-shadow: 0 1px 3px rgba(15, 26, 51, 0.05);
 }
 
 .glass-panel-hover {
@@ -110,9 +120,9 @@ code, pre, kbd {
 
 .glass-panel-hover:hover {
   background: #FFFFFF;
-  border-color: #A5B4FC;
+  border-color: #93AEFF;
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  box-shadow: 0 8px 24px rgba(15, 26, 51, 0.08);
 }
 
 /* Floating Ambient Orbs Keyframes */
@@ -352,3 +362,41 @@ code, pre, kbd {
 /* In-app feedback (src/components/feedback/AppFeedback.tsx): short entrances, none with reduced motion (motion-safe:) */
 @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/*
+ * Enterprise defaults for every screen (the visual redesign). Each rule sits inside :where(), so it has no specificity: a page
+ * that sets its own class (a row colour, a hover, a transition) keeps it, and these only fill the gaps.
+ */
+::selection {
+  background: #DDE7FF;
+  color: #111A2E;
+}
+/* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
+:where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
+  accent-color: #2556F0;
+}
+:where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+  color-scheme: light;
+}
+:where(input, select, textarea)::placeholder {
+  color: #94A0B5;
+  opacity: 1;
+}
+/* calm colour changes on every control */
+:where(button, a, input, select, textarea, summary) {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* data tables: aligned figures and a quiet hover on rows that have no colour of their own */
+:where(main table) {
+  font-variant-numeric: tabular-nums;
+}
+:where(main tbody tr:not([class*='bg-'])):hover {
+  background-color: #F7F9FD;
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a, input, select, textarea, summary) {
+    transition: none;
+  }
+}

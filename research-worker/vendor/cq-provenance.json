@@ -1,0 +1,9 @@
+{
+  "what": "research/engine.mjs from the Amuwa Customer Qualification app, copied unchanged. Pure functions, no imports, no network. To update: copy the file again, update sha256 and commit, run npm test.",
+  "source": "https://github.com/apurvasawantamuwa-hue/Customer_qualification",
+  "path": "research/engine.mjs",
+  "commit": "4fb570a7b06135b868d1fa478d4b76c1f6f7a04b",
+  "copiedOn": "2026-12-04",
+  "sha256": "fe828102981fa102a4d49f8c1d9a789e421fce9c030461aafab7862e43ee867c",
+  "localClone": "C:/Users/Admin/Desktop/amuwa-webapp/research/engine.mjs"
+}

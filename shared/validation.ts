@@ -55,6 +55,8 @@ import {
   SALES_LEAD_FILTERS,
   SALES_TASK_FILTERS,
   BA_STAGES,
+  BA_LEAD_FILTERS,
+  BA_CONTACT_CHANNELS,
   DEMO_MODES,
   DEMO_STATUSES,
   DEMO_WORKFLOW_STATUSES,
@@ -752,14 +754,6 @@ export const recordPaymentSchema = z
   })
   .strict();
 
-export const startOnboardingSchema = z
-  .object({
-    amountReceived: z.coerce.number().min(0).int('Enter the amount received in whole rupees (no paise).').max(1e12).default(0),
-    paymentMethod: z.enum(PAYMENT_METHODS),
-    targetHandoverDate: isoDate.nullable().optional()
-  })
-  .strict();
-
 export const onboardingUpdateSchema = z.object({ targetHandoverDate: isoDate.nullable() }).strict();
 
 /** File types the private document bucket accepts (checked again by content on the server). */
@@ -927,7 +921,8 @@ export const orderGstSchema = z.object({ rate: z.coerce.number({ invalid_type_er
 export const paymentDecisionSchema = z.object({ note: optionalText(500), invoice: z.boolean().default(true) }).strict();
 export const paymentReasonSchema = z.object({ reason: trimmed(500).min(1, 'Give the reason.') }).strict();
 export const accountsConfirmReturnSchema = z.object({ note: optionalText(1000) }).strict();
-export const accountsBackOffSchema = z.object({ reason: optionalText(1000) }).strict();
+/** Accounts must say why the customer goes back to Sales (the database checks it again). */
+export const accountsBackOffSchema = z.object({ reason: z.string().trim().min(1, 'Tell Sales why the customer is returned (what is wrong with the payment or its proof).').max(1000) }).strict();
 export const assignPaymentOwnerSchema = z.object({ ownerId: uuidSchema.nullable() }).strict();
 export const paymentFollowUpSchema = z
   .object({
@@ -1284,6 +1279,10 @@ export const paymentInvoiceInputSchema = z
       .optional()
   })
   .strict();
+/** "Create Invoice" from the recorded payments: one or several verified payments of one customer on ONE invoice (the database checks every one of them again). */
+export const paymentsInvoiceInputSchema = paymentInvoiceInputSchema.extend({
+  paymentIds: z.array(uuidSchema, { required_error: 'Select the payment (or payments) this invoice is for.' }).min(1, 'Select the payment (or payments) this invoice is for.').max(20, 'Select at most 20 payments for one invoice.')
+});
 /** Cancelling a wrongly made invoice of the agreed services: a reason is always given (the database checks it again). */
 export const invoiceCancelSchema = z.object({ reason: trimmed(500).min(5, 'Give the reason for cancelling this invoice (at least 5 characters).') }).strict();
 export const invoiceWhatsAppRequestSchema = z.object({ resend: z.boolean().default(false) }).strict();
@@ -1910,6 +1909,23 @@ export const fieldVisitCompleteSchema = z
   })
   .strict()
   .refine(v => v.status !== 'FOLLOW_UP_REQUIRED' || !!v.followUpDate, { message: 'Enter the next follow-up date.', path: ['followUpDate'] });
+/** The location added to a visit that was started without one, and the photo of a visit (SALES-006, migration 20270404000100). */
+export const FIELD_VISIT_PHOTO_TYPES = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const FIELD_VISIT_PHOTO_MAX_BYTES = 5 * 1024 * 1024;
+export const fieldVisitLocationSchema = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracyMeters: z.number().int().min(0).max(1_000_000).nullable().optional()
+  })
+  .strict();
+export const fieldVisitPhotoSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The photo needs a name.').max(200),
+    mimeType: z.enum(FIELD_VISIT_PHOTO_TYPES, { errorMap: () => ({ message: 'The visit photo must be a PNG, JPEG or WebP image.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(FIELD_VISIT_PHOTO_MAX_BYTES, 'Photos can be at most 5 MB.')
+  })
+  .strict();
 export const fieldVisitCancelSchema = z.object({ reason: optionalText(500) }).strict();
 export const salesVisitAssignSchema = z
   .object({ leadId: uuidSchema, assigneeId: uuidSchema, priority: z.enum(VISIT_PRIORITIES).default('NORMAL'), instructions: optionalText(1000) })
@@ -1952,7 +1968,7 @@ export const telecallerLeadSchema = z
     leadSource: leadCreateSchema.shape.leadSource,
     notes: leadCreateSchema.shape.notes,
     services: serviceCodes.min(1, 'Select the service the customer is interested in.'),
-    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Warm or Cold.' }) }),
+    leadTemperature: z.enum(LEAD_TEMPERATURES, { errorMap: () => ({ message: 'Choose Hot, Mediocre or Cold.' }) }),
     callStatus: z.enum(CALL_STATUSES, { errorMap: () => ({ message: 'Choose the call status.' }) }),
     followUpDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional())
   })
@@ -1965,7 +1981,11 @@ export const telecallerLeadUpdateSchema = telecallerLeadSchema.partial().extend(
 
 
 // ---- Business Associate ----
-export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), ...pageParams }).strict();
+export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(), stage: z.enum(BA_STAGES).optional(), filter: z.enum(BA_LEAD_FILTERS).optional(), ...pageParams }).strict();
+/** "Log contact" on an assigned lead (20270403000100). */
+export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
+/** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
+export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),
@@ -1977,7 +1997,7 @@ export const baContactUpdateSchema = z
   .refine(v => Object.keys(v).length > 0, { message: 'Nothing to update.' });
 export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the note.') }).strict();
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
-export const baReassignSchema = z.object({ assigneeId: uuidSchema }).strict();
+export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
 
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
@@ -2028,6 +2048,8 @@ export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });
 // Business Associate: client research (web). force = search again even when a result of the last 30 days is stored.
 export const baResearchSchema = z.object({ force: z.boolean().optional() }).strict();
+// Business Associate: Digital Profile. website = the address to check; left out, the Scope profile's (or a verified research) website is used.
+export const baDigitalProfileSchema = z.object({ website: trimmed(300).optional() }).strict();
 
 const instant = z.string().datetime({ offset: true, message: 'Enter a valid date and time.' });
 const baDemoFields = z.object({
@@ -4352,6 +4374,17 @@ export const rechargeUploadSchema = z
     fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
     mimeType: z.enum(RECHARGE_PROOF_TYPES, { errorMap: () => ({ message: 'The payment proof must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
     sizeBytes: z.coerce.number().int().positive().max(RECHARGE_MAX_FILE_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+
+// ---- Payment proof of a customer's payment (SALES-004 / SALES-011, migration 20270406000100)
+export const paymentProofUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
+    mimeType: z.enum(RECHARGE_PROOF_TYPES, { errorMap: () => ({ message: 'The payment proof must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(RECHARGE_MAX_FILE_BYTES, 'Files can be at most 5 MB.'),
+    /** Accounts only: the recorded payment the proof belongs to (the database refuses it for anyone else). */
+    paymentId: uuidSchema.optional().nullable()
   })
   .strict();
 

@@ -2,7 +2,6 @@ import { ScopeBar } from '../scope/ScopeBar';
 import React, { useEffect, useRef, useState } from 'react';
 import { BookOpen, Bug, CalendarDays, ChevronDown, Clock3, Crown, LogOut, Megaphone, Menu, Wallet, X } from 'lucide-react';
 import { DOCUMENTATION_ROUTE } from '../../lib/documentation';
-import { AmuwaLogo } from '../common/AmuwaLogo';
 import { closeMenu, toggleMenu, useMenu } from './menuState';
 import { attendanceRequested } from '../attendance/attendanceEvents';
 import { StaffReminderBanner, useStaffReminders } from '../attendance/StaffReminders';
@@ -90,6 +89,29 @@ export const initialsOf = (name: string) =>
     .map(w => w[0]?.toUpperCase())
     .join('') || '?';
 
+/**
+ * The navigation panel's look (the deep navy sidebar), shared by every sidebar (this shell, the department sidebar and the
+ * Team Member menu) so they all match: a tinted active row with a cyan marker on its left edge, calm inactive rows that brighten
+ * on hover, small uppercase section labels and pills that read on the dark panel.
+ */
+export const navStyles = {
+  panel: 'app-nav bg-navy-900 text-navy-100 border-r border-white/[0.06]',
+  item: (active: boolean) =>
+    `group w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#22C3E0]' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
+    }`,
+  subItem: (active: boolean) =>
+    `w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[13.5px] text-left transition-colors ${
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#22C3E0]' : 'text-navy-100/75 font-medium hover:bg-white/[0.05] hover:text-white'
+    }`,
+  icon: (active: boolean) => `w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-cyan-300' : 'text-navy-300 group-hover:text-navy-100'}`,
+  label: 'px-2.5 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-navy-300',
+  count: (active: boolean) => `shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 ${active ? 'bg-white/15 text-white' : 'bg-white/[0.07] text-navy-200'}`,
+  badge: 'shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 bg-amber-400/[0.16] text-amber-200',
+  divider: 'border-white/[0.08]',
+  subTree: 'border-l border-white/10'
+};
+
 /** One navigation entry. */
 export const NavButton: React.FC<{
   label: string;
@@ -104,16 +126,14 @@ export const NavButton: React.FC<{
     type="button"
     onClick={onClick}
     aria-current={active ? 'page' : undefined}
-    className={`w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
-      active ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
-    }`}
+    className={navStyles.item(active)}
   >
-    <Icon className={`w-[18px] h-[18px] shrink-0 ${active ? '' : 'text-slate-500'}`} strokeWidth={1.9} aria-hidden="true" />
+    <Icon className={navStyles.icon(active)} strokeWidth={1.9} aria-hidden="true" />
     <span className="flex-1 min-w-0 truncate">{label}</span>
     {count !== undefined && (
-      <span className={`shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 ${active ? 'bg-white text-blue-700' : 'bg-slate-100 text-slate-600'}`}>{count}</span>
+      <span className={navStyles.count(active)}>{count}</span>
     )}
-    {badge ? <span className="shrink-0 text-[11px] font-bold bg-amber-50 text-amber-700 rounded-full px-2 py-0.5">{badge > 99 ? '99+' : badge}</span> : null}
+    {badge ? <span className={navStyles.badge}>{badge > 99 ? '99+' : badge}</span> : null}
     {children}
   </button>
 );
@@ -139,16 +159,16 @@ export const NavParent: React.FC<{
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
         aria-controls={listId}
-        className={`w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
-          hasActive ? 'text-blue-700 font-bold' : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
+        className={`group w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
+          hasActive ? 'text-white font-semibold' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
         }`}
       >
-        <Icon className={`w-[18px] h-[18px] shrink-0 ${hasActive ? '' : 'text-slate-500'}`} strokeWidth={1.9} aria-hidden="true" />
+        <Icon className={navStyles.icon(hasActive)} strokeWidth={1.9} aria-hidden="true" />
         <span className="flex-1 min-w-0 truncate">{item.label}</span>
-        <ChevronDown className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+        <ChevronDown className={`w-4 h-4 shrink-0 text-navy-300 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
       {open && (
-        <div id={listId} className="flex flex-col gap-0.5 pl-[29px]">
+        <div id={listId} className="flex flex-col gap-0.5 ml-[19px] pl-2.5 border-l border-white/10">
           {kids.map(k => {
             const on = active === k.id;
             return (
@@ -157,12 +177,10 @@ export const NavParent: React.FC<{
                 type="button"
                 onClick={() => onSelect(k.id)}
                 aria-current={on ? 'page' : undefined}
-                className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[13.5px] text-left transition-colors ${
-                  on ? 'bg-blue-50 text-blue-700 font-bold' : 'text-slate-700 font-medium hover:bg-slate-50 hover:text-slate-900'
-                }`}
+                className={navStyles.subItem(on)}
               >
                 <span className="flex-1 min-w-0 leading-snug" title={k.label}>{k.label}</span>
-                {k.badge ? <span className="shrink-0 text-[11px] font-bold bg-amber-50 text-amber-700 rounded-full px-2 py-0.5">{k.badge > 99 ? '99+' : k.badge}</span> : null}
+                {k.badge ? <span className={navStyles.badge}>{k.badge > 99 ? '99+' : k.badge}</span> : null}
               </button>
             );
           })}
@@ -173,7 +191,7 @@ export const NavParent: React.FC<{
 };
 
 export const NavGroupLabel: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">{children}</div>
+  <div className={navStyles.label}>{children}</div>
 );
 
 /** A section heading that opens and closes its section (same look as NavGroupLabel, plus a chevron). */
@@ -183,7 +201,7 @@ export const CollapsibleGroupLabel: React.FC<{ label: string; open: boolean; onT
     onClick={onToggle}
     aria-expanded={open}
     aria-controls={controls}
-    className="flex items-center justify-between px-2.5 pb-1.5 text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-300 rounded"
+    className="flex items-center justify-between px-2.5 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-navy-300 hover:text-navy-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300 rounded"
   >
     {label}
     <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
@@ -195,7 +213,7 @@ export const SidebarToggle: React.FC = () => (
   <button
     type="button"
     onClick={toggleMenu}
-    className="shrink-0 w-10 h-10 rounded-[9px] text-slate-600 hover:bg-slate-100 flex items-center justify-center"
+    className="shrink-0 w-10 h-10 rounded-[9px] text-navy-200 hover:text-white hover:bg-white/[0.08] flex items-center justify-center transition-colors"
     aria-label="Collapse menu"
     aria-controls="app-sidebar"
   >
@@ -204,12 +222,19 @@ export const SidebarToggle: React.FC = () => (
   </button>
 );
 
+/** The Amuwa mark on a white tile (the full logo's wordmark is unreadable at this size). */
+export const BrandMark: React.FC<{ onDark?: boolean }> = ({ onDark = false }) => (
+  <span className={`shrink-0 w-10 h-10 rounded-xl bg-white flex items-center justify-center ${onDark ? 'shadow-[0_0_0_1px_rgba(255,255,255,0.12),0_6px_16px_rgba(0,0,0,0.25)]' : 'border border-slate-200 shadow-sm'}`}>
+    <img src="/favicon-192.png" alt="Amuwa" className="w-7 h-7 object-contain" />
+  </span>
+);
+
 export const SidebarBrand: React.FC<{ title: string; subtitle?: string; onClose?: () => void }> = ({ title, subtitle }) => (
-  <div className="flex items-center gap-2.5 pl-2 pr-1">
-    <AmuwaLogo size="sm" />
+  <div className="flex items-center gap-2.5 pl-1 pr-1 pb-4 border-b border-white/[0.08]">
+    <BrandMark onDark />
     <div className="flex-1 min-w-0 leading-tight">
-      <span className="block text-base font-extrabold text-slate-900 truncate">{title}</span>
-      {subtitle && <span className="block text-xs text-slate-500 truncate">{subtitle}</span>}
+      <span className="block text-base font-extrabold text-white tracking-tight truncate">{title}</span>
+      {subtitle && <span className="block text-xs text-navy-300 truncate">{subtitle}</span>}
     </div>
     <SidebarToggle />
   </div>
@@ -232,19 +257,19 @@ export const SidebarFrame: React.FC<{
   }, [open]);
   return (
     <>
-      {open && <div className="fixed inset-0 bg-slate-900/35 z-40 lg:hidden" onClick={closeMenu} aria-hidden="true" />}
+      {open && <div className="fixed inset-0 bg-navy-950/45 z-40 lg:hidden" onClick={closeMenu} aria-hidden="true" />}
       <aside
         ref={ref}
         id="app-sidebar"
         tabIndex={-1}
         // closed on a phone or tablet it is off screen and out of the tab order; from lg up it is a sticky column (or hidden when collapsed)
-        className={`fixed lg:sticky top-0 left-0 h-screen w-[264px] max-w-[85vw] shrink-0 bg-white border-r border-slate-200 z-50 flex flex-col p-3.5 pb-5 gap-5 overflow-y-auto overscroll-contain outline-none transition-[transform,visibility] ${
+        className={`fixed lg:sticky top-0 left-0 h-screen w-[264px] max-w-[85vw] shrink-0 ${navStyles.panel} z-50 flex flex-col p-3.5 pb-5 gap-5 overflow-y-auto overscroll-contain outline-none transition-[transform,visibility] ${
           open ? 'translate-x-0 shadow-xl' : '-translate-x-full max-lg:invisible'
         } ${collapsed ? 'lg:hidden' : 'lg:translate-x-0'}`}
         aria-label={ariaLabel}
       >
         {children}
-        <div className="mt-auto pt-3 border-t border-slate-100 flex flex-col gap-0.5">
+        <div className={`mt-auto pt-3 border-t ${navStyles.divider} flex flex-col gap-0.5`}>
           <DocumentationLink />
           {footer}
         </div>
@@ -259,9 +284,9 @@ export const DocumentationLink: React.FC = () => (
     href={DOCUMENTATION_ROUTE}
     target="_blank"
     rel="noopener noreferrer"
-    className="flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900"
+    className={navStyles.item(false)}
   >
-    <BookOpen className="w-[18px] h-[18px] text-slate-500" strokeWidth={1.9} aria-hidden="true" /> User Documentation
+    <BookOpen className={navStyles.icon(false)} strokeWidth={1.9} aria-hidden="true" /> User Documentation
   </a>
 );
 
@@ -285,7 +310,7 @@ export const SignOutButton: React.FC<{ onClick: () => void }> = ({ onClick }) =>
 /** The signed-in person: initials, name and role. */
 export const UserChip: React.FC<{ name: string; role: string }> = ({ name, role }) => (
   <div className="flex items-center gap-2.5 pl-2.5 ml-1">
-    <div className="w-[38px] h-[38px] rounded-full bg-blue-50 text-blue-700 font-extrabold text-[13px] flex items-center justify-center shrink-0" aria-hidden="true">
+    <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_#DDE7FF]" aria-hidden="true">
       {initialsOf(name)}
     </div>
     <div className="hidden sm:block leading-tight min-w-0">
@@ -342,7 +367,7 @@ export const TopBar: React.FC<{
 export const PageTitle: React.FC<{ title: string; subtitle?: string; actions?: React.ReactNode }> = ({ title, subtitle, actions }) => (
   <div className="flex flex-wrap items-end justify-between gap-4">
     <div className="min-w-0">
-      <h1 className="text-[26px] leading-tight font-extrabold tracking-tight text-slate-900">{title}</h1>
+      <h1 className="text-[26px] leading-tight font-extrabold tracking-[-0.02em] text-slate-900">{title}</h1>
       {subtitle && <p className="mt-1.5 text-[15px] text-slate-600 max-w-2xl">{subtitle}</p>}
     </div>
     {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}

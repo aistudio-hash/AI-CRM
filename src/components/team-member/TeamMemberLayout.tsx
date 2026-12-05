@@ -15,7 +15,7 @@ import {
 import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { memberTitle } from '../../lib/auth/roleMapping';
-import { NavButton, NavGroupLabel, SidebarBrand, SidebarFrame, TopBar } from '../layout/shell';
+import { NavButton, NavGroupLabel, SidebarBrand, SidebarFrame, TopBar, navStyles } from '../layout/shell';
 import { attendanceRequested } from '../attendance/attendanceEvents';
 import { StaffReminderBanner, useStaffReminders } from '../attendance/StaffReminders';
 import { closeMenu } from '../layout/menuState';
@@ -162,10 +162,10 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                       }
                     }}
                   >
-                    <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform ${leadsOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
+                    <ChevronDown className={`w-3.5 h-3.5 text-navy-300 transition-transform ${leadsOpen ? '' : '-rotate-90'}`} aria-hidden="true" />
                   </NavButton>
                   {leadsOpen && (
-                    <ul id="my-leads-subtree" role="group" aria-label="My Leads" className="mt-1 ml-4 pl-2.5 border-l border-slate-200 space-y-0.5">
+                    <ul id="my-leads-subtree" role="group" aria-label="My Leads" className="mt-1 ml-4 pl-2.5 border-l border-white/10 space-y-0.5">
                       {PIPELINE_CHILDREN.map(child => {
                         const active = currentNav === child.id;
                         const count = pipelineCounts?.[child.countKey];
@@ -175,9 +175,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                               type="button"
                               aria-current={active ? 'page' : undefined}
                               onClick={() => handleNavClick(child.id)}
-                              className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-[9px] text-[13px] text-left transition-colors ${
-                                active ? 'bg-blue-50 font-bold text-blue-700' : 'font-medium text-slate-700 hover:bg-slate-50'
-                              }`}
+                              className={navStyles.subItem(active)}
                             >
                               <span
                                 aria-hidden="true"
@@ -189,7 +187,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                               {child.id === 'onboarding' && (pipelineCounts?.returned ?? 0) > 0 && (
                                 <span
                                   className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-700 text-white"
-                                  title="Returned by the Technical Consultant"
+                                  title="Sent back by the Meta Verifier or Technical Consultant"
                                   aria-label={`${pipelineCounts?.returned} returned by the Technical Consultant`}
                                 >
                                   {pipelineCounts?.returned} returned
@@ -197,7 +195,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                               )}
                               {count !== undefined && (
                                 <span
-                                  className={`text-[11px] font-semibold ${active ? `px-1.5 py-0.5 rounded-md ${child.badge}` : 'text-slate-500'}`}
+                                  className={`text-[11px] font-semibold ${active ? `px-1.5 py-0.5 rounded-md ${child.badge}` : 'text-navy-300'}`}
                                   aria-label={`${count} ${child.label.toLowerCase()}`}
                                 >
                                   {count}

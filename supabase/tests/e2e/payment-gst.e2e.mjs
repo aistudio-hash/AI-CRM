@@ -3,6 +3,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -74,8 +75,10 @@ const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 // ------------------------------------------------------------------ fixtures: two leads sent to Accounts with an agreed amount BEFORE GST
 const rahul = await idOf('rahul@amuwa.com');
 const lead = (await api(rahul, 'POST', '/pipeline/leads', { name: 'Meera Joshi', company: 'Joshi Sweets', phone: '+91 98200 11111', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' })).id;
+await prepareSendToAccounts(q, lead);
 await api(rahul, 'POST', `/pipeline/customers/${lead}/send-to-accounts`, { amount: 120000 });
 const small = (await api(rahul, 'POST', '/pipeline/leads', { name: 'Tiny Order', company: 'Tiny Traders', phone: '+91 98200 22222', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' })).id;
+await prepareSendToAccounts(q, small);
 await api(rahul, 'POST', `/pipeline/customers/${small}/send-to-accounts`, { amount: 14 });
 
 const acc = await login('acc.member@amuwa.com', { width: 1440, height: 900 }, 'nav button');
@@ -169,6 +172,7 @@ await expect(Number(c14.deal_amount) === 17 && Number(c14.amount_verified) === 1
 
 // ------------------------------------------------------------------ a paid invoice for each payment: 14 + 18% = payable 17, paid as 10 (part) and 7 (full)
 const split = (await api(rahul, 'POST', '/pipeline/leads', { name: 'Ashish Split', company: 'Ashish Traders', email: 'ashish.split@example.com', phone: '+91 98200 33333', address: 'Shop 4, MG Road, Pune 411001, Maharashtra', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Pays in two parts.' })).id;
+await prepareSendToAccounts(q, split);
 await api(rahul, 'POST', `/pipeline/customers/${split}/send-to-accounts`, { amount: 14 });
 await acc.goto(BASE + '/');
 await menu(acc, 'Confirmation');
@@ -205,6 +209,7 @@ await acc.screenshot({ path: `${OUT}/gst-8-two-invoices.png`, fullPage: true });
 // ------------------------------------------------------------------ the invoice of each payment: billing details asked once, a wrong invoice cancelled
 // A customer made quickly (no address, no state): the paid invoice of a payment asks for them with the click.
 const noAddr = (await api(rahul, 'POST', '/pipeline/leads', { name: 'Quick Lead', company: 'Quick Lead Traders', phone: '+91 98200 33333', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' })).id;
+await prepareSendToAccounts(q, noAddr);
 await api(rahul, 'POST', `/pipeline/customers/${noAddr}/send-to-accounts`, { amount: 120000 });
 const accMember = await idOf('acc.member@amuwa.com');
 await api(accMember, 'POST', `/pipeline/customers/${noAddr}/accounts/order-gst`, { rate: 18 });
@@ -254,6 +259,7 @@ await expect(invs.length === 2 && invs.every(i => Number(i.total_amount) === 708
 
 // an invoice for the whole amount made by mistake: cancelled by the Accounts head, then each payment is invoiced
 const whole = (await api(rahul, 'POST', '/pipeline/leads', { name: 'Whole First', company: 'Whole First Traders', phone: '+91 98200 44444', leadSource: 'Walk-in', services: ['AI_CALLING'], address: 'Shop 5, FC Road, Pune 411004, Maharashtra', notes: 'Wants to buy.' })).id;
+await prepareSendToAccounts(q, whole);
 await api(rahul, 'POST', `/pipeline/customers/${whole}/send-to-accounts`, { amount: 120000 });
 await api(accMember, 'POST', `/pipeline/customers/${whole}/accounts/order-gst`, { rate: 18 });
 const wholeInv = await api(accMember, 'POST', '/accounts/generated-invoices', {

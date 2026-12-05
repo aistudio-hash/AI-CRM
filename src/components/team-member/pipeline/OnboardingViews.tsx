@@ -65,12 +65,19 @@ import {
 } from './shared';
 
 const ONBOARDING_STATE: Record<OnboardingFilter, { label: string; tone: Tone }> = {
-  RETURNED: { label: 'Returned by consultant', tone: 'red' },
+  RETURNED: { label: 'Sent Back by Meta Verifier', tone: 'red' },
   COLLECTING: { label: 'Collecting', tone: 'indigo' },
   WAITING_ON_CLIENT: { label: 'Waiting on client', tone: 'orange' },
   READY_FOR_HANDOVER: { label: 'Ready for handover', tone: 'green' },
   // First payment received, balance still due (a filter, not a card state).
   GET_STARTED: { label: 'Get started', tone: 'orange' }
+};
+/** Who sent a customer back: the Meta Verifier for a WhatsApp / Meta service, the Technical Consultant for the rest. */
+const sentBackBy = (route?: 'META' | 'TECHNICAL' | null) => (route === 'META' ? 'Meta Verifier' : 'Technical Consultant');
+/** "Meta Verifier Priya" sent it back, and to whom: the customer's owner (the Sales person it belongs to). */
+const sentBackFrom = (c: PipelineCustomer) => {
+  const who = sentBackBy(c.onboarding?.verificationRoute);
+  return c.onboarding?.returnedByName ? `${who} ${c.onboarding.returnedByName}` : `the ${who}`;
 };
 const onboardingState = (saved: number, total: number, returned = false): OnboardingFilter =>
   returned ? 'RETURNED' : saved >= total ? 'READY_FOR_HANDOVER' : saved === 0 ? 'WAITING_ON_CLIENT' : 'COLLECTING';
@@ -199,7 +206,9 @@ export const OnboardingListView: React.FC<{
         <Spinner label="Loading onboarding customers…" />
       ) : data && data.items.length === 0 ? (
         <Card className="py-12 text-center text-sm text-slate-500">
-          {filter === 'GET_STARTED'
+          {filter === 'RETURNED' && !debounced && !service && !owner
+            ? 'No customer has been sent back. When the Meta Verifier or the Technical Consultant sends a customer back, it appears here with the reason and what to correct.'
+            : filter === 'GET_STARTED'
             ? 'No customer is ready to get started yet. A customer appears here once every document is verified and Accounts has verified a part or full payment.'
             : filter || debounced || service || owner
               ? 'No customers match these filters.'
@@ -232,7 +241,7 @@ export const OnboardingListView: React.FC<{
                         </div>
                       )}
                     </div>
-                    <Pill tone={ONBOARDING_STATE[st].tone}>{ONBOARDING_STATE[st].label}</Pill>
+                    <Pill tone={ONBOARDING_STATE[st].tone}>{st === 'RETURNED' ? `Sent back by ${sentBackBy(c.onboarding?.verificationRoute)}` : ONBOARDING_STATE[st].label}</Pill>
                   </div>
                   <div className="mt-3">
                     <ServiceChips codes={c.services} catalog={byCode} max={3} />
@@ -244,7 +253,10 @@ export const OnboardingListView: React.FC<{
                   {returned && (
                     <div className="mt-3 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-800" role="note">
                       <div className="font-bold">
-                        {toFix > 0 ? `${toFix} item${toFix === 1 ? '' : 's'} to fix` : 'Fixed - send it again'}
+                        Sent back by {sentBackFrom(c)}{c.owner ? ` to ${c.owner.fullName}` : ''} · {shortDate(c.onboarding!.returnedAt!)}
+                      </div>
+                      <div className="mt-0.5 font-semibold">
+                        {toFix > 0 ? `${toFix} item${toFix === 1 ? '' : 's'} to correct` : 'Everything is corrected - send it again'}
                       </div>
                       {c.onboarding?.returnNote && <div className="mt-0.5 line-clamp-2">“{c.onboarding.returnNote}”</div>}
                     </div>
@@ -468,7 +480,7 @@ export const OnboardingCustomerView: React.FC<{ id: string; onBack: () => void; 
 
       {mode === 'sales' && returned && (
         <div role="alert" className="p-4 rounded-2xl border border-rose-200 bg-rose-50 text-rose-900">
-          <div className="text-sm font-bold">Returned by the Technical Consultant for re-verification</div>
+          <div className="text-sm font-bold">Sent back by {sentBackFrom(c)}{c.owner ? ` to ${c.owner.fullName}` : ''} for re-verification</div>
           <p className="text-xs mt-0.5">
             Sent back on {longDate(c.onboarding?.returnedAt)}.
             {c.onboarding?.returnNote ? ` “${c.onboarding.returnNote}”` : ''}
@@ -486,10 +498,13 @@ export const OnboardingCustomerView: React.FC<{ id: string; onBack: () => void; 
                   </li>
                 ))}
               </ul>
-              <p className="text-xs mt-2">Fix each item marked Not authorized below (edit the details or replace the file), then send it again.</p>
+              <p className="text-xs mt-2">
+                Fix each item marked Not authorized below (edit the details or replace the file), then send it again.
+                {c.onboarding?.verificationRoute === 'META' && ' The client can also correct them from the client portal; once every item is corrected the application goes back to the Meta Verifier by itself.'}
+              </p>
             </>
           ) : (
-            <p className="text-xs mt-2 font-semibold">Everything is fixed. Send it to the Technical Consultant again.</p>
+            <p className="text-xs mt-2 font-semibold">Everything is fixed. Send it to the {sentBackBy(c.onboarding?.verificationRoute)} again.</p>
           )}
         </div>
       )}

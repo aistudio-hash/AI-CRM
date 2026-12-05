@@ -3,12 +3,11 @@ import { Users, Megaphone } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { sessionManager } from '../../services/sessionManager';
 import { ROLE_LABELS } from '../../lib/auth/roleMapping';
-import { AmuwaLogo } from '../common/AmuwaLogo';
 import { ClientNotices } from '../notices/ClientNotices';
 import { Dialog } from '../team-member/pipeline/shared';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { MenuButton, SignOutButton } from './shell';
+import { BrandMark, MenuButton, SignOutButton } from './shell';
 import { GlobalSearchTrigger } from '../search/GlobalSearch';
 
 interface HeaderProps {
@@ -40,10 +39,10 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateHome, showMenu = false
               className="hover:opacity-80 transition-opacity focus:outline-none flex items-center"
               title="Return to Department Hub"
             >
-              <AmuwaLogo layout="horizontal" size="sm" />
+              <span className="flex items-center gap-2.5"><BrandMark /><span className="text-[15px] font-extrabold tracking-tight text-slate-900">Amuwa</span></span>
             </button>
           ) : (
-            <AmuwaLogo layout="horizontal" size="sm" />
+            <span className="flex items-center gap-2.5"><BrandMark /><span className="text-[15px] font-extrabold tracking-tight text-slate-900">Amuwa</span></span>
           )}
           <span className="text-slate-200 text-lg">|</span>
           </div>
@@ -92,7 +91,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateHome, showMenu = false
 
           {/* User Profile & Logout */}
           <div className="flex items-center gap-2 sm:gap-2.5 pl-2 sm:pl-3 ml-0.5 sm:ml-1 border-l border-slate-200">
-            <div className="w-9 h-9 rounded-full bg-blue-50 text-blue-700 ring-1 ring-blue-100 font-bold text-[13px] flex items-center justify-center shrink-0" aria-hidden="true">
+            <div className="w-9 h-9 rounded-full bg-navy-800 text-white ring-2 ring-white shadow-[0_0_0_3px_#DDE7FF] font-bold text-[13px] flex items-center justify-center shrink-0" aria-hidden="true">
               {user?.name.charAt(0)}
             </div>
             

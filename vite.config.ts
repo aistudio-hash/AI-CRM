@@ -510,7 +510,9 @@ export default defineConfig(({ mode }) => {
   // middleware. Only VITE_-prefixed variables ever reach the browser bundle.
   const env = loadEnv(mode, process.cwd(), '');
   for (const key of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'API_ALLOWED_ORIGINS',
-    'DEV_WEBHOOK_FORWARD_URL', 'DEV_WEBHOOK_FORWARD_URL_AICALL', 'DEV_WEBHOOK_FORWARD_KEY', 'DEV_REMOTE_FETCH_DEFAULT_URL']) {
+    'DEV_WEBHOOK_FORWARD_URL', 'DEV_WEBHOOK_FORWARD_URL_AICALL', 'DEV_WEBHOOK_FORWARD_KEY', 'DEV_REMOTE_FETCH_DEFAULT_URL',
+    // the staging guard (server/security/stagingGuard.ts): without these a local run against the staging database would behave like production
+    'CRM_ENVIRONMENT', 'PRODUCTION_SUPABASE_HOST', 'STAGING_CATCH_ALL_EMAIL', 'AUTOMATION_TEST_RECIPIENTS', 'APP_URL']) {
     if (env[key] && !process.env[key]) process.env[key] = env[key];
   }
   // Readable error reports: with SENTRY_AUTH_TOKEN set at build time (Vercel / Cloudflare build settings, never committed) the build

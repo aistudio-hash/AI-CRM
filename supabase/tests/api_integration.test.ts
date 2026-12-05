@@ -49,12 +49,46 @@ const tokens = new Map<string, string>();
 const tokenFor = (id: string) => sign({ sub: id, role: 'authenticated' });
 
 async function api(who: string | null, method: string, path: string, body?: unknown, raw?: string, extraHeaders: Record<string, string> = {}) {
+  const toAccounts = method === 'POST' && who && /^\/pipeline\/customers\/[0-9a-f-]{36}\/send-to-accounts$/.test(path);
+  if (toAccounts) await proofFixture(who, path.split('/')[3]);
   const res = await fetch(base + path, {
     method,
     headers: { 'content-type': 'application/json', ...(who ? { authorization: `Bearer ${tokens.get(who)}` } : {}), ...extraHeaders },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body))
   });
   return { status: res.status, json: (await res.json()) as any, requestId: res.headers.get('x-request-id') };
+}
+
+/**
+ * The payment workflow (migrations 20270406000100 / 20270406000200): a lead is sent to Accounts only when it is Ready to buy AND a payment proof exists.
+ * The proof upload goes straight to storage (not available here), so the fixture marks the lead Ready to buy and adds an uploaded proof row for its
+ * owner, then the REAL endpoint runs (the database still checks the status, the proof and everything else). The workflow's own refusals are checked
+ * in their own section below, where this preparation is switched off.
+ */
+let prepareSendToAccounts = true;
+async function proofFixture(who: string, customerId: string) {
+  const token = tokens.get(who);
+  if (!prepareSendToAccounts || !token) return;
+  const uid = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
+  await db.query(`update public.customers set lead_status = 'READY_TO_BUY' where id = $1 and lifecycle_stage = 'LEAD' and lead_status <> 'READY_TO_BUY'`, [customerId]);
+  await db.query(
+    `insert into public.payment_proof_files (customer_id, uploader_id, source, file_name, mime_type, size_bytes, status, storage_path, storage_provider)
+     select c.id, $2, 'SALES', 'proof.png', 'image/png', 1000, 'READY', 'api-test/' || gen_random_uuid(), 'SUPABASE'
+       from public.customers c where c.id = $1
+        and not exists (select 1 from public.payment_proof_files f where f.customer_id = c.id and f.status = 'READY' and f.request_id is null and f.source = 'SALES')`,
+    [customerId, uid]
+  );
+}
+/** What Accounts' confirmation does to a customer (the old Sales "start onboarding" no longer exists): the customer is in onboarding. */
+async function startOnboardingFixture(customerId: string, method = 'UPI') {
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [customerId]);
+  await db.query(
+    `insert into public.customer_onboarding (customer_id, stage, payment_method, started_by)
+     select id, 'COLLECT_REQUIREMENTS', $2, owner_id from public.customers where id = $1
+     on conflict (customer_id) do update set stage = 'COLLECT_REQUIREMENTS', payment_method = excluded.payment_method`,
+    [customerId, method]
+  );
+  await db.query(`select private.refresh_onboarding_progress($1)`, [customerId]);
 }
 
 /** Accounts chooses the GST rate of an order (0% keeps the rupee figures of the older checks as written; the order-level GST checks use real rates). */
@@ -407,8 +441,13 @@ check(r.status === 422 && /whole rupees/.test(r.json.error.message), 'payment mu
 r = await api('a', 'POST', `/pipeline/customers/${leadA}/payments`, { amount: 10000 });
 check(r.status === 422, 'first payment needs a payment method', r);
 r = await api('a', 'POST', `/pipeline/customers/${leadA}/payments`, { amount: 10000, method: 'UPI' });
-check(r.status === 200 && r.json.data.lifecycleStage === 'ONBOARDING' && r.json.data.amountReceived === 10000 && r.json.data.onboarding.paymentMethod === 'UPI',
-  'the first payment starts onboarding on the same record', r);
+check(r.status === 200 && r.json.data.lifecycleStage === 'POTENTIAL' && r.json.data.amountReceived === 10000,
+  'recording the first payment does not start onboarding: the customer stays on Potential until Accounts confirms', r);
+r = await api('a', 'POST', `/pipeline/customers/${leadA}/start-onboarding`, { amountReceived: 0, paymentMethod: 'UPI' });
+check(r.status === 404, 'the old Start onboarding endpoint is gone', r);
+await startOnboardingFixture(leadA);
+r = await api('a', 'GET', `/pipeline/customers/${leadA}`);
+check(r.json.data.lifecycleStage === 'ONBOARDING' && r.json.data.amountReceived === 10000 && r.json.data.onboarding.paymentMethod === 'UPI', 'once Accounts has confirmed, the same record is in onboarding with the payment', r);
 r = await api('a', 'GET', '/pipeline/customers?stage=ONBOARDING&onboarding=GET_STARTED');
 check(r.json.data.total === 0, 'a payment Sales recorded is unverified: not under Get started', r);
 r = await api('a', 'GET', '/pipeline/counts');
@@ -1437,12 +1476,13 @@ r = await api('a', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, 
 check(r.status === 403, 'Sales cannot use the Accounts back-off action', r);
 r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, { reason: 'Customer will not proceed' });
 check(r.status === 200, 'Customer backed off - return to Leads', r);
-r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, {});
+r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, { reason: 'Again' });
 check(r.status === 409, 'cannot return twice', r);
 r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&accounts=RETURNED');
 check(r.json.data.items.length === 1 && r.json.data.items[0].id === backLead && r.json.data.items[0].paymentWorkflow === 'RETURNED_FROM_ACCOUNTS', 'the lead is back in Leads, marked as returned', r);
 r = await api('a', 'GET', `/pipeline/customers/${backLead}/payment-overview`);
 check(r.json.data.request.status === 'RETURNED' && r.json.data.request.resolutionNote === 'Customer will not proceed', 'Sales can read the return reason', r);
+
 r = await api('a', 'GET', `/pipeline/customers/${backLead}`);
 check(r.json.data.conversations.length === 1 && r.json.data.lifecycleStage === 'LEAD', 'conversation history intact, still the same lead', r);
 r = await api('a', 'GET', '/pipeline/counts');
@@ -1585,8 +1625,7 @@ async function autoCustomer(fields: Record<string, unknown>, website: string | n
   check(res.status === 201, `automation test customer ${fields.company} created`, res);
   const id = res.json.data.id as string;
   await db.query(`update public.customers set lifecycle_stage = 'POTENTIAL', deal_amount = 1000, amount_received = 1000, stage_changed_at = now() where id = $1`, [id]);
-  const st = await api('a', 'POST', `/pipeline/customers/${id}/start-onboarding`, { amountReceived: 0, paymentMethod: 'UPI' });
-  check(st.status === 200, 'onboarding started', st);
+  await startOnboardingFixture(id);
   if (website) {
     const w = await api('a', 'PATCH', `/pipeline/customers/${id}/checklist/WA_WEBSITE_URL`, { value: website });
     check(w.status === 200, `sales saves the website "${website}"`, w);
@@ -7777,6 +7816,24 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'field visit API: a follow-up needs its date', r);
   r = await api('ba1', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'x' });
   check(r.status === 404, "field visit API: somebody else cannot finish the visit", r);
+  // SALES-006: no completion without a photo of the visit (the location was captured at the start)
+  r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Owner wants a quote' });
+  check(r.status === 422 && /photo/i.test(JSON.stringify(r.json)), 'field visit API: a visit cannot be completed without a photo', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.pdf', mimeType: 'application/pdf', sizeBytes: 1000 });
+  check(r.status === 422, 'field visit API: the visit photo must be an image', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'field visit API: a photo over 5 MB is refused', r);
+  r = await api('ba1', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 1000 });
+  check(r.status === 404, "field visit API: nobody can add a photo to somebody else's visit", r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/photos`, { fileName: 'proof.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 201 && r.json.data.bucket === 'field-visit-photos' && !r.json.data.path.includes('..') && r.json.data.photo.mime === 'image/jpeg', 'field visit API: a photo upload is booked in the private bucket', r);
+  const bookedPhoto = r.json.data.photo.id as string;
+  r = await api('tca', 'POST', `/field-visits/photos/${bookedPhoto}/complete`, {});
+  check(r.status === 422, 'field visit API: a photo that was never uploaded is not accepted', r);
+  r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Owner wants a quote' });
+  check(r.status === 422, 'field visit API: and still the visit cannot be completed', r);
+  const fvPhoto = (visit: string) => db.query(`insert into public.lead_visit_photos (visit_id, uploader_id, file_name, mime_type, size_bytes, status, storage_path) select id, employee_id, 'proof.jpg', 'image/jpeg', 90000, 'READY', id::text || '/proof.jpg' from public.lead_visits where id = $1`, [visit]);
+  await fvPhoto(visitId);
   r = await api('tca', 'POST', `/field-visits/${visitId}/complete`, { status: 'FOLLOW_UP_REQUIRED', outcome: 'Owner wants a quote', notes: 'Met the owner', requirements: 'GBP + ads', nextSteps: 'Send quote', followUpDate: day(3) });
   check(r.status === 200 && r.json.data.status === 'FOLLOW_UP_REQUIRED' && r.json.data.nextFollowUp === day(3) && r.json.data.completedAt, 'field visit API: the outcome is recorded', r);
   check((await filterIds('tca', 'FOLLOW_UP')).includes(fvLead), 'field visit API: the lead is under Follow-up Required');
@@ -7789,8 +7846,24 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const second = r.json.data.id as string;
   r = await api('tca', 'POST', `/field-visits/${second}/start`, {});
   check(r.status === 200 && r.json.data.gpsCaptured === false && r.json.data.checkinLat === null, 'field visit API: starting without a position is not marked as GPS captured', r);
+  // SALES-006: the location can be added later, and without it (or a photo) the visit cannot be completed
+  await fvPhoto(second);
   r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
-  check(r.status === 200 && r.json.data.status === 'COMPLETED', 'field visit API: the second visit is completed', r);
+  check(r.status === 422 && /location/i.test(JSON.stringify(r.json)), 'field visit API: a visit without a location cannot be completed', r);
+  r = await api('tca', 'POST', `/field-visits/${second}/location`, { latitude: 95, longitude: 10 });
+  check(r.status === 422, 'field visit API: an invalid location is refused', r);
+  r = await api('ba1', 'POST', `/field-visits/${second}/location`, { latitude: 12.9, longitude: 77.5 });
+  check(r.status === 404, "field visit API: nobody can add a location to somebody else's visit", r);
+  r = await api('tca', 'POST', `/field-visits/${second}/location`, { latitude: 12.91, longitude: 77.51, accuracyMeters: 20 });
+  check(r.status === 200 && r.json.data.gpsCaptured === false && r.json.data.locationAddedLat === 12.91 && r.json.data.locationAddedAt, 'field visit API: the location can be added to a visit in progress (it is not a check-in position)', r);
+  r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.photos.length === 1, 'field visit API: the second visit is completed', r);
+  r = await api('tca', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
+  // the photo row is written straight to the database (no stored object), so after the database allows it the storage step reports the file missing
+  check(r.status === 200 || (r.status === 503 && /Could not open the file/.test(r.json?.error?.message ?? '')), 'field visit API: the owner can ask for a link to the photo', r);
+  r = await api('ba1', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
+  check(r.status === 404, "field visit API: a colleague cannot open somebody else's photo", r);
+
   r = await api('tca', 'GET', `/field-visits?scope=HISTORY&leadId=${fvLead}&pageSize=50`);
   check(r.status === 200 && r.json.data.total === 2 && r.json.data.items.find((x: any) => x.id === visitId).outcome === 'Owner wants a quote', 'field visit API: the visit history keeps both visits unchanged', r);
   r = await api('tca', 'GET', `/field-visits?scope=OPEN&leadId=${fvLead}`);
@@ -7805,6 +7878,27 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.status === 'CANCELLED' && r.json.data.cancelReason === 'Customer is away', 'field visit API: a visit is cancelled with a reason', r);
   r = await api('tca', 'PATCH', `/field-visits/${toCancel}`, { visitDate: day(7), purpose: 'Too late' });
   check(r.status === 404 || r.status === 409 || r.status === 422, 'field visit API: a cancelled visit cannot be changed', r);
+
+  // SALES-009: one visit in progress per employee, even when two requests arrive together
+  r = await api('tca', 'POST', '/field-visits', { leadId: fvLead, visitDate: day(4), purpose: 'Parallel A', clientRequestId: crypto.randomUUID() });
+  const parA = r.json.data.id as string;
+  r = await api('tca', 'POST', '/field-visits', { leadId: fvLead, visitDate: day(4), purpose: 'Parallel B', clientRequestId: crypto.randomUUID() });
+  const parB = r.json.data.id as string;
+  const both = await Promise.all([api('tca', 'POST', `/field-visits/${parA}/start`, {}), api('tca', 'POST', `/field-visits/${parB}/start`, {})]);
+  check(both.filter(x => x.status === 200).length === 1 && both.filter(x => x.status === 409).length === 1, 'field visit API: two visits started together: one starts, the other is refused', both.map(x => x.status));
+  check(Number((await db.query(`select count(*) from public.lead_visits where employee_id = (select employee_id from public.lead_visits where id = $1) and status = 'IN_PROGRESS'`, [parA])).rows[0].count) === 1, 'field visit API: only one visit is in progress');
+  const parStarted = both[0].status === 200 ? parA : parB;
+  const parOther = parStarted === parA ? parB : parA;
+  r = await api('tca', 'POST', `/field-visits/${parOther}/start`, {});
+  check(r.status === 409 && /in progress/i.test(JSON.stringify(r.json)), 'field visit API: the message says a visit is already in progress', r);
+  r = await api('tca', 'POST', `/field-visits/${parStarted}/start`, {});
+  check(r.status === 200, 'field visit API: starting the visit that is in progress again (a refresh) is fine', r);
+  r = await api('tca', 'POST', `/field-visits/${parStarted}/cancel`, { reason: 'test' });
+  check(r.status === 200, 'field visit API: cancelling the visit in progress', r);
+  r = await api('tca', 'POST', `/field-visits/${parOther}/start`, {});
+  check(r.status === 200, 'field visit API: then the other visit can start', r);
+  r = await api('tca', 'POST', `/field-visits/${parOther}/cancel`, { reason: 'test' });
+  await db.query(`delete from public.lead_visits where id = any($1::uuid[])`, [[parA, parB]]);
 
   // Department Head assignment
   if (assignees.includes(tcId) && assignees.includes(baId)) {
@@ -10011,6 +10105,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ba1', 'POST', `/field-visits/${visitId}/tracking/points`, { points: [{ latitude: 18.53, longitude: 73.86, accuracyMeters: 20, recordedAt: at(120) }] });
   check(r.status === 409, 'tracking API: no position is accepted after stopping', r);
   check(Number((await db.query(`select count(*) from lead_visit_locations where visit_id = $1`, [visitId])).rows[0].count) === 3, 'tracking API: nothing was stored after stopping');
+  await db.query(`insert into public.lead_visit_photos (visit_id, uploader_id, file_name, mime_type, size_bytes, status, storage_path) select id, employee_id, 'proof.jpg', 'image/jpeg', 90000, 'READY', id::text || '/proof.jpg' from public.lead_visits where id = $1`, [visitId]);
   r = await api('ba1', 'POST', `/field-visits/${visitId}/complete`, { status: 'COMPLETED', outcome: 'Done' });
   check(r.status === 200 && r.json.data.trackingStatus === 'STOPPED', 'tracking API: the finished visit stays stopped', r);
 }
@@ -16017,6 +16112,56 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.targets.some((t: any) => t.target === 'HR' && t.remarks === 'Received, thank you'), 'design studio weekly API: the Department Head sees HR\'s remarks', r);
   r = await api('dswOtherHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
   check(r.status === 403 || r.status === 404, 'design studio weekly API: another department\'s head cannot open it', r);
+}
+
+// --- Send to Accounts: only when Ready to buy, with a payment proof; Accounts returns with a reason (SALES-004 / 005 / 011) ------------------
+{
+  prepareSendToAccounts = false;
+  r = await api('a', 'POST', '/pipeline/leads', { name: 'Proof Check', company: 'Proof Check Co', phone: '+91 97000 22333', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' });
+  const wf = r.json.data.id as string;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422 && /Ready to buy/.test(r.json.error.message), 'a New lead cannot be sent to Accounts', r);
+  await db.query(`update public.customers set lead_status = 'INTERESTED' where id = $1`, [wf]);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422, 'nor an Interested one', r);
+  await db.query(`update public.customers set lead_status = 'READY_TO_BUY' where id = $1`, [wf]);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422 && /proof/i.test(r.json.error.message), 'Ready to buy but no payment proof: refused with the reason', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.length === 0, 'the proof list is empty', r);
+  r = await api('b', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 404, "another salesperson cannot list this customer's proofs", r);
+  r = await api('b', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 1000 });
+  check(r.status === 404, 'nor add one', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.exe', mimeType: 'application/x-msdownload', sizeBytes: 1000 });
+  check(r.status === 422, 'only an image or a PDF is accepted', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'at most 5 MB', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 1000, owner: 'x' });
+  check(r.status === 422, 'an unknown field is refused', r);
+  r = await api('a', 'POST', `/pipeline/payment-proofs/${wf}/complete`, {});
+  check(r.status === 404, 'an upload that does not exist cannot be completed', r);
+  r = await api(null, 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 401, 'a proof list needs a login', r);
+  prepareSendToAccounts = true;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000, note: 'with the proof' });
+  check(r.status === 200 && r.json.data.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION', 'with the proof the same lead goes to Accounts', r);
+  r = await api('accm', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 200 && r.json.data.length === 1 && r.json.data[0].source === 'SALES', 'Accounts sees the proof Sales uploaded', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, {});
+  check(r.status === 422, 'Accounts must give a reason when it returns the customer', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, { reason: '   ' });
+  check(r.status === 422, 'a blank reason is not a reason', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, { reason: 'The screenshot is of another transaction' });
+  check(r.status === 200, 'returned with a reason', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}/payment-overview`);
+  check(r.json.data.request.status === 'RETURNED' && /another transaction/.test(r.json.data.request.resolutionNote), 'Sales reads why it came back', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}`);
+  check(r.json.data.leadStatus === 'READY_TO_BUY' && r.json.data.paymentWorkflow === 'RETURNED_FROM_ACCOUNTS', 'the lead stays Ready to buy, marked as returned', r);
+  prepareSendToAccounts = false;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000, note: 'fixed' });
+  check(r.status === 422, 'sending again needs a NEW proof (the old one belongs to the returned request)', r);
+  prepareSendToAccounts = true;
 }
 
 // --- Daily reports: direct visibility through the hierarchy (20270401000100): visible at once to Team Lead, Department Head and Operations Head ---

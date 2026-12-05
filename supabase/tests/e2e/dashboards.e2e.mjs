@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -79,6 +80,7 @@ const rahul = await idOf('rahul@amuwa.com'), neha = await idOf('neha@amuwa.com')
 const mk = async (owner, name, company, phone, amount, verified) => {
   const l = await api(owner, 'POST', '/pipeline/leads', { name, company, phone, leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' });
   if (amount) {
+    await prepareSendToAccounts(q, l.id);
     await api(owner, 'POST', `/pipeline/customers/${l.id}/send-to-accounts`, { amount });
     if (verified) await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/order-gst`, { rate: 0 });
     if (verified) await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/payments`, { type: 'PART', amount: verified, method: 'CASH', verify: true });

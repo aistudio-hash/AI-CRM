@@ -44,7 +44,7 @@ const BASE_COLUMNS = `id, lifecycle_stage, lead_status, lead_tag_id, name, compa
   owner:profiles!customers_owner_id_fkey(id, full_name),
   creator:profiles!customers_created_by_fkey(id, full_name),
   services:customer_services(service_code),
-  onboarding:customer_onboarding(stage, consultant_started_at, contract_signed, addons, addons_required, addons_submitted_at, addons_submitted_by, addons_by:profiles!addons_submitted_by(full_name), addon_items_total, addon_items_saved, addon_items_verified, addon_items_rejected, addon_request_status, sent_to_accounts_at, accounts_confirmed_at, payment_method, payment_verified, get_started, started_at, target_handover_date, forwarded_to_support_at, first_handed_over_at, returned_at, return_note, mandatory_saved,
+  onboarding:customer_onboarding(stage, consultant_started_at, contract_signed, addons, addons_required, addons_submitted_at, addons_submitted_by, addons_by:profiles!addons_submitted_by(full_name), addon_items_total, addon_items_saved, addon_items_verified, addon_items_rejected, addon_request_status, sent_to_accounts_at, accounts_confirmed_at, payment_method, payment_verified, get_started, started_at, target_handover_date, forwarded_to_support_at, first_handed_over_at, returned_at, returned_by_name, return_note, mandatory_saved,
     items_total, items_saved, items_verified, items_rejected, consultant_items_total, consultant_items_done,
     handover_stage, verification_route, team_lead_id, team_member_id, to_department_head_at, passed_to_team_lead_at, assigned_to_member_at)`;
 
@@ -128,6 +128,7 @@ export function mapPipelineCustomer(r: any): PipelineCustomer {
           firstHandedOverAt: o.first_handed_over_at ?? null,
           returnedAt: o.returned_at ?? null,
           returnNote: o.return_note ?? null,
+          returnedByName: o.returned_by_name ?? null,
           mandatorySaved: o.mandatory_saved ?? 0,
           itemsTotal: o.items_total ?? 0,
           itemsSaved: o.items_saved ?? 0,
@@ -524,17 +525,6 @@ export class PipelineRepository {
 
   async backOut(id: string, reason: string | null): Promise<void> {
     unwrap(await this.db.rpc('back_out_customer', { p_id: id, p_reason: reason }));
-  }
-
-  async startOnboarding(id: string, amountReceived: number, method: string, targetHandover?: string | null): Promise<void> {
-    unwrap(
-      await this.db.rpc('start_customer_onboarding', {
-        p_id: id,
-        p_amount_received: amountReceived,
-        p_payment_method: method,
-        p_target_handover: targetHandover ?? null
-      })
-    );
   }
 
   async returnToSales(id: string, note: string | null): Promise<void> {

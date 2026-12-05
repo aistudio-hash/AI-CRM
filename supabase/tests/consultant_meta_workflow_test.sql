@@ -36,7 +36,7 @@ select test.check((select count(*) = 3 from customers where id in (select id fro
 update customers set lifecycle_stage = 'POTENTIAL', deal_amount = 1000, amount_received = 1000, stage_changed_at = now() where id in (select id from cw);
 set role authenticated;
 select test.login('tm_a');
-select start_customer_onboarding(id, 0, 'UPI', null) from cw;
+select test.start_onboarding(id, 0, 'UPI', null) from cw;
 select save_onboarding_entry((select id from cw where name = 'meta'), 'WA_WEBSITE_URL', 'www.flow-meta.example');
 select save_onboarding_entry((select id from cw where name = 'idle'), 'WA_WEBSITE_URL', 'www.flow-idle.example');
 reset role;

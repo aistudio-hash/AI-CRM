@@ -502,7 +502,7 @@ export const DepartmentSalesOS: React.FC<DepartmentSalesOSProps> = ({
                 >
                   <option value="all">All Stages</option>
                   <option value="hot">Hot</option>
-                  <option value="warm">Warm</option>
+                  <option value="warm">Mediocre</option>
                   <option value="cold">Cold</option>
                   <option value="converted">Won</option>
                 </select>

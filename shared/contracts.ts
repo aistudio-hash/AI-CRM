@@ -756,6 +756,8 @@ export interface CustomerOnboarding {
   /** Set when the Technical Consultant sent it back for re-verification. */
   returnedAt: string | null;
   returnNote: string | null;
+  /** Who sent it back (the verifier's name, kept with the send-back because Sales cannot read that profile). */
+  returnedByName?: string | null;
   mandatorySaved: number;
   itemsTotal: number;
   itemsSaved: number;
@@ -3916,8 +3918,24 @@ export interface LeadVisit {
   trackingStatus?: VisitTrackingStatus;
   trackingStartedAt?: string | null;
   trackingStoppedAt?: string | null;
+  /** A location added after the check-in (the visit was started without one). It never counts as a check-in position. */
+  locationAddedAt?: string | null;
+  locationAddedLat?: number | null;
+  locationAddedLng?: number | null;
+  /** The photos of the visit (migration 20270404000100); absent before it runs. A visit needs one, and its location, before it can be completed. */
+  photos?: LeadVisitPhoto[];
   createdAt: string;
   updatedAt: string;
+}
+/** A stored photo of a field visit (the picture itself is opened through a short-lived link). */
+export interface LeadVisitPhoto { id: string; name: string; size: number; createdAt: string }
+export interface LeadVisitPhotoTicket {
+  photo: { id: string; name: string; mime: string; size: number };
+  bucket: string;
+  path: string;
+  provider: 'R2' | 'SUPABASE';
+  token: string;
+  upload?: { url: string; headers: Record<string, string> };
 }
 export interface LeadVisitList {
   total: number;
@@ -3948,6 +3966,8 @@ export interface LeadScopeCounts {
   department: number;
   toAccounts: number;
   returned: number;
+  /** false: this person sees only their own leads (no Department Leads view). Absent on a database that has not run 20270403000100. */
+  departmentView?: boolean;
 }
 /** What the Accounts workflow recorded for a lead that is with Accounts or was returned by them. */
 export interface LeadAccountsInfo {
@@ -4007,16 +4027,34 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-export const BA_STAGES = ['NEW', 'IN_PROGRESS', 'QUOTATION_PENDING', 'DEMO_SCHEDULED', 'SCOPE_PENDING', 'COMPLETED'] as const;
+// The pipeline in the order a client moves through it (20270403000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
+export const BA_STAGES = [
+  'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
+  'NEGOTIATION', 'SCOPE_PENDING', 'CONVERSION_SUBMITTED', 'COMPLETED', 'LOST'
+] as const;
 export type BaStage = (typeof BA_STAGES)[number];
 export const BA_STAGE_LABELS: Record<BaStage, string> = {
-  NEW: 'New',
+  NEW: 'Newly Assigned',
   IN_PROGRESS: 'In Progress',
-  QUOTATION_PENDING: 'Quotation Pending',
+  CONTACTED: 'Contacted',
+  DEMO_PROPOSED: 'Demo Proposed',
   DEMO_SCHEDULED: 'Demo Scheduled',
+  DEMO_COMPLETED: 'Demo Completed',
+  FOLLOW_UP_PENDING: 'Follow-up Pending',
+  QUOTATION_PENDING: 'Quotation Pending',
+  QUOTATION_SENT: 'Quotation Sent',
+  NEGOTIATION: 'Negotiation',
   SCOPE_PENDING: 'Scope of Project Pending',
-  COMPLETED: 'Completed'
+  CONVERSION_SUBMITTED: 'Conversion Submitted',
+  COMPLETED: 'Completed',
+  LOST: 'Lost / Closed'
 };
+/** The Assigned Leads filters (ba_contacts_list p_filter); MEDIOCRE is the stored temperature WARM. */
+export const BA_LEAD_FILTERS = ['ALL', 'HOT', 'MEDIOCRE', 'COLD', 'NEW', 'CONTACT_PENDING', 'RESEARCH_PENDING', 'RESEARCH_DONE', 'DEMO_SCHEDULED', 'FOLLOW_UP', 'CONVERTED'] as const;
+export type BaLeadFilter = (typeof BA_LEAD_FILTERS)[number];
+export const BA_CONTACT_CHANNELS = ['CALL', 'WHATSAPP', 'EMAIL', 'MEETING', 'OTHER'] as const;
+export type BaContactChannel = (typeof BA_CONTACT_CHANNELS)[number];
 export const DEMO_STATUSES = ['SCHEDULED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
 export type DemoStatus = (typeof DEMO_STATUSES)[number];
 export const DEMO_MODES = ['ONLINE', 'IN_PERSON'] as const;
@@ -4046,12 +4084,21 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
+  // 20270403000100 (optional so an older database still type-checks at runtime)
+  leadTemperature?: LeadTemperature | null;
+  category?: string | null;
+  location?: string | null;
+  lastContactedAt?: string | null;
+  researchedAt?: string | null;
+  converted?: boolean;
+  lastDemo?: { id: string; startsAt: string; status: DemoStatus } | null;
 }
 export interface BaContactList {
   total: number;
   page: number;
   pageSize: number;
   counts: Partial<Record<BaStage, number>>;
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
   items: BaContactRow[];
 }
 export interface BaContactEvent { id: string; kind: string; note: string; at: string; by: string | null }
@@ -4189,6 +4236,155 @@ export interface BaClientResearch {
   /** true when this is a stored result (no new web search was made) */
   cached: boolean;
 }
+// ---- Business Associate: Digital Profile (20270403000200): what the client's website and social presence show, each finding with its source and time
+export type DpStatus = 'FOUND' | 'NOT_FOUND' | 'UNKNOWN';
+export type DpGroup = 'BASICS' | 'CONTENT' | 'MOBILE' | 'CONTACT' | 'TOOLS' | 'FILES';
+export interface DpCheck {
+  key: string;
+  group: DpGroup;
+  label: string;
+  status: DpStatus;
+  detail: string | null;
+  evidenceUrl: string | null;
+  checkedAt: string;
+}
+export type DpPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'LINKEDIN' | 'YOUTUBE' | 'X' | 'PINTEREST';
+export interface DpSocial {
+  platform: DpPlatform;
+  handle: string | null;
+  url: string;
+  source: 'WEBSITE' | 'RESEARCH';
+  sourceUrl: string;
+}
+export interface BaDigitalAnalysis {
+  websiteUrl: string | null;
+  fetchedUrl: string | null;
+  httpStatus: number | null;
+  /** true when the page is a JavaScript shell, so a signal missing from its HTML proves nothing */
+  jsRendered: boolean;
+  checks: DpCheck[];
+}
+export interface BaDigitalProfile {
+  id: string;
+  contactId: string;
+  websiteUrl: string | null;
+  websiteSource: 'TYPED' | 'SCOPE_PROFILE' | 'RESEARCH' | null;
+  analysis: BaDigitalAnalysis;
+  social: DpSocial[];
+  createdAt: string;
+}
+
+// ---- Business Associate: research jobs and reports (20270403000300)
+export type ResearchState = 'VERIFIED_PRESENT' | 'NOT_DETECTED' | 'NO_VERIFIED_RESULT' | 'UNABLE_TO_VERIFY' | 'ACCESS_RESTRICTED' | 'NOT_APPLICABLE' | 'REQUIRES_CONFIRMATION';
+export type ResearchFindingKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'google_listing' | 'instagram' | 'social_activity' | 'ads_pixel' | 'ecommerce' | 'contact_form' | 'mobile';
+/** One thing the research looked for: what it found, where, and when. Nothing is a finding without its evidence. */
+export interface ResearchFinding {
+  key: ResearchFindingKey;
+  state: ResearchState;
+  evidenceUrl: string | null;
+  detail: string | null;
+  checkedAt: string;
+}
+export interface ResearchRecommendation {
+  findingKey: ResearchFindingKey;
+  finding: string;
+  evidenceUrl: string | null;
+  problem: string;
+  serviceCode: string;
+  serviceName: string;
+  why: string;
+  benefit: string;
+  discoveryQuestion: string;
+  demoFeature: string;
+  confidence: 'HIGH' | 'MEDIUM';
+  priority: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+/** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+export interface BaResearchJob {
+  id: string;
+  contactId: string;
+  status: BaResearchJobStatus;
+  /** The stage the worker is really in (never simulated). */
+  stage: string | null;
+  stagesDone: string[];
+  /** What could not be done, kept with a partial result. */
+  error: string | null;
+  /** True when this job only redid the checks that could not be verified before. */
+  retry?: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+/** A nearby business found in open map data. `signals` are the page checks of its website; with no website listed every column is "to confirm", never "has none". */
+export interface ResearchCompetitor {
+  name: string;
+  website: string | null;
+  phone: string | null;
+  sourceUrl: string | null;
+  signals: Record<'website' | 'booking' | 'whatsapp' | 'chat' | 'mobile', ResearchState>;
+  /** Why its website could not be checked, in plain words (null when it was read or has no website listed). */
+  note?: string | null;
+  /** Set when the Customer Qualification niche rules judged it: "direct" sells what the client sells, "adjacent" is related. */
+  relevance?: 'direct' | 'adjacent';
+  reason?: string | null;
+  checkedAt: string;
+}
+/** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
+export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
+export interface ResearchCompetitorSection {
+  state: ResearchState;
+  detail: string | null;
+  /** When the lookup was made (an empty list has no per-item time to age by). */
+  checkedAt?: string;
+  items: ResearchCompetitor[];
+  /** Whether the niche rules were applied. Without them the list is the open map's own category, not checked for what each business sells. */
+  screening?: { applied: boolean; note?: string; ownNiche?: string | null; nicheStatus?: string };
+  rejected?: ResearchRejectedCompetitor[];
+  /** Big chains: shown as a reference, never as a local competitor. */
+  reference?: ResearchRejectedCompetitor[];
+}
+/** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
+export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
+/** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
+export interface BaResearchReport {
+  business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null;
+    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null } };
+  /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
+  reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
+  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  suggestions?: ResearchSuggestion[];
+  identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
+  competitors?: ResearchCompetitorSection;
+  reviews?: ResearchReviews;
+  /** The Instagram handle the client's website links to (null when none was found). */
+  social?: { instagramHandle: string | null };
+  findings: ResearchFinding[];
+  recommendations: ResearchRecommendation[];
+  /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
+  toConfirm: ResearchFindingKey[];
+  sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+}
+export interface BaResearchReportRow {
+  id: string;
+  contactId: string;
+  jobId: string | null;
+  report: BaResearchReport;
+  createdAt: string;
+}
+export interface BaResearchStatus {
+  job: BaResearchJob | null;
+  report: BaResearchReportRow | null;
+}
+/** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
+export interface BaResearchPitch {
+  contactId: string;
+  reportId: string | null;
+  body: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
 export interface ServicePrice {
   serviceCode: string;
   name: string;
@@ -4213,6 +4409,23 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
+  // 20270403000100
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
+  todaysDemos?: number;
+  completedDemos?: number;
+  quotationsSent?: number;
+  convertedContacts?: number;
+  /** converted / assigned in per cent; null when nothing is assigned */
+  conversionRate?: number | null;
+  priority?: BaPriorityItem[];
+}
+export interface BaPriorityItem {
+  contactId: string;
+  client: string;
+  company: string | null;
+  temperature: LeadTemperature | null;
+  kind: 'DEMO_SOON' | 'HOT_UNCONTACTED' | 'FOLLOW_UP_OVERDUE' | 'AWAITING_QUOTATION' | 'UNCONTACTED' | 'NO_RESEARCH';
+  reason: string;
 }
 export interface BaAssignee { id: string; name: string; departmentId: string; openContacts: number }
 
@@ -8025,6 +8238,13 @@ export interface RechargeUploadTicket {
   token: string;
   upload?: { url: string; headers: Record<string, string> };
 }
+// ---- Payment proof of a customer's payment (SALES-004 / SALES-011)
+export interface PaymentProof {
+  id: string; name: string; mime: string; size: number; source: 'SALES' | 'ACCOUNTS'; uploadedBy: string | null; uploadedAt: string;
+  /** the request it was sent with (null while Sales has not sent it yet) and the recorded payment Accounts attached it to */
+  requestId: string | null; paymentId: string | null; attached: boolean;
+}
+export type PaymentProofUploadTicket = RechargeUploadTicket;
 export type RechargeDeliveryChannel = 'EMAIL' | 'WHATSAPP';
 export type RechargeDeliveryStatus = 'SENDING' | 'SENT' | 'NOT_SENT' | 'FAILED';
 export interface RechargeDelivery {

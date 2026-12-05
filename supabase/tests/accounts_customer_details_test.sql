@@ -5,7 +5,7 @@ create temp table correction (id uuid, before_row jsonb, payments jsonb);
 grant all on correction to authenticated;
 select test.login('tm_a');
 insert into correction(id) select create_lead('{"name":"Profile Test","company":"Profile Test Co","email":"profile.edit@example.com","phone":"9847650123","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from correction), 120000, null);
+select test.send_accounts((select id from correction), 120000, null);
 select test.must_fail($$select accounts_customer_details((select id from correction),null)$$, 'Sales cannot use Accounts correction', 'FORBIDDEN');
 reset role;
 update correction set before_row = (select to_jsonb(c) from customers c where c.id=correction.id), payments = (select coalesce(jsonb_agg(to_jsonb(p)), '[]') from customer_payments p where p.customer_id=correction.id);

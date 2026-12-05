@@ -24,7 +24,7 @@ import type {
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
-  BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
+  BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
@@ -44,6 +44,8 @@ import type {
   FieldVisitLeadList,
   FieldVisitOverview,
   LeadVisit,
+  LeadVisitPhoto,
+  LeadVisitPhotoTicket,
   LeadVisitList,
   SalesVisitAssignee,
   VisitPriority,
@@ -206,7 +208,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -376,8 +378,6 @@ export const pipelineApi = {
   assignToTeamMember: (id: string, memberId: string, note?: string | null) =>
     api.post<null>(`/pipeline/customers/${id}/handover/team-member`, { memberId, note: note || null }),
   backOut: (id: string, reason?: string | null) => api.post<PipelineCustomer>(`/pipeline/customers/${id}/back-out`, { reason: reason || null }),
-  startOnboarding: (id: string, body: { amountReceived: number; paymentMethod: PaymentMethod; targetHandoverDate?: string | null }) =>
-    api.post<PipelineCustomer>(`/pipeline/customers/${id}/start-onboarding`, body),
   updateOnboarding: (id: string, body: { targetHandoverDate: string | null }) =>
     api.patch<PipelineCustomer>(`/pipeline/customers/${id}/onboarding`, body),
   handoffInfo: (id: string) => api.get<OnboardingHandoffInfo>(`/pipeline/customers/${id}/handoff`),
@@ -397,6 +397,12 @@ export const pipelineApi = {
   conversations: (id: string) => api.get<Conversation[]>(`/pipeline/customers/${id}/conversations`),
   addConversation: (id: string, note: string) => api.post<Conversation[]>(`/pipeline/customers/${id}/conversations`, { note }),
   updateConversation: (conversationId: string, note: string) => api.patch<null>(`/pipeline/conversations/${conversationId}`, { note }),
+  paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),
+  beginPaymentProof: (customerId: string, body: { fileName: string; mimeType: string; sizeBytes: number; paymentId?: string | null }) =>
+    api.post<PaymentProofUploadTicket>(`/pipeline/customers/${customerId}/payment-proofs`, body),
+  completePaymentProof: (id: string) => api.post<{ id: string; name: string; mime: string; size: number }>(`/pipeline/payment-proofs/${id}/complete`, {}),
+  abortPaymentProof: (id: string) => api.post<null>(`/pipeline/payment-proofs/${id}/abort`, {}),
+  paymentProofUrl: (id: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/pipeline/payment-proofs/${id}/url`, { action }),
   sendToAccounts: (id: string, body: { amount: number; note?: string | null }) =>
     api.post<PipelineCustomer>(`/pipeline/customers/${id}/send-to-accounts`, { amount: body.amount, note: body.note || null }),
   paymentOverview: (id: string) => api.get<PaymentOverview>(`/pipeline/customers/${id}/payment-overview`),
@@ -526,6 +532,7 @@ export const generatedInvoicesApi = {
   confirmPayment: (id: string, body: { method?: PaymentMethod | null; reference?: string | null; note?: string | null; paidOn?: string | null; amount?: string | null; requestId?: string }) =>
     api.post<InvoiceRunResult>(`/accounts/generated-invoices/${id}/confirm-payment`, body),
   /** The paid invoice of one verified payment (also the retry when the automatic one could not be made). Idempotent. */
+  invoiceForPayments: (paymentIds: string[], body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>('/accounts/payments-invoice', { paymentIds, ...body }),
   invoiceForPayment: (paymentId: string, body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>(`/accounts/payments/${paymentId}/invoice`, body),
   /** Which billing details the payment's invoice has and which the customer record lacks (address, state). */
   paymentInvoiceBilling: (paymentId: string) => api.get<PaymentInvoiceBilling>(`/accounts/payments/${paymentId}/invoice-billing`),
@@ -743,6 +750,12 @@ export const fieldVisitApi = {
   complete: (id: string, body: { status: 'COMPLETED' | 'FOLLOW_UP_REQUIRED'; outcome: string; notes?: string | null; requirements?: string | null; nextSteps?: string | null; followUpDate?: string | null }) =>
     api.post<LeadVisit>(`/field-visits/${id}/complete`, body),
   cancel: (id: string, reason?: string | null) => api.post<LeadVisit>(`/field-visits/${id}/cancel`, { reason: reason || null }),
+  /** The device position for a visit started without it (a visit needs its location and a photo before it can be completed). */
+  recordLocation: (id: string, body: { latitude: number; longitude: number; accuracyMeters?: number | null }) => api.post<LeadVisit>(`/field-visits/${id}/location`, body),
+  photoBegin: (id: string, body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>(`/field-visits/${id}/photos`, body),
+  photoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/photos/${photoId}/complete`, {}),
+  photoAbort: (photoId: string) => api.post<null>(`/field-visits/photos/${photoId}/abort`, {}),
+  photoUrl: (photoId: string) => api.get<ClientDocumentUrl>(`/field-visits/photos/${photoId}/url`, { action: 'view' }),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
   cancelAssignment: (leadId: string) => api.delete<{ id: string; leadId: string }>(`/field-visits/assignments/${leadId}`),
@@ -855,11 +868,12 @@ export const businessAssociateApi = {
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
-  contacts: (q: { search?: string; stage?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
+  contacts: (q: { search?: string; stage?: string; filter?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
   contact: (id: string) => api.get<BaContactDetail>(`/ba/contacts/${id}`),
   updateContact: (id: string, body: { requirements?: string | null; profile?: Record<string, string>; nextFollowUp?: string | null; stage?: string }) => api.patch<BaContactDetail>(`/ba/contacts/${id}`, body),
   addNote: (id: string, note: string) => api.post<{ ok: true }>(`/ba/contacts/${id}/notes`, { note }),
-  reassign: (id: string, assigneeId: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId }),
+  logContact: (id: string, channel: string, note?: string) => api.post<BaContactDetail>(`/ba/contacts/${id}/contact-log`, { channel, note: note || undefined }),
+  reassign: (id: string, assigneeId: string, reason?: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId, reason: reason || undefined }),
   prices: () => api.get<ServicePrice[]>('/ba/prices'),
   savePrice: (code: string, body: { unitLabel: string; unitPrice: number; gstRate: number; maxDiscountPct: number; isActive: boolean }) => api.post<{ serviceCode: string }>(`/ba/prices/${code}`, body),
   quotations: (contactId?: string) => api.get<BaQuotationRow[]>('/ba/quotations', { contactId }),
@@ -882,6 +896,14 @@ export const businessAssociateApi = {
   aiScope: (id: string, body: { section?: string; instructions?: string }) => api.post<BaScope>(`/ba/scope/${id}/ai`, body),
   research: (contactId: string) => api.get<BaClientResearch | null>(`/ba/contacts/${contactId}/research`),
   runResearch: (contactId: string, force = false) => api.post<BaClientResearch>(`/ba/contacts/${contactId}/research`, force ? { force: true } : {}),
+  digitalProfile: (contactId: string) => api.get<BaDigitalProfile | null>(`/ba/contacts/${contactId}/digital-profile`),
+  runDigitalProfile: (contactId: string, website?: string) => api.post<BaDigitalProfile>(`/ba/contacts/${contactId}/digital-profile`, website ? { website } : {}),
+  researchStatus: (contactId: string) => api.get<BaResearchStatus>(`/ba/contacts/${contactId}/research-job`),
+  requestResearch: (contactId: string) => api.post<BaResearchJob>(`/ba/contacts/${contactId}/research-job`, {}),
+  retryResearch: (contactId: string) => api.post<BaResearchJob>(`/ba/contacts/${contactId}/research-job/retry`, {}),
+  cancelResearch: (contactId: string) => api.delete<BaResearchJob>(`/ba/contacts/${contactId}/research-job`),
+  researchPitch: (contactId: string) => api.get<BaResearchPitch | null>(`/ba/contacts/${contactId}/research-pitch`),
+  saveResearchPitch: (contactId: string, reportId: string | null, body: string) => api.patch<BaResearchPitch>(`/ba/contacts/${contactId}/research-pitch`, { reportId, body }),
   reviewScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/review`),
   finalizeScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/finalize`),
   scopeFile: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/ba/scope/${id}/file`, { action }),

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Eye, IndianRupee, Search, Undo2 } from 'lucide-react';
+import { Eye, IndianRupee, Search, Send, Undo2 } from 'lucide-react';
 import type { Paginated, PaymentFilter, PaymentMethod, PipelineCounts, PipelineCustomer } from '../../../../shared/contracts';
 import { PAYMENT_METHODS } from '../../../../shared/contracts';
 import { errorMessage } from '../../../lib/api/client';
 import { pipelineApi, type PipelineQuery } from '../../../lib/api/endpoints';
 import { rowOpen } from '../../../lib/rowClick';
 import { CustomerQuickView } from './CustomerQuickView';
+import { SendToAccountsDialog } from './SendToAccountsDialog';
 import type { LeadsViewScope } from './LeadsView';
 import {
   Avatar,
@@ -59,10 +60,9 @@ function dueText(iso: string | null): { text: string; cls: string } {
 export const PotentialView: React.FC<{
   counts: Pick<PipelineCounts, 'potential'> | null;
   ownOnly?: boolean;
-  onStarted: (id: string) => void;
   /** Super Admin / Department Head: a sub-department's potential customers, read only, with who added each. */
   scope?: LeadsViewScope;
-}> = ({ counts, ownOnly, onStarted, scope }) => {
+}> = ({ counts, ownOnly, scope }) => {
   const [owner, setOwner] = useState(scope?.initialOwnerId || '');
   const { items: services, byCode } = useServiceCatalog();
   const [filter, setFilter] = useState<'' | PaymentFilter>('');
@@ -75,7 +75,8 @@ export const PotentialView: React.FC<{
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [confirming, setConfirming] = useState<PipelineCustomer | null>(null);
+  const [sending, setSending] = useState<PipelineCustomer | null>(null);
+  const [reasonFor, setReasonFor] = useState<PipelineCustomer | null>(null);
   const [paying, setPaying] = useState<PipelineCustomer | null>(null);
   const [viewing, setViewing] = useState<string | null>(null);
   const [backingOut, setBackingOut] = useState<PipelineCustomer | null>(null);
@@ -103,7 +104,7 @@ export const PotentialView: React.FC<{
     { key: 'AWAITING', label: 'Awaiting payment', hint: 'No payment yet', dot: 'bg-orange-500' },
     { key: 'PART_PAID', label: 'Part paid', hint: 'Balance still due', dot: 'bg-indigo-500' },
     { key: 'OVERDUE', label: 'Overdue', hint: 'Past the due date', dot: 'bg-rose-500' },
-    { key: 'PAID', label: 'Paid in full', hint: 'Ready to start onboarding', dot: 'bg-emerald-500' }
+    { key: 'PAID', label: 'Paid in full', hint: 'Ready to send to Accounts', dot: 'bg-emerald-500' }
   ];
   const items = data?.items || [];
   const allChecked = items.length > 0 && items.every(i => selected.has(i.id));
@@ -114,7 +115,7 @@ export const PotentialView: React.FC<{
       <div>
         <p className="text-xs text-slate-500">Pipeline / Potential</p>
         <h1 className="text-2xl font-bold text-slate-900 mt-1">Potential customers</h1>
-        <p className="text-sm text-slate-500 mt-0.5">{scope ? 'Every potential customer of this team. View only: the team members confirm payments and start onboarding.' : 'Ready to buy. When payment is received, confirm it to start onboarding.'}</p>
+        <p className="text-sm text-slate-500 mt-0.5">{scope ? 'Every potential customer of this team. View only: the team members record the payments and send the customer to Accounts.' : 'Ready to buy. Record the payment the customer made, then send the customer to Accounts with the proof. Onboarding starts when Accounts confirms.'}</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-5 gap-3" role="group" aria-label="Payment filter">
@@ -242,6 +243,7 @@ export const PotentialView: React.FC<{
               ) : (
                 items.map(c => {
                   const st = paymentState(c);
+                  const withAccounts = c.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION';
                   const due = dueText(c.paymentDueDate);
                   const pct = c.dealAmount ? Math.min(100, Math.round((c.amountReceived / c.dealAmount) * 100)) : 0;
                   const fresh = dayDiff(c.stageChangedAt) === 0 && Date.now() - new Date(c.stageChangedAt).getTime() < 10 * 60000;
@@ -301,7 +303,15 @@ export const PotentialView: React.FC<{
                         {!isFullyPaid(c) && <div className={due.cls}>{due.text}</div>}
                       </td>
                       <td className="px-4 py-3">
-                        <Pill tone={PAYMENT_PILL[st].tone}>{PAYMENT_PILL[st].label}</Pill>
+                        <div className="flex flex-col items-start gap-1">
+                          <Pill tone={PAYMENT_PILL[st].tone}>{PAYMENT_PILL[st].label}</Pill>
+                          {c.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' && <Pill tone="orange">With Accounts</Pill>}
+                          {c.paymentWorkflow === 'RETURNED_FROM_ACCOUNTS' && (
+                            <button type="button" className="text-[11px] font-semibold text-rose-700 underline underline-offset-2" onClick={e => { e.stopPropagation(); setReasonFor(c); }}>
+                              Returned by Accounts - see why
+                            </button>
+                          )}
+                        </div>
                       </td>
                       {scope && (
                         <td className="px-4 py-3 text-xs text-slate-700">
@@ -316,21 +326,28 @@ export const PotentialView: React.FC<{
                           </button>
                         ) : (
                         <div className="flex items-center gap-1.5">
-                          <button type="button" className={`${btn.green} whitespace-nowrap`} onClick={() => setConfirming(c)}>
-                            Confirm &amp; start onboarding
+                          {/* Onboarding is started by Accounts when it confirms the payment, never from here */}
+                          <button
+                            type="button"
+                            className={`${btn.green} whitespace-nowrap`}
+                            onClick={() => setSending(c)}
+                            disabled={withAccounts || c.amountReceived <= 0}
+                            title={withAccounts ? 'Already with Accounts' : c.amountReceived <= 0 ? 'Record the payment the customer made first' : 'Send to Accounts with the payment proof'}
+                          >
+                            <Send className="w-3.5 h-3.5" aria-hidden="true" /> {withAccounts ? 'With Accounts' : 'Send to Accounts'}
                           </button>
-                          {!isFullyPaid(c) && (
+                          {!isFullyPaid(c) && !withAccounts && (
                             <button
                               type="button"
                               className={`${btn.secondary} px-2`}
                               onClick={() => setPaying(c)}
-                              aria-label={`Record the first payment for ${c.company || c.name}`}
-                              title="Record first payment (starts onboarding)"
+                              aria-label={`Record a payment for ${c.company || c.name}`}
+                              title="Record a payment the customer made"
                             >
                               <IndianRupee className="w-3.5 h-3.5" />
                             </button>
                           )}
-                          {c.amountReceived === 0 && (
+                          {c.amountReceived === 0 && !withAccounts && (
                             <button
                               type="button"
                               className={`${btn.secondary} px-2`}
@@ -356,30 +373,34 @@ export const PotentialView: React.FC<{
         )}
       </Card>
 
-      {confirming && (
-        <PaymentDialog
-          mode="onboard"
-          customer={confirming}
-          onClose={() => setConfirming(null)}
-          onDone={c => {
-            setConfirming(null);
+      {sending && (
+        <SendToAccountsDialog
+          customerId={sending.id}
+          leadName={sending.company || sending.name}
+          defaultAmount={sending.dealAmount}
+          hasServices={sending.services.length > 0}
+          onClose={() => setSending(null)}
+          onConfirm={async (amount, note) => {
+            await pipelineApi.sendToAccounts(sending.id, { amount, note });
+            setSending(null);
             notifyPipelineChanged();
-            onStarted(c.id);
+            load();
+            return true;
           }}
         />
       )}
+      {reasonFor && <ReturnedReasonDialog customer={reasonFor} onClose={() => setReasonFor(null)} />}
       {viewing && <CustomerQuickView id={viewing} onClose={() => setViewing(null)} />}
       {paying && (
         <PaymentDialog
           mode="part"
           customer={paying}
           onClose={() => setPaying(null)}
-          onDone={c => {
-            // The first payment starts onboarding.
+          onDone={() => {
+            // Recording a payment does not start onboarding: Accounts does, once the customer is sent to it with the proof.
             setPaying(null);
             notifyPipelineChanged();
-            if (c.lifecycleStage === 'ONBOARDING') onStarted(c.id);
-            else load();
+            load();
           }}
         />
       )}
@@ -399,7 +420,7 @@ export const PotentialView: React.FC<{
 };
 
 export const PaymentDialog: React.FC<{
-  mode: 'onboard' | 'part';
+  mode: 'part';
   customer: PipelineCustomer;
   onClose: () => void;
   onDone: (c: PipelineCustomer) => void;
@@ -408,9 +429,8 @@ export const PaymentDialog: React.FC<{
   const already = customer.amountReceived;
   const balance = Math.max(0, deal - already);
   const firstPayment = customer.lifecycleStage === 'POTENTIAL';
-  // Onboarding asks for the TOTAL received (prefilled with the deal amount); a
-  // part payment asks for the amount received now.
-  const [amount, setAmount] = useState(mode === 'onboard' ? String(deal || already) : '');
+  // A payment asks for the amount the customer paid now.
+  const [amount, setAmount] = useState('');
   const [method, setMethod] = useState<PaymentMethod>('UPI');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -420,23 +440,13 @@ export const PaymentDialog: React.FC<{
     const n = Number(amount || 0);
     if (!Number.isFinite(n) || n < 0) return setError('Enter the amount in rupees.');
     if (!Number.isInteger(n)) return setError('Enter whole rupees only (no paise), e.g. 15000.');
-    let receivedNow = n;
-    if (mode === 'onboard') {
-      if (n > deal) return setError(`The total received can't be more than the deal amount (${money(deal)}).`);
-      if (n < already) return setError(`${money(already)} has already been recorded for this customer. Enter the total received so far.`);
-      receivedNow = n - already;
-    } else {
-      if (n <= 0) return setError('Enter the amount received.');
-      if (n > balance) return setError(`Only ${money(balance)} is still due on this deal.`);
-    }
+    if (n <= 0) return setError('Enter the amount received.');
+    if (n > balance) return setError(`Only ${money(balance)} is still due on this deal.`);
     setBusy(true);
     setError(null);
     try {
       // Waits for the server to confirm before the customer moves (no optimistic update).
-      const c =
-        mode === 'onboard'
-          ? await pipelineApi.startOnboarding(customer.id, { amountReceived: receivedNow, paymentMethod: method })
-          : await pipelineApi.recordPayment(customer.id, { amount: receivedNow, method });
+      const c = await pipelineApi.recordPayment(customer.id, { amount: n, method });
       onDone(c);
     } catch (err) {
       setError(errorMessage(err));
@@ -446,20 +456,16 @@ export const PaymentDialog: React.FC<{
 
   return (
     <Dialog
-      title={mode === 'onboard' ? 'Confirm payment & start onboarding' : firstPayment ? 'Record first payment & start onboarding' : 'Record payment'}
+      title={firstPayment ? 'Record the payment the customer made' : 'Record payment'}
       description={`${customer.company || customer.name} · deal ${money(customer.dealAmount)} · ${money(customer.amountReceived)} received so far`}
       onClose={onClose}
     >
       <form onSubmit={submit} className="space-y-3" noValidate>
-        <Field label={mode === 'onboard' ? 'Total amount received (₹)' : 'Amount received now (₹)'} required htmlFor="pay-amount">
+        <Field label="Amount received now (₹)" required htmlFor="pay-amount">
           <input id="pay-amount" type="number" min={0} step={1} inputMode="numeric" className={inputCls} value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={blockDecimals} />
         </Field>
         <p className="text-[11px] text-slate-500 -mt-1">
-          {mode === 'onboard'
-            ? balance === 0
-              ? 'Paid in full.'
-              : `Deal ${money(deal)}${already ? ` · ${money(already)} already recorded` : ''}. Enter everything received so far.`
-            : `${money(balance)} still due.`}
+          {`${money(balance)} still due.`}{firstPayment ? ' Recording a payment does not start onboarding: send the customer to Accounts with the payment proof next.' : ''}
         </p>
         <Field label="Payment method" required htmlFor="pay-method">
           <select id="pay-method" className={inputCls} value={method} onChange={e => setMethod(e.target.value as PaymentMethod)}>
@@ -475,8 +481,8 @@ export const PaymentDialog: React.FC<{
           <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>
             Cancel
           </button>
-          <button type="submit" className={mode === 'onboard' ? btn.green : btn.primary} disabled={busy}>
-            {busy ? 'Saving…' : mode === 'onboard' ? 'Confirm & start onboarding' : firstPayment ? 'Record & start onboarding' : 'Record payment'}
+          <button type="submit" className={btn.primary} disabled={busy}>
+            {busy ? 'Saving…' : 'Record payment'}
           </button>
         </div>
       </form>
@@ -520,6 +526,38 @@ const BackOutDialog: React.FC<{ customer: PipelineCustomer; onClose: () => void;
           </button>
         </div>
       </form>
+    </Dialog>
+  );
+};
+
+/** Why Accounts returned the customer to Sales (the reason it wrote, who and when), read from the customer's payment request. */
+const ReturnedReasonDialog: React.FC<{ customer: PipelineCustomer; onClose: () => void }> = ({ customer, onClose }) => {
+  const [state, setState] = useState<{ note: string | null; by: string | null; at: string | null } | 'loading' | 'error'>('loading');
+  useEffect(() => {
+    let live = true;
+    pipelineApi
+      .paymentOverview(customer.id)
+      .then(o => live && setState({ note: o.request?.resolutionNote ?? null, by: o.request?.resolvedBy ?? null, at: o.request?.resolvedAt ?? null }))
+      .catch(() => live && setState('error'));
+    return () => {
+      live = false;
+    };
+  }, [customer.id]);
+  return (
+    <Dialog title="Returned by Accounts" description={`${customer.company || customer.name}`} onClose={onClose}>
+      {state === 'loading' ? (
+        <Spinner label="Loading…" />
+      ) : state === 'error' ? (
+        <ErrorBanner message="Could not load the reason. Please try again." />
+      ) : (
+        <div className="space-y-2 text-sm text-slate-800">
+          <p className="rounded-xl bg-rose-50 border border-rose-200 p-3">{state.note || 'Accounts did not write a reason.'}</p>
+          <p className="text-xs text-slate-500">{state.by ? `Returned by ${state.by}` : 'Returned by Accounts'}{state.at ? ` on ${shortDate(state.at)}` : ''}. Fix what they asked for (record or correct the payment, upload a new proof), then send the customer to Accounts again.</p>
+        </div>
+      )}
+      <div className="flex justify-end pt-3">
+        <button type="button" className={btn.secondary} onClick={onClose}>Close</button>
+      </div>
     </Dialog>
   );
 };

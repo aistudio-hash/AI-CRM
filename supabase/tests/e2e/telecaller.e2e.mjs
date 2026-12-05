@@ -285,7 +285,7 @@ await t1.getByRole('heading', { name: 'Add Lead' }).waitFor({ timeout: 10000 });
 const addDlg = t1.getByRole('dialog');
 await addDlg.getByRole('button', { name: 'Add Lead' }).click();
 const errText = await addDlg.innerText();
-await expect(/Customer name is required/.test(errText) && /Choose Hot, Warm or Cold/.test(errText) && /Select the service/.test(errText), 'Add Lead: required fields are validated');
+await expect(/Customer name is required/.test(errText) && /Choose Hot, Mediocre or Cold/.test(errText) && /Select the service/.test(errText), 'Add Lead: required fields are validated');
 await addDlg.locator('#lead-name').fill('Meera Kapoor');
 await addDlg.locator('#lead-company').fill('Kapoor Foods');
 await addDlg.locator('#lead-phone').fill('9811234561');
