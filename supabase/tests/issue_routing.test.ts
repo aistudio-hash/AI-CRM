@@ -24,7 +24,8 @@ check(!bugSubmitSchema.safeParse({ ...base, affectedEmployeeId: 'Ravi' }).succes
 check(!bugSubmitSchema.safeParse({ ...base, source: 'HR_ESCALATION' }).success, 'the browser never says where an issue came from');
 check(DEV_ISSUE_CATEGORIES.every(c => DEV_ISSUE_CATEGORY_LABELS[c]), 'every category has a label');
 
-check(DEV_BUG_STATUSES.join() === 'PENDING,UNDER_REVIEW,IN_PROGRESS,NEEDS_INFO,RESOLVED,REJECTED,CLOSED', 'the statuses: Pending, Under Review, In Progress, Pending Information, Resolved, Rejected, Closed');
+// + TESTING since "shared tracking by the three developers" (1e82f632, 28 Nov 2026)
+check(DEV_BUG_STATUSES.join() === 'PENDING,UNDER_REVIEW,IN_PROGRESS,TESTING,NEEDS_INFO,RESOLVED,REJECTED,CLOSED', 'the statuses: Pending, Under Review, In Progress, Testing, Pending Information, Resolved, Rejected, Closed');
 check(bugStatusSchema.safeParse({ status: 'CLOSED' }).success && !bugStatusSchema.safeParse({ status: 'RESOLVED' }).success, 'closing needs no note; resolving does');
 check(bugListQuerySchema.safeParse({ status: 'DONE' }).success && bugMyListQuerySchema.safeParse({ status: 'OPEN', search: 'export' }).success
   && !bugMyListQuerySchema.safeParse({ status: 'SOMETIMES' }).success, 'the lists filter by status groups (open / done) or one status');

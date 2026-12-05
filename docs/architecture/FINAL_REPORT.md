@@ -126,9 +126,11 @@ None of the migrations changes or deletes data, so none needs a data restore to 
 2. The server work of `SELF_HOSTED_SUPABASE_OPERATIONS.md` (settings proposal in `supabase/maintenance/proposed_postgres_settings.sql`,
    compose example in `docs/architecture/examples/`): each group needs the diagnostics first, approval, and a quiet hour.
 3. The load test on the testing environment, and the capacity statement that comes out of it.
-4. `zod` major upgrade (SEC-06); password change rule (SEC-07); the eight failing unit checks, then unit tests in CI (TEST-01, TEST-03).
+4. `zod` major upgrade (SEC-06); password change rule (SEC-07). (The failing unit checks and a unit job in CI, TEST-01 and TEST-03,
+   were done in batch 6.)
 5. Database functions that will be next to slow down with growth: `customer_pipeline_counts` and the lead list's exact count (the two
-   slowest routes left at 200 people), `chat_unread_summary` (DB-09), customer search (DB-05), the Crocodial filters of the lead list (DB-03).
+   slowest routes left at 200 people; measured alone in batch 6 at 74 to 123 ms and 40 to 84 ms, so the load test on the testing site
+   should say whether they need work), `chat_unread_summary` (DB-09), customer search (DB-05), the Crocodial filters of the lead list (DB-03).
 6. Crocodial held-link rewrites and safer resume (CROC-04, CROC-05); the payment-with-invoice chain (API-03, with Accounts).
 7. Team Member and Team Lead dashboards and the 307 KB shell (FE-02).
 8. Retention for the append-only tables (DB-08); continuous backup with point-in-time recovery.

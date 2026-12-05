@@ -82,6 +82,7 @@ screens say "last synced", and must keep saying it.
 | --- | --- |
 | API client, directory, sync | `server/crocodial/client.ts`, `directory.ts`, `sync.ts`, `keys.ts`, `runtime.ts` |
 | Service and repository | `server/services/CrocodialService.ts`, `server/repositories/CrocodialRepository.ts` |
+| Field map (every field Crocodial sends, its stored key and CRM column) | `shared/crocodialFields.ts`; `supabase/tests/sales_role_dashboards.test.ts` fails if the sync (`server/crocodial/sync.ts`) and the map list different fields, or a mapped column exists in no migration: add a new field to both |
 | Screens | `src/components/crocodial/` (admin page, team panel, activity, leads, calls) |
 | Routes | `/crocodial/*` in `server/routes.ts`; the cron endpoint `/internal/crocodial/sync` in `server/app.ts` |
 | Latest definitions | `croc_can_view` `20270115000100`; `croc_sync_begin` `20270127000100`; `croc_sync_store`, `croc_reconcile` `20270304000100`; `croc_sync_due` `20270407000100`; `croc_calls_search` `20270407000200`; `croc_sync_status` `20270408000100`; `croc_mapping_create` `20270331000100`; `croc_activity`, `croc_team_activity` `20270117000200` |

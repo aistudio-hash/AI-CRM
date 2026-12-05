@@ -77,5 +77,6 @@ server only; their keys are Worker secrets.
 - **GitHub Actions refused every job** for an account billing reason: no CI ran on recent pull requests and the nightly backup was
   refused too (`docs/architecture/ARCHITECTURE_AUDIT.md`, OPS-04). If check runs show "failure" with no log, look at their annotations first.
 - **Four migrations were merged and waiting to be run** by the owner (`docs/architecture/FINAL_REPORT.md` §4).
-- **Eight unit checks fail on `staging`** independently of current work, and one browser test fails after 18:30 UTC ([TESTING_GUIDE.md](TESTING_GUIDE.md) §6).
+- **Twelve unit and browser tests failed on `staging`** independently of current work; all were fixed in batch 6, which also added
+  the unit suite to CI ([TESTING_GUIDE.md](TESTING_GUIDE.md) §6).
 - Nothing on the live system had been measured: every figure in `docs/architecture/` is from a scratch database or a build.

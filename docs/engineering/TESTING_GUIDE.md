@@ -20,9 +20,9 @@ There is no linter and no separate frontend test runner. These are all of them (
 | `scripts/perf/bench-*.sh`, `scripts/load/local-load.sh` | benchmarks and the load test | a scratch database with scale data | on demand |
 | `scripts/ops/restore-drill.sh <dump>` | restores a backup into a new scratch database and checks it | a scratch server | on demand |
 
-CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:db`, `test:api` and `test:worker`. **It does not run `test:unit`**: run
-it locally. If CI shows failures with no log, read the check run's annotations: in December 2026 every job was refused for an account
-billing reason.
+CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit` (job "Unit and browser tests", added in batch 6; it fails if any
+browser test reports `SKIPPED`), `test:db`, `test:api` and `test:worker`. Run them locally too: if CI shows failures with no log, read
+the check run's annotations: in December 2026 every job was refused for an account billing reason, so nothing ran.
 
 A single test, without the whole suite:
 
@@ -133,19 +133,29 @@ department and the other side explicitly. The approved permissions are in `docs/
 
 ## 6. Failures that are not yours (re-check; they may have been fixed)
 
-As of 5 December 2026 these fail on `staging` without any change:
+On 5 December 2026 twelve tests failed on `staging` without any change. Batch 6 fixed all of them; each one was a test left behind
+by a feature change, or a test fake answering with the wrong shape, not a fault in the product:
 
-| Test | Failing check |
+| Test | What was wrong |
 | --- | --- |
-| `no_hardcoded_secrets` | a token-shaped literal in `src/dashboard-preview/runtime/demoSupabase.ts` |
-| `no_native_dialogs` | `confirm(` in `server/repositories/InternshipRepository.ts` and `server/services/InternshipService.ts` (method names, not dialogs) |
-| `notification_category` | `DAILY_REPORT_SUBMITTED`, `DAILY_REPORT_UPDATED` have no category |
-| `ai_studio`, `sales_role_dashboards`, `issue_routing`, `performance_sidebar` | one check each |
-| `ui_hr_shell` | the HR menu is not found |
-| `ui_task_reports_performance` | fails only after 18:30 UTC (the date in India is then the next day) |
-| `ui_hr_awards` | an occasional Playwright race; passes on a rerun |
+| `no_hardcoded_secrets` | a token-shaped placeholder in `src/dashboard-preview/runtime/demoSupabase.ts` |
+| `no_native_dialogs` | flagged the method name `confirm(` in the internship repository and service; the check now skips method declarations |
+| `notification_category` | `DAILY_REPORT_SUBMITTED`, `DAILY_REPORT_UPDATED` had no category (now Reports) |
+| `ai_studio`, `issue_routing`, `sales_role_dashboards`, `performance_sidebar` | expectations older than the feature (new statuses, a new page, a moved column, a changed condition) |
+| `ui_hr_shell`, `ui_lead_upload` | the fake API answered routes it did not know with `[]`; the component crashed on the wrong shape |
+| `ui_task_reports_performance` | "today" in the harness was the UTC date: failed after 18:30 UTC |
+| `ui_hr_awards` | waited for a text that is on the page twice (table and hidden phone card) |
+| `telecaller_ba_sync` | needed `import.meta.env` defined when bundled (`run-unit.sh`) |
 
-To tell yours from these: run the failing test on an untouched copy of `staging` (`git worktree add /tmp/wt origin/staging`, link
+**How to find failures in the log:** a crashing test prints no "FAILED" line, so grepping for failures under-counts (the first count
+here was eight, the real one twelve). List the tests that printed no pass line instead:
+
+```bash
+npm run test:unit > unit.log 2>&1
+awk '/^=== [a-z0-9_]+$/{if(n!=""&&!ok)print n; n=$2; ok=0; next} /PASSED|passed|SKIPPED/{ok=1} END{if(n!=""&&!ok)print n}' unit.log
+```
+
+If one of yours fails and you suspect it is not your change, tell them apart: run the failing test on an untouched copy of `staging` (`git worktree add /tmp/wt origin/staging`, link
 `node_modules`, run the one test). Never skip, delete or weaken a test to get green; if a test must change because behaviour changed
 on purpose, say so in the pull request.
 

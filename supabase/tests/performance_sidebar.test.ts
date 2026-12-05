@@ -40,6 +40,6 @@ for (const who of ['HEAD', 'LEAD'] as const) check(unifiedMenu(who)[0].items.som
 const aiDash = src('src/components/ai-studio/AiStudioDashboard.tsx');
 check((aiDash.match(/\{ id: 'performance', label: 'Performance Management'/g) ?? []).length === 2, 'AI Studio: Performance Management in the Department Head\'s and the Team Lead\'s side panel');
 check(/who === 'LEAD' \? \[\{ id: 'performance', label: 'Performance Management'/.test(aiDash), 'AI Studio: for the Team Lead only, not the Team Member');
-check(/rawPage === 'performance' && who === 'MEMBER' \? 'overview'/.test(aiDash) && /page === 'performance' && who !== 'MEMBER' && \(\s*<PerformanceApprovals/.test(aiDash),
+check(/\(rawPage === 'performance' && who === 'MEMBER'\)[^?]*\? 'overview'/.test(aiDash) && /page === 'performance' && who !== 'MEMBER' && \(\s*<PerformanceApprovals/.test(aiDash),
   'AI Studio: the page opens the shared Performance Management; a Team Member\'s address falls back to the Overview');
 console.log(`=== PERFORMANCE SIDEBAR TESTS PASSED (${passed}) ===`);

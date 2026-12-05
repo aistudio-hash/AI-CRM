@@ -43,7 +43,8 @@ dashboards loaded on demand (`src/lib/lazyPage.tsx`) and JSZip loaded on first u
 | Department Head | 718 KB | 488 KB | -32% |
 | Support Lead | 689 KB | 510 KB | -26% |
 | Support Member | 588 KB | 496 KB | -16% (batch 3) |
-| Team Member | 542 KB | 519 KB | -4% (not converted yet) |
+| Team Member | 542 KB | 480 KB | -11% (batch 6; 519 KB before it) |
+| Team Lead | 665 KB (measured before batch 6) | 499 KB | -25% (batch 6) |
 | Super Admin | 472 KB | 475 KB | unchanged |
 | Accounts | 452 KB | 332 KB | -27% |
 | Telecaller | 428 KB | 382 KB | -11% |
@@ -52,8 +53,9 @@ Raw sizes before: Sales Head 2,614 KB, Unified 2,505 KB, Department Head 2,462 K
 Member 1,827 KB, Super Admin 1,624 KB, Accounts 1,579 KB, Telecaller 1,442 KB; the shell 1,079 KB. All JavaScript together grew from
 6.41 MB to 6.49 MB in 339 files (it was 277): the same code, cut into more pieces that are fetched when their page is opened.
 
-What is left: the 307 KB shell (it contains the chat and the member layout, which `App.tsx` imports for everybody) and the Support
-Member and Team Member dashboards, whose pages are rendered in a way the conversion did not cover.
+What is left: the 307 KB shell (it contains the chat and the member layout, which `App.tsx` imports for everybody). Batch 6 converted
+the Team Member and Team Lead dashboards: menu pages load on demand, the landing page stays in the first download (measured by building
+untouched `staging` and the branch in the same way, static-import closure of the dashboard chunk, gzip).
 
 ### 2.2 Largest chunks (measured, build)
 
@@ -133,6 +135,9 @@ Other calls measured on the same data (unchanged by this branch): a person's own
 Department Head lead count 27,343 → 39 ms, page of leads 29,005 → 37 ms, `customer_pipeline_counts()` 62,945 → 69 ms. Those changes
 are in place; they were not re-measured here. Remaining from that audit: search (`ilike`) 0.2 to 0.5 s, `customer_summary()` 0.14 to
 0.48 s.
+
+Batch 6 re-measured the pipeline numbers at 100,000 customers (warm, each role of Super Admin, Department Head, Team Lead and Team
+Member): `customer_pipeline_counts` 74 to 123 ms; the lead list's exact count 40 to 84 ms; one page of leads 37 to 46 ms. No change made.
 
 ### 3.3 Schema facts (measured, scratch database)
 

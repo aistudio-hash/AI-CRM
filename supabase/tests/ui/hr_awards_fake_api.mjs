@@ -87,6 +87,14 @@ export function handle(method, url, body) {
   if (p === '/hr/recruitment/overview') return { status: 200, body: { success: true, data: { candidates: 3, confirmed: 1 } } };
   if (p === '/leave/review') return { status: 200, body: { success: true, data: { awaiting: [], decided: [], canReviewAsDepartmentHead: false, canReviewAsHr: true, canReview: true } } };
   if (p === '/chat/unread') return { status: 200, body: { success: true, data: { internal: 0, clients: 0 } } };
+  // the HR overview's review and telecaller counts (shared/hrUpgrade.ts ReviewList, TcPerformanceList): objects, never lists
+  if (p === '/hr/reviews') return { status: 200, body: { success: true, data: { today: '2026-11-24', rows: [], canManage: true, departments: [],
+    cards: { upcoming: 0, due10: 0, due4: 0, pendingDh: 0, pendingCeo: 0, pendingHr: 0, overdue: 0, confirmed: 0, extended: 0, internshipsUpcoming: 0, configIssues: 0 } } } };
+  if (p === '/performance/telecallers') return { status: 200, body: { success: true, data: { weekStart: '2026-11-17', weekEnd: '2026-11-23', from: '2026-11-17', to: '2026-11-23', rows: [], sync: [],
+    cards: { telecallers: 0, employeeWeeks: 0, evaluated: 0, achieved: 0, onTrack: 0, needsImprovement: 0, low: 0, insufficient: 0, exempt: 0, average: null, pendingMeetings: 0, pendingScheduling: 0, completedMeetings: 0 },
+    campaign: { available: false, reason: '' }, policy: null, canManage: true, isHr: true, lastRun: null, options: { telecallers: [], teams: [], departments: [], designations: [] } } } };
+  // the Managing Director's availability in the bell (CeoOfficeStatus): an object, never a list
+  if (p === '/meetings/ceo-office') return { status: 200, body: { success: true, data: { day: '2026-11-24', canMark: false, ceos: [] } } };
   if (p.startsWith('/hr/attendance')) return { status: 200, body: { success: true, data: { date: '2026-11-24', rows: [] } } };
   return { status: 200, body: { success: true, data: [] } };
 }

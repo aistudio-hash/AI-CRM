@@ -123,3 +123,35 @@ jobs:
         run: npm run test:api
       - name: Cloudflare Worker end-to-end (Workers runtime → PostgREST → Postgres)
         run: npm run test:worker
+
+  unit:
+    name: Unit and browser tests
+    runs-on: ubuntu-latest
+    # About 20 minutes on a developer machine: the logic tests (supabase/tests/*.test.ts, with fakes) and the browser tests
+    # (supabase/tests/ui_*.test.mjs, real components in Chromium against a mocked API). Until December 2026 this suite was not run by CI,
+    # which is how twelve failing tests sat on staging unnoticed (docs/architecture/ARCHITECTURE_AUDIT.md, TEST-01 and TEST-03).
+    timeout-minutes: 40
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Playwright is not a dependency of the app: installed for the run only (the tests look for it, and skip loudly without it)
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
+          npx playwright install --with-deps chromium
+      # the browser tests read the built files (dist/assets)
+      - run: npm run build
+      - name: Unit and browser tests
+        run: |
+          set -o pipefail
+          npm run test:unit 2>&1 | tee unit.log
+      # a browser test that could not start Chromium says SKIPPED and passes: here that would hide the whole browser suite, so it fails
+      - name: No test was skipped
+        run: |
+          if grep -n '^SKIPPED' unit.log; then echo "::error::Some browser tests were skipped (Playwright or Chromium missing)"; exit 1; fi

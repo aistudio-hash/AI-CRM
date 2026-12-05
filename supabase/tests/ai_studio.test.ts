@@ -59,8 +59,9 @@ check(validateRouteAccess(salesTl, route('ai-studio', 'u1')).allowed === false &
 check(getRedirectForRole(aiTl) === '/ai-studio/dashboard/u1' && getRedirectForRole(salesTl) === '/team-lead/dashboard/u1' && getRedirectForRole(supportTl) === '/support-lead/dashboard/u1', 'each signs in at their own address');
 
 // ---- the report statuses the department uses
-check(AI_STUDIO_REPORT_STATUSES.length === 7 && Object.values(AI_STUDIO_REPORT_STATUS_LABELS).join('|') ===
-  'Draft|Submitted|Pending Team Lead Approval|Returned by Team Lead|Pending Department Head Approval|Returned by Department Head|Approved', 'the seven report statuses and their wording');
+// eight since "daily report approval to HR" (8a878d4b, 27 Nov 2026): the Team Lead may also reject, and a return reads "Returned for Correction"
+check(AI_STUDIO_REPORT_STATUSES.length === 8 && Object.values(AI_STUDIO_REPORT_STATUS_LABELS).join('|') ===
+  'Draft|Submitted|Pending Team Lead Approval|Returned for Correction|Rejected|Pending Department Head Approval|Returned by Department Head|Approved', 'the eight report statuses and their wording');
 
 // ---- project: name and description
 check(aiStudioProjectSchema.safeParse({ name: '  AI Chatbot  ', description: '' }).success, 'a project needs a name; the description is optional');
@@ -80,14 +81,17 @@ check(!aiStudioTaskUpdateSchema.safeParse({ status: 'ON_HOLD', progress: 20 }).s
 check(!aiStudioTaskUpdateSchema.safeParse({ status: 'ASSIGNED', progress: 0 }).success, 'a task cannot be set back to Assigned');
 
 // ---- reports
-const report = { projectId: uuid(1), reportDate: '2030-01-31', workCompleted: 'Login screen', submit: true };
+// Work Completed needs 10 to 150 words since "one Daily Report form for every department" (066cb1c1, 28 Nov 2026)
+const report = { projectId: uuid(1), reportDate: '2030-01-31', workCompleted: 'Built the login screen and connected it to the new sign-in API today', submit: true };
 check(aiStudioReportSchema.safeParse(report).success, 'a daily report has a date, a project and the work completed');
 check(!aiStudioReportSchema.safeParse({ ...report, workCompleted: '' }).success, 'submitting needs the work completed');
 check(aiStudioReportSchema.safeParse({ ...report, workCompleted: '', submit: false }).success, 'a draft can be saved without it');
 check(!aiStudioReportSchema.safeParse({ ...report, status: 'APPROVED' }).success && !aiStudioReportSchema.safeParse({ ...report, authorId: uuid(3) }).success, 'a report cannot carry a status, an author or a reviewer from the browser');
 check(!aiStudioReportSchema.safeParse({ ...report, blockers: 'x'.repeat(4001) }).success, 'each part of the report is at most 4000 characters');
 check(aiStudioReportReviewSchema.safeParse({ decision: 'APPROVE' }).success && !aiStudioReportReviewSchema.safeParse({ decision: 'RETURN' }).success && aiStudioReportReviewSchema.safeParse({ decision: 'RETURN', comment: 'Add the test results' }).success, 'a return needs remarks; an approval does not');
-check(!aiStudioReportReviewSchema.safeParse({ decision: 'REJECT', comment: 'no' }).success, 'only Approve or Return');
+// + REJECT (20270302000100): the Team Lead's final "no"; any other decision is refused
+check(aiStudioReportReviewSchema.safeParse({ decision: 'REJECT', comment: 'Not this project' }).success && !aiStudioReportReviewSchema.safeParse({ decision: 'DELETE' }).success
+  && !aiStudioReportReviewSchema.safeParse({ decision: 'APPROVE', status: 'APPROVED' }).success, 'only Approve, Return or Reject, and nothing else from the browser');
 
 // ---- adding an AI Studio employee (the Add Team Member form)
 const account = { email: 'new@example.com', fullName: 'New Person', role: 'TEAM_HEAD', teamId: uuid(5), aiStudioProjectIds: [uuid(1), uuid(2)] };

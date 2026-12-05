@@ -163,10 +163,10 @@ npm run test:worker    # the built app in the Workers runtime (same needs)
 
 `docs/engineering/TESTING_GUIDE.md` has the set-up, how to run one test, and what a change must test (including the refusals for each role).
 
-GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:db`, `test:api` and `test:worker`. **It does not run `test:unit`: run it
-locally.** **Do not push a branch that fails these checks because of your change**, and never skip, delete or weaken a test to make it
-pass. A few unit checks fail on `staging` independently of current work (`TESTING_GUIDE.md` §6 lists them and shows how to tell them from
-yours). If you remove a feature, update the tests that used it (including `supabase/tests/e2e/*`).
+GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit`, `test:db`, `test:api` and `test:worker`. Run them locally all
+the same: CI can be switched off (`TESTING_GUIDE.md` §1). **Do not push a branch that fails these checks because of your change**, and never
+skip, delete or weaken a test to make it pass. If a check fails that your change did not touch, `TESTING_GUIDE.md` §6 shows how to tell
+whether it fails on `staging` too. If you remove a feature, update the tests that used it (including `supabase/tests/e2e/*`).
 
 ## 7. Commits and pull requests
 
