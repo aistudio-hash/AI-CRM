@@ -1,7 +1,7 @@
 /**
  * The shared design language of every dashboard (the Department Head design handoff):
- *  - Light Mode: a warm yellow and orange theme (Light Yellow page, white cards, Pumpkin primary, Deep Orange active navigation,
- *    Sandy Brown secondary accents, Light Orange highlights, warm beige borders, charcoal text);
+ *  - Light Mode: bright cream and white with soft orange accents (pale cream yellow page, white cards, a light cream sidebar,
+ *    pumpkin primary buttons, light orange active navigation, fresh orange accent, pale peach secondary, light warm grey borders);
  *  - Dark Mode: a premium blue theme (deep navy page, dark navy sidebar, blue-grey cards, Royal Blue primary, soft blue highlights);
  *  - 14px cards / 10px controls, borders instead of heavy shadows, Manrope everywhere.
  * Dashboards use these tokens through the normal Tailwind classes (slate-*, blue-*, rounded-*, shadow-*),
@@ -21,19 +21,23 @@ import plugin from 'tailwindcss/plugin.js';
  * cyan-* the light accent.
  */
 const LIGHT = {
-  // warm neutrals: page Light Yellow #FFFBDC, warm beige borders #F0E3C8, muted text #6F6252, charcoal text #1C1712
-  slate: { 50: '#FFFBDC', 100: '#FBF3DF', 200: '#F0E3C8', 300: '#E0CDA9', 400: '#A6957C', 500: '#6F6252', 600: '#56493C', 700: '#3F352B', 800: '#2B241D', 900: '#1C1712', 950: '#110D0A' },
-  // the brand colour: Pumpkin #FF8237 primary buttons, Deep Orange #FF5900 on hover, Sandy Brown #FFAA6E secondary,
-  // Light Orange #FFD3A5 highlights and selected states, cream tints (blue and indigo share it)
-  blue: { 50: '#FFF6EA', 100: '#FFEBD3', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#FF9550', 600: '#FF8237', 700: '#FF5900', 800: '#A63A00', 900: '#7A2B00', 950: '#4F1C00' },
-  // the navigation (the class name stays "navy"): a warm charcoal panel #231C17 with cream text, so the orange stays an accent
-  navy: { 50: '#F6F1EA', 100: '#EDE4D8', 200: '#D3C6B4', 300: '#A99A8A', 400: '#857768', 500: '#62574B', 600: '#4A4037', 700: '#372F28', 800: '#2B241F', 900: '#231C17', 950: '#1A1511' },
-  // the light accent (the "cyan" classes): Light Orange and Sandy Brown
-  cyan: { 50: '#FFF8EE', 100: '#FFEEDA', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#F28C45', 600: '#D96F28', 700: '#B0561A', 800: '#874214', 900: '#64310F', 950: '#3F1F09' }
+  // clean neutrals: page pale cream yellow #FFFBDC, very light warm grey borders #F0E9DF, soft grey secondary text #777777,
+  // dark charcoal text #242424 (no browns or dark beiges)
+  slate: { 50: '#FFFBDC', 100: '#FAF7F0', 200: '#F0E9DF', 300: '#E3DCD1', 400: '#A3A3A3', 500: '#777777', 600: '#5E5E5E', 700: '#474747', 800: '#333333', 900: '#242424', 950: '#171717' },
+  // the brand colour: bright pumpkin #FF8237 primary buttons, fresh orange #FF5900 on hover and as the accent, light orange #FFE2CC
+  // active and selected states, pale peach #FFD3A5 secondary elements (blue and indigo share it)
+  blue: { 50: '#FFF7EF', 100: '#FFE2CC', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#FF9550', 600: '#FF8237', 700: '#FF5900', 800: '#D44D00', 900: '#A83D00', 950: '#7A2C00' },
+  // the navigation (the class name stays "navy"): a very light warm cream panel #FFF9E8 with charcoal text and grey labels;
+  // navy-800 is the avatar circle and navy-950 the dimmed backdrop behind the phone menu
+  navy: { 50: '#FFFFFF', 100: '#242424', 200: '#555555', 300: '#777777', 400: '#9A9A9A', 500: '#B5B5B5', 600: '#D9D3CA', 700: '#F0E9DF', 800: '#333333', 900: '#FFF9E8', 950: '#242424' },
+  // the light accent (the "cyan" classes): pale peach and fresh orange
+  cyan: { 50: '#FFF8EE', 100: '#FFEEDA', 200: '#FFD3A5', 300: '#FFBE89', 400: '#FFAA6E', 500: '#FF8237', 600: '#FF5900', 700: '#D44D00', 800: '#A83D00', 900: '#7A2C00', 950: '#4F1C00' }
 };
 LIGHT.indigo = LIGHT.blue;
 // status colours (green, amber, red ...) and the rest keep Tailwind's own scales
 for (const f of ['teal', 'emerald', 'green', 'amber', 'orange', 'rose', 'red', 'yellow', 'lime', 'sky', 'violet', 'purple', 'fuchsia', 'pink', 'gray']) LIGHT[f] = defaultColors[f];
+// a brighter amber ink for Mediocre and pending figures (Tailwind's amber-700 reads brown on the cream page)
+LIGHT.amber = { ...defaultColors.amber, 700: '#C56400', 800: '#B45309' };
 
 const SHADES = ['50', '100', '200', '300', '400', '500', '600', '700', '800', '900', '950'];
 // Dark Mode surfaces: the page (deep navy) and the cards and panels
@@ -63,21 +67,21 @@ for (const f of Object.keys(LIGHT)) if (!DARK[f]) DARK[f] = washes(LIGHT[f], DAR
 
 // Dark Mode solid fills (a primary button, a dark tooltip, a coloured banner) and everything inside them use these scales: the blue
 // brand colour for blue-*, Tailwind's slate for dark slate fills, and the light scales of the status colours.
-const SOLID = { ...LIGHT, slate: defaultColors.slate, blue: defaultColors.blue, indigo: defaultColors.blue, cyan: defaultColors.sky };
+const SOLID = { ...LIGHT, slate: defaultColors.slate, blue: defaultColors.blue, indigo: defaultColors.blue, cyan: defaultColors.sky, amber: defaultColors.amber };
 delete SOLID.navy;
 
 // The colour of coloured text (text-*-500/600/700, a link, an icon, a figure). Orange text needs to be deeper than an orange fill to
 // be readable on white, and in Dark Mode coloured text is lifted to a light shade so it reads on the dark cards.
 const INKED = Object.keys(LIGHT).filter(f => f !== 'slate' && f !== 'navy');
 const INK_SHADES = ['500', '600', '700'];
-const orangeInk = { 500: '#D9560A', 600: '#C74A00', 700: '#B33F00' };
+const orangeInk = { 500: '#E85500', 600: '#D94E00', 700: '#C24600' };
 const ink = {
-  light: f => (f === 'blue' || f === 'indigo' ? orangeInk : f === 'cyan' ? { 500: '#C2621F', 600: '#A9521A', 700: LIGHT.cyan[700] } : LIGHT[f]),
+  light: f => (f === 'blue' || f === 'indigo' ? orangeInk : f === 'cyan' ? orangeInk : LIGHT[f]),
   dark: f => ({ 500: DARK[f][400], 600: DARK[f][400], 700: DARK[f][700] }),
   solid: f => SOLID[f]
 };
 const inks = mode => Object.fromEntries(INKED.flatMap(f => INK_SHADES.map(s => [`--c-${f}-ink${s}`, rgb(ink[mode](f)[s])])));
-// the accent of the active navigation entry: Deep Orange, soft blue in Dark Mode
+// the accent of the active navigation entry: fresh orange, soft blue in Dark Mode
 const NAV_ACCENT = { light: '#FF5900', dark: '#60A5FA' };
 
 const themeColors = { control: { light: 'rgb(var(--c-slate-50) / <alpha-value>)', card: 'rgb(var(--c-card) / <alpha-value>)', cardHover: 'rgb(var(--c-slate-100) / <alpha-value>)', border: 'rgb(var(--c-slate-200) / <alpha-value>)' } };
@@ -143,12 +147,12 @@ export default {
         '3xl': '18px'
       },
       boxShadow: {
-        sm: '0 1px 2px rgba(28, 23, 18, 0.04)',
-        DEFAULT: '0 1px 3px rgba(28, 23, 18, 0.06)',
-        md: '0 4px 12px rgba(28, 23, 18, 0.06)',
-        lg: '0 8px 24px rgba(28, 23, 18, 0.08)',
-        xl: '0 12px 32px rgba(28, 23, 18, 0.10)',
-        '2xl': '0 20px 48px rgba(28, 23, 18, 0.14)'
+        sm: '0 1px 2px rgba(36, 36, 36, 0.04)',
+        DEFAULT: '0 1px 3px rgba(36, 36, 36, 0.06)',
+        md: '0 4px 12px rgba(36, 36, 36, 0.06)',
+        lg: '0 8px 24px rgba(36, 36, 36, 0.08)',
+        xl: '0 12px 32px rgba(36, 36, 36, 0.10)',
+        '2xl': '0 20px 48px rgba(36, 36, 36, 0.14)'
       }
     }
   },

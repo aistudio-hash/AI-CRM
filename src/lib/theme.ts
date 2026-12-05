@@ -13,7 +13,7 @@ export type ThemeMode = 'light' | 'dark';
 const LAST_KEY = 'amuwa_theme_mode';
 const userKey = (userId: string) => `amuwa.theme.${userId}`;
 // the bar colour of the installed app and the phone's browser, per theme
-const BAR = { light: '#231C17', dark: '#101B30' } as const;
+const BAR = { light: '#FFF9E8', dark: '#101B30' } as const;
 
 const parse = (v: string | null): ThemeMode | null => (v === 'dark' ? 'dark' : v === 'light' || v === 'bright' ? 'light' : null);
 const read = (key: string): ThemeMode | null => {
