@@ -288,22 +288,31 @@ export class PipelineRepository {
     return (unwrap(await this.db.rpc('lead_crocodial_statuses')) ?? []) as { status: string; leads: number }[];
   }
 
-  async list(q: PipelineListQuery, actorId: string): Promise<Paginated<PipelineCustomer>> {
-    let columns = BASE_COLUMNS;
+  /** The teams of one division of a department (the sub-department scope of the list). */
+  async divisionTeamIds(departmentId: string, division: string): Promise<string[]> {
+    return (unwrap(await this.db.from('teams').select('id').eq('department_id', departmentId).eq('division', division)) as { id: string }[]).map(t => t.id);
+  }
+
+  /**
+   * `only`: the caller wants just the number of rows that match (the per-tag counts): no row and no joined detail is fetched, only the
+   * exact count, with exactly the same filters as the list. `teamIds`: the division's teams when the caller already looked them up.
+   */
+  async list(q: PipelineListQuery, actorId: string, only?: { count: true; teamIds?: string[] }): Promise<Paginated<PipelineCustomer>> {
+    let columns = only ? 'id' : BASE_COLUMNS;
     if (q.service) columns += ', service_filter:customer_services!inner(service_code)';
     const needsOnboarding = q.onboarding || q.review || q.forwarded || q.intake || q.addons || q.handover || q.handoverMine;
     if (needsOnboarding) {
       columns += ', onboarding_filter:customer_onboarding!inner(onboarding_state, review_state, get_started, with_consultant, consultant_started_at, addon_request_status, handover_stage, team_lead_id, team_member_id)';
     }
 
-    let query = this.db.from('customers').select(columns, { count: 'exact' }).eq('lifecycle_stage', q.stage);
+    let query = this.db.from('customers').select(columns, { count: 'exact', head: !!only }).eq('lifecycle_stage', q.stage);
     if (q.mine) query = query.eq('owner_id', actorId);
     if (q.ownerId) query = query.eq('owner_id', q.ownerId);
     // Sub-department scope (e.g. Wabastore Sales): the teams of that division in the department. Never matched by name.
     if (q.departmentId && q.division) {
-      const teams = unwrap(await this.db.from('teams').select('id').eq('department_id', q.departmentId).eq('division', q.division)) as { id: string }[];
-      if (!teams.length) return { items: [], page: q.page, pageSize: q.pageSize, total: 0 };
-      query = query.in('team_id', teams.map(t => t.id));
+      const teamIds = only?.teamIds ?? (await this.divisionTeamIds(q.departmentId, q.division));
+      if (!teamIds.length) return { items: [], page: q.page, pageSize: q.pageSize, total: 0 };
+      query = query.in('team_id', teamIds);
     } else if (q.departmentId) {
       query = query.eq('department_id', q.departmentId);
     }
@@ -357,6 +366,11 @@ export class PipelineRepository {
     if (q.handover) query = query.eq('onboarding_filter.handover_stage', q.handover);
     if (q.handoverMine) query = query.eq(q.handoverMine === 'TEAM_LEAD' ? 'onboarding_filter.team_lead_id' : 'onboarding_filter.team_member_id', actorId);
 
+    if (only) {
+      const { error, count } = await query;
+      unwrap({ data: null, error });
+      return { items: [], page: q.page, pageSize: q.pageSize, total: count ?? 0 };
+    }
     const sort = SORTS[q.sort];
     const { data, error, count } = await query
       .order(sort.column, { ascending: sort.ascending, nullsFirst: false })

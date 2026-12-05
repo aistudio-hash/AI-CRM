@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useCallback, useContext, useState, useEffect } from 'react';
 import { Lead, DepartmentId, LeadSourceId } from '../types/crm';
 import { INITIAL_LEADS } from '../data/initialLeads';
 import { LEAD_SOURCE_LIST } from '../data/leadSources';
@@ -265,9 +265,16 @@ interface LeadStoreContextType {
 }
 
 const LeadStoreContext = createContext<LeadStoreContextType | undefined>(undefined);
+/** Tells the provider that a screen which shows these leads is open (see `needed` in the provider). */
+const LeadStoreNeededContext = createContext<() => void>(() => undefined);
 
 export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [duplicateAnomaly, setDuplicateAnomaly] = useState<DuplicateAnomaly | null>(null);
+  // The latest inbound leads are read from the database, and followed live, only once a screen that shows them has been opened (the older
+  // department panels, about a dozen screens). It used to happen for everybody at sign-in: one read of 100 rows and one live channel that
+  // most people (Accounts, HR, Support, the role dashboards) never used. Once needed it stays on for the rest of the session, as before.
+  const [needed, setNeeded] = useState(false);
+  const markNeeded = useCallback(() => setNeeded(true), []);
 
   const [leads, setLeads] = useState<Lead[]>(() => {
     const saved = localStorage.getItem('unified_crm_leads');
@@ -484,6 +491,7 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   // 1. Supabase Realtime Cloud Listener & Inbound Stream
   useEffect(() => {
+    if (!needed) return;
     const supabase = getSupabase();
     if (!supabase) return;
 
@@ -607,7 +615,7 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       authListener.subscription.unsubscribe();
       supabase.removeChannel(channel);
     };
-  }, []);
+  }, [needed]);
 
   // 2. Real-Time Server-Sent Events Listener (Local Development Fallback)
   useEffect(() => {
@@ -781,6 +789,7 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const toggleAutoSimulation = () => setIsAutoSimulating(prev => !prev);
 
   return (
+    <LeadStoreNeededContext.Provider value={markNeeded}>
     <LeadStoreContext.Provider
       value={{
         leads,
@@ -798,11 +807,15 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     >
       {children}
     </LeadStoreContext.Provider>
+    </LeadStoreNeededContext.Provider>
   );
 };
 
 export const useLeadStore = () => {
   const context = useContext(LeadStoreContext);
   if (!context) throw new Error('useLeadStore must be used within LeadStoreProvider');
+  // a screen that uses the leads is open: the provider starts reading and following them (once)
+  const markNeeded = useContext(LeadStoreNeededContext);
+  useEffect(() => { markNeeded(); }, [markNeeded]);
   return context;
 };

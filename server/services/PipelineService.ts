@@ -155,8 +155,10 @@ export class PipelineService {
   /** (20270322000100) Per tag, how many of the caller's leads match the other filters (one count each, read as the caller). */
   async tagCounts(actor: Actor, query: unknown): Promise<Record<string, number>> {
     const { countTags, ...rest } = parse(pipelineTagCountsQuerySchema, query);
+    // the division's teams are looked up once for all the tags; each count then asks for the number only (no row, no joined detail)
+    const teamIds = rest.departmentId && rest.division ? await this.repo.divisionTeamIds(rest.departmentId, rest.division) : undefined;
     const entries = await Promise.all(countTags.map(async id => {
-      const r = await this.repo.list({ ...rest, leadTagIds: [id], page: 1, pageSize: 1 }, actor.id);
+      const r = await this.repo.list({ ...rest, leadTagIds: [id], page: 1, pageSize: 1 }, actor.id, { count: true, teamIds });
       return [id, r.total] as const;
     }));
     return Object.fromEntries(entries);

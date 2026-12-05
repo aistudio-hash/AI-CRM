@@ -12,8 +12,8 @@ Documents: `ARCHITECTURE_AUDIT.md` (findings and issue ids), `PERFORMANCE_BASELI
 | --- | --- |
 | 0. Safety and environment | **Done** for the repository. Production / staging isolation, backups and server access: **not verified** (no access) |
 | 1. Audit and baseline | **Done** from code and a scratch database. Live baseline: **waiting** for the diagnostics |
-| 2. High-impact improvements | **First batch done** (below) |
-| 3. Frontend | Started (tickets hook, stale-answer guards). Bundle and boot work not started |
+| 2. High-impact improvements | **Batch 1 merged** (#412); batch 2 below |
+| 3. Frontend | Batch 2: pages loaded on demand in six dashboards, shared downloads for tickets and tasks, legacy leads only where shown. Boot endpoint, Support Member / Team Member dashboards and the shell not started |
 | 4. Backend and database structure | Not started |
 | 5. Security hardening | SEC-04 fixed. SEC-01 to SEC-03 need the owner. Rest not started |
 | 6. Crocodial | CROC-01 to CROC-03 fixed. CROC-04 to CROC-06 not started |
@@ -77,6 +77,40 @@ matter. Rollback is described at the top of each file.
 
 Recorded in the pull request description (typecheck, build, unit, database, API suites), with results.
 
+## Batch 2 (pull request into `staging`, December 2026)
+
+Batch 1 was merged as #412. Its two migrations still have to be run by the owner (testing database first).
+
+### What changed (code only, **no migration**)
+
+| Issue | Change | Files |
+| --- | --- | --- |
+| FE-02 | Pages opened from the menu are downloaded when first opened, in six dashboards (Sales Head, Unified, Department Head, Support Lead, Accounts, Telecaller); the Team Lead, Support Member and Team Member dashboards render their pages differently and are not converted yet. The landing page of each dashboard and sections inside a page stay normal imports, so the first screen does not wait twice | `src/lib/lazyPage.tsx`, the dashboards |
+| FE-02 | JSZip is fetched when a spreadsheet is first read or written | `src/lib/loadJsZip.ts`, `src/lib/xlsxReader.ts`, `xlsxWorkbook.ts`, `xlsxWriter.ts` |
+| FE-01 | Ticket lists and task lists of one tab that ask at the same moment share one download (`useTickets` has 13 call sites, `useWorkTasks` 21). Nothing is kept once the download ends. A reload after the person's own change never reuses a download that started before it | `src/lib/sharedLoad.ts`, `src/lib/support.ts`, `src/lib/workTasks.ts` |
+| FE-03 | The legacy lead store reads the latest 100 `crm_leads` and opens its live channel only once a screen that shows them is opened (it was for everybody at sign-in) | `src/context/LeadStoreContext.tsx` |
+| API-02 | Tag counts: each count asks for the number only (no row, no joined detail), and the division's teams are looked up once for all tags | `server/repositories/PipelineRepository.ts`, `server/services/PipelineService.ts` |
+| API-07 | The server's own Supabase clients have a deadline: 60 s for the service role (`SERVICE_QUERY_TIMEOUT_MS`), 20 s for token checks | `server/db/supabase.ts` |
+
+Measured (build, gzip, total before a landing screen is usable): Sales Head 771 → 524 KB, Unified 737 → 529 KB, Department Head
+718 → 488 KB, Support Lead 689 → 510 KB, Accounts 452 → 332 KB, Telecaller 428 → 382 KB. Details in `PERFORMANCE_BASELINE.md` §2.1.
+
+### Tests added
+
+`supabase/tests/shared_load.test.ts` (14 checks: sharing, nothing kept, fresh requests, failures, and that both hooks use it).
+
+### Decisions made, and why
+
+- **API-02 was re-rated from P1 to P2.** The tag counts run only when somebody opens the tag filter, not on every load of the leads
+  page, so the cheap fix (count-only queries) was made and the grouped function was not.
+- **SEC-09 is not planned**: moving client rate limits to the database would add a round trip to every client request.
+- **SEC-12 waits** for a check that Crocodial never redirects in normal use.
+- **SEC-05 (Google Calendar connect) was not changed**: the fix alters the OAuth hand-over and cannot be tested here against Google; it
+  needs a session on the testing environment with a real Google account.
+- **A page's "Loading" line**: a page opened for the first time shows it for the moment its code arrives; the dashboard's frame and menu
+  stay. After a release, a tab that still has the old version reloads itself as it already did for other on-demand code
+  (`src/lib/chunkReload.ts`).
+
 ## Outstanding risks
 
 - SEC-01, SEC-02, SEC-03 depend on live configuration and need the owner today.
@@ -104,4 +138,5 @@ Recorded in the pull request description (typecheck, build, unit, database, API 
 
 ## Next steps
 
-Roadmap §3 "Phase 3: next, in this order". The first three: run the diagnostics; close SEC-01 to SEC-03; API-02.
+Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
+to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.

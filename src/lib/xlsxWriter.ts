@@ -1,4 +1,4 @@
-import JSZip from 'jszip';
+import { loadJsZip } from './loadJsZip';
 
 /**
  * A small .xlsx writer for the browser (the counterpart of xlsxReader): one sheet of text cells, the first row in bold, set column widths.
@@ -29,7 +29,7 @@ export async function writeXlsx(sheetName: string, rows: string[][], widths: num
     })
     .join('');
   const cols = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
-  const zip = new JSZip();
+  const zip = new (await loadJsZip())();
   zip.file('[Content_Types].xml',
     '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
     '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
