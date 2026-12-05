@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { isUnifiedDepartment } from './lib/auth/departmentRoles';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { DepartmentProvider, useDepartments } from './context/DepartmentContext';
 import { LeadStoreProvider } from './context/LeadStoreContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -839,6 +840,7 @@ export function App() {
   return (
     <DepartmentProvider>
       <AuthProvider>
+        <ThemeProvider>
         <TabProvider>
           <LeadStoreProvider>
             <NotificationProvider>
@@ -854,6 +856,7 @@ export function App() {
             </NotificationProvider>
           </LeadStoreProvider>
         </TabProvider>
+        </ThemeProvider>
       </AuthProvider>
     </DepartmentProvider>
   );

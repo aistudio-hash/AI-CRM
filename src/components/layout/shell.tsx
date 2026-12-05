@@ -1,6 +1,7 @@
 import { ScopeBar } from '../scope/ScopeBar';
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Bug, CalendarDays, ChevronDown, Clock3, Crown, LogOut, Megaphone, Menu, Wallet, X } from 'lucide-react';
+import { BookOpen, Bug, CalendarDays, ChevronDown, Clock3, Crown, LogOut, Megaphone, Menu, Moon, Sun, Wallet, X } from 'lucide-react';
+import { toggleTheme, useTheme } from '../../lib/theme';
 import { DOCUMENTATION_ROUTE } from '../../lib/documentation';
 import { closeMenu, toggleMenu, useMenu } from './menuState';
 import { attendanceRequested } from '../attendance/attendanceEvents';
@@ -307,6 +308,28 @@ export const SignOutButton: React.FC<{ onClick: () => void }> = ({ onClick }) =>
   </button>
 );
 
+/**
+ * Light / Dark Mode switch (src/lib/theme.ts): a sun in Dark Mode, a moon in Light Mode, crossfading as it switches. In the top bar of every
+ * dashboard, beside Sign out; the choice is remembered for the signed-in person.
+ */
+export const ThemeToggle: React.FC = () => {
+  const dark = useTheme() === 'dark';
+  const label = dark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      title={label}
+      aria-label={label}
+      aria-pressed={dark}
+      className="relative shrink-0 w-10 h-10 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 flex items-center justify-center transition-colors"
+    >
+      <Sun className={`absolute w-[18px] h-[18px] transition-all duration-300 ${dark ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-50'}`} strokeWidth={1.9} aria-hidden="true" />
+      <Moon className={`absolute w-[18px] h-[18px] transition-all duration-300 ${dark ? 'opacity-0 rotate-90 scale-50' : 'opacity-100 rotate-0 scale-100'}`} strokeWidth={1.9} aria-hidden="true" />
+    </button>
+  );
+};
+
 /** The signed-in person: initials, name and role. */
 export const UserChip: React.FC<{ name: string; role: string }> = ({ name, role }) => (
   <div className="flex items-center gap-2.5 pl-2.5 ml-1">
@@ -357,6 +380,7 @@ export const TopBar: React.FC<{
       {/* global search (Ctrl / Cmd + K): the same palette from the keyboard, this field, or the phone's search icon */}
       <GlobalSearchTrigger />
       {actions}
+      <ThemeToggle />
       {user && <UserChip name={user.name} role={user.role} />}
       {onSignOut && <SignOutButton onClick={onSignOut} />}
     </div>

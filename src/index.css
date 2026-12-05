@@ -12,8 +12,8 @@
 
 body {
   font-family: var(--font-body);
-  background-color: #F5F7F3;
-  color: #151F17;
+  background-color: rgb(var(--c-slate-50));
+  color: rgb(var(--c-slate-900));
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
@@ -94,11 +94,11 @@ code, pre, kbd {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C5D3BC;
+  background: rgb(var(--c-slate-300));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #8F9E8D;
+  background: rgb(var(--c-slate-400));
 }
 .app-nav::-webkit-scrollbar-thumb,
 .app-nav ::-webkit-scrollbar-thumb {
@@ -107,10 +107,10 @@ code, pre, kbd {
 
 /* Glassmorphism Premium Light Panel */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgb(var(--c-card) / 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #DFE6DC;
+  border: 1px solid rgb(var(--c-slate-200));
   box-shadow: 0 1px 3px rgba(21, 41, 31, 0.05);
 }
 
@@ -119,8 +119,8 @@ code, pre, kbd {
 }
 
 .glass-panel-hover:hover {
-  background: #FFFFFF;
-  border-color: #A3C9A9;
+  background: rgb(var(--c-card));
+  border-color: rgb(var(--c-blue-300));
   transform: translateY(-2px);
   box-shadow: 0 8px 24px rgba(21, 41, 31, 0.08);
 }
@@ -368,8 +368,8 @@ code, pre, kbd {
  * that sets its own class (a row colour, a hover, a transition) keeps it, and these only fill the gaps.
  */
 ::selection {
-  background: #DFF0E2;
-  color: #151F17;
+  background: rgb(var(--c-blue-100));
+  color: rgb(var(--c-slate-900));
 }
 /* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
 :where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
@@ -379,7 +379,7 @@ code, pre, kbd {
   color-scheme: light;
 }
 :where(input, select, textarea)::placeholder {
-  color: #8F9E8D;
+  color: rgb(var(--c-slate-400));
   opacity: 1;
 }
 /* calm colour changes on every control */
@@ -399,4 +399,28 @@ code, pre, kbd {
   :where(button, a, input, select, textarea, summary) {
     transition: none;
   }
+}
+
+/*
+ * Light and Dark Mode (src/lib/theme.ts, docs/MOBILE_UI_GUIDELINES.md "Light and Dark Mode"). The colours above read the theme variables
+ * from tailwind.config.js; these are the few values that have no colour class of their own.
+ */
+html[data-theme='dark'] :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+  color-scheme: dark;
+}
+html[data-theme='dark'] :where(main tbody tr:not([class*='bg-'])):hover {
+  background-color: #18231C;
+}
+html[data-theme='dark'] .glass-panel,
+html[data-theme='dark'] .glass-panel-hover:hover {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+/* while the theme switches, every colour fades over a quarter second instead of jumping (removed again after the switch) */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition-property: background-color, color, border-color, fill, stroke, outline-color !important;
+  transition-duration: 250ms !important;
+  transition-timing-function: ease-out !important;
 }
