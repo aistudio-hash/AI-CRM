@@ -7,9 +7,9 @@ const check = (ok, label, extra) => { if (!ok) { console.error('FAILED:', label,
 const throws = async fn => { try { await fn(); return null; } catch (e) { return e.message; } };
 
 // ---- production guard
-check(/production/i.test(await throws(() => assertNotProduction('https://sawufdziibpsmpxyerqe.supabase.co', 'sawufdziibpsmpxyerqe.supabase.co'))), 'the worker refuses to run against the production host');
+check(/production/i.test(await throws(() => assertNotProduction('https://supabase.amuwacorporation.com', 'supabase.amuwacorporation.com'))), 'the worker refuses to run against the production host (the self-hosted server)');
 check(/PRODUCTION_SUPABASE_HOST/.test(await throws(() => assertNotProduction('https://x.supabase.co', ''))), 'the worker refuses to run when the production host is not declared');
-check(await throws(() => assertNotProduction('https://efjjomtcfwffswgbuobe.supabase.co', 'sawufdziibpsmpxyerqe.supabase.co')) === null, 'a test project host is accepted');
+check(await throws(() => assertNotProduction('https://efjjomtcfwffswgbuobe.supabase.co', 'supabase.amuwacorporation.com')) === null, 'a test project host is accepted');
 
 // ---- database calls
 const calls = [];

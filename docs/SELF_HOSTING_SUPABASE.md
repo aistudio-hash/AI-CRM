@@ -126,3 +126,51 @@ same work.
 | Check the backup alert and the uptime monitor | daily (a glance) |
 | Security updates (automatic) and a look at disk/memory | weekly |
 | Restore drill; Supabase image upgrade after a backup | monthly |
+
+## 8. After the move: nothing may still use the old Supabase project
+
+**Symptom.** In the browser's console, sign-in requests still go to the old project, `https://<old ref>.supabase.co/auth/v1/...`:
+`/auth/v1/token?grant_type=refresh_token` answers 400, `/auth/v1/logout` 403, and the CRM's own calls (`/api/v1/me`, `/api/v1/departments`,
+`/api/v1/me/client`) answer 401.
+
+**Why.** The address the browser signs in at (`VITE_SUPABASE_URL`) is built into the frontend when it is built; the API checks every token
+with its own `SUPABASE_URL`. When the two name different servers, sign-in happens at the old one, the API refuses its tokens (401), and the
+CRM's "renew the session, else sign out" step then fails at the old server too (400, 403). Signing in again cannot help. There are two ways
+to get there:
+
+1. **A tab opened before the switch-over** still runs the previous build: a single-page app keeps its code until the page is reloaded. A
+   reload (or closing the tab) fixes it. The CRM now does this itself (`src/lib/supabaseServer.ts`): when the API refuses a token, the tab
+   compares its Supabase server with the one `/api/v1/health` reports (`supabaseHost`) and, if they differ, reloads once to get the current
+   build. If the build is still wrong after the reload, it shows "this page and the CRM server use different sign-in servers" instead of
+   reloading again. On start it also deletes sessions the browser kept for any other Supabase server (`sb-<old ref>-auth-token`), so no old
+   refresh token stays in the browser. The person's session on the current server is never touched.
+2. **The deployed build still has the old address.** `VITE_SUPABASE_URL` / `VITE_SUPABASE_ANON_KEY` are Cloudflare **Build** variables
+   (Worker → Settings → Build → Variables and secrets), not the runtime "Variables and Secrets" the server reads. Changing them takes effect
+   only with a new build (Deployments → retry the latest, or a new push). The build log names the server:
+   `the frontend will sign in at https://...`.
+
+**Check after every change** (read-only, from any computer; on Node 22 behind a proxy add `NODE_USE_ENV_PROXY=1`):
+
+```bash
+node scripts/cf-smoke.mjs https://crm.amuwacorporation.com --expect=cloudflare --supabase-host=supabase.amuwacorporation.com --old-supabase-host=<old ref>.supabase.co
+```
+
+It reads the exact Supabase address built into the deployed frontend, fails when it is not the server's (`the frontend and the server use
+the same Supabase server`), and reads every script of the site for the old address. Then, signed in, in the browser's DevTools → Network:
+sign-in is `POST https://supabase.amuwacorporation.com/auth/v1/token?grant_type=password`, a renewal is the same address with
+`grant_type=refresh_token`, `/api/v1/me` answers 200, and a filter on `supabase.co` shows nothing.
+
+**Settings outside the code that still name the old project** (each is set where listed, never in the repository):
+
+| Where | Setting | Must now be |
+| --- | --- | --- |
+| Cloudflare → production Worker → Settings → **Build** → Variables | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | the self-hosted server and its anon key (then rebuild) |
+| Cloudflare → production Worker → Variables and Secrets | `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` | the same server |
+| Cloudflare → staging Worker (`ai-crm-staging`) → Variables and Secrets | `PRODUCTION_SUPABASE_HOST` | `supabase.amuwacorporation.com`, so staging still refuses the live database |
+| GitHub → Settings → Secrets → Actions | `PRODUCTION_SUPABASE_HOST` (research worker) | `supabase.amuwacorporation.com` |
+| GitHub → Settings → Secrets → Actions | `SUPABASE_DB_URL` and the `R2_*` secrets (Database backup) | the self-hosted database. Until they are set the nightly run ends green but copies nothing ("not configured yet" in its log) |
+| The computer of anyone who deploys with `npm run cf:deploy` | `.env.local` | the self-hosted values (a local build bakes in the local file) |
+
+Note on section 2: the staff login page offers "Register" (a PENDING account a Department Head approves), which uses Supabase's own e-mail
+sign-up. Closing sign-up (`DISABLE_SIGNUP=true`) also closes that page's registration; decide which you want. Phone sign-up is not used by the
+CRM at all and should stay off (`ENABLE_PHONE_SIGNUP=false`).

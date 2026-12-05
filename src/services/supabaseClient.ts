@@ -1,5 +1,6 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { scopeHeaders } from '../lib/scope/activeScope';
+import { createServerCheck, fetchServerSupabaseHost, forgetOtherSupabaseSessions, recoverFromSupabaseMove, type MoveRecovery } from '../lib/supabaseServer';
 
 /**
  * Browser Supabase client. Configuration comes ONLY from build-time
@@ -40,6 +41,8 @@ let clientInstance: SupabaseClient | null = null;
 
 export function getSupabase(): SupabaseClient | null {
   if (!clientInstance && SUPABASE_URL && SUPABASE_ANON_KEY) {
+    // a session kept for the Supabase server used before a move can never be used by this build: remove it (this server's own is kept)
+    forgetOtherSupabaseSessions(SUPABASE_URL);
     clientInstance = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
       auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true },
       realtime: { params: { eventsPerSecond: 10 } },
@@ -47,6 +50,16 @@ export function getSupabase(): SupabaseClient | null {
     });
   }
   return clientInstance;
+}
+
+const checkServer = createServerCheck({ browserUrl: () => SUPABASE_URL, serverHost: () => fetchServerSupabaseHost() });
+
+/**
+ * Called when the API refuses a token, before renewing the session: if this build names a different Supabase server than the API uses (a
+ * tab opened before the CRM moved), the page reloads once to get the current build instead of renewing or signing out at the old server.
+ */
+export function recoverIfSupabaseMoved(): Promise<MoveRecovery> {
+  return recoverFromSupabaseMove(checkServer);
 }
 
 /** Like getSupabase() but throws a clear error when env vars are missing. */

@@ -4,7 +4,8 @@ import type { HeadDivision, MyDepartmentScopes, Profile } from '../../shared/con
 import { AuthUser, DepartmentId, UserSession, Department } from '../types/crm';
 import { sessionManager } from '../services/sessionManager';
 import { useDepartments } from './DepartmentContext';
-import { getSupabase } from '../services/supabaseClient';
+import { getSupabase, recoverIfSupabaseMoved } from '../services/supabaseClient';
+import { SUPABASE_MISMATCH_NOTICE } from '../lib/supabaseServer';
 import { hrApi, meApi, signInReportApi } from '../lib/api/endpoints';
 import { officeToday } from '../lib/officeTime';
 import { errorMessage } from '../lib/api/client';
@@ -246,6 +247,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   // API signals: session expired / account deactivated while using the app
   useEffect(() => {
     const onUnauthenticated = () => void (async () => {
+      // A tab still running the build from before the CRM moved to another Supabase server: its tokens come from the old server, so renewing or
+      // signing in again there can never satisfy the API. Load the current build instead (once); report it if that did not help.
+      const moved = await recoverIfSupabaseMoved();
+      if (moved === 'reloading') return;
+      if (moved === 'misconfigured') setAccountNotice(SUPABASE_MISMATCH_NOTICE);
       if (await sendClientToDashboard()) return; // a customer's token is not valid for staff routes; do not sign them out
       const supabase = getSupabase();
       if (!supabase) return;

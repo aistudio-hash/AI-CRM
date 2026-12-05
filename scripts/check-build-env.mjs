@@ -28,4 +28,5 @@ if (problems.length) {
   console.error('\nSet them under the Worker -> Settings -> Build -> Variables and secrets (public values only), then build again. See docs/DEPLOYMENT_CLOUDFLARE.md, step B1.\n');
   process.exit(1);
 }
-console.log('build env: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set');
+// Named in the build log, so a deployment can be checked against the server's Supabase (GET /api/v1/health, "supabaseHost"): they must match.
+console.log(`build env: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY are set; the frontend will sign in at ${url.replace(/\/+$/, '')}`);

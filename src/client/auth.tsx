@@ -1,7 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientProfile } from '../../shared/contracts';
 import { ApiError } from '../lib/api/client';
-import { getSupabase } from '../services/supabaseClient';
+import { getSupabase, recoverIfSupabaseMoved } from '../services/supabaseClient';
+import { SUPABASE_MISMATCH_NOTICE } from '../lib/supabaseServer';
 import { clientApi } from './api';
 
 /**
@@ -60,7 +61,14 @@ export const ClientAuthProvider: React.FC<{ children: React.ReactNode }> = ({ ch
         await forceSignOut(e instanceof ApiError && e.status === 403 ? 'This sign-in is not a client account. Staff sign in on the main CRM page.' : '');
       }
     })();
-    const onUnauthenticated = () => { void forceSignOut('Your session has expired. Please sign in again.'); };
+    // a tab built for another Supabase server (opened before the CRM moved) reloads to get the current build instead of being signed out
+    const onUnauthenticated = () => {
+      void (async () => {
+        const moved = await recoverIfSupabaseMoved();
+        if (moved === 'reloading') return;
+        await forceSignOut(moved === 'misconfigured' ? SUPABASE_MISMATCH_NOTICE : 'Your session has expired. Please sign in again.');
+      })();
+    };
     window.addEventListener('crm:unauthenticated', onUnauthenticated);
     return () => { mounted.current = false; window.removeEventListener('crm:unauthenticated', onUnauthenticated); };
   }, [forceSignOut]);

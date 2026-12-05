@@ -16,9 +16,10 @@ import fs from 'node:fs';
 
 const NOTE = 'QA test client for Business Associate research. Remove with scripts/staging/ba-qa-clients.mjs --remove.';
 const TELECALLER = 'qa.telecaller@example.com', BA = 'qa.business.associate@example.com';
-const PRODUCTION_HOSTS = ['amuwacorporation.supabase.co']; // the worker's same guard: never write test data into the live CRM
+// the worker's same guard: never write test data into the live CRM (its self-hosted Supabase, and PRODUCTION_SUPABASE_HOST when it is set)
+const PRODUCTION_HOSTS = ['supabase.amuwacorporation.com', (process.env.PRODUCTION_SUPABASE_HOST || '').trim().toLowerCase()].filter(Boolean);
 
-const URL_ = (process.env.SUPABASE_URL || '').replace(/\/+$/, ''), KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const URL_ = (process.env.SUPABASE_URL || '').replace(/\/+$/, '').toLowerCase(), KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
 if (!URL_ || !KEY) { console.error('Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (staging project).'); process.exit(1); }
 if (process.env.CRM_ENVIRONMENT !== 'staging' || PRODUCTION_HOSTS.some(h => URL_.includes(h)) || /prod/i.test(URL_)) {
   console.error('Not the staging environment (CRM_ENVIRONMENT must be "staging"). Nothing was written.'); process.exit(2);
