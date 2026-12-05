@@ -6,6 +6,7 @@ import { errorMessage } from '../../lib/api/client';
 import { auditApi } from '../../lib/api/endpoints';
 import { PageTitle } from '../layout/shell';
 import { Card, fieldCls, ghostBtn, LoadingLine } from '../tasks/head/headParts';
+import { useLatestRequest } from '../../lib/latestRequest';
 
 /**
  * Security & Audit Logs: who did what, when, and whether it worked or was refused. Read-only: nothing here edits or deletes an event
@@ -74,22 +75,27 @@ export const SecurityAuditLogs: React.FC = () => {
     return () => clearTimeout(t);
   }, [typed]);
 
+  const latest = useLatestRequest();
   const load = useCallback(() => {
+    // only the newest request may fill the list: an older answer that arrives late is dropped
+    const isCurrent = latest();
     setRows(null);
     auditApi
       .search({ page, pageSize: PAGE_SIZE, q: q || undefined, action: action || undefined, outcome: outcome || undefined, from: from || undefined, to: to || undefined })
       .then(
         r => {
+          if (!isCurrent()) return;
           setRows(r.items);
           setTotal(r.total);
           setError(null);
         },
         e => {
+          if (!isCurrent()) return;
           setError(errorMessage(e));
           setRows([]);
         }
       );
-  }, [page, q, action, outcome, from, to]);
+  }, [page, q, action, outcome, from, to, latest]);
   useEffect(load, [load]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

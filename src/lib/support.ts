@@ -534,7 +534,14 @@ export function useTickets(teamIds?: string[]): TicketData {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const reload = useCallback(async () => {
+  // Own read markers (RLS: a person only sees their own rows). Marking one ticket read changes only this small list, so it is re-read
+  // on its own instead of re-downloading every ticket and its history.
+  const reloadReads = useCallback(async () => {
+    const r = await db().from('support_ticket_reads').select('ticket_id, read_at');
+    if (!r.error) setReads(new Map((r.data || []).map((x: any) => [x.ticket_id as string, x.read_at as string])));
+  }, []);
+
+  const load = useCallback(async () => {
     try {
       // Overdue tickets move up a level (RM -> Team Lead -> Department Head) before the list is read. The database
       // also does this every 5 minutes on its own schedule; this only makes a screen that opens exactly at the deadline current.
@@ -547,23 +554,27 @@ export function useTickets(teamIds?: string[]): TicketData {
       const none = ['00000000-0000-0000-0000-000000000000'];
       let tq = db().from('support_tickets').select('*').order('updated_at', { ascending: false }).limit(1000);
       if (teamIds) tq = tq.in('team_id', teamIds.length ? teamIds : none);
-      const t = await tq;
-      const scopedIds = teamIds ? (t.data || []).map((r: any) => r.id) : null;
-      let uq = db().from('support_ticket_updates').select('*').order('created_at', { ascending: true }).limit(5000);
-      if (scopedIds) uq = uq.in('ticket_id', scopedIds.length ? scopedIds : none);
-      const u = await uq;
-      const firstError = t.error || u.error;
-      if (firstError) throw new Error(cleanDbError(firstError.message));
+      const updatesOf = (scopedIds: string[] | null) => {
+        let uq = db().from('support_ticket_updates').select('*').order('created_at', { ascending: true }).limit(5000);
+        if (scopedIds) uq = uq.in('ticket_id', scopedIds.length ? scopedIds : none);
+        return uq;
+      };
+      // Reads that do not depend on each other travel together: the tickets, the read markers and (when not narrowed to some teams) the
+      // history go out at once; the customers' names (and the history of a narrowed list) need the tickets' ids, so they follow together.
+      const readsDone = reloadReads().catch(() => undefined);
+      const allUpdates = teamIds ? null : updatesOf(null);
+      const [t, uAll] = await Promise.all([tq, allUpdates]);
       const rows = t.data || [];
       const ids = [...new Set(rows.map((r: any) => r.customer_id))];
+      const [u, c] = await Promise.all([
+        uAll ?? updatesOf(rows.map((r: any) => r.id)),
+        ids.length ? db().from('customers').select('id, name, customer_code, company, phone, email').in('id', ids) : null
+      ]);
+      const firstError = t.error || u.error;
+      if (firstError) throw new Error(cleanDbError(firstError.message));
       const cust = new Map<string, CustomerInfo>();
-      if (ids.length) {
-        const { data } = await db().from('customers').select('id, name, customer_code, company, phone, email').in('id', ids);
-        (data || []).forEach((c: any) => cust.set(c.id, { name: c.name, code: c.customer_code, company: c.company, phone: c.phone, email: c.email }));
-      }
-      // own read markers (RLS: a person only sees their own rows)
-      const r = await db().from('support_ticket_reads').select('ticket_id, read_at');
-      setReads(new Map((r.data || []).map((x: any) => [x.ticket_id as string, x.read_at as string])));
+      (c?.data || []).forEach((x: any) => cust.set(x.id, { name: x.name, code: x.customer_code, company: x.company, phone: x.phone, email: x.email }));
+      await readsDone;
       setTickets(rows.map((r: any) => toTicket(r, cust)));
       setUpdates((u.data || []).map(toUpdateRow));
       setError(null);
@@ -573,14 +584,39 @@ export function useTickets(teamIds?: string[]): TicketData {
       setLoading(false);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [teamKey]);
+  }, [teamKey, reloadReads]);
+
+  // One load at a time: a burst of reasons to reload (two tables changing together, the tab getting both "focus" and "visible" when it
+  // comes back) joins the load in flight and causes at most one more after it, instead of one full download each.
+  const flight = useRef<{ running: Promise<void> | null; again: boolean }>({ running: null, again: false });
+  // the newest loader: a load that started for one team selection finishes, and the one that follows it reads the selection of now
+  const latestLoad = useRef(load);
+  latestLoad.current = load;
+  const reload = useCallback((): Promise<void> => {
+    const f = flight.current;
+    if (f.running) {
+      f.again = true;
+      return f.running;
+    }
+    f.running = (async () => {
+      try {
+        do {
+          f.again = false;
+          await latestLoad.current();
+        } while (f.again);
+      } finally {
+        f.running = null;
+      }
+    })();
+    return f.running;
+  }, []);
 
   useEffect(() => {
     void reload();
-  }, [reload]);
+  }, [reload, teamKey]);
   useRealtime('support_tickets', () => void reload());
   useRealtime('support_ticket_updates', () => void reload());
-  useRealtime('support_ticket_reads', () => void reload());
+  useRealtime('support_ticket_reads', () => void reloadReads());
   // No timer: a tab that comes back into view catches up (SLA deadlines may have passed meanwhile).
   useEffect(() => {
     const onVisible = () => document.visibilityState === 'visible' && void reload();

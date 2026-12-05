@@ -4,6 +4,7 @@ import { INITIAL_LEADS } from '../data/initialLeads';
 import { LEAD_SOURCE_LIST } from '../data/leadSources';
 import { DEPARTMENTS } from '../data/departments';
 import { getSupabase } from '../services/supabaseClient';
+import { LEADS_FORGOTTEN_EVENT } from '../lib/leadCache';
 
 export interface DuplicateAnomaly {
   customer: string;
@@ -352,6 +353,14 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     localStorage.setItem('unified_crm_leads', JSON.stringify(leads));
   }, [leads]);
 
+  // Signing out forgets the leads kept in this browser (src/lib/leadCache.ts): the stored copy is removed there, the list in memory here,
+  // so the next person who signs in on this computer starts with an empty list and sees only what the database lets them read.
+  useEffect(() => {
+    const forget = () => setLeads([]);
+    window.addEventListener(LEADS_FORGOTTEN_EVENT, forget);
+    return () => window.removeEventListener(LEADS_FORGOTTEN_EVENT, forget);
+  }, []);
+
   const clearDuplicateAnomaly = () => setDuplicateAnomaly(null);
 
   // Live Webhook Ingestion Engine: strictly unique, non-duplicate, verified real customer leads
@@ -536,6 +545,17 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
 
     hydrateCloudLeads();
+    // The effect runs once, usually on the sign-in page where the read above is skipped: read again when somebody signs in (once per
+    // person; Supabase repeats SIGNED_IN when a tab regains focus), so the list no longer needs a page reload to appear.
+    let hydratedFor: string | null = null;
+    void supabase.auth.getSession().then(({ data }) => { hydratedFor = data.session?.user.id ?? null; });
+    const { data: authListener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT') hydratedFor = null;
+      if (event !== 'SIGNED_IN' || !session || hydratedFor === session.user.id) return;
+      hydratedFor = session.user.id;
+      // outside the auth callback: a Supabase call made inside it would wait for the lock the callback itself holds
+      setTimeout(() => void hydrateCloudLeads(), 0);
+    });
 
     // Live WebSocket Subscription: 0-second latency real-time push from external webhooks & n8n
     const channel = supabase
@@ -584,6 +604,7 @@ export const LeadStoreProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
 
     return () => {
+      authListener.subscription.unsubscribe();
       supabase.removeChannel(channel);
     };
   }, []);

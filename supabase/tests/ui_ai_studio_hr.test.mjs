@@ -206,10 +206,10 @@ try {
   await page.waitForSelector('text=Write at least 10 words (5 more needed).');
   check(await page.evaluate(() => window.__posts.length) === 0, 'below 10 words in Work Completed nothing is sent, and the form says how many are needed');
   await page.fill('#ai-dr-workCompleted', 'Worked on the onboarding screens and fixed the two layout bugs');
-  await page.fill('#ai-dr-pendingWork', Array.from({ length: 151 }, (_, i) => `w${i}`).join(' '));
-  check((await page.innerText('[data-testid="report-count-pendingWork"]')) === '151 / 150 words' && /1 word over the limit/.test(await page.innerText('[data-testid="report-word-fields"]'))
+  await page.fill('#ai-dr-pendingWork', Array.from({ length: 101 }, (_, i) => `w${i}`).join(' '));
+  check((await page.innerText('[data-testid="report-count-pendingWork"]')) === '101 / 100 words' && /1 word over the limit/.test(await page.innerText('[data-testid="report-word-fields"]'))
     && await page.isDisabled('[data-testid="daily-submit"]'),
-    'Work Pending over 150 words: the counter says so and Submit is disabled');
+    'Work Pending over 100 words (20270401000100): the counter says so and Submit is disabled');
   await page.fill('#ai-dr-pendingWork', 'Tests for the screens');
   check(!(await page.isDisabled('[data-testid="daily-submit"]')), 'within the limits Submit is enabled (the description is no longer needed)');
   await page.click('[data-testid="daily-submit"]');

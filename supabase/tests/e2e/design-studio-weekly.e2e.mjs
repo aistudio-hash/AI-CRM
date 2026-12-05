@@ -98,7 +98,7 @@ const [{ id: daily }] = await q(`select id from public.work_reports where author
 const lead = await login('tara.ds.e2e@amuwa.com');
 await navTo(lead, /^\s*Daily Reports/);
 await wait(lead, '[data-testid="reports-workspace"]', 'the Team Lead\'s Daily Reports page did not open');
-await tab(lead, /^Team Member Reports/).click();
+await tab(lead, /^Review Queue/).click();   // (20270401000100) the optional reviews
 await waitText(lead, /Poster series/, 'the Team Lead does not see the member\'s report');
 await lead.getByRole('button', { name: 'Open report Poster series' }).click();
 await wait(lead, '[data-testid="report-detail"]', 'the report did not open for the Team Lead');

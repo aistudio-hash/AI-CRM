@@ -1,0 +1,209 @@
+# Architecture audit (December 2026)
+
+The Phase 0 and Phase 1 result of the architecture, performance and security initiative: how the CRM is really built today, what is
+sound and should stay, and a prioritised register of what to improve. Measurements are in `PERFORMANCE_BASELINE.md`, the plan in
+`OPTIMISATION_ROADMAP.md`, the server side in `SELF_HOSTED_SUPABASE_OPERATIONS.md`, and what has been done so far in
+`IMPLEMENTATION_PROGRESS.md`.
+
+**How to read the evidence.** Every statement is marked by where it comes from:
+
+- **Code**: read in the repository at the commit this branch started from (`staging`, 5 Dec 2026).
+- **Scratch database**: a local PostgreSQL 16 built from all 357 migrations, with the test suite's fixtures. Reproducible.
+- **Inferred**: follows from the code but was not observed running.
+- **Not verified**: needs the live system. The live CRM, the test site, `supabase.amuwacorporation.com` and the Contabo server were
+  **not reachable** from where this audit ran, so nothing in this document is a production measurement.
+
+## 1. Phase 0: what was verified first
+
+| Check | Result |
+| --- | --- |
+| Repository | `aistudio-hash/AI-CRM` (not the old `shreya-amuwa` one) |
+| Work branch | `claude/inspiring-ride-1gmlrb`, started from the latest `staging` as `AGENTS.md` requires (the brief suggested `feature/architecture-performance-security-optimisation`; the session's assigned branch was used instead) |
+| Uncommitted work | none; the tree was clean |
+| Ongoing work | `staging` was 9 commits ahead of `main` (colour themes, light and dark mode); nothing else in flight |
+| Release path | pull request into `staging` → test.amuwacorporation.com → the owner releases to `main` → crm.amuwacorporation.com |
+| Migrations | 357 files, applied by hand in the SQL editor; latest on `staging` and `main`: `20270406000300` |
+| Baseline tests | the full database suite passed on the untouched code. The unit suite had failing checks **before any change** (`no_hardcoded_secrets`, `no_native_dialogs`, `notification_category` confirmed on a clean tree; `ai_studio`, `sales_role_dashboards`, `issue_routing`, `performance_sidebar` are in files this branch does not touch); see TEST-01 |
+| Production and staging isolation | by configuration they are separate Workers (`ai-crm`, `ai-crm-staging`) with separate secrets and, per `docs/TESTING_ENVIRONMENT.md`, a separate database. **Not verified** against the live settings |
+
+## 2. Verified technology stack
+
+| Part | What the repository shows |
+| --- | --- |
+| Frontend | React 18.3, Vite 5.4, Tailwind 3.4, TypeScript 5.5. A single-page app with a hand-written router (`src/utils/router.ts`). **No TanStack Query or other data library**: a typed API client (`src/lib/api/client.ts`) and per-screen hooks |
+| API | Hono 4.13, one app (`server/app.ts`) with about 1,050 routes in `server/routes.ts`, layered route → controller → service (Zod) → repository (one database call) |
+| Hosting | One Cloudflare Worker serves the static assets and the API (`wrangler.jsonc`, `worker/entry.ts`), with three cron triggers. `api/` and `vercel.json` are a legacy Vercel path still in the tree |
+| Database access | `@supabase/supabase-js` 2.117 over HTTPS to PostgREST. **There are no direct PostgreSQL connections from the Worker**, so Cloudflare Hyperdrive has nothing to speed up (it pools TCP connections to Postgres; this app never opens one) |
+| Database | PostgreSQL behind self-hosted Supabase. 376 tables, 1,102 indexes, 143 row-security policies, 1,361 public and 1,394 private functions, 245 triggers, 38 tables published to Realtime (scratch database) |
+| Auth | Supabase Auth (GoTrue). The browser signs in directly; the API verifies every request in the database |
+| Files | Cloudflare R2 (Supabase Storage as a fallback driver), signed short-lived links |
+| Other | Sentry, Tesseract (OCR, loaded on demand), pdf-lib, JSZip, Zod 3 |
+
+## 3. Current architecture
+
+```mermaid
+flowchart LR
+  subgraph Browser
+    SPA[React SPA]
+  end
+  subgraph Cloudflare
+    W[Worker ai-crm: static assets + Hono API]
+    CR[Cron: every 5 min, 03:30 and 05:00 UTC]
+    R2[(R2 files)]
+  end
+  subgraph Contabo[Contabo VPS: 4 vCPU, 8 GB]
+    RP[Reverse proxy / TLS]
+    K[Kong gateway]
+    PR[PostgREST]
+    GT[Auth GoTrue]
+    RT[Realtime]
+    PG[(PostgreSQL)]
+  end
+  CD[Crocodial API]
+  SPA -- "1. /api/v1/* with the user's token" --> W
+  SPA -- "2. sign-in, token refresh" --> RP
+  SPA -- "3. websocket: live changes" --> RP
+  SPA -- "4. direct table reads (tickets, tasks, invoices, legacy leads)" --> RP
+  W -- "api_session + 1..n RPC, as the user" --> RP
+  CR --> W
+  W -- "sync, as service role" --> RP
+  W --> CD
+  W --> R2
+  RP --> K --> PR --> PG
+  K --> GT --> PG
+  K --> RT --> PG
+```
+
+**One API request, end to end (code):**
+
+1. The browser calls `/api/v1/...` with `Authorization: Bearer <Supabase access token>`.
+2. The Worker runs the middleware chain (`server/app.ts:85-137`): request id, access log, security headers, CORS, body limit, and a
+   per-address flood limit that is a Cloudflare binding, not a database call.
+3. `authenticateRequest` makes **one** call to `public.api_session` with the caller's own token (`server/auth/authenticate.ts:107`).
+   PostgREST verifies the token's signature and expiry; the function returns the profile, the account status, the active department
+   scope and the rate-limit result. A busy database is answered "busy, try again", never retried three more times.
+4. The handler makes its own database calls, as the caller, so row security applies to everything.
+5. Each of those calls is a separate HTTPS round trip Cloudflare → Contabo. **This is the dominant cost of the design**: the number of
+   round trips per request matters more than the milliseconds any single query takes.
+
+**How the browser gets data (code).** Three different paths exist side by side:
+
+| Path | Used by | Properties |
+| --- | --- | --- |
+| The API client | most screens | identical GETs in flight share one call; only the service catalogue is cached (60 s); no cancellation, no timeout, no retry |
+| Direct Supabase reads from the browser | tickets, work tasks, support invoices, the team-member store, legacy `crm_leads` | bypass the API client's de-duplication; several read up to 1,000 to 5,000 rows with `select('*')` and re-read everything on a live change |
+| Realtime | lists that stay live | well engineered: shared channels, 0.4 to 2 s random delay, nothing while the tab is hidden (`src/lib/realtimeShared.ts`) |
+
+## 4. Strengths to keep
+
+These were checked and should not be redesigned:
+
+- **The database is the security boundary.** Every one of the 376 tables has row security on; no policy is `using (true)`; none of the
+  1,563 `security definer` functions lacks a `search_path`; signed-out visitors can execute exactly three functions and hold no table
+  privilege (scratch database). All API data access uses the caller's own token.
+- **`api_session`**: sign-in check, profile, department scope and rate limit in one round trip, with a fail-fast path when the
+  database is busy.
+- **Thin layering** with one database call per repository method, and a 20-second deadline on every user query.
+- **Crocodial**: every external table is keyed by (connection, external id), so two Admin accounts cannot overwrite each other;
+  page-batched upserts that skip unchanged rows; resumable checkpoints; per-account failure isolation; no browsing path calls Crocodial
+  live; every screen shows when the data was last synced.
+- **Claim-and-lease queues** for every dispatcher, so overlapping cron runs do not double-send.
+- **Shared, paced Realtime channels** and top-level lazy loading of each role's dashboard.
+- **Uploads** verified from the stored object (size and signature), private buckets, 120-second download links.
+- **An unusually large test suite** (about 290 SQL test files, about 150 unit tests, API and Worker end-to-end tests), including
+  equivalence tests that prove a faster function returns what the old one did.
+
+## 5. Issue register
+
+Priority: **P0** critical security, data integrity or continuity risk; **P1** major performance, reliability or scalability problem;
+**P2** important efficiency or maintainability improvement; **P3** optional. Status: **Fixed** (on this branch, with tests),
+**Proposed** (designed, not built), **Needs you** (an action or approval only the owner can give).
+
+No P0 was confirmed in code. SEC-01 and SEC-02 would be P0 **if** the live configuration is what the code allows; that could not be
+checked from here, so they are listed first and need a look today.
+
+### 5.1 Security
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| SEC-01 | P1 (P0 if live) | A Google Apps Script returns every row of the lead sheet to any GET and appends any POST, with no secret; its deployment address ships in the JavaScript every visitor downloads before signing in | `google-apps-script/Code.gs:25-37, 85-97` (and the identical root `Code.gs`); the address in `src/components/departments/wabastore/WabastorePanel.tsx:253, 2304, 2341` | Check whether the deployment is live. If so: require a shared secret in `doGet` / `doPost`, redeploy under a new deployment id, remove the address from `src/` and let the server fetch the sheet | **Needs you** |
+| SEC-02 | P1 (P0 if unset) | The lead webhook accepts anonymous posts when `WEBHOOK_SECRET` is not set: it warns, then inserts into `crm_leads` with the service role | `server/webhooks/leadIngest.ts:112-127, 155`; routed at `worker/index.ts:88-90` | Confirm the secret is set on both Workers; then make the handler refuse (503) when it is not, as every other internal endpoint does. Not changed here: refusing would stop inbound leads on a deployment that has no secret yet | **Needs you** |
+| SEC-03 | P1 | A third-party key (Wabastore AI Calling) and an n8n forward token are in git history; no record of rotation | commit `32eda7ba` (30 Sep 2026): `WabastorePanel.tsx`, `vite.config.ts`; removed from the tree in `3922ff82`. Values not reproduced here | Rotate both at the provider. Rewriting history is not needed once they are rotated. No service-role key, private key or payment key was found in history | **Needs you** |
+| SEC-04 | P1 | Sign-out left the previous person's lead list (names, phone numbers) in the browser's storage and in memory; the next person on a shared computer saw it | `src/context/AuthContext.tsx` (logout), `src/context/LeadStoreContext.tsx:272, 352` | Forget it on sign-out | **Fixed** (`src/lib/leadCache.ts`, test `lead_cache`) |
+| SEC-05 | P2 | Google Calendar connect: the signed state names only the profile, and the callback carries no CRM session, so a staff member can send their own consent link to a colleague and receive the colleague's calendar | `server/meetings/google.ts:66-87`, `server/app.ts:440-443`, `server/meetings/connect.ts:16-27` | Finish the exchange through an authenticated route that requires the state's profile to be the caller | Proposed |
+| SEC-06 | P2 | `zod` 3 has a high-severity advisory (memory exhaustion validating oversized collections); `hono`, `@hono/node-server`, `nodemailer` have moderate ones | `npm audit --omit=dev`: 1 high, 3 moderate, 0 critical. Partly mitigated by the 1 MB / 4 MB body limits (`server/app.ts:68-69`) | `npm audit fix` for the moderates; plan the `zod` major upgrade as its own change with the full suite | Proposed |
+| SEC-07 | P3 | Password change needs no current password and does not end other sessions | `server/services/UserService.ts:197-201`, `server/clientRoutes.ts:41-54` | Require the current password (or a recovery session) and sign other sessions out | Proposed (changes a workflow: approval) |
+| SEC-08 | P3 | `/health` is public and returns the database host, whether the service key is present and raw database error text | `server/health.ts:30-39` | Return only a status publicly; details behind the dispatch secret | Proposed (changes a response contract: approval) |
+| SEC-09 | P3 | Per-user limits for client and candidate routes are in memory, which is per isolate on Workers, so they barely limit | `server/clientRoutes.ts:123`, `server/app.ts:613` | Use the shared (database) store, as staff routes do | Proposed |
+| SEC-10 | P3 | Web-push subscription endpoints accept any `https://` address (a blind server-side POST) | `server/app.ts:541-559`, `server/automations/webPush.ts:130-140` | Allow only the known push services' hosts | Proposed |
+| SEC-11 | P3 | CSP is strict for scripts but wide elsewhere (`connect-src https: wss:`, `img-src https:`, `style-src 'unsafe-inline'`) | `worker/securityHeaders.ts:8` | Narrow `connect-src` to the CRM, Supabase, Sentry and R2 hosts after a report-only period | Proposed |
+| SEC-12 | P3 | The Crocodial client follows redirects with the Authorization header | `server/crocodial/client.ts` | `redirect: 'error'` | Proposed |
+
+Checked and found sound: authentication (nothing decoded locally before verification, suspended users refused in the API and in the
+database), all 92 service-role call sites (a database check as the caller comes first, or the function re-checks the actor), every
+secret-protected endpoint except SEC-02 (constant-time compare, fails closed), CORS (exact allow-list), SSRF (`server/net/safeFetch.ts`;
+the Crocodial base address is a constant), file handling, injection (PostgREST filters escaped, no raw SQL, no `dangerouslySetInnerHTML`),
+error leakage (generic messages; stack traces only in logs).
+
+### 5.2 API and backend
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| API-01 | P1 | After every successful write under `/pipeline/customers/*` the answer waited for the e-mail and WhatsApp dispatch (at least two more database calls, plus sending, with 8 s + 6 s budgets). The same for welcome e-mails and finance e-mails | `server/app.ts:153-190` (before) | Send after the answer with the helper that already existed (`afterResponse`, Worker `waitUntil`) | **Fixed** |
+| API-02 | P1 | `GET /pipeline/leads/tag-counts` fans out into up to 60 parallel list queries with `count: 'exact'`, each with its own `teams` lookup when a department and division are set | `server/services/PipelineService.ts:156-162`, `server/repositories/PipelineRepository.ts:299-306` | One function that groups by tag, applying the same filters once. Needs a careful equivalence test because the list has about 25 filters | Proposed |
+| API-03 | P1 | Recording or verifying a payment with an invoice makes about 15 to 17 sequential database calls; the customer detail is read two or three times and the overview twice | `server/controllers/index.ts:17-26, 786-794`, `server/services/GeneratedInvoiceService.ts:244-320` | Pass the detail already read down the chain; have the payment function return the overview. Financial path: change only with the payment suites and Accounts' sign-off | Proposed (approval) |
+| API-04 | P2 | `GET /pipeline/customers/:id` read three more things one after another after its parallel batch | `server/services/PipelineService.ts:173-191` (before) | Put them in the same batch | **Fixed** |
+| API-05 | P2 | 34 pipeline mutations call the write function and then read the row again | pattern across `server/services/PipelineService.ts:263-923` | Have each function return the row. Do it function by function when one is touched anyway | Proposed |
+| API-06 | P2 | True N+1 loops: customer import (up to 500 sequential inserts), existing-customer import (per new login: create, record, event, link, mail), `UserService.create` (10 to 15 calls, the same team looked up three times) | `server/services/CustomerService.ts:60-63`, `CustomerImportService.ts:179-219`, `UserService.ts:79-192` | Batch functions; these are rare admin actions, so low priority | Proposed |
+| API-07 | P2 | The service-role and anon clients, and R2 `HEAD` / range `GET` / `DELETE`, have no timeout (user clients have 20 s) | `server/db/supabase.ts:47, 64`, `server/storage/R2Driver.ts:54, 67, 116` | Give them the same `fetchWithTimeout` | Proposed |
+| API-08 | P3 | No error reporter on the Worker (Sentry is wired for the Vercel path only); a floating promise in `PipelineService.ts:630` | `server/monitoring.ts:6` | Register a Worker reporter; pass the promise to `waitUntil` | Proposed |
+
+### 5.3 Database
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| DB-01 | P2 | An index meant for "a lead's calls, newest first" was never created: two later migrations used `create index if not exists` with the name of an index that already existed. One exact duplicate index exists | `supabase/migrations/20270115000300:28`, `20270304000100:39`, `20270322000100:19`; catalog comparison on the scratch database | New migration | **Fixed** (migration `20270407000100`) |
+| DB-02 | P1 | The Crocodial calls list joined every call of the period to its lead, link, customer and tag before counting, sorting and taking 20 rows, and the planner read the whole call table to do it | `croc_calls_search` in `20270402000100`; measured in `PERFORMANCE_BASELINE.md` §3 | Count and sort the calls on their own through the per-person index; look the lead up for the page only | **Fixed** (migration `20270407000200`, equivalence test) |
+| DB-03 | P2 | Leads list filters and sorts on computed columns (`crocodial_status`, `crocodial_connection`, `crocodial_branch`, `last_call_at`) that are per-row functions and cannot be indexed, with an exact count | `server/repositories/PipelineRepository.ts:63, 299, 318-321` | Copy connection, branch and status onto `crocodial_crm_lead_links` (kept by the reconcile that already writes it) and filter through `exists` | Proposed |
+| DB-04 | P2 | `croc_sync_status` (Super Admin page) calls `private.croc_person_at()` once per call row, twice over each connection's whole call table | `20270115000200:334-343` | Join the mappings set-based, or compute on demand | Proposed |
+| DB-05 | P2 | Customer search (`ilike '%text%'`) cannot use the trigram index under row security; 0.2 to 0.5 s at 100,000 customers | `docs/PERFORMANCE_AUDIT.md` §4.1 (still true) | A search function that applies the access rule itself | Proposed |
+| DB-06 | P3 | 474 foreign keys have no supporting index. Most are "who did it" columns that are never filtered on; indexing them all would only slow writes | catalog query on the scratch database | Index only those `pg_stat_statements` shows scanning (`supabase/maintenance/performance_diagnostics.sql` block 12) | Needs production statistics |
+| DB-07 | P3 | Three index pairs differ only in the sort direction of the last column from a unique constraint's index (`chat_messages`, `customer_documents`, `hr_letter_templates`). `docs/DATABASE_COST_AUDIT.md` called two of them exact duplicates; they are not | catalog (`indoption`) | Leave alone unless statistics show zero scans | No action |
+| DB-08 | P3 | Append-only tables have no retention or archive plan (`audit_logs`, `notifications`, `chat_messages`, Crocodial calls) | schema | Decide per table; see `OPTIMISATION_ROADMAP.md` §6 | Needs you |
+
+### 5.4 Crocodial
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| CROC-01 | P1 | With the default hourly setting, the sync most likely ran every **two** hours: the "due" check used the same 60 minutes as the tick, and a run stamps its connection a few seconds after the tick, so the next tick found it "not due yet" | `croc_sync_due` (`20270307000100:895`), `server/crocodial/sync.ts:192` (before), `worker/index.ts:137-165`; reproduced in `crocodial_sync_order_test.sql`. Confirm on production with block 17 of `performance_diagnostics.sql` | Ask for the setting less half a tick | **Fixed** |
+| CROC-02 | P1 | Five accounts were read one after another, in creation order, inside one 25-second budget; the last accounts were the ones cut off (inferred: at least 6 Crocodial calls with a 1.2 s gap plus about 17 database calls per idle account) | `server/crocodial/sync.ts:196-262` (before) | Read two accounts at a time (each has its own token), oldest sync first | **Fixed** (code + migration `20270407000100`) |
+| CROC-03 | P1 | Any mapped employee's **Refresh** could start the weekly full re-read, which rewrites every lead, call, follow-up and remark of the account during working hours; the documentation says only the Super Admin's Sync now does | `server/crocodial/sync.ts:251-252` (before), `server/services/CrocodialService.ts:182`, `croc_sync_store` full-run branch | A Refresh never asks for the full re-read | **Fixed** |
+| CROC-04 | P2 | Once lead import is on, held links (not enabled, unmapped assignee, out of scope, pending) are re-picked every 30 minutes and updated unconditionally, up to 50 batches of 200 per account per run; each batch also scans the account's leads twice | `20270304000100:488, 505-508`, `20270306000100:211` | Re-pick a hold only when its mapping or link configuration changed; compute the pending count once per run | Proposed |
+| CROC-05 | P2 | A partial pull resumes at a page number on a later run with the same `updated_since`; if Crocodial's order shifted in between, rows can be skipped, and after a full pull skipped rows are marked missing | `server/crocodial/sync.ts:144, 150-152`, `20270115000200:281-290` (inferred) | Restart incremental pulls from page 1 (cheap: unchanged rows are not rewritten); mark missing only when a full pull finished in one run | Proposed |
+| CROC-06 | P3 | A 429 sleeps 60 s inside `waitUntil` regardless of the deadline; the lease has no owner token; the directory rewrites every employee and branch row each run; statuses are stored in raw case but filtered lower-cased; a person who moved division shows old calls to the new head | `server/crocodial/client.ts:150-153`, `20270304000100:181`, `20270328000100:82-93`, `PipelineRepository.ts:318`, `20270117000200:92-100` | Individually small; fix when the area is next touched. The last one is a visibility question: confirm the intended rule first | Proposed |
+
+Identity and isolation were checked and are sound: the connection is part of every key; attribution is only through an approved
+mapping that holds department, division and branch; a Crocodial user id cannot be mapped on two connections; Wabastar and Wabastore
+are different department rows matched by id; Crocodial roles are never read. One gap: mappings created before migration
+`20270331000100` were not re-checked against the "mapped elsewhere" rule.
+
+### 5.5 Frontend
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| FE-01 | P1 | Ticket, task and invoice hooks download whole tables from the browser (up to 1,000 tickets + 5,000 updates), re-read everything on any change, and are mounted separately in many places (`useTickets` 13, `useWorkTasks` 21 call sites) with no shared copy | `src/lib/support.ts:537-588`, `src/lib/workTasks.ts:289-331`; worst users `HeadOverview.tsx:49`, `TeamLeaderDashboard.tsx:400-405`, `SupportMemberDashboard.tsx:91-93` | Step 1 (done): `useTickets` reads in two waves instead of four, runs one load at a time, and re-reads only the read markers when one ticket is marked read. Step 2: one shared store per tab. Step 3: count endpoints for the dashboards that only need numbers | **Partly fixed** |
+| FE-02 | P1 | No code splitting inside role dashboards: every staff user downloads about 307 KB gzip for the shell, and the dashboard comes on top: about 428 KB gzip in total for a Telecaller, 718 KB for a Department Head, 771 KB for a Sales Head. JSZip (97 KB) is statically imported by upload and export pages and lands in almost every dashboard | build measurement in `PERFORMANCE_BASELINE.md` §2; `src/lib/xlsxReader.ts:1` | Lazy-load pages inside each dashboard and import JSZip on first use | Proposed |
+| FE-03 | P2 | About 12 to 14 API calls, one direct read and three live channels fire at every staff sign-in before any dashboard call; the legacy lead store loads the latest 100 `crm_leads` for everybody though 12 files use it | `PERFORMANCE_BASELINE.md` §2.3; `src/context/LeadStoreContext.tsx:486-541`, `src/App.tsx:845` | A boot endpoint that returns the shell's small facts in one call; mount the lead store only where it is used | Proposed |
+| FE-04 | P2 | The API client has no cancellation, timeout or retry, and six list screens could show an older answer over a newer one | `src/lib/api/client.ts:97`; screens listed in `IMPLEMENTATION_PROGRESS.md` | A small "latest request" guard (done for four screens); then `AbortSignal` support in the client | **Partly fixed** |
+| FE-05 | P3 | One search box asked on every keystroke; several screens reload on both `focus` and `visibilitychange`; two polling timers do not stop in a hidden tab | `EmployeeReviews.tsx:94`, `DemoDayPanel.tsx:25`, `ResearchWorkspacePage.tsx:195` | Debounce (done for the reviews screen); a shared "tab came back" helper | **Partly fixed** |
+| FE-06 | P3 | Lists rendered whole with no paging: the legacy leads tables and the HR directory | `LeadsTable.tsx:184`, `AllLeadsView.tsx:328`, `HRDepartmentPanel.tsx:1050` | Server paging where the data is server-side; a "show more" slice otherwise | Proposed |
+
+### 5.6 Operations and tests
+
+| ID | Pri | Finding | Evidence | Proposed solution | Status |
+| --- | --- | --- | --- | --- | --- |
+| OPS-01 | P1 | The actual server configuration, container list, PostgreSQL settings, connection pool, firewall and backup state are unknown: nothing in the repository describes the deployed Contabo server, and it was not reachable | `docs/SELF_HOSTING_SUPABASE.md` is a plan written for a different size (6 vCPU, 12 GB) | Run the two read-only diagnostics (`scripts/ops/contabo-readonly-diagnostics.sh`, `supabase/maintenance/performance_diagnostics.sql`) and send the results | **Needs you** |
+| OPS-02 | P1 | Backups: a nightly logical dump to R2 exists as a GitHub Action, but whether its secrets point at the self-hosted database, and whether a restore was ever rehearsed, is not verified. Contabo snapshots are not a database backup | `.github/workflows/db-backup.yml` | See `SELF_HOSTED_SUPABASE_OPERATIONS.md` §6 | **Needs you** |
+| OPS-03 | P2 | Three older documents still describe Vercel and managed Supabase as current | `docs/SCALING_AND_COST.md`, `docs/PERFORMANCE_AUDIT.md`, `docs/DATABASE_COST_AUDIT.md` | Left as dated records; `docs/architecture/` is the current picture | No action |
+| TEST-01 | P2 | The unit suite fails on `staging` before any change: `no_hardcoded_secrets` (a token-shaped literal in `src/dashboard-preview/runtime/demoSupabase.ts:180`), `no_native_dialogs` (`server/repositories/InternshipRepository.ts:28`, `server/services/InternshipService.ts:52`), `notification_category` (two daily-report types without a category), and checks in `ai_studio`, `sales_role_dashboards`, `issue_routing`, `performance_sidebar` | clean-tree run on 5 Dec 2026 | Separate small fixes by whoever owns those areas; not touched here to keep this change focused | Proposed |
+| TEST-02 | P2 | The database suite takes about 25 minutes locally and is close to CI's 35-minute limit | `.github/workflows/ci.yml` comment | Split `run.sh` into parallel jobs that each build their own database | Proposed |

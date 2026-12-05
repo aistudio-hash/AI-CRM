@@ -5143,6 +5143,8 @@ export interface ReportContext {
   name: string;
   team: string | null;
   reportsTo: { id: string; name: string }[];
+  /** (20270401000100) Everyone a submitted report becomes visible to at once (Team Lead, Department Head(s), Operations Head). Older databases: absent. */
+  visibleTo?: { id: string; name: string; role: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' }[];
   pendingReview: number;
   /** Department Head: Team Lead reports waiting / Team Member reports the Team Leads approved and that wait for the head. */
   pendingLeadReports?: number;
@@ -8842,3 +8844,96 @@ export interface DswForwardResult { forward: DswForward; skipped: { target: DswT
 export interface DswForwardPage { items: DswForward[]; total: number; page: number; pageSize: number; departments: { id: string; name: string }[] }
 export interface DswAccess { head: boolean; hr: boolean; superAdmin: boolean; department: string | null }
 export interface DswHrRecipients { recipients: { profileId: string; name: string; email: string; active: boolean }[]; candidates: { profileId: string; name: string; email: string }[] }
+
+// ---- Daily reports: direct visibility through the hierarchy (20270401000100) ----
+/** A submitted daily report, as a line of a person's card. Its review status is information only: it never decides who sees it. */
+export interface DailyReportLine {
+  id: string;
+  reportDate: string;
+  title: string;
+  status: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  reviewed: boolean;
+  reviewedBy: string | null;
+  taskCount: number;
+  preview: string;
+}
+export type DailyReportPersonLevel = 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER';
+/** SUBMITTED: every expected report of the range is in; PARTIAL: some; PENDING: none (Pending Submission). */
+export type DailyReportPersonStatus = 'SUBMITTED' | 'PARTIAL' | 'PENDING';
+export interface DailyReportPerson {
+  id: string;
+  name: string;
+  designation: string | null;
+  level: DailyReportPersonLevel;
+  departmentId: string;
+  department: string;
+  teamId: string | null;
+  team: string | null;
+  /** A Team Member's Team Lead ("Department Head" when they have none). */
+  reportingTo: string | null;
+  expected: number;
+  submitted: number;
+  pending: number;
+  status: DailyReportPersonStatus;
+  reports: DailyReportLine[];
+}
+export interface DailyReportCounts {
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  expected: number;
+  submitted: number;
+  pending: number;
+  /** null when no report was expected in the range */
+  percent: number | null;
+}
+export interface DailyReportTeam {
+  id: string;
+  name: string;
+  leads: DailyReportPerson[];
+  members: DailyReportPerson[];
+  summary: { teamMembers: number; expected: number; submitted: number; pending: number };
+}
+export interface DailyReportDepartment {
+  id: string;
+  name: string;
+  summary: DailyReportCounts;
+  departmentHeads: DailyReportPerson[];
+  teamLeads: DailyReportPerson[];
+  teams: DailyReportTeam[];
+  /** Team Members with no team or no Team Lead: they report to the Department Head directly. */
+  directMembers: DailyReportPerson[];
+}
+export interface DailyReportHierarchy {
+  level: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'SUPER_ADMIN';
+  periodStart: string;
+  periodEnd: string;
+  today: string;
+  summary: DailyReportCounts;
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; departmentId: string }[]; designations: string[] };
+  departments: DailyReportDepartment[];
+}
+export interface DailyReportTask {
+  id: string;
+  title: string;
+  status: string;
+  priority: string | null;
+  progress: number | null;
+  dueDate: string | null;
+  completedAt: string | null;
+  completedInReport: boolean;
+}
+/** One daily report in full (GET /work-reports/hierarchy/reports/:id). */
+export interface DailyReportView extends WorkReportDetail {
+  employee: { id: string; name: string; designation: string | null; level: string; department: string | null; team: string | null; reportingAuthority: string | null };
+  visibleTo: string[];
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  editCount: number;
+  reviewed: boolean;
+  tasks: DailyReportTask[];
+  previous: DailyReportLine[];
+}

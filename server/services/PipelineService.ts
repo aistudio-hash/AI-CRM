@@ -171,7 +171,9 @@ export class PipelineService {
   async get(id: string): Promise<PipelineCustomerDetail> {
     const customerId = parse(uuidSchema, id);
     const customer = await this.repo.get(customerId);
-    const [documents, documentTypes, activities, conversations, checklist] = await Promise.all([
+    const converted = customer.lifecycleStage === 'ONBOARDING' || customer.lifecycleStage === 'CUSTOMER';
+    // Every read below depends only on the customer, so they travel to the database together (one wait instead of up to nine in a row).
+    const [documents, documentTypes, activities, conversations, checklist, owner, handover, aiWebsiteOnboarding] = await Promise.all([
       this.repo.documents(customerId),
       this.repo.documentTypes(),
       this.repo.activities(customerId),
@@ -180,15 +182,12 @@ export class PipelineService {
         if (e instanceof AppError && e.code === 'NOT_FOUND') return [];
         throw e;
       }),
-      customer.lifecycleStage === 'ONBOARDING' || customer.lifecycleStage === 'CUSTOMER'
-        ? this.repo.checklist(customerId)
-        : Promise.resolve([])
+      converted ? this.repo.checklist(customerId) : Promise.resolve([]),
+      // Technical Consultants cannot read sales profiles; give them the owner's name.
+      customer.owner ? Promise.resolve(customer.owner) : this.repo.ownerSummary(customerId),
+      converted ? this.repo.handoverInfo(customerId) : Promise.resolve(null),
+      this.repo.aiWebsiteOnboarding(customerId)
     ]);
-    // Technical Consultants cannot read sales profiles; give them the owner's name.
-    const owner = customer.owner ?? (await this.repo.ownerSummary(customerId));
-    const handover =
-      customer.lifecycleStage === 'ONBOARDING' || customer.lifecycleStage === 'CUSTOMER' ? await this.repo.handoverInfo(customerId) : null;
-    const aiWebsiteOnboarding = await this.repo.aiWebsiteOnboarding(customerId);
     return { ...customer, owner, documents, documentTypes, activities, conversations, checklist, handover, aiWebsiteOnboarding };
   }
 

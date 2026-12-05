@@ -20,13 +20,13 @@ function check(cond: unknown, label: string, extra?: unknown) {
 const words = (n: number) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
 const id = '11111111-1111-4111-8111-111111111111';
 
-check(DAILY_REPORT_FIELDS.map(f => `${f.label}:${f.minWords}-${f.maxWords}`).join('|') === 'Work Completed:10-150|Work Pending:0-150|Additional Note:0-50',
-  'three fields, in order: Work Completed 10-150 (required), Work Pending up to 150 (20270319000100), Additional Note up to 50');
+check(DAILY_REPORT_FIELDS.map(f => `${f.label}:${f.minWords}-${f.maxWords}`).join('|') === 'Work Completed:10-150|Work Pending:0-100|Additional Note:0-50',
+  'three fields, in order: Work Completed 10-150 (required), Work Pending up to 100 (20270401000100), Additional Note up to 50');
 check(dailyReportWordProblem('workCompleted', words(150)) === null && /at most 150 words \(now 151\)/.test(dailyReportWordProblem('workCompleted', words(151)) ?? ''), 'Work Completed: 150 words pass, 151 do not');
 check(dailyReportMinProblem('workCompleted', words(10)) === null && /at least 10 words in Work Completed \(now 9\)/.test(dailyReportMinProblem('workCompleted', words(9)) ?? ''), 'Work Completed: 10 words pass, 9 do not');
 check(/now 0/.test(dailyReportMinProblem('workCompleted', '') ?? '') && dailyReportMinProblem('pendingWork', '') === null && dailyReportMinProblem('remarks', '') === null,
   'Work Completed is required; the other two are optional');
-check(dailyReportWordProblem('pendingWork', words(150)) === null && dailyReportWordProblem('pendingWork', words(151)) !== null, 'Work Pending: 150 / 151 (20270319000100)');
+check(dailyReportWordProblem('pendingWork', words(100)) === null && /Work Pending can have at most 100 words \(now 101\)/.test(dailyReportWordProblem('pendingWork', words(101)) ?? ''), 'Work Pending: 100 / 101 (20270401000100)');
 check(dailyReportWordProblem('remarks', words(50)) === null && dailyReportWordProblem('remarks', words(51)) !== null, 'Additional Note: 50 / 51');
 check(dailyReportWordProblem('remarks', 'x'.repeat(1000)) === null && dailyReportMinProblem('workCompleted', `${'x'.repeat(100)} - ...`) !== null, 'words are counted, not characters (punctuation alone is not a word)');
 check(Object.keys(dailyReportProblems({ workCompleted: words(12), pendingWork: words(151), remarks: words(51) })).join() === 'pendingWork,remarks', 'every problem is listed by field');

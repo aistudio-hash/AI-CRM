@@ -472,6 +472,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/work-reports/member-approvals', handler: workReports.memberApprovals },
   { method: 'GET', path: '/work-reports/my-tasks', handler: workReports.myTasks },
   { method: 'GET', path: '/work-reports/team-box', handler: workReports.teamBox },
+  // (20270401000100) every submitted daily report of the caller's hierarchy, at once, no approval needed; fixed paths before /work-reports/:id
+  { method: 'GET', path: '/work-reports/hierarchy', handler: workReports.hierarchy },
+  { method: 'GET', path: '/work-reports/hierarchy/reports/:id', handler: workReports.view },
   { method: 'GET', path: '/work-reports/department', handler: workReports.department },
   { method: 'POST', path: '/work-reports/package', handler: workReports.submitPackage, options: S },
   // daily summary, weekly department report (Department Head -> Operations Head -> HR); fixed paths before /work-reports/:id

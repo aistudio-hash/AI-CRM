@@ -11156,8 +11156,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   // (20270308000100, 20270312000100) Work Completed (required, 10 to 150 words) / Work Pending / Additional Note, with word limits
   r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { clientId, clientRequestId: 'ads-empty' });
   check(r.status === 422 && /at least 10 words in Work Completed/.test(r.json.error?.message ?? ''), 'AI Design Studio: a report without Work Completed is refused', r);
-  r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', pendingWork: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' '), clientId, clientRequestId: 'ads-long' });
-  check(r.status === 422 && /at most 150 words/.test(r.json.error?.message ?? ''), 'AI Design Studio: Work Pending over 150 words is refused', r);
+  r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', pendingWork: Array.from({ length: 101 }, (_, i) => `w${i}`).join(' '), clientId, clientRequestId: 'ads-long' });
+  check(r.status === 422 && /Work Pending can have at most 100 words/.test(r.json.error?.message ?? ''), 'AI Design Studio: Work Pending over 100 words is refused (20270401000100)', r);
   r = await api('ads_m1', 'POST', '/ai-design-studio/reports', { workCompleted: 'Three logos drafted in the brand colours and sent to the client for review', clientId, clientRequestId: 'ads-r1' });
   check(r.status === 201 && r.json.data.status === 'PENDING_TL', 'AI Design Studio: a member\'s report waits for their Team Lead', r);
   const repId = r.json.data.id as string;
@@ -11387,8 +11387,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const aiDesc = 'Finished the onboarding task, merged the pull request and updated the project documentation today.';
   // (20270312000100) Work Completed is required (10 to 150 words), with or without picked tasks
   const aiWork = 'Finished the onboarding task and merged the pull request after the review';
-  q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, pendingWork: Array.from({ length: 151 }, (_, i) => `w${i}`).join(' ') });
-  check(q.status === 422 && /Work Pending can have at most 150 words/.test(q.json.error.message), 'AI Studio daily report: Work Pending over 150 words is refused', q);
+  q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, pendingWork: Array.from({ length: 101 }, (_, i) => `w${i}`).join(' ') });
+  check(q.status === 422 && /Work Pending can have at most 100 words/.test(q.json.error.message), 'AI Studio daily report: Work Pending over 100 words is refused (20270401000100)', q);
   q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: dailyUpdates, workCompleted: aiWork, remarks: Array.from({ length: 51 }, (_, i) => `w${i}`).join(' ') });
   check(q.status === 422 && /at most 50 words/.test(q.json.error.message), 'AI Studio daily report: an Additional Note over 50 words is refused', q);
   q = await api('aim1', 'POST', '/ai-studio/daily-reports', { reportDate: aiToday, taskIds: [task1], tomorrowPlan: 'Docs', submit: true, expectedUpdateIds: [dailyUpdates[0]], workCompleted: aiWork, workDescription: aiDesc });
@@ -16162,6 +16162,70 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000, note: 'fixed' });
   check(r.status === 422, 'sending again needs a NEW proof (the old one belongs to the returned request)', r);
   prepareSendToAccounts = true;
+}
+
+// --- Daily reports: direct visibility through the hierarchy (20270401000100): visible at once to Team Lead, Department Head and Operations Head ---
+{
+  const depts = (await db.query(`insert into public.departments (slug, name) values ('dvx-a', 'DVX Alpha'), ('dvx-home', 'DVX Home') returning id, slug`)).rows as { id: string; slug: string }[];
+  const dId = (slug: string) => depts.find(d => d.slug === slug)!.id;
+  const teamA = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('dvx-a')])).rows[0].id as string;
+  const mk = async (name: string, body: Record<string, unknown>) => {
+    const res = await api('sa', 'POST', '/users', { email: `dvx.${name}@amuwa.com`, fullName: `DVX ${name}`, password: 'Sup3rSecret!', ...body });
+    check(res.status === 201, `daily report visibility: ${name} account created`, res);
+    tokens.set(`dvx_${name}`, tokenFor(res.json.data.id));
+    return res.json.data.id as string;
+  };
+  const ohId = await mk('oh', { role: 'DEPARTMENT_HEAD', departmentId: dId('dvx-home'), operationsHead: true });
+  await mk('dh', { role: 'DEPARTMENT_HEAD', departmentId: dId('dvx-a') });
+  await mk('tl', { role: 'TEAM_HEAD', teamId: teamA });
+  const m1 = await mk('m1', { role: 'TEAM_MEMBER', teamId: teamA });
+  r = await api('sa', 'POST', `/operations/heads/${ohId}/scope`, { departmentIds: [dId('dvx-a')], primaryDepartmentIds: [dId('dvx-a')] });
+  check(r.status === 200, 'daily report visibility: the Operations Head is given the department', r);
+  const today = (await db.query(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).rows[0].d as string;
+  const work = 'Called the eight new leads and wrote down their answers for tomorrow';
+
+  r = await api('dvx_m1', 'GET', '/work-reports/context');
+  check(r.status === 200 && r.json.data.visibleTo.length === 3, 'daily report visibility: the form names the Team Lead, Department Head and Operations Head', r);
+  // no assigned task: the report is still submitted
+  r = await api('dvx_m1', 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today, content: { workCompleted: work } });
+  check(r.status === 201 && r.json.data.assignedCount === 0, 'daily report visibility: a report with no assigned task is saved', r);
+  const id = r.json.data.id as string;
+  r = await api('dvx_m1', 'POST', `/work-reports/${id}/submit`, {});
+  check(r.status === 200 && r.json.data.status === 'SUBMITTED', 'daily report visibility: and submitted', r);
+  r = await api('dvx_m1', 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today, content: { workCompleted: work, pendingWork: Array.from({ length: 101 }, (_, i) => `w${i}`).join(' ') } });
+  check(r.status === 422 && /Work Pending can have at most 100 words/.test(r.json.error?.message ?? ''), 'daily report visibility: Work Pending over 100 words is refused (422)', r);
+
+  const has = (h: any) => JSON.stringify(h).includes(id);
+  for (const who of ['dvx_tl', 'dvx_dh', 'dvx_oh']) {
+    r = await api(who, 'GET', `/work-reports/hierarchy?from=${today}&to=${today}`);
+    check(r.status === 200 && has(r.json.data), `daily report visibility: ${who} sees the report at once, before any approval`, r);
+    r = await api(who, 'GET', `/work-reports/hierarchy/reports/${id}`);
+    check(r.status === 200 && r.json.data.content.workCompleted === work && r.json.data.tasks.length === 0 && r.json.data.employee.name === 'DVX m1',
+      `daily report visibility: ${who} opens it in full (no task linked)`, r);
+  }
+  r = await api('dvx_oh', 'GET', `/work-reports/hierarchy?from=${today}&to=${today}`);
+  const dep = r.json.data.departments.find((d: any) => d.id === dId('dvx-a'));
+  check(dep && dep.departmentHeads.length === 1 && dep.teamLeads.length === 1 && dep.teams[0].members.some((m: any) => m.id === m1 && m.submitted === 1),
+    'daily report visibility: the Operations Head sees the Department Head, the Team Lead and the Team Members of the department', r.json.data);
+  r = await api('dvx_oh', 'GET', `/work-reports/hierarchy?from=${today}&to=${today}&status=PENDING`);
+  check(r.status === 200 && !has(r.json.data), 'daily report visibility: the Pending filter leaves out the member who submitted', r);
+  r = await api('dvx_oh', 'GET', `/work-reports/hierarchy?from=${today}&to=${today}&status=APPROVED`);
+  check(r.status === 422, 'daily report visibility: approval statuses are not a filter (422)', r);
+  r = await api('dvx_oh', 'GET', `/work-reports/hierarchy?from=${today}&to=2020-01-01`);
+  check(r.status === 422, 'daily report visibility: a reversed range is refused (422)', r);
+  r = await api('dvx_m1', 'GET', `/work-reports/hierarchy?from=${today}&to=${today}`);
+  check(r.status === 403, 'daily report visibility: a Team Member has no hierarchy view (403)', r);
+  r = await api('rcx_tl', 'GET', `/work-reports/hierarchy/reports/${id}`);
+  check(r.status === 404, 'daily report visibility: another department\'s Team Lead cannot open it (404)', r);
+  r = await api('rcx_oh', 'GET', `/work-reports/hierarchy/reports/${id}`);
+  check(r.status === 404, 'daily report visibility: another department\'s Operations Head cannot open it (404)', r);
+  r = await api('rcx_oh', 'GET', `/work-reports/hierarchy?from=${today}&to=${today}`);
+  check(r.status === 200 && !has(r.json.data), 'daily report visibility: and does not list it', r);
+  r = await api(null, 'GET', `/work-reports/hierarchy?from=${today}&to=${today}`);
+  check(r.status === 401, 'daily report visibility: not for visitors', r);
+  const notes = (await db.query(`select n.type, count(*)::int c from public.notifications n where n.entity_id = $1 group by n.type order by n.type`, [id])).rows;
+  check(JSON.stringify(notes) === JSON.stringify([{ type: 'DAILY_REPORT_SUBMITTED', c: 2 }, { type: 'REPORT_SUBMITTED', c: 1 }]),
+    'daily report visibility: the Team Lead, the Department Head and the Operations Head are notified once each', notes);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
