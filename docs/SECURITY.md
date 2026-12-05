@@ -83,3 +83,24 @@ Crocodial keys that a CEO or the Managing Director pastes into the CRM are encry
 * The API rate limit fails open to a per-instance counter if the rate-limit database function is unavailable (availability over exact quotas; authorization is still enforced by the database).
 * The CSP allows `https:` for `connect-src` / `img-src` / `frame-src` because the lead-webhook checker and Google Sheet sync call user-configured addresses; scripts are restricted to the app itself.
 * Multi-factor authentication is not enforced.
+
+## December 2026 hardening (architecture initiative, batch 4)
+
+Full register: `docs/architecture/ARCHITECTURE_AUDIT.md` §5.1.
+
+* **The lead webhook refuses requests when no secret is set.** `/api/webhook` and `/api/webhooks/...` used to accept anybody's request
+  until `WEBHOOK_SECRET` was configured (step 2 of "Switch these on" above). They now answer 503, like every other inbound endpoint. A
+  deployment whose sender cannot send a secret yet sets `WEBHOOK_ALLOW_UNSIGNED=true` on purpose, and removes it when the sender can.
+* **"Connect Google Calendar" is tied to the browser that started it.** Google's return carries no CRM login, and the signed state named
+  only the employee, so a link passed to a colleague would have attached the colleague's calendar to the sender's profile. The browser
+  that asks for the link now receives a random value in a cookie (`crm_gcal`: HttpOnly, 10 minutes, sent only to
+  `/api/v1/integrations/google`); the link carries its hash; the return is accepted only with the matching cookie. It is the only cookie
+  the API sets. A connect started before this release answers "expired": start it again.
+* **`/health` no longer returns the database's error text**, only its code (the text is in the server log).
+* **A guard test keeps three schema-wide properties true** (`supabase/tests/schema_security_guard_test.sql`): every public table has row-level
+  security on, no policy lets everybody through, every `SECURITY DEFINER` function pins its `search_path`.
+* **Dependencies:** `hono`, `@hono/node-server`, `nodemailer` and `minimatch` were updated within their version ranges. `npm audit --omit=dev`
+  still reports `zod` (high: memory use when validating oversized collections; limited by the 1 MB / 4 MB request size limits). Its fix is a
+  major version and is planned as its own change.
+* **Backups are checked.** `.github/workflows/db-backup-verify.yml`: every day, is there a backup from the last 26 hours; every Sunday, the
+  newest backup is restored into a throw-away database and checked (`scripts/ops/restore-drill.sh`).

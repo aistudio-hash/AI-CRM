@@ -15,11 +15,11 @@ Documents: `ARCHITECTURE_AUDIT.md` (findings and issue ids), `PERFORMANCE_BASELI
 | 2. High-impact improvements | **Batch 1 merged** (#412); batch 2 below |
 | 3. Frontend | Batch 2: pages loaded on demand in six dashboards, shared downloads for tickets and tasks, legacy leads only where shown. Boot endpoint, Support Member / Team Member dashboards and the shell not started |
 | 4. Backend and database structure | Not started |
-| 5. Security hardening | SEC-04 fixed. SEC-01 to SEC-03 need the owner. Rest not started |
+| 5. Security hardening | **Code part done** (batch 4). Needs the owner: SEC-01, SEC-03, the webhook secret. Open: `zod`, SEC-07 |
 | 6. Crocodial | CROC-01 to CROC-03 fixed, the calls list and the sync status made fast. CROC-04 to CROC-06 not started |
-| 7. Server | Proposal written. Nothing applied. Waiting for diagnostics and approval |
-| 8. Scalability and reliability | Not started |
-| 9. Final validation | Not started |
+| 7. Server | **Prepared, nothing applied**: settings proposal, compose example, restore drill, backup check. Waiting for the diagnostics and approval |
+| 8. Scalability and reliability | **Local load test done**, two scale failures found and fixed. The run on the testing environment and the capacity statement are open |
+| 9. Final validation | **Report written** (`FINAL_REPORT.md`) from local evidence. The comparison on live figures is open |
 
 ## Batch 1 (pull request into `staging`, December 2026)
 
@@ -147,6 +147,42 @@ code does not depend on it).
 2. After deployment, use the testing site normally for a while (placement needs traffic before it decides), then compare the same route.
    The response header `cf-placement` says where the Worker ran (`remote-...` when it was moved, `local-...` when not).
 3. If the times are not better, delete the `placement` block from `env.staging`.
+
+## Batch 4: Phases 5, 7, 8 and 9 (same pull request as batch 3, December 2026)
+
+Batch 3 (#414) was still open when this work started, so it continues on the same branch and pull request.
+
+### What changed
+
+| Phase | Issue | Change | Files |
+| --- | --- | --- | --- |
+| 8 → fix | DB-10 | The four scope functions ask per-person questions once per call; the overview decides the customer scope once | migration `20270408000200`, test `dashboard_scope_overview_fast_test.sql` |
+| 8 → fix | API-09 | The pipeline list chooses the page by id, then reads the details of that page | `server/repositories/PipelineRepository.ts` |
+| 5 | SEC-02 | The lead webhook refuses when no secret is configured; `WEBHOOK_ALLOW_UNSIGNED=true` opts out | `server/webhooks/leadIngest.ts`, `.env.example` |
+| 5 | SEC-05 | Google Calendar connect is tied to the browser that started it | `server/meetings/google.ts`, `connect.ts`, `MeetingService.ts`, `server/app.ts`, `server/http/types.ts` |
+| 5 | SEC-06 | `hono`, `@hono/node-server`, `nodemailer`, `minimatch` updated within range | `package-lock.json` |
+| 5 | SEC-08 | `/health` returns the database error's code, not its text | `server/health.ts` |
+| 5 | SEC-13 | Whole-schema guard test | `supabase/tests/schema_security_guard_test.sql` |
+| 7 | OPS-02 | Daily backup-freshness check and weekly automated restore drill | `.github/workflows/db-backup-verify.yml`, `scripts/ops/restore-drill.sh` |
+| 7 | | PostgreSQL settings proposal as statements (all commented out); compose override example | `supabase/maintenance/proposed_postgres_settings.sql`, `docs/architecture/examples/` |
+| 8 | | Load-test tool, local runner, capacity report | `scripts/load/*`, `CAPACITY_AND_LOAD_TESTING.md` |
+| 9 | | Final report: before / after, release plan, rollback, what is unverified | `FINAL_REPORT.md` |
+
+### Migration for the owner to run
+
+`supabase/migrations/20270408000200_dashboard_scope_overview_set_based.sql` (with the three earlier ones; list in `FINAL_REPORT.md` §4).
+
+### Decisions made, and why
+
+- **The load test was run locally only.** The testing environment was not reachable and its isolation is unconfirmed. The local run is
+  not a capacity figure; it found two requests that would have taken the system down at realistic volumes, which is what it was for.
+- **The lead list makes two requests instead of one.** One more round trip, in exchange for about twenty times less database work at
+  32,000 leads. On a very small list the extra round trip costs a little; the trade is right as soon as a list has a few thousand rows.
+- **Webhook: fail closed with an explicit opt-out**, rather than waiting for confirmation that the secret is set, because the testing
+  environment sees the change first and the opt-out is a setting, not a deploy.
+- **Google Calendar: a cookie, the only one the API sets.** It is HttpOnly, lasts ten minutes and is sent only to Google's return address.
+- **SEC-07, SEC-10 not done; SEC-08 partly**: reasons in the audit register.
+- **Nothing on the server was applied.** Phase 7 produced what can be reviewed and applied by somebody with access.
 
 ## Outstanding risks
 
