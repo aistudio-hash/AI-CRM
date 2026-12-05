@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { DAILY_REPORT_FIELDS, countWords, dailyReportProblems, type DailyReportFieldKey } from '../../../shared/validation';
 
 /**
- * THE Daily Report fields of every department (20270308000100, 20270312000100): Work Completed (required, 10 to 150 words), Work Pending (optional, 150 since 20270319000100)
+ * THE Daily Report fields of every department (20270308000100, 20270312000100): Work Completed (required, 10 to 150 words), Work Pending (optional, 100 since 20270401000100)
  * and Additional Note (optional, 50), in this order, with the same counters and messages everywhere. The same rules are checked by the shared schema,
  * the API and the database (private.report_word_limits). Each form keeps its own task section above and its own buttons below.
  */
