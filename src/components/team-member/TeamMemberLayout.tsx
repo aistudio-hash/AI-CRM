@@ -189,7 +189,7 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
                               {child.id === 'onboarding' && (pipelineCounts?.returned ?? 0) > 0 && (
                                 <span
                                   className="text-[10px] font-bold px-1.5 py-0.5 rounded-md bg-rose-700 text-white"
-                                  title="Returned by the Technical Consultant"
+                                  title="Sent back by the Meta Verifier or Technical Consultant"
                                   aria-label={`${pipelineCounts?.returned} returned by the Technical Consultant`}
                                 >
                                   {pipelineCounts?.returned} returned

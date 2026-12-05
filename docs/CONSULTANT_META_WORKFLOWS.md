@@ -99,3 +99,14 @@ select c.id, c.company, o.verification_route, o.handover_stage, array_agg(cs.ser
  group by 1, 2, 3, 4 order by 3, 2;
 ```
 Tests: `supabase/tests/messaging_onboarding_test.sql`.
+
+## Sent back by the Meta Verifier, corrected by the client (UAT META-001 / META-002)
+
+Migration: `20270405000100_meta_sendback_client_resubmit.sql` (additive, safe to run twice). Tests: `supabase/tests/meta_sendback_test.sql` (run.sh, section 76).
+
+* **Sent Back by Meta Verifier tab** (Sales, *Customer onboarding*): lists the customers the verifier sent back, with the count, who sent it back (Meta Verifier or, for the other route, Technical Consultant), the date, the reason, how many items still have to be corrected,
+  and on the customer page every wrong item with its own reason. Who sees it is unchanged and decided by the database: the owner and the people who may work on the customer (the owner's Team Lead, the Department Head, the Super Admin); Sales of another team or department does not.
+* **Why the verifier could not approve a corrected application:** a send-back clears `forwarded_to_support_at` (the verifier's queue) and only Sales' own *Send again* put it back, so when the *client* fixed the items in the portal the customer stayed out of the queue and every verifier call answered "Customer not found".
+* **Now:** when the client saves the last item that was sent back (and every required item is filled), the same `customer_onboarding` row goes back to the Meta Verifier (`private.resubmit_after_client_fix`, fired by a trigger on the client's save): no new application, `returned_at` cleared,
+  the verifiers and the owner notified, and the history keeps the original reason (activity log, audit log `ONBOARDING_FORWARDED` with `by = CLIENT`, a `verification_notes` row). The verifier sees the corrected documents and can approve or reject again.
+* Only the Meta route and only after Accounts confirmed the amount. With no active Meta Verifier for the department nothing moves (the client's save is kept) and Sales' *Send again* still works. A retry or double click changes nothing. The Technical Consultant route is unchanged.
