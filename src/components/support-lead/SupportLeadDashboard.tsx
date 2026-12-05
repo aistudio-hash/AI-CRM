@@ -13,26 +13,28 @@ import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents'
 import { navigateTo } from '../../utils/router';
 import { useWorkTasks } from '../../lib/workTasks';
 import { useSupportInvoices, useTickets } from '../../lib/support';
-import { TeamMemberManagement } from '../common/TeamMemberManagement';
-import { TeamLeaderDashboard } from '../team-lead/dashboard/TeamLeaderDashboard';
-import { TeamLeadTasksView } from '../tasks/TeamLeadTasksView';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
-import { HandoverBoard } from '../handover/HandoverBoard';
-import { SupportLeadCustomers } from '../support-member/SupportLeadViews';
 import { CustomerProfile } from '../support-member/CustomersPage';
 import { TicketsWithDesk } from '../support-member/DeskTickets';
 import { InvoicesPage } from '../support-member/InvoicesPage';
 import { InvoiceRequests } from '../support-member/InvoiceRequests';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { ClientDocumentsReview } from '../client-portal/ClientDocumentsReview';
-import { ClientActivityManager } from '../client-portal/ClientActivityManager';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { PipelineWorkspace } from '../team-member/pipeline/PipelineWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
-import { DeliveryQueue } from '../delivery/DeliveryQueue';
-import { ExistingCustomerImport } from '../support/ExistingCustomerImport';
-import { PerformanceHub } from '../performance/PerformanceHub';
-import { RechargesPage } from '../recharges/RechargesPage';
+import { TeamLeaderDashboard } from '../team-lead/dashboard/TeamLeaderDashboard';
+import { lazyPage } from '../../lib/lazyPage';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
+const TeamLeadTasksView = lazyPage(() => import('../tasks/TeamLeadTasksView'), 'TeamLeadTasksView');
+const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
+const SupportLeadCustomers = lazyPage(() => import('../support-member/SupportLeadViews'), 'SupportLeadCustomers');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const ClientDocumentsReview = lazyPage(() => import('../client-portal/ClientDocumentsReview'), 'ClientDocumentsReview');
+const ClientActivityManager = lazyPage(() => import('../client-portal/ClientActivityManager'), 'ClientActivityManager');
+const DeliveryQueue = lazyPage(() => import('../delivery/DeliveryQueue'), 'DeliveryQueue');
+const ExistingCustomerImport = lazyPage(() => import('../support/ExistingCustomerImport'), 'ExistingCustomerImport');
+const PerformanceHub = lazyPage(() => import('../performance/PerformanceHub'), 'PerformanceHub');
+const RechargesPage = lazyPage(() => import('../recharges/RechargesPage'), 'RechargesPage');
 
 /** The team's leads: a team lead sees every lead of their team's members (the database decides), without the inbound enquiries strip. */
 const SupportTeamLeads: React.FC = () => {

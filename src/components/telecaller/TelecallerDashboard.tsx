@@ -1,12 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, Target } from 'lucide-react';
-import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { DashboardShell, PageTitle, groupNavItems } from '../layout/shell';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { NotificationsPage } from '../notifications/NotificationsPage';
 import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
@@ -15,12 +13,16 @@ import { FIELD_VISIT_GROUP_ID, FIELD_VISIT_NAV, FIELD_VISIT_SEGMENT, FieldVisitW
 import { HomePage } from './HomePage';
 import { ConvertLead } from './ConvertLead';
 import { BookDemo } from '../demo-pipeline/BookDemo';
-import { MyDemosPage } from '../demo-pipeline/MyDemosPage';
 import { RequestDemo } from './RequestDemo';
 import { useOpenSyncRequest } from '../business-associate/syncEvents';
 import { LeadDialog, LeadsPage, telecallerLeadsApi } from './LeadsPage';
-import { TasksPage } from './TasksPage';
-import { MyCallPerformance } from '../hr/performance/TelecallerProfile';
+import { lazyPage } from '../../lib/lazyPage';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const OpenWalletInstead = lazyPage(() => import('../wallet/OpenWalletInstead'), 'OpenWalletInstead');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const MyDemosPage = lazyPage(() => import('../demo-pipeline/MyDemosPage'), 'MyDemosPage');
+const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
+const MyCallPerformance = lazyPage(() => import('../hr/performance/TelecallerProfile'), 'MyCallPerformance');
 
 export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
 export interface TelecallerNavigate {
