@@ -6,6 +6,7 @@ import { confirmAction, toast } from '../../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-member/pipeline/shared';
 import { HrPageHeader } from '../hrUi';
 import { configIssueText, daysText, fmtDate, openReview, OverallStatus, ReportStatus, StatCard } from './reviewUi';
+import { useLatestRequest } from '../../../lib/latestRequest';
 
 type Filters = Record<string, string | undefined>;
 const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
@@ -21,12 +22,22 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
   const [data, setData] = useState<ReviewList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const latest = useLatestRequest();
+  // the name box asks after a short pause in typing (it was one request per keystroke); the other filters apply at once
+  const [employee, setEmployee] = useState(filters.employee);
+  useEffect(() => {
+    if (employee === filters.employee) return undefined;
+    const t = setTimeout(() => setFilters(f => ({ ...f, employee })), 300);
+    return () => clearTimeout(t);
+  }, [employee, filters.employee]);
   const load = useCallback(async () => {
+    // only the newest request may fill the list: an older answer that arrives late is dropped
+    const isCurrent = latest();
     setLoading(true);
-    try { setData(await hrReviewsApi.list({ ...filters, type })); setError(null); }
-    catch (e) { setError(errText(e, 'The reviews could not be loaded.')); setData(d => d); }
-    finally { setLoading(false); }
-  }, [filters, type]);
+    try { const d = await hrReviewsApi.list({ ...filters, type }); if (isCurrent()) { setData(d); setError(null); } }
+    catch (e) { if (isCurrent()) setError(errText(e, 'The reviews could not be loaded.')); }
+    finally { if (isCurrent()) setLoading(false); }
+  }, [filters, type, latest]);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const on = () => void load();
@@ -91,7 +102,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
           <select className={`${selectCls} block mt-1`} value={filters.departmentId ?? ''} onChange={e => setFilters(f => ({ ...f, departmentId: e.target.value || undefined }))}>
             <option value="">All</option>{(data?.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
         <label className="text-xs font-semibold text-slate-600">Employee
-          <input className={`${inputCls} block mt-1 w-44`} placeholder="Name or ID" value={filters.employee ?? ''} onChange={e => setFilters(f => ({ ...f, employee: e.target.value || undefined }))} /></label>
+          <input className={`${inputCls} block mt-1 w-44`} placeholder="Name or ID" value={employee ?? ''} onChange={e => setEmployee(e.target.value || undefined)} /></label>
         <label className="text-xs font-semibold text-slate-600">Due from<input type="date" className={`${inputCls} block mt-1`} value={filters.from ?? ''} onChange={e => setFilters(f => ({ ...f, from: e.target.value || undefined }))} /></label>
         <label className="text-xs font-semibold text-slate-600">to<input type="date" className={`${inputCls} block mt-1`} value={filters.to ?? ''} onChange={e => setFilters(f => ({ ...f, to: e.target.value || undefined }))} /></label>
         <label className="text-xs font-semibold text-slate-600">Status
@@ -104,7 +115,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
         <label className="text-xs font-semibold text-slate-600">Completed
           <select className={`${selectCls} block mt-1`} value={filters.window === 'COMPLETED' ? 'yes' : ''} onChange={e => setFilters(f => ({ ...f, window: e.target.value ? 'COMPLETED' : undefined }))}>
             <option value="">Any</option><option value="yes">Completed only</option></select></label>
-        {Object.values(filters).some(Boolean) && <button type="button" className={btn.secondary} onClick={() => setFilters({})}>Reset filters</button>}
+        {Object.values(filters).some(Boolean) && <button type="button" className={btn.secondary} onClick={() => { setEmployee(undefined); setFilters({}); }}>Reset filters</button>}
       </div>
       {!data ? <Spinner /> : data.rows.length === 0 ? (
         <p className="text-sm text-slate-500 rounded-2xl border border-dashed border-slate-200 p-6 text-center">No {intern ? 'internship reviews' : 'confirmations'} match these filters.</p>
