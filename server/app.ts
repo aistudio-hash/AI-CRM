@@ -439,10 +439,11 @@ app.post('/integrations/customer-sheet/sync', async c => {
   return c.json(ok(await runSheetSync(c.req.header('authorization'), await readJson(c))));
 });
 
-// Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee). Redirects back.
+// Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie
+// set when the link was made proves it is the same browser). Redirects back.
 app.get('/integrations/google/callback', async c => {
   await enforce([{ key: `google-callback:${clientIp(c)}`, limit: 20, window: 900 }], 'memory');
-  return c.redirect(await finishGoogleConnect(c.req.query()), 302);
+  return c.redirect(await finishGoogleConnect(c.req.query(), c.req.header('cookie')), 302);
 });
 
 // Meetings: public booking links ("/book/<slug>") for customers, leads and candidates. No login. Bookings and a guest's changes are counted in
@@ -723,6 +724,7 @@ function adapt(route: RouteDef) {
     // a lead may have just got its first sales person: send its welcome WhatsApp now (the scheduled dispatch is the safety net)
     if (assignsLeads(request.method, request.path)) await afterResponse(c, leadWhatsAppQuietly());
     if (result.after) await afterResponse(c, result.after());
+    if (result.setCookie) c.header('Set-Cookie', result.setCookie);
     return c.json(ok(result.data), (result.status ?? 200) as 200);
   };
 }

@@ -121,9 +121,18 @@ export async function ingestLead(req: VercelRequest, res: VercelResponse, target
       if (allowed) await audit('WEBHOOK_REJECTED', { reason: 'bad_or_missing_secret', department, source, ip });
       return res.status(401).json({ error: 'Unauthorized.' });
     }
+  } else if ((process.env.WEBHOOK_ALLOW_UNSIGNED || '').trim().toLowerCase() !== 'true') {
+    // No secret configured: refuse, as every other inbound endpoint of the CRM does. It used to accept anybody's request and write the
+    // lead with the server's own key, so a deployment where the secret was forgotten took leads from the whole internet without
+    // anyone noticing. A deployment that really has senders which cannot send a secret says so with WEBHOOK_ALLOW_UNSIGNED=true.
+    if (!warnedOpen) {
+      warnedOpen = true;
+      console.warn('[webhook] WEBHOOK_SECRET is not set: the lead webhook refuses every request. Set it (16+ characters) and make the senders send it.');
+    }
+    return res.status(503).json({ error: 'The lead webhook is not configured on the server.' });
   } else if (!warnedOpen) {
     warnedOpen = true;
-    console.warn('[webhook] WEBHOOK_SECRET is not set: the lead webhook accepts unauthenticated requests. Set it and update the senders.');
+    console.warn('[webhook] WEBHOOK_ALLOW_UNSIGNED=true and no WEBHOOK_SECRET: the lead webhook accepts unauthenticated requests. Set the secret and remove the switch.');
   }
 
   if (!SLUG.test(department) || !SLUG.test(source)) return res.status(400).json({ error: 'Invalid department or source.' });

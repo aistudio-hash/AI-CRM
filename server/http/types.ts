@@ -26,6 +26,8 @@ export interface HandlerResult<T = unknown> {
   data: T;
   /** Work to run after the answer is sent (Cloudflare: waitUntil; elsewhere awaited first). Never changes the answer. */
   after?: () => Promise<unknown>;
+  /** One Set-Cookie header for the answer (only "Connect Google Calendar" uses it: the value that ties the sign-in to this browser). */
+  setCookie?: string;
 }
 
 export type Handler = (ctx: RequestContext) => Promise<HandlerResult>;
