@@ -5,6 +5,7 @@ import { pipelineApi } from '../../lib/api/endpoints';
 import { Empty, ErrorBanner, inputClass, Loading, Modal } from '../support-member/SupportParts';
 import { fmtDate, fmtDateTime, PaymentStatusBadge, rupees } from '../payments/PaymentBits';
 import { AccountsPaymentPanel, ReasonDialog } from './AccountsPaymentPanel';
+import { PaymentProofPanel } from '../payments/PaymentProofPanel';
 import { usePipelineRealtime } from '../team-member/pipeline/shared';
 import { ClientLoginCard, JourneyStrip, useJourney } from '../journey/JourneyPanel';
 import { toast } from '../feedback/AppFeedback';
@@ -51,12 +52,12 @@ const RequestDetail: React.FC<{
           <PaymentStatusBadge status={item.paymentStatus} />
           {item.status === 'CONFIRMED' && (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-full px-2.5 py-1">
-              <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" /> Returned to Sales onboarding
+              <BadgeCheck className="w-3.5 h-3.5" aria-hidden="true" /> Confirmed - onboarding started
             </span>
           )}
           {item.status === 'RETURNED' && (
             <span className="inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-full px-2.5 py-1">
-              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" /> Backed off - returned to Leads
+              <Undo2 className="w-3.5 h-3.5" aria-hidden="true" /> Returned to Sales
             </span>
           )}
         </div>
@@ -100,11 +101,13 @@ const RequestDetail: React.FC<{
           <ClientLoginCard journey={journey} customerId={item.id} defaultEmail={item.email} onChanged={() => { reloadJourney(); onChanged(); }} />
         )}
 
+        <PaymentProofPanel customerId={item.id} canAdd={item.status !== 'RETURNED'} title="Payment proof (from Sales, and yours)" />
+
         <AccountsPaymentPanel customerId={item.id} customerLabel={item.company || item.name} readOnly={item.status === 'RETURNED'} onLoaded={setOverview} onChanged={() => { reloadJourney(); onChanged(); }} />
 
         {item.resolvedAt && (
           <p className={`text-xs rounded-xl px-3 py-2 border ${item.status === 'CONFIRMED' ? 'text-emerald-800 bg-emerald-50 border-emerald-200' : 'text-rose-800 bg-rose-50 border-rose-200'}`}>
-            {item.status === 'CONFIRMED' ? 'Confirmed' : 'Returned to Leads'} {fmtDateTime(item.resolvedAt)}
+            {item.status === 'CONFIRMED' ? 'Confirmed' : 'Returned to Sales'} {fmtDateTime(item.resolvedAt)}
             {item.resolvedBy ? ` by ${item.resolvedBy}` : ''}
             {item.resolutionNote ? ` · ${item.resolutionNote}` : ''}.
           </p>
@@ -118,10 +121,10 @@ const RequestDetail: React.FC<{
               type="button"
               onClick={() => setBackOpen(true)}
               disabled={hasVerified}
-              title={hasVerified ? 'A payment is already verified. Confirm and return the customer to Sales instead.' : undefined}
+              title={hasVerified ? 'A payment is already verified. Confirm the payment so onboarding starts instead.' : undefined}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-rose-200 bg-white text-rose-700 text-sm font-bold hover:bg-rose-50 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-white"
             >
-              <Undo2 className="w-4 h-4" aria-hidden="true" /> Customer Backed Off - Return to Leads
+              <Undo2 className="w-4 h-4" aria-hidden="true" /> Return to Sales (with reason)
             </button>
             <button
               type="button"
@@ -129,19 +132,19 @@ const RequestDetail: React.FC<{
               disabled={!canConfirm}
               className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-700 text-white text-sm font-bold hover:bg-emerald-800 disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Confirm Payment &amp; Return to Sales
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" /> Confirm Payment &amp; Start Onboarding
             </button>
           </div>
           {hasVerified && (
             <p className="text-[11px] text-slate-500 sm:text-left">
-              Return to Leads is not available once a payment is verified. If the verification was a mistake, a team lead or head can reverse the payment first.
+              Returning to Sales is not available once a payment is verified. If the verification was a mistake, a team lead or head can reverse the payment first.
             </p>
           )}
           <p className="text-[11px] text-slate-500 sm:text-right">
             {canConfirm
               ? journey?.journey === 'DIRECT'
-                ? 'The customer goes back to Sales, who verify the documents and send the services to their department. A balance still due stays with you under Part payments.'
-                : 'The customer moves to Sales → Customer onboarding. A balance still due stays with you under Part payments.'
+                ? 'Onboarding starts and the customer goes back to Sales, who verify the documents and send the services to their department. A balance still due stays with you under Part payments.'
+                : 'Onboarding starts by itself: the customer moves to Sales → Customer onboarding. A balance still due stays with you under Part payments.'
               : !hasVerified
                 ? 'Record the payment and verify it first. Only verified money counts as received.'
                 : needsLogin
@@ -153,10 +156,10 @@ const RequestDetail: React.FC<{
 
       {confirmOpen && (
         <ReasonDialog
-          title="Confirm payment & return to Sales"
+          title="Confirm payment & start onboarding"
           description={`${name} moves to Customer onboarding with ${rupees(overview?.verified ?? 0)} verified${(overview?.balance ?? 0) > 0 ? ` and ${rupees(overview?.balance ?? 0)} still to collect` : ''}.`}
           label="Note (optional)"
-          action="Confirm & return"
+          action="Confirm & start onboarding"
           required={false}
           onClose={() => setConfirmOpen(false)}
           onConfirm={async note => {
@@ -172,17 +175,16 @@ const RequestDetail: React.FC<{
       )}
       {backOpen && (
         <ReasonDialog
-          title="Customer backed off"
-          description={`${name} goes back to My Leads → Leads for the salesperson to follow up. Their details, conversations and any payment on record are kept.`}
-          label="Reason (optional)"
-          action="Return to Leads"
+          title="Return to Sales"
+          description={`${name} goes back to the salesperson, who sees your reason, fixes it and sends the customer to Accounts again. Their details, conversations and the payment proof are kept.`}
+          label="Reason for Sales (required)"
+          action="Return to Sales"
           danger
-          required={false}
           onClose={() => setBackOpen(false)}
           onConfirm={async reason => {
             await pipelineApi.customerBackedOff(item.id, reason);
             setBackOpen(false);
-            onResolved(`${name} returned to Leads.`);
+            onResolved(`${name} returned to Sales with your reason.`);
           }}
         />
       )}
@@ -192,8 +194,8 @@ const RequestDetail: React.FC<{
 
 /**
  * Accounts: customers Sales sent for payment confirmation. Record the payment,
- * verify it, then confirm (the customer returns to Customer onboarding) or
- * return the customer to Leads if they back off.
+ * verify it, then confirm (onboarding starts by itself) or
+ * return the customer to Sales with the reason.
  */
 /** The customers are a full-width list; a customer opens in a pop-up (never a side panel). */
 export const AccountsPaymentRequests: React.FC<{ onCountsChanged?: () => void }> = ({ onCountsChanged }) => {
@@ -252,7 +254,7 @@ export const AccountsPaymentRequests: React.FC<{ onCountsChanged?: () => void }>
             [
               ['PENDING', `To confirm${pendingTotal !== null ? ` ${pendingTotal}` : ''}`],
               ['CONFIRMED', 'Confirmed'],
-              ['RETURNED', 'Returned to Leads']
+              ['RETURNED', 'Returned to Sales']
             ] as const
           ).map(([k, label]) => (
             <button
@@ -282,7 +284,7 @@ export const AccountsPaymentRequests: React.FC<{ onCountsChanged?: () => void }>
         <Loading label="Loading customers…" />
       ) : items.length === 0 ? (
         <Empty
-          title={tab === 'PENDING' ? 'Nothing waiting for payment confirmation' : tab === 'CONFIRMED' ? 'No confirmed customers yet' : 'No customer has backed off'}
+          title={tab === 'PENDING' ? 'Nothing waiting for payment confirmation' : tab === 'CONFIRMED' ? 'No confirmed customers yet' : 'No customer has been returned to Sales'}
           hint={tab === 'PENDING' ? 'When Sales sends a lead to Accounts it appears here.' : 'They are listed here once you have handled them.'}
         />
       ) : (

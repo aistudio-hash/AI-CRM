@@ -385,6 +385,14 @@ export const ticketFilesController = {
 };
 
 /** Support Recharges (20270228000200): Panel and Message recharges with a payment screenshot; the database decides who sees and changes what. */
+export const paymentProofsController = {
+  list: (async ctx => ok(await svc(ctx).paymentProofs.list(ctx.params.id))) as Handler,
+  beginUpload: (async ctx => ok(await svc(ctx).paymentProofs.beginUpload(ctx.params.id, ctx.req.body), 201)) as Handler,
+  completeUpload: (async ctx => ok(await svc(ctx).paymentProofs.completeUpload(ctx.params.id))) as Handler,
+  abortUpload: (async ctx => ok(await svc(ctx).paymentProofs.abortUpload(ctx.params.id))) as Handler,
+  fileUrl: (async ctx => ok(await svc(ctx).paymentProofs.fileUrl(ctx.params.id, ctx.req.query))) as Handler
+};
+
 export const supportRechargesController = {
   list: (async ctx => ok(await svc(ctx).supportRecharges.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).supportRecharges.get(ctx.params.id))) as Handler,
@@ -761,7 +769,6 @@ export const pipelineController = {
     return ok(null);
   }) as Handler,
   backOut: (async ctx => ok(await svc(ctx).pipeline.backOut(ctx.params.id, ctx.req.body))) as Handler,
-  startOnboarding: (async ctx => ok(await svc(ctx).pipeline.startOnboarding(ctx.params.id, ctx.req.body))) as Handler,
   updateOnboarding: (async ctx => ok(await svc(ctx).pipeline.updateOnboarding(ctx.params.id, ctx.req.body))) as Handler,
   accountsConfirmations: (async ctx => ok(await svc(ctx).pipeline.accountsConfirmations(ctx.req.query))) as Handler,
   conversations: (async ctx => ok(await svc(ctx).pipeline.conversations(ctx.params.id))) as Handler,
@@ -952,6 +959,7 @@ export const generatedInvoiceController = {
   deliver: (async ctx => ok(await svc(ctx).generatedInvoices.deliver(ctx.params.id, ctx.req.body))) as Handler,
   /** "Generate invoice" on a verified payment (also the retry when the automatic one could not be made). Failures are answered as errors. */
   invoiceForPayment: (async ctx => ok(await svc(ctx).generatedInvoices.invoiceForPayment(ctx.params.paymentId, ctx.req.body))) as Handler,
+  invoiceForPayments: (async ctx => ok(await svc(ctx).generatedInvoices.invoiceForPayments(ctx.req.body))) as Handler,
   paymentInvoiceBilling: (async ctx => ok(await svc(ctx).generatedInvoices.paymentInvoiceBilling(ctx.params.paymentId))) as Handler,
   cancel: (async ctx => ok(await svc(ctx).generatedInvoices.cancelInvoice(ctx.params.id, ctx.req.body))) as Handler,
   file: (async ctx => ok(await svc(ctx).generatedInvoices.fileUrl(ctx.params.id, ctx.req.query))) as Handler,

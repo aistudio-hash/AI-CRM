@@ -172,6 +172,6 @@ reset role;
 select test.check((select (next_follow_up_at at time zone 'Asia/Kolkata')::date = (now() at time zone 'Asia/Kolkata')::date + 3 from customers where name = 'FV Bravo'), 'the follow-up of a visit on my own lead becomes the lead''s next follow-up');
 set role authenticated;
 select test.login('sh_ba');
-select send_lead_to_accounts(test.fv_id('FV Bravo'), 7000, 'After the visit');
+select test.send_accounts(test.fv_id('FV Bravo'), 7000, 'After the visit');
 select test.check((select count(*) = 1 from jsonb_array_elements(field_visit_leads_list('TO_ACCOUNTS') -> 'items') x where x ->> 'name' = 'FV Bravo' and x ->> 'paymentWorkflow' = 'PENDING_PAYMENT_CONFIRMATION'), 'the lead goes to Accounts through the existing workflow and shows under To Accounts');
 reset role;

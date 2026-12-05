@@ -74,14 +74,14 @@ select test.login('tm_a');
 insert into jc select 'A1', create_lead('{"name":"Arun Joshi","company":"Joshi Traders","email":"arun@joshitraders.example","phone":"9820000102","leadSource":"Walk-in"}', array['AI_CALLING']);
 select test.login('sup_plain');
 select test.check((select count(*) = 0 from customers where id = (select id from jc where name = 'A1')), 'a Sales lead is not visible to Support');
-select test.must_fail($$select send_lead_to_accounts((select id from jc where name = 'A1'), 5000, null)$$, 'and cannot be sent to Accounts by Support', 'not found');
+select test.must_fail($$select test.send_accounts((select id from jc where name = 'A1'), 5000, null)$$, 'and cannot be sent to Accounts by Support', 'not found');
 
 -- Send to Accounts
-select test.must_fail($$select send_lead_to_accounts((select id from jc where name = 'S1'), 0, null)$$, 'the agreed amount is required', 'agreed amount');
-select send_lead_to_accounts((select id from jc where name = 'S1'), 10000, 'Customer ready to pay half now');
+select test.must_fail($$select test.send_accounts((select id from jc where name = 'S1'), 0, null)$$, 'the agreed amount is required', 'agreed amount');
+select test.send_accounts((select id from jc where name = 'S1'), 10000, 'Customer ready to pay half now');
 select test.check((select payment_workflow = 'PENDING_PAYMENT_CONFIRMATION' and deal_amount = 10000 and lead_status = 'READY_TO_BUY' from customers where id = (select id from jc where name = 'S1')),
   'Send to Accounts: the same customer record now waits for payment confirmation with the agreed amount');
-select test.must_fail($$select send_lead_to_accounts((select id from jc where name = 'S1'), 10000, null)$$, 'a second submission is refused', 'already with Accounts');
+select test.must_fail($$select test.send_accounts((select id from jc where name = 'S1'), 10000, null)$$, 'a second submission is refused', 'already with Accounts');
 select test.check((select count(*) = 1 from customers where phone = '9820000101'), 'still one customer record: nothing was duplicated');
 reset role;
 select test.check((select count(*) = 1 from payment_requests where customer_id = (select id from jc where name = 'S1')), 'one payment request, no duplicate');
@@ -365,7 +365,7 @@ select test.must_fail($$select customer_journey_info((select id from jc where na
 -- ---------------------------------------------------------------------------
 select test.login('tm_a');
 insert into jc select 'T1', create_lead('{"name":"Tara Iyer","company":"Iyer Garments","email":"tara@iyergarments.example","phone":"9820000103","leadSource":"Walk-in"}', array['WHATSAPP_API_BLUE_TICK']);
-select send_lead_to_accounts((select id from jc where name = 'T1'), 6000, null);
+select test.send_accounts((select id from jc where name = 'T1'), 6000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from jc where name = 'T1'), 'PART', 2000, 'UPI', 'T1-UPI', null, null, true);
 select test.check((customer_journey_info((select id from jc where name = 'T1')) ->> 'journey') = 'TECHNICAL' and (customer_journey_info((select id from jc where name = 'T1')) -> 'can' ->> 'createLogin') = 'true'
@@ -408,7 +408,7 @@ select test.check((customer_journey_info((select id from jc where name = 'M1')) 
                and jsonb_array_length(customer_journey_info((select id from jc where name = 'M1')) -> 'services') = 2
                and (select bool_and((s ->> 'requiresTechnicalConsultant')::boolean = (s ->> 'code' <> 'DS_GRAPHIC_DESIGN')) from jsonb_array_elements(customer_journey_info((select id from jc where name = 'M1')) -> 'services') s),
   'a mixed order is MIXED: each service keeps its own identity and setting, the customer follows the Technical Consultant journey');
-select send_lead_to_accounts((select id from jc where name = 'M1'), 12000, null);
+select test.send_accounts((select id from jc where name = 'M1'), 12000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from jc where name = 'M1'), 'FULL', 12000, 'BANK_TRANSFER', 'M1-NEFT', null, null, true);
 select test.check((customer_journey_info((select id from jc where name = 'M1')) -> 'can' ->> 'createLogin') = 'true', 'Accounts may create the login of a mixed order too');
@@ -444,7 +444,7 @@ select test.must_fail($$select send_to_delivery_departments((select id from jc w
 -- ---------------------------------------------------------------------------
 select test.login('tm_a');
 insert into jc select 'B1', create_lead('{"name":"Bina Shah","company":"Shah Jewels","email":"bina@shahjewels.example","phone":"9820000105","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from jc where name = 'B1'), 20000, null);
+select test.send_accounts((select id from jc where name = 'B1'), 20000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from jc where name = 'B1'), 'PART', 5000, 'UPI', 'B1-UPI-1', null, null, true);
 select accounts_record_payment((select id from jc where name = 'B1'), 'PART', 3000, 'CASH', null, null, null, false);
@@ -523,7 +523,7 @@ insert into jq (name) values ('PP1'), ('PP2'), ('PP3'), ('PP3b'), ('PPx');
 set role authenticated;
 select test.login('tm_a');
 insert into jc select 'PP', create_lead('{"name":"Pooja Pawar","company":"Pawar Foods","email":"pooja@pawarfoods.example","phone":"9820000106","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from jc where name = 'PP'), 30000, null);
+select test.send_accounts((select id from jc where name = 'PP'), 30000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from jc where name = 'PP'), 'PART', 10000, 'UPI', 'PP-UPI-1', null, null, true);
 insert into jr select 'PP1', accounts_issue_invoice((select id from jq where name = 'PP1'), test.inv_payload((select id from jc where name = 'PP'), 8000));
@@ -557,7 +557,7 @@ select test.check((select (select count(*) from jsonb_array_elements(p -> 'lines
 select test.login('tm_a');
 insert into jc select 'PQ', create_lead('{"name":"Pankaj Qureshi","company":"Qureshi Traders","email":"pankaj@qureshitraders.example","phone":"9820000107","leadSource":"Walk-in"}', array['AI_CALLING', 'META_ADS_MANAGEMENT']);
 select test.login('tm_a');
-select send_lead_to_accounts((select id from jc where name = 'PQ'), 59000, null);
+select test.send_accounts((select id from jc where name = 'PQ'), 59000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from jc where name = 'PQ'), 'PART', 1000, 'UPI', 'PQ-UPI-1', null, null, true);
 select test.check((select jsonb_array_length(p -> 'lines') = 2
@@ -590,9 +590,9 @@ insert into jq (name) values ('GX1'), ('GX2'), ('GX3'), ('GX4'), ('LG1'), ('LG2'
 set role authenticated;
 select test.login('tm_a');
 insert into jc select 'GX', create_lead('{"name":"Gita Xavier","company":"Xavier Exports","email":"gita@xavierexports.example","phone":"9820000107","leadSource":"Walk-in"}', array['AI_CALLING']);
-select test.must_fail($$select send_lead_to_accounts((select id from jc where name = 'GX'), 120000, null, 'NET')$$, 'the basis must be known', 'includes or excludes GST');
-select test.must_fail($$select send_lead_to_accounts((select id from jc where name = 'GX'), 120000.5, null, 'EXCLUSIVE')$$, 'the agreed amount is in whole rupees', 'whole rupees');
-select send_lead_to_accounts((select id from jc where name = 'GX'), 120000, null, 'EXCLUSIVE');
+select test.must_fail($$select test.send_accounts((select id from jc where name = 'GX'), 120000, null, 'NET')$$, 'the basis must be known', 'includes or excludes GST');
+select test.must_fail($$select test.send_accounts((select id from jc where name = 'GX'), 120000.5, null, 'EXCLUSIVE')$$, 'the agreed amount is in whole rupees', 'whole rupees');
+select test.send_accounts((select id from jc where name = 'GX'), 120000, null, 'EXCLUSIVE');
 select test.admin_check($q$select deal_amount = 120000 and agreed_amount = 120000 and agreed_tax_basis = 'EXCLUSIVE' and order_gst_rate is null and payment_status = 'NO_PAYMENT' from customers where id = (select id from jc where name = 'GX')$q$,
   'A: 1,20,000 agreed excluding GST: nothing is added until Accounts chooses the GST rate');
 select test.login('acc_m');
@@ -668,7 +668,7 @@ select test.check((invoice_detail((select (data ->> 'id')::uuid from jr where na
 
 select test.login('tm_a');
 insert into jc select 'LG', create_lead('{"name":"Lata Gandhi","company":"Gandhi Gems","email":"lata@gandhigems.example","phone":"9820000108","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from jc where name = 'LG'), 100000, null);
+select test.send_accounts((select id from jc where name = 'LG'), 100000, null);
 select test.admin_check($q$select deal_amount = 100000 and agreed_tax_basis = 'INCLUSIVE' from customers where id = (select id from jc where name = 'LG')$q$, 'an agreement made without a basis stays as it always was: the amount includes GST');
 select test.must_fail($$select accounts_set_agreement_basis((select id from jc where name = 'LG'), 'EXCLUSIVE', 'The deal was before GST')$$, 'a salesperson cannot change the basis', 'Only the Accounts');
 select test.login('acc_m');

@@ -43,7 +43,7 @@ select test.must_fail($$select client_me()$$, 'a staff member cannot use the cli
 select test.must_fail($$select client_overview()$$, 'nor the overview', 'clients only');
 select test.login('cdash_a');
 select test.must_fail($$select create_lead('{"name":"X","phone":"9819900103","leadSource":"Walk-in"}', array['AI_CALLING'])$$, 'a client cannot use the staff functions', 'owner|Sign in|permission|FORBIDDEN|profile');
-select test.must_fail($$select send_lead_to_accounts((select id from cl where name = 'A'), 1000, null)$$, 'a client cannot send themselves to Accounts', 'NOT_FOUND|FORBIDDEN|Sign in');
+select test.must_fail($$select test.send_accounts((select id from cl where name = 'A'), 1000, null)$$, 'a client cannot send themselves to Accounts', 'NOT_FOUND|FORBIDDEN|Sign in');
 select test.must_fail($$select accounts_plans()$$, 'a client cannot open the Accounts plans', 'FORBIDDEN|Accounts');
 
 -- ---------------------------------------------------------------- nothing is readable directly

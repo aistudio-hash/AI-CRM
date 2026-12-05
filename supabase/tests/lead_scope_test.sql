@@ -77,7 +77,7 @@ select test.check((lead_scope_counts() ->> 'department')::int = test.ls_count('D
 \echo '   the filters give read access only'
 select test.login('ba_b');
 select test.must_fail($$select telecaller_lead_save(test.ls_id('LS Alpha'), '{"phone":"9811300099"}', null, 'HOT', 'INTERESTED')$$, 'a colleague''s lead cannot be edited through the lead functions', 'not found|FORBIDDEN');
-select test.must_fail($$select send_lead_to_accounts(test.ls_id('LS Alpha'), 5000, null)$$, 'nor sent to Accounts', 'not found');
+select test.must_fail($$select test.send_accounts(test.ls_id('LS Alpha'), 5000, null)$$, 'nor sent to Accounts', 'not found');
 select test.check(test.rows($$update customers set name = 'x' where id = test.ls_id('LS Alpha')$$) = 0, 'nor changed directly (no row is touched)');
 
 \echo '   To Accounts and Returned by Accounts follow the Accounts workflow'
@@ -90,7 +90,7 @@ select test.login('ba_a');
 select (lead_scope_counts() ->> 'toAccounts')::int as ta0, (lead_scope_counts() ->> 'returned')::int as rt0 \gset
 select test.check((select count(*) = 0 from jsonb_array_elements(lead_scope_list('TO_ACCOUNTS') -> 'items') x where x ->> 'name' = 'LS Alpha')
               and (select count(*) = 0 from jsonb_array_elements(lead_scope_list('RETURNED') -> 'items') x where x ->> 'name' = 'LS Alpha'), 'before it is sent, the lead is in neither Accounts filter');
-select send_lead_to_accounts(test.ls_id('LS Alpha'), 5000, 'Customer wants to start this week');
+select test.send_accounts(test.ls_id('LS Alpha'), 5000, 'Customer wants to start this week');
 select test.check((lead_scope_counts() ->> 'toAccounts')::int = :ta0 + 1 and (lead_scope_counts() ->> 'returned')::int = :rt0, 'a lead sent to Accounts is counted in To Accounts');
 select test.check((select x -> 'accounts' ->> 'status' = 'PENDING' and (x -> 'accounts' ->> 'amount')::numeric = 5000 and x -> 'accounts' ->> 'submittedBy' = 'BA Alpha' and x -> 'accounts' ->> 'submittedAt' is not null
                       and x -> 'accounts' ->> 'salesNote' = 'Customer wants to start this week' and x ->> 'paymentWorkflow' = 'PENDING_PAYMENT_CONFIRMATION' and x ->> 'company' = 'LS Alpha Co' and x ->> 'phone' is not null and x -> 'services' is not null
@@ -110,8 +110,8 @@ select test.check((select x -> 'accounts' ->> 'status' = 'RETURNED' and x -> 'ac
                       and x -> 'owner' ->> 'fullName' = 'BA Alpha' and x ->> 'paymentWorkflow' = 'RETURNED_FROM_ACCOUNTS' and x -> 'accounts' ->> 'submittedBy' = 'BA Alpha'
                  from jsonb_array_elements(lead_scope_list('RETURNED', 'LS Alpha') -> 'items') x where x ->> 'name' = 'LS Alpha'), 'it shows who returned it, when, why, and who is responsible');
 select test.check((select bool_and(x ->> 'paymentWorkflow' = 'RETURNED_FROM_ACCOUNTS') from jsonb_array_elements(lead_scope_list('RETURNED', null, null, null, 1, 100) -> 'items') x), 'Returned by Accounts holds only leads Accounts returned');
-select test.check((select count(*) = 1 from jsonb_array_elements(lead_scope_list('MINE', 'LS Alpha') -> 'items') x where x ->> 'leadStatus' = 'INTERESTED'), 'its lead status is the one the return set (follow-up needed)');
-select send_lead_to_accounts(test.ls_id('LS Alpha'), 5500, 'GST added');
+select test.check((select count(*) = 1 from jsonb_array_elements(lead_scope_list('MINE', 'LS Alpha') -> 'items') x where x ->> 'leadStatus' = 'READY_TO_BUY'), 'a returned lead stays Ready to buy so Sales can fix it and send it again');
+select test.send_accounts(test.ls_id('LS Alpha'), 5500, 'GST added');
 select test.check((lead_scope_counts() ->> 'toAccounts')::int = :ta0 + 1 and (lead_scope_counts() ->> 'returned')::int = :rt0, 'resubmitted: out of Returned, back in To Accounts');
 select test.check((select (x -> 'accounts' ->> 'amount')::numeric = 5500 and x -> 'accounts' ->> 'returnedBy' is null from jsonb_array_elements(lead_scope_list('TO_ACCOUNTS', 'LS Alpha') -> 'items') x where x ->> 'name' = 'LS Alpha'), 'the new submission is shown (the earlier one stays in the history)');
 reset role;

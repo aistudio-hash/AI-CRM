@@ -67,3 +67,9 @@ only on the server to record the stored file's reference.
 ## Tests
 `supabase/tests/telecaller_test.sql` (database), the Telecaller block of `api_integration.test.ts` (API), `telecaller_sheet.test.ts` (Excel reader and
 validation), and `supabase/tests/e2e/run-telecaller.sh` (real browser: creation form, upload, Home / Tasks / Leads, routing, permissions, phone width).
+
+
+## Note (payment workflow)
+
+A lead's **Send to Accounts** works only when it is Ready to buy and has a payment proof. A Potential customer that Sales sent to Accounts is not a *lead*, so its request
+does not appear in the lead-scope tabs *To Accounts* / *Returned by Accounts* (those list leads); it is followed in Potential and in the Accounts queue.

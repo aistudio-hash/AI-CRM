@@ -7,6 +7,7 @@
 reset role;
 -- The suites above re-apply older migrations (which bring back the older invoice functions): apply this one again on top of them.
 \i supabase/migrations/20261112000200_paid_only_invoices.sql
+\i supabase/migrations/20270406000200_send_to_accounts_proof_workflow.sql
 -- ... and the newest money model (GST belongs to the order) goes back on top
 \i supabase/migrations/20261201000100_order_level_gst.sql
 create temp table pc (name text primary key, id uuid);
@@ -23,7 +24,7 @@ set role authenticated;
 select test.login('tm_a');
 insert into pc select 'C', create_lead('{"name":"Paid Only Customer","company":"Paid Only Traders","email":"paidonly@example.com","phone":"9820000555","leadSource":"Walk-in"}', array['AI_CALLING']);
 -- the old question is gone: whatever basis an older caller sends is ignored
-select send_lead_to_accounts((select id from pc where name = 'C'), 120000, null, 'INCLUSIVE');
+select test.send_accounts((select id from pc where name = 'C'), 120000, null, 'INCLUSIVE');
 reset role;
 select test.check((select deal_amount = 120000 and agreed_amount = 120000 and agreed_tax_basis = 'EXCLUSIVE' from customers where id = (select id from pc where name = 'C')),
   'Sales sends 1,20,000: the total payable is 1,20,000 - no GST is added by the system, and the basis Sales sent is ignored');

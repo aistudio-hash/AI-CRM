@@ -53,7 +53,7 @@ reset role;
 update customers set lifecycle_stage = 'POTENTIAL', deal_amount = 1000, amount_received = 1000, stage_changed_at = now() where id in (select id from mc);
 set role authenticated;
 select test.login('tm_a');
-select start_customer_onboarding(id, 0, 'UPI', null) from mc;
+select test.start_onboarding(id, 0, 'UPI', null) from mc;
 select save_onboarding_entry((select id from mc where name = 'wa1'), 'WA_WEBSITE_URL', 'www.meta-one.example');
 select save_onboarding_entry((select id from mc where name = 'wa2'), 'WA_WEBSITE_URL', 'www.meta-two.example');
 reset role;

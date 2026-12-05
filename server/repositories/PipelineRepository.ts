@@ -526,17 +526,6 @@ export class PipelineRepository {
     unwrap(await this.db.rpc('back_out_customer', { p_id: id, p_reason: reason }));
   }
 
-  async startOnboarding(id: string, amountReceived: number, method: string, targetHandover?: string | null): Promise<void> {
-    unwrap(
-      await this.db.rpc('start_customer_onboarding', {
-        p_id: id,
-        p_amount_received: amountReceived,
-        p_payment_method: method,
-        p_target_handover: targetHandover ?? null
-      })
-    );
-  }
-
   async returnToSales(id: string, note: string | null): Promise<void> {
     unwrap(await this.db.rpc('return_onboarding_to_sales', { p_customer: id, p_note: note }));
   }

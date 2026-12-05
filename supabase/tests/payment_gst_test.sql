@@ -9,6 +9,7 @@
 reset role;
 -- the suites above re-apply older migrations (which bring back older payment and invoice functions): apply the newest ones again on top of them
 \i supabase/migrations/20261112000200_paid_only_invoices.sql
+\i supabase/migrations/20270406000200_send_to_accounts_proof_workflow.sql
 \i supabase/migrations/20261201000100_order_level_gst.sql
 create temp table pg (k text primary key, v text);
 grant all on pg to authenticated, service_role;
@@ -28,13 +29,13 @@ insert into pg select 'C4', create_lead('{"name":"Gst Four","company":"Gst Four 
 insert into pg select 'C5', create_lead('{"name":"Gst Five","company":"Gst Five Co","email":"gstflow.five@example.com","phone":"9840000105","leadSource":"Walk-in"}', array['AI_CALLING'])::text;
 insert into pg select 'C6', create_lead('{"name":"Gst Older","company":"Gst Older Co","email":"gstflow.older@example.com","phone":"9840000106","leadSource":"Walk-in"}', array['AI_CALLING'])::text;
 insert into pg select 'C7', create_lead('{"name":"Gst Legacy","company":"Gst Legacy Co","email":"gstflow.legacy@example.com","phone":"9840000107","leadSource":"Walk-in"}', array['AI_CALLING'])::text;
-select send_lead_to_accounts(pg_temp.g('C1'), 120000, null);
-select send_lead_to_accounts(pg_temp.g('C2'), 120000, null);
-select send_lead_to_accounts(pg_temp.g('C3'), 120000, null);
-select send_lead_to_accounts(pg_temp.g('C4'), 14, null);
-select send_lead_to_accounts(pg_temp.g('C5'), 50000, null);
-select send_lead_to_accounts(pg_temp.g('C6'), 50000, null);
-select send_lead_to_accounts(pg_temp.g('C7'), 120000, null);
+select test.send_accounts(pg_temp.g('C1'), 120000, null);
+select test.send_accounts(pg_temp.g('C2'), 120000, null);
+select test.send_accounts(pg_temp.g('C3'), 120000, null);
+select test.send_accounts(pg_temp.g('C4'), 14, null);
+select test.send_accounts(pg_temp.g('C5'), 50000, null);
+select test.send_accounts(pg_temp.g('C6'), 50000, null);
+select test.send_accounts(pg_temp.g('C7'), 120000, null);
 -- C6 is an older agreement: the amount already includes GST
 reset role;
 update customers set agreed_amount = null, agreed_tax_basis = 'INCLUSIVE' where id = pg_temp.g('C6');
