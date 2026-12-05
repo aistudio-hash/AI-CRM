@@ -127,39 +127,53 @@ export const LoginForm: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between items-center px-4 py-4 sm:py-6 relative overflow-hidden selection:bg-blue-500/20 font-sans">
-      
-      {/* 1. Animated Ambient Floating Gradient Orbs */}
-      <div className="absolute top-[-10%] left-[-10%] w-[650px] h-[650px] bg-gradient-to-tr from-purple-300/40 via-fuchsia-200/30 to-pink-300/40 blur-[130px] rounded-full pointer-events-none animate-orb-1" />
-      <div className="absolute bottom-[-10%] right-[-10%] w-[700px] h-[700px] bg-gradient-to-br from-blue-300/40 via-cyan-200/30 to-indigo-300/40 blur-[140px] rounded-full pointer-events-none animate-orb-2" />
-      <div className="absolute top-[40%] right-[15%] w-[450px] h-[450px] bg-gradient-to-r from-teal-200/30 via-emerald-200/20 to-sky-300/30 blur-[120px] rounded-full pointer-events-none animate-orb-3" />
-
-      {/* 2. Modern Dot Grid Pattern Overlay */}
-      <div className="absolute inset-0 bg-[radial-gradient(#94A3B8_1px,transparent_1px)] [background-size:24px_24px] opacity-25 pointer-events-none" />
-
-      {/* 3. Decorative Wave Contour Lines SVG Overlay */}
-      <svg className="absolute inset-0 w-full h-full opacity-40 pointer-events-none" viewBox="0 0 1440 900" fill="none">
-        <path d="M-100 600 C300 350 650 750 1540 250" stroke="url(#waveGrad1)" strokeWidth="1.5" />
-        <path d="M-100 650 C350 400 700 800 1540 300" stroke="url(#waveGrad2)" strokeWidth="1" />
-        <path d="M-100 700 C400 450 750 850 1540 350" stroke="url(#waveGrad1)" strokeWidth="0.75" />
-        <defs>
-          <linearGradient id="waveGrad1" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#C084FC" stopOpacity="0.5" />
-            <stop offset="50%" stopColor="#38BDF8" stopOpacity="0.5" />
-            <stop offset="100%" stopColor="#818CF8" stopOpacity="0.5" />
-          </linearGradient>
-          <linearGradient id="waveGrad2" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor="#F472B6" stopOpacity="0.4" />
-            <stop offset="100%" stopColor="#34D399" stopOpacity="0.4" />
-          </linearGradient>
-        </defs>
-      </svg>
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex font-sans">
+      {/* The brand panel (large screens): the deep navy identity and what the CRM is for. Decorative only: the form is on the right. */}
+      <aside className="hidden lg:flex w-[44%] max-w-[620px] shrink-0 relative overflow-hidden flex-col justify-between p-12 xl:p-14 bg-navy-900 text-white" aria-hidden="true">
+        <div className="relative flex items-center gap-3">
+          <span className="w-12 h-12 rounded-xl bg-white flex items-center justify-center overflow-hidden shadow-[0_8px_24px_rgba(0,0,0,0.3)]">
+            <img src="/favicon-192.png" alt="" className="w-8 h-8 object-contain" />
+          </span>
+          <div className="leading-tight">
+            <div className="text-lg font-extrabold tracking-tight">Amuwa</div>
+            <div className="text-xs text-navy-300">Corporation CRM</div>
+          </div>
+        </div>
+        <div className="relative max-w-md">
+          <div className="inline-flex items-center gap-2 rounded-full border border-cyan-300/25 bg-cyan-300/10 px-3 py-1 text-[11px] font-bold uppercase tracking-[0.14em] text-cyan-200">
+            <ShieldCheck className="w-3.5 h-3.5" /> Staff workspace
+          </div>
+          <h1 className="mt-5 text-[34px] xl:text-[40px] leading-[1.1] font-extrabold tracking-[-0.025em]">
+            Every team, every customer, <span className="text-cyan-300">one workspace.</span>
+          </h1>
+          <p className="mt-4 text-[15px] leading-relaxed text-navy-200">
+            Sales, Support, HR and Accounts work from the same records, with each person seeing only their own scope.
+          </p>
+          <ul className="mt-8 space-y-3 text-sm text-navy-100">
+            {[
+              [TrendingUp, 'Leads, follow-ups and the sales pipeline'],
+              [Headphones, 'Customer support and onboarding'],
+              [Clock, 'Attendance, meetings and daily reports']
+            ].map(([Icon, text]) => {
+              const I = Icon as React.ElementType;
+              return (
+                <li key={text as string} className="flex items-center gap-3">
+                  <span className="w-8 h-8 rounded-lg bg-white/[0.07] border border-white/10 flex items-center justify-center shrink-0"><I className="w-4 h-4 text-cyan-300" /></span>
+                  {text as string}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="relative text-xs text-navy-300">Signed-in sessions are protected and limited per person.</div>
+      </aside>
+      <div className="flex-1 min-w-0 flex flex-col justify-between items-center px-4 py-4 sm:py-6 relative overflow-hidden selection:bg-blue-500/20">
 
       <div className="w-full flex-1 flex flex-col justify-center items-center z-10 my-auto py-2 sm:py-4">
         
         {/* Prominent Large Logo Component with Soft Glow */}
-        <div className="mb-3 sm:mb-4 text-center flex justify-center drop-shadow-[0_12px_24px_rgba(37,99,235,0.15)] transition-transform hover:scale-[1.02] duration-300">
-          <AmuwaLogo size="lg" />
+        <div className="mb-3 sm:mb-4 text-center flex justify-center lg:hidden">
+          <AmuwaLogo size="md" />
         </div>
 
         {/* Eviction Notice Alert Banner if user was kicked from a session */}
@@ -180,15 +194,15 @@ export const LoginForm: React.FC = () => {
         )}
 
         {/* Main Card Container */}
-        <div className="w-full max-w-[480px] bg-white/95 backdrop-blur-xl p-5 sm:p-7 rounded-3xl shadow-2xl shadow-blue-900/10 border border-white/90 hover:border-blue-300/80 transition-all duration-300 relative z-10">
+        <div className="w-full max-w-[440px] bg-white p-5 sm:p-8 rounded-2xl shadow-[0_1px_2px_rgba(15,26,51,0.04),0_16px_40px_rgba(15,26,51,0.08)] border border-slate-200 relative z-10">
           
           {/* Accounts are created by managers (Team Members & Access); there is no self sign-up. */}
           {/* Header Title & Subtitle */}
-          <div className="text-center mb-4">
-            <h2 className="text-xl sm:text-2xl font-bold font-heading text-[#0F172A] tracking-tight">
+          <div className="text-center lg:text-left mb-5">
+            <h2 className="text-xl sm:text-2xl font-extrabold font-heading text-slate-900 tracking-[-0.02em]">
               {isSignUp ? 'Create Account' : 'Sign In'}
             </h2>
-            <p className="text-xs text-slate-400 mt-0.5 font-sans">
+            <p className="text-[13px] text-slate-500 mt-1 font-sans">
               {isSignUp
                 ? 'Register to request system access from your Department Head'
                 : 'Welcome back! Please sign in to continue'}
@@ -430,7 +444,7 @@ export const LoginForm: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-2.5 px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-blue-600 via-indigo-600 to-purple-600 hover:from-blue-700 hover:to-purple-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 hover:shadow-lg transition-all active:scale-[0.99] mt-2 group"
+                  className="w-full py-2.5 px-4 rounded-xl disabled:opacity-60 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 hover:shadow-lg transition-all active:scale-[0.99] mt-2 group"
                 >
                   <span>Sign Up</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -470,7 +484,7 @@ export const LoginForm: React.FC = () => {
               {/* Email + Password Form */}
               <form onSubmit={handleSignInSubmit} className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider font-mono">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1.5">
                     EMAIL ADDRESS
                   </label>
                   <div className="relative">
@@ -484,13 +498,13 @@ export const LoginForm: React.FC = () => {
                         setEmail(e.target.value);
                         setLoginError('');
                       }}
-                      className="w-full pl-10 pr-4 py-2 bg-slate-50/60 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 text-xs focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-500/15 transition-all font-sans"
+                      className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-500/15 transition-all font-sans"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-700 mb-1 uppercase tracking-wider font-mono">
+                  <label className="block text-[12px] font-semibold text-slate-700 mb-1.5">
                     PASSWORD
                   </label>
                   <div className="relative">
@@ -504,7 +518,7 @@ export const LoginForm: React.FC = () => {
                         setPassword(e.target.value);
                         setLoginError('');
                       }}
-                      className="w-full pl-10 pr-10 py-2 bg-slate-50/60 border border-slate-200 rounded-xl text-slate-900 placeholder:text-slate-400 text-xs focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-500/15 transition-all font-sans"
+                      className="w-full pl-10 pr-10 py-2.5 bg-white border border-slate-300 rounded-xl text-slate-900 placeholder:text-slate-400 text-sm focus:outline-none focus:border-blue-600 focus:bg-white focus:ring-2 focus:ring-blue-500/15 transition-all font-sans"
                     />
                     <button
                       type="button"
@@ -517,13 +531,13 @@ export const LoginForm: React.FC = () => {
                 </div>
 
                 {/* Options line */}
-                <div className="flex items-center justify-between text-xs pt-0.5">
+                <div className="flex items-center justify-between text-[13px] pt-0.5">
                   <label className="flex items-center gap-2 cursor-pointer text-slate-600 select-none">
                     <input
                       type="checkbox"
                       checked={rememberMe}
                       onChange={e => setRememberMe(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
+                      className="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500"
                     />
                     <span>Remember me</span>
                   </label>
@@ -536,7 +550,7 @@ export const LoginForm: React.FC = () => {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full py-2.5 px-4 rounded-xl disabled:opacity-60 bg-gradient-to-r from-blue-600 via-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-semibold text-xs flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 hover:shadow-lg transition-all active:scale-[0.99] mt-1 btn-shimmer group"
+                  className="w-full py-3 px-4 rounded-xl disabled:opacity-60 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-sm flex items-center justify-center gap-2 shadow-md shadow-blue-600/30 hover:shadow-lg transition-all active:scale-[0.99] mt-1 group"
                 >
                   <span>Sign In</span>
                   <ArrowRight className="w-4 h-4 group-hover:translate-x-1 transition-transform" />
@@ -627,6 +641,7 @@ export const LoginForm: React.FC = () => {
         </div>
       )}
 
+      </div>
     </div>
   );
 };
