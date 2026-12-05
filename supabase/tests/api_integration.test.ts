@@ -7820,7 +7820,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('tca', 'POST', `/field-visits/${second}/complete`, { status: 'COMPLETED', outcome: 'Order agreed' });
   check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.photos.length === 1, 'field visit API: the second visit is completed', r);
   r = await api('tca', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
-  check(r.status === 200 || r.status === 500 || r.status === 502, 'field visit API: the owner can ask for a link to the photo', r);
+  // the photo row is written straight to the database (no stored object), so after the database allows it the storage step reports the file missing
+  check(r.status === 200 || (r.status === 503 && /Could not open the file/.test(r.json?.error?.message ?? '')), 'field visit API: the owner can ask for a link to the photo', r);
   r = await api('ba1', 'GET', `/field-visits/photos/${(await db.query(`select id from public.lead_visit_photos where visit_id = $1`, [second])).rows[0].id}/url`);
   check(r.status === 404, "field visit API: a colleague cannot open somebody else's photo", r);
 
