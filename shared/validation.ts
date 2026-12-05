@@ -754,14 +754,6 @@ export const recordPaymentSchema = z
   })
   .strict();
 
-export const startOnboardingSchema = z
-  .object({
-    amountReceived: z.coerce.number().min(0).int('Enter the amount received in whole rupees (no paise).').max(1e12).default(0),
-    paymentMethod: z.enum(PAYMENT_METHODS),
-    targetHandoverDate: isoDate.nullable().optional()
-  })
-  .strict();
-
 export const onboardingUpdateSchema = z.object({ targetHandoverDate: isoDate.nullable() }).strict();
 
 /** File types the private document bucket accepts (checked again by content on the server). */
@@ -929,7 +921,8 @@ export const orderGstSchema = z.object({ rate: z.coerce.number({ invalid_type_er
 export const paymentDecisionSchema = z.object({ note: optionalText(500), invoice: z.boolean().default(true) }).strict();
 export const paymentReasonSchema = z.object({ reason: trimmed(500).min(1, 'Give the reason.') }).strict();
 export const accountsConfirmReturnSchema = z.object({ note: optionalText(1000) }).strict();
-export const accountsBackOffSchema = z.object({ reason: optionalText(1000) }).strict();
+/** Accounts must say why the customer goes back to Sales (the database checks it again). */
+export const accountsBackOffSchema = z.object({ reason: z.string().trim().min(1, 'Tell Sales why the customer is returned (what is wrong with the payment or its proof).').max(1000) }).strict();
 export const assignPaymentOwnerSchema = z.object({ ownerId: uuidSchema.nullable() }).strict();
 export const paymentFollowUpSchema = z
   .object({
@@ -1286,6 +1279,10 @@ export const paymentInvoiceInputSchema = z
       .optional()
   })
   .strict();
+/** "Create Invoice" from the recorded payments: one or several verified payments of one customer on ONE invoice (the database checks every one of them again). */
+export const paymentsInvoiceInputSchema = paymentInvoiceInputSchema.extend({
+  paymentIds: z.array(uuidSchema, { required_error: 'Select the payment (or payments) this invoice is for.' }).min(1, 'Select the payment (or payments) this invoice is for.').max(20, 'Select at most 20 payments for one invoice.')
+});
 /** Cancelling a wrongly made invoice of the agreed services: a reason is always given (the database checks it again). */
 export const invoiceCancelSchema = z.object({ reason: trimmed(500).min(5, 'Give the reason for cancelling this invoice (at least 5 characters).') }).strict();
 export const invoiceWhatsAppRequestSchema = z.object({ resend: z.boolean().default(false) }).strict();
@@ -4377,6 +4374,17 @@ export const rechargeUploadSchema = z
     fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
     mimeType: z.enum(RECHARGE_PROOF_TYPES, { errorMap: () => ({ message: 'The payment proof must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
     sizeBytes: z.coerce.number().int().positive().max(RECHARGE_MAX_FILE_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+
+// ---- Payment proof of a customer's payment (SALES-004 / SALES-011, migration 20270406000100)
+export const paymentProofUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
+    mimeType: z.enum(RECHARGE_PROOF_TYPES, { errorMap: () => ({ message: 'The payment proof must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(RECHARGE_MAX_FILE_BYTES, 'Files can be at most 5 MB.'),
+    /** Accounts only: the recorded payment the proof belongs to (the database refuses it for anyone else). */
+    paymentId: uuidSchema.optional().nullable()
   })
   .strict();
 

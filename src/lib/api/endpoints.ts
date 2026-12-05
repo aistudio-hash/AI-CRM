@@ -208,7 +208,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -378,8 +378,6 @@ export const pipelineApi = {
   assignToTeamMember: (id: string, memberId: string, note?: string | null) =>
     api.post<null>(`/pipeline/customers/${id}/handover/team-member`, { memberId, note: note || null }),
   backOut: (id: string, reason?: string | null) => api.post<PipelineCustomer>(`/pipeline/customers/${id}/back-out`, { reason: reason || null }),
-  startOnboarding: (id: string, body: { amountReceived: number; paymentMethod: PaymentMethod; targetHandoverDate?: string | null }) =>
-    api.post<PipelineCustomer>(`/pipeline/customers/${id}/start-onboarding`, body),
   updateOnboarding: (id: string, body: { targetHandoverDate: string | null }) =>
     api.patch<PipelineCustomer>(`/pipeline/customers/${id}/onboarding`, body),
   handoffInfo: (id: string) => api.get<OnboardingHandoffInfo>(`/pipeline/customers/${id}/handoff`),
@@ -399,6 +397,12 @@ export const pipelineApi = {
   conversations: (id: string) => api.get<Conversation[]>(`/pipeline/customers/${id}/conversations`),
   addConversation: (id: string, note: string) => api.post<Conversation[]>(`/pipeline/customers/${id}/conversations`, { note }),
   updateConversation: (conversationId: string, note: string) => api.patch<null>(`/pipeline/conversations/${conversationId}`, { note }),
+  paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),
+  beginPaymentProof: (customerId: string, body: { fileName: string; mimeType: string; sizeBytes: number; paymentId?: string | null }) =>
+    api.post<PaymentProofUploadTicket>(`/pipeline/customers/${customerId}/payment-proofs`, body),
+  completePaymentProof: (id: string) => api.post<{ id: string; name: string; mime: string; size: number }>(`/pipeline/payment-proofs/${id}/complete`, {}),
+  abortPaymentProof: (id: string) => api.post<null>(`/pipeline/payment-proofs/${id}/abort`, {}),
+  paymentProofUrl: (id: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/pipeline/payment-proofs/${id}/url`, { action }),
   sendToAccounts: (id: string, body: { amount: number; note?: string | null }) =>
     api.post<PipelineCustomer>(`/pipeline/customers/${id}/send-to-accounts`, { amount: body.amount, note: body.note || null }),
   paymentOverview: (id: string) => api.get<PaymentOverview>(`/pipeline/customers/${id}/payment-overview`),
@@ -528,6 +532,7 @@ export const generatedInvoicesApi = {
   confirmPayment: (id: string, body: { method?: PaymentMethod | null; reference?: string | null; note?: string | null; paidOn?: string | null; amount?: string | null; requestId?: string }) =>
     api.post<InvoiceRunResult>(`/accounts/generated-invoices/${id}/confirm-payment`, body),
   /** The paid invoice of one verified payment (also the retry when the automatic one could not be made). Idempotent. */
+  invoiceForPayments: (paymentIds: string[], body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>('/accounts/payments-invoice', { paymentIds, ...body }),
   invoiceForPayment: (paymentId: string, body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>(`/accounts/payments/${paymentId}/invoice`, body),
   /** Which billing details the payment's invoice has and which the customer record lacks (address, state). */
   paymentInvoiceBilling: (paymentId: string) => api.get<PaymentInvoiceBilling>(`/accounts/payments/${paymentId}/invoice-billing`),

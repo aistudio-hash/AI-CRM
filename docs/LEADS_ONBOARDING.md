@@ -70,7 +70,7 @@ After forwarding to support the current files are locked (replace, don't delete)
 | GET | `/pipeline/customers?stage=LEAD\|POTENTIAL\|ONBOARDING&…` | Server-side search, filters, sort, pagination |
 | GET | `/pipeline/customers/:id` | Detail + documents + activity |
 | POST / PATCH | `/pipeline/leads`, `/pipeline/leads/:id` | Add / edit lead |
-| POST | `/pipeline/customers/:id/move-to-potential` · `/payments` · `/start-onboarding` · `/forward-to-support` | Stage changes |
+| POST | `/pipeline/customers/:id/move-to-potential` · `/payments` · `/send-to-accounts` · `/forward-to-support` | Stage changes (`/start-onboarding` was removed: onboarding starts when Accounts confirms, see "Payment workflow" below) |
 | PATCH | `/pipeline/customers/:id/onboarding` | Target handover date |
 | GET / POST | `/pipeline/inbound`, `/pipeline/inbound/:leadId/claim` | Website/WhatsApp enquiries |
 | POST | `/pipeline/customers/:id/documents`, `/documents/:id/complete`, `/documents/:id/abort` | Upload |
@@ -84,7 +84,7 @@ After forwarding to support the current files are locked (replace, don't delete)
 (`aria-expanded`) into **1 Leads**, **2 Potential**, **3 Customer onboarding** with live counts.
 Pages follow the design: Leads list (search with Ctrl K, service/source/follow-up filters,
 status tabs, pagination, Edit), Add lead, Edit lead (status track, *Save & move to Potential*),
-Potential (filter cards, amount progress, part payment, *Confirm & start onboarding*),
+Potential (filter cards, amount progress, record payment, *Send to Accounts*),
 Onboarding list (cards with document progress) and the one-customer page whose
 **Mandatory Documents** section lists **1. Invoice** and **2. All Important Documents**
 (with a keyboard-accessible ? tooltip). Stage changes wait for the server (no optimistic
@@ -109,8 +109,7 @@ unlocks only when every item is saved and asks for confirmation.
 - **Paid in full.** `customers.fully_paid` (generated: received ≥ deal amount) drives a new
   *Paid in full* state, filter card and count. Fully paid customers no longer show as Part paid,
   Awaiting or Overdue, and the part-payment button is hidden.
-- **Confirm & start onboarding** asks for the *total* amount received so far (prefilled with
-  the deal amount), so a fully paid deal no longer fails with "between ₹0 and ₹0".
+- ~~**Confirm & start onboarding**~~ was removed by the payment workflow below (Sales no longer starts onboarding).
 - **GST and Udyam certificates** are no longer separate uploads; they go into the single
   *All Important Documents* PDF. *Current pricing approved by client* is removed.
 - **WABA ID** is filled in by the Technical Consultant (`onboarding_items.filled_by =
@@ -198,3 +197,23 @@ name and mobile number are asked for every customer (Business basics) and GST / 
 
 Items shared by several services (brand logo, brand name, e-mail, location, social URLs) are collected once. Services not
 in the guide keep their existing checklist. The four new services are added to the catalogue so they can be selected on a lead.
+
+
+## Payment workflow: Send to Accounts, proof, onboarding (UAT SALES-004 / 005 / 011)
+
+Migrations `20270406000100_payment_proof_files.sql`, `20270406000200_send_to_accounts_proof_workflow.sql`, `20270406000300_payments_invoice_selection.sql`.
+
+- **Send to Accounts** appears on a lead only when its status is **Ready to buy** (New, Contacted and Interested leads do not show it; the database refuses them too:
+  `Mark the lead as Ready to buy before sending it to Accounts.`).
+- **Potential** has no *Confirm & start onboarding* any more. Its main button is **Send to Accounts**, enabled once at least one payment is recorded
+  (the ₹ button records what the customer paid; recording a payment no longer starts onboarding). `start_customer_onboarding` now refuses every caller; the
+  `/pipeline/customers/:id/start-onboarding` route was removed.
+- **The payment proof is mandatory**: a screenshot or PDF (PNG, JPEG, WebP, PDF, up to 5 MB) uploaded to the private `payment-proof-files` bucket
+  (`payment_proof_files`, same upload steps as the visit photos and recharge screenshots: signed single-use upload link, stored-object check, 2-minute view link).
+  Sales cannot send without a proof of the current send; Accounts sees the same files and can add its own to the customer or to one recorded payment.
+  Routes: `GET|POST /pipeline/customers/:id/payment-proofs`, `POST /pipeline/payment-proofs/:id/complete|abort`, `GET /pipeline/payment-proofs/:id/url`.
+- **Onboarding starts when Accounts confirms** (`accounts_confirm_and_return` already moved the customer to onboarding; Sales cannot do it by any other path).
+- **Accounts returns a customer to Sales with a reason (required)** (`accounts_return_to_leads`). The lead stays *Ready to buy* (a Potential customer stays on Potential), the
+  unverified Sales payments are rejected with the reason, the request is closed as `RETURNED` and Sales is notified with the reason; Sales fixes it and sends again with a
+  **new** proof (each proof stays with its own request; the first request is history).
+- Accounts can choose the order's GST for a Potential customer it holds (it was possible for a lead only).

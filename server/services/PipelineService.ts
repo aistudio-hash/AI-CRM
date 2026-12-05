@@ -91,7 +91,6 @@ import {
   handoverNoteSchema,
   passToTeamLeadSchema,
   returnToSalesSchema,
-  startOnboardingSchema,
   uuidSchema
 } from '../../shared/validation.js';
 import { z } from 'zod';
@@ -449,13 +448,6 @@ export class PipelineService {
   async backOut(id: string, body: unknown): Promise<PipelineCustomer> {
     const customerId = parse(uuidSchema, id);
     await this.repo.backOut(customerId, parse(backOutSchema, body ?? {}).reason ?? null);
-    return this.repo.get(customerId);
-  }
-
-  async startOnboarding(id: string, body: unknown): Promise<PipelineCustomer> {
-    const customerId = parse(uuidSchema, id);
-    const input = parse(startOnboardingSchema, body);
-    await this.repo.startOnboarding(customerId, input.amountReceived, input.paymentMethod, input.targetHandoverDate);
     return this.repo.get(customerId);
   }
 

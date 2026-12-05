@@ -43,7 +43,7 @@ insert into br select 'before_sup_b', public.business_report(p_employee => test.
 -- ---------------------------------------------------------------- 1. an initial sale is credited to Sales and to the salesperson
 select test.login('tm_a');
 insert into bc select 'K1', create_lead('{"name":"Kiran Mehta","company":"Mehta Traders","email":"kiran@mehta.example","phone":"9820000601","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from bc where name = 'K1'), 60000, null);
+select test.send_accounts((select id from bc where name = 'K1'), 60000, null);
 select test.login('acc_m');
 select accounts_record_payment((select id from bc where name = 'K1'), 'PART', 20000, 'UPI', 'BZ-UPI-1', null, null, true);
 select accounts_record_payment((select id from bc where name = 'K1'), 'PART', 8000, 'CASH', null, null, null, false);

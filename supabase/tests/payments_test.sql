@@ -75,15 +75,15 @@ select test.check((select count(*) = 0 from lead_conversations), 'another depart
 -- ---------------------------------------------------------------------------
 select test.login('tm_a');
 insert into pt select 'L2', create_lead('{"name":"Rohan Desai","company":"Desai Clinic","phone":"+91 98000 20002","notes":"Ready to buy this week."}', array['AI_CALLING', 'META_ADS_MANAGEMENT']);
-select test.must_fail($$select send_lead_to_accounts((select id from pt where name = 'L2'), 0, null)$$, 'an agreed amount is required', 'agreed amount');
-select test.must_fail($$select send_lead_to_accounts((select id from pt where name = 'L2'), 100.5, null)$$, 'whole rupees only', 'whole rupees');
+select test.must_fail($$select test.send_accounts((select id from pt where name = 'L2'), 0, null)$$, 'an agreed amount is required', 'agreed amount');
+select test.must_fail($$select test.send_accounts((select id from pt where name = 'L2'), 100.5, null)$$, 'whole rupees only', 'whole rupees');
 select test.login('tm_b');
-select test.must_fail($$select send_lead_to_accounts((select id from pt where name = 'L2'), 50000, null)$$, 'another salesperson cannot send this lead', 'NOT_FOUND');
+select test.must_fail($$select test.send_accounts((select id from pt where name = 'L2'), 50000, null)$$, 'another salesperson cannot send this lead', 'NOT_FOUND');
 select test.login('tm_a');
-insert into ptp select 'req', send_lead_to_accounts((select id from pt where name = 'L2'), 50000, 'Customer agreed on the 5-lakh package');
+insert into ptp select 'req', test.send_accounts((select id from pt where name = 'L2'), 50000, 'Customer agreed on the 5-lakh package');
 select test.check((select payment_workflow = 'PENDING_PAYMENT_CONFIRMATION' and deal_amount = 50000 and lifecycle_stage = 'LEAD' and lead_status = 'READY_TO_BUY'
                      from customers where id = (select id from pt where name = 'L2')), 'sent to Accounts: status is Pending payment confirmation, same lead record');
-select test.must_fail($$select send_lead_to_accounts((select id from pt where name = 'L2'), 50000, null)$$, 'a second submission is refused', 'already with Accounts');
+select test.must_fail($$select test.send_accounts((select id from pt where name = 'L2'), 50000, null)$$, 'a second submission is refused', 'already with Accounts');
 select test.check((select count(*) = 1 from customers where company = 'Desai Clinic'), 'still exactly one customer');
 -- Every eligible Accounts member is emailed (one job each); Sales never sees those jobs
 select test.admin_check($Q$select (select count(*) = (select count(*) from private.payment_desk_recipients()) and count(*) >= 2
@@ -278,7 +278,7 @@ select test.admin_check($Q$select (select status = 'REVERSED' from customer_paym
 select test.login('tm_a');
 insert into pt select 'L3', create_lead('{"name":"Kavya Nair","company":"Nair Bakers","phone":"+91 98000 30003","notes":"Interested."}', array['AI_CALLING']);
 select add_lead_conversation((select id from pt where name = 'L3'), 'Second call, pricing discussed.');
-select send_lead_to_accounts((select id from pt where name = 'L3'), 30000, null);
+select test.send_accounts((select id from pt where name = 'L3'), 30000, null);
 select test.login('acc_m');
 select test.must_fail($$select accounts_record_payment((select id from pt where name = 'L1'), 'PART', 1000, 'CASH', null, null, null, true)$$, 'Accounts cannot record a payment for a lead that was never sent', 'NOT_FOUND');
 select test.must_fail($$select customer_payment_overview((select id from pt where name = 'L1'))$$, 'Accounts cannot read an unrelated customer', 'NOT_FOUND');
@@ -297,7 +297,7 @@ insert into rev3 select (p ->> 'id')::uuid from jsonb_array_elements(customer_pa
 select accounts_reverse_payment((select id from rev3), 'Customer asked for a refund');
 select test.login('acc_m');
 select accounts_return_to_leads((select id from pt where name = 'L3'), 'Customer decided not to proceed');
-select test.admin_check($Q$select (select lifecycle_stage = 'LEAD' and payment_workflow = 'RETURNED_FROM_ACCOUNTS' and lead_status = 'INTERESTED' from customers where id = (select id from pt where name = 'L3'))$Q$, 'backed off: the same lead is back in Leads');
+select test.admin_check($Q$select (select lifecycle_stage = 'LEAD' and payment_workflow = 'RETURNED_FROM_ACCOUNTS' and lead_status = 'READY_TO_BUY' from customers where id = (select id from pt where name = 'L3'))$Q$, 'returned: the same lead is back with Sales, still Ready to buy');
 select test.admin_check($Q$select (select status = 'RETURNED' and resolution_note = 'Customer decided not to proceed' and resolved_by = test.id('acc_m') from payment_requests where customer_id = (select id from pt where name = 'L3'))$Q$, 'return reason, who and when are recorded');
 select test.admin_check($Q$select (select count(*) = 1 and bool_and(status = 'REVERSED') from customer_payments where customer_id = (select id from pt where name = 'L3'))$Q$, 'the (reversed) payment is preserved, not deleted');
 select test.check((select (accounts_payment_requests('RETURNED') ->> 'total')::int = 1), 'Accounts lists it under Returned');
@@ -309,7 +309,7 @@ select test.check((select (customer_pipeline_counts() -> 'leads' ->> 'RETURNED')
 select test.check((select jsonb_array_length(customer_conversations((select id from pt where name = 'L3'))) = 2), 'conversation history is intact');
 select test.check((select customer_payment_overview((select id from pt where name = 'L3')) -> 'request' ->> 'resolutionNote' = 'Customer decided not to proceed'), 'Sales can read the return reason');
 select update_lead((select id from pt where name = 'L3'), '{"leadStatus":"READY_TO_BUY"}');
-select send_lead_to_accounts((select id from pt where name = 'L3'), 30000, 'Back again');
+select test.send_accounts((select id from pt where name = 'L3'), 30000, 'Back again');
 select test.admin_check($Q$select (select count(*) = 2 and count(*) filter (where status = 'PENDING') = 1 from payment_requests where customer_id = (select id from pt where name = 'L3'))$Q$, 'a new submission is a new request; history kept');
 select test.check((select count(*) = 1 from customers where company = 'Nair Bakers'), 'no duplicate customer');
 select test.login('acc_m');
@@ -322,7 +322,7 @@ select test.admin_check($Q$select (select not get_started from customer_onboardi
 select test.login('tm_a');
 insert into pt select 'L4', create_lead('{"name":"Imran Khan","company":"Khan Tailors","phone":"+91 98000 40004"}', array['AI_CALLING']);
 select move_customer_to_potential((select id from pt where name = 'L4'), 20000, current_date + 5);
-select start_customer_onboarding((select id from pt where name = 'L4'), 8000, 'CASH', null);
+select test.start_onboarding((select id from pt where name = 'L4'), 8000, 'CASH', null);
 select test.admin_check($Q$select (select amount_received = 8000 and amount_verified = 0 from customers where id = (select id from pt where name = 'L4'))
               and (select status = 'PENDING' and source = 'SALES' from customer_payments where customer_id = (select id from pt where name = 'L4'))$Q$, 'Sales-recorded payments are pending in the ledger');
 select test.check((select not get_started and not payment_verified from customer_onboarding where customer_id = (select id from pt where name = 'L4')), 'not Get started: nothing verified');

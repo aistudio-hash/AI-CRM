@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -468,6 +469,7 @@ await b1.screenshot({ path: `${OUT}/ba-7-leads.png`, fullPage: true });
 // To Accounts, Returned by Accounts and the resubmission: the real Accounts workflow, end to end
 const arunId = await idOf('acc.member@amuwa.com');
 const anita = await api(baOne.id, 'POST', '/pipeline/leads', { name: 'Anita Desai', company: 'Desai Foods', phone: '+91 98200 44444', leadSource: 'Referral', services: [svc[0].code], notes: 'Wants to start this month' });
+await prepareSendToAccounts(q, anita.id);
 await api(baOne.id, 'POST', `/pipeline/customers/${anita.id}/send-to-accounts`, { amount: 25000, note: 'Pays by bank transfer' });
 await b1.reload();
 await b1.locator('[data-testid="lead-scope-tabs"]').waitFor({ timeout: 20000 });
@@ -488,6 +490,7 @@ await b1.locator('tbody tr:visible', { hasText: 'Anita Desai' }).first().waitFor
 const ret = await b1.locator('[data-testid="lead-accounts-RETURNED"]').innerText();
 await expect(/GST number is missing/.test(ret) && /Arun Accounts/.test(ret) && /Returned on/.test(ret) && /Biz One/.test(ret), 'Returned by Accounts: when, by whom, why and who is responsible are shown', ret);
 await b1.screenshot({ path: `${OUT}/ba-7-returned.png`, fullPage: true });
+await prepareSendToAccounts(q, anita.id);
 await api(baOne.id, 'POST', `/pipeline/customers/${anita.id}/send-to-accounts`, { amount: 26000, note: 'GST added' });
 await b1.reload();
 await b1.locator('[data-testid="lead-scope-tabs"]').waitFor({ timeout: 20000 });

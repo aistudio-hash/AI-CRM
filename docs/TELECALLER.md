@@ -75,3 +75,8 @@ A **Sales Team Member without a Sales role** sees only their own leads and count
 screen hides the Department Leads tab (`lead_scope_counts().departmentView = false`). The Field Visit lists use the same function, so they follow.
 Team Lead, Department Head, CEO and MD scope is the `customers` row policy and is unchanged. To restore the old view for plain Sales Team Members,
 re-create `private.lead_scope_ids()` and `public.lead_scope_counts()` from `20270127000100` / `20261129000100`.
+
+## Note (payment workflow)
+
+A lead's **Send to Accounts** works only when it is Ready to buy and has a payment proof. A Potential customer that Sales sent to Accounts is not a *lead*, so its request
+does not appear in the lead-scope tabs *To Accounts* / *Returned by Accounts* (those list leads); it is followed in Potential and in the Accounts queue.

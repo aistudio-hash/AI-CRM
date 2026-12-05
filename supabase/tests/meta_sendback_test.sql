@@ -21,7 +21,7 @@ reset role;
 update customers set lifecycle_stage = 'POTENTIAL', deal_amount = 1000, amount_received = 1000, stage_changed_at = now() where id in (select id from sb);
 set role authenticated;
 select test.login('tm_a');
-select start_customer_onboarding(id, 0, 'UPI', null) from sb;
+select test.start_onboarding(id, 0, 'UPI', null) from sb;  -- fixture: Sales can no longer start onboarding itself (20270406000200)
 reset role;
 insert into customer_onboarding_entries (customer_id, item_code, value, status, saved_at)
 select a.id, i.code, case when i.kind = 'YES_NO' then 'YES' else 'saved' end, 'SAVED', now()

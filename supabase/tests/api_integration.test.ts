@@ -49,12 +49,46 @@ const tokens = new Map<string, string>();
 const tokenFor = (id: string) => sign({ sub: id, role: 'authenticated' });
 
 async function api(who: string | null, method: string, path: string, body?: unknown, raw?: string, extraHeaders: Record<string, string> = {}) {
+  const toAccounts = method === 'POST' && who && /^\/pipeline\/customers\/[0-9a-f-]{36}\/send-to-accounts$/.test(path);
+  if (toAccounts) await proofFixture(who, path.split('/')[3]);
   const res = await fetch(base + path, {
     method,
     headers: { 'content-type': 'application/json', ...(who ? { authorization: `Bearer ${tokens.get(who)}` } : {}), ...extraHeaders },
     body: raw ?? (body === undefined ? undefined : JSON.stringify(body))
   });
   return { status: res.status, json: (await res.json()) as any, requestId: res.headers.get('x-request-id') };
+}
+
+/**
+ * The payment workflow (migrations 20270406000100 / 20270406000200): a lead is sent to Accounts only when it is Ready to buy AND a payment proof exists.
+ * The proof upload goes straight to storage (not available here), so the fixture marks the lead Ready to buy and adds an uploaded proof row for its
+ * owner, then the REAL endpoint runs (the database still checks the status, the proof and everything else). The workflow's own refusals are checked
+ * in their own section below, where this preparation is switched off.
+ */
+let prepareSendToAccounts = true;
+async function proofFixture(who: string, customerId: string) {
+  const token = tokens.get(who);
+  if (!prepareSendToAccounts || !token) return;
+  const uid = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()).sub as string;
+  await db.query(`update public.customers set lead_status = 'READY_TO_BUY' where id = $1 and lifecycle_stage = 'LEAD' and lead_status <> 'READY_TO_BUY'`, [customerId]);
+  await db.query(
+    `insert into public.payment_proof_files (customer_id, uploader_id, source, file_name, mime_type, size_bytes, status, storage_path, storage_provider)
+     select c.id, $2, 'SALES', 'proof.png', 'image/png', 1000, 'READY', 'api-test/' || gen_random_uuid(), 'SUPABASE'
+       from public.customers c where c.id = $1
+        and not exists (select 1 from public.payment_proof_files f where f.customer_id = c.id and f.status = 'READY' and f.request_id is null and f.source = 'SALES')`,
+    [customerId, uid]
+  );
+}
+/** What Accounts' confirmation does to a customer (the old Sales "start onboarding" no longer exists): the customer is in onboarding. */
+async function startOnboardingFixture(customerId: string, method = 'UPI') {
+  await db.query(`update public.customers set lifecycle_stage = 'ONBOARDING' where id = $1`, [customerId]);
+  await db.query(
+    `insert into public.customer_onboarding (customer_id, stage, payment_method, started_by)
+     select id, 'COLLECT_REQUIREMENTS', $2, owner_id from public.customers where id = $1
+     on conflict (customer_id) do update set stage = 'COLLECT_REQUIREMENTS', payment_method = excluded.payment_method`,
+    [customerId, method]
+  );
+  await db.query(`select private.refresh_onboarding_progress($1)`, [customerId]);
 }
 
 /** Accounts chooses the GST rate of an order (0% keeps the rupee figures of the older checks as written; the order-level GST checks use real rates). */
@@ -407,8 +441,13 @@ check(r.status === 422 && /whole rupees/.test(r.json.error.message), 'payment mu
 r = await api('a', 'POST', `/pipeline/customers/${leadA}/payments`, { amount: 10000 });
 check(r.status === 422, 'first payment needs a payment method', r);
 r = await api('a', 'POST', `/pipeline/customers/${leadA}/payments`, { amount: 10000, method: 'UPI' });
-check(r.status === 200 && r.json.data.lifecycleStage === 'ONBOARDING' && r.json.data.amountReceived === 10000 && r.json.data.onboarding.paymentMethod === 'UPI',
-  'the first payment starts onboarding on the same record', r);
+check(r.status === 200 && r.json.data.lifecycleStage === 'POTENTIAL' && r.json.data.amountReceived === 10000,
+  'recording the first payment does not start onboarding: the customer stays on Potential until Accounts confirms', r);
+r = await api('a', 'POST', `/pipeline/customers/${leadA}/start-onboarding`, { amountReceived: 0, paymentMethod: 'UPI' });
+check(r.status === 404, 'the old Start onboarding endpoint is gone', r);
+await startOnboardingFixture(leadA);
+r = await api('a', 'GET', `/pipeline/customers/${leadA}`);
+check(r.json.data.lifecycleStage === 'ONBOARDING' && r.json.data.amountReceived === 10000 && r.json.data.onboarding.paymentMethod === 'UPI', 'once Accounts has confirmed, the same record is in onboarding with the payment', r);
 r = await api('a', 'GET', '/pipeline/customers?stage=ONBOARDING&onboarding=GET_STARTED');
 check(r.json.data.total === 0, 'a payment Sales recorded is unverified: not under Get started', r);
 r = await api('a', 'GET', '/pipeline/counts');
@@ -1437,12 +1476,13 @@ r = await api('a', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, 
 check(r.status === 403, 'Sales cannot use the Accounts back-off action', r);
 r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, { reason: 'Customer will not proceed' });
 check(r.status === 200, 'Customer backed off - return to Leads', r);
-r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, {});
+r = await api('accm', 'POST', `/pipeline/customers/${backLead}/accounts/back-off`, { reason: 'Again' });
 check(r.status === 409, 'cannot return twice', r);
 r = await api('a', 'GET', '/pipeline/customers?stage=LEAD&accounts=RETURNED');
 check(r.json.data.items.length === 1 && r.json.data.items[0].id === backLead && r.json.data.items[0].paymentWorkflow === 'RETURNED_FROM_ACCOUNTS', 'the lead is back in Leads, marked as returned', r);
 r = await api('a', 'GET', `/pipeline/customers/${backLead}/payment-overview`);
 check(r.json.data.request.status === 'RETURNED' && r.json.data.request.resolutionNote === 'Customer will not proceed', 'Sales can read the return reason', r);
+
 r = await api('a', 'GET', `/pipeline/customers/${backLead}`);
 check(r.json.data.conversations.length === 1 && r.json.data.lifecycleStage === 'LEAD', 'conversation history intact, still the same lead', r);
 r = await api('a', 'GET', '/pipeline/counts');
@@ -1585,8 +1625,7 @@ async function autoCustomer(fields: Record<string, unknown>, website: string | n
   check(res.status === 201, `automation test customer ${fields.company} created`, res);
   const id = res.json.data.id as string;
   await db.query(`update public.customers set lifecycle_stage = 'POTENTIAL', deal_amount = 1000, amount_received = 1000, stage_changed_at = now() where id = $1`, [id]);
-  const st = await api('a', 'POST', `/pipeline/customers/${id}/start-onboarding`, { amountReceived: 0, paymentMethod: 'UPI' });
-  check(st.status === 200, 'onboarding started', st);
+  await startOnboardingFixture(id);
   if (website) {
     const w = await api('a', 'PATCH', `/pipeline/customers/${id}/checklist/WA_WEBSITE_URL`, { value: website });
     check(w.status === 200, `sales saves the website "${website}"`, w);
@@ -16073,6 +16112,56 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.targets.some((t: any) => t.target === 'HR' && t.remarks === 'Received, thank you'), 'design studio weekly API: the Department Head sees HR\'s remarks', r);
   r = await api('dswOtherHead', 'GET', `/design-studio/weekly/forwards/${fwd}`);
   check(r.status === 403 || r.status === 404, 'design studio weekly API: another department\'s head cannot open it', r);
+}
+
+// --- Send to Accounts: only when Ready to buy, with a payment proof; Accounts returns with a reason (SALES-004 / 005 / 011) ------------------
+{
+  prepareSendToAccounts = false;
+  r = await api('a', 'POST', '/pipeline/leads', { name: 'Proof Check', company: 'Proof Check Co', phone: '+91 97000 22333', leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' });
+  const wf = r.json.data.id as string;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422 && /Ready to buy/.test(r.json.error.message), 'a New lead cannot be sent to Accounts', r);
+  await db.query(`update public.customers set lead_status = 'INTERESTED' where id = $1`, [wf]);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422, 'nor an Interested one', r);
+  await db.query(`update public.customers set lead_status = 'READY_TO_BUY' where id = $1`, [wf]);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000 });
+  check(r.status === 422 && /proof/i.test(r.json.error.message), 'Ready to buy but no payment proof: refused with the reason', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.length === 0, 'the proof list is empty', r);
+  r = await api('b', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 404, "another salesperson cannot list this customer's proofs", r);
+  r = await api('b', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 1000 });
+  check(r.status === 404, 'nor add one', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.exe', mimeType: 'application/x-msdownload', sizeBytes: 1000 });
+  check(r.status === 422, 'only an image or a PDF is accepted', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'at most 5 MB', r);
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/payment-proofs`, { fileName: 'p.png', mimeType: 'image/png', sizeBytes: 1000, owner: 'x' });
+  check(r.status === 422, 'an unknown field is refused', r);
+  r = await api('a', 'POST', `/pipeline/payment-proofs/${wf}/complete`, {});
+  check(r.status === 404, 'an upload that does not exist cannot be completed', r);
+  r = await api(null, 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 401, 'a proof list needs a login', r);
+  prepareSendToAccounts = true;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000, note: 'with the proof' });
+  check(r.status === 200 && r.json.data.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION', 'with the proof the same lead goes to Accounts', r);
+  r = await api('accm', 'GET', `/pipeline/customers/${wf}/payment-proofs`);
+  check(r.status === 200 && r.json.data.length === 1 && r.json.data[0].source === 'SALES', 'Accounts sees the proof Sales uploaded', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, {});
+  check(r.status === 422, 'Accounts must give a reason when it returns the customer', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, { reason: '   ' });
+  check(r.status === 422, 'a blank reason is not a reason', r);
+  r = await api('accm', 'POST', `/pipeline/customers/${wf}/accounts/back-off`, { reason: 'The screenshot is of another transaction' });
+  check(r.status === 200, 'returned with a reason', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}/payment-overview`);
+  check(r.json.data.request.status === 'RETURNED' && /another transaction/.test(r.json.data.request.resolutionNote), 'Sales reads why it came back', r);
+  r = await api('a', 'GET', `/pipeline/customers/${wf}`);
+  check(r.json.data.leadStatus === 'READY_TO_BUY' && r.json.data.paymentWorkflow === 'RETURNED_FROM_ACCOUNTS', 'the lead stays Ready to buy, marked as returned', r);
+  prepareSendToAccounts = false;
+  r = await api('a', 'POST', `/pipeline/customers/${wf}/send-to-accounts`, { amount: 20000, note: 'fixed' });
+  check(r.status === 422, 'sending again needs a NEW proof (the old one belongs to the returned request)', r);
+  prepareSendToAccounts = true;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

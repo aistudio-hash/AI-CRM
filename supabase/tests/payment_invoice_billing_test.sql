@@ -18,7 +18,7 @@ set role authenticated;
 select test.login('tm_a');
 -- the lead is made quickly: no address, no state
 insert into bc select 'B', create_lead('{"name":"No Address","company":"No Address Traders","email":"noaddress@example.com","phone":"9820000881","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from bc where name = 'B'), 120000, null);
+select test.send_accounts((select id from bc where name = 'B'), 120000, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from bc where name = 'B'), 18);
 select accounts_record_payment((select id from bc where name = 'B'), 'PART', 70800, 'UPI', 'BL-1', null, null, true);
@@ -56,7 +56,7 @@ select test.check((select count(*) = 2 and bool_and(customer_state_code = '27' a
 set role authenticated;
 select test.login('tm_a');
 insert into bc select 'C', create_lead('{"name":"Other State","company":"Other State Traders","email":"otherstate@example.com","phone":"9820000882","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from bc where name = 'C'), 10000, null);
+select test.send_accounts((select id from bc where name = 'C'), 10000, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from bc where name = 'C'), 18);
 select accounts_record_payment((select id from bc where name = 'C'), 'FULL', 11800, 'CASH', null, null, null, true);
@@ -73,7 +73,7 @@ select test.check((select tax_treatment = 'INTER_STATE' and igst_amount = 1800 a
 set role authenticated;
 select test.login('tm_a');
 insert into bc select 'D', create_lead('{"name":"Whole First","company":"Whole First Traders","email":"wholefirst@example.com","phone":"9820000883","address":"Nanded City, Pune 411068, Maharashtra","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from bc where name = 'D'), 120000, null);
+select test.send_accounts((select id from bc where name = 'D'), 120000, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from bc where name = 'D'), 18);
 select accounts_record_payment((select id from bc where name = 'D'), 'PART', 70800, 'UPI', 'WF-1', null, null, true);

@@ -8236,6 +8236,13 @@ export interface RechargeUploadTicket {
   token: string;
   upload?: { url: string; headers: Record<string, string> };
 }
+// ---- Payment proof of a customer's payment (SALES-004 / SALES-011)
+export interface PaymentProof {
+  id: string; name: string; mime: string; size: number; source: 'SALES' | 'ACCOUNTS'; uploadedBy: string | null; uploadedAt: string;
+  /** the request it was sent with (null while Sales has not sent it yet) and the recorded payment Accounts attached it to */
+  requestId: string | null; paymentId: string | null; attached: boolean;
+}
+export type PaymentProofUploadTicket = RechargeUploadTicket;
 export type RechargeDeliveryChannel = 'EMAIL' | 'WHATSAPP';
 export type RechargeDeliveryStatus = 'SENDING' | 'SENT' | 'NOT_SENT' | 'FAILED';
 export interface RechargeDelivery {

@@ -5,6 +5,7 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -69,6 +70,7 @@ PASSWORDS[MV] = secret();
 await api(sa, 'POST', '/users', { email: MV, fullName: 'Mira Verifier', password: PASSWORDS[MV], role: 'TEAM_MEMBER', teamId: support, metaVerifier: true });
 const mk = async (name, company, phone, services, amount, email) => {
   const l = await api(rahul, 'POST', '/pipeline/leads', { name, company, phone, email, leadSource: 'Walk-in', services, notes: 'Wants to buy.' });
+  await prepareSendToAccounts(q, l.id);
   await api(rahul, 'POST', `/pipeline/customers/${l.id}/send-to-accounts`, { amount });
   await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/order-gst`, { rate: 0 });
   await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/payments`, { type: 'PART', amount: amount / 2, method: 'CASH', verify: true });

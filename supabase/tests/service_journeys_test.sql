@@ -66,9 +66,9 @@ select test.check((select array_agg(s ->> 'key' order by ord) = array['ORDER', '
 \echo '--- 113. Service journeys: from payment to a login, then the documents'
 set role authenticated;
 select test.login('tm_a');
-select send_lead_to_accounts((select id from sj where name = 'W1'), 8000, null);
-select send_lead_to_accounts((select id from sj where name = 'M1'), 9000, null);
-select send_lead_to_accounts((select id from sj where name = 'C1'), 6000, null);
+select test.send_accounts((select id from sj where name = 'W1'), 8000, null);
+select test.send_accounts((select id from sj where name = 'M1'), 9000, null);
+select test.send_accounts((select id from sj where name = 'C1'), 6000, null);
 select test.login('acc_m');
 select accounts_set_order_gst(id, 0) from sj where name in ('W1', 'M1', 'C1');
 select accounts_record_payment((select id from sj where name = 'W1'), 'PART', 3000, 'UPI', 'SJ-W1-UPI', null, null, true);

@@ -67,10 +67,6 @@ export const PipelineWorkspace: React.FC<{
       <PotentialView
         counts={counts}
         ownOnly={ownOnly}
-        onStarted={id => {
-          setPendingOpen(id);
-          onNavigate('onboarding');
-        }}
       />
     );
   }
