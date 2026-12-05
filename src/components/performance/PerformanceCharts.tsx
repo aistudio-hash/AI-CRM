@@ -22,8 +22,8 @@ export const WeeklyChart: React.FC<{ weekly: PerformanceMetrics['weekly'] }> = (
           const bar = (n: number, k: number, fill: string) => <rect key={k} x={x + colW * 0.12 + k * (bw + 0.4)} y={H - (n / max) * H} width={bw} height={(n / max) * H} fill={fill} rx="0.6" />;
           return (
             <g key={w.weekStart}>
-              {bar(w.total, 0, '#bfdbfe')}
-              {bar(w.completed, 1, '#2563eb')}
+              {bar(w.total, 0, '#C6DFC9')}
+              {bar(w.completed, 1, '#3C7A4E')}
               {bar(w.overdue, 2, '#e11d48')}
             </g>
           );
@@ -37,8 +37,8 @@ export const WeeklyChart: React.FC<{ weekly: PerformanceMetrics['weekly'] }> = (
         ))}
       </div>
       <div className="mt-2 flex flex-wrap gap-4 text-xs text-slate-600">
-        <Legend color="#bfdbfe" label="Tasks due / assigned" />
-        <Legend color="#2563eb" label="Completed" />
+        <Legend color="#C6DFC9" label="Tasks due / assigned" />
+        <Legend color="#3C7A4E" label="Completed" />
         <Legend color="#e11d48" label="Overdue" />
       </div>
       <table className="sr-only">
@@ -61,7 +61,7 @@ export const OutcomeBar: React.FC<{ m: PerformanceMetrics }> = ({ m }) => {
     { label: 'Completed on time', n: m.timing.onTime, color: '#059669' },
     { label: 'Completed late', n: m.timing.late, color: '#f59e0b' },
     { label: 'Completed, timing unknown', n: m.timing.completedUnknownTiming, color: '#94a3b8' },
-    { label: 'Pending', n: t.pending, color: '#93c5fd' },
+    { label: 'Pending', n: t.pending, color: '#A3C9A9' },
     { label: 'Overdue', n: t.overdue, color: '#e11d48' }
   ];
   const total = parts.reduce((a, p) => a + p.n, 0);

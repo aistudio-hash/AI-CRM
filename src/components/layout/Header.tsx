@@ -91,7 +91,7 @@ export const Header: React.FC<HeaderProps> = ({ onNavigateHome, showMenu = false
 
           {/* User Profile & Logout */}
           <div className="flex items-center gap-2 sm:gap-2.5 pl-2 sm:pl-3 ml-0.5 sm:ml-1 border-l border-slate-200">
-            <div className="w-9 h-9 rounded-full bg-navy-800 text-white ring-2 ring-white shadow-[0_0_0_3px_#DDE7FF] font-bold text-[13px] flex items-center justify-center shrink-0" aria-hidden="true">
+            <div className="w-9 h-9 rounded-full bg-navy-800 text-white ring-2 ring-white shadow-[0_0_0_3px_#DFF0E2] font-bold text-[13px] flex items-center justify-center shrink-0" aria-hidden="true">
               {user?.name.charAt(0)}
             </div>
             

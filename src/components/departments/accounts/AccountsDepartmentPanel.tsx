@@ -214,10 +214,10 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
                 <ellipse cx="135" cy="20" rx="15" ry="6" fill="#34D399" />
                 {/* Bar 4 */}
                 <rect x="170" y="55" width="30" height="80" rx="8" fill="url(#bar-g4)" />
-                <ellipse cx="185" cy="55" rx="15" ry="6" fill="#93C5FD" />
+                <ellipse cx="185" cy="55" rx="15" ry="6" fill="#A3C9A9" />
                 <defs>
                   <linearGradient id="bar-g1" x1="20" y1="70" x2="50" y2="135" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#93C5FD" stopOpacity="0.75" />
+                    <stop stopColor="#A3C9A9" stopOpacity="0.75" />
                     <stop stopColor="#60A5FA" stopOpacity="0.4" />
                   </linearGradient>
                   <linearGradient id="bar-g2" x1="70" y1="45" x2="100" y2="135" gradientUnits="userSpaceOnUse">
@@ -229,8 +229,8 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
                     <stop stopColor="#059669" stopOpacity="0.65" />
                   </linearGradient>
                   <linearGradient id="bar-g4" x1="170" y1="55" x2="200" y2="135" gradientUnits="userSpaceOnUse">
-                    <stop stopColor="#93C5FD" stopOpacity="0.8" />
-                    <stop stopColor="#3B82F6" stopOpacity="0.45" />
+                    <stop stopColor="#A3C9A9" stopOpacity="0.8" />
+                    <stop stopColor="#4E8A5E" stopOpacity="0.45" />
                   </linearGradient>
                 </defs>
               </svg>

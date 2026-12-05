@@ -12,8 +12,8 @@
 
 body {
   font-family: var(--font-body);
-  background-color: #F4F6FA;
-  color: #111A2E;
+  background-color: #F5F7F3;
+  color: #151F17;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   margin: 0;
@@ -60,12 +60,12 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 /* One visible keyboard focus ring for every dashboard control. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #2556F0;
+  outline: 2px solid #3C7A4E;
   outline-offset: 2px;
 }
 /* On the navy navigation the focus ring is cyan, so it stays visible. */
 .app-nav :where(a, button, [tabindex]):focus-visible {
-  outline-color: #5FD5EC;
+  outline-color: #A8C882;
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 0;
@@ -94,11 +94,11 @@ code, pre, kbd {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #CCD4E0;
+  background: #C5D3BC;
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #94A0B5;
+  background: #8F9E8D;
 }
 .app-nav::-webkit-scrollbar-thumb,
 .app-nav ::-webkit-scrollbar-thumb {
@@ -110,8 +110,8 @@ code, pre, kbd {
   background: rgba(255, 255, 255, 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #E2E7EF;
-  box-shadow: 0 1px 3px rgba(15, 26, 51, 0.05);
+  border: 1px solid #DFE6DC;
+  box-shadow: 0 1px 3px rgba(21, 41, 31, 0.05);
 }
 
 .glass-panel-hover {
@@ -120,9 +120,9 @@ code, pre, kbd {
 
 .glass-panel-hover:hover {
   background: #FFFFFF;
-  border-color: #93AEFF;
+  border-color: #A3C9A9;
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(15, 26, 51, 0.08);
+  box-shadow: 0 8px 24px rgba(21, 41, 31, 0.08);
 }
 
 /* Floating Ambient Orbs Keyframes */
@@ -368,18 +368,18 @@ code, pre, kbd {
  * that sets its own class (a row colour, a hover, a transition) keeps it, and these only fill the gaps.
  */
 ::selection {
-  background: #DDE7FF;
-  color: #111A2E;
+  background: #DFF0E2;
+  color: #151F17;
 }
 /* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
 :where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
-  accent-color: #2556F0;
+  accent-color: #3C7A4E;
 }
 :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
   color-scheme: light;
 }
 :where(input, select, textarea)::placeholder {
-  color: #94A0B5;
+  color: #8F9E8D;
   opacity: 1;
 }
 /* calm colour changes on every control */
@@ -393,7 +393,7 @@ code, pre, kbd {
   font-variant-numeric: tabular-nums;
 }
 :where(main tbody tr:not([class*='bg-'])):hover {
-  background-color: #F7F9FD;
+  background-color: #F3F7F1;
 }
 @media (prefers-reduced-motion: reduce) {
   :where(button, a, input, select, textarea, summary) {
