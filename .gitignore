@@ -38,3 +38,6 @@ public/ocr/
 .perf-api.tmp
 
 research-worker/src/generated/
+
+# research worker: free-allowance counter of Google Places / Tavily / Exa (local state)
+research-worker/.provider-usage.json

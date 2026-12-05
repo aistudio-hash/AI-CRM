@@ -69,8 +69,16 @@ export function parseReviews(text) {
  * page title and the page's own words, plus the city on the page. CONFIRMED: name and city on the site. LIKELY: name only. UNCERTAIN: the site did not
  * load, or loaded without the name (it may be another business or an old domain): the screen then asks the BA to confirm before using any finding.
  */
-export function identityCheck({ business, city, website, about = '', instagramHandle = null }) {
-  if (!website || website.state !== 'VERIFIED_PRESENT') return { confidence: 'UNCERTAIN', evidence: ['No website of this business could be read, so nothing confirms which business the findings belong to.'] };
+// Further signals: mapListing ({ linksWebsite }) is the business's own OpenStreetMap listing, matched by name and city (findBusiness), and whether it
+// links to this website; searchedHandle is an Instagram account found by a web search. A website with the name and either the city or its own map
+// listing pointing to it is CONFIRMED. With no readable website, a map listing plus an Instagram account that both carry the name is LIKELY.
+export function identityCheck({ business, city, website, about = '', instagramHandle = null, mapListing = null, searchedHandle = null }) {
+  const mapNote = mapListing ? [`An OpenStreetMap listing with the name "${business}" in ${city} was found.`] : [];
+  if (!website || website.state !== 'VERIFIED_PRESENT') {
+    const handle = [instagramHandle, searchedHandle].find(h => h && ENGINE.brandMatch(business, h));
+    if (mapListing && handle) return { confidence: 'LIKELY', evidence: ['No website of this business could be read.', ...mapNote, `The Instagram account @${handle} carries the business name.`] };
+    return { confidence: 'UNCERTAIN', evidence: ['No website of this business could be read, so nothing confirms which business the findings belong to.', ...mapNote] };
+  }
   // the site's own host counts too: many small-business pages are titled "Home" and carry the brand only in the domain (kayanibakerypune.com)
   let host = '';
   try { host = new URL(website.evidenceUrl ?? '').hostname.replace(/^www./, ''); } catch { /* no address: the page text alone */ }
@@ -81,6 +89,8 @@ export function identityCheck({ business, city, website, about = '', instagramHa
   else evidence.push(`The website loaded but the name "${business}" was not found on it: it may be another business or an old address. Confirm the website with the client.`);
   const inCity = !!city && ENGINE.matchEntity(city, about);
   if (inCity) evidence.push(`The city "${city}" appears on the website.`);
+  const mapLinks = !!mapListing?.linksWebsite;
+  if (mapLinks) evidence.push(`The business's own OpenStreetMap listing in ${city} links to this website.`);
   if (instagramHandle) evidence.push(`The Instagram account @${instagramHandle} is the one this website links to.`);
-  return { confidence: named && inCity ? 'CONFIRMED' : named ? 'LIKELY' : 'UNCERTAIN', evidence };
+  return { confidence: named && (inCity || mapLinks) ? 'CONFIRMED' : named || (mapLinks && inCity) ? 'LIKELY' : 'UNCERTAIN', evidence };
 }

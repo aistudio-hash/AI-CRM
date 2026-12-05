@@ -1,18 +1,18 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchGoogle, BaResearchJob, BaResearchPdf, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema,
+  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema, baResearchPdfSchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
-import { researchClient, researchSettings, type ResearchSettings } from '../ba/research.js';
 import { dispatchResearchWorker } from '../ba/researchDispatch.js';
+import { placeDetails, placeIdOf } from '../ba/googlePlaces.js';
 import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
 import type { safeGet } from '../net/safeFetch.js';
 // pdf-lib is loaded only when a quotation / scope PDF is drawn, not on every start of the API.
@@ -34,7 +34,6 @@ export class BusinessAssociateService {
   constructor(
     private readonly repo: BusinessAssociateRepository,
     private readonly storage: StorageRepository,
-    private readonly research_: { settings?: () => ResearchSettings; fetch?: typeof fetch } = {},
     private readonly digital_: { get?: typeof safeGet } = {}
   ) {}
 
@@ -210,29 +209,6 @@ export class BusinessAssociateService {
   /** The last research of this client, with no web call. */
   research(contactId: unknown): Promise<BaClientResearch | null> { return this.repo.researchLatest(parse(uuidSchema, contactId)); }
 
-  /**
-   * Researches the client on the web: a stored result of the last 30 days is returned free unless `force`; otherwise Tavily (about 2 credits),
-   * or Claude's web search when Tavily is not set up or its credits are used up (see server/ba/research.ts). Nothing is written into the
-   * profile: the Business Associate applies the suggestions they keep and saves.
-   */
-  async runResearch(contactId: unknown, body: unknown): Promise<BaClientResearch> {
-    const id = parse(uuidSchema, contactId);
-    const { force } = parse(baResearchSchema, body ?? {});
-    const begin = await this.repo.researchBegin(id, force ?? false);
-    if (begin.cached) return begin.cached;
-    const st = (this.research_.settings ?? researchSettings)();
-    const subject = { business: begin.business || '', city: begin.city ?? null, businessCategory: begin.businessCategory ?? null, website: begin.website ?? null, industry: begin.industry ?? null };
-    let out;
-    try {
-      out = await researchClient(st, subject, !!begin.tavilyPaused, this.research_.fetch ?? fetch);
-    } catch (err) {
-      // Tavily said its credits are used up and there is no fallback: remember it, so no more Tavily calls are wasted this month.
-      if ((err as { tavilyFailure?: string }).tavilyFailure === 'TAVILY_CREDITS_USED_UP' && !begin.tavilyPaused) await this.repo.researchPauseTavily(id).catch(() => undefined);
-      throw err;
-    }
-    return this.repo.researchRecord(id, begin.key || '', out);
-  }
-
   // ---- Digital Profile: the client's website and social presence (no AI, no paid service)
   /** The last Digital Profile of this client, with no web call. */
   digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
@@ -245,6 +221,29 @@ export class BusinessAssociateService {
   saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {
     const i = parse(baResearchPitchSchema, body);
     return this.repo.saveResearchPitch(parse(uuidSchema, contactId), i.reportId, i.body);
+  }
+  /**
+   * Google Maps details of the places the client's latest research names (its own listing and Google-found competitors), read live from
+   * Google each time because only place IDs may be stored. The research status read is the access check (another user's client is refused).
+   */
+  async researchGoogle(contactId: unknown): Promise<BaResearchGoogle> {
+    const status = await this.repo.researchStatus(parse(uuidSchema, contactId));
+    const configured = !!process.env.GOOGLE_PLACES_API_KEY?.trim();
+    const r = status.report?.report;
+    if (!configured || !r) return { configured, places: {} };
+    const comp = r.competitors;
+    const others = [...(comp?.items ?? []), ...(comp?.rejected ?? []), ...(comp?.reference ?? [])].map(x => placeIdOf(x.sourceUrl)).filter((x): x is string => !!x);
+    return { configured, places: await placeDetails(r.business?.googlePlaceId ?? r.reviews?.placeId ?? null, others) };
+  }
+  /** The edited research as a PDF, made now and not stored. Reading the research status first lets the database refuse a client that is not this user's. */
+  async researchPdf(contactId: unknown, body: unknown): Promise<BaResearchPdf> {
+    const id = parse(uuidSchema, contactId);
+    const i = parse(baResearchPdfSchema, body);
+    await this.repo.researchStatus(id);
+    const issuedAt = new Date().toISOString();
+    const bytes = await (await baPdf()).renderResearchPdf({ title: i.title, subtitle: i.subtitle ?? null, sections: i.sections, issuedAt });
+    const name = i.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'business-research';
+    return { fileName: `${name}-${issuedAt.slice(0, 10)}.pdf`, base64: Buffer.from(bytes).toString('base64') };
   }
 
   /**

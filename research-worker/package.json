@@ -11,6 +11,6 @@
     "build": "node build.mjs",
     "worker": "node --env-file=../.env.local src/worker.mjs",
     "worker:once": "node --env-file=../.env.local src/worker.mjs --once",
-    "test": "node test/guard.test.mjs && node test/probe.test.mjs && node test/analyze.test.mjs && node test/social.test.mjs && node test/google.test.mjs && node test/egress.test.mjs && node test/competitors.test.mjs && node test/discover.test.mjs && node test/geoapify.test.mjs && node test/cq.test.mjs && node test/reuse.test.mjs && node test/run.test.mjs && node test/worker.test.mjs"
+    "test": "node test/guard.test.mjs && node test/probe.test.mjs && node test/analyze.test.mjs && node test/social.test.mjs && node test/google.test.mjs && node test/egress.test.mjs && node test/competitors.test.mjs && node test/discover.test.mjs && node test/geoapify.test.mjs && node test/cq.test.mjs && node test/reuse.test.mjs && node test/run.test.mjs && node test/worker.test.mjs && node test/providers.test.mjs"
   }
 }

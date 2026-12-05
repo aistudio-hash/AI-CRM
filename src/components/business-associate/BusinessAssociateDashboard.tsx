@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, FileSignature, Home, LayoutList, MapPinned, MessageCircle, PackageCheck, Receipt,
+  Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, Home, LayoutList, MapPinned, MessageCircle, Microscope, PackageCheck, Receipt,
   Settings, Target, Users,
   Languages, Inbox, Video
 } from 'lucide-react';
@@ -28,27 +28,26 @@ import { QuotationPage } from './QuotationPage';
 import { DemoSchedulePage } from './DemoSchedulePage';
 import { AssignedLeadsPage } from './AssignedLeadsPage';
 import { useOpenSyncRequest } from './syncEvents';
-import { ScopePage } from './ScopePage';
 import { DigitalProfilePage } from './DigitalProfilePage';
 import { ResearchWorkspacePage } from './ResearchWorkspacePage';
 import { SubscriptionsPage } from './SubscriptionsPage';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
 
-export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
+export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
 /** The pages of the Business Associate pages that also take a client (and document) to open. */
 type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
 /** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
 type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
-export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
+export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
 /**
  * The one dashboard of the Sales team: a Business Associate and a Sales Team Member (no other Sales role) work here. The menu reads in sections;
  * each page exists once. The pages come from the two dashboards this one replaced: the Sales Team Member's (My Customers, Tasks & Follow-ups,
  * Calendar, Invoices, Delivery Queue, Settings, Chat, Notification Center) and the Business Associate's (BA Tasks, Quotation, Demo Schedule,
- * Scope of Project), with the Leads group and Field Visit that both had.
+ * with the Leads group and Field Visit that both had.
  */
 const NAV: { id: string; label: string; icon: React.ElementType; children?: { id: string; label: string }[] }[] = [
   { id: 'home', label: 'Dashboard', icon: Home },
@@ -72,14 +71,15 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
   { id: 'calendar', label: 'Calendar', icon: CalendarDays },
   // standard quotations for the leads and customers (20270315000100); the Business Associate's own contacts keep "Quotation" below
   { id: 'quotations', label: 'Quotations', icon: FileText },
+  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270403000100); a row opens the client, and its research in one click
+  { id: 'tasks', label: 'Lead Pipeline', icon: ClipboardList },
+  // the research of one client; opened from the menu it lists the clients to choose from
+  { id: 'research', label: 'Business Research', icon: Microscope },
   // the leads the Telecallers handed over and their demos (20270327000100), both read from the same records the Telecaller sees
   { id: 'assigned-leads', label: 'Assigned Leads', icon: Inbox },
   { id: 'demo-management', label: 'Demo Management', icon: Video },
-  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270403000100)
-  { id: 'tasks', label: 'Lead Pipeline', icon: ClipboardList },
   { id: 'quotation', label: 'Quotation', icon: FileText },
   { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
-  { id: 'scope', label: 'Scope of Project', icon: FileSignature },
   // the languages and time zone demos are matched by (20270316000100)
   { id: 'demo-languages', label: 'My Languages', icon: Languages },
   // sales incentives (20270119000100): what the Business Associate has earned
@@ -95,7 +95,7 @@ const NAV: { id: string; label: string; icon: React.ElementType; children?: { id
 const SECTIONS_OF_NAV = [
   { label: 'Overview', ids: ['home'] },
   { label: 'Sales & Leads', ids: ['leads-group', 'customers', 'follow-ups', 'work-tasks', FIELD_VISIT_GROUP_ID, 'calendar', 'quotations'] },
-  { label: 'Business Associate', ids: ['assigned-leads', 'demo-management', 'tasks', 'quotation', 'demos', 'scope', 'demo-languages', 'income'] },
+  { label: 'Business Associate', ids: ['tasks', 'research', 'assigned-leads', 'demo-management', 'quotation', 'demos', 'demo-languages', 'income'] },
   { label: 'Subscriptions & Services', ids: ['subscriptions', 'invoices', 'delivery'] },
   { label: 'Communication', ids: ['chat', 'notifications', REPORTS_NAV.id, ISSUES_NAV.id] },
   { label: 'Account', ids: ['settings'] }
@@ -104,7 +104,7 @@ const SEGMENT: Record<Section, string> = {
   ...FIELD_VISIT_SEGMENT,
   home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
   'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management', 'digital-profile': 'digital-profile', research: 'research',
-  quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
+  quotation: 'quotation', demos: 'demo-schedule', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
   customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
   settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
 };
@@ -216,9 +216,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'quotations' && <QuotationsPage key={key} />}
           {page === 'quotation' && <QuotationPage key={key} go={go} initialContactId={target.contactId} initialQuotationId={target.quotationId} />}
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
-          {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
           {page === 'digital-profile' && <DigitalProfilePage key={key} go={go} initialContactId={target.contactId} />}
-          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} />}
+          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} restoreLast={target.n === 0} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}

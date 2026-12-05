@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Browser test of the Business Associate workspace: hand-over from a Telecaller, Tasks, Leads, AI quotations (PDF), demos, AI Scope of Project (PDF), routing and permissions (the AI service is a local stand-in)
+# Browser test of the Business Associate workspace: hand-over from a Telecaller, Tasks, Leads, AI quotations (PDF), demos, Business Research, routing and permissions (the AI service is a local stand-in)
 # against a throw-away local stack (see run-dashboards.sh).
 # Postgres database + PostgREST + the local gateway (auth, storage and a Realtime stand-in) + the web app.
 # No Docker, no Supabase project, no production data. Passwords are made up on every run.

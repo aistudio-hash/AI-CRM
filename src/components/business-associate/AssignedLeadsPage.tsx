@@ -134,7 +134,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                 <tbody className="divide-y divide-slate-100">
                   {items.map(l => (
                     <tr key={l.id} data-lead-id={l.leadId} data-contact-id={l.id} className={`hover:bg-slate-50/60 ${initialContactId === l.id ? 'bg-blue-50/40' : ''}`}>
-                      <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><span className="font-semibold text-slate-900">{l.clientName}</span></div></td>
+                      <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><button type="button" className="font-semibold text-slate-900 hover:text-blue-700 hover:underline text-left" onClick={() => go('tasks', { contactId: l.id })} aria-label={`Open ${l.clientName}`}>{l.clientName}</button></div></td>
                       <td className="px-3 py-3 text-slate-600">{l.businessName || '-'}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
@@ -153,6 +153,8 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                           {menu === l.id && (
                             <div role="menu" aria-label={`Actions for ${l.clientName}`} className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg p-1 text-sm">
                               {([
+                                ['Open client', () => go('tasks', { contactId: l.id }), true],
+                                ['Business Research', () => go('research', { contactId: l.id }), true],
                                 ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
                                 ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
                                 ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
@@ -184,7 +186,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         )}
       </Card>
 
-      {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} />}
+      {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} onResearch={() => go('research', { contactId: dlg.lead.id })} />}
       {dlg?.kind === 'contact' && <ContactClient lead={dlg.lead} onClose={() => setDlg(null)} onLogged={() => { load(); notifyBaChanged(); }} />}
       {dlg?.kind === 'schedule' && <DemoForm contactId={dlg.lead.id} onClose={() => setDlg(null)} onSaved={d => done(`The demo with ${d.client} is scheduled.`)} />}
       {dlg?.kind === 'reschedule' && <DemoForm demo={dlg.demo} onClose={() => setDlg(null)} onSaved={() => done('The demo was rescheduled.')} />}
@@ -200,7 +202,7 @@ const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
   <div className="grid grid-cols-3 gap-3 py-1.5 border-b border-slate-100 last:border-0"><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="col-span-2 text-sm text-slate-900 break-words">{v || '-'}</dd></div>
 );
 
-const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void }> = ({ lead: l, onClose, onOpenContact }) => (
+const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void; onResearch: () => void }> = ({ lead: l, onClose, onOpenContact, onResearch }) => (
   <Dialog title={l.clientName} description={l.businessName || 'Lead details'} onClose={onClose} wide>
     <dl>
       <Row k="Client name" v={l.clientName} /><Row k="Business name" v={l.businessName} /><Row k="Contact number" v={l.phone} /><Row k="E-mail" v={l.email} />
@@ -211,7 +213,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
-    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open in BA Tasks</button></div>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
   </Dialog>
 );
 

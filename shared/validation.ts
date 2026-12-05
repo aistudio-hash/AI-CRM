@@ -1986,6 +1986,12 @@ export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(),
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 /** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
 export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
+/** The Business Associate's edited business research, downloaded as a PDF. Nothing is stored; the database still checks the client is theirs. */
+export const baResearchPdfSchema = z.object({
+  title: z.string().trim().min(1, 'Give the document a title.').max(200),
+  subtitle: z.string().trim().max(300).nullable().optional(),
+  sections: z.array(z.object({ heading: z.string().max(200), body: z.string().max(20000, 'A section is too long (at most 20,000 characters).') }).strict()).min(1).max(30)
+}).strict().refine(d => d.sections.reduce((n, x) => n + x.heading.length + x.body.length, 0) <= 100000, 'The document is too long (at most 100,000 characters in all).');
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),
@@ -2047,7 +2053,6 @@ export const baAiExtraSchema = z.object({ instructions: optionalText(600) }).str
 export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });
 // Business Associate: client research (web). force = search again even when a result of the last 30 days is stored.
-export const baResearchSchema = z.object({ force: z.boolean().optional() }).strict();
 // Business Associate: Digital Profile. website = the address to check; left out, the Scope profile's (or a verified research) website is used.
 export const baDigitalProfileSchema = z.object({ website: trimmed(300).optional() }).strict();
 

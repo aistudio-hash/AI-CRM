@@ -4346,11 +4346,13 @@ export interface ResearchCompetitorSection {
   reference?: ResearchRejectedCompetitor[];
 }
 /** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
-export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
+export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string;
+  /** Google Places: the place ID only (Google's terms allow nothing else to be stored); the rating is read live (BaResearchGoogle). */ placeId?: string | null }
 /** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
 export interface BaResearchReport {
   business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null;
-    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null } };
+    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null };
+    /** The business's Google Maps listing (Places API place ID). Its details are shown live, never stored. */ googlePlaceId?: string | null };
   /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
   reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
   /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
@@ -4384,6 +4386,18 @@ export interface BaResearchPitch {
   body: string;
   updatedAt: string;
   updatedBy: string | null;
+}
+/** A PDF made on request and not stored: the file name and its bytes (base64). */
+/** Google Maps details of the places a research report names, fetched live (not stored). Shown with "Google Maps" attribution. */
+export interface BaResearchGooglePlace { name: string | null; address: string | null; rating: number | null; reviewCount: number | null; mapsUrl: string; status: string | null }
+export interface BaResearchGoogle {
+  /** False when the server has no GOOGLE_PLACES_API_KEY: the page then shows plain Google Maps links. */
+  configured: boolean;
+  places: Record<string, BaResearchGooglePlace>;
+}
+export interface BaResearchPdf {
+  fileName: string;
+  base64: string;
 }
 export interface ServicePrice {
   serviceCode: string;

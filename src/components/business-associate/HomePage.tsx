@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarClock, ClipboardList, FileSignature, FileText, PlusCircle } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileText, Microscope, PlusCircle } from 'lucide-react';
 import { BA_STAGE_LABELS, type BaDashboardMetrics, type BaHome, type SubscriptionList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, pipelineApi } from '../../lib/api/endpoints';
@@ -75,7 +75,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const first = (profile?.fullName || '').split(' ')[0];
   return (
     <div className="space-y-6">
-      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and project scopes." actions={<HomeClock />} />
+      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and business research." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
       {/* Crocodial call activity next to the CRM's own demos (demo counts come from the CRM demo schedule, never from Crocodial) */}
@@ -98,7 +98,6 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
             <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('assigned-leads')} />
             <StatCard label="Upcoming Demos" value={data.upcomingDemos} tone="blue" onClick={() => go('demos')} />
             <StatCard label="Quotations" value={data.quotationsDrafted} tone="amber" hint={`${data.quotationsAwaitingReview} AI drafts you have not reviewed`} onClick={() => go('quotation')} />
-            <StatCard label="Scope Documents Generated" value={data.scopeDocumentsGenerated} tone="green" onClick={() => go('scope')} />
           </section>
 
           {/* the sales pipeline numbers (20270403000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
@@ -194,7 +193,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('leads', { addLead: true })}><PlusCircle className="w-4 h-4" aria-hidden="true" /> Add Lead</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('quotation')}><FileText className="w-4 h-4" aria-hidden="true" /> Generate Quotation</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('demos', { newDemo: true })}><CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule Demo</button>
-                  <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('scope')}><FileSignature className="w-4 h-4" aria-hidden="true" /> Generate Scope of Project</button>
+                  <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('research')}><Microscope className="w-4 h-4" aria-hidden="true" /> Business Research</button>
                 </div>
               </Card>
               <MemberAnalyticsWidgets leadSources={leadSources} totalLeads={kpis.totalLeads} />
