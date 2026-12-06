@@ -20,6 +20,9 @@ import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamP
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { lazyPage } from '../../lib/lazyPage';
 import { HeldHandoversPanel } from '../business-associate/HeldHandoversPanel';
+import { salesTeamLeadMenu } from './teamLeadNav';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
@@ -125,15 +128,22 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
     ],
     [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales, support]
   );
+  // a Sales Team Lead has the new menu (pull request 1.3): workspaces with tabs and five phone tabs; other Team Leads keep theirs for now
+  const salesMenu = useMemo(() => (sales ? salesTeamLeadMenu({ crocodialSelf: crocodial.self, crocodialTeam: crocodial.team, chatUnread, reportsBadge }) : null),
+    [sales, crocodial.self, crocodial.team, chatUnread, reportsBadge]);
+  const current = salesMenu ? workspaceOfPage(salesMenu, nav) : undefined;
+  const openNav = (id: string) => { setNav((salesMenu ? pageOfNav(salesMenu, id, 'overview') : id) as TeamLeadNav); setNavNonce(n => n + 1); };
 
   return (
     <DashboardShell
       title="Amuwa"
       subtitle={profile?.team?.name ? `${profile.team.name} team` : 'Team Lead'}
       ariaLabel="Team Lead navigation"
-      groups={groups}
-      active={nav}
-      onSelect={id => { setNav(id as TeamLeadNav); setNavNonce(n => n + 1); }}
+      groups={salesMenu ? toShellGroups(salesMenu) : groups}
+      active={current?.id ?? nav}
+      onSelect={openNav}
+      mobileTabs={salesMenu ? mobileTabItems(salesMenu, nav) : undefined}
+      searchExtra={salesMenu ? searchTabEntries(salesMenu) : undefined}
       user={{ name: userName || 'Team Lead', role: 'Team Lead' }}
       onSignOut={() => void logout()}
       flush={nav === 'chat'}
@@ -145,6 +155,10 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         </>
       }
     >
+      {current && current.tabs.length > 1 && nav !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={nav} onSelect={id => { setNav(id as TeamLeadNav); setNavNonce(n => n + 1); }}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+      )}
       {nav === 'overview' && (
         <div className="space-y-6">
           <PageTitle title={`Hello, ${userName?.split(' ')[0] || 'there'}`} subtitle="Where your team's customers are, who is carrying what, and what is overdue." />

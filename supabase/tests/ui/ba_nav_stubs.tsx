@@ -3,7 +3,7 @@
 import React from 'react';
 
 const w = window as any;
-export const useAuth = () => ({ profile: w.__profile, user: { id: w.__profile.id, name: w.__profile.fullName }, logout: async () => undefined });
+export const useAuth = () => ({ profile: w.__profile, user: { id: w.__profile.id, name: w.__profile.fullName }, logout: async () => undefined, scopes: null });
 
 // any chain of query methods ends in { data: [], error: null }
 const query = (): any => new Proxy(function () { /* callable */ }, {
