@@ -38,6 +38,11 @@ const api = async (who, method, path, body) => {
   if (!j.success) throw new Error(`${method} ${path} ${JSON.stringify(j)}`);
   return j.data;
 };
+// the status and body of a call that may be refused
+const apiRaw = async (who, method, path, body) => {
+  const r = await fetch(BASE + '/api/v1' + path, { method, headers: { authorization: `Bearer ${sign({ sub: who, role: 'authenticated' })}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
+};
 
 const browser = await chromium.launch(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : { executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' }).catch(async () => chromium.launch());
 let step = 0;
@@ -542,11 +547,14 @@ await rahul.waitForFunction(() => location.pathname.startsWith('/business-associ
 ok('routing: the old /team-member/dashboard address of a Sales member redirects to the unified dashboard');
 await rahul.close();
 
-// ------------------------------------------------------------------ 8b. a Sales member works as a Business Associate from the Sales Team Member dashboard
+// ------------------------------------------------------------------ 8b. a Sales member keeps the hand-overs they already hold, and receives no new ones (20270410000100)
 const rahulId = await idOf('rahul@amuwa.com');
 const sunita = await mkLead('Sunita Rao', 'INTERESTED', [svc[0].code]);
-const handed = await api(tele.id, 'POST', `/telecaller/leads/${sunita.id}/convert`, { assigneeId: rahulId, note: 'Please call today' });
-await expect(handed.assigneeName === 'Rahul' || !!handed.contactId, 'Sales member: a Telecaller hands a contact to a Sales member', handed);
+const refused = await apiRaw(tele.id, 'POST', `/telecaller/leads/${sunita.id}/convert`, { assigneeId: rahulId, note: 'Please call today' });
+await expect(refused.status === 422 || refused.status === 400, 'Sales member: a Telecaller can no longer hand a contact to a Sales member (only Business Associates give demos)', refused);
+// a hand-over the Sales member received before the rule (made in the database, as it was then)
+await q(`insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by, handover_note)
+         select $1, p.department_id, p.team_id, $2, p.id, $2, 'Please call today' from profiles p where p.id = $3`, [sunita.id, tele.id, rahulId]);
 const sm = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(sm.url()), 'Sales member: lands on the unified Sales dashboard (the Business Associate dashboard)', sm.url());
 const smNav = (await sm.locator('aside nav button').allInnerTexts()).map(t => t.trim());
