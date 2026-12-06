@@ -49,4 +49,5 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
 
 const root = () => createRoot(document.getElementById('root')!);
 w.mountQuick = () => root().render(<div className="p-3"><QuickLeadForm onCancel={() => undefined} onSaved={() => { w.__saved += 1; }} /></div>);
+w.mountOverview = () => root().render(<div className="p-3"><FieldVisitWorkspace page="fv-overview" onNavigate={p => { w.__nav = p; }} renderAddLead={() => null} /></div>);
 w.mountAdded = () => root().render(<div className="p-3"><FieldVisitWorkspace page="fv-added" onNavigate={p => { w.__nav = p; }} renderAddLead={() => null} /></div>);

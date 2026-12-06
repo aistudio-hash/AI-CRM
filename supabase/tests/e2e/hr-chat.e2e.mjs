@@ -126,7 +126,8 @@ await expect(conversations.length === 1 && conversations[0].n === 2, 'one conver
 const asst = await signIn(ASST);
 await asst.waitForSelector('text=Human Resources', { timeout: 25000 }).catch(() => fail('the HR Assistant did not reach the HR dashboard'));
 const anavText = await asst.locator('aside').first().innerText();
-await expect(/COMMUNICATION/i.test(anavText) && /Chat/.test(anavText), 'HR Assistant sidebar: Communication with Chat', anavText);
+// the HR menu since project 4.6: Chat and Notifications are in the Help section
+await expect(/\bHELP\b/i.test(anavText) && /Chat/.test(anavText), 'HR Assistant sidebar: Help with Chat', anavText);
 await asst.locator('aside button').filter({ hasText: /^Chat/ }).first().click();
 await asst.getByRole('button', { name: 'New', exact: true }).waitFor({ timeout: 20000 }).catch(() => fail('the Chat page did not open for the HR Assistant'));
 await asst.waitForTimeout(1500);
@@ -144,7 +145,7 @@ if (!head) {
 const hd = await signIn(head);
 await hd.waitForSelector('text=Human Resources', { timeout: 25000 }).catch(() => fail('the HR Admin Head did not reach the HR dashboard'));
 const hnavText = await hd.locator('aside').first().innerText();
-await expect(/COMMUNICATION/i.test(hnavText) && /Chat/.test(hnavText), 'HR Admin Head sidebar: Communication with Chat', hnavText);
+await expect(/\bHELP\b/i.test(hnavText) && /Chat/.test(hnavText), 'HR Admin Head sidebar: Help with Chat', hnavText);
 await hd.locator('aside button').filter({ hasText: /^Chat/ }).first().click();
 await hd.getByRole('button', { name: 'New', exact: true }).click({ timeout: 20000 });
 await hd.getByPlaceholder(/Search by name/).fill(TM_NAME);

@@ -392,13 +392,15 @@ const LeadTable: React.FC<{ filter: FieldVisitFilter; onFilter?: (f: FieldVisitF
 // ---------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------
-const Overview: React.FC<{ tick: number; dialogs: Dialogs; initialFilter?: FieldVisitFilter }> = ({ tick, dialogs, initialFilter }) => {
+const Overview: React.FC<{ tick: number; dialogs: Dialogs; initialFilter?: FieldVisitFilter; onAdd: () => void }> = ({ tick, dialogs, initialFilter, onAdd }) => {
   const [filter, setFilter] = useState<FieldVisitFilter>(initialFilter ?? 'ALL');
   const { data, error, reload } = useLoad(() => fieldVisitApi.overview(), [], tick);
   const n = (v: number | undefined) => (data ? v ?? 0 : '…');
   return (
     <div className="space-y-5" data-testid="fv-overview">
-      <PageTitle title="Field Visit Overview" subtitle="Plan visits to your leads, record how they went and follow up." />
+      {/* Add lead is a button here (the design, §5.3): the menus have no separate Add Lead entry any more */}
+      <PageTitle title="Field Visit Overview" subtitle="Plan visits to your leads, record how they went and follow up."
+        actions={<button type="button" className={`${btn.primary} min-h-[44px]`} onClick={onAdd} data-testid="fv-add-lead">Add lead</button>} />
       {error && <ErrorBanner message={error} onRetry={reload} />}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 [&>button]:h-full [&>button>div]:h-full">
         <StatCard label="Total Assigned Leads" value={n(data?.totalAssigned)} tone="blue" hint="From your Department Head" onClick={() => setFilter('DH_ASSIGNED')} />
@@ -733,7 +735,7 @@ export const FieldVisitWorkspace: React.FC<{
   return (
     <div className="space-y-5" data-testid="field-visit-workspace">
       {dialogs.element}
-      {page === 'fv-overview' && <Overview key={overviewFilter ?? 'ALL'} tick={tick} dialogs={dialogs} initialFilter={overviewFilter} />}
+      {page === 'fv-overview' && <Overview key={overviewFilter ?? 'ALL'} tick={tick} dialogs={dialogs} initialFilter={overviewFilter} onAdd={() => onNavigate('fv-add')} />}
       {page === 'fv-assigned' && <Assigned tick={tick} dialogs={dialogs} />}
       {page === 'fv-add' &&
         renderAddLead({

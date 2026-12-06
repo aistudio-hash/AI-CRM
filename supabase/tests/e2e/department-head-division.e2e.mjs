@@ -49,7 +49,8 @@ const login = async (email, ready) => {
 
 const sa = await login('root@amuwa.com', 'button:has-text("Add Team Member")');
 const saMenu = (await sa.locator('aside nav button').allInnerTexts()).map(t => t.trim());
-await expect(saMenu.includes('Departments') && saMenu.includes('Team Members') && !saMenu.some(t => /workflow/i.test(t)), 'the Super Admin menu has no Company Workflow', saMenu);
+// the Super Admin's menu (project 4.5): Departments and Team members are tabs of Company
+await expect(saMenu.includes('Company') && !saMenu.some(t => /workflow/i.test(t)), 'the Super Admin menu has Company and no Company Workflow', saMenu);
 await sa.getByRole('button', { name: 'Add Team Member' }).click();
 await sa.locator('#add-staff-department').waitFor({ timeout: 15000 });
 await sa.locator('#add-staff-department').selectOption({ label: 'Wabastore' });
@@ -108,7 +109,8 @@ await sa.screenshot({ path: `${OUT}/dh-division-list.png`, fullPage: true });
 
 // The new head signs in to the Department Head dashboard.
 const dh = await login('sales.head@amuwa.com', 'nav button');
-await expect(/Team Members & Access/.test(await dh.locator('nav').innerText()), 'the Sales Department Head opens the Department Head dashboard');
+// the Sales Department Head's menu (pull request 1.3): Lead assignment and Team are workspaces of their dashboard
+await expect(/Lead assignment/.test(await dh.locator('nav').first().innerText()) && /\/sales-head\/dashboard\//.test(dh.url()), 'the Sales Department Head opens the Sales Department Head dashboard', dh.url());
 await dh.screenshot({ path: `${OUT}/dh-division-sales-head.png`, fullPage: true });
 
 await expect(errors.length === 0, 'no page errors', errors);

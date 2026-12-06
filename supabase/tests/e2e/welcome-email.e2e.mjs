@@ -7,6 +7,9 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -70,7 +73,7 @@ const hrTeam = (await q(`select id from teams where department_id = $1 order by 
 const dhId = await idOf('dh@amuwa.com');
 const HR_MEMBER = `hr.member.${tag}@amuwa.com`;
 PASSWORDS[HR_MEMBER] = secret();
-await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam });
+await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam, details: hrDetails('HR Assistant') });
 const hrId = await idOf(HR_MEMBER);
 const EMP = `rahul.sharma.${tag}@amuwa.com`;
 const details = { designation: 'Team Member', joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: '+91 91234 56789', emergencyContact: '+91 98765 43210' };

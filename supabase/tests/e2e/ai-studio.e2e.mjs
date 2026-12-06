@@ -7,6 +7,7 @@
 // Against the local stack (Postgres + PostgREST + gateway + the web app). Passwords are made up at run time; nothing is stored.
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { ({ chromium } = await import('playwright-core')); }
@@ -78,10 +79,12 @@ const noSideScroll = p => p.evaluate(() => document.documentElement.scrollWidth 
 // ---------------------------------------------------------------- Super Admin: the existing dashboard, plus one entry
 const root = await login('root@amuwa.com');
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'the Super Admin signs in exactly as before and lands on the same overview');
-const EXISTING = ['Overview', 'Departments', 'Team Members', 'Department Income', 'Top Performers & Rankings', 'Reports & Performance', 'Business Reports', 'Security & Audit Logs', 'Lead Welcome WhatsApp', 'Chat', 'Notification Center'];
-const saNav = await navLabels(root);
-expect(EXISTING.every(l => saNav.includes(l)), 'every existing Super Admin entry is still there, with its name', saNav);
-// the Super Admin's menu has grown since AI Studio was added (Notice Board, Wallet, Crocodial ...): only AI Studio's own entry is checked here
+// the Super Admin's menu since project 4.5: the old entries are tabs of these workspaces
+const EXISTING = ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'];
+// (the side menu only: the phone tab bar is a second navigation)
+const saNav = (await root.locator('aside nav button').allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());
+expect(EXISTING.every(l => saNav.includes(l)), 'every Super Admin workspace is there, with its name', saNav);
+// the menu grows (Notice Board, Wallet, Crocodial ...): only AI Studio's own entry is checked beyond the workspaces
 expect(saNav.filter(l => l === 'AI Studio').length === 1, 'AI Studio is one entry of the Super Admin menu', saNav);
 await root.screenshot({ path: `${OUT}/ai-studio-superadmin-dashboard.png`, fullPage: true });
 await nav(root, 'AI Studio');
@@ -89,7 +92,7 @@ await waitText(root, /AI Studio Overview/, 'AI Studio opens its own management w
 const wsNav = await navLabels(root);
 expect(['Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
 expect(!wsNav.includes('Departments') && !wsNav.includes('Security & Audit Logs'), 'it is a workspace of its own, not the Super Admin menu', wsNav);
-expect(await root.getByRole('button', { name: /Back to Managing Director/ }).count() === 1, 'with a way back to the Managing Director (Super Admin) dashboard');
+expect(await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).count() === 1, 'with a way back to the Managing Director (Super Admin) dashboard');
 const overview = await text(root);
 expect(/AI Studio employees/.test(overview) && /Project-wise progress/.test(overview), 'the overview shows the department counts and project-wise progress');
 expect((await q(`select count(*)::int n from profiles where department_id = $1 and status = 'ACTIVE'`, [ai.id]))[0].n === 5, 'five people in AI Studio (two Team Leads, three Team Members) and no Department Head');
@@ -350,23 +353,24 @@ await nav(root, 'Chat');
 await wait(root, 'main', 'Chat opens');
 await nav(root, 'Notification Center');
 await waitText(root, /Notification Center/, 'Notifications open');
-await root.getByRole('button', { name: /Back to Managing Director/ }).click();
+await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).click();
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Managing Director returns to the unchanged Super Admin dashboard');
-// the hub card opens the same workspace
-await nav(root, 'Departments');
+// the hub card opens the same workspace (Departments is the first tab of Company since 4.5)
+await openPage(root, 'Departments');
 await root.locator('div.cursor-pointer').filter({ hasText: 'AI Studio' }).getByRole('button', { name: /Enter Panel/ }).first().click();
 await waitText(root, /AI Studio Overview/, 'the AI Studio department card opens the same workspace');
-await root.getByRole('button', { name: /Back to Managing Director/ }).click();
+await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).click();
 
 // Sales and Support Team Leads keep their own dashboards
 const salesTl = await login('sales.tl@amuwa.com');
-await waitText(salesTl, /Overview/, 'a Sales Team Lead signs in');
+await waitText(salesTl, /Home/, 'a Sales Team Lead signs in');
 const salesNav = await navLabels(salesTl);
-expect(['My Leads', 'Team Customers', 'Assign Task', 'Performance Management', 'Field Visits', 'Team Members & Access'].every(l => salesNav.includes(l)) && !salesNav.includes('Projects') && !salesNav.includes('Daily Report'), 'the Sales Team Lead keeps the original Sales sidebar', salesNav);
+// their menus since pull requests 1.3 and 1.4: workspaces with tabs
+expect(['Sales pipeline', 'Team customers', 'Team tasks', 'Team', 'Field visits'].every(l => salesNav.includes(l)) && !salesNav.includes('Projects') && !salesNav.includes('Daily Report'), 'the Sales Team Lead keeps the Sales sidebar (no AI Studio entries)', salesNav);
 const supportTl = await login('support.tl@amuwa.com');
-await waitText(supportTl, /Dashboard/, 'a Support Team Lead signs in');
+await waitText(supportTl, /Home/, 'a Support Team Lead signs in');
 const supportNav = await navLabels(supportTl);
-expect(['Customers', 'Tickets', 'Client Hand-overs', 'Assign Task', 'Team Members & Access'].every(l => supportNav.includes(l)) && !supportNav.includes('Projects') && !supportNav.includes('Daily Report'), 'the Support Team Lead keeps the original Support sidebar', supportNav);
+expect(['Customers', 'Support desk', 'Team tasks', 'Team'].every(l => supportNav.includes(l)) && !supportNav.includes('Projects') && !supportNav.includes('Daily Report'), 'the Support Team Lead keeps the Support sidebar (no AI Studio entries)', supportNav);
 expect(JSON.stringify(salesNav) !== JSON.stringify(leadNav) && JSON.stringify(supportNav) !== JSON.stringify(leadNav), 'three different dashboards for three Team Leads');
 expect(/\/team-lead\/dashboard\//.test(salesTl.url()) && /\/support-lead\/dashboard\//.test(supportTl.url()) && /\/ai-studio\/dashboard\//.test(l1.url()), 'each is at their own address');
 
