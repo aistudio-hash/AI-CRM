@@ -196,3 +196,20 @@ colour, sidebar and accent, plus for a dark theme its page, card and solid-fill 
   light theme with a light sidebar. `:root` keeps the Cream & Orange values for pages outside the theme switch.
 * **Adding a theme.** Add it to both `THEMES` lists, check every dashboard in it (light: text readable on white; dark: no white
   surfaces), and keep the status colours (green, amber, red, sky for Cold leads) readable.
+
+## Phone tab bar and workspace tabs (December 2026)
+
+Staff dashboards are moving to one menu model (`src/components/layout/roleNav.ts`, design
+`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md`). A dashboard that adopts it gets:
+
+* **A five-tab bar** at the bottom of the screen below 1024 px: pass `mobileTabs` (exactly five: id, label, icon, active, optional badge) to
+  `DashboardShell`. The shell draws `MobileTabBar` (icon and short label, 44 px targets, `env(safe-area-inset-bottom)`), leaves room
+  under the last row of every page, and hides the bar while the on-screen keyboard is open (`useKeyboardOpen`, the chat's rule) or any
+  element with `aria-modal="true"` is open, so a form's or a dialog's buttons are never covered. Full-height pages (the chat) measure the
+  bar themselves. The bar sets `--tabbar-h` on the page; other fixed things at the bottom (the test-site banner) sit above it.
+* **Tabs inside a workspace**: `WorkspaceTabs` (role `tablist`, arrow keys, scrolls inside itself on a phone, never the page). Each tab is
+  a page with its own address (`/…/demos/scheduled`), so Back, links and notifications open the right tab.
+* The hamburger drawer stays and shows the whole menu.
+
+Checked by `supabase/tests/ui_mobile_tab_bar.test.mjs` (360, 320 and 1280 px; keyboard; dialog; last row) and, per dashboard, its own
+navigation test (`ui_ba_navigation.test.mjs`).
