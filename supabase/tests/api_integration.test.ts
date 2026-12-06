@@ -16600,7 +16600,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT' && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1,
     'AI Studio stages API: the approver reopens it with a note', r);
   r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
-  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REOPENED') && r.json.data.history.filter((h: any) => h.kind === 'STAGE').length >= 8,
+  // every change of stage is in the history: the plain moves (STAGE), and (20270414001300) the moves made by a code review (REVIEW)
+  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REOPENED') && r.json.data.history.filter((h: any) => h.stageTo).length >= 8,
     'AI Studio stages API: every move is in the history', r);
   check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'AI_STUDIO_TASK_REOPENED'`, [id2b])).rows[0].count) === 1,
     'AI Studio stages API: the reopening is on the audit trail');
