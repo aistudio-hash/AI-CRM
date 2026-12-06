@@ -90,12 +90,15 @@ has a five-tab bar; nothing anyone could do before is lost; no new load on the d
   segments (the Sales Head already does). Dashboards that only remember their page in `localStorage` today (Team Lead, Department Head)
   move to address-backed pages; `useRememberedPage` still restores the last page when the address has none.
 * Old segments and old page ids resolve through `aliases`; an unknown segment opens Home (as `unifiedNav.ts` does).
+* An old segment that meant something else on another dashboard is never reused for a new meaning: `tasks` is Lead Pipeline on the
+  Business Associate dashboard and calling sheets on the Telecaller's, so the new task workspace uses `my-tasks`, calling lists
+  `calling-lists`, and `tasks` stays an alias of the old meaning on each dashboard.
 * Window events (`openChat`, `openReports`, `openSync`, …), `?open=` links and `openNotificationTarget` keep working; where they name an
   old page id they resolve through `aliases`.
 
 ### 5.3 The menus
 
-The "Menus by role" mockup board is the specification of every entry, group, workspace tab and phone tab. Summary:
+Appendix A (the "Menus by role" mockup board as text) is the specification of every entry, group, workspace tab and phone tab. Summary:
 
 | Role (dashboard) | Phone tabs | Notes |
 | --- | --- | --- |
@@ -115,7 +118,7 @@ carries them as `canOpen` variants or as entries the dashboard filters with the 
 | Workspace | Tabs ← today's pages |
 | --- | --- |
 | Demos (Business Associate) | To schedule ← Demo Management (filtered to pending / proposed / required); Scheduled ← Demo Schedule; Done ← Demo Management (completed, cancelled, no-show); All handovers ← Assigned Leads + Lead Pipeline (list / board switch) |
-| Field visits (Sales Executive, BA, Telecaller) | Overview; Assigned ← Department Head Assigned Leads; My visits ← My Field Visits + Visit History; Leads I added ← Add-lead history with Waiting / Assigned / All. All / My / Department Leads, To Accounts and Returned by Accounts are already the Leads page's own tabs: the field copies are removed from the menu and reachable as Sales pipeline › Leads filters and Payment status |
+| Field visits (Sales Executive, BA, Telecaller) | Overview (today's Field Visit Overview, which keeps its own filter tabs All / My / Department / To Accounts / Returned and their Schedule-visit actions); Assigned ← Department Head Assigned Leads; My visits ← My Field Visits + Visit History; Leads I added ← the leads this person added, with Waiting / Assigned / All. The separate menu entries All Leads, My Leads, Department Leads, To Accounts and Returned by Accounts go; their old addresses open Overview with that filter selected (the Telecaller has no Sales pipeline, so Overview is where they stay reachable). Add Lead is the phone tab and a button in Overview |
 | Sales pipeline | Leads · Potential customers · Onboarding · Payment status (today's Leads ▸ Leads / Potential / Customer onboarding / Part payments) |
 | Quotations (BA) | Mine ← Quotation (`ba_quotations_list`); All I can see ← Quotations (`quotation_list`) |
 | Crocodial (staff) | My calls ← `CrocodialActivity`; My leads ← `CrocodialLeads`; Follow-ups where the components show them. Managers: Overview / Team ← `CrocodialTeamPanel`, Leads, Calls, Integration (CEO) ← `CrocodialAdminPage` |
@@ -140,7 +143,7 @@ picked for, offered, linked to and reassigned Telecaller hand-overs and demos (m
   unified (International / Reseller) team. Unified departments keep today's behaviour.
 * Use it instead of `ba_eligible` in the functions that **choose or offer a person for hand-over**: `private.ba_pick_for`
   (`20270327000100`), `public.ba_assignees`, `public.telecaller_lead_convert` (latest `20261127000100`), `public.ba_contact_reassign`
-  (both overloads; latest 3-argument version `20270403000100`), `public.telecaller_ba_link_set` (`20270327000100`).
+  (the 3-argument version in `20270403000100`; the 2-argument one was dropped there), `public.telecaller_ba_link_set` (`20270327000100`).
 * **Do not change** `private.ba_eligible` or `private.is_business_associate`: Sales Executives keep the Business Associate functions on
   their own contacts (quotations, scope documents, notes, demos they already hold), so nothing they hold today breaks.
 * Existing data is not changed or deleted. An existing Telecaller link to a Sales Executive stops being used (the pick falls back as
@@ -149,10 +152,18 @@ picked for, offered, linked to and reassigned Telecaller hand-overs and demos (m
   `assigned_to` is a Sales member without sub-role, within the caller's scope (same scope rule as `ba_contact_reassign`'s callers:
   Super Admin, Department Head over the department, Team Lead over their direct people), with lead, holder, demo status and next demo.
   Shown in the Sales Head's Team › Business Associates tab and the Team Lead's Team workspace as "Hand-overs held by Sales Executives",
-  each with the existing Reassign action.
-* Sales Executive menu: the Demos entry (Business Associate pages, unchanged) is shown while `ba_dashboard_metrics` for that person
-  reports open hand-overs or upcoming demos. That figure comes from the `/ba/metrics` call the Home page already makes; the dashboard
-  must not add a request per page for it (share the one result).
+  each with the existing Reassign action. A Team Lead may reassign only to an eligible person in their own team: when the team has no
+  Business Associate the screen says so and points to the Department Head, instead of an empty picker.
+* Demo booking already accepts only Business Associates (`demo_candidates`, `20270316000100`): no change there.
+* Sales Executive menu: the Demos workspace (To schedule · Scheduled · Done · All handovers, plus a Project scope tab for them) is shown
+  when `ba_dashboard_metrics.totalAssignedLeads > 0`, i.e. the person **has ever held** a hand-over. "Open only" would hide their
+  finished demos and hand-over history once the last one closes; "ever held" keeps it all reachable with no database change. Demo
+  languages is not shown to a Sales Executive (demo matching uses Business Associates only, `demo_candidates`). Their hand-over
+  quotations stay reachable through Quotations (the same `ba_quotations` table, `quotation_list`).
+* The figure comes from `/ba/metrics`. For a Sales Executive the dashboard makes that call once per dashboard load and shares the result
+  with Home and the menu; on Home it is the call Home already makes (no extra request). Opening another page directly costs that one
+  request, once. A Business Associate always has Demos and does not need the call for the menu. Until the answer arrives the entry is not
+  shown (no flicker for the majority who never held one).
 * Migration: one file, timestamp later than every migration on `staging` and `main` at the time of the pull request, idempotent,
   `security definer`, `set search_path = ''`, grants as `AGENTS.md` §3. Before the owner runs it, the old rule applies and the menu
   still shows Demos to anyone holding hand-overs, so the code works either way.
@@ -233,8 +244,73 @@ Each works on its own; each updates `docs/architecture/DASHBOARD_SIMPLIFICATION_
 specification.
 
 **Calls made in this design (owner may correct):** Telecaller's fifth tab is Demos; Sales Team Lead has no lead-assignment tab;
-"Leads I added"; Support's Crocodial shows calls only; Telecaller gets no new Chat or Settings entry; general-team Team Leads and other
+"Leads I added"; Support's Crocodial shows calls only; a Sales Executive keeps Demos once they have **ever** held a hand-over; Telecaller gets no new Chat or Settings entry; general-team Team Leads and other
 Department Head variants wait for project 4; held hand-overs are surfaced to managers rather than moved automatically.
 
 **Left to the builder:** file names; icon choice (inline stroke icons in the existing style); exact Home cards within §5.4's rule; how the
 shell detects a full-screen dialog; component structure of `WorkspaceTabs`.
+
+## Appendix A: the menus (text of the approved "Menus by role" board)
+
+Phone tabs first, then the desktop menu: entries without a heading come first; **Workspace** › tabs. "Me" and "Help" groups contain the
+shell's own entries (Attendance, Meetings, Notice board, Wallet) plus the pages named. A page not listed for a role it has today is a bug in
+this appendix: keep it, in the nearest group.
+
+**Sales Executive.** Tabs: Home · Visits · Add lead · Crocodial · Tasks.
+Home · **Field visits** › Overview · Assigned · My visits · Leads I added · **Sales pipeline** › Leads · Potential customers · Onboarding ·
+Payment status · **Crocodial** › My calls · My leads · Follow-ups · My tasks.
+*Customers:* Customers · Customer follow-ups · Quotations · Calendar.
+*Billing and delivery:* Subscriptions · Invoices · Service delivery.
+*Me:* Attendance · Meetings · Notice board · Wallet · Daily reports. *Help:* Chat · Notifications · Raise an issue · Settings.
+Conditional: **Demos** › To schedule · Scheduled · Done · All handovers · Project scope (ever held a hand-over, §5.5).
+The phone tab "Tasks" opens My tasks (work from the manager).
+
+**Business Associate.** Tabs: Home · Leads · Demos · Crocodial · Tasks.
+Home · **Sales pipeline** › Leads · Potential customers · Onboarding · Payment status · **Demos** › To schedule · Scheduled · Done ·
+All handovers · **Crocodial** › My calls · My leads · Follow-ups · My tasks.
+*Selling:* **Quotations** › Mine · All I can see · Project scope · Customers · Customer follow-ups · Field visits (same tabs as the Sales
+Executive) · Calendar.
+*Billing and delivery:* Subscriptions · Invoices · Service delivery.
+*Me:* Attendance · Meetings · Notice board · Wallet · Daily reports · Demo languages. *Help:* Chat · Notifications · Raise an issue · Settings.
+Hidden pages reachable today only by link (`digital-profile`, `research`) stay reachable by link.
+
+**Telecaller.** Tabs: Home · Calling · Leads · Demos · Crocodial.
+Home · Calling lists · **My leads** › New · Follow-up due · Interested · Handed over · All (temperature as a filter) · **Demos** › My
+bookings · **Crocodial** › My calls · My leads · Follow-ups.
+*Field:* Field visits. *Me:* My performance · Attendance · Meetings · Notice board · Wallet · Daily reports. *Help:* Notifications ·
+Raise an issue.
+
+**Sales Team Lead** (Sales team). Tabs: Home · Leads · Crocodial · Team · Tasks.
+Home · **Sales pipeline** › Mine · My team · **Crocodial** › Mine · My team (only when today's `useCrocodialNav` shows the section) ·
+**Field visits** › Active visits · Trips · **Team tasks** › Assign · Progress.
+*Selling:* Quotations · Demo performance · Team customers.
+*Team:* **Team** › Members and access · Team performance · Telecaller performance · Incentive setup · Hand-overs held by Sales Executives.
+*Me:* Attendance · Meetings · Notice board · Wallet · Daily reports. *Help:* Chat · Notifications · Raise an issue.
+The phone tab "Tasks" opens Team tasks.
+
+**Sales Department Head and Sales CEO.** Tabs: Home · Leads · Assign · Crocodial · Team.
+Home (CEO: + Operations dashboard; CEO supervising a unified department: + International & Reseller) · **Sales pipeline** › Department ·
+Mine (Hot / Warm / Cold / Unassigned / Assigned / Follow-up required / Converted as filters) · **Lead assignment** › Assign leads · Import
+leads · Field leads waiting (not CEO until project 2) · Calling lists · **Crocodial** › Overview · Leads · Calls · Integration (CEO) ·
+**Field visits** › Active visits · **Demos** › Performance · Setup · Quotations · **Team tasks** › Assign · Daily tasks · Work updates
+(badge) · **Team** › Members and access · Telecallers · Telecaller performance · Business Associates · Hand-overs held by Sales
+Executives · Team performance · Rankings · Internship reviews · **Reports and income** › Sales reports · Daily reports · Department income ·
+Incentive setup · **Sales settings** › Lead tags (CEO) · Welcome WhatsApp (not CEO) · Service prices · Client notices.
+*Me:* Attendance · Meetings · Notice board · Wallet. *Help:* Chat · Notifications · Raise an issue.
+Department switching (`ScopeBar`) unchanged.
+
+**Support Team Member.** Tabs: Home · Customers · Tickets · Crocodial · Tasks.
+Home · **Customers** › My clients · Add · Import · Documents · Calendar · **Support desk** › Tickets · Service delivery · **Billing and
+renewals** › Invoices · Recharges · **Sales leads** › My leads · Potential customers · Onboarding · Payment status · **Crocodial** › My
+calls · Follow-ups · My tasks.
+*Me:* Attendance · Meetings · Notice board · Wallet · Daily reports. *Help:* Chat · Notifications · Raise an issue.
+The phone tab "Tickets" opens Support desk › Tickets; "Tasks" opens My tasks.
+
+**Support Team Lead and Support Department Head.** Tabs: Home · Customers · Support · Crocodial · Team.
+Home · **Customers** › Customers · Client handover (badge) · Import · Documents · Calendar · Team's sales leads (head: Leads) ·
+**Support desk** › Tickets · Service delivery · Support desk (head) · **Billing and renewals** › Invoices · Recharges · **Crocodial** ›
+Team calls · Follow-ups · **Team tasks** › Assign · Work updates (head) · Task reports (head) · Daily tasks (head) · Team activity (head) ·
+**Team** › Members and access · Team performance · Rankings (head) · Team attendance (head) · Internship reviews (head) · **Reports** ›
+Daily reports · Department income (head) · Incentive setup.
+Head only, kept as today: Client notices (in Customers), Quotations (CEO). *Me:* Attendance · Meetings · Notice board · Wallet.
+*Help:* Chat · Notifications · Raise an issue.
