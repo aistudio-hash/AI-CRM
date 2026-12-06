@@ -24,7 +24,7 @@ import type {
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
-  BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
+  BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
@@ -874,6 +874,8 @@ export const businessAssociateApi = {
   addNote: (id: string, note: string) => api.post<{ ok: true }>(`/ba/contacts/${id}/notes`, { note }),
   logContact: (id: string, channel: string, note?: string) => api.post<BaContactDetail>(`/ba/contacts/${id}/contact-log`, { channel, note: note || undefined }),
   reassign: (id: string, assigneeId: string, reason?: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId, reason: reason || undefined }),
+  // the open hand-overs Sales Executives still hold, for the managers who may move them (20270410000100)
+  heldBySalesExecutives: () => api.get<BaHeldHandover[]>('/ba/held-by-sales-executives'),
   prices: () => api.get<ServicePrice[]>('/ba/prices'),
   savePrice: (code: string, body: { unitLabel: string; unitPrice: number; gstRate: number; maxDiscountPct: number; isActive: boolean }) => api.post<{ serviceCode: string }>(`/ba/prices/${code}`, body),
   quotations: (contactId?: string) => api.get<BaQuotationRow[]>('/ba/quotations', { contactId }),

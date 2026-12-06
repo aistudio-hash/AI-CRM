@@ -4429,6 +4429,13 @@ export interface BaPriorityItem {
 }
 export interface BaAssignee { id: string; name: string; departmentId: string; openContacts: number }
 
+// ---- Hand-overs held by Sales Executives (migration 20270410000100): only Business Associates receive new hand-overs; managers move the
+// open ones a Sales Executive still holds. One row per open contact (any stage but COMPLETED) in the caller's scope.
+export interface BaHeldHandover {
+  contactId: string; leadId: string; leadName: string; company: string | null; holderId: string; holderName: string;
+  stage: string; demoStatus: string | null; nextDemoAt: string | null; assignedAt: string;
+}
+
 // ---------------------------------------------------------------------------
 // Sales Department Head dashboard
 // ---------------------------------------------------------------------------

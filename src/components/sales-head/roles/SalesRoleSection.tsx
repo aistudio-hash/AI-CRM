@@ -9,6 +9,7 @@ import { Avatar, Card, CardHead, Tabs } from '../../tasks/head/headParts';
 import { ErrorBanner, Spinner } from '../../team-member/pipeline/shared';
 import { EmptyState, dateText, dateTimeText, tcBtn, tcInput, tcSelect } from '../../telecaller/ui';
 import { PeriodBar, lastDays, type Range } from '../periodBar';
+import { HeldHandoversPanel } from '../../business-associate/HeldHandoversPanel';
 import { CROCODIAL_STATE_TEXT, ROLE_CONFIG, exportFileName, exportRows, formatMetric, rollUp, statusLabel, type Grain } from './salesRoleView';
 import { callDuration, callTypeLabel, connectedLabel } from '../../../../shared/crocodialFields';
 
@@ -88,6 +89,8 @@ export const SalesRoleListPage: React.FC<{ role: SalesRole; onOpen: (id: string)
 
   return (
     <div className="space-y-5" data-testid={`role-list-${role}`}>
+      {/* only Business Associates receive hand-overs (20270410000100): the ones Sales Executives still hold, to move */}
+      {role === 'BUSINESS_ASSOCIATE' && <HeldHandoversPanel />}
       <PageTitle title={cfg.title} subtitle={cfg.subtitle}
         actions={<button type="button" className={tcBtn.secondary} onClick={exportCsv} disabled={exporting || !list?.total}><Download className="w-4 h-4" aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export CSV'}</button>} />
       <Card className="p-4 space-y-4">
