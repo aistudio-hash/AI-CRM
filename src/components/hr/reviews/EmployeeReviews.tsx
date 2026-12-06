@@ -43,15 +43,18 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
     if (confirming) return;
     const late = r.status === 'PENDING' && r.daysLeft < 0 ? -r.daysLeft : 0;
     const ok = await confirmAction({
-      title: `Confirm ${r.employeeName}?`,
+      title: 'Are you sure you want to confirm this employee?',
       description: 'HR\'s confirmation is final: the employee is marked Confirmed and the confirmation e-mail goes out. The joining date and the confirmation due date stay as they are.',
-      details: [`${r.employeeCode} · ${r.department ?? 'No department'}`, `Confirmation due ${fmtDate(r.dueDate)}${late ? ` (${late} day${late === 1 ? '' : 's'} overdue)` : ''}`],
-      confirmLabel: 'Confirm employee'
+      details: [`${r.employeeName} (${r.employeeCode}) · ${r.department ?? 'No department'}`, `Confirmation due ${fmtDate(r.dueDate)}${late ? ` (${late} day${late === 1 ? '' : 's'} overdue)` : ''}`],
+      confirmLabel: 'Confirm Employee',
+      cancelLabel: 'Cancel'
     });
     if (!ok) return;
     setConfirming(r.id);
     try {
       const res = await hrReviewsApi.confirm(r.id);
+      // show the saved result at once (status, Remaining, counts, filters); the reload below then replaces it with the server's own numbers
+      setData(d => (d ? applyConfirmed(d, r, res, filters) : d));
       if (res.duplicate) toast.info(`${r.employeeName} was already confirmed.`);
       else toast.success(`${r.employeeName} is confirmed.${res.notice ? ` ${res.notice}` : ''}`);
       window.dispatchEvent(new Event('crm:hr-review-changed'));
@@ -96,10 +99,10 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
         <label className="text-xs font-semibold text-slate-600">to<input type="date" className={`${inputCls} block mt-1`} value={filters.to ?? ''} onChange={e => setFilters(f => ({ ...f, to: e.target.value || undefined }))} /></label>
         <label className="text-xs font-semibold text-slate-600">Status
           <select className={`${selectCls} block mt-1`} value={filters.status ?? ''} onChange={e => setFilters(f => ({ ...f, status: e.target.value || undefined }))}>
-            <option value="">All</option><option value="UPCOMING">Upcoming</option><option value="IN_REVIEW">In review</option><option value="AWAITING_HR_DECISION">Awaiting HR decision</option>
+            <option value="">All</option><option value="UPCOMING">Upcoming</option><option value="IN_REVIEW">In review</option><option value="AWAITING_HR_DECISION">{intern ? 'Awaiting HR decision' : 'Pending'}</option>
             <option value="OVERDUE">Overdue</option><option value="ON_HOLD">On hold</option>
             {intern ? <><option value="COMPLETED">Completed</option><option value="CONVERTED">Converted</option><option value="NOT_CONTINUED">Not continued</option></>
-              : <><option value="CONFIRMING">Confirming</option><option value="APPROVED">Confirmed</option><option value="NOT_CONFIRMED">Not confirmed</option></>}
+              : <><option value="CONFIRMING">Confirmed (e-mail queued)</option><option value="APPROVED">Confirmed (e-mail sent)</option><option value="NOT_CONFIRMED">Not confirmed</option></>}
           </select></label>
         <label className="text-xs font-semibold text-slate-600">Completed
           <select className={`${selectCls} block mt-1`} value={filters.window === 'COMPLETED' ? 'yes' : ''} onChange={e => setFilters(f => ({ ...f, window: e.target.value ? 'COMPLETED' : undefined }))}>
@@ -117,7 +120,7 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
             <table className="min-w-full text-xs" data-testid="review-table">
               <thead className="bg-slate-50 text-slate-600"><tr>
                 {(intern ? ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Completion', 'Remaining', 'Department Head', 'CEO', 'HR', 'Status', '']
-                  : ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Confirmation', 'Remaining', 'HR', 'Status', 'Confirm']).map(h =>
+                  : ['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Confirm']).map(h =>
                   <th key={h} scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">{h}</th>)}
               </tr></thead>
               <tbody>{data.rows.map(r => (
@@ -129,9 +132,10 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
                   <td className="px-3 py-2">{r.department ?? '–'}</td><td className="px-3 py-2">{r.designation ?? '–'}</td><td className="px-3 py-2">{r.employmentType ?? '–'}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.joiningDate)}</td>
                   <td className="px-3 py-2 whitespace-nowrap">{fmtDate(r.dueDate)}{r.round > 1 && <span className="block text-slate-500">was {fmtDate(r.originalEnd)}</span>}</td>
-                  <td className={`px-3 py-2 whitespace-nowrap ${r.daysLeft < 0 && r.status === 'PENDING' ? 'text-rose-700 font-semibold' : ''}`}>{intern ? daysText(r) : remainingText(r)}</td>
+                  <td className={`px-3 py-2 whitespace-nowrap ${r.daysLeft < 0 && r.status === 'PENDING' ? 'text-rose-700 font-semibold' : ''}`}>{intern ? daysText(r) : <RemainingCell r={r} />}</td>
                   {intern && <><td className="px-3 py-2"><ReportStatus status={r.dh.status} /></td><td className="px-3 py-2"><ReportStatus status={r.ceo.status} /></td></>}
-                  <td className="px-3 py-2"><ReportStatus status={r.hr.status} /></td><td className="px-3 py-2"><OverallStatus status={r.overall} /></td>
+                  {intern && <td className="px-3 py-2"><ReportStatus status={r.hr.status} /></td>}
+                  <td className="px-3 py-2"><OverallStatus status={intern ? r.overall : confirmationStatus(r)} /></td>
                   {intern ? <td className="px-3 py-2"><button type="button" className={btn.secondary} onClick={() => openReview(r.id)}>View details</button></td>
                     : <td className="px-3 py-2"><ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} /></td>}
                 </tr>))}
@@ -146,19 +150,54 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
 
 const confirmed = (r: ReviewRow) => r.status === 'CONFIRMING' || r.status === 'APPROVED';
 
-/** Remaining (Employee Confirmations): the days left / overdue while pending; once confirmed, when, and how late that was (kept as history). */
-const remainingText = (r: ReviewRow) => {
-  if (!confirmed(r)) return daysText(r);
+/** The same "due within 10 days" window as the card of that name: from here on HR may confirm. Earlier records read "Not yet due". */
+const CONFIRM_WINDOW_DAYS = 10;
+/** Who may be confirmed now: an open record that is overdue, pending (review started or due within the window) or on hold. Upcoming ones are not due yet. */
+const dueForConfirmation = (r: ReviewRow) =>
+  (r.status === 'PENDING' || r.status === 'ON_HOLD') && (r.status === 'ON_HOLD' || r.overall !== 'UPCOMING' || r.daysLeft <= CONFIRM_WINDOW_DAYS);
+
+/** The Status column for Employee Confirmations: Confirmed (also while the e-mail is still queued, it is HR's decision that counts), Overdue, Pending, Upcoming. */
+const confirmationStatus = (r: ReviewRow) => (confirmed(r) ? 'APPROVED' : r.overall === 'AWAITING_HR_DECISION' || r.overall === 'IN_REVIEW' ? 'PENDING' : r.overall);
+
+/** Remaining: days left / overdue while open; "Completed" once confirmed, with when, by whom and how late that was (history is kept, the due date is not moved). */
+const RemainingCell: React.FC<{ r: ReviewRow }> = ({ r }) => {
+  if (!confirmed(r)) return <>{daysText(r)}</>;
   const late = r.confirmedDaysLate ?? 0;
-  return `Confirmed${r.confirmedAt ? ` ${fmtDate(r.confirmedAt)}` : ''}${late > 0 ? ` (${late} day${late === 1 ? '' : 's'} late)` : ''}`;
+  const note = [r.confirmedAt ? `Confirmed ${fmtDate(r.confirmedAt)}` : null, r.confirmedBy ? `by ${r.confirmedBy.name}` : null, late > 0 ? `${late} day${late === 1 ? '' : 's'} late` : null].filter(Boolean).join(' · ');
+  return <><span className="font-semibold text-emerald-700">Completed</span>{note && <span className="block text-[11px] font-normal text-slate-500">{note}</span>}</>;
 };
 
-/** The Confirm column: a Confirm button for HR on an open record (Pending, Overdue, In review, On hold); "Confirmed" once done. */
+/** What the screen shows right after a successful confirm: the row as Confirmed, the headline counts moved, and the row dropped from a filter it no longer fits. */
+function applyConfirmed(d: ReviewList, before: ReviewRow, res: ReviewRow & { duplicate?: boolean }, filters: Filters): ReviewList {
+  if (confirmed(before)) return d;
+  const patch: Partial<ReviewRow> = { status: res.status, overall: res.overall, decision: res.decision, decidedAt: res.decidedAt, hr: res.hr,
+    confirmedAt: res.confirmedAt, confirmedBy: res.confirmedBy, confirmedDaysLate: res.confirmedDaysLate };
+  const fitsFilters = (!filters.status || filters.status === res.overall) && (!filters.window || ['CONFIRMED', 'COMPLETED', 'EXTENDED'].includes(filters.window))
+    && filters.pendingRole !== 'HR';
+  const wasPendingHr = ['AWAITING_HR_DECISION', 'OVERDUE', 'ON_HOLD'].includes(before.overall);
+  const cards = { ...d.cards };
+  if (before.overall === 'OVERDUE') cards.overdue = Math.max(0, cards.overdue - 1);
+  if (wasPendingHr) cards.pendingHr = Math.max(0, cards.pendingHr - 1);
+  if (before.status === 'PENDING' && before.daysLeft >= 0) {
+    cards.upcoming = Math.max(0, cards.upcoming - 1);
+    if (before.daysLeft <= 10) cards.due10 = Math.max(0, cards.due10 - 1);
+    if (before.daysLeft <= 4) cards.due4 = Math.max(0, cards.due4 - 1);
+  }
+  cards.confirmed += 1;
+  return { ...d, cards, rows: d.rows.flatMap(x => (x.id !== before.id ? [x] : fitsFilters ? [{ ...x, ...patch }] : [])) };
+}
+
+/**
+ * The Confirm column: a Confirm button for authorized HR on a record that is due (overdue, pending, on hold); "Not yet due" for upcoming ones;
+ * a disabled "Confirmed ✓" once done. The database refuses anyone else however the button was reached.
+ */
 const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; disabled: boolean; onConfirm: (r: ReviewRow) => void }> = ({ r, canConfirm, busy, disabled, onConfirm }) => {
   if (confirmed(r)) {
-    return <span className="inline-flex items-center gap-1 text-emerald-700 font-semibold whitespace-nowrap" data-testid="confirmed-label"><CheckCircle2 className="w-3.5 h-3.5" aria-hidden />Confirmed</span>;
+    return <button type="button" disabled className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700 whitespace-nowrap cursor-default opacity-90" data-testid="confirmed-label">Confirmed ✓</button>;
   }
-  if (!canConfirm || (r.status !== 'PENDING' && r.status !== 'ON_HOLD')) return <span className="text-slate-400">–</span>;
+  if (r.status !== 'PENDING' && r.status !== 'ON_HOLD') return <span className="text-slate-400">–</span>;
+  if (!dueForConfirmation(r)) return <span className="text-slate-500 whitespace-nowrap" data-testid="not-yet-due">Not yet due</span>;
+  if (!canConfirm) return <span className="text-slate-400" title="Only the HR lead, the department's HR or the Super Admin can confirm">–</span>;
   return (
     <button type="button" className={`${btn.green} whitespace-nowrap`} disabled={disabled} onClick={() => onConfirm(r)}
       aria-label={`Confirm ${r.employeeName}`} data-testid="confirm-employee">
@@ -170,12 +209,10 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
 const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode }> = ({ r, confirmCell }) => (
   <li className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
     <button type="button" onClick={() => openReview(r.id)} className="w-full text-left space-y-1">
-      <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{r.employeeName}</p><OverallStatus status={r.overall} /></div>
+      <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{r.employeeName}</p><OverallStatus status={confirmCell ? confirmationStatus(r) : r.overall} /></div>
       <p className="text-xs text-slate-500">{r.employeeCode} · {r.department ?? '–'} · {r.designation ?? '–'}</p>
-      <p className="text-xs text-slate-700">Due {fmtDate(r.dueDate)} · {confirmCell ? remainingText(r) : daysText(r)}</p>
-      <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">
-        {!confirmCell && <>DH <ReportStatus status={r.dh.status} /> CEO <ReportStatus status={r.ceo.status} /> </>}HR <ReportStatus status={r.hr.status} />
-      </div>
+      <p className="text-xs text-slate-700">Due {fmtDate(r.dueDate)} · {confirmCell ? <RemainingCell r={r} /> : daysText(r)}</p>
+      {!confirmCell && <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">DH <ReportStatus status={r.dh.status} /> CEO <ReportStatus status={r.ceo.status} /> HR <ReportStatus status={r.hr.status} /></div>}
     </button>
     {confirmCell && <div className="flex justify-end">{confirmCell}</div>}
   </li>
