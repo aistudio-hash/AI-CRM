@@ -1,11 +1,11 @@
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
-import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput } from '../../../shared/validation';
+import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -54,13 +54,20 @@ export const aiStudioApi = {
   /** Who a task of this project can go to, grouped by team with their workload (cross-team for a Team Lead on the project). */
   assignees: (projectId: string) => api.get<AiStudioAssignees>(`/ai-studio/projects/${projectId}/assignees`),
   task: (id: string) => api.get<AiStudioTaskDetail>(`/ai-studio/tasks/${id}`),
-  /** With the structured fields and a request key (20270410000300): the same key again returns the first task (duplicate: true). */
+  /** With the structured fields and a request key (20270411000300): the same key again returns the first task (duplicate: true). */
   assignTask: (t: AiStudioTaskForm) => api.post<AiStudioTaskCreated>('/ai-studio/tasks', t),
-  /** 20270410000300: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
+  /** 20270411000300: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
   saveTaskDetails: (id: string, d: AiStudioTaskDetailsInput) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/details`, d),
-  /** 20270410000300: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
+  /** 20270411000300: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
-  /** 20270410000300: the project's code and details (the Managing Director / a Department Head). */
+  /** 20270411000400: the next stage (the database decides who may), with the version and a request key. */
+  moveTask: (id: string, m: AiStudioTaskMoveInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/move`, m),
+  /** 20270411000400: to another person, with a reason. */
+  reassignTask: (id: string, r: AiStudioTaskReassignInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/reassign`, r),
+  /** 20270411000400: the rules per task type; null on an older database. */
+  typeRules: () => api.get<AiStudioTypeRule[] | null>('/ai-studio/type-rules'),
+  saveTypeRule: (type: string, r: AiStudioTypeRuleInput) => api.patch<AiStudioTypeRule>(`/ai-studio/type-rules/${type}`, r),
+  /** 20270411000300: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),
   /** The Team Lead who gave it or the Department Head (the database decides). */

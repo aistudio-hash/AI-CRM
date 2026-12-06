@@ -1,11 +1,13 @@
+import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
+  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -37,15 +39,21 @@ export class AiStudioService {
 
   tasks(query: unknown): Promise<AiStudioTaskPage> { return this.repo.tasks(parse(aiStudioTasksQuerySchema, query)); }
   task(id: string): Promise<AiStudioTaskDetail> { return this.repo.task(parse(uuidSchema, id)); }
-  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270410000300) goes through ai_studio_task_create. */
+  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270411000300) goes through ai_studio_task_create. */
   assignTask(body: unknown): Promise<AiStudioTask | AiStudioTaskCreated> {
     const input = parse(aiStudioTaskCreateFullSchema, body);
     const extra = Object.entries(input).some(([k, v]) => v !== undefined && !(k in aiStudioTaskCreateSchema.shape));
     return extra ? this.repo.createTask(input) : this.repo.assignTask(parse(aiStudioTaskCreateSchema, body));
   }
   saveTaskDetails(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.saveTaskDetails(parse(uuidSchema, id), parse(aiStudioTaskDetailsSchema, body)); }
-  /** null: the database has not run 20270410000300 (the screen then opens by uuid only). */
+  /** null: the database has not run 20270411000300 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
+  moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
+  reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
+  typeRules(): Promise<AiStudioTypeRule[] | null> { return this.repo.typeRules(); }
+  saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {
+    return this.repo.saveTypeRule(parse(z.enum(AI_STUDIO_TASK_TYPES), type), parse(aiStudioTypeRuleSchema, body));
+  }
   saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
     return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));
   }

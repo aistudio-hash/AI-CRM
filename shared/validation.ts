@@ -4730,7 +4730,7 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270410000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270411000300).
 // The database function checks every value again (private.ai_studio_task_fields).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
@@ -4797,3 +4797,37 @@ export const aiStudioProjectDetailsSchema = z
   })
   .strict();
 export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270411000400).
+// The database decides who may do which move (private.ai_studio_next_stages).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_DEV_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED', 'DONE', 'CANCELLED'] as const;
+export const AI_STUDIO_DEV_STAGE_LABELS: Record<(typeof AI_STUDIO_DEV_STAGES)[number], string> = {
+  BACKLOG: 'Backlog', ASSIGNED: 'Assigned', PLANNING: 'Planning', IN_DEVELOPMENT: 'In development', CODE_REVIEW: 'Code review', TESTING: 'Testing',
+  READY_FOR_RELEASE: 'Ready for release', DEPLOYED: 'Deployed', DONE: 'Done', CANCELLED: 'Cancelled'
+};
+const aiStudioRequestKey = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.');
+export const aiStudioTaskMoveSchema = z
+  .object({
+    stage: z.enum(AI_STUDIO_DEV_STAGES),
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The note can have at most 2000 characters.').nullable().optional()),
+    expectedVersion: z.coerce.number().int().min(1).optional(),
+    clientRequestId: aiStudioRequestKey.optional()
+  })
+  .strict();
+export type AiStudioTaskMoveInput = z.infer<typeof aiStudioTaskMoveSchema>;
+export const aiStudioTaskReassignSchema = z
+  .object({
+    assigneeId: uuidSchema,
+    reason: z.string().trim().min(3, 'Say why the task is reassigned (3 to 500 characters).').max(500, 'Say why the task is reassigned (3 to 500 characters).'),
+    expectedVersion: z.coerce.number().int().min(1).optional()
+  })
+  .strict();
+export type AiStudioTaskReassignInput = z.infer<typeof aiStudioTaskReassignSchema>;
+export const aiStudioTypeRuleSchema = z
+  .object({ needsReview: z.boolean().optional(), needsQa: z.boolean().optional(), needsRelease: z.boolean().optional(), needsApproval: z.boolean().optional() })
+  .strict()
+  .refine(v => Object.keys(v).length > 0, { message: 'Change at least one rule.' });
+export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
+

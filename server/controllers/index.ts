@@ -1325,10 +1325,15 @@ export const aiStudioController = {
   task: (async ctx => ok(await svc(ctx).aiStudio.task(ctx.params.id))) as Handler,
   assignTask: (async ctx => ok(await svc(ctx).aiStudio.assignTask(ctx.req.body), 201)) as Handler,
   editTask: (async ctx => ok(await svc(ctx).aiStudio.editTask(ctx.params.id, ctx.req.body))) as Handler,
-  // 20270410000300: the structured fields, a task by its ID, the project's code and details
+  // 20270411000300: the structured fields, a task by its ID, the project's code and details
   saveTaskDetails: (async ctx => ok(await svc(ctx).aiStudio.saveTaskDetails(ctx.params.id, ctx.req.body))) as Handler,
   resolveTask: (async ctx => ok(await svc(ctx).aiStudio.resolveTask(ctx.params.ref))) as Handler,
   saveProjectDetails: (async ctx => ok(await svc(ctx).aiStudio.saveProjectDetails(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270411000400: stages, reassigning, the rules per task type
+  moveTask: (async ctx => ok(await svc(ctx).aiStudio.moveTask(ctx.params.id, ctx.req.body))) as Handler,
+  reassignTask: (async ctx => ok(await svc(ctx).aiStudio.reassignTask(ctx.params.id, ctx.req.body))) as Handler,
+  typeRules: (async ctx => ok(await svc(ctx).aiStudio.typeRules())) as Handler,
+  saveTypeRule: (async ctx => ok(await svc(ctx).aiStudio.saveTypeRule(ctx.params.type, ctx.req.body))) as Handler,
   deleteTask: (async ctx => ok(await svc(ctx).aiStudio.deleteTask(ctx.params.id))) as Handler,
   updateTask: (async ctx => ok(await svc(ctx).aiStudio.updateTask(ctx.params.id, ctx.req.body))) as Handler,
   reportContext: (async ctx => ok(await svc(ctx).aiStudio.reportContext())) as Handler,
