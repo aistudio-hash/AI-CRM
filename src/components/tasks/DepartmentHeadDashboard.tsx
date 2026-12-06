@@ -45,6 +45,10 @@ import { TeamAttendanceSummary } from '../attendance/TeamAttendance';
 import { OperationsDashboard } from '../operations/OperationsDashboard';
 import { AccountsConfirmations } from '../accounts/AccountsConfirmations';
 import { lazyPage } from '../../lib/lazyPage';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { supportHeadMenu } from '../support-member/supportNav';
+import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
 const ClientNotices = lazyPage(() => import('../notices/ClientNotices'), 'ClientNotices');
@@ -172,13 +176,23 @@ export const DepartmentHeadDashboard: React.FC = () => {
     ];
   }, [isAccounts, supportSide, operationsHead, waiting, chatUnread, reportsBadge, updateCounts?.pending]);
 
-  // A Support Department Head may add a customer by hand (not only by sheet); it goes to an active Support team member of the department they work in.
+  // The Support Department Head has the new menu (project 4; design Appendix A): workspaces with tabs and five phone tabs. Accounts, a head
+  // with no side and the CEOs keep the menu above until their own menus are agreed.
+  const supportHead = supportSide && !isAccounts && !operationsHead;
+  const crocodial = useCrocodialNav(null, supportHead);
+  const supportMenu = useMemo(() => (supportHead ? supportHeadMenu({ crocodialTeam: crocodial.team, handoversWaiting: waiting || 0, pendingUpdates: updateCounts?.pending || 0,
+    reportsBadge, chatUnread }) : null), [supportHead, crocodial.team, waiting, updateCounts?.pending, reportsBadge, chatUnread]);
+  const shellGroups = useMemo(() => (supportMenu ? toShellGroups(supportMenu) : groups), [supportMenu, groups]);
+  const current = supportMenu ? workspaceOfPage(supportMenu, nav) : undefined;
+
+    // A Support Department Head may add a customer by hand (not only by sheet); it goes to an active Support team member of the department they work in.
   const supportPeople = useMemo(
     () => (supportSide ? supportTeamPeople(data.people, data.teams, profile?.departmentId) : undefined),
     [supportSide, data.people, data.teams, profile?.departmentId]
   );
 
-  const pages = useMemo(() => groups.flatMap(g => g.items.map(i => ({ id: i.id as HeadPage, label: i.label }))), [groups]);
+  const pages = useMemo(() => (supportMenu ? supportMenu.groups.flatMap(g => g.workspaces.flatMap(w => w.tabs.map(t => ({ id: t.page, label: t.label || workspaceLabel(w) }))))
+    : groups.flatMap(g => g.items.map(i => ({ id: i.id as HeadPage, label: i.label })))), [supportMenu, groups]);
   const go = (p: HeadPage) => {
     lastHeadPage = p;
     // leaving the Leads page ends the Overview's "open the lead form" request, so the next visit starts on the list
@@ -187,17 +201,20 @@ export const DepartmentHeadDashboard: React.FC = () => {
   };
   // a page this department does not have (for example Accounts' Payment confirmations): its own first page, never a blank or stale one
   React.useEffect(() => {
-    if (!pages.some(p => p.id === nav)) setNav(isAccounts ? 'payments' : operationsHead ? 'operations' : 'overview');
-  }, [pages, nav, isAccounts, operationsHead]);
+    // (Crocodial is offered once the capabilities have loaded: a remembered Crocodial page is not thrown away while they load)
+    if (!pages.some(p => p.id === nav) && !(supportHead && nav === 'crocodial')) setNav(isAccounts ? 'payments' : operationsHead ? 'operations' : 'overview');
+  }, [pages, nav, isAccounts, operationsHead, supportHead]);
 
   return (
     <DashboardShell
       title="Amuwa"
       subtitle={operationsHead ? `CEO · ${profile?.department?.name || 'Departments'}` : profile?.department?.name || 'Department'}
       ariaLabel={operationsHead ? 'CEO navigation' : 'Department Head navigation'}
-      groups={groups}
-      active={nav}
-      onSelect={id => go(id as HeadPage)}
+      groups={shellGroups}
+      active={current?.id ?? nav}
+      onSelect={id => go((supportMenu ? pageOfNav(supportMenu, id, 'overview') : id) as HeadPage)}
+      mobileTabs={supportMenu ? mobileTabItems(supportMenu, nav) : undefined}
+      searchExtra={supportMenu ? searchTabEntries(supportMenu) : undefined}
       user={{ name: user?.name || (operationsHead ? 'CEO' : 'Department Head'), role: operationsHead ? 'CEO' : 'Department Head' }}
       onSignOut={() => void logout()}
       flush={nav === 'chat'}
@@ -228,6 +245,10 @@ export const DepartmentHeadDashboard: React.FC = () => {
         <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm" role="alert">
           {data.error}
         </div>
+      )}
+      {current && current.tabs.length > 1 && nav !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={nav} onSelect={id => go(id as HeadPage)}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
       )}
       {nav === 'overview' && <div className="mb-6"><TeamAttendanceSummary /></div>}
       {nav === 'overview' && <HeadOverview data={data} go={go} onAddLead={() => { setAddLead(n => n + 1); go('leads'); }} />}
@@ -263,6 +284,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'raise-issue' && <IssuesRoute />}
       {nav === 'work-reports' && <ReportsRoute />}
       {nav === 'notifications' && <NotificationsPage />}
+      {nav === 'crocodial' && supportHead && <CrocodialTeamPanel title="Team Crocodial calls" />}
       {nav === 'team' && <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} />}
     </DashboardShell>
   );
