@@ -1,6 +1,7 @@
 import type { FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
 import type { PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
 import type { NavGroup, NavWorkspace, RoleMenu } from '../layout/roleNav';
+import { FIELD_VISIT_ALIASES, fieldVisitsWorkspace } from '../field-visit/fieldVisitNav';
 
 /**
  * The menu of the Sales dashboard shared by the Sales Executive (Sales Team Member, no Sales role) and the Business Associate
@@ -25,10 +26,7 @@ const pipeline: W = { id: 'pipeline', tabs: [
   { page: 'leads', label: 'Leads', segment: '' }, { page: 'potential', label: 'Potential customers', segment: 'potential-customers' },
   { page: 'onboarding', label: 'Onboarding', segment: 'onboarding' }, { page: 'part-payments', label: 'Payment status', segment: 'payment-status' }
 ] };
-const fieldVisits: W = { id: 'field-visits', tabs: [
-  { page: 'fv-overview', label: 'Overview', segment: '' }, { page: 'fv-assigned', label: 'Assigned', segment: 'assigned' },
-  { page: 'fv-my-visits', label: 'My visits', segment: 'my-visits' }, { page: 'fv-history', label: 'History', segment: 'history' }
-] };
+const fieldVisits = fieldVisitsWorkspace<BaSection>() as W;
 const demos = (withScope: boolean): W => ({ id: 'demos', tabs: [
   { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Scheduled', segment: 'scheduled' },
   { page: 'demos-done', label: 'Done', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
@@ -49,13 +47,7 @@ const ALIASES: Record<string, BaSection> = {
   'potential': 'potential', 'part-payments': 'part-payments', 'leads': 'leads', 'assigned-leads': 'assigned-leads', 'demo-management': 'demos-to-schedule',
   'tasks': 'tasks', 'quotation': 'quotation', 'customers': 'customers', 'follow-ups': 'follow-ups', 'my-tasks': 'work-tasks', 'calendar': 'calendar',
   'invoices': 'invoices', 'settings': 'settings', 'notifications': 'notifications', 'subscriptions': 'subscriptions', 'chat': 'chat', 'quotations': 'quotations',
-  'field-visit': 'fv-overview', 'field-visit-assigned-leads': 'fv-assigned', 'field-visit-add-lead': 'fv-add', 'field-visit-my-visits': 'fv-my-visits',
-  'field-visit-history': 'fv-history',
-  // the field-visit lead lists are Overview's own filters now (the dashboard opens Overview with the filter)
-  'field-visit-all-leads': 'fv-overview', 'field-visit-my-leads': 'fv-overview', 'field-visit-department-leads': 'fv-overview',
-  'field-visit-to-accounts': 'fv-overview', 'field-visit-returned': 'fv-overview',
-  // old page ids that are not pages any more (links, notifications and other pages' buttons may still use them)
-  'fv-all': 'fv-overview', 'fv-mine': 'fv-overview', 'fv-department': 'fv-overview', 'fv-accounts': 'fv-overview', 'fv-returned': 'fv-overview'
+  ...FIELD_VISIT_ALIASES
 };
 
 export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): RoleMenu<BaSection> {

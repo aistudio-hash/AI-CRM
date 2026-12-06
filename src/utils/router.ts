@@ -62,7 +62,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2b. /telecaller/dashboard/:id[/:page] - Sales Telecallers only
-  const tcMatch = path.match(/^\/telecaller\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const tcMatch = path.match(/^\/telecaller\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (tcMatch) {
     return {
       path,
