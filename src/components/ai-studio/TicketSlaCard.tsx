@@ -10,7 +10,7 @@ import { SLA_TARGET_LABEL, slaDayMinutes, slaMinutes } from '../bugs/ticketSlaTe
 import { useLoad } from './ui';
 
 /**
- * Phase 3c (20270412000900): the developer tickets' reply targets and the hours that count (D6). The Managing Director changes them and
+ * Phase 3c (20270414000800): the developer tickets' reply targets and the hours that count (D6). The Managing Director changes them and
  * reads numbers only (D8: no title or reference of a ticket); developers read them. Anyone else gets null from the database and sees nothing,
  * as before the migration runs. The database checks every value again and audits the change.
  */

@@ -172,7 +172,7 @@ A Team Lead on a project can give its tasks to members of other AI Studio teams 
 a cross-team task, or the Department Head, changes it; the employee's own Team Lead sees it for workload. The rules, the permission matrix, the data, the
 notifications and the rollout are in [AI_STUDIO_CROSS_TEAM.md](AI_STUDIO_CROSS_TEAM.md).
 
-## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270412000200)
+## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270414000100)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
 
@@ -193,14 +193,14 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
   *Assign task*).
 * **Menu**: Home, My Tasks, Projects, Daily Report (and for a Team Lead Weekly Report and Performance Management), then Raise an Issue, Chat,
   Notification Center. The Department Head's menu is unchanged.
-* **Phone and tablet**: a bottom tab bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports · More
-  (`docs/MOBILE_UI_GUIDELINES.md` "Bottom tabs").
+* **Phone and tablet**: the shell's five-tab phone bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports ·
+  Chat; the hamburger keeps the whole menu (`docs/MOBILE_UI_GUIDELINES.md` "Phone tab bar and workspace tabs").
 * Every page except the landing one is loaded when first opened (`lazyPage`), here and in the Managing Director's workspace.
 
 Tests: `supabase/tests/ai_studio_home_test.sql`, the "AI Studio Phase 1b" block of `api_integration.test.ts`, `ai_studio.test.ts` (addresses),
 `ui_ai_studio_home.test.mjs` (browser), and the updated e2e scripts `e2e/ai-studio.e2e.mjs` and `e2e/ai-studio-cross-team.e2e.mjs`.
 
-## Task IDs, task types and task details (AI Studio developer management, Phase 2a; migration 20270412000300)
+## Task IDs, task types and task details (AI Studio developer management, Phase 2a; migration 20270414000200)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.1, §8.2 to §8.4.
 
@@ -233,7 +233,7 @@ API: `POST /ai-studio/tasks` (new optional fields and `clientRequestId`; answers
 `PATCH /ai-studio/tasks/:id/details`, `GET /ai-studio/tasks/resolve/:ref`, `PATCH /ai-studio/projects/:id/details`.
 Tests: `supabase/tests/ai_studio_task_fields_test.sql`, `ai_studio_task_fields.test.ts`, the "AI Studio Phase 2a" block of `api_integration.test.ts`.
 
-## Development stages, the rules per task type and reassigning (AI Studio developer management, Phase 2b; migration 20270412000400)
+## Development stages, the rules per task type and reassigning (AI Studio developer management, Phase 2b; migration 20270414000300)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.6, §9.1 to §9.4 (owner's decisions D2, D3).
 
@@ -270,7 +270,7 @@ API: `POST /ai-studio/tasks/:id/move` (`stage`, `note`, `expectedVersion`, `clie
 The task window (`GET /ai-studio/tasks/:id`) adds `nextStages`, `stagePath`, `canReassign`, and `stageFrom` / `stageTo` on history entries.
 Tests: `supabase/tests/ai_studio_dev_stages_test.sql`, `ai_studio_dev_stages.test.ts`, the "AI Studio Phase 2b" block of `api_integration.test.ts`.
 
-## People on a task, checklist, blockers and notes (AI Studio developer management, Phase 2c; migration 20270412000500)
+## People on a task, checklist, blockers and notes (AI Studio developer management, Phase 2c; migration 20270414000400)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.5, §9.5, §10.2, §10.3 (owner's decision D4).
 
@@ -302,7 +302,7 @@ API: `POST /ai-studio/tasks/:id/people`, `DELETE /ai-studio/tasks/:id/people/:pr
 `myTaskRoles`, `checklist`, `blockers`, `canManagePeople`, `canKeepChecklist`, `canWorkOn`, `helperOnly`; a task row adds `blocked`.
 Tests: `supabase/tests/ai_studio_task_work_test.sql`, `ai_studio_task_work.test.ts`, the "AI Studio Phase 2c" block of `api_integration.test.ts`.
 
-## Dependencies between tasks and subtasks (AI Studio developer management, Phase 2d; migration 20270412000600)
+## Dependencies between tasks and subtasks (AI Studio developer management, Phase 2d; migration 20270414000500)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §10.1, §10.2.
 
@@ -329,7 +329,7 @@ API: `POST /ai-studio/tasks/:id/links`, `DELETE /ai-studio/links/:linkId`, `POST
 `parentTaskId`. Tests: `supabase/tests/ai_studio_task_links_test.sql`, `ai_studio_task_links.test.ts`, the "AI Studio Phase 2d" block of
 `api_integration.test.ts`.
 
-## Milestones and sprints (AI Studio developer management, Phase 4a; migration 20270413000100)
+## Milestones and sprints (AI Studio developer management, Phase 4a; migration 20270414000900)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.4, §11.2.
 
@@ -363,7 +363,7 @@ API: `GET /ai-studio/projects/:id/plan`, `POST /ai-studio/projects/:id/milestone
 carries the version the screen loaded (`CONFLICT` otherwise). Tests: `supabase/tests/ai_studio_milestones_sprints_test.sql`,
 `ai_studio_plan.test.ts`, `ui_ai_studio_plan.test.mjs`, the "AI Studio Phase 4a" block of `api_integration.test.ts`.
 
-## The project board (AI Studio developer management, Phase 4b; migration 20270413000200)
+## The project board (AI Studio developer management, Phase 4b; migration 20270414001000)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
 

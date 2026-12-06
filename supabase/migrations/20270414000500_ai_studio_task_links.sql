@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 2d: dependencies between tasks and subtasks
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §10.1, §10.2).
--- Run after 20270412000500_ai_studio_task_work.sql. Safe to run twice; no temporary tables; nothing is deleted. One new table and one new
+-- Run after 20270414000400_ai_studio_task_work.sql. Safe to run twice; no temporary tables; nothing is deleted. One new table and one new
 -- nullable column, so the app deployed before this runs keeps working, and this runs under the older app.
 --
 -- Links     ai_studio_task_links (from_task, to_task, kind): DEPENDS_ON ("from" waits for "to"; "blocks" is the same link read the other
@@ -19,7 +19,7 @@
 --   drop function if exists public.ai_studio_task_link(uuid, text, text), public.ai_studio_task_unlink(uuid),
 --     public.ai_studio_subtask_create(uuid, jsonb), public.ai_studio_task_set_parent(uuid, uuid), private.ai_studio_task_brief(public.ai_studio_tasks);
 --   drop trigger if exists ai_studio_tasks_dependency_done on public.ai_studio_tasks; drop function if exists private.tg_ai_studio_dependency_done();
---   then run again private.ai_studio_task_row and public.ai_studio_task_get from 20270412000500. The table and the column can stay.
+--   then run again private.ai_studio_task_row and public.ai_studio_task_get from 20270414000400. The table and the column can stay.
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -187,7 +187,7 @@ begin
 end $$;
 revoke all on function private.tg_ai_studio_dependency_done() from public, anon, authenticated;
 drop trigger if exists ai_studio_tasks_dependency_done on public.ai_studio_tasks;
--- not "update of status": a stage move sets the status in the stage trigger (20270412000400), not in the statement's column list
+-- not "update of status": a stage move sets the status in the stage trigger (20270414000300), not in the statement's column list
 create trigger ai_studio_tasks_dependency_done after update on public.ai_studio_tasks
   for each row when (new.status = 'COMPLETED' and old.status is distinct from 'COMPLETED') execute function private.tg_ai_studio_dependency_done();
 
@@ -277,7 +277,7 @@ grant execute on function public.ai_studio_task_set_parent(uuid, uuid) to authen
 -- ---------------------------------------------------------------------------
 -- 5. The row and the window
 -- ---------------------------------------------------------------------------
--- 20270412000500's row + the parent (a column: no query)
+-- 20270414000400's row + the parent (a column: no query)
 create or replace function private.ai_studio_task_row(t public.ai_studio_tasks)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -296,7 +296,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'taskKey', t.task_key, 'taskType', t.task_type, 'complexity', t.complexity, 'estimateHours', t.estimate_hours, 'version', t.version,
     'devStage', t.dev_stage, 'stageChangedAt', t.stage_changed_at, 'reopenCount', t.reopen_count,
     'blocked', exists (select 1 from public.ai_studio_task_blockers x where x.task_id = t.id and x.resolved_at is null),
-    -- 20270412000600
+    -- 20270414000500
     'parentTaskId', t.parent_task_id)
     from public.ai_studio_projects pr
     join public.profiles a on a.id = t.assignee_id
@@ -306,7 +306,7 @@ $$;
 revoke all on function private.ai_studio_task_row(public.ai_studio_tasks) from public, anon;
 grant execute on function private.ai_studio_task_row(public.ai_studio_tasks) to authenticated, service_role;
 
--- 20270412000500's window + the parent, the subtasks and the links (only those the caller may open; the others counted)
+-- 20270414000400's window + the parent, the subtasks and the links (only those the caller may open; the others counted)
 create or replace function public.ai_studio_task_get(p_task uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -363,7 +363,7 @@ begin
     'canKeepChecklist', t.status <> 'COMPLETED' and (t.assignee_id = auth.uid() or private.ai_studio_can_edit_task(t)),
     'canWorkOn', private.ai_studio_can_work_on(t),
     'helperOnly', not v_sees,
-    -- 20270412000600
+    -- 20270414000500
     'parent', (select case when private.ai_studio_on_task(par) then private.ai_studio_task_brief(par) else jsonb_build_object('hidden', true) end
                  from public.ai_studio_tasks par where par.id = t.parent_task_id),
     'subtasks', v_subs,

@@ -2,15 +2,17 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ClipboardList } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
-import { DashboardShell, type ShellNavGroup } from '../layout/shell';
-import { salesHeadNavGroups } from './salesHeadNav';
+import { DashboardShell } from '../layout/shell';
+import { salesHeadMenu } from './salesHeadNav';
+import { mobileTabItems, pageOfNav, resolvePage, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { SalesOverview } from './SalesOverview';
 import { employeesApi } from '../../lib/api/endpoints';
@@ -123,14 +125,17 @@ export const SalesHeadDashboard: React.FC = () => {
   useOpenWorkUpdateRequest(React.useCallback(() => go('work-updates'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const updateCounts = useWorkUpdateCounts();
 
-  // the menu reads in sections, like the Department Head's (see salesHeadNav.ts)
-  const groups: ShellNavGroup[] = useMemo(
-    () => salesHeadNavGroups({
+  // the menu: workspaces with tabs and five phone tabs (salesHeadNav.ts); every page keeps its own address (salesHeadPaths.ts)
+  const menu = useMemo(
+    () => salesHeadMenu({
       operationsHead, unifiedDepartments, crocodialSelf: crocodial.self, crocodialTeam: crocodial.team, pendingUpdates: updateCounts?.pending || 0,
-      reportsBadge, chatUnread, reportsNav: REPORTS_NAV, issuesNav: ISSUES_NAV, chatNav: CHAT_NAV
+      reportsBadge, chatUnread
     }),
     [chatUnread, operationsHead, unifiedDepartments, reportsBadge, crocodial.self, crocodial.team, updateCounts?.pending]
   );
+  const groups = toShellGroups(menu);
+  // a page that is not a tab of its own (Lead Assign is Import leads now) belongs to the workspace of the page it became
+  const current = workspaceOfPage(menu, resolvePage(menu, page, home));
 
   const roleName = operationsHead ? 'Sales CEO' : 'Sales Department Head';
   const displayName = profile?.fullName || user?.name || roleName;
@@ -142,8 +147,10 @@ export const SalesHeadDashboard: React.FC = () => {
       subtitle={`${deptName} · Sales`}
       ariaLabel={`${roleName} navigation`}
       groups={groups}
-      active={page}
-      onSelect={id => go(id as SalesHeadPage)}
+      active={current?.id ?? page}
+      onSelect={id => go(pageOfNav(menu, id, home))}
+      mobileTabs={mobileTabItems(menu, resolvePage(menu, page, home))}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: displayName, role: roleName }}
       onSignOut={() => void logout()}
       flush={page === 'chat'}
@@ -160,6 +167,10 @@ export const SalesHeadDashboard: React.FC = () => {
       }
       wide
     >
+      {current && current.tabs.length > 1 && page !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={resolvePage(menu, page, home)} onSelect={id => go(id as SalesHeadPage)}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label, badge: t.page === 'work-updates' ? updateCounts?.pending || undefined : undefined }))} />
+      )}
       {page === 'operations' && operationsHead && <OperationsDashboard />}
       {page === 'unified-supervision' && operationsHead && <UnifiedSupervisionPage />}
       {page === 'overview' && <SalesOverview go={go} />}
@@ -171,7 +182,7 @@ export const SalesHeadDashboard: React.FC = () => {
       )}
       {page === 'tasks' && <SalesDailyTasks key={intent.n} initialFilter={intent.filter} />}
       {page === 'work-updates' && <WorkUpdatesPanel />}
-      {page === 'field-visit-leads' && !operationsHead && <FieldVisitLeadQueuePage />}
+      {page === 'field-visit-leads' && <FieldVisitLeadQueuePage />}
       {page === 'field-tracking' && <ActiveFieldVisits audience="manager" />}
       {page === 'assign-task' && <SalesHeadAssign />}
       {page === 'performance' && <PerformanceHub mode="DEPARTMENT_HEAD" existing={{ label: 'Sales Performance', node: <SalesPerformance /> }} />}
