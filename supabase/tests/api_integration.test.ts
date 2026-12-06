@@ -16299,6 +16299,64 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio home API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 2a (migration 20270410000300): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
+// the project's code and details
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const due = '2099-03-01';
+  const body = {
+    projectId: crmId, assigneeId: m1, title: 'Phase 2a fields task', priority: 'HIGH', dueDate: due, clientRequestId: 'api-2a-request-0001',
+    taskType: 'FEATURE', complexity: 'SMALL', estimateHours: '4', businessObjective: 'Faster sign in', acceptanceCriteria: ['Works on a phone', 'Shows errors'],
+    tech: { branch: 'feature/fast-login', pullRequestLinks: ['https://example.com/pr/7'] }
+  };
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', body);
+  check(r.status === 201 && /^CRM-\d{4}$/.test(r.json.data.taskKey) && r.json.data.taskType === 'FEATURE' && r.json.data.fieldsSaved === true && r.json.data.duplicate === false,
+    'AI Studio task fields API: the task gets an ID of its project and keeps the fields', r);
+  const id2a = r.json.data.id as string;
+  const key2a = r.json.data.taskKey as string;
+  r = await api('ail1', 'POST', '/ai-studio/tasks', body);
+  check(r.status === 201 && r.json.data.id === id2a && r.json.data.duplicate === true, 'AI Studio task fields API: the same request again returns the first task', r);
+  check(Number((await db.query(`select count(*) from public.ai_studio_tasks where title = 'Phase 2a fields task'`)).rows[0].count) === 1, 'AI Studio task fields API: and makes no second task');
+  r = await api('ail1', 'POST', '/ai-studio/tasks', { ...body, clientRequestId: 'api-2a-request-0002', taskType: 'EPIC' });
+  check(r.status === 400, 'AI Studio task fields API: an unknown task type is refused', r);
+  r = await api('ail1', 'POST', '/ai-studio/tasks', { ...body, clientRequestId: 'api-2a-request-0003', tech: { secret: 'x' } });
+  check(r.status === 400, 'AI Studio task fields API: an unknown technical section is refused', r);
+  r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 2a earlier form', dueDate: due });
+  check(r.status === 201 && typeof r.json.data.taskKey === 'string' && !('duplicate' in r.json.data), 'AI Studio task fields API: the earlier form works as before (and its task gets an ID)', r);
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${id2a}`);
+  check(r.status === 200 && r.json.data.acceptanceCriteria.length === 2 && r.json.data.tech.branch === 'feature/fast-login' && typeof r.json.data.version === 'number',
+    'AI Studio task fields API: the task window has the fields and the version', r);
+  const v1 = r.json.data.version as number;
+  r = await api('ail1', 'PATCH', `/ai-studio/tasks/${id2a}/details`, { taskType: 'BUG_FIX', estimateHours: 3, expectedVersion: v1 });
+  check(r.status === 200 && r.json.data.taskType === 'BUG_FIX' && r.json.data.version > v1, 'AI Studio task fields API: the Team Lead changes the fields', r);
+  r = await api('ail1', 'PATCH', `/ai-studio/tasks/${id2a}/details`, { taskType: 'FEATURE', expectedVersion: v1 });
+  check(r.status === 409, 'AI Studio task fields API: a stale window is told (no overwrite)', r);
+  r = await api('aim1', 'PATCH', `/ai-studio/tasks/${id2a}/details`, { taskType: 'FEATURE' });
+  check(r.status === 403, 'AI Studio task fields API: the Team Member cannot change the fields', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/resolve/${key2a.toLowerCase()}`);
+  check(r.status === 200 && r.json.data.id === id2a, 'AI Studio task fields API: the assignee opens the task by its ID', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks/resolve/not%20an%20id');
+  check(r.status === 400, 'AI Studio task fields API: a malformed ID is refused', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks/resolve/CRM-99999');
+  check(r.status === 404, 'AI Studio task fields API: an ID that does not exist is not found', r);
+  r = await api('a', 'GET', `/ai-studio/tasks/resolve/${key2a}`);
+  check(r.status === 403, 'AI Studio task fields API: another department is refused', r);
+  r = await api('sa', 'PATCH', `/ai-studio/projects/${crmId}/details`, { code: 'CRMX' });
+  check(r.status === 409, 'AI Studio task fields API: the code cannot change once its tasks have IDs', r);
+  r = await api('ail1', 'PATCH', `/ai-studio/projects/${crmId}/details`, { businessObjective: 'x' });
+  check(r.status === 403, 'AI Studio task fields API: a Team Lead cannot change the project details', r);
+  r = await api('sa', 'PATCH', `/ai-studio/projects/${crmId}/details`, { businessObjective: 'The CRM the group runs on', repositoryLinks: [{ label: 'App', url: 'https://example.com/crm' }] });
+  check(r.status === 200 && r.json.data.code === 'CRM', 'AI Studio task fields API: the Managing Director sets the details', r);
+  r = await api('ail1', 'GET', '/ai-studio/projects');
+  check(r.status === 200 && r.json.data.some((p: any) => p.code === 'CRM' && p.codeLocked === true && p.repositoryLinks[0]?.url === 'https://example.com/crm'),
+    'AI Studio task fields API: the project list shows the code and the details', r);
+  r = await api(null, 'GET', `/ai-studio/tasks/resolve/${key2a}`);
+  check(r.status === 401, 'AI Studio task fields API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

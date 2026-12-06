@@ -4728,3 +4728,72 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
     case 'CUSTOM': return custom && custom.from && custom.to ? custom : { from: today, to: today };
   }
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270410000300).
+// The database function checks every value again (private.ai_studio_task_fields).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
+  'DOCUMENTATION', 'MAINTENANCE', 'TECH_DEBT'] as const;
+export const AI_STUDIO_TASK_TYPE_LABELS: Record<(typeof AI_STUDIO_TASK_TYPES)[number], string> = {
+  FEATURE: 'Feature', BUG_FIX: 'Bug fix', IMPROVEMENT: 'Improvement', UI_UX: 'UI / UX', RESEARCH: 'Research', TESTING: 'Testing', SECURITY: 'Security',
+  INFRASTRUCTURE: 'Infrastructure', REFACTORING: 'Refactoring', DOCUMENTATION: 'Documentation', MAINTENANCE: 'Maintenance', TECH_DEBT: 'Technical debt'
+};
+export const AI_STUDIO_COMPLEXITIES = ['SMALL', 'MEDIUM', 'LARGE', 'COMPLEX'] as const;
+export const AI_STUDIO_TECH_TEXT_KEYS = ['existingBehaviour', 'expectedBehaviour', 'technicalRequirements', 'references', 'implementationNotes'] as const;
+const aiStudioOptText = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, `${label} can have at most ${max} characters.`).nullable().optional());
+const aiStudioHttpLink = z.string().trim().max(500).regex(/^https?:\/\/[^\s<>"]+$/i, 'A link must start with http:// or https://.');
+export const aiStudioTaskTechSchema = z
+  .object({
+    existingBehaviour: aiStudioOptText(4000, 'Each technical section'),
+    expectedBehaviour: aiStudioOptText(4000, 'Each technical section'),
+    technicalRequirements: aiStudioOptText(4000, 'Each technical section'),
+    references: aiStudioOptText(4000, 'Each technical section'),
+    implementationNotes: aiStudioOptText(4000, 'Each technical section'),
+    repositoryUrl: z.preprocess(v => (v === '' ? null : v), aiStudioHttpLink.nullable().optional()),
+    branch: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(200).regex(/^[A-Za-z0-9._/-]+$/, 'Enter the branch name only (letters, digits, . _ / -).').nullable().optional()),
+    pullRequestLinks: z.array(aiStudioHttpLink).max(5, 'Up to 5 links in each list.').optional(),
+    documentationLinks: z.array(aiStudioHttpLink).max(5, 'Up to 5 links in each list.').optional()
+  })
+  .strict();
+/** The structured fields of a task (create and edit). */
+export const aiStudioTaskFieldsSchema = z
+  .object({
+    taskType: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_TASK_TYPES).nullable().optional()),
+    complexity: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_COMPLEXITIES).nullable().optional()),
+    estimateHours: z.preprocess(v => (v === '' ? null : v),
+      z.coerce.number({ invalid_type_error: 'Enter the estimate in hours (for example 6 or 2.5).' }).min(0.5, 'The estimate must be between 0.5 and 999 hours.').max(999, 'The estimate must be between 0.5 and 999 hours.').nullable().optional()),
+    businessObjective: aiStudioOptText(2000, 'The business objective'),
+    acceptanceCriteria: z.array(z.string().trim().max(300, 'Each acceptance criterion can have at most 300 characters.')).max(20, 'Up to 20 acceptance criteria.').optional(),
+    tech: aiStudioTaskTechSchema.optional(),
+    startDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional())
+  })
+  .strict();
+export type AiStudioTaskFieldsInput = z.infer<typeof aiStudioTaskFieldsSchema>;
+/** POST /ai-studio/tasks with the structured fields; clientRequestId makes a repeated request (a double click, a retry) return the first task. */
+export const aiStudioTaskCreateFullSchema = aiStudioTaskCreateSchema
+  .extend(aiStudioTaskFieldsSchema.shape)
+  .extend({ clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional() })
+  .strict();
+export type AiStudioTaskCreateFullInput = z.infer<typeof aiStudioTaskCreateFullSchema>;
+/** PATCH /ai-studio/tasks/:id/details: the whole set of fields (one that is left out is cleared), with the version the screen loaded. */
+export const aiStudioTaskDetailsSchema = aiStudioTaskFieldsSchema.extend({ expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
+export type AiStudioTaskDetailsInput = z.infer<typeof aiStudioTaskDetailsSchema>;
+/** GET /ai-studio/tasks/resolve/:ref: a task ID (CRM-0142) or a uuid. */
+export const aiStudioTaskRefSchema = z.string().trim().regex(/^([A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}|[0-9a-fA-F-]{36})$/, 'Enter a task ID such as CRM-0142.');
+/** PATCH /ai-studio/projects/:id/details: a key that is left out stays as it is. */
+export const aiStudioProjectDetailsSchema = z
+  .object({
+    code: z.preprocess(v => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim().toUpperCase()) : v),
+      z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/, 'The project code is 2 to 10 capital letters or digits, starting with a letter (for example CRM).').nullable().optional()),
+    businessObjective: aiStudioOptText(2000, 'The business objective'),
+    ownerId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    leadId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    startDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional()),
+    priority: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_PRIORITIES).nullable().optional()),
+    repositoryLinks: z.array(z.object({ label: z.string().trim().max(60, 'A link label can have at most 60 characters.').default(''), url: aiStudioHttpLink }).strict())
+      .max(5, 'Up to 5 repository links.').optional()
+  })
+  .strict();
+export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;

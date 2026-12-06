@@ -199,3 +199,36 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
 
 Tests: `supabase/tests/ai_studio_home_test.sql`, the "AI Studio Phase 1b" block of `api_integration.test.ts`, `ai_studio.test.ts` (addresses),
 `ui_ai_studio_home.test.mjs` (browser), and the updated e2e scripts `e2e/ai-studio.e2e.mjs` and `e2e/ai-studio-cross-team.e2e.mjs`.
+
+## Task IDs, task types and task details (AI Studio developer management, Phase 2a; migration 20270410000300)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.1, §8.2 to §8.4.
+
+* **Project code** (`CRM`, `AIQR`, 2 to 10 capitals or digits, unique). The migration sets it only for the three projects whose names match
+  exactly: AI CRM → `CRM`, AIQR → `AIQR`, AI Website → `AIW` (and only when the code is free). The Managing Director or a Department Head sets
+  the others in *Edit project*. When a project first gets a code, its existing tasks get IDs in the order they were made. Once its tasks have
+  IDs the code cannot change (`CONFLICT`).
+* **Task ID** (`CRM-0142`): given when the task is made, from the project's counter (a row lock on the project keeps two tasks made at the same
+  moment from getting the same number), and never changed. A project without a code gives no IDs until it gets one. Shown on the task rows
+  and in the task window; `/my-tasks/CRM-0142` opens the task (`GET /ai-studio/tasks/resolve/:ref`, only a task the person may see; any other
+  answer is `NOT_FOUND`).
+* **Task fields** (all optional): type (Feature, Bug fix, Improvement, UI / UX, Research, Testing, Security, Infrastructure, Refactoring,
+  Documentation, Maintenance, Technical debt), complexity (Small, Medium, Large, Complex), estimate in hours (0.5 to 999), start date,
+  business objective, acceptance criteria (up to 20), and technical sections (what happens now, what should happen, requirements,
+  references, implementation notes, repository link, branch, pull request and documentation links). The first deadline is kept
+  (`original_due_date`) for new tasks.
+* **Assign task** takes the new fields (folded sections). Each form sends a request key: a double click or a retry after a lost answer
+  returns the task already made (AS-06). The earlier fields and every earlier rule (who may give whom a task, cross-team, notifications,
+  audit) are those of `ai_studio_task_assign`, which the new `ai_studio_task_create` calls unchanged.
+* **Edit details** in the task window (the Team Lead who gave it, the Department Head: the same people as *Edit task*) sends the whole set with
+  the version the window loaded; if someone changed the task in between, the save is refused (`CONFLICT`) instead of overwriting. The history
+  says which fields changed (long texts only that they changed) and it is on the audit trail (`AI_STUDIO_TASK_DETAILS_EDITED`).
+* **Project details** (*Edit project*, Managing Director / Department Head): code, business objective, owner, project lead (an AI Studio Team
+  Lead), start date, priority, up to 5 repository links. On the audit trail (`AI_STUDIO_PROJECT_DETAILS_UPDATED`).
+* Before the migration is run: the forms hide the new sections (the project list has no `code`), the earlier assign path is used, and an ID in
+  an address is reported as not found.
+* Not yet: searching by task ID in the global search, the `PLANNING` project status, showing *Urgent* as *Critical* (plan §8.2) — later phases.
+
+API: `POST /ai-studio/tasks` (new optional fields and `clientRequestId`; answers `duplicate` and `fieldsSaved`),
+`PATCH /ai-studio/tasks/:id/details`, `GET /ai-studio/tasks/resolve/:ref`, `PATCH /ai-studio/projects/:id/details`.
+Tests: `supabase/tests/ai_studio_task_fields_test.sql`, `ai_studio_task_fields.test.ts`, the "AI Studio Phase 2a" block of `api_integration.test.ts`.
