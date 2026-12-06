@@ -104,6 +104,9 @@ const fvTabs = async p => { await fvTab(p); return p.getByRole('tablist', { name
 const FV_TABS = ['Overview', 'Assigned', 'My visits', 'History'];
 const FV_TABS_SALES = ['Overview', 'Leads I added', 'Assigned', 'My visits', 'History'];
 const noSideways = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+// what sticks out to the right, for the failure message
+const wideOnes = p => p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && e.getBoundingClientRect().width > 0)
+  .slice(0, 6).map(e => `${e.tagName.toLowerCase()}${e.getAttribute('data-testid') ? '#' + e.getAttribute('data-testid') : ''}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`));
 const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const inDays = n => new Date(Date.now() + 5.5 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);
 
@@ -393,7 +396,7 @@ for (const [name, size] of [['phone', { width: 390, height: 844 }], ['tablet', {
   await ph.goto(BASE + `/telecaller/dashboard/${tele.id}/field-visit`);
   await ph.getByTestId('fv-overview').waitFor({ timeout: 20000 });
   await ph.getByTestId('fv-lead-table').waitFor({ timeout: 15000 }).catch(() => {});
-  await expect(await noSideways(ph), `${name}: Field Visit Overview has no sideways page scrolling`);
+  await expect(await noSideways(ph), `${name}: Field Visit Overview has no sideways page scrolling`, await wideOnes(ph));
   await ph.goto(BASE + `/telecaller/dashboard/${tele.id}/field-visit-my-visits`);
   await ph.getByTestId('fv-my-visits').waitFor({ timeout: 20000 });
   await expect(await noSideways(ph), `${name}: My Field Visits has no sideways page scrolling`);
