@@ -68,3 +68,16 @@ The person is **never** in the request: the database takes it from the login.
   simultaneous saves** (one wins, two get a conflict; simultaneous notes are all kept).
 * `supabase/tests/ui_bugs.test.mjs` (browser): all three developers see every bug, the progress form, contributors, the conflict message and a double click.
 * `developer_bugs_test.sql` and `issue_routing_test.sql` keep testing the earlier migrations they apply themselves (they re-apply their own migration first).
+
+## Audit fixes (migration 20270411000100)
+
+From the AI Studio developer management audit (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §3):
+
+* The reporter's own list (`bug_my_list`) no longer carries the developers' names (`contributors`, `lastUpdateBy`), like the reporter's bug view; it accepts
+  the **Testing** filter.
+* An internal comment is audited (`DEV_BUG_COMMENTED`, with the length, not the text) and bumps the bug's version, so a screen loaded before it is told.
+* The quick status change takes `expectedVersion` (`POST /bugs/:id/status`, optional): a change from an out-of-date screen is refused with `CONFLICT`.
+  Without it, it works as before.
+* The first bug form's function `bug_submit` is no longer callable by signed-in users (`bug_report` replaced it).
+
+Tests: `supabase/tests/ai_studio_dev_audit_fixes_test.sql`.
