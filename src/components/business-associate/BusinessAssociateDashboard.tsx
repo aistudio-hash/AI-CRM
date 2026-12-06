@@ -103,9 +103,10 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const open = (id: string, t?: BaTarget) => {
     const next = resolvePage(menu, id, 'home');
     setTarget(prev => ({ ...t, n: prev.n + 1 }));
-    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
     const path = pathOfPage(menu, next);
     navigateTo(path ? `${BA_BASE(userId)}/${path}` : BA_BASE(userId));
+    // after navigateTo: it fires popstate at once, whose handler reads the address (which has no filter); this keeps the filter asked for
+    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
   };
   /**
    * What the menu, the phone tabs and search choose: a workspace id opens its first tab (a workspace and a page can share a name: the Demos
