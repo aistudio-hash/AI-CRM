@@ -7389,7 +7389,7 @@ export interface DevBugRow extends DevBugRouting {
   /** shared tracking (20270312000400): overall progress 0-100, the team members who worked on it (names), the last update */
   progress?: number; contributors?: string[]; lastUpdateAt?: string | null; lastUpdateBy?: string | null;
 }
-export interface DevBugHistoryEntry { id: number; kind: 'SUBMITTED' | 'ASSIGNED' | 'STATUS' | 'COMMENT' | 'MESSAGE' | 'PROGRESS' | 'TRIAGED'; internal: boolean; note: string | null; data: Record<string, unknown>; by: string | null; byId?: string | null; at: string }
+export interface DevBugHistoryEntry { id: number; kind: 'SUBMITTED' | 'ASSIGNED' | 'STATUS' | 'COMMENT' | 'MESSAGE' | 'PROGRESS' | 'TRIAGED' | 'TASK_LINKED' | 'TASK_UNLINKED' | 'TASKS_DONE'; internal: boolean; note: string | null; data: Record<string, unknown>; by: string | null; byId?: string | null; at: string }
 /** a team member who worked on a bug, derived from its history (shared tracking, 20270312000400) */
 export interface DevBugContributor { id: string; name: string; updates: number; lastAt: string }
 export interface DevBug extends DevBugRouting {
@@ -7452,6 +7452,34 @@ export interface DevBugRowTicketFields {
 export interface DevBug extends DevBugTicketFields {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface DevBugRow extends DevBugRowTicketFields {}
+
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the tasks that do the work
+// ---------------------------------------------------------------------------
+/** NONE: no task yet; SCHEDULED: work is planned; DONE: every linked task is completed (the reporter reads only this) */
+export type DevBugWork = 'NONE' | 'SCHEDULED' | 'DONE';
+/** A task linked to a ticket, as the developers see it (its title and person only if they may open the task) */
+export interface DevBugLinkedTask {
+  taskId: string; taskKey: string | null; status: AiStudioTaskStatus; devStage: AiStudioDevStage | null; progress: number;
+  canOpen: boolean; title: string | null; assigneeName: string | null; projectName: string | null;
+  linkedByName: string | null; linkedAt: string; note: string | null; canUnlink: boolean;
+}
+export interface DevBugTaskFields {
+  work?: DevBugWork;
+  /** the team only */
+  tasks?: DevBugLinkedTask[]; canLinkTask?: boolean; canCreateTask?: boolean;
+  /** POST /bugs/:id/tasks/new: the task made (or found again for a repeated request) */
+  createdTask?: AiStudioTaskBrief;
+}
+export interface DevBugRowTaskFields { work?: DevBugWork }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBug extends DevBugTaskFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBugRow extends DevBugRowTaskFields {}
+/** GET /ai-studio/tasks/:id/tickets: the tickets a task works on (developers only; null for anyone else) */
+export interface AiStudioTaskTicket {
+  id: string; reference: string; title: string; status: DevBugStatus; priority: string; category: string; department: string | null; createdAt: string; linkedAt: string;
+}
 
 // ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200)

@@ -460,6 +460,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/links', handler: aiStudio.linkTask },
   { method: 'DELETE', path: '/ai-studio/links/:linkId', handler: aiStudio.unlinkTask },
   { method: 'POST', path: '/ai-studio/tasks/:id/subtasks', handler: aiStudio.createSubtask },
+  { method: 'GET', path: '/ai-studio/tasks/:id/tickets', handler: aiStudio.taskTickets },
   { method: 'PATCH', path: '/ai-studio/tasks/:id/parent', handler: aiStudio.setTaskParent },
   { method: 'PATCH', path: '/ai-studio/tasks/:id', handler: aiStudio.editTask },
   { method: 'DELETE', path: '/ai-studio/tasks/:id', handler: aiStudio.deleteTask, options: S },
@@ -688,6 +689,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/bugs/:id/reply', handler: bugs.reply, options: S },
   { method: 'POST', path: '/bugs/:id/triage', handler: bugs.triage, options: S },
   { method: 'POST', path: '/bugs/:id/duplicate', handler: bugs.markDuplicate, options: S },
+  { method: 'POST', path: '/bugs/:id/tasks', handler: bugs.linkTask, options: S },
+  { method: 'POST', path: '/bugs/:id/tasks/new', handler: bugs.createTask, options: S },
+  { method: 'DELETE', path: '/bugs/:id/tasks/:taskId', handler: bugs.unlinkTask, options: S },
   // Company Notice Board (20270131000200): everyone reads what is addressed to them; publishers send, edit, archive and see read receipts
   { method: 'GET', path: '/notices', handler: notices.list },
   { method: 'GET', path: '/notices/unread-count', handler: notices.unreadCount },

@@ -16850,6 +16850,63 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[leadId, dev1]]);
 }
 
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the AI Studio tasks that do the work
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 3b fix the total', taskType: 'RESEARCH', clientRequestId: 'api-3b-request-0001' });
+  check(r.status === 201 && r.json.data.taskKey, 'tickets 3b API: a task to link', r);
+  const taskId = r.json.data.id as string, taskKey = r.json.data.taskKey as string;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, true), ($2, false)
+                  on conflict (profile_id) do update set is_lead = excluded.is_lead`, [ailId, m1]);
+  r = await api('a', 'POST', '/bugs', { title: 'T3B Invoice total ignores the discount', description: 'The invoice total does not take the discount off.', clientRequestId: `t3b-${crypto.randomUUID().slice(0, 18)}` });
+  check(r.status === 201, 'tickets 3b API: a ticket', r);
+  const bugId = r.json.data.id as string;
+
+  r = await api('aim1', 'POST', `/bugs/${bugId}/tasks`, { task: 'the total task' });
+  check(r.status === 422, 'tickets 3b API: a task is linked by its ID', r);
+  r = await api('a', 'POST', `/bugs/${bugId}/tasks`, { task: taskKey });
+  check(r.status === 403, 'tickets 3b API: the reporter cannot link tasks', r);
+  r = await api('sa', 'POST', `/bugs/${bugId}/tasks`, { task: taskKey });
+  check(r.status === 403, 'tickets 3b API: nor the Super Admin', r);
+  r = await api(null, 'POST', `/bugs/${bugId}/tasks`, { task: taskKey });
+  check(r.status === 401, 'tickets 3b API: nor a visitor', r);
+  r = await api('aim1', 'POST', `/bugs/${bugId}/tasks`, { task: taskKey.toLowerCase(), note: 'Computed before the discount' });
+  check(r.status === 201 && r.json.data.work === 'SCHEDULED' && r.json.data.tasks.length === 1 && r.json.data.tasks[0].taskKey === taskKey && r.json.data.tasks[0].canOpen === true,
+    'tickets 3b API: the developer on the task links it', r);
+  r = await api('aim1', 'POST', `/bugs/${bugId}/tasks/new`, { projectId: crmId, assigneeId: m5, title: 'Phase 3b not allowed', clientRequestId: 'api-3b-request-0002' });
+  check(r.status === 403, 'tickets 3b API: a Team Member cannot give a task from the ticket', r);
+  r = await api('ail1', 'POST', `/bugs/${bugId}/tasks/new`, { projectId: crmId, assigneeId: m5, title: 'Phase 3b check other totals', taskType: 'RESEARCH', clientRequestId: 'api-3b-request-0003' });
+  check(r.status === 201 && r.json.data.createdTask?.title === 'Phase 3b check other totals' && r.json.data.tasks.length === 2, 'tickets 3b API: the lead creates a task from the ticket; it is linked', r);
+  r = await api('ail1', 'POST', `/bugs/${bugId}/tasks/new`, { projectId: crmId, assigneeId: m5, title: 'Phase 3b check other totals', taskType: 'RESEARCH', clientRequestId: 'api-3b-request-0003' });
+  check(r.status === 201 && r.json.data.duplicate === true && r.json.data.tasks.length === 2, 'tickets 3b API: a repeated request makes no second task', r);
+  r = await api('ail1', 'POST', `/bugs/${bugId}/tasks/new`, { projectId: crmId, title: 'Phase 3b nobody' });
+  check(r.status === 422, 'tickets 3b API: the task needs a person', r);
+
+  r = await api('a', 'GET', `/bugs/mine/${bugId}`);
+  check(r.status === 200 && r.json.data.work === 'SCHEDULED' && r.json.data.tasks == null && !r.json.data.history.some((h: any) => String(h.kind).startsWith('TASK')),
+    'tickets 3b API: the reporter reads "work scheduled" only', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${taskId}/tickets`);
+  check(r.status === 200 && Array.isArray(r.json.data) && r.json.data.some((t: any) => t.id === bugId), 'tickets 3b API: a developer reads the task\'s tickets', r);
+  r = await api('sa', 'GET', `/ai-studio/tasks/${taskId}/tickets`);
+  check(r.status === 200 && r.json.data === null, 'tickets 3b API: the Managing Director reads none (D8)', r);
+  r = await api('aim5', 'GET', `/ai-studio/tasks/${taskId}/tickets`);
+  check(r.status === 404 || (r.status === 200 && r.json.data === null), 'tickets 3b API: nor a member who is not a developer', r);
+
+  r = await api('aim1', 'DELETE', `/bugs/${bugId}/tasks/${taskId}`);
+  check(r.status === 200 && r.json.data.changed === true && r.json.data.tasks.length === 1, 'tickets 3b API: the developer removes the link they made', r);
+  r = await api('aim1', 'DELETE', `/bugs/${bugId}/tasks/not-a-task`);
+  check(r.status === 422, 'tickets 3b API: the task in the address is an id', r);
+
+  await db.query(`delete from public.dev_bugs where title like 'T3B %'`);
+  await db.query(`delete from public.ai_studio_tasks where title like 'Phase 3b %'`);
+  await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[ailId, m1]]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

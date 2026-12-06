@@ -1,5 +1,5 @@
 import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
-import type { BugDuplicateInput, BugTriageInput } from '../../../shared/validation';
+import type { BugDuplicateInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../../shared/validation';
 import { api } from './client';
 
 /** The optional details of a ticket (20270414000600). */
@@ -19,6 +19,10 @@ export const bugsApi = {
   /** 20270414000600: triage and duplicates (the developer team's lead; the database checks it) */
   triage: (id: string, t: BugTriageInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/triage`, t),
   markDuplicate: (id: string, d: BugDuplicateInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/duplicate`, d),
+  /** 20270414000700: the tasks that do the work (developers; the database checks the task may be opened, and AI Studio's rules for a new task) */
+  linkTask: (id: string, l: BugTaskLinkInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks`, l),
+  unlinkTask: (id: string, taskId: string) => api.delete<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`),
+  createTask: (id: string, t: BugTaskCreateInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks/new`, t),
   mine: (q: { status?: string; search?: string } = {}) => api.get<DevBugRow[]>('/bugs/mine', Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>),
   followUp: (id: string, message: string, attachmentIds: string[] = []) => api.post<DevBug>(`/bugs/mine/${encodeURIComponent(id)}/follow-up`, { message, attachmentIds }),
   reply: (id: string, message: string, requestInfo = false) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/reply`, { message, requestInfo }),

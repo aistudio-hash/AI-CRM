@@ -8,6 +8,7 @@ import {
 import { ApiError } from '../../lib/api/client';
 import { bugsApi, type TicketDetails } from '../../lib/api/bugs';
 import { TicketDetailsList } from '../bugs/TicketTriage';
+import { ticketWorkText } from '../bugs/TicketTasks';
 import { guessTicketSystem } from './ticketSystem';
 import { organizationApi } from '../../lib/api/endpoints';
 import { meetingsApi } from '../../lib/api/meetings';
@@ -330,6 +331,10 @@ const MyBugDialog: React.FC<{ id: string; onClose: () => void; onChanged: () => 
               <dt className="text-slate-500">Sent</dt><dd>{bugWhen(b.createdAt)}</dd>
             </dl>
             {b.status === 'NEEDS_INFO' && <p className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-orange-900" role="status">The developers asked for more information. Reply below.</p>}
+            {/* 20270414000700: whether work is planned or done, never the task itself */}
+            {ticketWorkText(b.work) && bugOpen(b.status) && (
+              <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900" role="status" data-testid="my-bug-work">{ticketWorkText(b.work)}</p>
+            )}
             {b.status === 'DUPLICATE' && b.duplicateOf && (
               <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-800" role="status" data-testid="my-bug-duplicate">
                 This is the same problem as <span className="font-mono font-bold">{b.duplicateOf.reference}</span> ({BUG_STATUS_LABEL[b.duplicateOf.status] ?? b.duplicateOf.status}).

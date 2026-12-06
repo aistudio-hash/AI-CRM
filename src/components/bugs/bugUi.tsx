@@ -102,6 +102,10 @@ const KIND_TEXT = (h: DevBug['history'][number]) => {
     const changed = Object.keys(c).map(k => names[k] ?? k);
     return changed.length ? `Triaged · ${changed.join(', ')} changed` : 'Triaged';
   }
+  // 20270414000700: the tasks that do the work (developers only)
+  if (h.kind === 'TASK_LINKED') return `Task linked · ${(h.data as { taskKey?: string }).taskKey ?? 'a task'}`;
+  if (h.kind === 'TASK_UNLINKED') return `Task unlinked · ${(h.data as { taskKey?: string }).taskKey ?? 'a task'}`;
+  if (h.kind === 'TASKS_DONE') return 'All linked tasks are completed';
   if (h.kind === 'MESSAGE') return d.from === 'REPORTER' ? 'Message from the reporter' : (h.data as { requestInfo?: boolean }).requestInfo ? 'The developers asked for information' : 'Reply from the developers';
   return 'Internal comment';
 };

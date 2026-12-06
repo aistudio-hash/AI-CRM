@@ -23,6 +23,7 @@ import { TaskReportsPanel } from './TaskReportsPanel';
 import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
 import { BlockedBadge, TaskWork } from './TaskWork';
 import { TaskLinks } from './TaskLinks';
+import { TaskTickets } from './TaskTickets';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
 import { Paged } from '../common/Paged';
@@ -123,6 +124,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
             </div>
           )}
           {mode === 'view' && <TaskLinks task={task} onChanged={workChanged} onOpenTask={openTask} />}
+          {mode === 'view' && <TaskTickets taskId={task.id} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
             <div className="flex flex-wrap gap-2">

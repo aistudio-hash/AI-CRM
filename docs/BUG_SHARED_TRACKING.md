@@ -107,3 +107,28 @@ From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVEL
 * The Super Admin still has no Bugs section (D8): triage and duplicates are refused like every other bug function.
 
 Tests: `supabase/tests/dev_ticket_triage_test.sql`, `supabase/tests/dev_ticket_triage.test.ts`, the API block "Developer tickets Phase 3a".
+
+## Tickets linked to AI Studio tasks (Phase 3b, migration 20270414000700)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12; owner's decision D8).
+
+* **Link a task** (`POST /bugs/:id/tasks`, `bug_link_task`): any developer links a ticket to an AI Studio task they can open, by its task ID
+  (`AIW-123`) or id, with an optional note (at most 500 characters). A task they cannot open is "not found". The same link again changes nothing;
+  a ticket has at most 20 tasks. Stored in `dev_bug_task_links` (no direct table access; RLS on). An internal `TASK_LINKED` history entry;
+  audited as `DEV_BUG_TASK_LINKED`.
+* **Create a task from the ticket** (`POST /bugs/:id/tasks/new`, `bug_create_task`): goes through `ai_studio_task_create`, so only the people who
+  may give tasks in AI Studio (its Admin, Head and Team Leads) can, under the same rules, and the request key makes a repeated click create one
+  task. The form starts from the ticket (title, description and steps, the priority, a task type from the category, what happened and what
+  was expected); it never copies the reference, the reporter or the page address. The database copies nothing from the ticket into the task.
+* **Not on** a duplicate ("link the work to the original ticket") or a closed or rejected ticket ("reopen it first"): `CONFLICT`.
+* **Remove a link** (`DELETE /bugs/:id/tasks/:taskId`, `bug_unlink_task`): the person who linked it, the developer-team lead, or whoever may
+  edit the task; anyone else is `FORBIDDEN`. `TASK_UNLINKED` entry; audited as `DEV_BUG_TASK_UNLINKED`.
+* **The reporter** is told "Work on your issue BUG-… is scheduled" on the first link, and their ticket reads "Work scheduled" or "Linked work
+  done" while it is open. They never see the tasks (`work` is `NONE`, `SCHEDULED` or `DONE`; `tasks` is for the team only).
+* **When every linked task is completed** (a trigger on `ai_studio_tasks`), an open ticket gets a `TASKS_DONE` entry and its assignee, the
+  people who linked it and the developer-team lead are told once. The ticket is not resolved by itself: a developer checks and resolves it.
+* **In AI Studio** the task window lists the tickets it works on (`GET /ai-studio/tasks/:id/tickets`, `ai_studio_task_tickets`), for
+  developers only. The Managing Director opens every task but reads no ticket (D8): the answer is `null` and nothing is shown.
+* Before the migration runs the functions are missing: the Bugs page and the task window show nothing new.
+
+Tests: `supabase/tests/dev_ticket_task_links_test.sql`, `supabase/tests/dev_ticket_task_links.test.ts`, the API block "Developer tickets Phase 3b".

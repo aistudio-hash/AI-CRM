@@ -6,6 +6,7 @@ import { bugsApi } from '../../lib/api/bugs';
 import { SideDrawer } from '../common/SideDrawer';
 import { BUG_STATUS_LABEL, BugFiles, BugHistory, BugProgress, BugStatusPill, BugTags, bugWhen, useBugAccess } from './bugUi';
 import { DuplicatePanel, TicketDetailsList, TriagePanel, hasTicketDetails } from './TicketTriage';
+import { TicketTasks } from './TicketTasks';
 
 /**
  * Bugs (migrations 20270122000300, 20270122000400, 20270312000400): the Developers team's section. Every technical issue an employee reports lands here
@@ -113,11 +114,13 @@ export const BugsPage: React.FC = () => {
                   <td className="px-3 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{b.reference}</td>
                   <td className="px-3 py-2.5">
                     <button type="button" className="text-left font-semibold text-slate-900 hover:text-indigo-700" onClick={e => { e.stopPropagation(); setOpenId(b.id); }} aria-label={`Open ${b.reference}: ${b.title}`}>{b.title}</button>
-                    {b.projectName || b.triaged === false || b.duplicateOfReference ? (
+                    {b.projectName || b.triaged === false || b.duplicateOfReference || (b.work && b.work !== 'NONE') ? (
                       <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]" data-testid="bug-row-triage">
                         {b.triaged === false && b.status !== 'DUPLICATE' ? <span className="rounded-full border border-amber-200 bg-amber-50 px-2 font-semibold text-amber-800">To triage</span> : null}
                         {b.projectName ? <span className="text-slate-500">{b.projectName}</span> : null}
                         {b.duplicateOfReference ? <span className="text-slate-500">Duplicate of {b.duplicateOfReference}</span> : null}
+                        {b.work === 'SCHEDULED' ? <span className="rounded-full border border-sky-200 bg-sky-50 px-2 font-semibold text-sky-800">Work scheduled</span> : null}
+                        {b.work === 'DONE' ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 font-semibold text-emerald-800">Linked work done</span> : null}
                       </div>
                     ) : null}
                     {(b.source && b.source !== 'EMPLOYEE') || b.affectedEmployee ? (
@@ -255,6 +258,8 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Save progress update
               </button>
             </section>
+            {/* 20270414000700: the AI Studio tasks that do the work (every developer) */}
+            <TicketTasks b={b} busy={busy} run={run} />
             {/* 20270414000600: triage and duplicates are the Team Lead's (D10) */}
             {lead && hasTicketDetails(b) && <TriagePanel b={b} busy={busy} run={run} />}
             {lead && hasTicketDetails(b) && <DuplicatePanel b={b} busy={busy} run={run} />}
