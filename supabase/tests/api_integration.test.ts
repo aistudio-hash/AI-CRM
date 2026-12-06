@@ -17859,7 +17859,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api(null, 'GET', '/ai-studio/my-performance');
   check(r.status === 401, 'AI Studio My Performance API: not for visitors', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'short' });
-  check(r.status === 400, 'AI Studio My Performance API: a correction says what', r);
+  check(r.status === 422, 'AI Studio My Performance API: a correction says what', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${theirs}/answer`, { decision: 'ACKNOWLEDGED' });
   check(r.status === 404, 'AI Studio My Performance API: not someone else\'s record', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${pending}/answer`, { decision: 'ACKNOWLEDGED' });
