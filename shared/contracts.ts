@@ -7361,7 +7361,7 @@ export interface MeetingMail {
 // ---------------------------------------------------------------------------
 export type DevBugStatus = 'PENDING' | 'UNDER_REVIEW' | 'IN_PROGRESS' | 'TESTING' | 'NEEDS_INFO' | 'RESOLVED' | 'REJECTED' | 'CLOSED';
 /** Issue routing (20270128000200): EMPLOYEE (an employee reported it), HR_REPORT (HR reported it), HR_ESCALATION (HR escalated an employee issue) */
-export type DevBugSource = 'EMPLOYEE' | 'HR_REPORT' | 'HR_ESCALATION';
+export type DevBugSource = 'EMPLOYEE' | 'HR_REPORT' | 'HR_ESCALATION' | 'DASHBOARD_EXPLORER';
 export type DevIssueCategory = 'BUG' | 'FEATURE_REQUEST' | 'ACCESS_LOGIN' | 'DATA_ISSUE' | 'PERFORMANCE' | 'OTHER';
 export type DevIssuePriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export interface DevBugRouting {

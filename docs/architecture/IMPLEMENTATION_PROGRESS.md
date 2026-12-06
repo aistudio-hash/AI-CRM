@@ -16,7 +16,7 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 | Task in hand | Batch 9 (the chat badge without an access check per client chat, DB-09) is in a pull request into `staging`. CI: the runner is on hold until the owner has spoken to the MD (`CI_AND_TESTING_ARCHITECTURE.md` §15); `ci.yml` stays on GitHub's runners while `CI_RUNS_ON` is not set |
 | Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 9; see the pull request list on GitHub for its number and state) |
 | Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7), #420 (CI audit, test-database guard, runner-ready workflow), #423 (batch 8) |
-| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: on hold until the owner has spoken to the MD: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the seven migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100`, `20270410000100`, `20270411000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: on hold until the owner has spoken to the MD: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the seven migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100`, `20270410000100`, `20270412000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
 | Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); mutation functions that return the row (API-05); **the staff list of client chats, `chat_my_clients` (DB-11: 155 to 167 s for Support people at 64,000 customers in the department; the method of batch 9), with `chat_review_list`**. Better after the live diagnostics: Crocodial held links (CROC-04) |
 | Exact next step | DB-11 (`chat_my_clients`), or another of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
@@ -314,7 +314,7 @@ filter mapping, the fall-back before the migration, no silent fall-back on anoth
 
 | Change | Where | Issue |
 | --- | --- | --- |
-| The chat badge (`GET /chat/unread`, on every sign-in and after every chat change, for every employee) asked `private.chat_access` once per client chat of the department, and heads once more per client chat of the company: about 3 ms a chat. Now the caller's facts are read once and the access rule is worked out for all the chats in one query. Same function, same answers; no code change | `20270411000100` (`public.chat_unread_summary`) | DB-09 |
+| The chat badge (`GET /chat/unread`, on every sign-in and after every chat change, for every employee) asked `private.chat_access` once per client chat of the department, and heads once more per client chat of the company: about 3 ms a chat. Now the caller's facts are read once and the access rule is worked out for all the chats in one query. Same function, same answers; no code change | `20270412000100` (`public.chat_unread_summary`) | DB-09 |
 | Load data for chat | `scripts/perf/seed-chat.sql` (13,500 client chats, 279,000 messages, 300 internal chats) | - |
 
 Measured (scratch database, 101,222 customers, `seed-chat.sql`, warm, one user): see `PERFORMANCE_BASELINE.md` §3.6. A Department Head:
@@ -330,7 +330,7 @@ get the same answers from both. The test takes about 2 to 3 minutes of `test:db`
 
 ### Migration for the owner to run
 
-`20270411000100_chat_unread_summary_set_based.sql`, in any order after the earlier ones. Until it runs, the badge works as before.
+`20270412000100_chat_unread_summary_set_based.sql`, in any order after the earlier ones. Until it runs, the badge works as before.
 
 ### Decisions made, and why
 
@@ -372,3 +372,16 @@ get the same answers from both. The test takes about 2 to 3 minutes of `test:db`
 
 Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
 to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.
+
+## AI Studio developer management initiative (separate from the batches above)
+
+A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
+Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, audit findings (AS-01 to AS-13) and its own progress log are in
+[`AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md`](AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md) (§1 decisions, §33 current state).
+
+| | |
+| --- | --- |
+| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
+| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |

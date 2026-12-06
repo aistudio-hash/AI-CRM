@@ -179,7 +179,7 @@ messages. 28 people. Called as each person through `set role authenticated`, mil
 else running. "Before": one run each while other tests used the machine (4 cores); the Department Head alone, three runs: 72,194 to
 75,582 ms.
 
-| Who | Client chats in reach | Before | After (migration `20270411000100`) |
+| Who | Client chats in reach | Before | After (migration `20270412000100`) |
 | --- | --- | ---: | ---: |
 | Department Head (Wabastore) | 12,000 of the department, reviewed | 95,235 | 530 to 561 |
 | Super Admin | all 13,500, reviewed | 36,440 | 493 to 567 |

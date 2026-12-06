@@ -206,7 +206,15 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Traps:** the `job` context (a service container's port) cannot be used in a job's `env:`, only in steps; and `vars` in `runs-on`
   is valid even though older linters (the WebAssembly `actionlint` on npm) call it undefined.
 
-### L-28 Measuring a security-definer function: three ways to get a wrong number
+### L-28 `watchPosition` reports passing errors between fixes (verified, Chromium)
+
+- **What:** while `navigator.geolocation.watchPosition` runs, Chromium calls the error callback with `POSITION_UNAVAILABLE` after a
+  position change, and a watch with a `timeout` reports `TIMEOUT` whenever a fix is late; the watch keeps running and later fixes still
+  arrive. Code that stopped on the first error took one reading instead of five (found by `ui_office_locations.test.mjs`).
+- **Rule:** stop a watch only on `PERMISSION_DENIED` or at your own deadline; remember the last other error and report it only if no
+  reading arrived (`captureReadings` in `src/lib/officeLocations.ts`). `getCurrentPosition` (the punch card) is not affected.
+
+### L-29 Measuring a security-definer function: three ways to get a wrong number
 
 - **Finding (6 Dec 2026, batch 9, `chat_unread_summary`):** the first profile of the chat access check said 6 s for 2,000 chats, then 1 ms.
   Both were wrong.

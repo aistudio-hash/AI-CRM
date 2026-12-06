@@ -1,5 +1,5 @@
 -- =============================================================================
--- The chat badge without an access check per client chat (migration 20270411000100, DB-09): public.chat_unread_summary answers exactly as
+-- The chat badge without an access check per client chat (migration 20270412000100, DB-09): public.chat_unread_summary answers exactly as
 -- before. The previous body (20261209000200) is kept below as test.old_chat_unread_summary; it asks private.chat_access chat by chat, so
 -- the comparison also fails if those access rules later change in a way the new function does not follow.
 -- Both are called for the people and client logins the suites have created (below: who, and why not all), on the chats the suites left plus client chats this
@@ -13,8 +13,8 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 -- safe to run twice
-\i supabase/migrations/20270411000100_chat_unread_summary_set_based.sql
-\i supabase/migrations/20270411000100_chat_unread_summary_set_based.sql
+\i supabase/migrations/20270412000100_chat_unread_summary_set_based.sql
+\i supabase/migrations/20270412000100_chat_unread_summary_set_based.sql
 
 -- the previous body (20261209000200_client_stage_chat.sql), unchanged
 create or replace function test.old_chat_unread_summary()

@@ -218,8 +218,8 @@ The `links` and `tomorrow_plan` columns can stay; they are unused by the old cod
 
 ## Known limits
 
-* **Performance Management** counts an employee's reports per task through the older reports' `task_id`
-  (`performance_member_work`). Consolidated reports are not counted there yet.
+* **Performance Management** counts consolidated reports since `20270221000100` (`performance_member_work` reads
+  `ai_studio_report_tasks`). This line said otherwise until the 2026-12 audit (AS-10).
 * **Older history entries** have no link list. Only each task's latest entry was filled with the task's current links, which were true at
   that entry. Earlier link lists were never recorded, so they cannot be shown.
 * **Working hours** are not recorded anywhere in AI Studio, so the report shows none. Progress or task counts are not hours.
