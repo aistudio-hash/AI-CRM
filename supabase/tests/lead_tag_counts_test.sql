@@ -67,10 +67,10 @@ select test.check(public.lead_tag_counts(test.ltc_tags(), '{"stage": "LEAD", "ac
                       where lifecycle_stage = 'LEAD' and lead_tag_id = any (test.ltc_tags()) and payment_workflow = 'PENDING_PAYMENT_CONFIRMATION' group by 1) x),
   'with Accounts: only the leads waiting for payment confirmation');
 select test.check(public.lead_tag_counts(test.ltc_tags(), '{"stage": "LEAD", "teamIds": []}') = '{}'::jsonb, 'a division with no team: nothing');
-select test.check(public.lead_tag_counts(test.ltc_tags(), '{"stage": "CUSTOMER"}')
+select test.check(public.lead_tag_counts(test.ltc_tags(), '{"stage": "POTENTIAL"}')
                   = (select coalesce(jsonb_object_agg(lead_tag_id, n), '{}') from (select lead_tag_id, count(*) n from public.customers
-                      where lifecycle_stage = 'CUSTOMER' and lead_tag_id = any (test.ltc_tags()) group by 1) x),
-  'another stage: no Accounts rule outside Leads');
+                      where lifecycle_stage = 'POTENTIAL' and lead_tag_id = any (test.ltc_tags()) group by 1) x),
+  'another stage (Potential): no Accounts rule outside Leads');
 -- values are parameters: a search for SQL text finds nothing and changes nothing
 select test.check(public.lead_tag_counts(test.ltc_tags(), jsonb_build_object('stage', 'LEAD', 'searchPattern', '%''; delete from public.customers; --%',
                     'source', ''' or 1=1 --', 'crocStatuses', jsonb_build_array(''') or (''1''=''1'))) = '{}'::jsonb,
@@ -80,7 +80,7 @@ select test.must_fail($$select public.lead_tag_counts(array(select gen_random_uu
   'more than 60 tags at once are refused', 'at most 60 tags');
 select test.must_fail($$select public.lead_tag_counts(test.ltc_tags(), '{}')$$, 'the stage is required', 'Choose the pipeline stage');
 select test.must_fail($$select public.lead_tag_counts(test.ltc_tags(), '[]')$$, 'the filters are an object', 'Choose the pipeline stage');
-select test.must_fail($$select public.lead_tag_counts(test.ltc_tags(), '{"stage": "LEAD", "onboarding": "GET_STARTED"}')$$,
+select test.must_fail($$select public.lead_tag_counts(test.ltc_tags(), '{"stage": "ONBOARDING", "onboarding": "GET_STARTED"}')$$,
   'a queue filter is refused (the API counts those tag by tag)', 'not counted here');
 reset role;
 select test.check((select count(*) from public.customers) > 0, 'the customers are all still there');

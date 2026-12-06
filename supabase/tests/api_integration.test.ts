@@ -16266,10 +16266,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'stage=LEAD&payment=PART_PAID', 'stage=LEAD&accounts=WITH_ACCOUNTS', 'stage=LEAD&accounts=RETURNED', 'stage=LEAD&noFollowUp=true',
     `stage=LEAD&followUpFrom=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&followUpTo=${encodeURIComponent('2030-01-01T00:00:00.000Z')}`,
     'stage=LEAD&source=Instagram', 'stage=LEAD&service=BLUE_TICK', 'stage=LEAD&mine=true', 'stage=LEAD&crocStatuses=Follow-Up,interested',
-    `stage=LEAD&teamId=${memberTeam}`, `stage=LEAD&ownerId=${subOf('a')}`, 'stage=CUSTOMER', 'stage=CUSTOMER&payment=PAID',
+    `stage=LEAD&teamId=${memberTeam}`, `stage=LEAD&ownerId=${subOf('a')}`, 'stage=POTENTIAL', 'stage=POTENTIAL&payment=AWAITING', 'stage=ONBOARDING&payment=PAID',
     ...(dhRow ? [`stage=LEAD&departmentId=${dhRow.department_id}`, `stage=LEAD&departmentId=${dhRow.department_id}&division=${dhRow.division}`] : []),
     // a queue filter: counted tag by tag, as before
-    'stage=CUSTOMER&onboarding=GET_STARTED', 'stage=CUSTOMER&forwarded=true'
+    'stage=ONBOARDING&onboarding=GET_STARTED', 'stage=ONBOARDING&forwarded=true'
   ];
   const viaList = async (who: string, qs: string) => {
     const out: Record<string, number> = {};
@@ -16300,7 +16300,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     await db.query(`revoke execute on function public.lead_tag_counts(uuid[], jsonb) from authenticated`);
     let r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=LEAD&countTags=${tagIds.join(',')}`);
     check(r.status !== 200, 'tag counts: the answer comes from public.lead_tag_counts (refused when it may not be called)', r);
-    r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=CUSTOMER&onboarding=GET_STARTED&countTags=${tagIds.join(',')}`);
+    r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=ONBOARDING&onboarding=GET_STARTED&countTags=${tagIds.join(',')}`);
     check(r.status === 200, 'tag counts: a queue filter is counted tag by tag, without it', r);
   } finally {
     await db.query(`grant execute on function public.lead_tag_counts(uuid[], jsonb) to authenticated`);
