@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
@@ -58,6 +58,8 @@ export class BusinessAssociateService {
   baLinks(): Promise<TelecallerBaLink[]> { return this.repo.baLinks(); }
   setBaLink(telecallerId: unknown, body: unknown) { return this.repo.setBaLink(parse(uuidSchema, telecallerId), parse(telecallerBaLinkSchema, body).baId); }
   assignees(): Promise<BaAssignee[]> { return this.repo.assignees(); }
+  // the open hand-overs Sales Executives still hold (20270410000100); the database decides whose the caller may see
+  heldBySalesExecutives(): Promise<BaHeldHandover[]> { return this.repo.heldBySalesExecutives(); }
   convertLead(leadId: unknown, body: unknown) {
     const i = parse(baConvertSchema, body ?? {});
     return this.repo.convertLead(parse(uuidSchema, leadId), i.assigneeId ?? null, i.note ?? null);

@@ -1,6 +1,6 @@
 # Dashboard simplification, mobile navigation and Crocodial workflow automation
 
-Status: **Phase 0 and Phase 1 done (read-only audit, 6 December 2026).** No code, schema or configuration has changed. The design
+Status: **Phase 0 and Phase 1 done (read-only audit, 6 December 2026). Project 1 under way: pull request 1.0 (hand-overs to Business Associates only) built.** No code, schema or configuration has changed. The design
 (Phase 2 onwards) is not approved yet; the decisions it needs are in §9.
 
 Audited at `staging` = `8140592`. Where a database function is defined in several migrations the latest one was read. "Verified" means
@@ -248,3 +248,15 @@ latest `staging` before changing code.
 | Department HR (`hr/DepartmentHrDashboard.tsx` 21–47) | Employees, Employee Confirmations, Notifications. +shell |
 | Team Member, General team (`team-member/TeamMemberLayout.tsx` 75–95) | Attendance, Meetings, Notice Board, Wallet, Home, My Leads ▸ 4, My Customers, Calendar, Invoices, My Assigned Tasks, Tasks & Follow-ups, Daily Reports, Delivery Queue, Settings, Raise an Issue, Chat, Notification Center |
 | Unified: International, Reseller (`unified/unifiedNav.ts` 84–130) | All: Overview, Add Lead, My Leads ▸ 4, Customers, Support Tickets, Daily Reports, Raise an Issue, Chat, Notification Center, Profile. Head adds: Performance Management, Department Leads, Lead Assignment, Sales Performance, Sales Reports, Customer Issues, Team Activity, Task Management ▸ 4, Team Members, Team Attendance. Lead adds: Performance Management, Team Leads, Lead Follow-ups, Sales Performance, Team Activity, Assign Task, Team Members. Member adds: Lead Follow-ups, My Assigned Tasks |
+
+## 12. Decisions taken by the owner (6 December 2026)
+
+| # | Decision |
+| --- | --- |
+| Order | Projects 1 → 2 → 3 → 4; one branch and one pull request into `staging` per phase |
+| Sales Executives | Only Business Associates give demos; Sales Executives receive no new hand-overs (pull request 1.0) |
+| D1 | The CEO (Operations Head) may assign field leads in the Sales departments they run |
+| D2 | A field lead needs name, business and mobile; the location is captured automatically; a photo of the visiting card or shop banner is required. Service is optional for field leads only |
+| D6 | The Demo Ready automation is built switched off, with a preview; only changes seen after it is switched on per Crocodial account are acted on |
+
+Decisions D3, D4, D5, D7, D8 and D9 were not put to the owner; each project's pull request states the safest choice it made.

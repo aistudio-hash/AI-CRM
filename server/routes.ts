@@ -1051,6 +1051,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ba/contacts/:id/notes', handler: ba.addNote },
   { method: 'POST', path: '/ba/contacts/:id/contact-log', handler: ba.logContact },
   { method: 'POST', path: '/ba/contacts/:id/reassign', handler: ba.reassign, options: S },
+  { method: 'GET', path: '/ba/held-by-sales-executives', handler: ba.heldBySalesExecutives },
   { method: 'GET', path: '/ba/contacts/:id/scope', handler: ba.scopes },
   { method: 'GET', path: '/ba/prices', handler: ba.prices },
   { method: 'POST', path: '/ba/prices/:code', handler: ba.savePrice, options: S },
