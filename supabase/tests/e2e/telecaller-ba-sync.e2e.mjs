@@ -152,6 +152,9 @@ await waitRow(baPage, 'QA Hot Lead', 'Hot');
 ok('Mediocre -> Hot shows on the Business Associate\'s dashboard, live');
 await expect((await q('select count(*)::int n from ba_contacts where lead_id = $1', [hot.id]))[0].n === 1 && (await q('select count(*)::int n from customers where name = $1', ['QA Hot Lead']))[0].n === 1, 'still one lead and one contact (no duplicate from the qualification changes)');
 
+// Demos › To schedule (the old Demo Management) opens filtered to Demo Required, again on every reload; the old page listed every demo
+// status, so the script shows them all to follow a lead through scheduled, rescheduled, completed and cancelled
+const allDemoStatuses = p => p.locator('#al-demo').selectOption('');
 // ------------------------------------------------------------------ 4. demo required -> scheduled -> rescheduled -> completed
 await tcPage.getByRole('button', { name: 'Request a demo for QA Hot Lead' }).click();
 await tcPage.locator('#rd-note').fill('Wants to see the QR menu');
@@ -161,8 +164,7 @@ await menu(baPage, 'Demo Management');
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
 await waitRow(baPage, 'QA Hot Lead', 'Demo Required').catch(() => fail('Demo Required did not reach Demo Management'));
 ok('the Telecaller\'s "Demo required" shows as Demo Required in the Business Associate\'s Demo Management');
-// Demos › To schedule opens filtered to Demo Required; show every demo status to follow the lead through scheduled, rescheduled and completed
-await baPage.locator('#al-demo').selectOption('');
+await allDemoStatuses(baPage);
 await expect((await q(`select count(*)::int n from notifications where recipient_id = $1 and type = 'BA_DEMO_REQUIRED' and body = 'New Hot Lead received from QA Telecaller. Demo coordination required.'`, [ba.id]))[0].n === 1, 'one notification: "New Hot Lead received from QA Telecaller. Demo coordination required."');
 await menu(tcPage, 'My Demos');
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 });
@@ -216,6 +218,7 @@ await expect((await q('select feedback from ba_demos where contact_id = (select 
 await q(`update ba_demos set starts_at = now() - interval '2 hours', ends_at = now() - interval '1 hour' where contact_id = (select id from ba_contacts where lead_id = $1)`, [hot.id]);
 await baPage.reload();
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
+await allDemoStatuses(baPage);
 await row(baPage, 'QA Hot Lead').getByRole('button', { name: 'Actions for QA Hot Lead' }).click();
 await baPage.getByRole('menuitem', { name: 'Mark Demo Completed' }).click();
 await baPage.locator('#dm-fb').fill('Went well');
@@ -291,12 +294,14 @@ ok('clicking the Telecaller\'s notification opens My Demos');
 await tcPage.reload(); await baPage.reload();
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 });
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
+await allDemoStatuses(baPage);
 await waitRow(tcPage, 'QA Hot Lead', 'Demo Completed'); await waitRow(baPage, 'QA Hot Lead', 'Demo Completed');
 await waitRow(tcPage, 'QA Cancel Lead', 'Demo Cancelled'); await waitRow(baPage, 'QA Cancel Lead', 'Demo Cancelled');
 ok('after a refresh both dashboards show the same statuses');
 const tcFresh = await newContext(); const baFresh = await newContext();
 await login(tcFresh, TC, 'text=Today\'s Focus'); await login(baFresh, BA, 'nav button');
 await menu(tcFresh, 'My Demos'); await menu(baFresh, 'Demo Management');
+await allDemoStatuses(baFresh);
 await waitRow(tcFresh, 'QA Hot Lead', 'Demo Completed'); await waitRow(baFresh, 'QA Hot Lead', 'Demo Completed');
 ok('after signing out and in again (fresh browser sessions) the data is the same');
 const dup = (await q(`select (select count(*)::int from customers where name like 'QA % Lead') leads, (select count(*)::int from ba_contacts c join customers l on l.id = c.lead_id where l.name like 'QA % Lead') contacts,
