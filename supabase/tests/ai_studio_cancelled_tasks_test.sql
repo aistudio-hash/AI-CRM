@@ -206,6 +206,19 @@ select test.login('cx_lead');
 select test.check((test.cxcancel('CX Child', 'Not needed') ->> 'status') = 'CANCELLED', 'the subtask is cancelled');
 select test.check((test.cxcancel('CX Parent', 'Not needed') ->> 'status') = 'CANCELLED', 'then its parent may be');
 
+\echo '   the progress form still does not complete a typed task (the sign-off of 20270414001600 is kept)'
+reset role;
+-- a type whose rule needs no approver is the case 20270414000300's body let through; the rule is put back below
+update ai_studio_task_type_rules set needs_approval = false where task_type = 'DOCUMENTATION';
+insert into ai_studio_tasks (project_id, title, task_type, dev_stage, priority, assigned_by, assignee_id, status, progress)
+values (test.cxproj(), 'CX Notes', 'DOCUMENTATION', 'IN_DEVELOPMENT', 'LOW', test.id('cx_lead'), test.id('cx_mem'), 'IN_PROGRESS', 50);
+select test.login('cx_mem');
+select test.must_fail($$select ai_studio_task_update(test.cxid('CX Notes'), 'COMPLETED', 100, 'Written')$$,
+                      'a type without an approver is not completed from the progress form either', 'completed through its sign-off');
+reset role;
+update ai_studio_task_type_rules set needs_approval = true where task_type = 'DOCUMENTATION';
+select test.check((test.cxt('CX Notes')).status = 'IN_PROGRESS', 'the task is unchanged');
+
 \echo '   access'
 reset role;
 select test.check(not has_function_privilege('anon', 'public.ai_studio_task_cancel(uuid, text, integer, text)', 'execute')

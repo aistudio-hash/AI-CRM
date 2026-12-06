@@ -46,8 +46,6 @@ alter table public.ai_studio_tasks add constraint ai_studio_tasks_cancel_shape
 -- private.tg_ai_studio_task_stage (20270414000300): the stage CANCELLED gives the status CANCELLED (was: kept the status)
 create or replace function private.tg_ai_studio_task_stage()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare
-  v_needs_approval boolean;
 begin
   if new.dev_stage is distinct from old.dev_stage then
     -- a stage move (ai_studio_task_move): the status follows; working on it again takes it off hold
@@ -57,13 +55,10 @@ begin
                        when new.dev_stage = 'CANCELLED' then 'CANCELLED'   -- 20270414002300
                        else 'IN_PROGRESS' end;
   elsif new.status is distinct from old.status then
-    -- the earlier progress form (ai_studio_task_update): a typed task that needs an approver cannot be completed this way
+    -- the earlier progress form (ai_studio_task_update): a typed task is completed through its sign-off (20270414001600)
     if new.status = 'COMPLETED' and new.task_type is not null then
-      select r.needs_approval into v_needs_approval from public.ai_studio_task_type_rules r where r.task_type = new.task_type;
-      if coalesce(v_needs_approval, true) then
-        raise exception 'VALIDATION_ERROR: This task is completed by its approver (the Team Lead who gave it or the Department Head). Move it to its last stage and tell them.'
-          using errcode = 'P0001';
-      end if;
+      raise exception 'VALIDATION_ERROR: This task is completed through its sign-off: at its last stage, open it and ask for the completion.'
+        using errcode = 'P0001';
     end if;
     new.dev_stage := case when new.status = 'COMPLETED' then 'DONE'
                           when new.status = 'CANCELLED' then 'CANCELLED'   -- 20270414002300
