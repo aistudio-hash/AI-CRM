@@ -67,9 +67,10 @@ export const TelecallerDashboard: React.FC = () => {
   const open = (id: string, options?: { status?: string; addLead?: boolean; leadId?: string }) => {
     const next = resolvePage(MENU, id, 'home');
     setIntent(i => ({ ...options, n: i.n + 1 }));
-    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
     const path = pathOfPage(MENU, next);
     navigateTo(path ? `${TELECALLER_BASE(userId)}/${path}` : TELECALLER_BASE(userId));
+    // after navigateTo: it fires popstate at once, whose handler reads the address (which has no filter); this keeps the filter asked for
+    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
   };
   const go: TelecallerNavigate = (next, options) => open(next, options);
 
