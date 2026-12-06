@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
@@ -9,7 +9,8 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
-  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../shared/validation.js';
+  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
+  AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -205,6 +206,27 @@ export class AiStudioRepository {
     });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
     return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  /** 20270414001600: the QA decision, the completion and the definition of done of a task; null before the migration (no sign-off section). */
+  async taskSignoff(id: string): Promise<AiStudioTaskSignoff | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_signoff', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async decideQa(id: string, i: AiStudioQaDecisionInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_qa_decide', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The QA decision is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async requestCompletion(id: string, i: AiStudioCompletionRequestInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_completion_request', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async decideCompletion(reviewId: string, i: AiStudioCompletionDecisionInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_completion_decide', { p_review: reviewId, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
   }
   /** 20270414001400: a task's test cases and results; null before the migration (the task window then shows no test section). */
   async taskTests(id: string): Promise<AiStudioTaskTests | null> {

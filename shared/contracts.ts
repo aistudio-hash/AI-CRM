@@ -9587,3 +9587,60 @@ export interface AiStudioTaskEvidence {
 }
 /** POST /ai-studio/test-runs/:runId/evidence: the one signed upload for the file the database booked */
 export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
+// who decides and whether the task is done)
+// ---------------------------------------------------------------------------
+export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
+export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
+export interface AiStudioCriterionMark { text: string; met: boolean }
+/** a QA decision or a completion request (with its decision) */
+export interface AiStudioSignoffRound {
+  id: string;
+  kind: 'QA' | 'COMPLETION';
+  round: number;
+  /** false once a newer one was made: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** a completion request: what the assignee answered */
+  summary: string | null;
+  documentationUpdated: boolean | null;
+  limitations: string | null;
+  /** the acceptance criteria as the decider marked them */
+  criteria: AiStudioCriterionMark[];
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskSignoff {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  /** the stage the task completes from (the one before Done) */
+  lastStage: AiStudioDevStage;
+  open: boolean;
+  needsReview: boolean;
+  needsQa: boolean;
+  needsRelease: boolean;
+  needsApproval: boolean;
+  /** the acceptance criteria, in order (the marks are sent in the same order) */
+  criteria: string[];
+  tests: { required: number; settled: number; results: number };
+  qaPeople: { id: string; name: string }[];
+  canDecideQa: boolean;
+  canRequest: boolean;
+  canDecideCompletion: boolean;
+  /** the latest code review summary, to start the completion summary from */
+  codeSummary: string | null;
+  /** the definition of done for the task's type, against the current request */
+  checks: AiStudioDoneCheck[];
+  /** QA decisions and completion requests, newest first */
+  rounds: AiStudioSignoffRound[];
+  duplicate?: boolean;
+}

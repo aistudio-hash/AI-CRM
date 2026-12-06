@@ -1,6 +1,6 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
@@ -10,7 +10,7 @@ import type {
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
-  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
 import { api } from './client';
 
@@ -113,6 +113,11 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
+  // 20270414001600: the QA decision, the completion and the definition of done (null before the migration)
+  taskSignoff: (id: string) => api.get<AiStudioTaskSignoff | null>(`/ai-studio/tasks/${id}/signoff`),
+  decideQa: (id: string, body: AiStudioQaDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/qa-decision`, body),
+  requestCompletion: (id: string, body: AiStudioCompletionRequestInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/completion`, body),
+  decideCompletion: (reviewId: string, body: AiStudioCompletionDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/completions/${reviewId}/decision`, body),
   /** 20270414001400: a task's test cases and results (null on an older database); the plan; recording a result; the templates */
   taskTests: (id: string) => api.get<AiStudioTaskTests | null>(`/ai-studio/tasks/${id}/tests`),
   addTestCase: (id: string, body: AiStudioTestCaseAddInput) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases`, body),

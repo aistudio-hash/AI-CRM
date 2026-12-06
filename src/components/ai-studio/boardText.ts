@@ -32,6 +32,9 @@ export const dropRefusal = (card: Pick<AiStudioBoardCard, 'taskKey' | 'title' | 
   // 20270414001300: code review is entered by submitting the work and left by the review's decision, both in the task window
   if (columnKey === 'CODE_REVIEW' && card.devStage === 'IN_DEVELOPMENT') return `Open ${name} and submit the work for code review.`;
   if (card.devStage === 'CODE_REVIEW' && columnKey !== 'IN_DEVELOPMENT') return `${name} leaves code review when its review is decided. Open it to review.`;
+  // 20270414001600: Testing is left through the QA decision; Done is the sign-off, both in the task window
+  if (card.devStage === 'TESTING' && columnKey !== 'IN_DEVELOPMENT') return `${name} leaves testing with the QA decision. Open it to record it.`;
+  if (columnKey === 'DONE' && card.devStage !== 'DONE') return `${name} is completed through its sign-off. Open it to ask for the completion or to sign it off.`;
   return card.nextStages.length ? `${name} cannot go to ${columnLabel} from here. Use "Move to" on the card.` : `You cannot move ${name} now.`;
 };
 

@@ -27,6 +27,7 @@ import { TaskLinks } from './TaskLinks';
 import { TaskTickets } from './TaskTickets';
 import { TaskPlan } from './TaskPlan';
 import { TaskReview } from './TaskReview';
+import { TaskSignoff } from './TaskSignoff';
 import { TaskTests } from './TaskTests';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
@@ -121,6 +122,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'view' && task.taskType && <TaskReview taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
           {/* 20270414001400: the test plan and its results (developer-submitted or verified by QA) */}
           {mode === 'view' && task.taskType && <TaskTests taskId={task.id} taskType={task.taskType} version={task.version ?? null} onChanged={workChanged} />}
+          {/* 20270414001600: the QA decision, the completion and the definition of done */}
+          {mode === 'view' && task.taskType && <TaskSignoff taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
           <div><div className="text-xs font-semibold text-slate-500 mb-1">Progress</div><ProgressBar value={task.progress} /></div>
           {mode !== 'details' && <TaskFieldsView task={task} />}
           {task.description && <div><div className="text-xs font-semibold text-slate-500 mb-1">Description</div><p className="text-sm text-slate-700 whitespace-pre-wrap">{task.description}</p></div>}
@@ -248,8 +251,10 @@ const UpdateForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; onD
           <select id="ai-up-status" className={fieldCls} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
             <option value="IN_PROGRESS">In progress</option>
             <option value="ON_HOLD">On hold</option>
-            <option value="COMPLETED">Completed</option>
+            {/* 20270414001600: a typed task is completed through its sign-off (the database refuses it here) */}
+            {!task.taskType && <option value="COMPLETED">Completed</option>}
           </select>
+          {task.taskType && <p className="mt-1 text-xs text-slate-500">To complete this task, use its sign-off at its last stage.</p>}
         </Field>
         <Field label={status === 'COMPLETED' ? 'Progress (100% on completion)' : `Progress: ${progress}%`} htmlFor="ai-up-progress">
           <input id="ai-up-progress" type="range" min={0} max={status === 'COMPLETED' ? 100 : 99} step={5} value={status === 'COMPLETED' ? 100 : progress} disabled={status === 'COMPLETED'}

@@ -538,3 +538,39 @@ API: `GET /ai-studio/tasks/:id/test-evidence` (`{ files, canAddTo }`), `POST /ai
 not switched on.
 Tests: `supabase/tests/ai_studio_test_evidence_test.sql`, `ai_studio_test_evidence.test.ts`, `ui_ai_studio_evidence.test.mjs`, the "AI Studio
 Phase 5c" block of `api_integration.test.ts`.
+
+## QA decision, completion and the definition of done (AI Studio developer management, Phase 5d; migration 20270414001600)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16.4, §16.5, §9.2 (owner's decision D4: the Team Lead or the Managing Director
+approve; a per-task QA reviewer; no new role).
+
+* **The QA decision** (a QA round in `ai_studio_task_reviews`): while a typed task is in Testing, a QA reviewer on the task or its approver,
+  never its assignee, records *Approve QA*, *More testing* (it stays in Testing) or *Return to development* (with the failure details; the
+  approved code review round is marked as no longer applying). Approval needs at least one recorded result, every required test case's latest
+  result Passed or Not applicable, and every acceptance criterion ticked as met (the criteria are stored with the decision). Approved moves the
+  task on (Ready for release), or, when Done is next, it waits in Testing for the completion. When a task enters Testing (by a review, a move or
+  anything else) its QA reviewers are told.
+* **The completion**: at the task's last stage before Done, its assignee asks for it with the implementation summary (started from the latest
+  code review summary), whether the documentation was updated, and the known limitations ("none" is an answer). The task's approver (the Team
+  Lead who gave it, the assignee's Team Lead, the Department Head, an administrator; never the assignee nor the person who asked) approves it,
+  asks for changes (it stays) or returns it to development. For a type without QA the approver ticks the acceptance criteria. A type whose rule
+  needs no approver is completed by the request itself, under the same checks (the assignee then ticks the criteria). A newer request supersedes
+  the earlier one; a request made before the work went back to development cannot be approved.
+* **The definition of done** (`private.ai_studio_done_checks`), for the type's rules: the latest code review round approved since the work last
+  went (back) into development; every required test case passed or not applicable; QA approved since then; deployed (Phase 6 adds "verified"
+  through the release records); the acceptance criteria all met; the summary, the documentation answer and the limitations given. Approval is
+  refused with the list of what is missing. The approver and the time are stored on the round; the history keeps the checks that held.
+* **Moves**: Done is never a plain move of a typed task, and Testing is left through the QA decision (the approver keeps "send back to
+  development"); every other move is as before. The progress form no longer completes a typed task. A task without a type is unchanged.
+* **Screen**: the *Sign-off* section of the task window: where it stands, the definition of done item by item, the QA form, the completion
+  form or the approver's form (whichever the database allows the reader), and the QA decisions and completion requests. The board says that a
+  card dropped on Done or out of Testing is completed or passed in the task window.
+
+API: `GET /ai-studio/tasks/:id/signoff`, `POST /ai-studio/tasks/:id/qa-decision` `{ decision, comments?, criteria?: boolean[], expectedVersion?,
+clientRequestId? }` (201; 200 for the same request again), `POST /ai-studio/tasks/:id/completion` `{ summary, documentationUpdated, limitations,
+criteria?, expectedVersion?, clientRequestId? }` (201; 200 again), `POST /ai-studio/completions/:reviewId/decision` `{ decision, comments?,
+criteria?, expectedVersion? }`. Before the migration the reader answers null (no section) and the writes say the sign-off is not switched on.
+Audit: `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMPLETION_DECIDED`, `AI_STUDIO_TASK_COMPLETED`. Notices:
+`AI_STUDIO_QA_REQUESTED`, `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMPLETION_DECIDED`.
+Tests: `supabase/tests/ai_studio_signoff_test.sql`, `ai_studio_signoff.test.ts`, `ui_ai_studio_signoff.test.mjs`, the "AI Studio Phase 5d" block of
+`api_integration.test.ts` (and the Phase 2b block, which now passes Testing and Done through the sign-off).

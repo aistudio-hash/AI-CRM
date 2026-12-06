@@ -16576,11 +16576,22 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const round2b = (await api('ail1', 'GET', `/ai-studio/tasks/${id2b}/reviews`)).json.data.rounds[0].id as string;
   r = await api('ail1', 'POST', `/ai-studio/reviews/${round2b}/decision`, { decision: 'APPROVED' });
   check(r.status === 200 && r.json.data.devStage === 'TESTING', 'AI Studio stages API: the approved review moves it to TESTING', r);
-  for (const stage of ['READY_FOR_RELEASE', 'DEPLOYED']) {
-    r = await move('ail1', stage);
-    check(r.status === 200 && r.json.data.devStage === stage, `AI Studio stages API: the approver moves it to ${stage}`, r);
-  }
+  // (20270414001600) Testing is left through the QA decision, and Done is the sign-off
+  r = await move('ail1', 'READY_FOR_RELEASE');
+  check(r.status === 422, 'AI Studio stages API: testing is not passed by a move', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/test-runs`, { result: 'PASSED', actualResult: 'The list and its empty state work' });
+  check(r.status === 201, 'AI Studio stages API: the assignee records a test result', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2b}/qa-decision`, { decision: 'APPROVED' });
+  check(r.status === 201 && r.json.data.devStage === 'READY_FOR_RELEASE', 'AI Studio stages API: the approver records the QA decision (no QA reviewer named); on to release', r);
+  r = await move('ail1', 'DEPLOYED');
+  check(r.status === 200 && r.json.data.devStage === 'DEPLOYED', 'AI Studio stages API: the approver moves it to DEPLOYED', r);
   r = await move('ail1', 'DONE', { note: 'Released and checked' });
+  check(r.status === 422, 'AI Studio stages API: Done is not a plain move', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/completion`, { summary: 'The list and its empty state are done.', documentationUpdated: false, limitations: 'none' });
+  check(r.status === 201 && r.json.data.rounds[0].decision === 'PENDING', 'AI Studio stages API: the assignee asks for the completion', r);
+  r = await api('ail1', 'POST', `/ai-studio/completions/${r.json.data.rounds[0].id}/decision`, { decision: 'APPROVED', comments: 'Released and checked' });
+  check(r.status === 200 && r.json.data.devStage === 'DONE', 'AI Studio stages API: the approver signs it off', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
   check(r.status === 200 && r.json.data.devStage === 'DONE' && r.json.data.status === 'COMPLETED' && r.json.data.progress === 100,
     'AI Studio stages API: the approver completes it', r);
   r = await move('aim1', 'IN_DEVELOPMENT', { note: 'I want to change it' });
@@ -17363,6 +17374,78 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 403, 'AI Studio evidence API: another department reads none', r);
   r = await api(null, 'GET', `/ai-studio/tasks/${id5c}/test-evidence`);
   check(r.status === 401, 'AI Studio evidence API: not for visitors', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion request and its sign-off, the definition of done
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 5d sign-off task', taskType: 'FEATURE', dueDate: '2099-07-04',
+    acceptanceCriteria: ['The report opens on a phone'], clientRequestId: 'api-5d-request-0001' });
+  check(r.status === 201, 'AI Studio sign-off API: a feature with one acceptance criterion', r);
+  const id5d = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/people`, { profileId: m5, role: 'QA' });
+  check(r.status === 200 || r.status === 201, 'AI Studio sign-off API: a QA reviewer is put on it', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
+  check(r.status === 200 && r.json.data.checks.map((c: { key: string }) => c.key).join() === 'CODE_REVIEW,TESTS,QA,CRITERIA,DEPLOYED,SUMMARY,DOCUMENTATION,LIMITATIONS'
+    && r.json.data.lastStage === 'DEPLOYED' && r.json.data.canRequest === false, 'AI Studio sign-off API: the assignee reads the definition of done', r);
+  r = await api('aim2', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
+  check(r.status === 404, 'AI Studio sign-off API: a member not on the task is told it does not exist', r);
+  r = await api('a', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
+  check(r.status === 403, 'AI Studio sign-off API: another department is refused', r);
+  r = await api(null, 'GET', `/ai-studio/tasks/${id5d}/signoff`);
+  check(r.status === 401, 'AI Studio sign-off API: not for visitors', r);
+  await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/move`, { stage: 'IN_DEVELOPMENT' });
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/reviews`, { summary: 'The report and its phone layout are done.' });
+  r = await api('ail1', 'POST', `/ai-studio/reviews/${r.json.data.rounds[0].id}/decision`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.devStage === 'TESTING', 'AI Studio sign-off API: the approved review moves it to Testing', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_QA_REQUESTED'`, [id5d, m5])).rows[0].n === 1,
+    'AI Studio sign-off API: the QA reviewer is told it is ready for QA');
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [true] });
+  check(r.status === 403, 'AI Studio sign-off API: the assignee cannot pass QA on their own work', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [true] });
+  check(r.status === 422 && /Record at least one test result/.test(r.json.error.message), 'AI Studio sign-off API: approving needs a recorded result', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'CHANGES_REQUESTED' });
+  check(r.status === 422, 'AI Studio sign-off API: more testing needs remarks', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [true], taskId: id5d });
+  check(r.status === 422, 'AI Studio sign-off API: nothing else is taken from the browser', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/test-runs`, { result: 'PASSED', actualResult: 'Opened on a phone and a laptop' });
+  check(r.status === 201, 'AI Studio sign-off API: the assignee records a result', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [false] });
+  check(r.status === 422 && /Every acceptance criterion must be met/.test(r.json.error.message), 'AI Studio sign-off API: approval needs every criterion met', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [true], clientRequestId: 'api-5d-qa-000001' });
+  check(r.status === 201 && r.json.data.devStage === 'READY_FOR_RELEASE', 'AI Studio sign-off API: the QA reviewer approves; on to release', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/qa-decision`, { decision: 'APPROVED', criteria: [true], clientRequestId: 'api-5d-qa-000001' });
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio sign-off API: the same decision again is recorded once', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/move`, { stage: 'DEPLOYED' });
+  check(r.status === 200, 'AI Studio sign-off API: deployed', r);
+  const ask = { summary: 'The report and its phone layout are done.', documentationUpdated: true, limitations: 'none', clientRequestId: 'api-5d-ask-000001' };
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/completion`, { summary: ask.summary, limitations: 'none' });
+  check(r.status === 422, 'AI Studio sign-off API: the documentation must be answered', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5d}/completion`, ask);
+  check(r.status === 403, 'AI Studio sign-off API: only the assignee asks', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/completion`, ask);
+  check(r.status === 201 && r.json.data.rounds[0].kind === 'COMPLETION' && r.json.data.checks.every((c: { ok: boolean }) => c.ok),
+    'AI Studio sign-off API: the assignee asks; every check holds', r);
+  const req5d = r.json.data.rounds[0].id as string;
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/completion`, ask);
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio sign-off API: the same request again is made once', r);
+  r = await api('aim1', 'POST', `/ai-studio/completions/${req5d}/decision`, { decision: 'APPROVED' });
+  check(r.status === 403, 'AI Studio sign-off API: nobody signs off their own work', r);
+  r = await api('aim5', 'POST', `/ai-studio/completions/${req5d}/decision`, { decision: 'APPROVED' });
+  check(r.status === 403, 'AI Studio sign-off API: the QA reviewer does not sign it off', r);
+  r = await api('ail1', 'POST', `/ai-studio/completions/${req5d}/decision`, { decision: 'APPROVED', approvedBy: m5 });
+  check(r.status === 422, 'AI Studio sign-off API: the approver is never taken from the browser', r);
+  r = await api('ail1', 'POST', `/ai-studio/completions/${req5d}/decision`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.devStage === 'DONE', 'AI Studio sign-off API: the approver signs it off: Done', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id5d}`);
+  check(r.status === 200 && r.json.data.status === 'COMPLETED' && r.json.data.completionNote === ask.summary, 'AI Studio sign-off API: completed, with the summary', r);
+  check((await db.query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action = 'AI_STUDIO_TASK_COMPLETED'`, [id5d])).rows[0].n === 1
+    && (await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_COMPLETION_DECIDED'`, [id5d, m1])).rows[0].n === 1,
+    'AI Studio sign-off API: on the audit trail; the assignee is told');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
