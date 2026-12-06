@@ -244,3 +244,45 @@ Functions: `office_locations_list`, `office_location_history`, `office_location_
 attendance module does), not through the API.
 
 Tests: `supabase/tests/attendance_office_locations_test.sql`, `supabase/tests/office_geo.test.ts`, `supabase/tests/ui_office_locations.test.mjs`.
+
+## Work arrangements (migration 20270413000100)
+
+Phase 3 of the office geofence plan. It records **where each employee is meant to work**. **Arrangements are not used by Punch In /
+Punch Out yet**: nothing changes for employees. Anyone without one is "not configured", punches exactly as today, and is never marked absent
+for it.
+
+**Where.** Attendance → **Work arrangements** (company HR and the Super Admin).
+
+**Who.** Company HR staff (the HR department, not recruiters) and the Super Admin see and set arrangements (`private.is_hr_staff()`).
+A Department HR, such as HR (Digitree), cannot (owner's decision: company HR only). Nobody sets their own: another HR member does.
+
+| Arrangement | Meaning |
+| --- | --- |
+| One office | Works from one office. |
+| Several offices | Works from any of the chosen offices. |
+| Hybrid | At the office on some weekdays, from home on the weekdays chosen. |
+| Work from home | Every day from home. No office. |
+| Field | Field Sales. Follows the office rule at an optional home office unless field duty is granted for the day (a later phase). "May punch out in the field" is a standing permission for named field staff. |
+
+**Rules.**
+
+* **Nobody is set automatically.** The list opens on the people who are not configured. The Digitree → Pune suggestion only filters the
+  list and fills in the bulk form; HR ticks each person.
+* **A change starts on a date**, from today up to a year ahead. The version in force is closed the day before; a version that had not
+  started yet is marked replaced. Nothing is deleted and past days are never rewritten. **History** shows every version, who set it and why.
+* **Remove the arrangement** makes a person "not configured" again from a date.
+* **Bulk:** tick people, choose the arrangement, press **Check** (shows each person's current arrangement and the result, and saves
+  nothing), then **Save**. A batch is all or nothing: if anyone cannot be included, nobody is changed. A retried batch is not applied twice.
+* An office that is not confirmed and switched on (Offices tab) is shown as "Not checked yet". Until it is, its people count as not
+  configured for checks.
+* Per-person enforcement is always "shadow", and checking the location of people who work from home is off (owner's decisions). The
+  screen cannot change either.
+
+Every version and every batch is in the audit log (`ATTENDANCE_POLICY_SET`, `ATTENDANCE_POLICY_CLEARED`, `ATTENDANCE_POLICY_BULK_SET`).
+
+Functions: `attendance_policies_list`, `attendance_policy_history`, `attendance_policy_set`, `attendance_policy_clear`,
+`attendance_policies_bulk_set`. The screen calls them directly, as the rest of the attendance module does. `private.attendance_policy_for(profile, day)`
+works out the mode for a day (office, remote or not configured) for the punch check of phase 4.
+
+Tests: `supabase/tests/attendance_work_arrangements_test.sql`, `supabase/tests/work_arrangement_rules.test.ts`,
+`supabase/tests/ui_work_arrangements.test.mjs`.

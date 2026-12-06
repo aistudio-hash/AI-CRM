@@ -1,6 +1,6 @@
 # Attendance: office geofence, work from home, hybrid and field duty — audit and plan
 
-Status: **PLAN; phase 2 (office register, mode OFF) built on branch `claude/attendance-offices`, see §27.** Written 6 December 2026 from a
+Status: **PLAN; phase 2 (office register, mode OFF) merged; phase 3 (work arrangements) built on branch `claude/attendance-policies`, see §27.** Written 6 December 2026 from a
 read-only audit of `staging` at `2ceb773`. No migration, setting, deployment or production record was touched. Every statement below is marked:
 
 * **[verified]** read in the code or the latest migration (file and line given);
@@ -978,8 +978,9 @@ An out-of-scope id returns `NOT_FOUND`.
 | Phase | State | Pull request | Notes |
 | --- | --- | --- | --- |
 | 1. Audit and plan | **Done** (this document) | — | Read-only. Nothing executed against any database |
-| 2. Office register (mode OFF) | **Built, in review** | branch `claude/attendance-offices` | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
-| 3–12 | Not started | — | Q4–Q11 answered (§24); phase 3 (policies) in progress. Biometric (§24 Q3) still unknown |
+| 2. Office register (mode OFF) | **Merged into staging** | #431 | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
+| 3. Work arrangements (policies, bulk, "not configured") | **Built, in review** | branch `claude/attendance-policies` | Migration `20270413000100_attendance_work_arrangements.sql` (to run by hand). Versions from a date, bulk with a dry run, clearing, `private.attendance_policy_for`. Company HR only. Enforcement fixed at SHADOW, remote location verification off. Punch functions unchanged. Tests: SQL 80 checks, `work_arrangement_rules` unit 30, `ui_work_arrangements` browser 27 |
+| 4–12 | Not started | — | Phase 4 (verification inside punches, SHADOW) next. Biometric (§24 Q3) still unknown |
 
 **Validated facts a later agent can rely on** (re-check the latest migration before changing anything):
 * The punch write path is direct RPC. The only write functions are `attendance_punch_in`, `attendance_punch_out` (also used by
@@ -990,5 +991,16 @@ An out-of-scope id returns `NOT_FOUND`.
 * No payroll reads attendance.
 * `hr_attendance_register` already reserves a `geofence` field (null).
 
-**Exact next step:** phase 2 is merged; once its migration is run, someone confirms the Ulwe and Pune pins (Attendance → Offices). Then
-build phase 3 (employee policies, set by company HR only) on a new branch from `staging`.
+**Exact next step:** run the migrations of phases 2 and 3, confirm the Ulwe and Pune pins (Attendance → Offices) and let HR set the
+arrangements. Then build phase 4 (the check inside Punch In / Punch Out, SHADOW only) on a new branch from `staging`.
+
+**Phase 3 decisions [decision]:**
+* Like the Offices tab, the Work arrangements tab calls its functions directly, not through Hono routes: every rule is in the database
+  function, and the form's checks are one shared module (`src/lib/workArrangementRules.ts`) with a unit test that mirrors the database's
+  messages.
+* A change can start today or up to a year ahead, never in the past. A version that had not started is marked superseded instead of
+  being deleted. A version that started today and is replaced the same day is superseded too (no punch reads it yet).
+* No overlapping versions is enforced by the writing functions under a per-person advisory lock, not by a `btree_gist` exclusion
+  constraint (whether self-hosted Supabase has that extension is unknown).
+* Nobody sets their own arrangement. Offices that are not confirmed and switched on make a person "not configured" for checks.
+* Enforcement per person is always SHADOW and `remote_location_verification` always false; the columns exist for phases 4 and 11.
