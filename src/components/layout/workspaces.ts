@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal
 } from 'lucide-react';
 
 /**
@@ -18,7 +18,9 @@ export type WorkspaceId =
   | 'calendar' | 'subscriptions' | 'invoices' | 'service-delivery' | 'daily-reports' | 'demo-languages' | 'chat' | 'notifications'
   | 'raise-issue' | 'settings' | 'add-lead'
   // Telecaller (pull request 1.2)
-  | 'calling-lists' | 'my-leads' | 'my-performance';
+  | 'calling-lists' | 'my-leads' | 'my-performance'
+  // managers (pull requests 1.3, 1.4)
+  | 'lead-assignment' | 'team-tasks' | 'team' | 'reports' | 'sales-settings';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -47,5 +49,10 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   // the contact sheets a Department Head gives a Telecaller to call (was "Tasks" on the Telecaller's menu)
   'calling-lists': { label: 'Calling lists', segment: 'calling-lists', icon: PhoneOutgoing },
   'my-leads': { label: 'My leads', segment: 'my-leads', icon: Target },
-  'my-performance': { label: 'My performance', segment: 'my-performance', icon: Headphones }
+  'my-performance': { label: 'My performance', segment: 'my-performance', icon: Headphones },
+  'lead-assignment': { label: 'Lead assignment', segment: 'lead-assignment', icon: FileUp },
+  'team-tasks': { label: 'Team tasks', segment: 'team-tasks', icon: ClipboardCheck },
+  team: { label: 'Team', segment: 'team', icon: UsersRound },
+  reports: { label: 'Reports', segment: 'reports', icon: TrendingUp },
+  'sales-settings': { label: 'Sales settings', segment: 'sales-settings', icon: SlidersHorizontal }
 };
