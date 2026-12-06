@@ -17743,9 +17743,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'I do not want it' });
   check(r.status === 403, 'AI Studio cancel API: the assignee is refused', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: ' no ' });
-  check(r.status === 400, 'AI Studio cancel API: a reason of at least 3 characters', r);
+  check(r.status === 422, 'AI Studio cancel API: a reason of at least 3 characters', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', status: 'CANCELLED' });
-  check(r.status === 400, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
+  check(r.status === 422, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', expectedVersion: v8a + 100 });
   check(r.status === 409, 'AI Studio cancel API: an old version is refused', r);
   r = await api('ail2', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
@@ -17806,9 +17806,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ail1', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8 });
   check(r.status === 403, 'AI Studio scorecard API: a Team Lead does not change the draft', r);
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { ...weights, delivery: 35 }, teamTarget: 8 });
-  check(r.status === 400, 'AI Studio scorecard API: the weights add up to 100', r);
+  check(r.status === 422, 'AI Studio scorecard API: the weights add up to 100', r);
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8, status: 'APPROVED' });
-  check(r.status === 400, 'AI Studio scorecard API: no approval from here', r);
+  check(r.status === 422, 'AI Studio scorecard API: no approval from here', r);
   r = await api('sa', 'GET', '/ai-studio/scorecard');
   const rev = r.json.data.policies.find((p: { status: string }) => p.status === 'DRAFT').revision as number;
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 6, note: 'API check', expectedRevision: rev });
@@ -17826,9 +17826,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'GET', `/ai-studio/scorecard/preview?from=${from}&to=${today}`);
   check(r.status === 403, 'AI Studio scorecard API: a member does not preview', r);
   r = await api('ail1', 'GET', `/ai-studio/scorecard/preview?from=${today}&to=${from}`);
-  check(r.status === 400, 'AI Studio scorecard API: a period that ends before it starts is refused', r);
+  check(r.status === 422, 'AI Studio scorecard API: a period that ends before it starts is refused', r);
   r = await api('ail1', 'GET', '/ai-studio/scorecard/preview?from=2026-01-01&to=2026-06-30');
-  check(r.status === 400, 'AI Studio scorecard API: more than 93 days is refused', r);
+  check(r.status === 422, 'AI Studio scorecard API: more than 93 days is refused', r);
   // the draft back as the migration seeds it (other checks may read it)
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { delivery: 25, quality: 25, testing: 20, ownership: 10, team: 10, documentation: 10 }, teamTarget: 8,
     note: 'The brief\'s weights, stored as a draft (D7). The current automatic score keeps running.' });
