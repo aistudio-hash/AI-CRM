@@ -83,7 +83,7 @@ Every function checks the caller in the database. A BA reads and changes only co
 
 `supabase/tests/telecaller_ba_sync_test.sql` (database: link, hand-over, no duplicates, status mapping, notifications, cards, access), `telecaller_ba_sync.test.ts` (unit: words, routing, validation), the "Telecaller ⇄ Business Associate synchronisation" block of `api_integration.test.ts`, `ui_book_demo.test.mjs` (My Demos at phone width) and `supabase/tests/e2e/run-telecaller-ba-sync.sh` (two signed-in browsers, Realtime, screenshots).
 
-## Hand-overs go to Business Associates only (migration 20270411000100, December 2026)
+## Hand-overs go to Business Associates only (migration 20270411000200, December 2026)
 
 The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
 

@@ -58,7 +58,7 @@ export class BusinessAssociateService {
   baLinks(): Promise<TelecallerBaLink[]> { return this.repo.baLinks(); }
   setBaLink(telecallerId: unknown, body: unknown) { return this.repo.setBaLink(parse(uuidSchema, telecallerId), parse(telecallerBaLinkSchema, body).baId); }
   assignees(): Promise<BaAssignee[]> { return this.repo.assignees(); }
-  // the open hand-overs Sales Executives still hold (20270411000100); the database decides whose the caller may see
+  // the open hand-overs Sales Executives still hold (20270411000200); the database decides whose the caller may see
   heldBySalesExecutives(): Promise<BaHeldHandover[]> { return this.repo.heldBySalesExecutives(); }
   convertLead(leadId: unknown, body: unknown) {
     const i = parse(baConvertSchema, body ?? {});
