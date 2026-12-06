@@ -11,7 +11,7 @@ import {
   aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
-  aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema,
+  aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -87,6 +87,9 @@ export class AiStudioService {
   board(projectId: string, query: unknown): Promise<AiStudioBoard | null> { return this.repo.board(parse(uuidSchema, projectId), parse(aiStudioBoardQuerySchema, query)); }
   // 20270414001100: workload and capacity (whom the caller sees is the database's; the hours of a day are the Managing Director's)
   workload(query: unknown): Promise<AiStudioCapacity | null> { return this.repo.workload(parse(aiStudioWorkloadQuerySchema, query)); }
+  // 20270414001200: the backlog without an assignee (who may add and give is the database's)
+  addBacklog(projectId: string, body: unknown): Promise<AiStudioTaskCreated> { return this.repo.addBacklog(parse(uuidSchema, projectId), parse(aiStudioBacklogAddSchema, body)); }
+  assignBacklog(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.assignBacklog(parse(uuidSchema, id), parse(aiStudioBacklogAssignSchema, body)); }
   saveWorkloadSettings(body: unknown): Promise<{ hoursPerDay: number }> { return this.repo.saveWorkloadSettings(parse(aiStudioWorkloadSettingsSchema, body).hoursPerDay); }
   createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
     const i = parse(aiStudioMilestoneSchema, body);

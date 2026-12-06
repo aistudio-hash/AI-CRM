@@ -8,6 +8,7 @@ import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
 import { TaskDialog } from './AiStudioTasks';
+import { AddBacklogDialog, AssignBacklogDialog } from './BacklogDialogs';
 import {
   EMPTY_BOARD_FILTERS, activeFilters, boardQuery, boardSummary, cardFacts, columnOf, dropMove, dropRefusal, isBoard, moreCount, moveLabel, nextLimit,
   type BoardFilterDraft
@@ -26,8 +27,8 @@ import { PRIORITY_LABELS, PriorityBadge, dateText, useLoad } from './ui';
 const DRAG_TYPE = 'application/x-ai-studio-task';
 
 const BoardCard: React.FC<{
-  card: AiStudioBoardCard; busy: boolean; onOpen: () => void; onMove: (o: AiStudioNextStage) => void; draggable: boolean;
-}> = ({ card, busy, onOpen, onMove, draggable }) => {
+  card: AiStudioBoardCard; busy: boolean; onOpen: () => void; onMove: (o: AiStudioNextStage) => void; draggable: boolean; onAssign: () => void;
+}> = ({ card, busy, onOpen, onMove, draggable, onAssign }) => {
   const facts = cardFacts(card, dateText);
   return (
     <li className={`rounded-lg border bg-white p-2.5 shadow-sm ${card.blocked ? 'border-rose-200' : card.overdue ? 'border-amber-200' : 'border-slate-200'}`}
@@ -46,7 +47,10 @@ const BoardCard: React.FC<{
         {card.devStage === 'PLANNING' || card.devStage === 'DEPLOYED' ? <StageBadge stage={card.devStage} /> : null}
         {card.taskType && <span className="text-slate-500">{AI_STUDIO_TASK_TYPE_LABELS[card.taskType] ?? card.taskType}</span>}
       </div>
-      <p className="mt-1 text-xs text-slate-600">{card.assigneeName ?? 'No one'}{card.progress ? ` · ${card.progress}%` : ''}</p>
+      <p className="mt-1 text-xs text-slate-600">
+        {card.assigneeId ? card.assigneeName ?? 'No one' : <span className="font-semibold text-slate-500" data-testid="board-unassigned">Not assigned</span>}
+        {card.progress ? ` · ${card.progress}%` : ''}
+      </p>
       {facts.length > 0 && (
         <p className="mt-0.5 text-[11px] text-slate-500">
           {facts.map((f, i) => (
@@ -63,6 +67,10 @@ const BoardCard: React.FC<{
             {card.nextStages.map((o, i) => <option key={`${o.stage}-${o.back}`} value={i}>{moveLabel(o)}</option>)}
           </select>
         </label>
+      )}
+      {/* 20270414001200: an item nobody has is given to a person, not moved */}
+      {card.canAssign && (
+        <button type="button" className={`${ghostBtn} mt-2 w-full !py-1 text-xs`} disabled={busy} onClick={onAssign} data-testid="board-assign">Give to…</button>
       )}
     </li>
   );
@@ -90,8 +98,8 @@ const NoteDialog: React.FC<{ card: AiStudioBoardCard; option: AiStudioNextStage;
 
 const Column: React.FC<{
   column: AiStudioBoardColumn; shown: boolean; busy: string; onOpen: (id: string) => void; onMove: (c: AiStudioBoardCard, o: AiStudioNextStage) => void;
-  onDropCard: (id: string, column: AiStudioBoardColumn) => void; onMore: () => void;
-}> = ({ column, shown, busy, onOpen, onMove, onDropCard, onMore }) => {
+  onDropCard: (id: string, column: AiStudioBoardColumn) => void; onMore: () => void; onAssign: (c: AiStudioBoardCard) => void; onAdd?: () => void;
+}> = ({ column, shown, busy, onOpen, onMove, onDropCard, onMore, onAssign, onAdd }) => {
   const [over, setOver] = useState(false);
   const more = moreCount(column);
   return (
@@ -103,10 +111,15 @@ const Column: React.FC<{
       <h3 className="flex items-center justify-between gap-2 px-3 pt-3 text-xs font-bold uppercase tracking-wide text-slate-600">
         {column.label}<span className="rounded-full bg-white px-2 py-0.5 text-[11px] text-slate-600 ring-1 ring-slate-200" data-testid="board-count">{column.count}</span>
       </h3>
+      {onAdd && (
+        <button type="button" className="mx-3 mt-2 rounded-lg border border-dashed border-slate-300 px-2 py-1.5 text-xs font-semibold text-blue-700 hover:bg-white" onClick={onAdd}
+          data-testid="board-add-backlog">+ Add to the backlog</button>
+      )}
       <ul className="flex min-h-[4rem] flex-col gap-2 p-3">
         {column.cards.length === 0 && <li className="text-xs text-slate-400">No task</li>}
         {column.cards.map(c => (
-          <BoardCard key={c.id} card={c} busy={busy === c.id} draggable={c.nextStages.length > 0} onOpen={() => onOpen(c.id)} onMove={o => onMove(c, o)} />
+          <BoardCard key={c.id} card={c} busy={busy === c.id} draggable={c.nextStages.length > 0} onOpen={() => onOpen(c.id)} onMove={o => onMove(c, o)}
+            onAssign={() => onAssign(c)} />
         ))}
       </ul>
       {more > 0 && (
@@ -129,6 +142,8 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
   const [error, setError] = useState('');
   const [asking, setAsking] = useState<{ card: AiStudioBoardCard; option: AiStudioNextStage } | null>(null);
   const [opened, setOpened] = useState('');
+  const [adding, setAdding] = useState(false);
+  const [giving, setGiving] = useState<AiStudioBoardCard | null>(null);
   const cards = useMemo(() => new Map((data?.columns ?? []).flatMap(c => c.cards.map(x => [x.id, x] as const))), [data]);
   const set = <K extends keyof BoardFilterDraft>(k: K, v: BoardFilterDraft[K]) => { setFilters(f => ({ ...f, [k]: v })); setLimits({}); };
 
@@ -182,6 +197,7 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
               <label className="text-xs font-semibold text-slate-600">Person
                 <select className={`${fieldCls} mt-1`} value={filters.assignee} onChange={e => set('assignee', e.target.value)} data-testid="board-filter-person">
                   <option value="">Everyone</option>
+                  {(data.unassigned || filters.assignee === 'NONE') ? <option value="NONE">Not assigned</option> : null}
                   {data.people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </label>
@@ -223,7 +239,8 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
               {data.columns.map(c => (
                 <Column key={c.key} column={c} shown={c.key === phoneColumn} busy={busy} onOpen={setOpened}
                   onMove={(card, o) => void move(card, o)} onDropCard={dropped}
-                  onMore={() => setLimits(l => ({ ...l, [c.key]: nextLimit(c) }))} />
+                  onMore={() => setLimits(l => ({ ...l, [c.key]: nextLimit(c) }))}
+                  onAssign={setGiving} onAdd={c.key === 'BACKLOG' && data.canAddBacklog ? () => setAdding(true) : undefined} />
               ))}
             </div>
           </>
@@ -234,6 +251,14 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
           onCancel={() => { setAsking(null); setError(''); }} onSave={note => void move(asking.card, asking.option, note)} />
       )}
       {opened && <TaskDialog id={opened} onClose={() => setOpened('')} onChanged={board.reload} />}
+      {adding && data && (
+        <AddBacklogDialog projectId={projectId} projectName={data.projectName} onClose={() => setAdding(false)}
+          onAdded={() => { setAdding(false); setPhoneColumn('BACKLOG'); board.reload(); }} />
+      )}
+      {giving && (
+        <AssignBacklogDialog projectId={projectId} card={giving} onClose={() => setGiving(null)}
+          onAssigned={() => { setGiving(null); board.reload(); }} />
+      )}
     </Card>
   );
 };

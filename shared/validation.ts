@@ -5059,7 +5059,8 @@ const boardBlank = (v: unknown) => (v === '' ? undefined : v);
 /** the query string of GET /ai-studio/projects/:id/board; `limits` is "TESTING:100,DONE:150" (a column shows 1 to 500 cards) */
 export const aiStudioBoardQuerySchema = z.object({
   sprint: z.preprocess(boardBlank, z.union([z.literal('NONE'), uuidSchema]).optional()),
-  assignee: z.preprocess(boardBlank, uuidSchema.optional()),
+  /** a person, or 'NONE' for the items nobody has (20270414001200) */
+  assignee: z.preprocess(boardBlank, z.union([z.literal('NONE'), uuidSchema]).optional()),
   type: z.preprocess(boardBlank, z.enum(AI_STUDIO_TASK_TYPES).optional()),
   priority: z.preprocess(boardBlank, z.enum(AI_STUDIO_PRIORITIES).optional()),
   blocked: boardFlag.optional(),
@@ -5095,6 +5096,20 @@ export const aiStudioWorkloadSettingsSchema = z.object({
     .refine(h => Number.isInteger(h * 2), 'Give the hours in half hours.')
 }).strict();
 export type AiStudioWorkloadSettingsInput = z.infer<typeof aiStudioWorkloadSettingsSchema>;
+
+// AI Studio Phase 4d (migration 20270414001200): the backlog without an assignee (D13; the database checks everything again)
+/** POST /ai-studio/projects/:id/backlog: a task's fields without an assignee (the project comes from the address) */
+export const aiStudioBacklogAddSchema = aiStudioTaskCreateSchema.omit({ projectId: true, assigneeId: true })
+  .extend(aiStudioTaskFieldsSchema.shape)
+  .extend({ clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional() })
+  .strict();
+export type AiStudioBacklogAddInput = z.infer<typeof aiStudioBacklogAddSchema>;
+/** POST /ai-studio/tasks/:id/assign: give an item nobody has to a person, with the version the screen loaded */
+export const aiStudioBacklogAssignSchema = z.object({
+  assigneeId: uuidSchema,
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type AiStudioBacklogAssignInput = z.infer<typeof aiStudioBacklogAssignSchema>;
 
 
 

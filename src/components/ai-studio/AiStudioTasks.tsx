@@ -21,6 +21,7 @@ import { AssigneePicker, CrossTeamBadge, WorkloadSummary } from './AssigneePicke
 import { notifyAiStudioChanged, usePendingAiStudio, useAiStudioChanged } from './aiStudioEvents';
 import { TaskReportsPanel } from './TaskReportsPanel';
 import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
+import { AssignBacklogDialog } from './BacklogDialogs';
 import { BlockedBadge, TaskWork } from './TaskWork';
 import { TaskLinks } from './TaskLinks';
 import { TaskTickets } from './TaskTickets';
@@ -64,6 +65,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   const { data: loaded, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
   const task = loaded && loaded.id === id ? loaded : null;
   const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
+  const [giving, setGiving] = useState(false);
   const openTask = (next: string) => { if (next !== id) { setTrail(t => [...t, next]); setMode('view'); } };
   const back = () => { setTrail(t => t.slice(0, -1)); setMode('view'); };
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
@@ -86,7 +88,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   // Escape inside the delete confirmation closes only the confirmation
   const close = () => { if (!document.querySelector('[data-testid="app-dialog-layer"]')) onClose(); };
   return (
-    <Dialog title={task?.title ?? 'Task'} description={task ? `${task.taskKey ? `${task.taskKey} · ` : ''}${task.projectName} · assigned to ${task.assigneeName}` : undefined} onClose={close} wide>
+    <Dialog title={task?.title ?? 'Task'} description={task ? `${task.taskKey ? `${task.taskKey} · ` : ''}${task.projectName} · ${task.assigneeId ? `assigned to ${task.assigneeName}` : 'in the backlog, not assigned yet'}` : undefined} onClose={close} wide>
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {!task && !error && <Spinner label="Loading the task…" />}
       {trail.length > 0 && <button type="button" className={`${ghostBtn} mb-3`} onClick={back} data-testid="task-back">← Back to the previous task</button>}
@@ -133,7 +135,10 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
-              {task.canReassign && <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>}
+              {/* 20270414001200: an item nobody has is given from the backlog; a task with an assignee is reassigned */}
+              {task.canReassign && (task.assigneeId
+                ? <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>
+                : <button type="button" className={primaryBtn} onClick={() => setGiving(true)} data-testid="ai-task-give">Give to…</button>)}
               {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
@@ -148,6 +153,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'edit' && <EditForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'details' && <TaskDetailsForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'reassign' && <ReassignForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
+          {giving && <AssignBacklogDialog projectId={task.projectId} card={{ id: task.id, version: task.version ?? null, title: task.title, taskKey: task.taskKey ?? null }} onClose={() => setGiving(false)} onAssigned={() => { setGiving(false); workChanged(); }} />}
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">History</h3>
             <Paged items={task.history} noun="entries">{rows => (
@@ -470,7 +476,7 @@ export const TaskList: React.FC<{
                     {t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}
                   </td>
                   <td className={tdCls}>{t.projectName}{t.ownerTeam ? <span className="block text-xs text-slate-500">{t.ownerTeam}{t.assignedByName ? ` · by ${t.assignedByName}` : ''}</span> : null}</td>
-                  {team && <td className={tdCls}>{t.assigneeName}</td>}
+                  {team && <td className={tdCls}>{t.assigneeId ? t.assigneeName : <span className="text-slate-500">Not assigned</span>}</td>}
                   <td className={tdCls}>{dateText(t.assignedAt)}</td>
                   <td className={tdCls}>
                     <span className={t.overdue ? 'text-rose-700 font-bold inline-flex items-center gap-1' : ''}>{t.overdue && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}{dateText(t.dueDate)}</span>

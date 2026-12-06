@@ -1376,6 +1376,9 @@ export const aiStudioController = {
   // 20270414001100: workload and capacity
   workload: (async ctx => ok(await svc(ctx).aiStudio.workload(ctx.req.query))) as Handler,
   saveWorkloadSettings: (async ctx => ok(await svc(ctx).aiStudio.saveWorkloadSettings(ctx.req.body))) as Handler,
+  // 20270414001200: the backlog without an assignee
+  addBacklog: (async ctx => { const r = await svc(ctx).aiStudio.addBacklog(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  assignBacklog: (async ctx => ok(await svc(ctx).aiStudio.assignBacklog(ctx.params.id, ctx.req.body))) as Handler,
   createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,
   updateMilestone: (async ctx => ok(await svc(ctx).aiStudio.updateMilestone(ctx.params.milestoneId, ctx.req.body))) as Handler,
   setMilestoneStatus: (async ctx => ok(await svc(ctx).aiStudio.setMilestoneStatus(ctx.params.milestoneId, ctx.req.body))) as Handler,

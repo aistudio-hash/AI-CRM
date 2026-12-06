@@ -8,7 +8,7 @@ import type {
 } from '../../../shared/contracts';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../../shared/validation';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -103,6 +103,9 @@ export const aiStudioApi = {
     return api.get<AiStudioCapacity | null>(`/ai-studio/workload${qs ? `?${qs}` : ''}`);
   },
   saveWorkloadSettings: (hoursPerDay: number) => api.patch<{ hoursPerDay: number }>('/ai-studio/workload/settings', { hoursPerDay }),
+  /** 20270414001200: an item in the project's backlog that nobody has yet; giving it to a person (the database decides who may) */
+  addBacklog: (projectId: string, item: AiStudioBacklogAddInput) => api.post<AiStudioTaskCreated>(`/ai-studio/projects/${projectId}/backlog`, item),
+  assignBacklog: (id: string, assigneeId: string, expectedVersion?: number) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/assign`, { assigneeId, expectedVersion }),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
   setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),

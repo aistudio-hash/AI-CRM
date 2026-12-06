@@ -467,6 +467,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/projects/:id/board', handler: aiStudio.board },
   { method: 'GET', path: '/ai-studio/workload', handler: aiStudio.workload },
   { method: 'PATCH', path: '/ai-studio/workload/settings', handler: aiStudio.saveWorkloadSettings },
+  { method: 'POST', path: '/ai-studio/projects/:id/backlog', handler: aiStudio.addBacklog },
+  { method: 'POST', path: '/ai-studio/tasks/:id/assign', handler: aiStudio.assignBacklog },
   { method: 'POST', path: '/ai-studio/projects/:id/milestones', handler: aiStudio.createMilestone },
   { method: 'PATCH', path: '/ai-studio/milestones/:milestoneId', handler: aiStudio.updateMilestone },
   { method: 'POST', path: '/ai-studio/milestones/:milestoneId/status', handler: aiStudio.setMilestoneStatus },
