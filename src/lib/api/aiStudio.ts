@@ -1,11 +1,12 @@
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
-import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput } from '../../../shared/validation';
+import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -67,6 +68,19 @@ export const aiStudioApi = {
   /** 20270414000300: the rules per task type; null on an older database. */
   typeRules: () => api.get<AiStudioTypeRule[] | null>('/ai-studio/type-rules'),
   saveTypeRule: (type: string, r: AiStudioTypeRuleInput) => api.patch<AiStudioTypeRule>(`/ai-studio/type-rules/${type}`, r),
+  /** 20270414000400: the people on a task (the Team Lead who gave it, the Department Head). */
+  addTaskPerson: (id: string, p: AiStudioTaskPersonInput) => api.post<AiStudioTaskPersonChange>(`/ai-studio/tasks/${id}/people`, p),
+  removeTaskPerson: (id: string, p: AiStudioTaskPersonInput) => api.delete<AiStudioTaskPersonChange>(`/ai-studio/tasks/${id}/people/${p.profileId}/${p.role}`),
+  /** 20270414000400: the checklist (kept by the assignee and the Team Lead, ticked by the people on the task). */
+  addChecklistItem: (id: string, text: string) => api.post<AiStudioChecklistItem>(`/ai-studio/tasks/${id}/checklist`, { text }),
+  setChecklistItem: (itemId: string, done: boolean) => api.patch<AiStudioChecklistItem>(`/ai-studio/checklist/${itemId}`, { done }),
+  removeChecklistItem: (itemId: string) => api.delete<{ removed: boolean }>(`/ai-studio/checklist/${itemId}`),
+  /** 20270414000400: blockers and notes. */
+  raiseBlocker: (id: string, b: AiStudioBlockerRaiseInput) => api.post<AiStudioBlocker>(`/ai-studio/tasks/${id}/blockers`, b),
+  resolveBlocker: (blockerId: string, resolution: string | null) => api.post<AiStudioBlocker>(`/ai-studio/blockers/${blockerId}/resolve`, { resolution }),
+  addTaskNote: (id: string, n: AiStudioTaskNoteInput) => api.post<AiStudioTaskNoteSaved>(`/ai-studio/tasks/${id}/notes`, n),
+  /** 20270414000400: the tasks the caller helps on; null on an older database. */
+  tasksHelping: () => api.get<AiStudioTask[] | null>('/ai-studio/tasks-helping'),
   /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),

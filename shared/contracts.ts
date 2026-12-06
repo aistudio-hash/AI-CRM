@@ -9060,6 +9060,41 @@ export interface AiStudioTaskDetail extends AiStudioTaskStageDetail {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AiStudioTaskHistoryEntry { stageFrom?: AiStudioDevStage | null; stageTo?: AiStudioDevStage | null }
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioTaskPersonRole = 'CONTRIBUTOR' | 'REVIEWER' | 'QA';
+export interface AiStudioTaskPerson { profileId: string; name: string; role: AiStudioTaskPersonRole; addedAt: string }
+export interface AiStudioChecklistItem { id: string; text: string; done: boolean; doneAt: string | null; doneByName: string | null }
+export type AiStudioBlockerCategory =
+  | 'MISSING_REQUIREMENTS' | 'WAITING_APPROVAL' | 'EXTERNAL_API' | 'INFRASTRUCTURE' | 'TEST_ENV_UNAVAILABLE' | 'DEPENDENCY' | 'ACCESS' | 'AI_TOOL_LIMIT' | 'OTHER';
+export interface AiStudioBlocker {
+  id: string; category: AiStudioBlockerCategory; description: string;
+  needsFromId: string | null; needsFromName: string | null; needsTeam: string | null; expectedNextAction: string | null;
+  raisedById: string | null; raisedByName: string | null; raisedAt: string;
+  resolvedAt: string | null; resolvedByName: string | null; resolution: string | null;
+  duplicate?: boolean;
+}
+export interface AiStudioTaskWorkFields { blocked?: boolean; myTaskRoles?: AiStudioTaskPersonRole[] }
+export interface AiStudioTaskWorkDetail extends AiStudioTaskWorkFields {
+  people?: AiStudioTaskPerson[];
+  checklist?: AiStudioChecklistItem[];
+  blockers?: AiStudioBlocker[];
+  canManagePeople?: boolean;
+  canKeepChecklist?: boolean;
+  canWorkOn?: boolean;
+  /** on the task as a contributor or reviewer only: the task's daily reports are not theirs */
+  helperOnly?: boolean;
+}
+export interface AiStudioTaskPersonChange { added?: boolean; removed?: boolean; profileId?: string; name?: string; role?: AiStudioTaskPersonRole }
+export interface AiStudioTaskNoteSaved { id: string; duplicate: boolean }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskWorkFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskWorkDetail {}
+
+
 
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }

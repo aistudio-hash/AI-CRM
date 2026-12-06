@@ -16612,6 +16612,82 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio stages API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 2c (migration 20270414000400): the people on a task, its checklist, blockers and notes
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', {
+    projectId: crmId, assigneeId: m1, title: 'Phase 2c work task', dueDate: '2099-03-01', clientRequestId: 'api-2c-request-0001', taskType: 'FEATURE'
+  });
+  check(r.status === 201, 'AI Studio task work API: a task to work on', r);
+  const id2c = r.json.data.id as string;
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2c}`);
+  check(r.status === 200 && Array.isArray(r.json.data.people) && r.json.data.people.length === 0 && r.json.data.canManagePeople === false && r.json.data.canKeepChecklist === true,
+    'AI Studio task work API: the assignee keeps the checklist and does not manage the people', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2c}/people`, { profileId: m5, role: 'CONTRIBUTOR' });
+  check(r.status === 403, 'AI Studio task work API: the assignee cannot add people', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2c}/people`, { profileId: m5, role: 'CONTRIBUTOR' });
+  check(r.status === 200 && r.json.data.added === true, 'AI Studio task work API: the Team Lead who gave it adds a contributor', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2c}/people`, { profileId: m5, role: 'QA' });
+  check(r.status === 422, 'AI Studio task work API: a contributor is not the QA reviewer', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2c}/people`, { profileId: m1, role: 'REVIEWER' });
+  check(r.status === 422, 'AI Studio task work API: the assignee does not review their own task', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2c}/people`, { profileId: m5, role: 'OWNER' });
+  check(r.status === 422, 'AI Studio task work API: an unknown role is refused', r);
+  r = await api('aim5', 'GET', `/ai-studio/tasks/${id2c}`);
+  check(r.status === 200 && r.json.data.myTaskRoles?.[0] === 'CONTRIBUTOR' && r.json.data.helperOnly === true && r.json.data.canWorkOn === true && r.json.data.canUpdate === false,
+    'AI Studio task work API: the contributor opens the task and works on it', r);
+  r = await api('aim5', 'GET', '/ai-studio/tasks-helping');
+  check(r.status === 200 && r.json.data.some((t: any) => t.id === id2c && t.myTaskRoles.includes('CONTRIBUTOR')), 'AI Studio task work API: and finds it under Helping on', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2c}/checklist`, { text: 'Write the migration' });
+  check(r.status === 201 && r.json.data.done === false, 'AI Studio task work API: the assignee adds a checklist step', r);
+  const step = r.json.data.id as string;
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2c}/checklist`, { text: '   ' });
+  check(r.status === 422, 'AI Studio task work API: an empty step is refused', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/checklist`, { text: 'Mine' });
+  check(r.status === 403, 'AI Studio task work API: a contributor does not add steps', r);
+  r = await api('aim5', 'PATCH', `/ai-studio/checklist/${step}`, { done: true });
+  check(r.status === 200 && r.json.data.done === true && typeof r.json.data.doneByName === 'string', 'AI Studio task work API: the contributor ticks it', r);
+  r = await api('aim5', 'DELETE', `/ai-studio/checklist/${step}`);
+  check(r.status === 403, 'AI Studio task work API: and cannot remove it', r);
+  r = await api('aim2', 'PATCH', `/ai-studio/checklist/${step}`, { done: false });
+  check(r.status === 404, 'AI Studio task work API: a member not on the task cannot tick it', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/blockers`, { category: 'EXTERNAL_API', description: 'The payment API returns 500', expectedNextAction: 'Ask the vendor' });
+  check(r.status === 200 && r.json.data.duplicate === false && r.json.data.raisedByName, 'AI Studio task work API: the contributor raises a blocker', r);
+  const blocker = r.json.data.id as string;
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/blockers`, { category: 'EXTERNAL_API', description: 'the payment API returns 500' });
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.id === blocker, 'AI Studio task work API: raising it again returns the open one', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/blockers`, { category: 'WEATHER', description: 'Rain' });
+  check(r.status === 422, 'AI Studio task work API: an unknown kind of blocker is refused', r);
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${id2c}`);
+  check(r.status === 200 && r.json.data.blocked === true && r.json.data.blockers.length === 1, 'AI Studio task work API: the task is blocked', r);
+  check(Number((await db.query(`select count(*) from public.notifications where type = 'AI_STUDIO_TASK_BLOCKER' and entity_id = $1`, [id2c])).rows[0].count) >= 2,
+    'AI Studio task work API: the assignee and the Team Lead are told');
+  r = await api('aim5', 'POST', `/ai-studio/blockers/${blocker}/resolve`, { resolution: 'The vendor fixed it' });
+  check(r.status === 200 && r.json.data.resolvedAt && r.json.data.resolution === 'The vendor fixed it', 'AI Studio task work API: the person who raised it resolves it', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/notes`, { note: 'Reviewed the first part', clientRequestId: 'api-2c-note-00001' });
+  check(r.status === 200 && r.json.data.duplicate === false, 'AI Studio task work API: the contributor adds a note', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/notes`, { note: 'Reviewed the first part', clientRequestId: 'api-2c-note-00001' });
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio task work API: the same note again is added once', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id2c}/notes`, { note: 'ok' });
+  check(r.status === 422, 'AI Studio task work API: a note has at least 3 characters', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2c}`);
+  check(r.status === 200 && r.json.data.blocked === false && r.json.data.progress === 0
+        && r.json.data.history.filter((h: any) => h.kind === 'CONTRIBUTION').length === 1 && r.json.data.history.filter((h: any) => h.kind === 'BLOCKER').length === 2,
+    'AI Studio task work API: the history has the blocker, its resolution and one note; the progress is the assignee\'s', r);
+  r = await api('a', 'GET', '/ai-studio/tasks-helping');
+  check(r.status === 403, 'AI Studio task work API: another department is refused', r);
+  r = await api(null, 'POST', `/ai-studio/tasks/${id2c}/notes`, { note: 'Hello there' });
+  check(r.status === 401, 'AI Studio task work API: not for visitors', r);
+  r = await api('ail1', 'DELETE', `/ai-studio/tasks/${id2c}/people/${m5}/CONTRIBUTOR`);
+  check(r.status === 200 && r.json.data.removed === true, 'AI Studio task work API: the Team Lead removes the contributor', r);
+  r = await api('aim5', 'GET', `/ai-studio/tasks/${id2c}`);
+  check(r.status === 404, 'AI Studio task work API: who no longer opens the task', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

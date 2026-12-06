@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -8,6 +8,7 @@ import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
   aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
+  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -54,6 +55,22 @@ export class AiStudioService {
   saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {
     return this.repo.saveTypeRule(parse(z.enum(AI_STUDIO_TASK_TYPES), type), parse(aiStudioTypeRuleSchema, body));
   }
+  // 20270414000400: the people on a task, its checklist, blockers and notes
+  addTaskPerson(id: string, body: unknown): Promise<AiStudioTaskPersonChange> { return this.repo.addTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, body)); }
+  removeTaskPerson(id: string, profileId: string, role: string): Promise<AiStudioTaskPersonChange> {
+    return this.repo.removeTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, { profileId, role }));
+  }
+  addChecklistItem(id: string, body: unknown): Promise<AiStudioChecklistItem> { return this.repo.addChecklistItem(parse(uuidSchema, id), parse(aiStudioChecklistAddSchema, body)); }
+  setChecklistItem(itemId: string, body: unknown): Promise<AiStudioChecklistItem> {
+    return this.repo.setChecklistItem(parse(uuidSchema, itemId), parse(aiStudioChecklistSetSchema, body).done);
+  }
+  removeChecklistItem(itemId: string): Promise<{ removed: boolean }> { return this.repo.removeChecklistItem(parse(uuidSchema, itemId)); }
+  raiseBlocker(id: string, body: unknown): Promise<AiStudioBlocker> { return this.repo.raiseBlocker(parse(uuidSchema, id), parse(aiStudioBlockerRaiseSchema, body)); }
+  resolveBlocker(blockerId: string, body: unknown): Promise<AiStudioBlocker> {
+    return this.repo.resolveBlocker(parse(uuidSchema, blockerId), parse(aiStudioBlockerResolveSchema, body ?? {}));
+  }
+  addTaskNote(id: string, body: unknown): Promise<AiStudioTaskNoteSaved> { return this.repo.addTaskNote(parse(uuidSchema, id), parse(aiStudioTaskNoteSchema, body)); }
+  tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
   saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
     return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));
   }
