@@ -26,10 +26,14 @@ export const dropMove = (card: Pick<AiStudioBoardCard, 'nextStages'>, column: Ai
 };
 
 /** why a drop did nothing */
-export const dropRefusal = (card: Pick<AiStudioBoardCard, 'taskKey' | 'title' | 'nextStages'>, columnLabel: string): string =>
-  card.nextStages.length
-    ? `${card.taskKey ?? card.title} cannot go to ${columnLabel} from here. Use "Move to" on the card.`
-    : `You cannot move ${card.taskKey ?? card.title} now.`;
+export const dropRefusal = (card: Pick<AiStudioBoardCard, 'taskKey' | 'title' | 'nextStages'> & { devStage?: AiStudioBoardCard['devStage'] }, columnLabel: string,
+                            columnKey?: string): string => {
+  const name = card.taskKey ?? card.title;
+  // 20270414001300: code review is entered by submitting the work and left by the review's decision, both in the task window
+  if (columnKey === 'CODE_REVIEW' && card.devStage === 'IN_DEVELOPMENT') return `Open ${name} and submit the work for code review.`;
+  if (card.devStage === 'CODE_REVIEW' && columnKey !== 'IN_DEVELOPMENT') return `${name} leaves code review when its review is decided. Open it to review.`;
+  return card.nextStages.length ? `${name} cannot go to ${columnLabel} from here. Use "Move to" on the card.` : `You cannot move ${name} now.`;
+};
 
 export interface BoardFilterDraft { sprint: string; assignee: string; type: string; priority: string; blocked: boolean; overdue: boolean }
 export const EMPTY_BOARD_FILTERS: BoardFilterDraft = { sprint: '', assignee: '', type: '', priority: '', blocked: false, overdue: false };

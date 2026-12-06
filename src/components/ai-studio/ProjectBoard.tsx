@@ -171,7 +171,7 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
     const card = cards.get(id);
     if (!card || columnOf(card.devStage) === column.key) return;
     const option = dropMove(card, column.key);
-    if (!option) { toast.error(dropRefusal(card, column.label)); return; }
+    if (!option) { toast.error(dropRefusal(card, column.label, column.key)); return; }
     void move(card, option);
   };
 

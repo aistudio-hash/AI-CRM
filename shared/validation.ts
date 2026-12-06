@@ -5111,6 +5111,39 @@ export const aiStudioBacklogAssignSchema = z.object({
 }).strict();
 export type AiStudioBacklogAssignInput = z.infer<typeof aiStudioBacklogAssignSchema>;
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270414001300): manual code review in rounds (the database checks everything again)
+// ---------------------------------------------------------------------------
+const aiStudioReviewLink = z.string().trim().max(500, 'A link can have at most 500 characters.')
+  .regex(/^https?:\/\/[^\s<>"']+$/i, 'A link must start with http:// or https://.');
+const aiStudioReviewText = z.string().trim().max(4000, 'A field can have at most 4000 characters.');
+/** POST /ai-studio/tasks/:id/reviews: the assignee submits the work (a new round) */
+export const aiStudioReviewSubmitSchema = z.object({
+  summary: z.string().trim().min(10, 'Say what was done (at least 10 characters).').max(4000, 'The summary can have at most 4000 characters.'),
+  repositoryUrl: aiStudioReviewLink.optional(),
+  branch: z.string().trim().max(200, 'The branch name can have at most 200 characters.').regex(/^\S+$/, 'The branch name has no spaces.').optional(),
+  prUrls: z.array(aiStudioReviewLink).max(10, 'At most 10 pull request links.').optional(),
+  commitRef: z.string().trim().regex(/^[A-Za-z0-9._/-]{4,100}$/, 'The commit is its hash or tag (4 to 100 letters, digits, . _ / -).').optional(),
+  filesSummary: aiStudioReviewText.optional(),
+  decisions: aiStudioReviewText.optional(),
+  limitations: aiStudioReviewText.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+}).strict();
+export type AiStudioReviewSubmitInput = z.infer<typeof aiStudioReviewSubmitSchema>;
+export const AI_STUDIO_REVIEW_DECISIONS = ['APPROVED', 'CHANGES_REQUESTED', 'REJECTED'] as const;
+/** POST /ai-studio/reviews/:id/decision: a reviewer on the task or its approver decides the latest round */
+export const aiStudioReviewDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, request changes or reject.' }) }),
+  comments: z.string().trim().max(4000, 'The comments can have at most 4000 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what needs to change (at least 3 characters).' });
+  }
+});
+export type AiStudioReviewDecisionInput = z.infer<typeof aiStudioReviewDecisionSchema>;
+
 
 
 

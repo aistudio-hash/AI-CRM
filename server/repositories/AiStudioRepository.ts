@@ -1,13 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput } from '../../shared/validation.js';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -185,6 +186,24 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_backlog_assign', { p_task: id, p_assignee: i.assigneeId, p_expected_version: i.expectedVersion ?? null });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The backlog is not switched on yet. Ask the administrator to run the AI Studio backlog migration.');
     return unwrap({ data, error }) as AiStudioTask;
+  }
+  /** 20270414001300: a task's code review rounds; null before the migration (the task window then shows no review section). */
+  async taskReviews(id: string): Promise<AiStudioTaskReviews | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_reviews', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  async submitReview(id: string, i: AiStudioReviewSubmitInput): Promise<AiStudioTaskReviews> {
+    const { data, error } = await this.db.rpc('ai_studio_review_submit', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
+    return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  async decideReview(reviewId: string, i: AiStudioReviewDecisionInput): Promise<AiStudioTaskReviews> {
+    const { data, error } = await this.db.rpc('ai_studio_review_decide', {
+      p_review: reviewId, p_decision: i.decision, p_comments: i.comments ?? null, p_expected_version: i.expectedVersion ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
+    return unwrap({ data, error }) as AiStudioTaskReviews;
   }
   saveWorkloadSettings(hoursPerDay: number) { return this.rpc<{ hoursPerDay: number }>('ai_studio_workload_settings_save', { p_hours: hoursPerDay }); }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {

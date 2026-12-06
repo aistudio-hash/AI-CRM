@@ -16550,8 +16550,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio stages API: the same move again is made once', r);
   r = await move('aim1', 'CODE_REVIEW', { expectedVersion: v1 });
   check(r.status === 409, 'AI Studio stages API: a move from a stale window is refused', r);
+  // (20270414001300) code review is reached by submitting the work, not by a move
   r = await move('aim1', 'CODE_REVIEW');
-  check(r.status === 200 && r.json.data.devStage === 'CODE_REVIEW', 'AI Studio stages API: the assignee hands it to code review', r);
+  check(r.status === 422, 'AI Studio stages API: code review is not a plain move', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/reviews`, { summary: 'The list and its checks are done.' });
+  check(r.status === 201 && r.json.data.devStage === 'CODE_REVIEW', 'AI Studio stages API: the assignee hands it to code review', r);
   r = await move('aim1', 'TESTING');
   check(r.status === 422, 'AI Studio stages API: the assignee cannot pass their own review', r);
   r = await move('aim2', 'TESTING');
@@ -16566,9 +16569,14 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'AI Studio stages API: an unknown stage is refused', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/update`, { status: 'COMPLETED', progress: 100, note: 'All done by me' });
   check(r.status === 422, 'AI Studio stages API: the assignee cannot complete a task that needs approval with Update progress', r);
-  r = await move('aim1', 'CODE_REVIEW');
-  check(r.status === 200, 'AI Studio stages API: back to review', r);
-  for (const stage of ['TESTING', 'READY_FOR_RELEASE', 'DEPLOYED']) {
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/reviews`, { summary: 'The empty list is handled now.' });
+  check(r.status === 201, 'AI Studio stages API: back to review', r);
+  r = await move('ail1', 'TESTING');
+  check(r.status === 422, 'AI Studio stages API: the approver passes the review by deciding it, not by a move', r);
+  const round2b = (await api('ail1', 'GET', `/ai-studio/tasks/${id2b}/reviews`)).json.data.rounds[0].id as string;
+  r = await api('ail1', 'POST', `/ai-studio/reviews/${round2b}/decision`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.devStage === 'TESTING', 'AI Studio stages API: the approved review moves it to TESTING', r);
+  for (const stage of ['READY_FOR_RELEASE', 'DEPLOYED']) {
     r = await move('ail1', stage);
     check(r.status === 200 && r.json.data.devStage === stage, `AI Studio stages API: the approver moves it to ${stage}`, r);
   }
@@ -16581,7 +16589,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT' && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1,
     'AI Studio stages API: the approver reopens it with a note', r);
   r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
-  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REOPENED') && r.json.data.history.filter((h: any) => h.kind === 'STAGE').length >= 8,
+  // every change of stage is in the history: the plain moves (STAGE), and (20270414001300) the moves made by a code review (REVIEW)
+  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REOPENED') && r.json.data.history.filter((h: any) => h.stageTo).length >= 8,
     'AI Studio stages API: every move is in the history', r);
   check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'AI_STUDIO_TASK_REOPENED'`, [id2b])).rows[0].count) === 1,
     'AI Studio stages API: the reopening is on the audit trail');
@@ -17172,6 +17181,73 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 403, 'AI Studio backlog API: another department adds nothing', r);
   r = await api(null, 'POST', `/ai-studio/projects/${crmId}/backlog`, { ...item, clientRequestId: 'api-4d-backlog-0003' });
   check(r.status === 401, 'AI Studio backlog API: not for visitors', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270414001300): code review in rounds (who submits, who decides, what a decision moves)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 5a review task', taskType: 'FEATURE', dueDate: '2099-07-01',
+    clientRequestId: 'api-5a-request-0001' });
+  check(r.status === 201, 'AI Studio code review API: a task to review', r);
+  const id5a = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id5a}/people`, { profileId: m5, role: 'REVIEWER' });
+  check(r.status === 200, 'AI Studio code review API: a reviewer on the task', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/move`, { stage: 'IN_DEVELOPMENT' });
+  check(r.status === 200, 'AI Studio code review API: the assignee starts it', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id5a}/reviews`);
+  check(r.status === 200 && r.json.data.needsReview === true && r.json.data.canSubmit === true && r.json.data.rounds.length === 0 && r.json.data.reviewers[0]?.id === m5,
+    'AI Studio code review API: the assignee may submit; the reviewer is named', r);
+  const sub = { summary: 'The export and its checks are done.', branch: 'feature/export', prUrls: ['https://github.com/example/crm/pull/12'], clientRequestId: 'api-5a-review-0001' };
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, sub);
+  check(r.status === 403, 'AI Studio code review API: only the assignee submits', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, { ...sub, prUrls: ['javascript:alert(1)'] });
+  check(r.status === 422, 'AI Studio code review API: a link is http(s)', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, { ...sub, taskId: id5a });
+  check(r.status === 422, 'AI Studio code review API: the task comes from the address only', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, sub);
+  check(r.status === 201 && r.json.data.devStage === 'CODE_REVIEW' && r.json.data.rounds[0].round === 1 && r.json.data.rounds[0].evidenceSource === 'MANUAL',
+    'AI Studio code review API: the assignee submits round 1; the task is in code review', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, sub);
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.rounds.length === 1, 'AI Studio code review API: the same request again adds no round', r);
+  const round1 = r.json.data.rounds[0].id as string;
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_REVIEW_REQUESTED'`, [id5a, m5])).rows[0].n === 1,
+    'AI Studio code review API: the reviewer is told');
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/move`, { stage: 'TESTING' });
+  check(r.status === 422, 'AI Studio code review API: code review is not left by a move', r);
+  r = await api('aim1', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'APPROVED' });
+  check(r.status === 403, 'AI Studio code review API: nobody reviews their own work', r);
+  r = await api('aim2', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'APPROVED' });
+  check(r.status === 404, 'AI Studio code review API: someone who may not open the task: not found', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'CHANGES_REQUESTED' });
+  check(r.status === 422, 'AI Studio code review API: changes need comments', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'APPROVED', reviewerId: m5 });
+  check(r.status === 422, 'AI Studio code review API: the reviewer is never sent', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'CHANGES_REQUESTED', comments: 'Export the totals too' });
+  check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT' && r.json.data.rounds[0].decision === 'CHANGES_REQUESTED',
+    'AI Studio code review API: the reviewer requests changes; back to development', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round1}/decision`, { decision: 'APPROVED' });
+  check(r.status === 409, 'AI Studio code review API: a decided round is not decided again', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5a}/reviews`, { summary: 'The totals are exported too.' });
+  check(r.status === 201 && r.json.data.rounds[0].round === 2 && r.json.data.rounds[1].current === false, 'AI Studio code review API: round 2 supersedes round 1', r);
+  const round2 = r.json.data.rounds[0].id as string;
+  r = await api('aim5', 'GET', `/ai-studio/tasks/${id5a}/reviews`);
+  check(r.status === 200 && r.json.data.canDecide === true && r.json.data.canSubmit === false, 'AI Studio code review API: the reviewer may decide round 2', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round2}/decision`, { decision: 'APPROVED', expectedVersion: 1 });
+  check(r.status === 409, 'AI Studio code review API: deciding from a stale window is a conflict', r);
+  r = await api('aim5', 'POST', `/ai-studio/reviews/${round2}/decision`, { decision: 'APPROVED' });
+  check(r.status === 200 && r.json.data.devStage === 'TESTING', 'AI Studio code review API: approved: on to testing', r);
+  check((await db.query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('AI_STUDIO_REVIEW_SUBMITTED', 'AI_STUDIO_REVIEW_DECIDED')`, [id5a])).rows[0].n === 4,
+    'AI Studio code review API: two submissions and two decisions audited');
+  r = await api('aim2', 'GET', `/ai-studio/tasks/${id5a}/reviews`);
+  check(r.status === 404, 'AI Studio code review API: someone who may not open the task reads no review', r);
+  r = await api('a', 'GET', `/ai-studio/tasks/${id5a}/reviews`);
+  check(r.status === 403, 'AI Studio code review API: another department reads none', r);
+  r = await api(null, 'GET', `/ai-studio/tasks/${id5a}/reviews`);
+  check(r.status === 401, 'AI Studio code review API: not for visitors', r);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
