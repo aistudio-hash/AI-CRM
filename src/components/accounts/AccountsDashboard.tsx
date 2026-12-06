@@ -1,15 +1,17 @@
-import React, { useEffect, useState } from 'react';
-import { BadgeCheck, BarChart3, Bell, Building2, Contact, Crown, MailCheck, FileText, KeyRound, Landmark, Layers, LayoutDashboard, ReceiptIndianRupee, Sparkles, PiggyBank, TrendingUp, Wallet, WalletCards } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { addonsApi, pipelineApi, rechargesApi } from '../../lib/api/endpoints';
 import type { AccountsPaymentCounts } from '../../../shared/contracts';
 import { useNotifications } from '../../context/NotificationContext';
-import { DashboardShell, type ShellNavGroup } from '../layout/shell';
+import { DashboardShell } from '../layout/shell';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { ACCOUNTS_PAGES, accountsMenu, type AccountsPage } from './accountsNav';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { AccountsOverview } from './finance/AccountsOverview';
@@ -45,8 +47,7 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const GstTracker = lazyPage(() => import('./desk/GstTracker'), 'GstTracker');
 const DeskCustomers = lazyPage(() => import('./desk/DeskCustomers'), 'DeskCustomers');
 
-const ACCOUNTS_PAGES = ['overview', 'wallet-admin', 'income', 'confirmations', 'client-logins', 'business-verification', 'invoices', 'recharges', 'plans', 'part-payments', 'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'business-reports', 'expenses', 'gst', 'customers', 'payouts', 'chat', 'raise-issue', 'work-reports', 'notifications'] as const;
-type Page = (typeof ACCOUNTS_PAGES)[number];
+type Page = AccountsPage;
 
 /**
  * Accounts department staff (members and leads): company finance overview, income,
@@ -89,58 +90,28 @@ export const AccountsDashboard: React.FC = () => {
   usePipelineRealtime(refreshCounts);
 
   const displayName = profile?.fullName || user?.name || 'Accounts';
-  const groups: ShellNavGroup[] = [
-    { items: [{ id: 'overview', label: 'Account Overview', icon: LayoutDashboard }] },
-    {
-      label: 'Payments',
-      items: [
-        { id: 'confirmations', label: 'Confirmation', icon: ReceiptIndianRupee, badge: (counts?.requestsPending ?? 0) + (counts?.onboardingPending ?? 0) },
-        { id: 'client-logins', label: 'Client Logins', icon: KeyRound },
-        { id: 'business-verification', label: 'Business Verification', icon: BadgeCheck, badge: addonsWaiting },
-        { id: 'part-payments', label: 'Part Payment', icon: Wallet, badge: counts?.followUpsDue ?? 0 },
-        { id: 'invoices', label: 'Invoices', icon: FileText },
-        { id: 'recharges', label: 'Recharge verification', icon: BadgeCheck, badge: rechargesWaiting },
-        { id: 'plans', label: 'Monthly Plans', icon: Sparkles }
-      ]
-    },
-    {
-      label: 'Finance',
-      items: [
-        { id: 'income', label: 'Income', icon: TrendingUp },
-        { id: 'department-income', label: 'Department Income', icon: Building2 },
-        { id: 'income-attribution', label: 'Income by Division', icon: Layers },
-        { id: 'customer-revenue', label: 'Customer-wise Revenue', icon: Crown },
-        { id: 'finance-mails', label: 'Finance e-mails', icon: MailCheck },
-        { id: 'expenses', label: 'Expenses', icon: WalletCards },
-        ...(desk ? [{ id: 'gst', label: 'GST', icon: Landmark }, { id: 'customers', label: 'Customers', icon: Contact }] : []),
-        { id: 'payouts', label: 'Payout requests', icon: Wallet, badge: payoutsWaiting },
-        // bonuses, adjustments and refunds for employees' wallets (a second Accounts person approves), and the wallet report (20270207000100)
-        { id: 'wallet-admin', label: 'Wallet credits & report', icon: PiggyBank },
-        { id: 'business-reports', label: 'Business Reports', icon: BarChart3 }
-      ]
-    },
-    {
-      label: 'Team',
-      items: [
-        { ...REPORTS_NAV, badge: reportsBadge },
-        { ...ISSUES_NAV },
-        { ...CHAT_NAV, badge: chatUnread },
-        { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }
-      ]
-    }
-  ];
+  // the approved menu (project 4, accountsNav.ts): Payments, Finance, Reports with tabs, and five phone tabs
+  const menu = useMemo(() => accountsMenu({
+    desk: !!desk, confirmations: (counts?.requestsPending ?? 0) + (counts?.onboardingPending ?? 0), verification: addonsWaiting, partPayments: counts?.followUpsDue ?? 0,
+    recharges: rechargesWaiting, payouts: payoutsWaiting, reportsBadge, chatUnread, notificationsUnread: unreadCount
+  }), [desk, counts, addonsWaiting, rechargesWaiting, payoutsWaiting, reportsBadge, chatUnread, unreadCount]);
+  const current = workspaceOfPage(menu, page);
+  // choosing the page you are already on starts it afresh
+  const select = (next: Page) => {
+    if (next === page) setPageKey(k => k + 1);
+    setPage(next);
+  };
 
   return (
     <DashboardShell
       title="Amuwa Accounts"
       subtitle={profile?.department?.name || 'Accounts Department'}
       ariaLabel="Accounts navigation"
-      groups={groups}
-      active={page}
-      onSelect={id => {
-        if (id === page) setPageKey(k => k + 1);
-        setPage(id as Page);
-      }}
+      groups={toShellGroups(menu)}
+      active={current?.id ?? page}
+      onSelect={id => select(pageOfNav(menu, id, 'overview') as Page)}
+      mobileTabs={mobileTabItems(menu, page)}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: displayName, role: 'Accounts' }}
       onSignOut={() => void logout()}
       topLeft={<div className="hidden lg:block text-sm text-slate-500">{profile?.department?.name || 'Accounts Department'}</div>}
@@ -153,6 +124,10 @@ export const AccountsDashboard: React.FC = () => {
       wide
       flush={page === 'chat'}
     >
+      {current && current.tabs.length > 1 && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => select(id as Page)}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label, badge: t.badge }))} />
+      )}
       {page === 'overview' && <AccountsOverview desk={desk} />}
       {page === 'income' && <AccountsIncome extra={desk ? <ManualIncomeSection /> : undefined} />}
       {page === 'confirmations' && <AccountsConfirmations onCountsChanged={refreshCounts} />}
