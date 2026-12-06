@@ -1,12 +1,12 @@
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
-  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput } from '../../../shared/validation';
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -81,6 +81,11 @@ export const aiStudioApi = {
   addTaskNote: (id: string, n: AiStudioTaskNoteInput) => api.post<AiStudioTaskNoteSaved>(`/ai-studio/tasks/${id}/notes`, n),
   /** 20270414000400: the tasks the caller helps on; null on an older database. */
   tasksHelping: () => api.get<AiStudioTask[] | null>('/ai-studio/tasks-helping'),
+  /** 20270414000500: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */
+  linkTask: (id: string, l: AiStudioTaskLinkInput) => api.post<AiStudioTaskLinked>(`/ai-studio/tasks/${id}/links`, l),
+  unlinkTask: (linkId: string) => api.delete<{ removed: boolean }>(`/ai-studio/links/${linkId}`),
+  createSubtask: (parentId: string, t: Omit<AiStudioTaskForm, 'projectId'>) => api.post<AiStudioTaskCreated>(`/ai-studio/tasks/${parentId}/subtasks`, t),
+  setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
   /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),

@@ -10,7 +10,7 @@ import {
   type AiStudioTaskDetail,
   type AiStudioTaskPage
 } from '../../../shared/contracts';
-import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_TASK_PERSON_ROLE_LABELS, aiStudioTaskCreateFullSchema, aiStudioTaskCreateSchema, aiStudioTaskEditSchema, aiStudioTaskUpdateSchema } from '../../../shared/validation';
+import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_LINK_LABELS, AI_STUDIO_TASK_PERSON_ROLE_LABELS, aiStudioTaskCreateFullSchema, aiStudioTaskCreateSchema, aiStudioTaskEditSchema, aiStudioTaskUpdateSchema } from '../../../shared/validation';
 import { aiStudioApi, type AiStudioTaskForm, type AiStudioTasksFilter } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
 import { confirmTaskDeletion, countLine } from '../../lib/taskDeletion';
@@ -22,6 +22,7 @@ import { notifyAiStudioChanged, usePendingAiStudio, useAiStudioChanged } from '.
 import { TaskReportsPanel } from './TaskReportsPanel';
 import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
 import { BlockedBadge, TaskWork } from './TaskWork';
+import { TaskLinks } from './TaskLinks';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
 import { Paged } from '../common/Paged';
@@ -53,9 +54,15 @@ export async function deleteAiStudioTaskFromList(id: string): Promise<boolean> {
 }
 
 /** One task in full: its details, the progress history, and (when the database says so) the forms to update it or change it. */
-export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?: () => void }> = ({ id, onClose, onChanged }) => {
-  const { data: task, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
+export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?: () => void }> = ({ id: openedId, onClose, onChanged }) => {
+  // 20270414000500: a linked task or a subtask opens in the same window; "Back" returns to the one before
+  const [trail, setTrail] = useState<string[]>([]);
+  const id = trail.length ? trail[trail.length - 1] : openedId;
+  const { data: loaded, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
+  const task = loaded && loaded.id === id ? loaded : null;
   const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
+  const openTask = (next: string) => { if (next !== id) { setTrail(t => [...t, next]); setMode('view'); } };
+  const back = () => { setTrail(t => t.slice(0, -1)); setMode('view'); };
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
   // 20270414000400: a checklist tick, a blocker or a note keeps the window as it is
   const workChanged = () => { notifyAiStudioChanged(); onChanged?.(); reload(); };
@@ -79,6 +86,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
     <Dialog title={task?.title ?? 'Task'} description={task ? `${task.taskKey ? `${task.taskKey} · ` : ''}${task.projectName} · assigned to ${task.assigneeName}` : undefined} onClose={close} wide>
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {!task && !error && <Spinner label="Loading the task…" />}
+      {trail.length > 0 && <button type="button" className={`${ghostBtn} mb-3`} onClick={back} data-testid="task-back">← Back to the previous task</button>}
       {task && (
         <div className="space-y-5">
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
@@ -114,6 +122,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               </ul>
             </div>
           )}
+          {mode === 'view' && <TaskLinks task={task} onChanged={workChanged} onOpenTask={openTask} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
             <div className="flex flex-wrap gap-2">
@@ -141,7 +150,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {rows.map(h => (
                 <li key={h.id} className="text-sm border-l-2 border-slate-200 pl-3">
                   <div className="font-semibold text-slate-800">
-                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? 'Task changed'
+                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? linkChange(h.details) ?? 'Task changed'
                       : h.kind === 'BLOCKER' ? blockerLabel(h.details)
                       : h.kind === 'CONTRIBUTION' ? 'Note'
                       : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
@@ -171,6 +180,21 @@ const personChange = (d: Record<string, unknown> | null | undefined): string | n
   if (!p || !p.name || !p.role || !(p.role in AI_STUDIO_TASK_PERSON_ROLE_LABELS)) return null;
   const role = AI_STUDIO_TASK_PERSON_ROLE_LABELS[p.role as keyof typeof AI_STUDIO_TASK_PERSON_ROLE_LABELS].toLowerCase();
   return p.action === 'REMOVED' ? `${p.name} is no longer the ${role}` : `${p.name} added as ${role}`;
+};
+// 20270414000500: the history line for a link, a subtask added, or a new parent
+const taskName = (key: unknown, title: unknown) => (typeof key === 'string' && key ? key : typeof title === 'string' ? title : 'a task');
+const linkChange = (d: Record<string, unknown> | null | undefined): string | null => {
+  if (!d) return null;
+  const l = typeof d.link === 'object' && d.link ? d.link as { action?: string; kind?: string; taskKey?: string; title?: string } : null;
+  if (l && l.kind && l.kind in AI_STUDIO_LINK_LABELS) {
+    const what = `${AI_STUDIO_LINK_LABELS[l.kind as keyof typeof AI_STUDIO_LINK_LABELS].OUT.toLowerCase()} ${taskName(l.taskKey, l.title)}`;
+    return l.action === 'REMOVED' ? `Link removed · ${what}` : `Linked · ${what}`;
+  }
+  const s = typeof d.subtask === 'object' && d.subtask ? d.subtask as { taskKey?: string; title?: string } : null;
+  if (s) return `Subtask added · ${taskName(s.taskKey, s.title)}`;
+  const p = typeof d.parent === 'object' && d.parent ? d.parent as { to?: string | null; toTitle?: string | null } : null;
+  if (p) return p.to || p.toTitle ? `Made a subtask of ${taskName(p.to, p.toTitle)}` : 'No longer a subtask';
+  return null;
 };
 const blockerLabel = (d: Record<string, unknown> | null | undefined): string => {
   const cat = d && typeof d.category === 'string' && d.category in AI_STUDIO_BLOCKER_CATEGORY_LABELS

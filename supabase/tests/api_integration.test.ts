@@ -16688,6 +16688,81 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 404, 'AI Studio task work API: who no longer opens the task', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 2d (migration 20270414000500): dependencies between tasks and subtasks
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 2d waiting task', dueDate: '2099-04-01', clientRequestId: 'api-2d-request-0001' });
+  check(r.status === 201 && r.json.data.taskKey, 'AI Studio links API: a task that will wait', r);
+  const idA = r.json.data.id as string;
+  r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m5, title: 'Phase 2d blocking task', dueDate: '2099-04-01', clientRequestId: 'api-2d-request-0002' });
+  check(r.status === 201 && r.json.data.taskKey, 'AI Studio links API: the task it waits for', r);
+  const idB = r.json.data.id as string;
+  const keyB = r.json.data.taskKey as string;
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'DEPENDS_ON' });
+  check(r.status === 404, 'AI Studio links API: the assignee cannot link to a task they may not open', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'DEPENDS_ON' });
+  check(r.status === 201 && r.json.data.duplicate === false && r.json.data.task.id === idB, 'AI Studio links API: the Team Lead says one task waits for another (by its task ID)', r);
+  const linkId = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'DEPENDS_ON' });
+  check(r.status === 201 && r.json.data.duplicate === true && r.json.data.id === linkId, 'AI Studio links API: the same link again is made once', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idB}/links`, { other: idA, kind: 'DEPENDS_ON' });
+  check(r.status === 422 && /circle/.test(r.json.error.message), 'AI Studio links API: a dependency that goes in a circle is refused', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'BLOCKS' });
+  check(r.status === 422, 'AI Studio links API: an unknown kind of link is refused', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${idA}/links`, { other: 'not a task', kind: 'RELATES_TO' });
+  check(r.status === 422, 'AI Studio links API: the other task is a task ID or an id', r);
+  r = await api('aim2', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'RELATES_TO' });
+  check(r.status === 404, 'AI Studio links API: a member not on the task cannot link it', r);
+  r = await api('a', 'POST', `/ai-studio/tasks/${idA}/links`, { other: keyB, kind: 'RELATES_TO' });
+  check(r.status === 403, 'AI Studio links API: another department is refused', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${idA}`);
+  check(r.status === 200 && r.json.data.links.waitingOpen === 1 && r.json.data.links.hidden === 1 && r.json.data.links.items.length === 0 && r.json.data.canLink === true,
+    'AI Studio links API: the assignee sees that the task waits, without the task they may not open', r);
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${idB}`);
+  check(r.status === 200 && r.json.data.links.items.some((l: any) => l.id === linkId && l.direction === 'IN' && l.task.id === idA),
+    'AI Studio links API: the Team Lead sees from the other end that it blocks a task', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idA}/subtasks`, { assigneeId: m5, title: 'Phase 2d subtask', clientRequestId: 'api-2d-subtask-0001' });
+  check(r.status === 201 && r.json.data.parentTaskId === idA && r.json.data.projectId === crmId, 'AI Studio links API: the Team Lead adds a subtask in the same project', r);
+  const subId = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idA}/subtasks`, { assigneeId: m5, title: 'Phase 2d subtask', clientRequestId: 'api-2d-subtask-0001' });
+  check(r.status === 201 && r.json.data.duplicate === true && r.json.data.id === subId, 'AI Studio links API: the same subtask again is added once', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${idA}/subtasks`, { projectId: crmId, assigneeId: m5, title: 'Other project?' });
+  check(r.status === 422, 'AI Studio links API: a subtask takes the parent\'s project, not one sent by the browser', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${subId}/subtasks`, { assigneeId: m5, title: 'Too deep' });
+  check(r.status === 422, 'AI Studio links API: a subtask has no subtasks of its own', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${idA}/subtasks`, { assigneeId: m5, title: 'Mine' });
+  check(r.status === 403, 'AI Studio links API: a member does not add subtasks', r);
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${idA}`);
+  check(r.status === 200 && r.json.data.subtasks.total === 1 && r.json.data.subtasks.items[0].id === subId && r.json.data.canAddSubtask === true,
+    'AI Studio links API: the parent lists its subtask', r);
+  r = await api('ail1', 'PATCH', `/ai-studio/tasks/${idB}/parent`, { parentId: idA });
+  check(r.status === 200 && r.json.data.parentTaskId === idA, 'AI Studio links API: the Team Lead puts a task under another', r);
+  r = await api('ail1', 'PATCH', `/ai-studio/tasks/${idB}/parent`, { parentId: null });
+  check(r.status === 200 && r.json.data.parentTaskId === null, 'AI Studio links API: and takes it out again', r);
+  r = await api('ail1', 'PATCH', `/ai-studio/tasks/${idA}/parent`, { parentId: 'CRM-1' });
+  check(r.status === 422, 'AI Studio links API: the parent is sent as an id', r);
+  r = await api('aim5', 'PATCH', `/ai-studio/tasks/${idB}/parent`, { parentId: idA });
+  check(r.status === 403, 'AI Studio links API: a member does not move tasks', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${idB}/update`, { status: 'COMPLETED', progress: 100, note: 'Finished the blocking work' });
+  check(r.status === 200 && r.json.data.status === 'COMPLETED', 'AI Studio links API: the task it waited for is completed', r);
+  check(Number((await db.query(`select count(*) from public.notifications where type = 'AI_STUDIO_TASK_DEPENDENCY_DONE' and recipient_id = $1 and entity_id = $2`, [m1, idA])).rows[0].count) === 1,
+    'AI Studio links API: the assignee of the waiting task is told once');
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${idA}`);
+  check(r.status === 200 && r.json.data.links.waitingOpen === 0, 'AI Studio links API: the task no longer waits', r);
+  r = await api('aim2', 'DELETE', `/ai-studio/links/${linkId}`);
+  check(r.status === 404, 'AI Studio links API: a member on neither task cannot remove the link', r);
+  r = await api('aim1', 'DELETE', `/ai-studio/links/${linkId}`);
+  check(r.status === 200 && r.json.data.removed === true, 'AI Studio links API: the assignee of the waiting task removes it', r);
+  check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action in ('AI_STUDIO_TASK_LINKED', 'AI_STUDIO_TASK_UNLINKED')`, [idA])).rows[0].count) === 2,
+    'AI Studio links API: linking and unlinking are on the audit trail');
+  r = await api(null, 'DELETE', `/ai-studio/links/${linkId}`);
+  check(r.status === 401, 'AI Studio links API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

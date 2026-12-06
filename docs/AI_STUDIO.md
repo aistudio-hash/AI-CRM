@@ -294,10 +294,37 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.5, §9.5, �
   progress, with *Update progress*, as before.
 * A completed task: nothing is added or ticked; an open blocker can still be closed.
 * Before the migration is run: the task window has none of these sections (no `people`), My Tasks has no *Helping on* tab.
-* Not yet (Phase 2d): dependencies between tasks and subtasks; blocked time in performance (Phase 8).
+* Dependencies between tasks and subtasks are Phase 2d (next section); blocked time in performance is Phase 8.
 
 API: `POST /ai-studio/tasks/:id/people`, `DELETE /ai-studio/tasks/:id/people/:profileId/:role`, `POST /ai-studio/tasks/:id/checklist`,
 `PATCH /ai-studio/checklist/:itemId`, `DELETE /ai-studio/checklist/:itemId`, `POST /ai-studio/tasks/:id/blockers`,
 `POST /ai-studio/blockers/:blockerId/resolve`, `POST /ai-studio/tasks/:id/notes`, `GET /ai-studio/tasks-helping`. The task window adds `people`,
 `myTaskRoles`, `checklist`, `blockers`, `canManagePeople`, `canKeepChecklist`, `canWorkOn`, `helperOnly`; a task row adds `blocked`.
 Tests: `supabase/tests/ai_studio_task_work_test.sql`, `ai_studio_task_work.test.ts`, the "AI Studio Phase 2c" block of `api_integration.test.ts`.
+
+## Dependencies between tasks and subtasks (AI Studio developer management, Phase 2d; migration 20270414000500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §10.1, §10.2.
+
+* **Links** (`ai_studio_task_links`): a task *waits for* another (`DEPENDS_ON`; the other end reads *blocks*), *relates to* another
+  (`RELATES_TO`) or is a *duplicate of* another (`DUPLICATE_OF`). The other task is given by its task ID (`CRM-0142`) or id, and must be one the
+  caller may open. Made by the assignee of the task (while it is open) or by a person who may edit both tasks. The same link twice is one link.
+  A dependency that would go in a circle (directly or through other tasks) is refused; the check runs under one advisory lock, so two people
+  linking at the same time cannot make a circle between them. A link is removed by the assignee of the waiting task, the person who made it, or a
+  person who may edit both. History `EDITED` with the link, audit `AI_STUDIO_TASK_LINKED` / `_UNLINKED`; the assignee of the other task is told
+  (`AI_STUDIO_TASK_DEPENDENCY`).
+* **Ready to start**: when a task is completed, the assignees of the open tasks that wait for it are told (`AI_STUDIO_TASK_DEPENDENCY_DONE`,
+  once per pair even if the task is reopened and completed again). A dependency moves nothing by itself: a waiting task can still be started.
+* **Subtasks** (`ai_studio_tasks.parent_task_id`): one level only, in the parent's project, at most 50 per task. The people who may edit the
+  parent (a Team Lead, the Department Head, the Managing Director) add a subtask with every rule of giving a task (the project comes from the
+  parent, never from the browser; a request key makes a double click one subtask), or put an existing task under a parent, or take it out
+  (audit `AI_STUDIO_TASK_PARENT_CHANGED`). A task with subtasks cannot become one. Deleting a parent leaves its subtasks as tasks.
+* **The task window** shows the parent, the subtasks (*n of m done*) and the links, each opening in the same window with *Back*. Only the tasks
+  the caller may open are listed; the others are counted (*1 linked task is not yours to open*), and a parent the caller may not open is shown as
+  such. *Waits for n tasks that are not finished yet* is shown while a dependency is open.
+* Before the migration is run: the window has none of these sections (no `links`).
+
+API: `POST /ai-studio/tasks/:id/links`, `DELETE /ai-studio/links/:linkId`, `POST /ai-studio/tasks/:id/subtasks`,
+`PATCH /ai-studio/tasks/:id/parent`. The task window adds `parent`, `subtasks`, `links`, `canLink`, `canAddSubtask`; a task row adds
+`parentTaskId`. Tests: `supabase/tests/ai_studio_task_links_test.sql`, `ai_studio_task_links.test.ts`, the "AI Studio Phase 2d" block of
+`api_integration.test.ts`.

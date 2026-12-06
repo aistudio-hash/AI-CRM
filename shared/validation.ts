@@ -4884,6 +4884,26 @@ export const aiStudioTaskNoteSchema = z
   .strict();
 export type AiStudioTaskNoteInput = z.infer<typeof aiStudioTaskNoteSchema>;
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270414000500).
+// The database decides who may link, refuses a dependency that goes in a circle, and checks every value again.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_LINK_KINDS = ['DEPENDS_ON', 'RELATES_TO', 'DUPLICATE_OF'] as const;
+/** How a link reads from each end (OUT: from this task; IN: from the other one). */
+export const AI_STUDIO_LINK_LABELS: Record<(typeof AI_STUDIO_LINK_KINDS)[number], { OUT: string; IN: string }> = {
+  DEPENDS_ON: { OUT: 'Waits for', IN: 'Blocks' },
+  RELATES_TO: { OUT: 'Relates to', IN: 'Relates to' },
+  DUPLICATE_OF: { OUT: 'Duplicate of', IN: 'Duplicated by' }
+};
+export const aiStudioTaskLinkSchema = z.object({ other: aiStudioTaskRefSchema, kind: z.enum(AI_STUDIO_LINK_KINDS) }).strict();
+export type AiStudioTaskLinkInput = z.infer<typeof aiStudioTaskLinkSchema>;
+/** POST /ai-studio/tasks/:id/subtasks: a task's fields without the project (the parent's). */
+export const aiStudioSubtaskCreateSchema = aiStudioTaskCreateFullSchema.omit({ projectId: true }).strict();
+export type AiStudioSubtaskCreateInput = z.infer<typeof aiStudioSubtaskCreateSchema>;
+export const aiStudioTaskParentSchema = z.object({ parentId: uuidSchema.nullable() }).strict();
+export type AiStudioTaskParentInput = z.infer<typeof aiStudioTaskParentSchema>;
+
+
 
 
 // ---- Quick field lead capture (migration 20270412000100; docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md) ------------

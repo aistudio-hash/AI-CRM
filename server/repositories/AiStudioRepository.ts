@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput } from '../../shared/validation.js';
+import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
+  AiStudioTaskLinkInput, AiStudioSubtaskCreateInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -143,6 +144,11 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioTask[];
   }
+  /** 20270414000500: dependencies between tasks and subtasks (the database decides who may and refuses a circle). */
+  linkTask(id: string, i: AiStudioTaskLinkInput) { return this.rpc<AiStudioTaskLinked>('ai_studio_task_link', { p_task: id, p_other: i.other, p_kind: i.kind }); }
+  unlinkTask(linkId: string) { return this.rpc<{ removed: boolean }>('ai_studio_task_unlink', { p_link: linkId }); }
+  createSubtask(parentId: string, i: AiStudioSubtaskCreateInput) { return this.rpc<AiStudioTaskCreated>('ai_studio_subtask_create', { p_parent: parentId, p: i }); }
+  setTaskParent(id: string, parentId: string | null) { return this.rpc<AiStudioTask>('ai_studio_task_set_parent', { p_task: id, p_parent: parentId }); }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {
     return this.rpc<AiStudioTask>('ai_studio_task_edit', { p_task: id, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null });
   }
