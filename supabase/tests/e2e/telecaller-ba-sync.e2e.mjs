@@ -161,6 +161,8 @@ await menu(baPage, 'Demo Management');
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
 await waitRow(baPage, 'QA Hot Lead', 'Demo Required').catch(() => fail('Demo Required did not reach Demo Management'));
 ok('the Telecaller\'s "Demo required" shows as Demo Required in the Business Associate\'s Demo Management');
+// Demos › To schedule opens filtered to Demo Required; show every demo status to follow the lead through scheduled, rescheduled and completed
+await baPage.locator('#al-demo').selectOption('');
 await expect((await q(`select count(*)::int n from notifications where recipient_id = $1 and type = 'BA_DEMO_REQUIRED' and body = 'New Hot Lead received from QA Telecaller. Demo coordination required.'`, [ba.id]))[0].n === 1, 'one notification: "New Hot Lead received from QA Telecaller. Demo coordination required."');
 await menu(tcPage, 'My Demos');
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 });

@@ -73,6 +73,9 @@ const login = async (email, viewport, ready) => {
 const menuLabels = p => p.locator('aside nav button').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
 // the new menus (pull requests 1.1–1.4): a page is a tab of a workspace; supabase/tests/e2e/menuMap.mjs turns the old entry into it
 const page = (p, label) => openPage(p, label);
+// what sticks out past the right edge (the first six), for the sideways-scrolling checks
+const wideOnes = p => p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && e.getBoundingClientRect().width > 0)
+  .slice(0, 6).map(e => `${e.tagName.toLowerCase()}${e.getAttribute('data-testid') ? '#' + e.getAttribute('data-testid') : ''}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`));
 const tabsOf = (p, workspace) => p.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab').allInnerTexts();
 const text = p => p.locator('main').innerText();
 
@@ -395,7 +398,7 @@ for (const [name, size] of [['tablet', { width: 820, height: 1100 }], ['phone', 
   const p = await login('sales.head@amuwa.com', size, 'main');
   await p.getByTestId('stat-total-leads').waitFor({ timeout: 20000 });
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  await expect(overflow <= 1, `${name}: the Overview has no sideways scrolling`, overflow);
+  await expect(overflow <= 1, `${name}: the Overview has no sideways scrolling`, overflow <= 1 ? overflow : [overflow, ...(await wideOnes(p))]);
   await page(p, 'Lead List');
   await p.getByRole('tab', { name: /All Leads/ }).waitFor({ timeout: 15000 });
   const o2 = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
