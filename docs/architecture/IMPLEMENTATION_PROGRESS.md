@@ -9,16 +9,16 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 
 ## Current state (update this section first when stopping or handing over)
 
-*Last updated: 5 December 2026, end of batch 6 (tests, CI unit job, two dashboards, R2 timeouts).*
+*Last updated: 6 December 2026, end of batch 7 (Crocodial status filter bug, sync resume and rate-limit wait).*
 
 | | |
 | --- | --- |
-| Task in hand | None in progress. Batch 6 (below) is in a pull request into `staging` |
-| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 6; see the pull request list on GitHub for its number and state) |
-| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer) |
-| Waiting on the owner | (1) GitHub Actions billing: no CI job and no nightly backup runs until it is fixed. (2) Run the four migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200` on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Task in hand | None in progress. Batch 7 (below) is in a pull request into `staging` |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 7; see the pull request list on GitHub for its number and state) |
+| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6) |
+| Waiting on the owner | (1) GitHub Actions billing: no CI job and no nightly backup runs until it is fixed. (2) Run the five migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
-| Not blocked: good next tasks | `chat_unread_summary` set-based (DB-09: needs the chat equivalence method); Crocodial held links and safer resume (CROC-04, CROC-05: read the open questions in the audit first); customer search (DB-05); the 307 KB shell (FE-02) |
+| Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); lead tag counts as one grouped function (API-02). Better after the live diagnostics: `chat_unread_summary` (DB-09), Crocodial held links (CROC-04) |
 | Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
 
 How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
@@ -246,6 +246,27 @@ No migration. No behaviour change for users except that the Team Member and Team
 - **Not done, deliberately**: DB-09 (`chat_unread_summary`), CROC-04 and CROC-05 need either the equivalence method on real chat data
   or an answer from the owner on intended behaviour; SEC-06 (`zod` major version) touches every schema and is a release of its own.
 - The CI unit job could not be seen running: GitHub Actions still refuses every job (OPS-04).
+
+## Batch 7: Crocodial status filter, sync resume and rate-limit wait (pull request into `staging`, December 2026)
+
+| Change | Where | Issue |
+| --- | --- | --- |
+| **Bug fixed:** the "Crocodial status" filter of the leads list and of the calls list offered statuses as Crocodial writes them ("Follow-Up") and then matched nothing for any status with a capital letter. Reproduced on a scratch database (0 leads, 0 calls); now case-insensitive | `20270409000100` (calls, one line), `server/repositories/PipelineRepository.ts` (leads) | CROC-06 |
+| A pull that stopped part-way re-reads the last page it stored when it resumes, so rows that moved up in Crocodial's list in between are not skipped (and, after a full read, not marked missing) | `server/crocodial/sync.ts` (`resumePage`) | CROC-05 |
+| A 429 is not waited out (a minute) past the run's deadline: the pull stops and resumes on the next run | `server/crocodial/client.ts`, `sync.ts` | CROC-06 |
+| The lead webhook's header comment and `docs/SECURITY.md` said it stays open without a secret; it refuses (since batch 4) | `server/webhooks/leadIngest.ts`, `docs/SECURITY.md` | - |
+| A SQL test that passed or failed by row order (two leads and a member moved in one `update`; a trigger reads the team) made deterministic | `supabase/tests/daily_report_submit_fix_test.sql` | L-25 |
+
+### Migration for the owner to run
+
+`20270409000100_croc_status_filter_any_case.sql`, **after** `20270407000200` (it replaces the same function with a one-line change).
+Until it runs, the calls list keeps the bug; the leads list is fixed by the code alone.
+
+### Decisions made, and why
+
+- **CROC-05 fixed differently from the register's proposal** (L-24): restarting from page 1 would stop long top-ups from ever finishing.
+- **Not changed:** the lease owner token (a migration for a race that was not seen), the directory rewriting about a hundred rows per
+  account per run (cheap, and the missing-marking relies on it), CROC-04 (needs production facts), the division move (owner's rule).
 
 ## Outstanding risks
 

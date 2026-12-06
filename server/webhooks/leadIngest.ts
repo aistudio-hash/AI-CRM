@@ -9,8 +9,8 @@ import { enforce } from '../http/rateLimit.js';
  *
  * Security:
  *  - Sender authentication: when WEBHOOK_SECRET (comma separated, >= 16 characters each) is set, every POST must send it as
- *    "X-Webhook-Secret: <secret>" or "Authorization: Bearer <secret>". Without it the endpoint stays open (so existing senders
- *    keep working until they are updated) and logs a warning - set WEBHOOK_SECRET and update the senders.
+ *    "X-Webhook-Secret: <secret>" or "Authorization: Bearer <secret>". Without it every request is refused (503), unless the deployment
+ *    sets WEBHOOK_ALLOW_UNSIGNED=true on purpose, which accepts anyone's request and logs a warning once.
  *  - Only departments that exist can receive leads; department / source are slugs (no free text); every field is length limited;
  *    the stored raw payload is capped.
  *  - Per-address rate limit; rejected requests are written to the audit log (never the secret or the body).

@@ -76,7 +76,7 @@ Crocodial keys that a CEO or the Managing Director pastes into the CRM are encry
 
 ## Remaining risks (not changed, on purpose)
 
-* The lead webhook stays open until `WEBHOOK_SECRET` is set (switching it on by default would silently stop inbound leads from senders that were not updated).
+* (Superseded: see "The lead webhook refuses requests when no secret is set" below. Without `WEBHOOK_SECRET` it now answers 503, unless `WEBHOOK_ALLOW_UNSIGNED=true` is set on purpose.)
 * The Amuwa Corporation (head office) department keeps access to every unit's leads: the existing head-office dashboard needs it.
 * The "Status Completed" onboarding e-mail contains the client's initial password (stored encrypted until sent, then erased). Prefer the *Set your password* link used by the customer import.
 * R2 pre-signed uploads cannot cap the size while uploading; an oversized object is detected and removed when the upload is completed (the 500 KB / 2 MB limits are enforced there).
