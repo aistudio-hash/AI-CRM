@@ -5,6 +5,7 @@
 # Requires a superuser on a throw-away PostgreSQL 15+ instance (NOT Supabase).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. supabase/tests/test_db_guard.sh && test_db_guard   # refuses any server but a throw-away local one
 # The business time zone. The functions decide "today" in India (Asia/Kolkata); a psql session defaults to UTC, where current_date is a day
 # behind from 18:30 to 24:00 UTC, so tests that build a date with current_date failed in that window. Tests now see the same "today" as the code.
 export PGTZ="${TEST_TZ:-Asia/Kolkata}"
@@ -307,3 +308,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/dashboard_scope_overview_fast_test
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/croc_status_filter_case_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 bash supabase/tests/staging_migrations.sh
+# the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)
+bash supabase/tests/test_db_guard_test.sh
+# which pull requests may skip this suite in CI (scripts/ci/database-suite-needed.sh)
+bash supabase/tests/ci_selection_test.sh

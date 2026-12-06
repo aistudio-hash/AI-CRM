@@ -5,6 +5,7 @@
 #   PGHOST=... PGPORT=... PGUSER=postgres POSTGREST_BIN=/path/postgrest supabase/tests/run-api.sh
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. supabase/tests/test_db_guard.sh && test_db_guard   # refuses any server but a throw-away local one
 export PGDATABASE="${TEST_DB:-crm_api_test}"
 export JWT_SECRET="local-test-secret-that-is-at-least-32-chars"
 WORK="$(mktemp -d)"

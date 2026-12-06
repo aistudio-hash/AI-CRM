@@ -40,6 +40,7 @@ so that a task needs two or three files, not all of them.
 | [BUSINESS_RULES.md](BUSINESS_RULES.md) | Roles as stored, hierarchy and scope, ownership, the lead-to-support workflow |
 | [CROCODIAL_GUIDE.md](CROCODIAL_GUIDE.md) | The integration in two pages: accounts, mapping, sync, limits, traps |
 | [INFRASTRUCTURE_GUIDE.md](INFRASTRUCTURE_GUIDE.md) | Production safety boundaries, environments, what needs approval, troubleshooting |
+| [SELF_HOSTED_RUNNER.md](SELF_HOSTED_RUNNER.md) | Proposal: a CI runner on a separate Linux server or WSL2, its security rules, install and removal (`docs/architecture/CI_AND_TESTING_ARCHITECTURE.md` has the audit) |
 | [ENGINEERING_LEARNINGS.md](ENGINEERING_LEARNINGS.md) | Mistakes and discoveries, each with cause, fix and how to avoid it |
 
 Deliberately **not** separate files, to keep one source for each thing:

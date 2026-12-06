@@ -149,7 +149,7 @@ General rules:
 * Validate on both sides: the same Zod schema in the form and in the service; the database function checks again.
 * Keep existing financial, invoice, payment, GST and audit behaviour unchanged unless the task is about it.
 
-## 6. Checks to run before every push
+## 6. Checks to run before pushing
 
 ```bash
 npm ci                 # once
@@ -163,9 +163,22 @@ npm run test:worker    # the built app in the Workers runtime (same needs)
 
 `docs/engineering/TESTING_GUIDE.md` has the set-up, how to run one test, and what a change must test (including the refusals for each role).
 
-GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit`, `test:db`, `test:api` and `test:worker`. Run them locally all
-the same: CI can be switched off (`TESTING_GUIDE.md` §1). **Do not push a branch that fails these checks because of your change**, and never
-skip, delete or weaken a test to make it pass. If a check fails that your change did not touch, `TESTING_GUIDE.md` §6 shows how to tell
+When to run which (`TESTING_GUIDE.md` §1.1):
+
+1. **While developing:** `npm run typecheck` and the one test you touched.
+2. **Before pushing for review:** typecheck, build, and every suite the changed paths reach (the table in `TESTING_GUIDE.md` §1.1).
+3. **Before a significant change is merged** (any migration; permissions, RLS, authentication, money, invoices, payments, GST, audit;
+   `shared/validation.ts`, `shared/contracts.ts`; routes; workflows; dependencies; several areas at once): all of the above, locally.
+
+The suites drop and create databases and roles: run them only against a throw-away local PostgreSQL. `supabase/tests/test_db_guard.sh`
+refuses any other server; never work around it, and never point the suites at the testing or the production database.
+
+GitHub (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit`, `test:db`, `test:api` and `test:worker` on every pull request; a
+pull request that changes nothing the database suite reads skips `test:db` (`scripts/ci/database-suite-needed.sh`), and every push to
+`staging` and `main` runs everything. CI may run on GitHub's runners or on the self-hosted CI machine (repository variable `CI_RUNS_ON`,
+`docs/engineering/SELF_HOSTED_RUNNER.md`). `ci.yml` reads no secret: never add one, and never add a third-party action to it. Run the suites
+locally all the same: CI can be switched off (`TESTING_GUIDE.md` §1). **Do not push a branch that fails these checks because of your change**, and never
+skip, delete or weaken a test to make it pass, or to save time or CI minutes. If a check fails that your change did not touch, `TESTING_GUIDE.md` §6 shows how to tell
 whether it fails on `staging` too. If you remove a feature, update the tests that used it (including `supabase/tests/e2e/*`).
 
 ## 7. Commits and pull requests
