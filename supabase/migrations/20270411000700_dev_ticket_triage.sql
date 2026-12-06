@@ -61,16 +61,30 @@ create index if not exists dev_bugs_project_idx on public.dev_bugs (project_id) 
 -- the Triage queue: new tickets nobody has triaged yet, oldest first
 create index if not exists dev_bugs_untriaged_idx on public.dev_bugs (created_at) where triaged_at is null;
 
-alter table public.dev_bugs drop constraint if exists dev_bugs_category_check;
-alter table public.dev_bugs add constraint dev_bugs_category_check
-  check (category in ('BUG', 'FEATURE_REQUEST', 'ACCESS_LOGIN', 'DATA_ISSUE', 'PERFORMANCE', 'OTHER',
-                      'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'));
-alter table public.dev_bugs drop constraint if exists dev_bugs_status_check;
-alter table public.dev_bugs add constraint dev_bugs_status_check
-  check (status in ('PENDING', 'UNDER_REVIEW', 'IN_PROGRESS', 'TESTING', 'NEEDS_INFO', 'RESOLVED', 'REJECTED', 'CLOSED', 'DUPLICATE'));
-alter table public.dev_bug_events drop constraint if exists dev_bug_events_kind_check;
-alter table public.dev_bug_events add constraint dev_bug_events_kind_check
-  check (kind in ('SUBMITTED', 'ASSIGNED', 'STATUS', 'COMMENT', 'MESSAGE', 'PROGRESS', 'TRIAGED'));
+-- Each list is replaced only while it lacks this migration's newest value: a later migration may widen it again (Phase 3b adds event
+-- kinds), and running this file a second time must never narrow it back (it would fail on the rows the later values allow).
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conrelid = 'public.dev_bugs'::regclass and conname = 'dev_bugs_category_check'
+                  and pg_get_constraintdef(oid) like '%INTEGRATION%') then
+    alter table public.dev_bugs drop constraint if exists dev_bugs_category_check;
+    alter table public.dev_bugs add constraint dev_bugs_category_check
+      check (category in ('BUG', 'FEATURE_REQUEST', 'ACCESS_LOGIN', 'DATA_ISSUE', 'PERFORMANCE', 'OTHER',
+                          'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'));
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.dev_bugs'::regclass and conname = 'dev_bugs_status_check'
+                  and pg_get_constraintdef(oid) like '%DUPLICATE%') then
+    alter table public.dev_bugs drop constraint if exists dev_bugs_status_check;
+    alter table public.dev_bugs add constraint dev_bugs_status_check
+      check (status in ('PENDING', 'UNDER_REVIEW', 'IN_PROGRESS', 'TESTING', 'NEEDS_INFO', 'RESOLVED', 'REJECTED', 'CLOSED', 'DUPLICATE'));
+  end if;
+  if not exists (select 1 from pg_constraint where conrelid = 'public.dev_bug_events'::regclass and conname = 'dev_bug_events_kind_check'
+                  and pg_get_constraintdef(oid) like '%TRIAGED%') then
+    alter table public.dev_bug_events drop constraint if exists dev_bug_events_kind_check;
+    alter table public.dev_bug_events add constraint dev_bug_events_kind_check
+      check (kind in ('SUBMITTED', 'ASSIGNED', 'STATUS', 'COMMENT', 'MESSAGE', 'PROGRESS', 'TRIAGED'));
+  end if;
+end $$;
 
 create or replace function private.dev_bug_status_label(p text)
 returns text language sql immutable set search_path = '' as $$
