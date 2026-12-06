@@ -17743,9 +17743,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'I do not want it' });
   check(r.status === 403, 'AI Studio cancel API: the assignee is refused', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: ' no ' });
-  check(r.status === 400, 'AI Studio cancel API: a reason of at least 3 characters', r);
+  check(r.status === 422, 'AI Studio cancel API: a reason of at least 3 characters', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', status: 'CANCELLED' });
-  check(r.status === 400, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
+  check(r.status === 422, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', expectedVersion: v8a + 100 });
   check(r.status === 409, 'AI Studio cancel API: an old version is refused', r);
   r = await api('ail2', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
