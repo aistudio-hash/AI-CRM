@@ -3820,7 +3820,9 @@ export const issueEscalateSchema = z.object({
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).optional()
 }).strict();
 export const bugAssignSchema = z.object({ developerId: uuidSchema.nullable() }).strict();
-export const bugStatusSchema = z.object({ status: z.enum(DEV_BUG_STATUSES), note: optionalText(3000) }).strict()
+export const bugStatusSchema = z.object({ status: z.enum(DEV_BUG_STATUSES), note: optionalText(3000),
+  /** the bug's version when the screen was loaded (20270411000100): a change made by someone else since is refused instead of overwritten */
+  expectedVersion: z.number().int().min(1).optional() }).strict()
   .refine(v => !['RESOLVED', 'REJECTED'].includes(v.status) || (v.note ?? '').trim().length >= 5,
     { message: 'Write the resolution note or the reason (at least 5 characters). The employee will read it.', path: ['note'] });
 export const bugCommentSchema = z.object({ note: trimmed(3000).min(1, 'Write a comment.') }).strict();
