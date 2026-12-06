@@ -4990,3 +4990,56 @@ export const bugSlaSettingsSchema = z.object({
   if (new Set(keys).size !== keys.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targets'], message: 'Choose the priority each target is for, once.' });
 });
 export type BugSlaSettingsInput = z.infer<typeof bugSlaSettingsSchema>;
+
+// AI Studio Phase 4a (migration 20270411001000): milestones and sprints (the database checks every rule again)
+const planText = (max: number, label: string) => z.string().trim().max(max, `The ${label} can have at most ${max} characters.`);
+export const aiStudioMilestoneSchema = z.object({
+  version: z.number().int().positive().optional(),
+  title: z.string().trim().min(1, 'Give the milestone a title.').max(200, 'The title can have at most 200 characters.'),
+  description: planText(4000, 'description').nullable().optional(),
+  targetDate: isoDate.nullable().optional(),
+  responsibleId: uuidSchema.nullable().optional(),
+  criteria: planText(4000, 'completion criteria').nullable().optional(),
+  dependsOnId: uuidSchema.nullable().optional(),
+  position: z.number().int().min(0).max(10000).optional()
+}).strict();
+export type AiStudioMilestoneInput = z.infer<typeof aiStudioMilestoneSchema>;
+export const AI_STUDIO_MILESTONE_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const;
+export const aiStudioMilestoneStatusSchema = z.object({
+  status: z.enum(AI_STUDIO_MILESTONE_STATUSES),
+  version: z.number().int().positive(),
+  reason: planText(1000, 'reason').nullable().optional()
+}).strict();
+export type AiStudioMilestoneStatusInput = z.infer<typeof aiStudioMilestoneStatusSchema>;
+const SPRINT_MAX_DAYS = 55;
+export const aiStudioSprintSchema = z.object({
+  version: z.number().int().positive().optional(),
+  name: z.string().trim().min(1, 'Give the sprint a name.').max(120, 'The name can have at most 120 characters.'),
+  goal: planText(2000, 'goal').nullable().optional(),
+  startDate: isoDate,
+  endDate: isoDate,
+  capacityHours: z.number({ invalid_type_error: 'Enter the capacity in hours.' }).min(0, 'The capacity is between 0 and 20000 hours.').max(20000, 'The capacity is between 0 and 20000 hours.').nullable().optional(),
+  retroNotes: planText(4000, 'retrospective notes').nullable().optional()
+}).strict().superRefine((s, ctx) => {
+  const start = dayNumber(s.startDate), end = dayNumber(s.endDate);
+  if (start === null) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['startDate'], message: 'Enter a real start date.' }); return; }
+  if (end === null) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'Enter a real end date.' }); return; }
+  const days = end - start;
+  if (days < 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'The sprint ends on or after its start.' });
+  else if (days > SPRINT_MAX_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'A sprint lasts at most 8 weeks.' });
+});
+export type AiStudioSprintInput = z.infer<typeof aiStudioSprintSchema>;
+export const aiStudioSprintStartSchema = z.object({ version: z.number().int().positive() }).strict();
+export const aiStudioSprintCloseSchema = z.object({
+  version: z.number().int().positive(),
+  /** the planned sprint the unfinished tasks move to; null: out of any sprint */
+  nextSprintId: uuidSchema.nullable(),
+  retroNotes: planText(4000, 'retrospective notes').nullable().optional()
+}).strict();
+export type AiStudioSprintCloseInput = z.infer<typeof aiStudioSprintCloseSchema>;
+/** a key present changes it; null takes the task out */
+export const aiStudioTaskPlanSchema = z.object({
+  milestoneId: uuidSchema.nullable().optional(),
+  sprintId: uuidSchema.nullable().optional()
+}).strict().refine(p => p.milestoneId !== undefined || p.sprintId !== undefined, { message: 'Choose a milestone or a sprint.' });
+export type AiStudioTaskPlanInput = z.infer<typeof aiStudioTaskPlanSchema>;

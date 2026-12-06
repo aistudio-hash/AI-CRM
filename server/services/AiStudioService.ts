@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -10,6 +11,7 @@ import {
   aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
+  aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -79,6 +81,29 @@ export class AiStudioService {
     return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
   }
   setTaskParent(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.setTaskParent(parse(uuidSchema, id), parse(aiStudioTaskParentSchema, body).parentId); }
+  // 20270411001000: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
+  plan(projectId: string): Promise<AiStudioPlan | null> { return this.repo.plan(parse(uuidSchema, projectId)); }
+  createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
+    const i = parse(aiStudioMilestoneSchema, body);
+    return this.repo.saveMilestone({ projectId: parse(uuidSchema, projectId) }, { ...i, version: undefined });
+  }
+  updateMilestone(id: string, body: unknown): Promise<AiStudioMilestone> {
+    const i = parse(aiStudioMilestoneSchema.refine(m => m.version !== undefined, { message: 'Reload the milestone and try again.', path: ['version'] }), body);
+    return this.repo.saveMilestone({ id: parse(uuidSchema, id) }, i);
+  }
+  setMilestoneStatus(id: string, body: unknown): Promise<AiStudioMilestone> { return this.repo.setMilestoneStatus(parse(uuidSchema, id), parse(aiStudioMilestoneStatusSchema, body)); }
+  createSprint(projectId: string, body: unknown): Promise<AiStudioSprint> {
+    const i = parse(aiStudioSprintSchema, body);
+    return this.repo.saveSprint({ projectId: parse(uuidSchema, projectId) }, { ...i, version: undefined });
+  }
+  updateSprint(id: string, body: unknown): Promise<AiStudioSprint> {
+    const i = parse(aiStudioSprintSchema.refine(s => s.version !== undefined, { message: 'Reload the sprint and try again.', path: ['version'] }), body);
+    return this.repo.saveSprint({ id: parse(uuidSchema, id) }, i);
+  }
+  startSprint(id: string, body: unknown): Promise<AiStudioSprint> { return this.repo.startSprint(parse(uuidSchema, id), parse(aiStudioSprintStartSchema, body).version); }
+  closeSprint(id: string, body: unknown): Promise<AiStudioSprint> { return this.repo.closeSprint(parse(uuidSchema, id), parse(aiStudioSprintCloseSchema, body)); }
+  taskPlan(id: string): Promise<AiStudioTaskPlan | null> { return this.repo.taskPlan(parse(uuidSchema, id)); }
+  setTaskPlan(id: string, body: unknown): Promise<AiStudioTaskPlan> { return this.repo.setTaskPlan(parse(uuidSchema, id), parse(aiStudioTaskPlanSchema, body)); }
   saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
     return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));
   }

@@ -9215,3 +9215,67 @@ export interface AiStudioTask extends AiStudioTaskLinkFields {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AiStudioTaskDetail extends AiStudioTaskLinkDetail {}
 
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4a (migration 20270411001000): milestones and sprints
+// ---------------------------------------------------------------------------
+export type AiStudioMilestoneStatus = 'OPEN' | 'DONE' | 'CANCELLED';
+export type AiStudioSprintStatus = 'PLANNED' | 'ACTIVE' | 'CLOSED';
+/** A task in a milestone or a sprint (only those the caller may open are listed; the others are counted in `hidden`) */
+export interface AiStudioPlanTask extends AiStudioTaskBrief { cancelled: boolean }
+/** The numbers of a milestone or a sprint. Cancelled tasks are counted apart and left out of the rest. */
+export interface AiStudioPlanStats {
+  total: number; done: number; cancelled: number; overdue: number; hidden: number;
+  /** open tasks with a blocker not resolved */
+  blocked: number;
+  /** average progress of the tasks that are not cancelled */
+  progress: number;
+  /** % of those tasks with an estimate; null without tasks */
+  estimatedShare: number | null;
+  /** progress weighted by estimated hours, when at least 70% of the tasks are estimated */
+  hoursProgress: number | null;
+  estimateHours: number; doneHours: number;
+  items: AiStudioPlanTask[];
+}
+export interface AiStudioMilestone {
+  id: string; projectId: string; title: string; description: string | null; targetDate: string | null;
+  responsible: { id: string; name: string } | null; criteria: string | null;
+  dependsOnId: string | null; dependsOnTitle: string | null; dependsOnStatus: AiStudioMilestoneStatus | null;
+  position: number; status: AiStudioMilestoneStatus; doneAt: string | null; doneByName: string | null;
+  /** why it was marked done with tasks open (an audited override) */
+  overrideReason: string | null;
+  version: number; late: boolean; tasks: AiStudioPlanStats;
+}
+/** What a sprint held when it was closed (frozen) */
+export interface AiStudioSprintSummary {
+  total: number; done: number; cancelled: number; carried: number; carriedIn: number; blocked: number;
+  committedHours: number; doneHours: number; capacityHours: number | null; progress: number;
+  movedTo: { id: string; name: string } | null; closedOn: string;
+}
+export interface AiStudioSprint {
+  id: string; projectId: string; name: string; goal: string | null; startDate: string; endDate: string;
+  status: AiStudioSprintStatus; capacityHours: number | null; retroNotes: string | null; summary: AiStudioSprintSummary | null;
+  startedAt: string | null; closedAt: string | null; closedByName: string | null; version: number;
+  daysLeft: number | null; pastEnd: boolean; carriedIn: number; tasks: AiStudioPlanStats;
+}
+export interface AiStudioPlan {
+  projectId: string; projectName: string; projectStatus: string; lead: { id: string; name: string } | null;
+  /** the Managing Director, the Department Head or the project's lead, on a project that is not archived */
+  canPlan: boolean;
+  milestones: AiStudioMilestone[]; sprints: AiStudioSprint[];
+  /** open tasks of the project in no sprint */
+  unplanned: number;
+  /** who a planner may make responsible for a milestone (empty for others) */
+  people: Array<{ id: string; name: string; role: string }>;
+}
+/** A task's place in the plan, for the task window */
+export interface AiStudioTaskPlan {
+  taskId: string;
+  milestone: { id: string; title: string; status: AiStudioMilestoneStatus; targetDate: string | null } | null;
+  sprint: { id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string } | null;
+  carriedOverFrom: string | null;
+  canPlan: boolean;
+  /** for a planner: the open milestones and the sprints not closed of the task's project */
+  milestones: Array<{ id: string; title: string; targetDate: string | null }>;
+  sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string }>;
+}
