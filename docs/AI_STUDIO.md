@@ -369,7 +369,7 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
 
 * **Columns** over the task's development stage: Backlog · Assigned · In development (with Planning) · Code review · Testing · Release (Ready
   for release and Deployed) · Done (the last 14 days). Cancelled tasks are not on the board. A task without a type is on the board in its
-  stage too; it has no moves (it keeps the progress form). The Backlog column stays empty until tasks without an assignee exist (D13, Phase 4d).
+  stage too; it has no moves (it keeps the progress form). The Backlog column also holds the items nobody has yet (Phase 4d, below).
 * **Who reads**: whoever sees the project (as the plan); anyone else gets "not found", another department "forbidden". **The cards** are the
   tasks the reader may open (the task window's rule, so a reviewer on a task sees its card); the others are counted (*2 you cannot open*),
   never named. The people offered as a filter are the assignees of those cards.
@@ -416,3 +416,32 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §11.3, §18.
 API: `GET /ai-studio/workload?from=YYYY-MM-DD&to=YYYY-MM-DD` (read only), `PATCH /ai-studio/workload/settings` `{ hoursPerDay }`
 (Managing Director). Tests: `supabase/tests/ai_studio_workload_test.sql`, `ai_studio_workload.test.ts`, `ui_ai_studio_workload.test.mjs`,
 the "AI Studio Phase 4c" block of `api_integration.test.ts`.
+
+## The backlog without an assignee (AI Studio developer management, Phase 4d; migration 20270413000400)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.2; the owner's decision D13 (a).
+
+* **What it is**: a task in the Backlog stage that nobody has yet. A task may be without an assignee **only in Backlog** (a check
+  constraint, and a trigger that refuses in words: "Assign the task before it leaves the backlog."; an assigned task can never be left
+  without one). It is an ordinary row of `ai_studio_tasks`: no second task list.
+* **Who adds** (`ai_studio_backlog_add`): the Managing Director, the Department Head, and a Team Lead on the project or the project's lead.
+  The project must be active. The same fields as a new task (type, priority, estimate, deadline, description, the structured fields) and
+  the same request key, so a double click or a retry adds one item. Nobody is told: nobody has it yet. History "Added to the backlog, not
+  assigned yet."; audit `AI_STUDIO_BACKLOG_ITEM_ADDED`.
+* **Who sees and changes an item nobody has**: the same people. **A Team Member does not see the backlog's unassigned items.** Every
+  assigned task keeps exactly the answer it had: the SQL test compares the old and the new bodies of `ai_studio_can_see_task`,
+  `ai_studio_can_edit_task` and `ai_studio_is_approver` over every person and task.
+* **Giving it to a person** (`ai_studio_backlog_assign`): with the rules of a new task, unchanged (who may give whom a task, cross-team,
+  on the project). It moves to Assigned; the history, audit (with `fromBacklog`) and notices are those of a new task. Giving an item
+  someone already has is a conflict; so is a stale screen (the version it loaded). Reassigning an item nobody has is refused: "Nobody has
+  this task yet. Give it from the backlog."
+* **Readers**: every list built on `private.ai_studio_task_row` shows the item as "Not assigned". Readers that join the assignee
+  themselves (global search, performance, weekly statistics, workload) leave it out: it is nobody's work yet.
+* **Screen**: on the project board, "+ Add to the backlog" in the Backlog column (for whom the database allows), "Not assigned" on the
+  card with "Give to…" (the people the database offers, from the same picker as a new task), and "Not assigned" in the person filter.
+  The task window offers "Give to…" instead of "Reassign" when nobody has the task.
+
+API: `POST /ai-studio/projects/:id/backlog` (201, or 200 with `duplicate` for the same request key), `POST /ai-studio/tasks/:id/assign`
+`{ assigneeId, expectedVersion? }`; `GET /ai-studio/projects/:id/board?assignee=NONE`. Before the migration both writes answer that the
+backlog is not switched on. Tests: `supabase/tests/ai_studio_backlog_test.sql`, `ai_studio_backlog.test.ts`, `ui_ai_studio_backlog.test.mjs`,
+the "AI Studio Phase 4d" block of `api_integration.test.ts`.

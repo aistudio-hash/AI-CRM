@@ -6685,8 +6685,9 @@ export interface AiStudioTask {
   assignedAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  assigneeId: string;
-  assigneeName: string;
+  /** null: an item in the backlog that nobody has yet (20270413000400, D13) */
+  assigneeId: string | null;
+  assigneeName: string | null;
   assignedById: string | null;
   assignedByName: string | null;
   lastUpdateNote: string | null;
@@ -9296,7 +9297,8 @@ export interface AiStudioBoardCard {
   version: number;
   stageChangedAt: string | null;
   reopenCount: number | null;
-  assigneeId: string;
+  /** null: in the backlog, nobody has it yet (20270413000400) */
+  assigneeId: string | null;
   assigneeName: string | null;
   sprintName: string | null;
   overdue: boolean;
@@ -9304,6 +9306,8 @@ export interface AiStudioBoardCard {
   blocked: boolean;
   /** the moves the reader may make now (the task window's rule); empty for a reader who may not move it */
   nextStages: AiStudioNextStage[];
+  /** 20270413000400: nobody has it and the reader may give it (absent on an older database) */
+  canAssign?: boolean;
 }
 export interface AiStudioBoardColumn {
   key: AiStudioBoardColumnKey;
@@ -9329,6 +9333,9 @@ export interface AiStudioBoard {
   columns: AiStudioBoardColumn[];
   /** tasks matching the filters that the reader may not open: counted, never named */
   hidden: number;
+  /** 20270413000400: the reader may add to this project's backlog; how many items nobody has (absent on an older database) */
+  canAddBacklog?: boolean;
+  unassigned?: number;
   people: Array<{ id: string; name: string }>;
   sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus }>;
   filters: AiStudioBoardFilters;

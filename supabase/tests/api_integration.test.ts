@@ -17020,6 +17020,53 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200, 'AI Studio workload API: the hours are put back', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4d (migration 20270413000400, D13): an item in the backlog that nobody has yet, and giving it to a person
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const item = { title: 'Phase 4d backlog item', taskType: 'FEATURE', priority: 'MEDIUM', estimateHours: 4, clientRequestId: 'api-4d-backlog-0001' };
+  let r = await api('aim1', 'POST', `/ai-studio/projects/${crmId}/backlog`, item);
+  check(r.status === 403, 'AI Studio backlog API: a Team Member does not add to the backlog', r);
+  r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/backlog`, { ...item, assigneeId: m1 });
+  check(r.status === 422, 'AI Studio backlog API: a backlog item names nobody', r);
+  r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/backlog`, item);
+  check(r.status === 201 && r.json.data.assigneeId === null && r.json.data.devStage === 'BACKLOG' && typeof r.json.data.taskKey === 'string',
+    'AI Studio backlog API: the Team Lead adds an item nobody has, with its task ID', r);
+  const itemId = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/backlog`, item);
+  check(r.status === 200 && r.json.data.id === itemId && r.json.data.duplicate === true, 'AI Studio backlog API: a retry with the same key adds nothing', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1`, [itemId])).rows[0].n === 0, 'AI Studio backlog API: nobody is told of an item nobody has');
+  const cardOf = (b: any) => b.columns.flatMap((c: any) => c.cards.map((x: any) => ({ ...x, column: c.key }))).find((x: any) => x.id === itemId);
+  r = await api('ail1', 'GET', `/ai-studio/projects/${crmId}/board?assignee=NONE`);
+  const card = cardOf(r.json.data ?? { columns: [] });
+  check(r.status === 200 && card?.column === 'BACKLOG' && card.assigneeId === null && card.canAssign === true && r.json.data.canAddBacklog === true && r.json.data.unassigned >= 1,
+    'AI Studio backlog API: the Team Lead sees it in Backlog, "Not assigned", and may give it', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board`);
+  check(r.status === 200 && !cardOf(r.json.data) && r.json.data.canAddBacklog === false, 'AI Studio backlog API: a Team Member does not see an item nobody has', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${itemId}`);
+  check(r.status === 404, 'AI Studio backlog API: nor open it', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${itemId}/assign`, { assigneeId: m1 });
+  check(r.status === 403 || r.status === 404, 'AI Studio backlog API: nor take it', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${itemId}/assign`, { assigneeId: m1, expectedVersion: card.version + 5 });
+  check(r.status === 409, 'AI Studio backlog API: giving from a stale screen is a conflict', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${itemId}/assign`, { assigneeId: 'nope' });
+  check(r.status === 422, 'AI Studio backlog API: a malformed person is refused', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${itemId}/assign`, { assigneeId: m1, expectedVersion: card.version });
+  check(r.status === 200 && r.json.data.assigneeId === m1 && r.json.data.devStage === 'ASSIGNED', 'AI Studio backlog API: the Team Lead gives it; it leaves the backlog', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TASK_ASSIGNED'`, [itemId, m1])).rows[0].n === 1,
+    'AI Studio backlog API: the person is told, as of a new task');
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${itemId}/assign`, { assigneeId: m1 });
+  check(r.status === 409, 'AI Studio backlog API: a task someone has is not given again', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${itemId}`);
+  check(r.status === 200, 'AI Studio backlog API: the person now opens it', r);
+  r = await api('a', 'POST', `/ai-studio/projects/${crmId}/backlog`, { ...item, clientRequestId: 'api-4d-backlog-0002' });
+  check(r.status === 403, 'AI Studio backlog API: another department adds nothing', r);
+  r = await api(null, 'POST', `/ai-studio/projects/${crmId}/backlog`, { ...item, clientRequestId: 'api-4d-backlog-0003' });
+  check(r.status === 401, 'AI Studio backlog API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

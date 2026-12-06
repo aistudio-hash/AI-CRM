@@ -7,7 +7,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery } from '../../shared/validation.js';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -174,6 +174,17 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_capacity', { p: q });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioCapacity;
+  }
+  /** 20270413000400: an item in a project's backlog that nobody has yet; before the migration the backlog is not switched on. */
+  async addBacklog(projectId: string, i: AiStudioBacklogAddInput): Promise<AiStudioTaskCreated> {
+    const { data, error } = await this.db.rpc('ai_studio_backlog_add', { p: { ...i, projectId } });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The backlog is not switched on yet. Ask the administrator to run the AI Studio backlog migration.');
+    return { ...(unwrap({ data, error }) as AiStudioTaskCreated), fieldsSaved: true };
+  }
+  async assignBacklog(id: string, i: AiStudioBacklogAssignInput): Promise<AiStudioTask> {
+    const { data, error } = await this.db.rpc('ai_studio_backlog_assign', { p_task: id, p_assignee: i.assigneeId, p_expected_version: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The backlog is not switched on yet. Ask the administrator to run the AI Studio backlog migration.');
+    return unwrap({ data, error }) as AiStudioTask;
   }
   saveWorkloadSettings(hoursPerDay: number) { return this.rpc<{ hoursPerDay: number }>('ai_studio_workload_settings_save', { p_hours: hoursPerDay }); }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
