@@ -214,7 +214,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** stop a watch only on `PERMISSION_DENIED` or at your own deadline; remember the last other error and report it only if no
   reading arrived (`captureReadings` in `src/lib/officeLocations.ts`). `getCurrentPosition` (the punch card) is not affected.
 
-### L-29 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
+### L-30 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
 
 - **What:** SQL tests re-apply their own migration so they test its definitions even when a later migration redefined them. A migration
   that writes `drop constraint if exists ...; add constraint ... check (kind in (...))` puts back its own, shorter list. Once rows hold a
