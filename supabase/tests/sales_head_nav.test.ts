@@ -70,8 +70,8 @@ check(tabsOf({}, 'lead-assignment').includes('field-visit-leads') && tabsOf({}, 
 // the CEO
 check(JSON.stringify(tabsOf({ operationsHead: true }, 'home').slice(0, 2)) === JSON.stringify(['operations', 'overview']), 'CEO: Home opens on the Operations Dashboard, then the Overview');
 check(tabsOf({ operationsHead: true, unifiedDepartments: true }, 'home').includes('unified-supervision') && !tabsOf({ operationsHead: true }, 'home').includes('unified-supervision'), 'CEO supervising a unified department: International & Reseller');
-check(!tabsOf({ operationsHead: true }, 'lead-assignment').includes('field-visit-leads') && !tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-whatsapp')
-  && tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-tags'), 'CEO: no field-visit queue yet (project 2), no Welcome WhatsApp; Lead tags');
+check(tabsOf({ operationsHead: true }, 'lead-assignment').includes('field-visit-leads') && !tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-whatsapp')
+  && tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-tags'), 'CEO: field leads waiting (project 2), no Welcome WhatsApp; Lead tags');
 
 // Crocodial: only when there is something to show; a CEO always has the Integration
 check(!wsIds({}).includes('crocodial'), 'no Crocodial when there is nothing to show');

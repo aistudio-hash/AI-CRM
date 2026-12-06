@@ -37,8 +37,8 @@ export function salesHeadMenu(o: SalesHeadNavOptions): RoleMenu<SalesHeadPage> {
     { id: 'home', tabs: [...(ceo ? [tab('operations', 'Operations')] : []), tab('overview', 'Overview'), ...(ceo && o.unifiedDepartments ? [tab('unified-supervision', 'International & Reseller')] : [])] },
     { id: 'pipeline', tabs: [tab('leads-list', 'Department leads'), tab('my-leads', 'My leads'), tab('my-potential', 'My potential customers'),
       tab('my-onboarding', 'My onboarding'), tab('my-part-payments', 'My payment status')] },
-    // Lead Assign and Sheet Upload were the same page: one tab. The CEO's field-lead queue comes with project 2.
-    { id: 'lead-assignment', tabs: [tab('sheet-upload', 'Import leads'), ...(ceo ? [] : [tab('field-visit-leads', 'Field leads waiting')]), tab('telecaller-sheets', 'Calling lists')] },
+    // Lead Assign and Sheet Upload were the same page: one tab. The CEO assigns field leads in the Sales departments they run (project 2).
+    { id: 'lead-assignment', tabs: [tab('sheet-upload', 'Import leads'), tab('field-visit-leads', 'Field leads waiting'), tab('telecaller-sheets', 'Calling lists')] },
     ...(crocodialTabs.length ? [{ id: 'crocodial' as const, tabs: crocodialTabs }] : []),
     { id: 'field-visits', tabs: [tab('field-tracking', 'Active visits')] },
     { id: 'demos', tabs: [tab('demo-performance', 'Performance'), tab('demo-setup', 'Setup')] },

@@ -182,7 +182,7 @@ export const SalesHeadDashboard: React.FC = () => {
       )}
       {page === 'tasks' && <SalesDailyTasks key={intent.n} initialFilter={intent.filter} />}
       {page === 'work-updates' && <WorkUpdatesPanel />}
-      {page === 'field-visit-leads' && !operationsHead && <FieldVisitLeadQueuePage />}
+      {page === 'field-visit-leads' && <FieldVisitLeadQueuePage />}
       {page === 'field-tracking' && <ActiveFieldVisits audience="manager" />}
       {page === 'assign-task' && <SalesHeadAssign />}
       {page === 'performance' && <PerformanceHub mode="DEPARTMENT_HEAD" existing={{ label: 'Sales Performance', node: <SalesPerformance /> }} />}

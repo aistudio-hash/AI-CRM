@@ -15,6 +15,8 @@ import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, Tr
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
+import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
+import type { FieldLeadQuickInput } from '../../../shared/validation';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -756,6 +758,13 @@ export const fieldVisitApi = {
   photoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/photos/${photoId}/complete`, {}),
   photoAbort: (photoId: string) => api.post<null>(`/field-visits/photos/${photoId}/abort`, {}),
   photoUrl: (photoId: string) => api.get<ClientDocumentUrl>(`/field-visits/photos/${photoId}/url`, { action: 'view' }),
+  // quick field lead capture (20270412000100): the card or banner photo first, then the lead
+  leadPhotoBegin: (body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>('/field-visits/lead-photos', body),
+  leadPhotoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/lead-photos/${photoId}/complete`, {}),
+  leadPhotoAbort: (photoId: string) => api.post<null>(`/field-visits/lead-photos/${photoId}/abort`, {}),
+  quickLead: (body: FieldLeadQuickInput) => api.post<FieldLeadQuickResult>('/field-visits/quick-leads', body),
+  myAddedLeads: (q: { status?: 'PENDING' | 'ASSIGNED' | 'ALL'; page?: number; pageSize?: number } = {}) => api.get<FieldLeadMyAddedList>('/field-visits/my-added-leads', q),
+  leadPhotoUrl: (leadId: string) => api.get<ClientDocumentUrl>(`/field-visits/quick-leads/${leadId}/photo-url`),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
   cancelAssignment: (leadId: string) => api.delete<{ id: string; leadId: string }>(`/field-visits/assignments/${leadId}`),

@@ -4726,3 +4726,40 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
     case 'CUSTOM': return custom && custom.from && custom.to ? custom : { from: today, to: today };
   }
 }
+
+// ---- Quick field lead capture (migration 20270412000100; docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md) ------------
+/** Where the phone was when the lead was captured, or why the location is not available (the lead still saves without one). */
+export const fieldLeadLocationSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('CAPTURED'),
+    latitude: z.coerce.number().min(-90).max(90),
+    longitude: z.coerce.number().min(-180).max(180),
+    accuracyM: z.coerce.number().min(0).max(1_000_000).optional()
+  }).strict(),
+  z.object({ status: z.literal('UNAVAILABLE'), reason: trimmed(200).min(1, 'Say why the location is not available.') }).strict()
+]);
+/** The quick Add Lead of the Field visits workspace: name, business, mobile, the photo and the location; everything else optional. */
+export const fieldLeadQuickSchema = z
+  .object({
+    clientRequestId: z.string().uuid(),
+    name: leadFields.name,
+    company: leadFields.company,
+    phone: leadFields.phone,
+    whatsapp: leadFields.whatsapp,
+    email: leadFields.email,
+    address: leadFields.address,
+    businessCategory: leadFields.businessCategory,
+    notes: leadFields.notes,
+    services: z.array(serviceCodeOne).max(40).optional(),
+    photoId: z.string().uuid({ message: 'Add a photo of the visiting card or the shop banner.' }),
+    location: fieldLeadLocationSchema
+  })
+  .strict();
+export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
+export const fieldLeadMyAddedQuerySchema = z
+  .object({
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();

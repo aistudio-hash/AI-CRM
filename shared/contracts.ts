@@ -8944,3 +8944,11 @@ export interface DailyReportView extends WorkReportDetail {
   tasks: DailyReportTask[];
   previous: DailyReportLine[];
 }
+
+// ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
+export interface FieldLeadQuickResult { id: string; existing: boolean }
+export interface FieldLeadMyAddedItem {
+  leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
+  assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+}
+export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }

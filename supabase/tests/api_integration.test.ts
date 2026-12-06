@@ -16318,6 +16318,73 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------- quick field lead capture and CEO assignment (20270412000100)
+{
+  console.log('--- quick field lead: photo, lead, Leads I added, CEO assignment');
+  const who = async (token: string) => (await api(token, 'GET', '/me')).json.data.id as string;
+  const baId = await who('ba1');
+  const tcId = await who('tca');
+  let r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.pdf', mimeType: 'application/pdf', sizeBytes: 1000 });
+  check(r.status === 422, 'quick lead API: the photo must be an image', r);
+  r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'quick lead API: a photo over 5 MB is refused', r);
+  r = await api('sm', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 403, 'quick lead API: a Support member is not field staff', r);
+  r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 201 && r.json.data.bucket === 'field-visit-photos' && r.json.data.path.startsWith(`leads/${baId}/`) && !r.json.data.path.includes('..'), 'quick lead API: the photo upload is booked in the private bucket under the uploader', r);
+  const booked = r.json.data.photo.id as string;
+  r = await api('ba1', 'POST', `/field-visits/lead-photos/${booked}/complete`, {});
+  check(r.status === 422, 'quick lead API: a photo that was never uploaded is not accepted', r);
+  // the stored object cannot be made here: the photo row is written straight to the database, as for visit photos
+  const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
+    values ($1, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1 || '/' || gen_random_uuid() || '/card.jpg') returning id`, [owner])).rows[0].id as string;
+  const mine = await photo(baId);
+  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
+    photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ photoId: undefined }));
+  check(r.status === 422, 'quick lead API: the photo is required', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ location: undefined }));
+  check(r.status === 422, 'quick lead API: the location (or why it is missing) is required', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ leadSource: 'Walk-in' }));
+  check(r.status === 422, 'quick lead API: the source is not the browser\'s to choose', r);
+  r = await api('tca', 'POST', '/field-visits/quick-leads', body());
+  check(r.status === 422, "quick lead API: nobody can use somebody else's photo", r);
+  r = await api('sm', 'POST', '/field-visits/quick-leads', body());
+  check(r.status === 403, 'quick lead API: a Support member cannot add a field lead', r);
+  const first = body();
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
+  check(r.status === 201 && r.json.data.existing === false, 'quick lead API: name, business, mobile, a photo and no location are enough', r);
+  const leadId = r.json.data.id as string;
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
+  check(r.status === 201 && r.json.data.id === leadId && r.json.data.existing === true, 'quick lead API: the same request again returns the same lead', r);
+  const row = (await db.query(`select c.lead_source, c.created_by, r.status from public.customers c join public.field_visit_lead_routes r on r.lead_id = c.id where c.id = $1`, [leadId])).rows[0];
+  check(row?.lead_source === 'Field visit' && row.created_by === baId && row.status === 'PENDING', 'quick lead API: a field lead by the caller, waiting for assignment', row);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=PENDING');
+  const item = r.status === 200 ? (r.json.data.items as any[]).find(x => x.leadId === leadId) : null;
+  check(item && item.hasPhoto === true && item.location === 'UNAVAILABLE' && item.status === 'PENDING', 'quick lead API: it is in Leads I added', r);
+  r = await api('tca', 'GET', '/field-visits/my-added-leads');
+  check(r.status === 200 && !(r.json.data.items as any[]).some(x => x.leadId === leadId), "quick lead API: not in somebody else's list", r);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=NOPE');
+  check(r.status === 422, 'quick lead API: the status filter is checked', r);
+  r = await api('ba1', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
+  check(r.status === 200 || (r.status === 503 && /Could not open the file/.test(r.json?.error?.message ?? '')), 'quick lead API: the creator can ask for a link to the photo', r);
+  r = await api('sm', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
+  check(r.status === 404, 'quick lead API: an outsider cannot open the photo', r);
+
+  // the Sales CEO assigns field leads in the Sales departments they run
+  r = await api('ceo', 'GET', '/field-visits/lead-queue?status=PENDING&pageSize=100');
+  check(r.status === 200, 'quick lead API: the Sales CEO has the field-lead queue', r);
+  if ((r.json?.data?.items as any[] | undefined)?.some(x => x.leadId === leadId)) {
+    r = await api('ceo', 'POST', `/field-visits/lead-queue/${leadId}/assign`, { telecallerId: tcId });
+    check(r.status === 200 && r.json.data.status === 'ASSIGNED' && r.json.data.assignedTo.id === tcId, 'quick lead API: the Sales CEO assigns it to a Telecaller of its department', r);
+    r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=ASSIGNED');
+    check(r.status === 200 && (r.json.data.items as any[]).some(x => x.leadId === leadId && x.assignedTo), 'quick lead API: Leads I added shows it assigned', r);
+  } else {
+    r = await api('sh', 'POST', `/field-visits/lead-queue/${leadId}/assign`, { telecallerId: tcId });
+    check(r.status === 200, 'quick lead API: (the CEO runs another department here) the Department Head assigns it', r);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
