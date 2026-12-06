@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 7a (migration 20270414001900): the daily report shows every kind of work the person recorded on
+-- AI Studio developer management, Phase 7a (migration 20270415001900): the daily report shows every kind of work the person recorded on
 -- their tasks that day (plan §19; D1: the approval chain is unchanged).
 --  - the form's options count the entries of every kind of work; changes to the task (edited, reassigned) and other people's entries are
 --    not the person's work;
@@ -14,8 +14,8 @@
 \echo '--- AI Studio Phase 7a: the daily report shows every kind of work'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414001900_ai_studio_report_activity.sql
-\i supabase/migrations/20270414001900_ai_studio_report_activity.sql
+\i supabase/migrations/20270415001900_ai_studio_report_activity.sql
+\i supabase/migrations/20270415001900_ai_studio_report_activity.sql
 
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'ra.%@example.com');
 delete from ai_studio_tasks where title like 'RA %';

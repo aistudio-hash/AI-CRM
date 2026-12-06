@@ -115,7 +115,7 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
-  // 20270414001700: release records (null before the migration)
+  // 20270415001700: release records (null before the migration)
   releases: (projectId: string) => api.get<AiStudioProjectReleases | null>(`/ai-studio/projects/${projectId}/releases`),
   createRelease: (body: AiStudioReleaseInput) => api.post<AiStudioRelease>('/ai-studio/releases', body),
   updateRelease: (id: string, body: AiStudioReleaseInput) => api.patch<AiStudioRelease>(`/ai-studio/releases/${id}`, body),

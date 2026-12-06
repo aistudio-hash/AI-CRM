@@ -232,7 +232,7 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
     return unwrap({ data, error }) as AiStudioTaskSignoff;
   }
-  /** 20270414001700: a project's releases; null before the migration (the screen says releases are not switched on). */
+  /** 20270415001700: a project's releases; null before the migration (the screen says releases are not switched on). */
   async releases(projectId: string): Promise<AiStudioProjectReleases | null> {
     const { data, error } = await this.db.rpc('ai_studio_releases', { p_project: projectId });
     if (error && isMissingFunction(error)) return null;

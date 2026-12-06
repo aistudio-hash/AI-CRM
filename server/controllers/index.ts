@@ -1383,7 +1383,7 @@ export const aiStudioController = {
   submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
   // 20270414001600: the QA decision, the completion and the definition of done
-  // 20270414001700: release records
+  // 20270415001700: release records
   releases: (async ctx => ok(await svc(ctx).aiStudio.releases(ctx.params.id))) as Handler,
   createRelease: (async ctx => { const r = await svc(ctx).aiStudio.createRelease(ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   updateRelease: (async ctx => ok(await svc(ctx).aiStudio.updateRelease(ctx.params.id, ctx.req.body))) as Handler,

@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 7b (migration 20270414002000): the daily report includes the work the person recorded on other
+-- AI Studio developer management, Phase 7b (migration 20270415002000): the daily report includes the work the person recorded on other
 -- people's tasks that day (plan §19; D1: the approval chain is unchanged).
 --  - the form offers a task of someone else only when the person recorded work on it that day and may still open it, marked "Helping";
 --  - the preview shows the person's own entries only; a helped task is never the person's completion, in progress or on hold;
@@ -12,9 +12,9 @@
 \echo '--- AI Studio Phase 7b: work on other people''s tasks in the daily report'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414001900_ai_studio_report_activity.sql
-\i supabase/migrations/20270414002000_ai_studio_report_helping.sql
-\i supabase/migrations/20270414002000_ai_studio_report_helping.sql
+\i supabase/migrations/20270415001900_ai_studio_report_activity.sql
+\i supabase/migrations/20270415002000_ai_studio_report_helping.sql
+\i supabase/migrations/20270415002000_ai_studio_report_helping.sql
 
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'rh.%@example.com');
 delete from ai_studio_tasks where title like 'RH %';

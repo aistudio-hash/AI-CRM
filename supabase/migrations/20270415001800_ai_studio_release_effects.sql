@@ -2,7 +2,7 @@
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §17: "Recording 'deployed' moves the release's tasks to DEPLOYED; 'verified'
 -- allows DONE"; owner's decision D5).
 --
--- Needs 20270414001700 (the release records) and 20270414001600 (the definition of done).
+-- Needs 20270415001700 (the release records) and 20270414001600 (the definition of done).
 --
 -- * A Production release recorded as deployed marks its tasks that wait in Ready for release as Deployed (one stage line each in the task's
 --   history, the release named; the assignee is told). Releases to Development, Testing or Staging move no task: Deployed is the stage
@@ -12,7 +12,7 @@
 -- * The definition of done of a type that needs a release gains "Release verified": a Production release holding the task was verified since
 --   the work last went (back) into development.
 -- * Unchanged: the approver's plain move from Ready for release to Deployed (20270414000300), the release records and who writes them
---   (20270414001700), every other check of the definition of done (20270414001600).
+--   (20270415001700), every other check of the definition of done (20270414001600).
 --
 -- Safe to run twice: create or replace, drop trigger if exists. Nothing is deleted or rewritten.
 --
@@ -48,7 +48,7 @@ begin
     v_to := 'READY_FOR_RELEASE';
     v_note := left(format('Release %s (Production) was rolled back: %s', r.version, coalesce(new.note, '')), 2000);
   end if;
-  -- the release's tasks, at most 100 (20270414001700), locked in one order so two releases never wait on each other
+  -- the release's tasks, at most 100 (20270415001700), locked in one order so two releases never wait on each other
   for t in
     select x.* from public.ai_studio_tasks x
      where x.id in (select i.task_id from public.ai_studio_release_items i where i.release_id = r.id and i.removed_at is null)
@@ -160,7 +160,7 @@ begin
     v_out := v_out || jsonb_build_array(jsonb_build_object('key', 'DEPLOYED', 'label', 'Deployed',
       'ok', t.dev_stage = 'DEPLOYED',
       'detail', case when t.dev_stage = 'DEPLOYED' then 'Marked deployed.' else 'Not marked deployed yet.' end));
-    -- 20270414001800: a Production release holding the task, verified since the work last went into development
+    -- 20270415001800: a Production release holding the task, verified since the work last went into development
     select * into v_rel from private.ai_studio_task_release(t.id, v_since);
     v_out := v_out || jsonb_build_array(jsonb_build_object('key', 'VERIFIED', 'label', 'Release verified',
       'ok', coalesce(v_rel.status = 'VERIFIED' and v_rel.verified_at > v_since, false),

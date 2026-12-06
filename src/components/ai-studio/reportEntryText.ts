@@ -1,7 +1,7 @@
 import type { AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioTaskUpdateKindForReport } from '../../../shared/contracts';
 
 /**
- * Phase 7a (20270414001900): the daily report shows every kind of work recorded on the task, so each entry says what it is (a code review
+ * Phase 7a (20270415001900): the daily report shows every kind of work recorded on the task, so each entry says what it is (a code review
  * submission is never read as finished code). An entry without a kind (the API before the migration) is a progress update, as before.
  */
 
@@ -34,7 +34,7 @@ export function entryHeading(e: Pick<AiStudioReportWorkEntry, 'kind' | 'status' 
 }
 
 /**
- * Phase 7b (20270414002000): a task of someone else the person recorded work on that day. It is shown as "Helping" with whose task it is,
+ * Phase 7b (20270415002000): a task of someone else the person recorded work on that day. It is shown as "Helping" with whose task it is,
  * and never counted as the person's own completion.
  */
 export const helpingText = (assigneeName: string | null | undefined): string => (assigneeName ? `Helping · ${assigneeName}'s task` : 'Helping on someone else\'s task');
