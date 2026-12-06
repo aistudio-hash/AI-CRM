@@ -14,3 +14,5 @@ For Claude Code specifically:
 * A session in the cloud runs in a container that is discarded: commit and push work in progress to the task's branch, and leave the
   hand-over note described in `AGENTS.md` §10 before stopping.
 * Long suites (`npm run test:db` about 25 minutes, `npm run test:unit` about 20) are best started in the background while other work continues.
+  Which suites a change needs, and when, is `AGENTS.md` §6. They need a throw-away PostgreSQL in the container (`TESTING_GUIDE.md` §2): the
+  test-database guard refuses any other server.
