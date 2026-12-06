@@ -9567,3 +9567,23 @@ export interface CrocodialDemoReady {
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (private; links that work for 2 minutes)
+// ---------------------------------------------------------------------------
+export interface AiStudioTestEvidence {
+  id: string;
+  runId: string;
+  name: string;
+  mime: string;
+  size: number;
+  uploadedByName: string | null;
+  uploadedAt: string;
+}
+export interface AiStudioTaskEvidence {
+  files: AiStudioTestEvidence[];
+  /** the results the caller recorded on this task while it is open: the ones they may add files to */
+  canAddTo: string[];
+}
+/** POST /ai-studio/test-runs/:runId/evidence: the one signed upload for the file the database booked */
+export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;

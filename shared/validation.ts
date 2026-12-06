@@ -5250,3 +5250,17 @@ export const fieldLeadMyAddedQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (the database checks the person, the type and the size again)
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_EVIDENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export const AI_STUDIO_EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+export const aiStudioEvidenceUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200, 'The file name can have at most 200 characters.'),
+    mimeType: z.enum(AI_STUDIO_EVIDENCE_TYPES, { errorMap: () => ({ message: 'Evidence is a screenshot (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive('This file is empty.').max(AI_STUDIO_EVIDENCE_MAX_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+export type AiStudioEvidenceUploadInput = z.infer<typeof aiStudioEvidenceUploadSchema>;

@@ -480,6 +480,12 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/test-cases/:caseId/remove', handler: aiStudio.removeTestCase },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-runs', handler: aiStudio.recordTestRun },
   { method: 'GET', path: '/ai-studio/test-templates', handler: aiStudio.testTemplates },
+  // 20270414001500: evidence files of a test result (only the person who recorded the result adds them)
+  { method: 'GET', path: '/ai-studio/tasks/:id/test-evidence', handler: aiStudio.testEvidence },
+  { method: 'POST', path: '/ai-studio/test-runs/:runId/evidence', handler: aiStudio.beginEvidence, options: S },
+  { method: 'POST', path: '/ai-studio/test-evidence/:fileId/complete', handler: aiStudio.completeEvidence },
+  { method: 'POST', path: '/ai-studio/test-evidence/:fileId/abort', handler: aiStudio.abortEvidence },
+  { method: 'GET', path: '/ai-studio/test-evidence/:fileId/url', handler: aiStudio.evidenceUrl },
   { method: 'POST', path: '/ai-studio/test-templates', handler: aiStudio.createTestTemplate, options: S },
   { method: 'PATCH', path: '/ai-studio/test-templates/:templateId', handler: aiStudio.updateTestTemplate, options: S },
   { method: 'POST', path: '/ai-studio/projects/:id/milestones', handler: aiStudio.createMilestone },

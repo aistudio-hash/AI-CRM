@@ -1,6 +1,7 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -123,6 +124,13 @@ export const aiStudioApi = {
   testTemplates: () => api.get<AiStudioTestTemplates | null>('/ai-studio/test-templates'),
   createTestTemplate: (body: AiStudioTestTemplateInput) => api.post<AiStudioTestTemplate>('/ai-studio/test-templates', body),
   updateTestTemplate: (templateId: string, body: AiStudioTestTemplateInput) => api.patch<AiStudioTestTemplate>(`/ai-studio/test-templates/${templateId}`, body),
+  /** 20270414001500: the evidence files of a task's results; null on an older database */
+  testEvidence: (id: string) => api.get<AiStudioTaskEvidence | null>(`/ai-studio/tasks/${id}/test-evidence`),
+  beginEvidence: (runId: string, body: { fileName: string; mimeType: string; sizeBytes: number }) =>
+    api.post<AiStudioEvidenceUploadTicket>(`/ai-studio/test-runs/${runId}/evidence`, body),
+  completeEvidence: (fileId: string) => api.post<{ id: string; runId: string; name: string; mime: string; size: number }>(`/ai-studio/test-evidence/${fileId}/complete`, {}),
+  abortEvidence: (fileId: string) => api.post<null>(`/ai-studio/test-evidence/${fileId}/abort`, {}),
+  evidenceUrl: (fileId: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/ai-studio/test-evidence/${fileId}/url`, { action }),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
   setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),
