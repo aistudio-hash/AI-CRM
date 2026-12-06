@@ -1,5 +1,6 @@
 import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 import type { PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
+import type { HeadPage } from '../tasks/head/HeadOverview';
 
 /**
  * The Support menus (docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md Appendix A, pull request 1.4). Support work is
@@ -67,5 +68,39 @@ export function supportLeadMenu(o: { chatUnread?: number; reportsBadge?: number;
     mobileTabs: [{ workspace: 'home' }, { workspace: 'customers' }, { workspace: 'support-desk', label: 'Support' }, { workspace: 'crocodial' }, { workspace: 'team' }],
     aliases: selfAliases<P>(['customers', 'import', 'leads', 'delivery', 'client-documents', 'client-calendar', 'tasks', 'performance', 'work-reports', 'tickets',
       'invoices', 'recharges', 'handovers', 'team', 'raise-issue', 'chat', 'notifications'])
+  };
+}
+
+/**
+ * The Support Department Head (DepartmentHeadDashboard, Support side; project 4, design Appendix A "Support Team Lead and Support Department
+ * Head"). The same workspaces as the Support Team Lead, with the head's own pages; phone tabs Home · Customers · Support · Crocodial · Team
+ * (Tasks when the department has no Crocodial). Accounts, a head with no side and the CEOs keep their menu. The page is still remembered in
+ * the browser (no address of its own), as before.
+ */
+export function supportHeadMenu(o: { crocodialTeam: boolean; handoversWaiting?: number; pendingUpdates?: number; reportsBadge?: number; chatUnread?: number }): RoleMenu<HeadPage> {
+  type P = HeadPage;
+  return {
+    groups: [
+      { workspaces: [
+        one<P>('home', 'overview'),
+        { id: 'customers', badge: o.handoversWaiting || undefined, tabs: [tab<P>('customers', 'Customers'), tab<P>('clients', 'Client handover'), tab<P>('import', 'Import'),
+          tab<P>('leads', 'Leads'), tab<P>('notices', 'Client notices')] },
+        { id: 'support-desk', tabs: [tab<P>('support', 'Support desk')] },
+        { id: 'billing', tabs: [tab<P>('invoices', 'Invoices'), tab<P>('recharges', 'Recharges')] },
+        ...(o.crocodialTeam ? [{ id: 'crocodial' as const, tabs: [tab<P>('crocodial', 'Team calls')] }] : [])
+      ] },
+      { label: 'Team', workspaces: [
+        { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab<P>('assign', 'Assign'), tab<P>('work-updates', 'Work updates'), tab<P>('reports', 'Task reports'),
+          tab<P>('daily', 'Daily tasks'), tab<P>('activity', 'Team activity')] },
+        { id: 'team', tabs: [tab<P>('team', 'Members and access'), tab<P>('performance', 'Team performance'), tab<P>('top-performers', 'Rankings'),
+          tab<P>('team-attendance', 'Team attendance'), tab<P>('employee-reviews', 'Internship reviews')] }
+      ] },
+      { label: 'Reports', workspaces: [{ id: 'reports', label: 'Reports and income', badge: o.reportsBadge || undefined,
+        tabs: [tab<P>('work-reports', 'Daily reports'), tab<P>('income', 'Department income'), tab<P>('incentive-setup', 'Incentive setup')] }] },
+      { label: 'Help', workspaces: [{ ...one<P>('chat', 'chat'), badge: o.chatUnread || undefined }, one<P>('notifications', 'notifications'), one<P>('raise-issue', 'raise-issue')] }
+    ],
+    mobileTabs: [{ workspace: 'home' }, { workspace: 'customers' }, { workspace: 'support-desk', label: 'Support' },
+      o.crocodialTeam ? { workspace: 'crocodial' } : { workspace: 'team-tasks', label: 'Tasks' }, { workspace: 'team' }],
+    aliases: {}
   };
 }

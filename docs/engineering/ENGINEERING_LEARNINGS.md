@@ -227,3 +227,16 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
     sizes.
 - **Also:** the cost of the old body in an equivalence test is people × chats × 3 ms; a test that compares every person on a few hundred
   chats took 13 minutes. Choose the people whose answer can differ (here: the departments that have chats, one head each) and say why.
+
+### L-30 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
+
+- **What:** SQL tests re-apply their own migration so they test its definitions even when a later migration redefined them. A migration
+  that writes `drop constraint if exists ...; add constraint ... check (kind in (...))` puts back its own, shorter list. Once rows hold a
+  value only the later migration allows (Phase 3b's `TASK_LINKED` history entries), re-running the older file fails with "check constraint
+  ... is violated by some row". Run in date order once, as the owner does, it never shows.
+- **Rule:** replace a check list only while it lacks the newest value this migration adds:
+  `if not exists (select 1 from pg_constraint where conrelid = '<table>'::regclass and conname = '<name>' and pg_get_constraintdef(oid) like '%NEWEST%') then drop ...; add ...; end if;`
+  in a `do $$ ... $$` block (`20270414000600_dev_ticket_triage.sql`, `20270414000700_dev_ticket_task_links.sql`). A test that needs a later
+  migration's definitions re-applies that later file, not the older one.
+- **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
+  newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.

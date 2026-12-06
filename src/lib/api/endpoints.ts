@@ -16,6 +16,7 @@ import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, Croc
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
+import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
 import type {
   AiWebsiteOnboarding,
@@ -1307,6 +1308,9 @@ export const crocodialApi = {
   setLeadImport: (connectionId: string, departmentId: string, mode: 'OFF' | 'PREVIEW' | 'IMPORT') => api.post<{ mode: string }>(`/crocodial/connections/${connectionId}/lead-import`, { departmentId, mode }),
   /** Map a Crocodial status to a lead tag (tagId), to Ignore (ignore: true) or to nothing (null, false: the mapping is removed). Always send both. */
   setStatusMappingTag: (connectionId: string, status: string, tagId: string | null, ignore: boolean) => api.post<{ status: string; tagId: string | null; ignored: boolean }>(`/crocodial/connections/${connectionId}/status-mappings`, { status, tagId, ignore }),
+  // Demo Ready -> Business Associate (20270413000100)
+  demoReady: (connectionId: string) => api.get<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`),
+  setDemoReady: (connectionId: string, body: { mode: CrocodialDemoReadyMode; statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`, body),
   resolveLeadLink: (id: string, action: 'LINK' | 'IGNORE' | 'RETRY' | 'RELEASE_OVERRIDE', customerId?: string) => api.post<{ id: string; status: string }>(`/crocodial/lead-links/${id}/resolve`, customerId ? { action, customerId } : { action }),
   leadActivity: (customerId: string) => api.get<CrocodialLeadActivity>(`/crocodial/lead-activity/${customerId}`),
   teamLeads: (q: { departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamLeads>('/crocodial/team-leads', { ...q }),

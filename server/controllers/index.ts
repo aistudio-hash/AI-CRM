@@ -221,6 +221,8 @@ export const crocodialController = {
   leadImportSet: (async ctx => ok(await svc(ctx).crocodial.leadImportSet(ctx.params.id, ctx.req.body))) as Handler,
   statusMappingSet: (async ctx => ok(await svc(ctx).crocodial.statusMappingSet(ctx.params.id, ctx.req.body))) as Handler,
   reconcileNow: (async ctx => ok(await svc(ctx).crocodial.reconcileNow(ctx.params.id))) as Handler,
+  demoReady: (async ctx => ok(await svc(ctx).crocodial.demoReady(ctx.params.id))) as Handler,
+  demoReadySet: (async ctx => ok(await svc(ctx).crocodial.demoReadySet(ctx.params.id, ctx.req.body))) as Handler,
   leadActivity: (async ctx => ok(await svc(ctx).crocodial.leadActivity(ctx.params.id))) as Handler,
   teamLeads: (async ctx => ok(await svc(ctx).crocodial.teamLeads(ctx.req.query))) as Handler,
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
@@ -321,7 +323,17 @@ export const bugsController = {
   addUpdate: (async ctx => ok(await svc(ctx).bugs.addUpdate(ctx.params.id, ctx.req.body), 201)) as Handler,
   comment: (async ctx => ok(await svc(ctx).bugs.comment(ctx.params.id, ctx.req.body), 201)) as Handler,
   team: (async ctx => ok(await svc(ctx).bugs.team())) as Handler,
-  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler
+  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler,
+  // 20270414000600: the applications for the form; triage and duplicates (the lead)
+  projects: (async ctx => ok(await svc(ctx).bugs.projects())) as Handler,
+  triage: (async ctx => ok(await svc(ctx).bugs.triage(ctx.params.id, ctx.req.body))) as Handler,
+  markDuplicate: (async ctx => ok(await svc(ctx).bugs.markDuplicate(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000700: the tasks that do the work
+  linkTask: (async ctx => ok(await svc(ctx).bugs.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  unlinkTask: (async ctx => ok(await svc(ctx).bugs.unlinkTask(ctx.params.id, ctx.params.taskId))) as Handler,
+  createTask: (async ctx => ok(await svc(ctx).bugs.createTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  slaSettings: (async ctx => ok(await svc(ctx).bugs.slaSettings())) as Handler,
+  saveSlaSettings: (async ctx => ok(await svc(ctx).bugs.saveSlaSettings(ctx.req.body))) as Handler
 };
 
 // Company Notice Board (20270131000200): everyone reads; the database decides who publishes, edits and archives
@@ -1320,6 +1332,7 @@ export const aiDesignStudioController = {
 // ---- AI Studio ----
 export const aiStudioController = {
   overview: (async ctx => ok(await svc(ctx).aiStudio.overview())) as Handler,
+  home: (async ctx => ok(await svc(ctx).aiStudio.home())) as Handler,
   people: (async ctx => ok(await svc(ctx).aiStudio.people())) as Handler,
   assignLead: (async ctx => ok(await svc(ctx).aiStudio.assignLead(ctx.req.body))) as Handler,
   setLead: (async ctx => ok(await svc(ctx).aiStudio.setLead(ctx.params.id, ctx.req.body))) as Handler,
@@ -1332,6 +1345,41 @@ export const aiStudioController = {
   task: (async ctx => ok(await svc(ctx).aiStudio.task(ctx.params.id))) as Handler,
   assignTask: (async ctx => ok(await svc(ctx).aiStudio.assignTask(ctx.req.body), 201)) as Handler,
   editTask: (async ctx => ok(await svc(ctx).aiStudio.editTask(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000200: the structured fields, a task by its ID, the project's code and details
+  saveTaskDetails: (async ctx => ok(await svc(ctx).aiStudio.saveTaskDetails(ctx.params.id, ctx.req.body))) as Handler,
+  resolveTask: (async ctx => ok(await svc(ctx).aiStudio.resolveTask(ctx.params.ref))) as Handler,
+  saveProjectDetails: (async ctx => ok(await svc(ctx).aiStudio.saveProjectDetails(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000300: stages, reassigning, the rules per task type
+  moveTask: (async ctx => ok(await svc(ctx).aiStudio.moveTask(ctx.params.id, ctx.req.body))) as Handler,
+  reassignTask: (async ctx => ok(await svc(ctx).aiStudio.reassignTask(ctx.params.id, ctx.req.body))) as Handler,
+  typeRules: (async ctx => ok(await svc(ctx).aiStudio.typeRules())) as Handler,
+  saveTypeRule: (async ctx => ok(await svc(ctx).aiStudio.saveTypeRule(ctx.params.type, ctx.req.body))) as Handler,
+  addTaskPerson: (async ctx => ok(await svc(ctx).aiStudio.addTaskPerson(ctx.params.id, ctx.req.body))) as Handler,
+  removeTaskPerson: (async ctx => ok(await svc(ctx).aiStudio.removeTaskPerson(ctx.params.id, ctx.params.profileId, ctx.params.role))) as Handler,
+  addChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.addChecklistItem(ctx.params.id, ctx.req.body), 201)) as Handler,
+  setChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.setChecklistItem(ctx.params.itemId, ctx.req.body))) as Handler,
+  removeChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.removeChecklistItem(ctx.params.itemId))) as Handler,
+  raiseBlocker: (async ctx => ok(await svc(ctx).aiStudio.raiseBlocker(ctx.params.id, ctx.req.body))) as Handler,
+  resolveBlocker: (async ctx => ok(await svc(ctx).aiStudio.resolveBlocker(ctx.params.blockerId, ctx.req.body))) as Handler,
+  addTaskNote: (async ctx => ok(await svc(ctx).aiStudio.addTaskNote(ctx.params.id, ctx.req.body))) as Handler,
+  tasksHelping: (async ctx => ok(await svc(ctx).aiStudio.tasksHelping())) as Handler,
+  // 20270414000500: dependencies and subtasks
+  linkTask: (async ctx => ok(await svc(ctx).aiStudio.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  unlinkTask: (async ctx => ok(await svc(ctx).aiStudio.unlinkTask(ctx.params.linkId))) as Handler,
+  createSubtask: (async ctx => ok(await svc(ctx).aiStudio.createSubtask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  taskTickets: (async ctx => ok(await svc(ctx).aiStudio.taskTickets(ctx.params.id))) as Handler,
+  setTaskParent: (async ctx => ok(await svc(ctx).aiStudio.setTaskParent(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000900: milestones and sprints
+  plan: (async ctx => ok(await svc(ctx).aiStudio.plan(ctx.params.id))) as Handler,
+  createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,
+  updateMilestone: (async ctx => ok(await svc(ctx).aiStudio.updateMilestone(ctx.params.milestoneId, ctx.req.body))) as Handler,
+  setMilestoneStatus: (async ctx => ok(await svc(ctx).aiStudio.setMilestoneStatus(ctx.params.milestoneId, ctx.req.body))) as Handler,
+  createSprint: (async ctx => ok(await svc(ctx).aiStudio.createSprint(ctx.params.id, ctx.req.body), 201)) as Handler,
+  updateSprint: (async ctx => ok(await svc(ctx).aiStudio.updateSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  startSprint: (async ctx => ok(await svc(ctx).aiStudio.startSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  closeSprint: (async ctx => ok(await svc(ctx).aiStudio.closeSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  taskPlan: (async ctx => ok(await svc(ctx).aiStudio.taskPlan(ctx.params.id))) as Handler,
+  setTaskPlan: (async ctx => ok(await svc(ctx).aiStudio.setTaskPlan(ctx.params.id, ctx.req.body))) as Handler,
   deleteTask: (async ctx => ok(await svc(ctx).aiStudio.deleteTask(ctx.params.id))) as Handler,
   updateTask: (async ctx => ok(await svc(ctx).aiStudio.updateTask(ctx.params.id, ctx.req.body))) as Handler,
   reportContext: (async ctx => ok(await svc(ctx).aiStudio.reportContext())) as Handler,

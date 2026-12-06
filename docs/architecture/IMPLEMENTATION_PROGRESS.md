@@ -403,13 +403,11 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 
 | | |
 | --- | --- |
-| Done | Phase 0 and Phase 1 (audit). Pull request 1.0 (hand-overs go to Business Associates only), branch `claude/awesome-goldberg-gtg9n5` |
-| In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
-| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
-| Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
+| Done (pull requests open into `staging`, stacked: each contains the ones before) | 1.0 hand-overs to Business Associates only (#424, `claude/awesome-goldberg-gtg9n5`); 1.1 shared navigation and phone tab bar (#425); 1.2 Telecaller (#426); 1.3 Sales managers (#427); 1.4 Support member and lead (#428); 1.5 Sales Home "Today" (#429); project 2 quick field lead and CEO field-lead assignment (#432); project 3 Crocodial Demo Ready → Business Associate, built Off (#433); project 4 part 1, Support Department Head menu (#434); project 4.2–4.7, the remaining role menus the owner approved (Department Head variants, Accounts, consultant and Recruiter, Super Admin, HR, unified and General teams; `claude/menus-*`) |
+| Waiting on the owner | (1) Review and merge in order: 1.0 → 1.1 → … → 1.5 → project 2 → project 3 → project 4 → 4.2 → … → 4.7. (2) Run, in this order, on the testing database first: `20270411000200_ba_handover_business_associates_only.sql` (renamed from `…000100`: `staging` took that timestamp), `20270412000100_field_lead_quick_capture_and_ceo_assign.sql`, `20270413000100_crocodial_demo_ready_handover.sql`. Project 2's screens need its migration before they reach people. (3) Decide D7 (Support and Crocodial lead tags; today calls only). (4) Only after testing in Preview: switch a Crocodial account's Demo Ready hand-over On (`docs/CROCODIAL_INTEGRATION.md`) |
+| Known follow-ups | The e2e scripts (not in CI) still walk the old sidebars: `field-visit`, `business-associate`, `dashboards`, `ai-studio`; Team Lead and Department Head pages have no addresses of their own (remembered in the browser, as before); a Business Associate still books demos with their own Schedule Demo (D4 not changed); `ui_sales_role_dashboards` timed out once under load and passed on its re-run |
+| Exact next step | review and merge the stack in order; then update the four e2e scripts for the new menus |
 
-| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
-| Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
 ## AI Studio developer management initiative (separate from the batches above)
 
 A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
@@ -418,11 +416,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 
 | | |
 | --- | --- |
-| Phase | 0 (read-only audit and plan) done, 6 December 2026; documentation only, no code, no migration, no test run |
-| Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
-| Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
-| Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
-| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
-| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, the phone tabs, `20270414000100`), 2a (project codes, task IDs, task fields, `20270414000200`), 2b (development stages, type rules, move, reassign, `20270414000300`) 2c (people on a task, checklist, blockers, notes, `20270414000400`), 2d (dependencies, subtasks, `20270414000500`) 3a (ticket details, triage, duplicates, `20270414000600`) 3b (tickets linked to tasks, `20270414000700`), 3c (reply targets, `20270414000800`) and 4a (milestones and sprints, `20270414000900`) done; 1a is merged (#430); later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → `claude/ai-studio-2a-task-fields` → `claude/ai-studio-2b-stages` → `claude/ai-studio-2c-task-work` → `claude/ai-studio-2d-links` → `claude/ai-studio-3a-ticket-triage` → `claude/ai-studio-3b-ticket-tasks` → `claude/ai-studio-3c-ticket-sla` → `claude/ai-studio-4a-milestones-sprints` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
-| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |
+| Exact next step | Phase 4b (board, backlog without assignee; D13) from `claude/ai-studio-4a-milestones-sprints`, then 4c (workload); `CANCELLED` with Phase 8 (plan §30, §33) |

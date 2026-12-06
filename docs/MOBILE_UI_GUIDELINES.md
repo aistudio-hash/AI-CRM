@@ -213,3 +213,6 @@ Staff dashboards are moving to one menu model (`src/components/layout/roleNav.ts
 
 Checked by `supabase/tests/ui_mobile_tab_bar.test.mjs` (360, 320 and 1280 px; keyboard; dialog; last row) and, per dashboard, its own
 navigation test (`ui_ba_navigation.test.mjs`).
+
+The AI Studio Team Member and Team Lead dashboards (Phase 1b) use this bar: Home, Tasks, Projects (a Team Lead) or Raise an Issue (a Team
+Member), Reports and Chat. Checked by `supabase/tests/ui_ai_studio_home.test.mjs` at 390 and 320 px.
