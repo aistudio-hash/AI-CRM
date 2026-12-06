@@ -24,6 +24,7 @@ const isMissingFunction = (error: { code?: string; message?: string }) => error.
 
 const RELEASES_OFF = 'Releases are not switched on yet. Ask the administrator to run the AI Studio releases migration.';
 
+const HANDOVER_OFF = 'Handovers are not switched on yet. Ask the administrator to run the AI Studio handover migration.';
 const CANCEL_OFF = 'Cancelling tasks is not switched on yet. Ask the administrator to run the AI Studio cancelled tasks migration.';
 
 type ProjectSaved = Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>;
@@ -168,9 +169,11 @@ export class AiStudioRepository {
     return this.rpc<AiStudioTaskNoteSaved>('ai_studio_task_note', { p_task: id, p_note: i.note, p_client_request_id: i.clientRequestId ?? null });
   }
   /** 20270414002800: the handover at the end of a work session. */
-  addHandover(id: string, i: AiStudioHandoverInput) {
+  async addHandover(id: string, i: AiStudioHandoverInput): Promise<AiStudioHandoverSaved> {
     const { clientRequestId, ...handover } = i;
-    return this.rpc<AiStudioHandoverSaved>('ai_studio_task_handover', { p_task: id, p_handover: handover, p_client_request_id: clientRequestId ?? null });
+    const { data, error } = await this.db.rpc('ai_studio_task_handover', { p_task: id, p_handover: handover, p_client_request_id: clientRequestId ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', HANDOVER_OFF);
+    return unwrap({ data, error }) as AiStudioHandoverSaved;
   }
   /** 20270414000400: the tasks the caller helps on; null before that migration is run. */
   async tasksHelping(): Promise<AiStudioTask[] | null> {
