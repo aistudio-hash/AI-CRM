@@ -101,7 +101,9 @@ const signOutChecks = async (p, label) => {
   await expect((await p.locator('aside').getByText('Sign out', { exact: false }).count()) === 0, `${label}: the sidebar has no Sign out`);
   await expect((await p.getByRole('button', { name: 'Sign out' }).count()) === 1, `${label}: there is only one Sign out button`);
   const box = await p.locator('header').getByRole('button', { name: 'Sign out' }).boundingBox();
-  const avatar = await p.locator('header').getByText(/^[A-Z]{1,2}$/).first().boundingBox();
+  // the first VISIBLE initials: the header also holds hidden ones (the phone layout's), whose box is null
+  let avatar = null;
+  for (const el of await p.locator('header').getByText(/^[A-Z]{1,2}$/).all()) { avatar = await el.boundingBox(); if (avatar) break; }
   await expect(box && avatar && Math.abs(box.y - avatar.y) < 30 && box.x > avatar.x, `${label}: it sits beside the profile avatar`);
 };
 const tl = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'nav button');
