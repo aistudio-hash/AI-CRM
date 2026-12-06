@@ -1,6 +1,6 @@
 // Browser test of the Managing Director's command centre in AI Studio, Phase 9a (20270414002600, plan §24, D8): the department in
 // numbers (tickets as numbers only), what waits for a decision, this week; the attention lists with their counts, opened a page at a time
-// ("Show more"), each item opening its record (a task, a release's project, a report; a person opens nothing); before the migration
+// ("Show more"), each item opening its record (a task, a release's project, a report, a person's view); the look-up, the project and person views (9b); before the migration
 // (null) and an error. The API is a fake: what is counted and listed, and who may read it, is the database's (ai_studio_command_centre_test.sql).
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -57,6 +57,28 @@ const api = async (req, res) => {
     const items = all.slice(offset, offset + limit);
     return send(200, { success: true, data: { kind, total: all.length, offset, items, nextOffset: offset + limit < all.length ? offset + limit : null } });
   }
+  // 20270414002700 (9b): the lists of the look-up and the two views
+  if (p === '/ai-studio/projects') return send(200, { success: true, data: [{ id: 'proj-1', name: 'AI CRM', status: 'ACTIVE' }, { id: 'proj-2', name: 'Old site', status: 'ARCHIVED' }] });
+  if (p === '/ai-studio/people') return send(200, { success: true, data: [{ id: 'p-1', fullName: 'Asha Developer', role: 'TEAM_MEMBER' }, { id: 'p-9', fullName: 'Root Admin', role: 'SUPER_ADMIN' }] });
+  if (p === '/ai-studio/command-centre/projects/proj-1') return send(200, { success: true, data: {
+    project: { id: 'proj-1', name: 'AI CRM', code: 'CRM', status: 'ACTIVE', priority: 'HIGH', description: null, businessObjective: 'One CRM for the group', startDate: '2026-09-01',
+               deadlineAt: null, repositoryLinks: [{ label: 'Design notes', url: 'https://example.com/notes' }], owner: 'Root Admin', lead: 'Ravi Lead' },
+    people: [{ id: 'l1', name: 'Ravi Lead', role: 'TEAM_HEAD' }, { id: 'p-1', name: 'Asha Developer', role: 'TEAM_MEMBER' }],
+    tasks: { open: 9, completed: 20, cancelled: 1, overdue: 2, blocked: 1, waitingOnOthers: 1, byStage: { IN_DEVELOPMENT: 6, CODE_REVIEW: 3 } },
+    overdue: [{ id: 'task-7', taskKey: 'CRM-0007', title: 'Fix login', priority: 'URGENT', devStage: 'IN_DEVELOPMENT', dueDate: '2026-12-01', assignee: 'Asha Developer' }],
+    blocked: [{ id: 'task-8', taskKey: 'CRM-0008', title: 'Import', devStage: 'IN_DEVELOPMENT', since: '2026-12-01T05:00:00Z', category: 'ACCESS', assignee: null }],
+    milestones: [{ id: 'm1', title: 'Beta', targetDate: '2026-12-01', status: 'OPEN', late: true }],
+    releases: [{ id: 'r1', version: '2.4', environment: 'PRODUCTION', status: 'PLANNED', plannedDate: null, deployedAt: null }],
+    tickets: { open: 3, urgent: 1 } } });
+  if (p === '/ai-studio/command-centre/people/p-1') return send(200, { success: true, data: {
+    person: { id: 'p-1', name: 'Asha Developer', role: 'TEAM_MEMBER', position: null, status: 'ACTIVE', lead: 'Ravi Lead' },
+    projects: [{ id: 'proj-1', name: 'AI CRM', status: 'ACTIVE' }],
+    tasks: { open: 12, overdue: 2, onHold: 0, blocked: 1, byStage: { IN_DEVELOPMENT: 10, TESTING: 2 } },
+    openTasks: [{ id: 'task-7', taskKey: 'CRM-0007', title: 'Fix login', priority: 'URGENT', devStage: 'IN_DEVELOPMENT', dueDate: '2026-12-01', project: 'AI CRM', overdue: true }],
+    last30Days: { completed: 7, codeReviews: 0, qaDecisions: 0, blockersRaised: 2, ticketUpdates: 5, dailyReports: { submitted: 20, approved: 18, returned: 1, pending: 1 }, weeklyReports: null },
+    waitingForThem: { codeReviews: 0, reportsToReview: null },
+    capacity: { open: 12, effortHours: 46, capacityHours: 28, dueInWindow: 5, leaveDays: 0, load: 'OVER', workingDays: 4 },
+    performance: [{ id: 'pr1', periodStart: '2026-10-01', periodEnd: '2026-10-31', score: 78.5, rating: 4 }] } });
   send(404, { success: false, error: { code: 'NOT_FOUND', message: 'no fake' } });
 };
 const srv = createServer((req, res) => {
@@ -115,11 +137,40 @@ try {
     check(JSON.stringify(await page.evaluate(() => window.opened.at(-1))) === JSON.stringify({ kind: 'releases', id: 'proj-1' }), `${label}: a release opens its project's releases`);
     await page.getByTestId('cc-attention-OVER_CAPACITY').getByRole('button').first().click();
     await page.getByTestId('cc-items-OVER_CAPACITY').waitFor();
-    check(/46 h of estimated work due by 19 Dec 2026, 28 h available/.test(await page.getByTestId('cc-items-OVER_CAPACITY').innerText())
-      && await page.getByTestId('cc-items-OVER_CAPACITY').getByRole('button').count() === 0, `${label}: a person over capacity: the figures, nothing to open`);
+    check(/46 h of estimated work due by 19 Dec 2026, 28 h available/.test(await page.getByTestId('cc-items-OVER_CAPACITY').innerText()), `${label}: a person over capacity: the figures`);
+    // 9b: the person opens their view
+    await page.getByTestId('cc-items-OVER_CAPACITY').getByRole('button', { name: /Asha Developer/ }).click();
+    await page.getByTestId('cc-ps-capacity').waitFor();
+    const pv = await page.getByTestId('cc-person-view').innerText();
+    check(/Over capacity: 46 h of estimated work due, 28 h available/.test(pv) && /Ticket progress updates\s*5/.test(pv) && /20 submitted · 18 approved · 1 returned · 1 waiting/.test(pv)
+      && /In development 10 · Testing 2/.test(pv) && /Team Lead: Ravi Lead/.test(await page.getByRole('dialog').innerText()) && /78\.5 · 4 of 5/.test(pv),
+      `${label}: the person view: capacity, the last 30 days (tickets as a count), stages, Team Lead, approved performance`, pv);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the person view does not scroll sideways`);
+    await page.getByTestId('cc-ps-tasks').getByRole('button', { name: /CRM-0007/ }).click();
+    check(JSON.stringify(await page.evaluate(() => window.opened.at(-1))) === JSON.stringify({ kind: 'task', id: 'task-7' }), `${label}: a task in the person view opens itself`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
+    await page.getByTestId('cc-person-view').waitFor({ state: 'detached' });
     await overdueBtn.click();
     check(await page.getByTestId('cc-items-OVERDUE_HIGH').count() === 0 && await overdueBtn.getAttribute('aria-expanded') === 'false', `${label}: a list closes again`);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: no sideways scrolling`);
+
+    // 9b: the look-up opens a project's view (the lists are read when first used; only Team Leads and Team Members are offered)
+    check(!calls.some(c => c.path === '/ai-studio/projects'), `${label}: the look-up reads nothing until it is used`);
+    await page.getByTestId('cc-pick-project').click();
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid=cc-pick-project] option').length === 3);
+    if (label === 'desktop') await page.keyboard.press('Escape');
+    check(await page.getByTestId('cc-pick-person').locator('option').count() === 2, `${label}: people: Team Leads and Team Members only`);
+    await page.getByTestId('cc-pick-project').selectOption('proj-1');
+    await page.getByTestId('cc-pv-facts').waitFor();
+    const prv = await page.getByTestId('cc-project-view').innerText();
+    check(/Open tickets\s*3 \(1 urgent\)/.test(prv) && /In development 6 · Code review 3 · 1 cancelled/.test(prv) && /Owner: Root Admin/.test(prv)
+      && /Late, 01 Dec 2026/.test(prv) && /2\.4 · production/.test(prv) && /Ravi Lead \(Team Lead\), Asha Developer \(Team Member\)/.test(prv)
+      && /Access since/.test(prv) && /No assignee/.test(prv), `${label}: the project view: tickets as numbers, stages, owner, milestones, releases, people, blocked`, prv);
+    check(await page.getByTestId('cc-pv-links').getByRole('link', { name: 'Design notes' }).getAttribute('rel') === 'noopener noreferrer', `${label}: its links open safely`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: the project view does not scroll sideways`);
+    await page.getByTestId('cc-pv-overdue').getByRole('button', { name: /CRM-0007/ }).click();
+    check(JSON.stringify(await page.evaluate(() => window.opened.at(-1))) === JSON.stringify({ kind: 'task', id: 'task-7' }), `${label}: a task in the project view opens itself`);
+    await page.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
     // before the migration, an error
     mode = 'off';

@@ -4,7 +4,8 @@
 import { aiStudioAttentionQuerySchema } from '../../shared/validation.js';
 import { AI_STUDIO_ATTENTION_KINDS, type AiStudioAttentionItem, type AiStudioCommandCentre } from '../../shared/contracts.js';
 import {
-  approvalFacts, attentionDetail, attentionTarget, attentionTitle, attentionTotal, ATTENTION_LABELS, stageCounts, ticketFacts, trendHeights, trendText, weekLine
+  approvalFacts, attentionDetail, attentionTarget, attentionTitle, attentionTotal, ATTENTION_LABELS, stageCounts, ticketFacts, trendHeights, trendText, weekLine,
+  capacityLine, reportsLine, stageLine
 } from '../../src/components/ai-studio/commandCentreText.js';
 
 let passed = 0;
@@ -76,5 +77,12 @@ check(!lines.some(l => /BUG-|ticket/i.test(l)), 'no ticket in any item (D8)');
 check(JSON.stringify(items.map(attentionTarget)) === JSON.stringify([
   { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' },
   { kind: 'releases', id: 'p1' }, { kind: 'report', id: 'd1' }, null]), 'a task, a release (its project), a report open their record; a person opens nothing');
+
+// Phase 9b (20270414002700): the project and person views
+check(stageLine({ CODE_REVIEW: 3, IN_DEVELOPMENT: 6, DONE: 4 }) === 'In development 6 · Code review 3' && stageLine({}) === 'No open task', 'the open stages in order, Done left out');
+const cap = { open: 3, effortHours: 46, capacityHours: 28, dueInWindow: 5, leaveDays: 0, load: 'OVER', workingDays: 4 };
+check(capacityLine(cap) === 'Over capacity: 46 h of estimated work due, 28 h available' && capacityLine({ ...cap, load: 'NONE' }) === 'Nothing dated in the next two weeks'
+  && capacityLine({ ...cap, load: 'UNKNOWN' }).startsWith('Too few estimates to judge'), 'capacity in words');
+check(reportsLine({ submitted: 20, approved: 18, returned: 1, pending: 1 }) === '20 submitted · 18 approved · 1 returned · 1 waiting', 'daily reports in words');
 
 console.log(`=== ${passed} AI STUDIO COMMAND CENTRE CHECKS PASSED ===`);

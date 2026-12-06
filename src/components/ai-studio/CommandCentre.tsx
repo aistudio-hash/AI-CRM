@@ -1,16 +1,22 @@
-import React, { useCallback, useState } from 'react';
+import React, { Suspense, useCallback, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre } from '../../../shared/contracts';
+import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre, AiStudioPerson, AiStudioProject } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
-import { Card, CardHead, ghostBtn, StatCard } from '../tasks/head/headParts';
+import { Card, CardHead, fieldCls, ghostBtn, StatCard } from '../tasks/head/headParts';
 import { PageTitle } from '../layout/shell';
 import { openAiStudio, useAiStudioChanged } from './aiStudioEvents';
 import { dateText, useLoad } from './ui';
 import {
   approvalFacts, attentionDetail, attentionTarget, attentionTitle, attentionTotal, ATTENTION_LABELS, stageCounts, ticketFacts, trendHeights, trendText, weekLine
 } from './commandCentreText';
+import { lazyPage } from '../../lib/lazyPage';
+
+// 20270414002700 (9b): the project and person views, downloaded when one is first opened
+const ProjectView = lazyPage(() => import('./CommandCentreViews'), 'ProjectView');
+const PersonView = lazyPage(() => import('./CommandCentreViews'), 'PersonView');
+type Viewing = { kind: 'project' | 'person'; id: string } | null;
 
 /**
  * Phase 9a (20270414002600, plan §24): the Managing Director's Engineering Command Centre, the landing page of the AI Studio workspace.
@@ -21,6 +27,7 @@ export const CommandCentre: React.FC = () => {
   const load = useLoad<AiStudioCommandCentre | null>(() => aiStudioApi.commandCentre(), []);
   useAiStudioChanged(load.reload);
   const c = load.data;
+  const [viewing, setViewing] = useState<Viewing>(null);
   return (
     <div className="space-y-5" data-testid="command-centre">
       <PageTitle title="Engineering Command Centre" subtitle="AI Studio at a glance: the work, what waits for a decision and what needs your attention." />
@@ -29,12 +36,20 @@ export const CommandCentre: React.FC = () => {
       {!load.loading && !load.error && c === null && (
         <p className="text-sm text-slate-500" data-testid="command-centre-off">The command centre is not switched on yet. Ask the administrator to run the AI Studio command centre migration.</p>
       )}
-      {c && <Figures c={c} />}
+      {c && <Figures c={c} onPerson={id => setViewing({ kind: 'person', id })} />}
+      {c && <LookUp onOpen={setViewing} />}
+      {viewing && (
+        <Suspense fallback={<Spinner label="Loading…" />}>
+          {viewing.kind === 'project'
+            ? <ProjectView key={viewing.id} id={viewing.id} onClose={() => setViewing(null)} />
+            : <PersonView key={viewing.id} id={viewing.id} onClose={() => setViewing(null)} />}
+        </Suspense>
+      )}
     </div>
   );
 };
 
-const Figures: React.FC<{ c: AiStudioCommandCentre }> = ({ c }) => {
+const Figures: React.FC<{ c: AiStudioCommandCentre; onPerson: (id: string) => void }> = ({ c, onPerson }) => {
   const heights = trendHeights(c.week.trend);
   const total = attentionTotal(c);
   return (
@@ -63,7 +78,7 @@ const Figures: React.FC<{ c: AiStudioCommandCentre }> = ({ c }) => {
       <Card label="Needs attention">
         <CardHead title="Needs attention" hint={total === 0 ? 'Nothing needs your attention now.' : 'Open a list to see each item; each item opens its record.'} />
         <ul className="divide-y divide-slate-100 border-t border-slate-100" data-testid="cc-attention">
-          {c.attention.map(a => <AttentionRow key={a.kind} kind={a.kind} count={a.count} />)}
+          {c.attention.map(a => <AttentionRow key={a.kind} kind={a.kind} count={a.count} onPerson={onPerson} />)}
         </ul>
       </Card>
 
@@ -111,7 +126,7 @@ const Figures: React.FC<{ c: AiStudioCommandCentre }> = ({ c }) => {
 };
 
 /** One attention list: its count, and its items when opened (20 at a time, "Show more"). */
-const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number }> = ({ kind, count }) => {
+const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number; onPerson: (id: string) => void }> = ({ kind, count, onPerson }) => {
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<AiStudioAttentionItem[] | null>(null);
   const [next, setNext] = useState<number | null>(null);
@@ -148,7 +163,7 @@ const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number }> = (
           {items && items.length === 0 && !busy && <p className="text-sm text-slate-500">Nothing here any more.</p>}
           {items && items.length > 0 && (
             <ul className="space-y-1.5" data-testid={`cc-items-${kind}`}>
-              {items.map(i => <AttentionItemRow key={`${i.kind}-${i.id}`} item={i} />)}
+              {items.map(i => <AttentionItemRow key={`${i.kind}-${i.id}`} item={i} onPerson={onPerson} />)}
             </ul>
           )}
           {busy && <p role="status" className="mt-2 text-sm text-slate-500">Loading…</p>}
@@ -161,8 +176,10 @@ const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number }> = (
   );
 };
 
-const AttentionItemRow: React.FC<{ item: AiStudioAttentionItem }> = ({ item }) => {
+const AttentionItemRow: React.FC<{ item: AiStudioAttentionItem; onPerson: (id: string) => void }> = ({ item, onPerson }) => {
   const target = attentionTarget(item);
+  // 20270414002700: a person opens the person view (on this page)
+  const open = target ? () => openAiStudio(target) : item.entity === 'person' ? () => onPerson(item.id) : null;
   const body = (
     <>
       <span className="block truncate text-sm font-semibold text-slate-900">{attentionTitle(item)}</span>
@@ -171,10 +188,43 @@ const AttentionItemRow: React.FC<{ item: AiStudioAttentionItem }> = ({ item }) =
   );
   return (
     <li className="rounded-xl border border-slate-200" data-testid="cc-item">
-      {target
-        ? <button type="button" className="block w-full min-w-0 px-3 py-2 text-left hover:bg-slate-50" onClick={() => openAiStudio(target)}>{body}</button>
+      {open
+        ? <button type="button" className="block w-full min-w-0 px-3 py-2 text-left hover:bg-slate-50" onClick={open}>{body}</button>
         : <div className="min-w-0 px-3 py-2">{body}</div>}
     </li>
+  );
+};
+
+/** 20270414002700: open any project's or AI Studio person's view (the lists are read when the card is first used). */
+const LookUp: React.FC<{ onOpen: (v: Viewing) => void }> = ({ onOpen }) => {
+  const [lists, setLists] = useState<{ projects: AiStudioProject[]; people: AiStudioPerson[] } | null>(null);
+  const [error, setError] = useState('');
+  const read = () => {
+    if (lists) return;
+    Promise.all([aiStudioApi.projects(), aiStudioApi.people()])
+      .then(([projects, people]) => setLists({ projects, people: people.filter(p => p.role === 'TEAM_HEAD' || p.role === 'TEAM_MEMBER') }), err => setError(errorMessage(err)));
+  };
+  return (
+    <Card label="Projects and people">
+      <CardHead title="Projects and people" hint="Open a project or a person to see their work in one place." />
+      <div className="grid gap-3 px-5 pb-5 sm:grid-cols-2" data-testid="cc-lookup">
+        <label className="block text-sm">
+          <span className="mb-1 block font-semibold text-slate-700">Project</span>
+          <select className={fieldCls} value="" onFocus={read} onPointerDown={read} onChange={e => e.target.value && onOpen({ kind: 'project', id: e.target.value })} data-testid="cc-pick-project">
+            <option value="">{lists ? 'Choose a project…' : 'Loading the projects…'}</option>
+            {lists?.projects.map(p => <option key={p.id} value={p.id}>{p.name}{p.status === 'ACTIVE' ? '' : ` (${p.status.replace('_', ' ').toLowerCase()})`}</option>)}
+          </select>
+        </label>
+        <label className="block text-sm">
+          <span className="mb-1 block font-semibold text-slate-700">Person</span>
+          <select className={fieldCls} value="" onFocus={read} onPointerDown={read} onChange={e => e.target.value && onOpen({ kind: 'person', id: e.target.value })} data-testid="cc-pick-person">
+            <option value="">{lists ? 'Choose a person…' : 'Loading the people…'}</option>
+            {lists?.people.map(p => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+          </select>
+        </label>
+        {error && <p role="alert" className="text-sm text-rose-700 sm:col-span-2">{error}</p>}
+      </div>
+    </Card>
   );
 };
 

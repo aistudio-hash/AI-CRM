@@ -1,4 +1,4 @@
-import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre } from '../../../shared/contracts';
+import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre, AiStudioPersonView } from '../../../shared/contracts';
 import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_DEV_STAGE_LABELS } from '../../../shared/validation';
 
 /** Phase 9a (20270414002600, plan §24, D8): the words of the command centre, kept apart so the unit test reads them without a browser. */
@@ -16,7 +16,7 @@ export const ATTENTION_LABELS: Record<AiStudioAttentionKind, string> = {
 /** the stages shown on the strip, in order (Done and Cancelled are not open work) */
 export const OPEN_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED'] as const;
 
-export const stageCounts = (c: Pick<AiStudioCommandCentre, 'tasks'>): { stage: string; label: string; count: number }[] =>
+export const stageCounts = (c: { tasks: { byStage: Partial<Record<string, number>> } }): { stage: string; label: string; count: number }[] =>
   OPEN_STAGES.map(s => ({ stage: s, label: AI_STUDIO_DEV_STAGE_LABELS[s] ?? s, count: c.tasks.byStage[s] ?? 0 }));
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -104,3 +104,26 @@ export const attentionTarget = (i: AiStudioAttentionItem): { kind: 'task' | 'rel
 
 /** the total of the attention lists ("Nothing needs your attention" when 0) */
 export const attentionTotal = (c: Pick<AiStudioCommandCentre, 'attention'>): number => c.attention.reduce((n, a) => n + a.count, 0);
+
+// ---- Phase 9b (20270414002700): the project and person views ----
+
+/** the open stages that have tasks ("In development 2 · Code review 1"), or "No open task" */
+export const stageLine = (byStage: Partial<Record<string, number>>): string => {
+  const parts = OPEN_STAGES.filter(s => (byStage[s] ?? 0) > 0).map(s => `${AI_STUDIO_DEV_STAGE_LABELS[s] ?? s} ${byStage[s]}`);
+  return parts.length ? parts.join(' · ') : 'No open task';
+};
+
+const LOAD_WORDS: Record<string, string> = {
+  NONE: 'Nothing dated in the next two weeks', UNKNOWN: 'Too few estimates to judge', OVER: 'Over capacity', MAYBE_OVER: 'Possibly over capacity', OK: 'Within capacity'
+};
+/** "Over capacity: 46 h of estimated work, 28 h available" */
+export const capacityLine = (c: AiStudioPersonView['capacity']): string => {
+  const words = LOAD_WORDS[c.load] ?? c.load;
+  return c.load === 'NONE' ? words : `${words}: ${c.effortHours} h of estimated work due, ${c.capacityHours} h available`;
+};
+
+/** "2 submitted · 1 approved · 1 returned · 0 waiting" */
+export const reportsLine = (d: AiStudioPersonView['last30Days']['dailyReports']): string =>
+  `${d.submitted} submitted · ${d.approved} approved · ${d.returned} returned · ${d.pending} waiting`;
+
+export const ROLE_WORDS: Record<string, string> = { TEAM_HEAD: 'Team Lead', TEAM_MEMBER: 'Team Member', DEPARTMENT_HEAD: 'Department Head', SUPER_ADMIN: 'Managing Director' };

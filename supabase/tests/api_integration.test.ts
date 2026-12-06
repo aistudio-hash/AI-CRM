@@ -17907,6 +17907,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 9b (migration 20270414002700, plan §24, D8): the project and person views of the command centre
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API VW Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const other = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
+  await db.query(`insert into public.ai_studio_tasks (project_id, title, assignee_id, priority, due_date) values ($1, 'API VW late', $2, 'HIGH', current_date - 2)`, [proj, m1]);
+  let r = await api('sa', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 200 && r.json.data.tasks.open === 1 && r.json.data.overdue[0].title === 'API VW late' && Object.keys(r.json.data.tickets).sort().join(',') === 'open,urgent',
+    'AI Studio views API: the Managing Director reads a project (tickets as numbers, D8)', r);
+  r = await api('sa', 'GET', `/ai-studio/command-centre/people/${m1}`);
+  check(r.status === 200 && r.json.data.person.id === m1 && typeof r.json.data.last30Days.ticketUpdates === 'number' && r.json.data.tasks.open >= 1,
+    'AI Studio views API: and an AI Studio person', r);
+  r = await api('sa', 'GET', `/ai-studio/command-centre/people/${other}`);
+  check(r.status === 404, 'AI Studio views API: not someone of another department', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/projects/not-an-id');
+  check(r.status === 400, 'AI Studio views API: an id that is not one', r);
+  r = await api('ail1', 'GET', `/ai-studio/command-centre/people/${m1}`);
+  check(r.status === 403, 'AI Studio views API: not a Team Lead', r);
+  r = await api('aim1', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 403, 'AI Studio views API: not a Team Member', r);
+  r = await api('a', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 403, 'AI Studio views API: not another department', r);
+  await db.query(`delete from public.ai_studio_tasks where project_id = $1`, [proj]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
