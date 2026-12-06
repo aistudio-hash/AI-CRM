@@ -9,17 +9,17 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 
 ## Current state (update this section first when stopping or handing over)
 
-*Last updated: 6 December 2026, CI: workflow changes and the test-database guard (after batch 7).*
+*Last updated: 6 December 2026, batch 9 (the chat badge, DB-09).*
 
 | | |
 | --- | --- |
-| Task in hand | Batch 8 (lead tag counts in one query, API-02) is in a pull request into `staging`. CI: the runner is on hold until the owner has spoken to the MD (`CI_AND_TESTING_ARCHITECTURE.md` §15); `ci.yml` stays on GitHub's runners while `CI_RUNS_ON` is not set |
-| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 8; see the pull request list on GitHub for its number and state) |
-| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7), #420 (CI audit, test-database guard, runner-ready workflow) |
-| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: on hold until the owner has spoken to the MD: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the six migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100`, `20270410000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Task in hand | Batch 9 (the chat badge without an access check per client chat, DB-09) is in a pull request into `staging`. CI: the runner is on hold until the owner has spoken to the MD (`CI_AND_TESTING_ARCHITECTURE.md` §15); `ci.yml` stays on GitHub's runners while `CI_RUNS_ON` is not set |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 9; see the pull request list on GitHub for its number and state) |
+| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7), #420 (CI audit, test-database guard, runner-ready workflow), #423 (batch 8) |
+| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: on hold until the owner has spoken to the MD: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the seven migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100`, `20270410000100`, `20270412000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
-| Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); mutation functions that return the row (API-05). Better after the live diagnostics: `chat_unread_summary` (DB-09), Crocodial held links (CROC-04) |
-| Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
+| Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); mutation functions that return the row (API-05); **the staff list of client chats, `chat_my_clients` (DB-11: 155 to 167 s for Support people at 64,000 customers in the department; the method of batch 9), with `chat_review_list`**. Better after the live diagnostics: Crocodial held links (CROC-04) |
+| Exact next step | DB-11 (`chat_my_clients`), or another of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
 
 How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
 
@@ -151,7 +151,7 @@ code does not depend on it).
 - **No boot endpoint (FE-03).** Sign-in requests already travel side by side; merging them saves twelve sign-in checks in the database
   but no waiting time, and one slow part would hold back the rest. The cheaper parts of FE-03 were done in batch 2.
 - **`chat_unread_summary` was examined and left** (DB-09): the obvious reordering does not help, and a set-based access rule needs live
-  figures to justify it.
+  figures to justify it. (Later corrected: a seeded scratch database was enough to show 72 s per call for a head; done in batch 9.)
 - **CROC-04 left** until the diagnostics show whether held links are being rewritten in production.
 - **Smart Placement only on the testing Worker.** It is reversible by deleting one block; production needs the comparison and approval.
 - **Unit tests are not in CI** (TEST-03). Not added here: the eight checks that already fail on `staging` would turn every pull
@@ -309,6 +309,39 @@ filter mapping, the fall-back before the migration, no silent fall-back on anoth
   other screens than the tag filter, and grouping them would double the surface to keep equal to the list for no measured gain.
 - **Measured gain is modest** (about 120 ms → 40 to 100 ms of database time for 7 tags on 101,222 customers); the larger effect is one request
   instead of up to 60 at once against PostgREST's connection pool on the shared 4 vCPU server.
+
+## Batch 9: the chat badge without an access check per client chat (pull request into `staging`, December 2026)
+
+| Change | Where | Issue |
+| --- | --- | --- |
+| The chat badge (`GET /chat/unread`, on every sign-in and after every chat change, for every employee) asked `private.chat_access` once per client chat of the department, and heads once more per client chat of the company: about 3 ms a chat. Now the caller's facts are read once and the access rule is worked out for all the chats in one query. Same function, same answers; no code change | `20270412000100` (`public.chat_unread_summary`) | DB-09 |
+| Load data for chat | `scripts/perf/seed-chat.sql` (13,500 client chats, 279,000 messages, 300 internal chats) | - |
+
+Measured (scratch database, 101,222 customers, `seed-chat.sql`, warm, one user): see `PERFORMANCE_BASELINE.md` §3.6. A Department Head:
+72 s → about 0.5 s; every role under 0.6 s.
+
+Tests: `chat_unread_summary_test.sql` keeps the old body and compares the two for every person of the departments with client chats,
+one Department Head per department, the Super Admin, client logins and inactive people, with the shared Support desk on and off, on the
+chats the suites leave plus about a hundred it adds (onboarding records naming members, leads and verifiers, active or not; Meta chats;
+client support groups; deleted and read messages), all rolled back. The old body still calls `private.chat_access`, so a later change to the
+access rules that the new function does not follow fails the test. Five deliberately wrong versions (no direct lead, no onboarding
+journey check, no support group, no Meta verifier, no unified teams) were each caught. At scale, the 28 people of the scale database
+get the same answers from both. The test takes about 2 to 3 minutes of `test:db`.
+
+### Migration for the owner to run
+
+`20270412000100_chat_unread_summary_set_based.sql`, in any order after the earlier ones. Until it runs, the badge works as before.
+
+### Decisions made, and why
+
+- **Only the badge, not the chat lists.** `chat_my_clients` still asks the Support member and lead functions for every onboarding and
+  active customer of the department, and `chat_review_list` asks `private.chat_access` per chat. They run when a list is opened, not after
+  every chat change. Measured afterwards: `chat_my_clients` takes 155 to 167 s for Support people on the same data, so it is the next task
+  (audit DB-11).
+- **The rules are restated in the function, not called per row.** That was the point: per-row calls were the cost. The protection is
+  the test: the old body goes through `private.chat_access`, so the two answers part as soon as one rule changes without the other.
+- **`private.chat_unread` is still called per chat** (about 30 µs each). Inlining it would save a further 0.2 to 0.3 s for heads at this
+  scale and restate one more rule; not worth it now.
 
 ## Outstanding risks
 
