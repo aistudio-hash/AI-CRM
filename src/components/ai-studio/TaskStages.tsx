@@ -11,7 +11,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { useLoad } from './ui';
 
 /**
- * Phase 2b (20270412000400): the development stage of a task, the moves the caller may make (worked out by the database), reassigning, and the
+ * Phase 2b (20270414000300): the development stage of a task, the moves the caller may make (worked out by the database), reassigning, and the
  * rules per task type. Nothing here decides who may do what: the buttons are the database's answer, and every move is checked there again.
  */
 

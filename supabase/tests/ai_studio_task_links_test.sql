@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 2d (migration 20270412000600): dependencies between tasks and subtasks.
+-- AI Studio developer management, Phase 2d (migration 20270414000500): dependencies between tasks and subtasks.
 --  - the assignee of a waiting task, or the Team Lead who may change both, links two tasks; a link once per pair and kind; never to itself;
 --  - a dependency that would go in a circle is refused (directly and through others);
 --  - completing a task tells the assignees of the open tasks that wait for it, once;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 2d: dependencies and subtasks'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000600_ai_studio_task_links.sql
-\i supabase/migrations/20270412000600_ai_studio_task_links.sql
+\i supabase/migrations/20270414000500_ai_studio_task_links.sql
+\i supabase/migrations/20270414000500_ai_studio_task_links.sql
 
 delete from ai_studio_tasks where title like 'TL %' and parent_task_id is not null;
 delete from ai_studio_tasks where title like 'TL %';

@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
+import { CrocodialDemoReadyPanel } from './CrocodialDemoReadyPanel';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
 import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
@@ -701,6 +702,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                   setFlash(rs.length ? `Sync: ${rs.map(x => `${RESOURCE_LABEL[x.resource]} ${x.outcome === 'DONE' ? `${x.rows} rows` : x.outcome === 'PARTIAL' ? 'continues on the next run' : x.outcome.toLowerCase()}`).join(' · ')}.` : (r.connections[0]?.error ?? r.note ?? 'Nothing to sync.'));
                 })} />
               <div className="border-t border-slate-200 px-4 py-5 sm:px-6 empty:hidden"><CrocodialLeadPipeline connectionId={c.id} /></div>
+              <div className="border-t border-slate-200 px-4 py-5 sm:px-6"><CrocodialDemoReadyPanel connectionId={c.id} /></div>
             </article>
           );
         })}

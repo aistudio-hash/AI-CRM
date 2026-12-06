@@ -6765,8 +6765,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const leadId = (await db.query(`select id from customers where name = 'Hot Customer'`)).rows[0].id as string;
   const warmId = (await db.query(`select id from customers where name = 'Warm Customer'`)).rows[0].id as string;
   r = await api('tca', 'GET', '/telecaller/ba-assignees');
-  check(r.status === 200 && [baOne, baTwo, memberA].every(id => r.json.data.some((x: any) => x.id === id)) && !r.json.data.some((x: any) => x.name === 'Tele Alpha'),
-    'business associate API: a Telecaller lists who can take a contact: the Business Associates and the Sales members, not Telecallers', r);
+  check(r.status === 200 && [baOne, baTwo].every(id => r.json.data.some((x: any) => x.id === id)) && !r.json.data.some((x: any) => x.id === memberA) && !r.json.data.some((x: any) => x.name === 'Tele Alpha'),
+    'business associate API: a Telecaller lists who can take a contact: the Business Associates only, not Sales members (20270411000200) nor Telecallers', r);
   r = await api('tca', 'POST', `/telecaller/leads/${warmId}/convert`, {});
   check(r.status === 422 && /Interested/.test(r.json.error.message), 'business associate API: a lead that is not qualified cannot be converted', r);
   r = await api('tcb', 'POST', `/telecaller/leads/${leadId}/convert`, {});
@@ -16307,6 +16307,113 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------- hand-overs held by Sales Executives (20270411000200)
+{
+  console.log('--- hand-overs held by Sales Executives: who may list them');
+  let r = await api('dh', 'GET', '/ba/held-by-sales-executives');
+  check(r.status === 200 && Array.isArray(r.json.data), 'held hand-overs: the Department Head gets the list', r);
+  for (const who of ['tca', 'a', 'ba1']) {
+    r = await api(who, 'GET', '/ba/held-by-sales-executives');
+    check(r.status === 403, `held hand-overs: ${who} may not list them`, r);
+  }
+}
+
+// ---------------------------------------------------------------------------- quick field lead capture and CEO assignment (20270412000100)
+{
+  console.log('--- quick field lead: photo, lead, Leads I added, CEO assignment');
+  const who = async (token: string) => (await api(token, 'GET', '/me')).json.data.id as string;
+  const baId = await who('ba1');
+  const tcId = await who('tca');
+  let r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.pdf', mimeType: 'application/pdf', sizeBytes: 1000 });
+  check(r.status === 422, 'quick lead API: the photo must be an image', r);
+  r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'quick lead API: a photo over 5 MB is refused', r);
+  r = await api('sm', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 403, 'quick lead API: a Support member is not field staff', r);
+  r = await api('ba1', 'POST', '/field-visits/lead-photos', { fileName: 'card.jpg', mimeType: 'image/jpeg', sizeBytes: 90000 });
+  check(r.status === 201 && r.json.data.bucket === 'field-visit-photos' && r.json.data.path.startsWith(`leads/${baId}/`) && !r.json.data.path.includes('..'), 'quick lead API: the photo upload is booked in the private bucket under the uploader', r);
+  const booked = r.json.data.photo.id as string;
+  r = await api('ba1', 'POST', `/field-visits/lead-photos/${booked}/complete`, {});
+  check(r.status === 422, 'quick lead API: a photo that was never uploaded is not accepted', r);
+  // the stored object cannot be made here: the photo row is written straight to the database, as for visit photos
+  const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
+    values ($1::uuid, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1::text || '/' || gen_random_uuid()::text || '/card.jpg') returning id`, [owner])).rows[0].id as string;
+  const mine = await photo(baId);
+  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
+    photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ photoId: undefined }));
+  check(r.status === 422, 'quick lead API: the photo is required', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ location: undefined }));
+  check(r.status === 422, 'quick lead API: the location (or why it is missing) is required', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ leadSource: 'Walk-in' }));
+  check(r.status === 422, 'quick lead API: the source is not the browser\'s to choose', r);
+  r = await api('tca', 'POST', '/field-visits/quick-leads', body());
+  check(r.status === 422, "quick lead API: nobody can use somebody else's photo", r);
+  r = await api('sm', 'POST', '/field-visits/quick-leads', body());
+  check(r.status === 403, 'quick lead API: a Support member cannot add a field lead', r);
+  const first = body();
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
+  check(r.status === 201 && r.json.data.existing === false, 'quick lead API: name, business, mobile, a photo and no location are enough', r);
+  const leadId = r.json.data.id as string;
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
+  check(r.status === 201 && r.json.data.id === leadId && r.json.data.existing === true, 'quick lead API: the same request again returns the same lead', r);
+  const row = (await db.query(`select c.lead_source, c.created_by, r.status from public.customers c join public.field_visit_lead_routes r on r.lead_id = c.id where c.id = $1`, [leadId])).rows[0];
+  check(row?.lead_source === 'Field visit' && row.created_by === baId && row.status === 'PENDING', 'quick lead API: a field lead by the caller, waiting for assignment', row);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=PENDING');
+  const item = r.status === 200 ? (r.json.data.items as any[]).find(x => x.leadId === leadId) : null;
+  check(item && item.hasPhoto === true && item.location === 'UNAVAILABLE' && item.status === 'PENDING', 'quick lead API: it is in Leads I added', r);
+  r = await api('tca', 'GET', '/field-visits/my-added-leads');
+  check(r.status === 200 && !(r.json.data.items as any[]).some(x => x.leadId === leadId), "quick lead API: not in somebody else's list", r);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=NOPE');
+  check(r.status === 422, 'quick lead API: the status filter is checked', r);
+  r = await api('ba1', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
+  check(r.status === 200 || (r.status === 503 && /Could not open the file/.test(r.json?.error?.message ?? '')), 'quick lead API: the creator can ask for a link to the photo', r);
+  r = await api('sm', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
+  check(r.status === 404, 'quick lead API: an outsider cannot open the photo', r);
+
+  // the Sales CEO assigns field leads in the Sales departments they run
+  r = await api('ceo', 'GET', '/field-visits/lead-queue?status=PENDING&pageSize=100');
+  check(r.status === 200, 'quick lead API: the Sales CEO has the field-lead queue', r);
+  if ((r.json?.data?.items as any[] | undefined)?.some(x => x.leadId === leadId)) {
+    r = await api('ceo', 'POST', `/field-visits/lead-queue/${leadId}/assign`, { telecallerId: tcId });
+    check(r.status === 200 && r.json.data.status === 'ASSIGNED' && r.json.data.assignedTo.id === tcId, 'quick lead API: the Sales CEO assigns it to a Telecaller of its department', r);
+    r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=ASSIGNED');
+    check(r.status === 200 && (r.json.data.items as any[]).some(x => x.leadId === leadId && x.assignedTo), 'quick lead API: Leads I added shows it assigned', r);
+  } else {
+    r = await api('sh', 'POST', `/field-visits/lead-queue/${leadId}/assign`, { telecallerId: tcId });
+    check(r.status === 200, 'quick lead API: (the CEO runs another department here) the Department Head assigns it', r);
+  }
+}
+
+// ---------------------------------------------------------------------------- Crocodial Demo Ready -> Business Associate (20270413000100)
+{
+  console.log('--- Crocodial Demo Ready hand-over: settings and who may change them');
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APIDR'`);
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API Demo Ready', 'CROCODIAL_TOKEN_APIDR', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  try {
+    let r = await api('sa', 'GET', `/crocodial/connections/${conn}/demo-ready`);
+    check(r.status === 200 && r.json.data.mode === 'OFF' && Array.isArray(r.json.data.recent) && Array.isArray(r.json.data.statusesSeen), 'demo ready API: an account starts switched off', r);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'GET', `/crocodial/connections/${conn}/demo-ready`);
+      check(r.status === 403, `demo ready API: ${who} may not read it`, r);
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'] });
+      check(r.status === 403, `demo ready API: ${who} may not change it`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'ON', statuses: [] });
+    check(r.status === 422, 'demo ready API: On needs a status', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'], extra: 1 });
+    check(r.status === 422, 'demo ready API: unknown fields are refused', r);
+    r = await api('sa', 'GET', '/crocodial/connections/not-an-id/demo-ready');
+    check(r.status === 422, 'demo ready API: the account id is checked', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: [' Demo Ready ', 'Ready For Demo'] });
+    check(r.status === 200 && r.json.data.mode === 'PREVIEW' && JSON.stringify(r.json.data.statuses) === '["demo ready","ready for demo"]' && r.json.data.activatedAt,
+      'demo ready API: the Super Admin switches Preview on with the statuses', r);
+    check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_DEMO_READY_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'demo ready API: the change is audited');
+  } finally {
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // AI Studio Phase 1a audit fixes (migration 20270411000100): the quick bug status change checks the version; a comment bumps it; the reporter's
 // list has no developer names.
@@ -16342,7 +16449,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 1b (migration 20270412000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
+// AI Studio Phase 1b (migration 20270414000100): the Team Member's and Team Lead's Home, one call; refused for everyone else
 // ---------------------------------------------------------------------------
 {
   let r = await api('aim1', 'GET', '/ai-studio/home');
@@ -16360,7 +16467,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2a (migration 20270412000300): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
+// AI Studio Phase 2a (migration 20270414000200): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
 // the project's code and details
 // ---------------------------------------------------------------------------
 {
@@ -16419,7 +16526,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2b (migration 20270412000400): development stages, sending back and reopening with a note, the approver, one move per request
+// AI Studio Phase 2b (migration 20270414000300): development stages, sending back and reopening with a note, the approver, one move per request
 // key, the version check, reassigning with a reason, the rules per task type
 // ---------------------------------------------------------------------------
 {
@@ -16506,7 +16613,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2c (migration 20270412000500): the people on a task, its checklist, blockers and notes
+// AI Studio Phase 2c (migration 20270414000400): the people on a task, its checklist, blockers and notes
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -16582,7 +16689,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2d (migration 20270412000600): dependencies between tasks and subtasks
+// AI Studio Phase 2d (migration 20270414000500): dependencies between tasks and subtasks
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -16657,7 +16764,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3a (migration 20270412000700): the details, the lead's triage and "duplicate of", reopening
+// Developer tickets Phase 3a (migration 20270414000600): the details, the lead's triage and "duplicate of", reopening
 // ---------------------------------------------------------------------------
 {
   const leadId = deliveryLead as string, dev1 = deliveryMember as string;
@@ -16744,7 +16851,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3b (migration 20270412000800): tickets and the AI Studio tasks that do the work
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the AI Studio tasks that do the work
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -16801,7 +16908,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3c (migration 20270412000900): reply targets in working time (D6), the Managing Director's settings and counts (D8)
+// Developer tickets Phase 3c (migration 20270414000800): reply targets in working time (D6), the Managing Director's settings and counts (D8)
 // ---------------------------------------------------------------------------
 {
   const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
@@ -16862,7 +16969,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 4a (migration 20270413000100): milestones and sprints (the project's lead plans; members read)
+// AI Studio Phase 4a (migration 20270414000900): milestones and sprints (the project's lead plans; members read)
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;

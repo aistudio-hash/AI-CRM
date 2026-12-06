@@ -25,7 +25,7 @@ export class AiStudioService {
   constructor(private readonly repo: AiStudioRepository) {}
 
   overview(): Promise<AiStudioOverview> { return this.repo.overview(); }
-  /** The Team Member's and Team Lead's Home (null before migration 20270412000200 is run). */
+  /** The Team Member's and Team Lead's Home (null before migration 20270414000100 is run). */
   home(): Promise<AiStudioHome | null> { return this.repo.home(); }
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
@@ -43,14 +43,14 @@ export class AiStudioService {
 
   tasks(query: unknown): Promise<AiStudioTaskPage> { return this.repo.tasks(parse(aiStudioTasksQuerySchema, query)); }
   task(id: string): Promise<AiStudioTaskDetail> { return this.repo.task(parse(uuidSchema, id)); }
-  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270412000300) goes through ai_studio_task_create. */
+  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270414000200) goes through ai_studio_task_create. */
   assignTask(body: unknown): Promise<AiStudioTask | AiStudioTaskCreated> {
     const input = parse(aiStudioTaskCreateFullSchema, body);
     const extra = Object.entries(input).some(([k, v]) => v !== undefined && !(k in aiStudioTaskCreateSchema.shape));
     return extra ? this.repo.createTask(input) : this.repo.assignTask(parse(aiStudioTaskCreateSchema, body));
   }
   saveTaskDetails(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.saveTaskDetails(parse(uuidSchema, id), parse(aiStudioTaskDetailsSchema, body)); }
-  /** null: the database has not run 20270412000300 (the screen then opens by uuid only). */
+  /** null: the database has not run 20270414000200 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
   moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
   reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
@@ -58,7 +58,7 @@ export class AiStudioService {
   saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {
     return this.repo.saveTypeRule(parse(z.enum(AI_STUDIO_TASK_TYPES), type), parse(aiStudioTypeRuleSchema, body));
   }
-  // 20270412000500: the people on a task, its checklist, blockers and notes
+  // 20270414000400: the people on a task, its checklist, blockers and notes
   addTaskPerson(id: string, body: unknown): Promise<AiStudioTaskPersonChange> { return this.repo.addTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, body)); }
   removeTaskPerson(id: string, profileId: string, role: string): Promise<AiStudioTaskPersonChange> {
     return this.repo.removeTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, { profileId, role }));
@@ -81,7 +81,7 @@ export class AiStudioService {
     return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
   }
   setTaskParent(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.setTaskParent(parse(uuidSchema, id), parse(aiStudioTaskParentSchema, body).parentId); }
-  // 20270413000100: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
+  // 20270414000900: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
   plan(projectId: string): Promise<AiStudioPlan | null> { return this.repo.plan(parse(uuidSchema, projectId)); }
   createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
     const i = parse(aiStudioMilestoneSchema, body);

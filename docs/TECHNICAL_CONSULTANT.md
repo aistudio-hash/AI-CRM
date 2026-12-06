@@ -128,3 +128,17 @@ shows customer notes yet.
 **Live updates.** Pipeline screens reload when rows change (Realtime on customers, documents,
 onboarding and checklist entries), when the tab is focused again, and after any change made in the tab.
 There is no timer: an idle screen sends no requests to the database.
+
+## The menu (project 4 of the dashboard simplification)
+
+The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. It is built by `consultantMenu` in
+`src/components/support/consultant/consultantNav.ts`. The pages are the same as before:
+
+* **Customers:** Customers, plus Add-ons and Follow-ups (for the consultant only), then Onboarding (consultant) or Verification (Meta
+  Verifier). Each count is on its tab.
+* **Client portal:** Documents · Calendar.
+* **Daily reports**
+* **Help:** Chat · Notifications · Raise an issue.
+
+Phone tabs: Customers · Documents · Reports · Chat · Me (Notifications). The dashboard has no separate home page; it opens on Customers, so
+the proposal's Home and Customers share one tab. Tests: `consultant_nav.test.ts` and `ui_role_menus.test.mjs`.

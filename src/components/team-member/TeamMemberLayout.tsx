@@ -41,6 +41,8 @@ const WALLET_NAV = '__wallet';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { useOpenMeetingRequest } from '../meetings/meetingEvents';
 import { useSearchPages } from '../search/GlobalSearch';
+import { MobileTabBar } from '../layout/MobileTabBar';
+import { generalMemberPhoneTabs } from '../layout/phoneTabs';
 
 export const TEAM_MEMBER_NAVS = ['__attendance', '__meetings', '__notices', '__wallet', 'home', 'leads', 'potential', 'onboarding', 'part-payments', 'customers', 'tasks', 'work-tasks', 'my-clients', 'calendar', 'invoices', 'delivery', 'settings', 'chat', 'raise-issue', 'work-reports', 'notifications', 'income'] as const;
 export type TeamMemberNav = (typeof TEAM_MEMBER_NAVS)[number];
@@ -244,8 +246,12 @@ export const TeamMemberLayout: React.FC<TeamMemberLayoutProps> = ({
           {currentNav === NOTICES_NAV && <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><NoticeBoard /></React.Suspense>}
           {currentNav === WALLET_NAV && <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><WalletPage /></React.Suspense>}
           <div hidden={currentNav === 'chat' || currentNav === 'raise-issue' || currentNav === 'work-reports' || (currentNav === 'income' && sales) || currentNav === ATTENDANCE_NAV_ID || currentNav === MEETINGS_NAV_ID || currentNav === NOTICES_NAV || currentNav === WALLET_NAV}>{children}</div>
+          {/* room under the page for the phone tab bar (--tabbar-h is 0 on a desktop) */}
+          <div aria-hidden="true" className="lg:hidden" style={{ height: 'var(--tabbar-h, 0px)' }} />
         </main>
       </div>
+      {/* five phone tabs (project 4, the approved proposal): Home · Leads · Customers · Tasks · Me */}
+      <MobileTabBar tabs={generalMemberPhoneTabs(currentNav)} onSelect={id => onSelectNav?.(id as TeamMemberNav)} />
     </div>
   );
 };
