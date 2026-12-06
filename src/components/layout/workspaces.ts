@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark
 } from 'lucide-react';
 
 /**
@@ -24,7 +24,7 @@ export type WorkspaceId =
   // Support (pull request 1.4)
   | 'support-desk' | 'billing' | 'client-handover'
   // Department Head variants (project 4)
-  | 'payments';
+  | 'payments' | 'finance';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -62,5 +62,6 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   'support-desk': { label: 'Support desk', segment: 'support-desk', icon: Headset },
   billing: { label: 'Billing and renewals', segment: 'billing', icon: Wallet },
   'client-handover': { label: 'Client handover', segment: 'client-handover', icon: ArrowRightLeft },
-  payments: { label: 'Payments', segment: 'payments', icon: BadgeIndianRupee }
+  payments: { label: 'Payments', segment: 'payments', icon: BadgeIndianRupee },
+  finance: { label: 'Finance', segment: 'finance', icon: Landmark }
 };
