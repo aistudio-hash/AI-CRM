@@ -40,7 +40,7 @@ export const AiStudioMyTasks: React.FC<{ role: 'LEAD' | 'MEMBER'; initialStatus?
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), [version]);
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role, version]);
   useAiStudioChanged(projects.reload);
-  // 20270411000500: the tasks they help on (null on an older database: no tab)
+  // 20270412000500: the tasks they help on (null on an older database: no tab)
   const helping = useLoad<AiStudioTask[] | null>(() => aiStudioApi.tasksHelping(), [version]);
   useAiStudioChanged(helping.reload);
   const list = projects.data ?? [];
@@ -67,7 +67,7 @@ export const AiStudioMyTasks: React.FC<{ role: 'LEAD' | 'MEMBER'; initialStatus?
   );
 };
 
-/** 20270411000500: the tasks the person is a contributor, code reviewer or QA reviewer of (not assigned to them). */
+/** 20270412000500: the tasks the person is a contributor, code reviewer or QA reviewer of (not assigned to them). */
 const HelpingList: React.FC<{ tasks: AiStudioTask[]; error: string; onRetry: () => void }> = ({ tasks, error, onRetry }) => {
   const [openId, setOpenId] = useState<string | null>(null);
   return (

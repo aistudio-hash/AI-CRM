@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 2b (migration 20270411000400): the development stage, the rules per task type, moving a task through
+-- AI Studio developer management, Phase 2b (migration 20270412000400): the development stage, the rules per task type, moving a task through
 -- its stages, reopening it, and reassigning it.
 --  - the stage and the status follow each other both ways (the earlier progress form keeps working for a task without a type);
 --  - the assignee moves their task and hands it on; the approver (the Team Lead who gave it, the Department Head, the Managing Director)
@@ -15,8 +15,8 @@
 \echo '--- AI Studio Phase 2b: development stages, type rules, move and reassign'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270411000400_ai_studio_dev_stages.sql
-\i supabase/migrations/20270411000400_ai_studio_dev_stages.sql
+\i supabase/migrations/20270412000400_ai_studio_dev_stages.sql
+\i supabase/migrations/20270412000400_ai_studio_dev_stages.sql
 
 delete from ai_studio_tasks where title like 'DS %';
 delete from ai_studio_project_members where project_id in (select id from ai_studio_projects where name like 'DS %');
@@ -52,7 +52,7 @@ create or replace function test.dsnext(p_title text) returns text language sql a
 grant execute on all functions in schema test to anon, authenticated;
 
 \echo '   the existing tasks and the rules'
-\i supabase/migrations/20270411000400_ai_studio_dev_stages.sql
+\i supabase/migrations/20270412000400_ai_studio_dev_stages.sql
 select test.check((select dev_stage = 'IN_DEVELOPMENT' and status = 'IN_PROGRESS' from ai_studio_tasks where title = 'DS legacy'), 'a task in progress is in development');
 select test.check((select count(*) from ai_studio_task_type_rules) = 12, 'one rule per task type');
 set role authenticated;
