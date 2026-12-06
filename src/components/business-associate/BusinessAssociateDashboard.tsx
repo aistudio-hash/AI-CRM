@@ -4,8 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
 import { lazyPage } from '../../lib/lazyPage';
 import { DashboardShell } from '../layout/shell';
-import { pageFromPath, pathOfPage, resolvePage, searchEntries, toShellGroups, workspaceLabel, workspaceOfPage, type RoleMenu } from '../layout/roleNav';
-import { WORKSPACES, type WorkspaceId } from '../layout/workspaces';
+import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage, type RoleMenu } from '../layout/roleNav';
+import type { WorkspaceId } from '../layout/workspaces';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
@@ -111,13 +111,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
    * What the menu, the phone tabs and search choose: a workspace id opens its first tab (a workspace and a page can share a name: the Demos
    * workspace and its Scheduled page are both "demos"); a phone tab may name its page; search's tab entries are marked "page:".
    */
-  const openNav = (id: string) => {
-    if (id.startsWith('page:')) return open(id.slice(5));
-    const ws = menu.groups.flatMap(g => g.workspaces).find(w => w.id === id);
-    if (ws) return open(ws.tabs[0].page);
-    const tab = menu.mobileTabs.find(m => m.workspace === id && m.page);
-    return open(tab ? (tab.page as string) : id);
-  };
+  const openNav = (id: string) => open(pageOfNav(menu, id, 'home'));
   const go: BaNavigate = (next, t) => open(next, t);
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
@@ -129,12 +123,9 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const badges: Partial<Record<WorkspaceId, number>> = { chat: chatUnread, 'daily-reports': reportsBadge };
   const groups = toShellGroups(menu).map(g => ({ ...g, items: g.items.map(i => ({ ...i, badge: badges[i.id as WorkspaceId] ?? i.badge })) }));
   const current = workspaceOfPage(menu, page);
-  const mobileTabs = menu.mobileTabs.map(t => ({
-    id: t.workspace, label: t.label ?? WORKSPACES[t.workspace].label, icon: WORKSPACES[t.workspace].icon, badge: badges[t.workspace],
-    active: t.page ? page === t.page : current?.id === t.workspace
-  }));
+  const mobileTabs = mobileTabItems(menu, page, badges);
   // global search: each workspace (from the menu) and each other tab ("Demos › Scheduled")
-  const searchExtra = searchEntries(menu).filter(e => e.parent).map(e => ({ navId: `page:${e.navId}`, label: e.label, parent: e.parent }));
+  const searchExtra = searchTabEntries(menu);
   const key = `${page}-${target.n}`;
   const memberSection = MEMBER_SECTION[page];
   const waiting = !metricsKnown && current?.id === 'demos';

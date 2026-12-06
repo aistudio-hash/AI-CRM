@@ -99,3 +99,30 @@ export function searchEntries<P extends string>(menu: RoleMenu<P>): { navId: P; 
   return workspaces(menu).flatMap(w => w.tabs.map((t, i) =>
     i === 0 ? { navId: t.page, label: workspaceLabel(w) } : { navId: t.page, label: t.label, parent: workspaceLabel(w) }));
 }
+
+/**
+ * The page a menu choice opens. The desktop menu and the phone tabs give workspace ids (a workspace opens its first tab; a phone tab may
+ * name its page); search's tab entries are marked "page:<id>". A workspace and a page can share a name (the Demos workspace and its
+ * Scheduled page are both "demos"), which is why a menu choice and a page id are told apart.
+ */
+export function pageOfNav<P extends string>(menu: RoleMenu<P>, id: string, home: P): P {
+  if (id.startsWith('page:')) return resolvePage(menu, id.slice(5), home);
+  const ws = workspaces(menu).find(w => w.id === id);
+  if (ws) return ws.tabs[0].page;
+  const tab = menu.mobileTabs.find(m => m.workspace === id && m.page);
+  return resolvePage(menu, tab ? (tab.page as string) : id, home);
+}
+
+/** The phone tabs as DashboardShell draws them: catalogue icon, short label, the open one marked. */
+export function mobileTabItems<P extends string>(menu: RoleMenu<P>, page: P, badges: Partial<Record<WorkspaceId, number>> = {}) {
+  const current = workspaceOfPage(menu, page);
+  return menu.mobileTabs.map(t => ({
+    id: t.workspace, label: t.label ?? WORKSPACES[t.workspace].label, icon: WORKSPACES[t.workspace].icon, badge: badges[t.workspace],
+    active: t.page ? page === t.page : current?.id === t.workspace
+  }));
+}
+
+/** Global search entries for the tabs inside workspaces (the workspaces themselves come from the desktop menu). */
+export function searchTabEntries<P extends string>(menu: RoleMenu<P>): { navId: string; label: string; parent?: string }[] {
+  return searchEntries(menu).filter(e => e.parent).map(e => ({ navId: `page:${e.navId}`, label: e.label, parent: e.parent }));
+}

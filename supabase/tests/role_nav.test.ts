@@ -3,7 +3,7 @@
  * addresses of workspaces and their tabs, old addresses resolving through aliases, the desktop menu and the global-search entries made from
  * one menu definition, and the catalogue's segments never reusing an old meaning.
  */
-import { allPages, pageFromPath, pathOfPage, resolvePage, searchEntries, toShellGroups, validateMenu, workspaceOfPage, type RoleMenu } from '../../src/components/layout/roleNav.js';
+import { allPages, mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searchTabEntries, searchEntries, toShellGroups, validateMenu, workspaceOfPage, type RoleMenu } from '../../src/components/layout/roleNav.js';
 import { WORKSPACES } from '../../src/components/layout/workspaces.js';
 
 let passed = 0;
@@ -59,6 +59,14 @@ const search = searchEntries(menu);
 check(search.some(e => e.navId === 'demos-b' && e.label === 'Scheduled' && e.parent === 'Demos'), 'search finds a workspace tab under its workspace', search);
 check(search.some(e => e.navId === 'leads' && e.label === 'Sales pipeline' && !e.parent), 'a workspace is found by its own name', search);
 check(allPages(menu).length === 6, 'all pages are listed once');
+
+// ---- what a menu choice opens
+check(pageOfNav(menu, 'demos', 'home') === 'demos-a', 'a workspace from the menu opens its first tab');
+check(pageOfNav(menu, 'page:demos-b', 'home') === 'demos-b', 'a search entry for a tab opens that tab');
+check(pageOfNav(menu, 'demo-schedule', 'home') === 'demos-b', 'an old id still resolves');
+const items = mobileTabItems(menu, 'demos-b', { chat: 3 });
+check(items.length === 5 && items[2].active && !items[0].active && items[3].badge === 3 && items[1].label === 'Leads', 'phone tab items: labels, the open one marked, badges', items);
+check(searchTabEntries(menu).every(e => e.navId.startsWith('page:')) && searchTabEntries(menu).some(e => e.navId === 'page:demos-b'), 'search tab entries are marked as pages');
 
 // ---- the menu is checked
 let threw = false;
