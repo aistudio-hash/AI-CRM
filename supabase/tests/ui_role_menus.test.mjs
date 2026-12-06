@@ -93,6 +93,17 @@ try {
   }
   await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'],
     phone: ['Home', 'Company', 'Reports', 'Automations', 'Help'], open: ['Automations', 'Lead tags', 'Lead WhatsApp'] });
+  // the General team member and Team Lead keep their desktop menus and get five phone tabs
+  for (const [which, more] of [['general-member', 'Customers'], ['general-lead', 'Customers']]) {
+    const { ctx, page } = await open(which, PHONE);
+    await bar(page).waitFor();
+    const labels = await barLabels(page);
+    check(JSON.stringify(labels) === JSON.stringify(['Home', 'Leads', 'Customers', 'Tasks', 'Me']), `${which}: phone tabs Home, Leads, Customers, Tasks, Me`, labels);
+    await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).click();
+    check(await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).getAttribute('aria-current') === 'page', `${which}: ${more} opens and is marked`);
+    check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `${which}: nothing scrolls sideways on a phone`);
+    await ctx.close();
+  }
   check(errors.length === 0, 'no page errors or native dialogs', errors);
 } finally {
   await browser.close();
