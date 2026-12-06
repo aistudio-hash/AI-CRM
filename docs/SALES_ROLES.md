@@ -72,3 +72,12 @@ The dashboard shared by Sales Executives and Business Associates is built from `
 * **Crocodial** (My calls · My leads) holds the panels that were on Home.
 * Every old address and page id still opens its page (`aliases` in `baNav.ts`); an address of a page the person does not have opens Home.
 * Opening Home makes 8 requests instead of 11 (the Crocodial panels moved off it); pages are downloaded when first opened.
+
+## Home: "Today" (pull request 1.5, December 2026)
+
+The top of the Sales dashboard's Home shows what needs the person today, each card opening its workspace (`TodayPanel.tsx`):
+
+* Sales Executive: a large **Add a lead** button, **Today's visits** (from the field-visit overview; one request, Sales Executives only), **My tasks**.
+* Business Associate: **Waiting for a demo slot** (`/ba/metrics` pendingDemos; opens Demos › To schedule), **Today's demos**, **My tasks**.
+
+The rest of Home is unchanged. "Leads I added" (with waiting / assigned) joins in project 2 with the quick field-lead capture.
