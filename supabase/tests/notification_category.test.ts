@@ -35,7 +35,7 @@ const expect: [string, string | null, string][] = [
   // AI Studio Phase 5d (20270414001600): QA asked for and decided, a completion asked for and decided
   ['AI_STUDIO_QA_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_QA_DECIDED', 'ai_studio_task', 'Tasks'],
   ['AI_STUDIO_COMPLETION_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_COMPLETION_DECIDED', 'ai_studio_task', 'Tasks'],
-  // AI Studio Phase 6a (20270414001700): a release someone is responsible for, approved, failed or rolled back
+  // AI Studio Phase 6a (20270415001700): a release someone is responsible for, approved, failed or rolled back
   ['AI_STUDIO_RELEASE_RESPONSIBLE', 'ai_studio_release', 'Tasks'], ['AI_STUDIO_RELEASE_APPROVED', 'ai_studio_release', 'Tasks'],
   ['AI_STUDIO_RELEASE_PROBLEM', 'ai_studio_release', 'Tasks']
 ];

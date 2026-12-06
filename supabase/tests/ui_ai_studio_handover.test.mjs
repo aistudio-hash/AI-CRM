@@ -1,4 +1,4 @@
-// Browser test of the handover in AI Studio, Phase 10a (20270414002800, plan §25): the prompt is made from the task in the browser, is editable and
+// Browser test of the handover in AI Studio, Phase 10a (20270415002800, plan §25): the prompt is made from the task in the browser, is editable and
 // copied, and asks nothing of the server; the handover is checked before asking, sends only what was written and one request key that a retry
 // reuses, and shows the server's refusal as it is; the history shows a handover's fields. The API is a fake: who may leave a handover is decided
 // by the database (ai_studio_handover_test.sql).

@@ -1,4 +1,4 @@
-// AI Studio Phase 10c (20270414003000, plan §26), without a database: the server passes on the knowledge base's search results (a kind, an id
+// AI Studio Phase 10c (20270415003000, plan §26), without a database: the server passes on the knowledge base's search results (a kind, an id
 // and display text, never an address), and the browser knows the two kinds. What is found, and for whom, is the database's
 // (ai_studio_knowledge_search_test.sql).
 import { SEARCH_RECORD_TYPES } from '../../shared/contracts.js';

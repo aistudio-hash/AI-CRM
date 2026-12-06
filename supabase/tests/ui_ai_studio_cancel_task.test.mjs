@@ -1,4 +1,4 @@
-// Browser test of cancelling a task in AI Studio, Phase 8a (20270414002300, D14): the reason is checked before asking; the request carries
+// Browser test of cancelling a task in AI Studio, Phase 8a (20270415002300, D14): the reason is checked before asking; the request carries
 // the reason, the task's version and one request key that a retry reuses; the server's refusal is shown as it is; the banner of a cancelled
 // task says when, by whom and why; Restore is offered only when the database says so, and sends the optional note. The API is a fake: who may
 // cancel or restore, and when, is decided by the database (ai_studio_cancelled_tasks_test.sql).

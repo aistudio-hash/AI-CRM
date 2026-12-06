@@ -1,7 +1,7 @@
 import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre, AiStudioPersonView } from '../../../shared/contracts';
 import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_DEV_STAGE_LABELS } from '../../../shared/validation';
 
-/** Phase 9a (20270414002600, plan §24, D8): the words of the command centre, kept apart so the unit test reads them without a browser. */
+/** Phase 9a (20270415002600, plan §24, D8): the words of the command centre, kept apart so the unit test reads them without a browser. */
 
 export const ATTENTION_LABELS: Record<AiStudioAttentionKind, string> = {
   OVERDUE_HIGH: 'Overdue High and Urgent tasks',
@@ -105,7 +105,7 @@ export const attentionTarget = (i: AiStudioAttentionItem): { kind: 'task' | 'rel
 /** the total of the attention lists ("Nothing needs your attention" when 0) */
 export const attentionTotal = (c: Pick<AiStudioCommandCentre, 'attention'>): number => c.attention.reduce((n, a) => n + a.count, 0);
 
-// ---- Phase 9b (20270414002700): the project and person views ----
+// ---- Phase 9b (20270415002700): the project and person views ----
 
 /** the open stages that have tasks ("In development 2 · Code review 1"), or "No open task" */
 export const stageLine = (byStage: Partial<Record<string, number>>): string => {

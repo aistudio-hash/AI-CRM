@@ -1,4 +1,4 @@
-// AI Studio Phase 8b (20270414002400, D7), without a database: the draft form's checks (the same as the server's), the preview query, and
+// AI Studio Phase 8b (20270415002400, D7), without a database: the draft form's checks (the same as the server's), the preview query, and
 // the words for scores and evidence (who may change or read the scorecard is the database's: ai_studio_scorecard_draft_test.sql).
 import { aiStudioScorecardDraftSchema, aiStudioScorecardPreviewQuerySchema } from '../../shared/validation.js';
 import type { AiStudioScorecardEvidence } from '../../shared/contracts.js';

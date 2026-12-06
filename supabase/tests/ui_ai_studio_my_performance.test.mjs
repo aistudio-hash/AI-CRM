@@ -1,4 +1,4 @@
-// Browser test of My Performance in AI Studio, Phase 8c (20270414002500, D12): a Team Member reads their approved records (score, rating,
+// Browser test of My Performance in AI Studio, Phase 8c (20270415002500, D12): a Team Member reads their approved records (score, rating,
 // remarks, figures), acknowledges one, asks for a correction with remarks (checked before sending; the version is sent), sees their answer
 // and a record changed after it; nothing yet, before the migration (null), the server's refusal and an error are each said. The API is a
 // fake: whose records are shown and who may answer is decided by the database (ai_studio_my_performance_test.sql).

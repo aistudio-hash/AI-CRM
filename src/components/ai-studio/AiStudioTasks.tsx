@@ -114,7 +114,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               <Info label="Employee's team">{task.assigneeTeam ?? '-'}{task.assigneeTeamAtAssignment && task.assigneeTeamAtAssignment !== task.assigneeTeam ? <span className="block text-xs text-slate-500">At assignment: {task.assigneeTeamAtAssignment}</span> : null}</Info>
             </div>
           ) : null}
-          {/* 20270414002300: a cancelled task says why, and who may restores it */}
+          {/* 20270415002300: a cancelled task says why, and who may restores it */}
           {task.cancelled && mode === 'view' && <CancelledBanner task={task} onDone={changed} />}
           {/* 20270414000300: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
           {task.devStage && task.stagePath ? (
@@ -159,7 +159,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
                 : <button type="button" className={primaryBtn} onClick={() => setGiving(true)} data-testid="ai-task-give">Give to…</button>)}
               {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
-              {/* 20270414002300 (D14): a task that will not be done is cancelled with a reason; Delete stays for a task made by mistake */}
+              {/* 20270415002300 (D14): a task that will not be done is cancelled with a reason; Delete stays for a task made by mistake */}
               {task.canCancel && <button type="button" className={ghostBtn} onClick={() => setMode('cancel')} data-testid="ai-task-cancel">Cancel task</button>}
               {task.canDelete && (
                 <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 sm:ml-auto"
@@ -435,7 +435,7 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: 'IN_PROGRESS', label: 'In progress' },
   { value: 'ON_HOLD', label: 'On hold' },
   { value: 'COMPLETED', label: 'Completed' },
-  { value: 'CANCELLED', label: 'Cancelled' }   // 20270414002300: left out of the other choices
+  { value: 'CANCELLED', label: 'Cancelled' }   // 20270415002300: left out of the other choices
 ];
 
 /**

@@ -1,4 +1,4 @@
-// AI Studio Phase 8a (20270414002300, D14), without a database: the cancel and restore payloads the server accepts, and the words for a
+// AI Studio Phase 8a (20270415002300, D14), without a database: the cancel and restore payloads the server accepts, and the words for a
 // cancelled task (who may cancel or restore, and when, is the database's: supabase/tests/ai_studio_cancelled_tasks_test.sql).
 import { aiStudioTaskCancelSchema, aiStudioTaskRestoreSchema, aiStudioTasksQuerySchema } from '../../shared/validation.js';
 import { AI_STUDIO_TASK_STATUSES } from '../../shared/contracts.js';

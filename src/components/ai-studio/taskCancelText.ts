@@ -2,7 +2,7 @@ import type { AiStudioDevStage } from '../../../shared/contracts';
 import { AI_STUDIO_DEV_STAGE_LABELS, aiStudioTaskCancelSchema } from '../../../shared/validation';
 
 /**
- * Phase 8a (20270414002300, D14): the words for a cancelled task. Kept apart from the component so a unit test reads them.
+ * Phase 8a (20270415002300, D14): the words for a cancelled task. Kept apart from the component so a unit test reads them.
  */
 const stage = (s: unknown) => (typeof s === 'string' && s in AI_STUDIO_DEV_STAGE_LABELS ? AI_STUDIO_DEV_STAGE_LABELS[s as AiStudioDevStage] : null);
 

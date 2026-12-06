@@ -1,6 +1,6 @@
 # Attendance: office geofence, work from home, hybrid and field duty — audit and plan
 
-Status: **PLAN; phase 2 (office register, mode OFF) built on branch `claude/attendance-offices`, see §27.** Written 6 December 2026 from a
+Status: **PLAN; phase 2 (office register, mode OFF) merged; phase 3 (work arrangements) built on branch `claude/attendance-policies`, see §27.** Written 6 December 2026 from a
 read-only audit of `staging` at `2ceb773`. No migration, setting, deployment or production record was touched. Every statement below is marked:
 
 * **[verified]** read in the code or the latest migration (file and line given);
@@ -871,7 +871,21 @@ An out-of-scope id returns `NOT_FOUND`.
 * **Q3:** "we have a finger scan biometric setup in the office and idk about its connectivity". Device make, model and connection remain
   **[unknown]**; phase 11 waits for them.
 
-Q4 to Q11 below are still open.
+**Answered later on 6 December 2026 (owner):**
+
+* **Q4:** "Company HR only". Policies are set by company HR (HR staff, with HR leadership as in §17), not by a department's own HR.
+* **Q5:** "Manager (CEO) then HR". Two steps: the employee's CEO (the Operations Head over their department), then HR. HR staff's own
+  requests go to the Super Admin instead of HR, as before. Open detail: whether a Team Lead or Department Head is ever the first step
+  (the answer reads as no). **Confirmed by the owner: no**, every request goes to the CEO first.
+* **Q6:** "both should approve". A one-off hybrid swap needs the manager **and** HR.
+* **Q7:** field duty is granted by the Team Lead or the Sales Department Head alone, for the same day, with HR informed (no HR approval).
+* **Q8:** yes, a standing field Punch Out (`field_punch_out_allowed`) may be given to named field executives.
+* **Q9:** no. Remote location verification stays off.
+* **Q10:** "request only". A refused punch is fixed only through a regularisation request; no emergency "accept and flag" for anyone.
+* **Q11:** option (a). The Super Admin switches ENFORCE on and a second person (for example the HR Department Head) must confirm it.
+  Switching back to SHADOW or OFF stays one person, immediate, and deletes nothing.
+* **Q3 (again):** the owner does not know the biometric devices' software or connection. Phase 11 (biometric v2) stays blocked until
+  someone checks a device's model and its connection settings.
 
 1. **Offices:** confirm that ULWE and PUNE are the only offices now, and **who will capture the pins on site** at each office. (No
    coordinates are entered until then.)
@@ -964,8 +978,9 @@ Q4 to Q11 below are still open.
 | Phase | State | Pull request | Notes |
 | --- | --- | --- | --- |
 | 1. Audit and plan | **Done** (this document) | — | Read-only. Nothing executed against any database |
-| 2. Office register (mode OFF) | **Built, in review** | branch `claude/attendance-offices` | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
-| 3–12 | Not started | — | Phase 3 (policies) waits for §24 Q4 |
+| 2. Office register (mode OFF) | **Merged into staging** | #431 | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
+| 3. Work arrangements (policies, bulk, "not configured") | **Built, in review** | branch `claude/attendance-policies` | Migration `20270415000100_attendance_work_arrangements.sql` (to run by hand). Versions from a date, bulk with a dry run, clearing, `private.attendance_policy_for`. Company HR only. Enforcement fixed at SHADOW, remote location verification off. Punch functions unchanged. Tests: SQL 80 checks, `work_arrangement_rules` unit 30, `ui_work_arrangements` browser 27 |
+| 4–12 | Not started | — | Phase 4 (verification inside punches, SHADOW) next. Biometric (§24 Q3) still unknown |
 
 **Validated facts a later agent can rely on** (re-check the latest migration before changing anything):
 * The punch write path is direct RPC. The only write functions are `attendance_punch_in`, `attendance_punch_out` (also used by
@@ -976,5 +991,16 @@ Q4 to Q11 below are still open.
 * No payroll reads attendance.
 * `hr_attendance_register` already reserves a `geofence` field (null).
 
-**Exact next step:** after phase 2 is merged and its migration run, someone confirms the Ulwe and Pune pins (Attendance → Offices). Get
-§24 Q4 (who sets policies) and build phase 3 (employee policies) on a new branch from `staging`.
+**Exact next step:** run the migrations of phases 2 and 3, confirm the Ulwe and Pune pins (Attendance → Offices) and let HR set the
+arrangements. Then build phase 4 (the check inside Punch In / Punch Out, SHADOW only) on a new branch from `staging`.
+
+**Phase 3 decisions [decision]:**
+* Like the Offices tab, the Work arrangements tab calls its functions directly, not through Hono routes: every rule is in the database
+  function, and the form's checks are one shared module (`src/lib/workArrangementRules.ts`) with a unit test that mirrors the database's
+  messages.
+* A change can start today or up to a year ahead, never in the past. A version that had not started is marked superseded instead of
+  being deleted. A version that started today and is replaced the same day is superseded too (no punch reads it yet).
+* No overlapping versions is enforced by the writing functions under a per-person advisory lock, not by a `btree_gist` exclusion
+  constraint (whether self-hosted Supabase has that extension is unknown).
+* Nobody sets their own arrangement. Offices that are not confirmed and switched on make a person "not configured" for checks.
+* Enforcement per person is always SHADOW and `remote_location_verification` always false; the columns exist for phases 4 and 11.

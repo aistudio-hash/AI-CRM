@@ -10,7 +10,7 @@
 --     ticket progress updates written (a COUNT, D8), daily reports by status; reviews and completions waiting for them; their capacity
 --     for the next two weeks (the rule of 20270414001100); their approved performance records (the reviewers' page shows the rest).
 --   Attendance is not repeated here: the workspace's Attendance page keeps its own rules.
--- Cancelled tasks (20270414002300) are counted apart and listed nowhere. Nothing is written.
+-- Cancelled tasks (20270415002300) are counted apart and listed nowhere. Nothing is written.
 --
 -- Added: the two functions. Safe to run twice ("create or replace"). No data is changed or deleted. Rollback: drop the two functions.
 

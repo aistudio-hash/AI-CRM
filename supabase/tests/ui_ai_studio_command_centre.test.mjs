@@ -1,4 +1,4 @@
-// Browser test of the Managing Director's command centre in AI Studio, Phase 9a (20270414002600, plan §24, D8): the department in
+// Browser test of the Managing Director's command centre in AI Studio, Phase 9a (20270415002600, plan §24, D8): the department in
 // numbers (tickets as numbers only), what waits for a decision, this week; the attention lists with their counts, opened a page at a time
 // ("Show more"), each item opening its record (a task, a release's project, a report, a person's view); the look-up, the project and person views (9b); before the migration
 // (null) and an error. The API is a fake: what is counted and listed, and who may read it, is the database's (ai_studio_command_centre_test.sql).
@@ -57,7 +57,7 @@ const api = async (req, res) => {
     const items = all.slice(offset, offset + limit);
     return send(200, { success: true, data: { kind, total: all.length, offset, items, nextOffset: offset + limit < all.length ? offset + limit : null } });
   }
-  // 20270414002700 (9b): the lists of the look-up and the two views
+  // 20270415002700 (9b): the lists of the look-up and the two views
   if (p === '/ai-studio/projects') return send(200, { success: true, data: [{ id: 'proj-1', name: 'AI CRM', status: 'ACTIVE' }, { id: 'proj-2', name: 'Old site', status: 'ARCHIVED' }] });
   if (p === '/ai-studio/people') return send(200, { success: true, data: [{ id: 'p-1', fullName: 'Asha Developer', role: 'TEAM_MEMBER' }, { id: 'p-9', fullName: 'Root Admin', role: 'SUPER_ADMIN' }] });
   if (p === '/ai-studio/command-centre/projects/proj-1') return send(200, { success: true, data: {

@@ -1,4 +1,4 @@
-// Browser test of the AI Studio knowledge base, Phase 10b (20270414002900, plan §26): documents searched, filtered and paged; a repository path opens
+// Browser test of the AI Studio knowledge base, Phase 10b (20270415002900, plan §26): documents searched, filtered and paged; a repository path opens
 // on GitHub as a plain link; a link is checked before asking (a path or an address, never both), added, changed and removed only where the
 // database says so; learnings listed, read in full, written once per request key, changed with their version; a done Large / Complex task or
 // bug fix offers one. The API is a fake: who reads and changes what is decided by the database (ai_studio_knowledge_test.sql).

@@ -1,4 +1,4 @@
-// Browser test of the draft scorecard in AI Studio, Phase 8b (20270414002400, D7): the performance page keeps its records and gains a
+// Browser test of the draft scorecard in AI Studio, Phase 8b (20270415002400, D7): the performance page keeps its records and gains a
 // "Scorecard (draft)" tab that says it changes nothing; the draft's weights and what each counts; the Managing Director changes the draft
 // (the total is shown, the same checks as the server, the revision is sent); a Team Lead cannot; the side by side table: current and draft
 // score, "No data" (never zero), the evidence; a team and a period (checked before asking); before the migration (null); an error retried.
