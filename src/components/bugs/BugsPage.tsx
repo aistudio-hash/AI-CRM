@@ -19,7 +19,7 @@ import { TicketTasks } from './TicketTasks';
  * escalated, with its files); the team replies to the reporter or asks for information (Pending Information), and the reporter answers.
  */
 interface Filter { id: string; label: string; q: { status?: string; assignee?: string }; count?: (c: DevBugList['counts']) => number;
-  /** 20270412000700: shown only when the database counts it (an older one refuses the filter) */ needs?: 'UNTRIAGED' | 'DUPLICATE' }
+  /** 20270414000600: shown only when the database counts it (an older one refuses the filter) */ needs?: 'UNTRIAGED' | 'DUPLICATE' }
 const FILTERS: Filter[] = [
   { id: 'open', label: 'Open', q: { status: 'OPEN' }, count: c => c.OPEN ?? c.PENDING + c.IN_PROGRESS },
   { id: 'UNTRIAGED', label: 'To triage', q: { status: 'UNTRIAGED' }, count: c => c.UNTRIAGED ?? 0, needs: 'UNTRIAGED' },
@@ -258,9 +258,9 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Save progress update
               </button>
             </section>
-            {/* 20270412000800: the AI Studio tasks that do the work (every developer) */}
+            {/* 20270414000700: the AI Studio tasks that do the work (every developer) */}
             <TicketTasks b={b} busy={busy} run={run} />
-            {/* 20270412000700: triage and duplicates are the Team Lead's (D10) */}
+            {/* 20270414000600: triage and duplicates are the Team Lead's (D10) */}
             {lead && hasTicketDetails(b) && <TriagePanel b={b} busy={busy} run={run} />}
             {lead && hasTicketDetails(b) && <DuplicatePanel b={b} busy={busy} run={run} />}
             {lead && (

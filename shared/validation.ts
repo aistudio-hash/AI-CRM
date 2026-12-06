@@ -3678,6 +3678,14 @@ export const crocodialStatusMappingSchema = z
   .strict()
   .refine(b => b.disposition === undefined || (b.tagId === undefined && b.ignore === undefined), { message: 'Send a tag or a disposition, not both.', path: ['disposition'] })
   .refine(b => !(b.ignore && b.tagId), { message: 'Choose a tag or Ignore, not both.', path: ['ignore'] });
+/** Crocodial "Demo Ready" -> Business Associate (20270413000100): Off / Preview / On and the statuses that mean Demo Ready. */
+export const crocodialDemoReadySchema = z
+  .object({
+    mode: z.enum(['OFF', 'PREVIEW', 'ON']),
+    statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.')
+  })
+  .strict()
+  .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),
@@ -3777,7 +3785,7 @@ export const DEV_ISSUE_CATEGORY_LABELS: Record<(typeof DEV_ISSUE_CATEGORIES)[num
   BUG: 'Bug / error', FEATURE_REQUEST: 'Feature request', ACCESS_LOGIN: 'Access / login', DATA_ISSUE: 'Wrong or missing data', PERFORMANCE: 'Slow / performance', OTHER: 'Other'
 };
 export const DEV_ISSUE_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
-// AI Studio developer management, Phase 3a (20270412000700): five more categories for the reporter's form and triage (HR's escalation keeps
+// AI Studio developer management, Phase 3a (20270414000600): five more categories for the reporter's form and triage (HR's escalation keeps
 // DEV_ISSUE_CATEGORIES), and the ticket's optional details. Security is a category like any other: the whole developer team sees it (D9).
 export const DEV_TICKET_CATEGORIES = [...DEV_ISSUE_CATEGORIES, 'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'] as const;
 export const DEV_TICKET_CATEGORY_LABELS: Record<(typeof DEV_TICKET_CATEGORIES)[number], string> = {
@@ -3813,7 +3821,7 @@ export const bugSubmitSchema = z.object({
   steps: optionalText(5000),
   attachmentIds: z.array(uuidSchema).max(5, 'Attach at most 5 files.').default([]),
   clientRequestId: z.string().trim().min(8).max(80),
-  /** the first six (20270128000200), and the five of Phase 3a (20270412000700; a database without it refuses them) */
+  /** the first six (20270128000200), and the five of Phase 3a (20270414000600; a database without it refuses them) */
   category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).default('MEDIUM'),
   /** optional context (HR's reports): which department / employee the problem affects */
@@ -3880,7 +3888,7 @@ export const bugRefSchema = z.string().trim().regex(/^(BUG-\d{4}-\d{1,9}|[0-9a-f
 export const bugDuplicateSchema = z.object({ original: bugRefSchema, note: optionalText(1000), expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
 export type BugDuplicateInput = z.infer<typeof bugDuplicateSchema>;
 
-// Developer tickets Phase 3b (migration 20270412000800): tickets and the tasks that do the work. The database checks who may link
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the tasks that do the work. The database checks who may link
 // (a developer who may open the task) and who may give a task (AI Studio's own rules).
 /** POST /bugs/:id/tasks: link a task by its ID (CRM-0142) or id */
 export const bugTaskLinkSchema = z.object({
@@ -4787,7 +4795,7 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
 // The database function checks every value again (private.ai_studio_task_fields).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
@@ -4856,7 +4864,7 @@ export const aiStudioProjectDetailsSchema = z
 export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270412000400).
+// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270414000300).
 // The database decides who may do which move (private.ai_studio_next_stages).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_DEV_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED', 'DONE', 'CANCELLED'] as const;
@@ -4889,7 +4897,7 @@ export const aiStudioTypeRuleSchema = z
 export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270412000500).
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
 // The database decides who may do each of them and checks every value again.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_PERSON_ROLES = ['CONTRIBUTOR', 'REVIEWER', 'QA'] as const;
@@ -4934,7 +4942,7 @@ export const aiStudioTaskNoteSchema = z
 export type AiStudioTaskNoteInput = z.infer<typeof aiStudioTaskNoteSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270412000600).
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270414000500).
 // The database decides who may link, refuses a dependency that goes in a circle, and checks every value again.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_LINK_KINDS = ['DEPENDS_ON', 'RELATES_TO', 'DUPLICATE_OF'] as const;
@@ -4955,3 +4963,43 @@ export type AiStudioTaskParentInput = z.infer<typeof aiStudioTaskParentSchema>;
 // Developer tickets Phase 3b: a task made from a ticket is a task like any other (AI Studio's create schema, with its request key)
 export const bugTaskCreateSchema = aiStudioTaskCreateFullSchema;
 export type BugTaskCreateInput = z.infer<typeof bugTaskCreateSchema>;
+
+
+
+
+// ---- Quick field lead capture (migration 20270412000100; docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md) ------------
+/** Where the phone was when the lead was captured, or why the location is not available (the lead still saves without one). */
+export const fieldLeadLocationSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('CAPTURED'),
+    latitude: z.coerce.number().min(-90).max(90),
+    longitude: z.coerce.number().min(-180).max(180),
+    accuracyM: z.coerce.number().min(0).max(1_000_000).optional()
+  }).strict(),
+  z.object({ status: z.literal('UNAVAILABLE'), reason: trimmed(200).min(1, 'Say why the location is not available.') }).strict()
+]);
+/** The quick Add Lead of the Field visits workspace: name, business, mobile, the photo and the location; everything else optional. */
+export const fieldLeadQuickSchema = z
+  .object({
+    clientRequestId: z.string().uuid(),
+    name: leadFields.name,
+    company: leadFields.company,
+    phone: leadFields.phone,
+    whatsapp: leadFields.whatsapp,
+    email: leadFields.email,
+    address: leadFields.address,
+    businessCategory: leadFields.businessCategory,
+    notes: leadFields.notes,
+    services: z.array(serviceCodeOne).max(40).optional(),
+    photoId: z.string().uuid({ message: 'Add a photo of the visiting card or the shop banner.' }),
+    location: fieldLeadLocationSchema
+  })
+  .strict();
+export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
+export const fieldLeadMyAddedQuerySchema = z
+  .object({
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();

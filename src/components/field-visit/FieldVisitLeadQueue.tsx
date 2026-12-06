@@ -19,7 +19,7 @@ const STATUS_TABS = [
 type StatusTab = (typeof STATUS_TABS)[number]['id'];
 
 /**
- * Field Visit Leads - Pending Assignment (Sales Department Head): leads the field employees added on a visit. The head reviews each one
+ * Field Visit Leads - Pending Assignment (Sales Department Head, and the Sales CEO for the departments they run): leads the field employees added on a visit. The head reviews each one
  * and gives it to an active Telecaller of the department; the Telecaller then owns it (it is in their Leads), the employee who added it
  * stays recorded as its creator, and every assignment is kept. Who may see and assign which lead is decided by the database.
  */
@@ -56,7 +56,7 @@ export const FieldVisitLeadQueuePage: React.FC = () => {
   useEffect(() => listenToTables(['field_visit_lead_routes'], () => void load()), [load]);
 
   if (forbidden) {
-    return <Card className="p-6"><EmptyState title="Not available">Field visit leads are assigned by the Sales Department Head.</EmptyState></Card>;
+    return <Card className="p-6"><EmptyState title="Not available">Field visit leads are assigned by the Sales Department Head and the Sales CEO.</EmptyState></Card>;
   }
   return (
     <div className="space-y-5" data-testid="fv-lead-queue">

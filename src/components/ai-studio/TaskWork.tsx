@@ -14,7 +14,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { dateTimeText, useLoad } from './ui';
 
 /**
- * Phase 2c (20270412000500): the people on a task (contributors, a code reviewer, a QA reviewer), its checklist, its blockers and notes from the
+ * Phase 2c (20270414000400): the people on a task (contributors, a code reviewer, a QA reviewer), its checklist, its blockers and notes from the
  * people working on it. Every button is the database's answer (canManagePeople, canKeepChecklist, canWorkOn), and every action is checked there again.
  * Nothing is shown when the database has not run the migration (the task window has no `people`).
  */

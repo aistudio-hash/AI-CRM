@@ -22,7 +22,7 @@ export class AiStudioRepository {
   }
 
   overview() { return this.rpc<AiStudioOverview>('ai_studio_overview'); }
-  /** The Home page (20270412000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
+  /** The Home page (20270414000100). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
   async home(): Promise<AiStudioHome | null> {
     const { data, error } = await this.db.rpc('ai_studio_home');
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
@@ -82,46 +82,46 @@ export class AiStudioRepository {
       p_links: i.attachments ?? null
     });
   }
-  /** The assign form with the structured fields, once per clientRequestId (20270412000300). Before that migration is run: the earlier function, with
+  /** The assign form with the structured fields, once per clientRequestId (20270414000200). Before that migration is run: the earlier function, with
    *  the earlier fields only (fieldsSaved false, so the screen can say so). */
   async createTask(i: AiStudioTaskCreateFullInput): Promise<AiStudioTaskCreated> {
     const { data, error } = await this.db.rpc('ai_studio_task_create', { p: i });
     if (error && isMissingFunction(error)) return { ...(await this.assignTask(i)), fieldsSaved: false };
     return { ...(unwrap({ data, error }) as AiStudioTaskCreated), fieldsSaved: true };
   }
-  /** 20270412000300: the structured fields of a task, with the version the screen loaded. */
+  /** 20270414000200: the structured fields of a task, with the version the screen loaded. */
   saveTaskDetails(id: string, i: AiStudioTaskDetailsInput) {
     const { expectedVersion, ...fields } = i;
     return this.rpc<AiStudioTask>('ai_studio_task_details_save', { p_task: id, p: fields, p_expected_version: expectedVersion ?? null });
   }
-  /** 20270412000300: a task ID (CRM-0142) or uuid -> the task's uuid, only for a task the caller may see. null before that migration is run. */
+  /** 20270414000200: a task ID (CRM-0142) or uuid -> the task's uuid, only for a task the caller may see. null before that migration is run. */
   async resolveTask(ref: string): Promise<{ id: string } | null> {
     const { data, error } = await this.db.rpc('ai_studio_task_resolve', { p_ref: ref });
     if (error && isMissingFunction(error)) return null;
     return { id: unwrap({ data, error }) as string };
   }
-  /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
+  /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails(id: string, i: AiStudioProjectDetailsInput) {
     return this.rpc<AiStudioProjectDetailsSaved>('ai_studio_project_details_save', { p_project: id, p: i });
   }
-  /** 20270412000400: the next stage (the database decides who may make which move), with the version and a request key. */
+  /** 20270414000300: the next stage (the database decides who may make which move), with the version and a request key. */
   moveTask(id: string, i: AiStudioTaskMoveInput) {
     return this.rpc<AiStudioTask & { duplicate?: boolean }>('ai_studio_task_move', {
       p_task: id, p_stage: i.stage, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
     });
   }
-  /** 20270412000400: to another person, with a reason (the rules of giving a task). */
+  /** 20270414000300: to another person, with a reason (the rules of giving a task). */
   reassignTask(id: string, i: AiStudioTaskReassignInput) {
     return this.rpc<AiStudioTask>('ai_studio_task_reassign', { p_task: id, p_assignee: i.assigneeId, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null });
   }
-  /** 20270412000400: the rules per task type; null before that migration is run. */
+  /** 20270414000300: the rules per task type; null before that migration is run. */
   async typeRules(): Promise<AiStudioTypeRule[] | null> {
     const { data, error } = await this.db.rpc('ai_studio_type_rules');
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioTypeRule[];
   }
   saveTypeRule(type: string, i: AiStudioTypeRuleInput) { return this.rpc<AiStudioTypeRule>('ai_studio_type_rule_save', { p_type: type, p: i }); }
-  /** 20270412000500: the people on a task, its checklist, blockers and notes (the database decides who may). */
+  /** 20270414000400: the people on a task, its checklist, blockers and notes (the database decides who may). */
   addTaskPerson(id: string, i: AiStudioTaskPersonInput) {
     return this.rpc<AiStudioTaskPersonChange>('ai_studio_task_people_add', { p_task: id, p_profile: i.profileId, p_role: i.role });
   }
@@ -138,16 +138,16 @@ export class AiStudioRepository {
   addTaskNote(id: string, i: AiStudioTaskNoteInput) {
     return this.rpc<AiStudioTaskNoteSaved>('ai_studio_task_note', { p_task: id, p_note: i.note, p_client_request_id: i.clientRequestId ?? null });
   }
-  /** 20270412000500: the tasks the caller helps on; null before that migration is run. */
+  /** 20270414000400: the tasks the caller helps on; null before that migration is run. */
   async tasksHelping(): Promise<AiStudioTask[] | null> {
     const { data, error } = await this.db.rpc('ai_studio_tasks_helping');
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioTask[];
   }
-  /** 20270412000600: dependencies between tasks and subtasks (the database decides who may and refuses a circle). */
+  /** 20270414000500: dependencies between tasks and subtasks (the database decides who may and refuses a circle). */
   linkTask(id: string, i: AiStudioTaskLinkInput) { return this.rpc<AiStudioTaskLinked>('ai_studio_task_link', { p_task: id, p_other: i.other, p_kind: i.kind }); }
   unlinkTask(linkId: string) { return this.rpc<{ removed: boolean }>('ai_studio_task_unlink', { p_link: linkId }); }
-  /** 20270412000800: a task's tickets (developers only; null for anyone else, and before the migration) */
+  /** 20270414000700: a task's tickets (developers only; null for anyone else, and before the migration) */
   async taskTickets(id: string): Promise<AiStudioTaskTicket[] | null> {
     const { data, error } = await this.db.rpc('ai_studio_task_tickets', { p_task: id });
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;

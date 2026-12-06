@@ -41,7 +41,7 @@ export interface AiStudioTasksFilter { scope: 'mine' | 'ongoing' | 'team'; proje
 /** AI Studio: every call is checked again by the database for who is asking. */
 export const aiStudioApi = {
   overview: () => api.get<AiStudioOverview>('/ai-studio/overview'),
-  /** null on a database without migration 20270412000200 (show the Overview instead) */
+  /** null on a database without migration 20270414000100 (show the Overview instead) */
   home: () => api.get<AiStudioHome | null>('/ai-studio/home'),
   people: () => api.get<AiStudioPerson[]>('/ai-studio/people'),
   assignLead: (memberIds: string[], leadId: string) => api.post<{ leadId: string; assigned: number; alreadyAssigned: number }>('/ai-studio/people/assign-lead', { memberIds, leadId }),
@@ -55,40 +55,40 @@ export const aiStudioApi = {
   /** Who a task of this project can go to, grouped by team with their workload (cross-team for a Team Lead on the project). */
   assignees: (projectId: string) => api.get<AiStudioAssignees>(`/ai-studio/projects/${projectId}/assignees`),
   task: (id: string) => api.get<AiStudioTaskDetail>(`/ai-studio/tasks/${id}`),
-  /** With the structured fields and a request key (20270412000300): the same key again returns the first task (duplicate: true). */
+  /** With the structured fields and a request key (20270414000200): the same key again returns the first task (duplicate: true). */
   assignTask: (t: AiStudioTaskForm) => api.post<AiStudioTaskCreated>('/ai-studio/tasks', t),
-  /** 20270412000300: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
+  /** 20270414000200: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
   saveTaskDetails: (id: string, d: AiStudioTaskDetailsInput) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/details`, d),
-  /** 20270412000300: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
+  /** 20270414000200: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
-  /** 20270412000400: the next stage (the database decides who may), with the version and a request key. */
+  /** 20270414000300: the next stage (the database decides who may), with the version and a request key. */
   moveTask: (id: string, m: AiStudioTaskMoveInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/move`, m),
-  /** 20270412000400: to another person, with a reason. */
+  /** 20270414000300: to another person, with a reason. */
   reassignTask: (id: string, r: AiStudioTaskReassignInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/reassign`, r),
-  /** 20270412000400: the rules per task type; null on an older database. */
+  /** 20270414000300: the rules per task type; null on an older database. */
   typeRules: () => api.get<AiStudioTypeRule[] | null>('/ai-studio/type-rules'),
   saveTypeRule: (type: string, r: AiStudioTypeRuleInput) => api.patch<AiStudioTypeRule>(`/ai-studio/type-rules/${type}`, r),
-  /** 20270412000500: the people on a task (the Team Lead who gave it, the Department Head). */
+  /** 20270414000400: the people on a task (the Team Lead who gave it, the Department Head). */
   addTaskPerson: (id: string, p: AiStudioTaskPersonInput) => api.post<AiStudioTaskPersonChange>(`/ai-studio/tasks/${id}/people`, p),
   removeTaskPerson: (id: string, p: AiStudioTaskPersonInput) => api.delete<AiStudioTaskPersonChange>(`/ai-studio/tasks/${id}/people/${p.profileId}/${p.role}`),
-  /** 20270412000500: the checklist (kept by the assignee and the Team Lead, ticked by the people on the task). */
+  /** 20270414000400: the checklist (kept by the assignee and the Team Lead, ticked by the people on the task). */
   addChecklistItem: (id: string, text: string) => api.post<AiStudioChecklistItem>(`/ai-studio/tasks/${id}/checklist`, { text }),
   setChecklistItem: (itemId: string, done: boolean) => api.patch<AiStudioChecklistItem>(`/ai-studio/checklist/${itemId}`, { done }),
   removeChecklistItem: (itemId: string) => api.delete<{ removed: boolean }>(`/ai-studio/checklist/${itemId}`),
-  /** 20270412000500: blockers and notes. */
+  /** 20270414000400: blockers and notes. */
   raiseBlocker: (id: string, b: AiStudioBlockerRaiseInput) => api.post<AiStudioBlocker>(`/ai-studio/tasks/${id}/blockers`, b),
   resolveBlocker: (blockerId: string, resolution: string | null) => api.post<AiStudioBlocker>(`/ai-studio/blockers/${blockerId}/resolve`, { resolution }),
   addTaskNote: (id: string, n: AiStudioTaskNoteInput) => api.post<AiStudioTaskNoteSaved>(`/ai-studio/tasks/${id}/notes`, n),
-  /** 20270412000500: the tasks the caller helps on; null on an older database. */
+  /** 20270414000400: the tasks the caller helps on; null on an older database. */
   tasksHelping: () => api.get<AiStudioTask[] | null>('/ai-studio/tasks-helping'),
-  /** 20270412000600: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */
+  /** 20270414000500: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */
   linkTask: (id: string, l: AiStudioTaskLinkInput) => api.post<AiStudioTaskLinked>(`/ai-studio/tasks/${id}/links`, l),
   unlinkTask: (linkId: string) => api.delete<{ removed: boolean }>(`/ai-studio/links/${linkId}`),
-  /** 20270412000800: the tickets a task works on (developers only; null for anyone else) */
+  /** 20270414000700: the tickets a task works on (developers only; null for anyone else) */
   taskTickets: (id: string) => api.get<AiStudioTaskTicket[] | null>(`/ai-studio/tasks/${id}/tickets`),
   createSubtask: (parentId: string, t: Omit<AiStudioTaskForm, 'projectId'>) => api.post<AiStudioTaskCreated>(`/ai-studio/tasks/${parentId}/subtasks`, t),
   setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
-  /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
+  /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),
   /** The Team Lead who gave it or the Department Head (the database decides). */

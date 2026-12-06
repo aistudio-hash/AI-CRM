@@ -30,8 +30,9 @@ const LEAD_HEAD_DASHBOARDS: [string, string][] = [
   ['src/components/tasks/DepartmentHeadDashboard.tsx', 'DEPARTMENT_HEAD'], ['src/components/sales-head/SalesHeadDashboard.tsx', 'DEPARTMENT_HEAD']
 ];
 for (const [f, mode] of LEAD_HEAD_DASHBOARDS) check(src(f).includes(`<PerformanceHub mode="${mode}"`), `${f}: Performance Management opens the shared page as ${mode}`);
-check(/label: 'Performance Management'/.test(src('src/components/team-lead/TeamLeadDashboard.tsx')) && /label: 'Performance Management'/.test(src('src/components/support-lead/SupportLeadDashboard.tsx'))
-  && /label: 'Performance Management'/.test(src('src/components/tasks/DepartmentHeadDashboard.tsx')) && /label: 'Performance Management'/.test(src('src/components/sales-head/salesHeadNav.ts')),
+check(/label: 'Performance Management'/.test(src('src/components/team-lead/TeamLeadDashboard.tsx')) && /tab<P>\('performance', 'Team performance'/.test(src('src/components/support-member/supportNav.ts'))
+  && /tab\('performance', 'Team performance'\)/.test(src('src/components/tasks/head/headNav.ts')) && /tab\('performance', 'Team performance'\)/.test(src('src/components/sales-head/salesHeadNav.ts'))
+  && /tab\('performance', 'Team performance'\)/.test(src('src/components/team-lead/teamLeadNav.ts')),
   'the Team Lead, Support Team Lead, Department Head and Sales Department Head side panels have Performance Management');
 for (const who of ['HEAD', 'LEAD'] as const) check(unifiedMenu(who)[0].items.some(i => i.label === 'Performance Management'), `International / Reseller: Performance Management for the ${who === 'HEAD' ? 'Department Head' : 'Team Lead'}`);
 
