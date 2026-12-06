@@ -29,3 +29,5 @@ export const supabase = fake;
 
 export const NotificationBell: React.FC = () => <span data-testid="bell" />;
 export const LeaveCenter: React.FC = () => null;
+// the app-level notification context (the Support dashboards read the unread count from it)
+export const useNotifications = () => ({ notifications: [], unreadCount: 0, markAsRead: async () => undefined, markAllAsRead: async () => undefined, loading: false });

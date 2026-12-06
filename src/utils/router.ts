@@ -24,7 +24,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a. /support-member/dashboard/:memberId[/:page]
-  const smMatch = path.match(/^\/support-member\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const smMatch = path.match(/^\/support-member\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (smMatch) {
     return {
       path,
@@ -34,7 +34,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2. /support-lead/dashboard/:leadId[/:page] - Support Team Lead only
-  const slMatch = path.match(/^\/support-lead\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const slMatch = path.match(/^\/support-lead\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (slMatch) {
     return {
       path,

@@ -27,3 +27,22 @@ Everything is enforced in the database (RLS + functions), not only in the UI:
 - Support staff only read **post-sale** (`CUSTOMER` stage) customers of their own department, never leads or other departments.
 
 Migrations (idempotent; run each whole file, in order): `20261009000100_support_member_dashboard.sql`, `20261009000200_support_customer_services_invoice_requests.sql`.
+
+## The new Support menus (pull request 1.4, December 2026)
+
+`src/components/support-member/supportNav.ts` defines both menus on the shared model (workspaces with tabs, five phone tabs, an address for
+every page; every old one-segment address still opens its page).
+
+| | Support Team Member | Support Team Lead |
+| --- | --- | --- |
+| Phone tabs | Home · Customers · Tickets · Crocodial · Tasks | Home · Customers · Support · Crocodial · Team |
+| Customers | My clients, Add customer, Import, Documents, Calendar | Customers, Client handover, Import, Documents, Calendar, Team's sales leads (was "Team Leads") |
+| Support desk | Tickets, Service delivery (was Delivery Queue) | the same |
+| Billing and renewals | Invoices, Recharges | the same |
+| Sales leads | My leads, Potential customers, Onboarding, Payment status (own records only, as before) | — |
+| Crocodial | My calls, Follow-ups | Team calls, My calls |
+| Tasks / Team | My tasks | Team tasks (Assign and follow); Team (Members and access, Team performance) |
+
+Crocodial for Support shows call activity and Crocodial leads only; Support lead tags from Crocodial are a later decision (project 4).
+The panels explain themselves to a person not connected yet. The Support Department Head keeps the shared Department Head dashboard,
+whose other users (Accounts, heads without a side, Support CEO) move together in project 4.
