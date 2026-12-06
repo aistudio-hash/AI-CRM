@@ -16972,6 +16972,54 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio board API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4c (migration 20270413000300): workload and capacity (whom the reader sees, the window, the Managing Director's hours)
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const l1 = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const ids = (d: any) => (d?.people ?? []).map((p: any) => p.id as string);
+  let r = await api('aim1', 'GET', '/ai-studio/workload');
+  check(r.status === 200 && ids(r.json.data).length === 1 && ids(r.json.data)[0] === m1 && r.json.data.people[0].self === true && r.json.data.canEditSettings === false,
+    'AI Studio workload API: a Team Member sees themselves', r);
+  const from = r.json.data.from as string;
+  check(Math.round((Date.parse(r.json.data.to) - Date.parse(from)) / 86400000) === 13 && typeof r.json.data.hoursPerDay === 'number',
+    'AI Studio workload API: two weeks from today by default', r);
+  r = await api('ail1', 'GET', `/ai-studio/workload?from=${from}&to=${from}`);
+  check(r.status === 200 && ids(r.json.data).includes(l1) && ids(r.json.data).includes(m1) && r.json.data.to === from,
+    'AI Studio workload API: a Team Lead sees themselves and their members, in the window asked', r);
+  const mine = r.json.data.people.find((p: any) => p.id === m1);
+  check(mine && typeof mine.capacityHours === 'number' && ['NONE', 'UNKNOWN', 'OK', 'MAYBE_OVER', 'OVER'].includes(mine.load) && Array.isArray(mine.nextDeadlines),
+    'AI Studio workload API: each person with their capacity, load and deadlines', mine);
+  r = await api('sa', 'GET', '/ai-studio/workload');
+  check(r.status === 200 && ids(r.json.data).includes(l1) && ids(r.json.data).includes(m1) && r.json.data.canEditSettings === true,
+    'AI Studio workload API: the Managing Director sees AI Studio and may set the hours of a day', r);
+  r = await api('aim1', 'GET', '/ai-studio/workload?from=2026-12-01&to=2027-02-15');
+  check(r.status === 422, 'AI Studio workload API: a window over 9 weeks is refused', r);
+  r = await api('aim1', 'GET', '/ai-studio/workload?from=2026-12-10&to=2026-12-01');
+  check(r.status === 422, 'AI Studio workload API: a window that ends before it starts is refused', r);
+  r = await api('aim1', 'GET', `/ai-studio/workload?person=${l1}`);
+  check(r.status === 422, 'AI Studio workload API: whom the reader sees is not theirs to choose', r);
+  r = await api('a', 'GET', '/ai-studio/workload');
+  check(r.status === 403, 'AI Studio workload API: another department reads no workload', r);
+  r = await api(null, 'GET', '/ai-studio/workload');
+  check(r.status === 401, 'AI Studio workload API: not for visitors', r);
+  // the hours of a working day
+  const before = (await db.query(`select hours_per_day::float8 h from public.ai_studio_workload_settings where id`)).rows[0].h as number;
+  r = await api('ail1', 'PATCH', '/ai-studio/workload/settings', { hoursPerDay: 8 });
+  check(r.status === 403, 'AI Studio workload API: a Team Lead does not change the hours of a day', r);
+  r = await api('sa', 'PATCH', '/ai-studio/workload/settings', { hoursPerDay: 7.25 });
+  check(r.status === 422, 'AI Studio workload API: the hours are in half hours', r);
+  r = await api('sa', 'PATCH', '/ai-studio/workload/settings', { hoursPerDay: 8.5 });
+  check(r.status === 200 && r.json.data.hoursPerDay === 8.5, 'AI Studio workload API: the Managing Director sets them', r);
+  r = await api('aim1', 'GET', '/ai-studio/workload');
+  check(r.status === 200 && r.json.data.hoursPerDay === 8.5, 'AI Studio workload API: and everyone\'s capacity counts them', r);
+  check((await db.query(`select count(*)::int n from public.audit_logs where action = 'AI_STUDIO_WORKLOAD_SETTINGS_CHANGED' and metadata -> 'after' ->> 'hoursPerDay' = '8.5'`)).rows[0].n >= 1,
+    'AI Studio workload API: the change is audited');
+  r = await api('sa', 'PATCH', '/ai-studio/workload/settings', { hoursPerDay: before });
+  check(r.status === 200, 'AI Studio workload API: the hours are put back', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery } from '../../shared/validation.js';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -169,6 +169,13 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioBoard;
   }
+  /** 20270413000300: workload and capacity of the people the caller may see; null before that migration is run (the card is not shown). */
+  async workload(q: AiStudioWorkloadQuery): Promise<AiStudioCapacity | null> {
+    const { data, error } = await this.db.rpc('ai_studio_capacity', { p: q });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioCapacity;
+  }
+  saveWorkloadSettings(hoursPerDay: number) { return this.rpc<{ hoursPerDay: number }>('ai_studio_workload_settings_save', { p_hours: hoursPerDay }); }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
     return this.rpc<AiStudioMilestone>('ai_studio_milestone_save', { p: { ...i, ...target } });
   }

@@ -5072,3 +5072,18 @@ export const aiStudioBoardQuerySchema = z.object({
            blocked: q.blocked ?? false, overdue: q.overdue ?? false, limits };
 });
 export type AiStudioBoardQuery = z.infer<typeof aiStudioBoardQuerySchema>;
+
+// AI Studio Phase 4c (migration 20270413000300): workload and capacity (the database checks the window again)
+const workloadDate = z.preprocess(v => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.').optional());
+/** the query string of GET /ai-studio/workload: a window of at most 9 weeks (63 days), two weeks from today by default */
+export const aiStudioWorkloadQuerySchema = z.object({ from: workloadDate, to: workloadDate }).strict()
+  .refine(q => !q.from || !q.to || q.to >= q.from, { message: 'The window ends on or after its start.', path: ['to'] })
+  .refine(q => !q.from || !q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 62, { message: 'The window is at most 9 weeks.', path: ['to'] })
+  .transform(q => ({ ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) }));
+export type AiStudioWorkloadQuery = z.infer<typeof aiStudioWorkloadQuerySchema>;
+/** the hours of a working day: 1 to 12, in half hours (the Managing Director's) */
+export const aiStudioWorkloadSettingsSchema = z.object({
+  hoursPerDay: z.number().min(1, 'A working day has at least 1 hour.').max(12, 'A working day has at most 12 hours.')
+    .refine(h => Number.isInteger(h * 2), 'Give the hours in half hours.')
+}).strict();
+export type AiStudioWorkloadSettingsInput = z.infer<typeof aiStudioWorkloadSettingsSchema>;
