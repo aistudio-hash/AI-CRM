@@ -1,19 +1,20 @@
 import React, { useEffect, useState } from 'react';
 import { Paperclip } from 'lucide-react';
 import type { DevBug, DevBugAccess, DevBugRouting, DevBugStatus } from '../../../shared/contracts';
-import { DEV_ISSUE_CATEGORY_LABELS } from '../../../shared/validation';
+import { DEV_TICKET_CATEGORY_LABELS } from '../../../shared/validation';
 import { bugsApi } from '../../lib/api/bugs';
 import { employeeCasesApi } from '../../lib/api/employeeCases';
 import { Paged } from '../common/Paged';
 
 /** Shared pieces of the bug screens (the employee's report and the developers' Bugs section). */
 export const BUG_STATUS_LABEL: Record<DevBugStatus, string> = {
-  PENDING: 'Pending', UNDER_REVIEW: 'Under Review', IN_PROGRESS: 'In Progress', TESTING: 'Testing', NEEDS_INFO: 'Pending Information', RESOLVED: 'Resolved', REJECTED: 'Rejected', CLOSED: 'Closed'
+  PENDING: 'Pending', UNDER_REVIEW: 'Under Review', IN_PROGRESS: 'In Progress', TESTING: 'Testing', NEEDS_INFO: 'Pending Information', RESOLVED: 'Resolved', REJECTED: 'Rejected', CLOSED: 'Closed', DUPLICATE: 'Duplicate'
 };
 const BUG_STATUS_STYLE: Record<DevBugStatus, string> = {
   PENDING: 'bg-amber-50 text-amber-800 border-amber-200', UNDER_REVIEW: 'bg-sky-50 text-sky-800 border-sky-200', IN_PROGRESS: 'bg-blue-50 text-blue-800 border-blue-200', TESTING: 'bg-violet-50 text-violet-800 border-violet-200',
   NEEDS_INFO: 'bg-orange-50 text-orange-800 border-orange-200', RESOLVED: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  REJECTED: 'bg-slate-100 text-slate-600 border-slate-200', CLOSED: 'bg-slate-100 text-slate-700 border-slate-300'
+  REJECTED: 'bg-slate-100 text-slate-600 border-slate-200', CLOSED: 'bg-slate-100 text-slate-700 border-slate-300',
+  DUPLICATE: 'bg-slate-100 text-slate-600 border-slate-300'
 };
 /** still being worked on (the rest are done: resolved, rejected or closed) */
 export const bugOpen = (s: DevBugStatus) => s === 'PENDING' || s === 'UNDER_REVIEW' || s === 'IN_PROGRESS' || s === 'TESTING' || s === 'NEEDS_INFO';
@@ -26,7 +27,7 @@ const PRIORITY_STYLE: Record<string, string> = {
 export const BugTags: React.FC<{ b: DevBugRouting }> = ({ b }) => (
   <span className="inline-flex flex-wrap items-center gap-1.5" data-testid="bug-tags">
     {b.priority ? <span className={`rounded-full border px-2 py-0.5 text-[11px] font-bold ${PRIORITY_STYLE[b.priority]}`} data-testid="bug-priority">{b.priority[0] + b.priority.slice(1).toLowerCase()}</span> : null}
-    {b.category ? <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">{DEV_ISSUE_CATEGORY_LABELS[b.category]}</span> : null}
+    {b.category ? <span className="rounded-full border border-slate-200 bg-white px-2 py-0.5 text-[11px] text-slate-600">{DEV_TICKET_CATEGORY_LABELS[b.category] ?? b.category}</span> : null}
     {b.source && SOURCE_LABEL[b.source] ? (
       <span className="rounded-full border border-violet-200 bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-800" data-testid="bug-source">
         {SOURCE_LABEL[b.source]}{b.sourceIssueReference ? ` · ${b.sourceIssueReference}` : ''}
@@ -89,7 +90,18 @@ const KIND_TEXT = (h: DevBug['history'][number]) => {
     if (x.progressTo !== undefined && x.progressTo !== x.progressFrom) bits.push(`${x.progressFrom ?? 0}% → ${x.progressTo}%`);
     return bits.join(' · ');
   }
-  if (h.kind === 'STATUS') return `Status: ${BUG_STATUS_LABEL[(d.to as DevBugStatus) ?? 'PENDING'] ?? d.to}`;
+  if (h.kind === 'STATUS') {
+    // 20270411000700: a duplicate names its original; a reopening says so
+    const to = `Status: ${BUG_STATUS_LABEL[(d.to as DevBugStatus) ?? 'PENDING'] ?? d.to}`;
+    if (d.to === 'DUPLICATE' && d.duplicateOf) return `${to} of ${d.duplicateOf}`;
+    return (h.data as { reopened?: boolean }).reopened ? `Reopened · ${to}` : to;
+  }
+  if (h.kind === 'TRIAGED') {
+    const c = ((h.data as { changes?: Record<string, { from: unknown; to: unknown }> }).changes) ?? {};
+    const names: Record<string, string> = { category: 'category', priority: 'priority', project: 'application', module: 'module', businessImpact: 'impact' };
+    const changed = Object.keys(c).map(k => names[k] ?? k);
+    return changed.length ? `Triaged · ${changed.join(', ')} changed` : 'Triaged';
+  }
   if (h.kind === 'MESSAGE') return d.from === 'REPORTER' ? 'Message from the reporter' : (h.data as { requestInfo?: boolean }).requestInfo ? 'The developers asked for information' : 'Reply from the developers';
   return 'Internal comment';
 };

@@ -321,7 +321,11 @@ export const bugsController = {
   addUpdate: (async ctx => ok(await svc(ctx).bugs.addUpdate(ctx.params.id, ctx.req.body), 201)) as Handler,
   comment: (async ctx => ok(await svc(ctx).bugs.comment(ctx.params.id, ctx.req.body), 201)) as Handler,
   team: (async ctx => ok(await svc(ctx).bugs.team())) as Handler,
-  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler
+  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler,
+  // 20270411000700: the applications for the form; triage and duplicates (the lead)
+  projects: (async ctx => ok(await svc(ctx).bugs.projects())) as Handler,
+  triage: (async ctx => ok(await svc(ctx).bugs.triage(ctx.params.id, ctx.req.body))) as Handler,
+  markDuplicate: (async ctx => ok(await svc(ctx).bugs.markDuplicate(ctx.params.id, ctx.req.body))) as Handler
 };
 
 // Company Notice Board (20270131000200): everyone reads; the database decides who publishes, edits and archives

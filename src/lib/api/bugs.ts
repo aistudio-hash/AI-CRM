@@ -1,12 +1,24 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugRow, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
+import type { BugDuplicateInput, BugTriageInput } from '../../../shared/validation';
 import { api } from './client';
+
+/** The optional details of a ticket (20270411000700). */
+export interface TicketDetails {
+  projectId?: string | null; module?: string | null; affectedUrl?: string | null; expectedBehaviour?: string | null; actualBehaviour?: string | null;
+  businessImpact?: string | null; device?: string | null; browser?: string | null; os?: string | null; environment?: string | null; extraNotes?: string | null;
+}
 
 /** Bugs for the Developers team (migration 20270122000300). Files use the issue upload / download routes (employeeCasesApi). */
 export const bugsApi = {
   access: () => api.get<DevBugAccess>('/bugs/access'),
   // an issue to the Developer Team (20270128000200: with its category, priority and, for HR, the affected department / employee)
   submit: (b: { title: string; description: string; steps?: string | null; attachmentIds: string[]; clientRequestId: string; category?: string; priority?: string;
-    affectedDepartmentId?: string | null; affectedEmployeeId?: string | null }) => api.post<DevBug>('/bugs', b),
+    affectedDepartmentId?: string | null; affectedEmployeeId?: string | null } & TicketDetails) => api.post<DevBug>('/bugs', b),
+  /** 20270411000700: the applications a ticket may be about; null on an older database (the form then hides the details) */
+  projects: () => api.get<DevBugProject[] | null>('/bugs/projects'),
+  /** 20270411000700: triage and duplicates (the developer team's lead; the database checks it) */
+  triage: (id: string, t: BugTriageInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/triage`, t),
+  markDuplicate: (id: string, d: BugDuplicateInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/duplicate`, d),
   mine: (q: { status?: string; search?: string } = {}) => api.get<DevBugRow[]>('/bugs/mine', Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>),
   followUp: (id: string, message: string, attachmentIds: string[] = []) => api.post<DevBug>(`/bugs/mine/${encodeURIComponent(id)}/follow-up`, { message, attachmentIds }),
   reply: (id: string, message: string, requestInfo = false) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/reply`, { message, requestInfo }),

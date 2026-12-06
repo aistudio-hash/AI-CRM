@@ -16656,6 +16656,93 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio links API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3a (migration 20270411000700): the details, the lead's triage and "duplicate of", reopening
+// ---------------------------------------------------------------------------
+{
+  const leadId = deliveryLead as string, dev1 = deliveryMember as string;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, true), ($2, false)
+                  on conflict (profile_id) do update set is_lead = excluded.is_lead`, [leadId, dev1]);
+  tokens.set('rd1', tokenFor(dev1));
+  const key = () => `t3a-${crypto.randomUUID().slice(0, 18)}`;
+  let r = await api('a', 'GET', '/bugs/projects');
+  check(r.status === 200 && r.json.data.some((p: any) => p.name === 'AI CRM'), 'tickets 3a API: an employee lists the applications for the form', r);
+  const appId = r.json.data.find((p: any) => p.name === 'AI CRM').id as string;
+  r = await api(null, 'GET', '/bugs/projects');
+  check(r.status === 401, 'tickets 3a API: not without signing in', r);
+
+  r = await api('a', 'POST', '/bugs', { title: 'T3A Invoice page is blank', description: 'The invoice page shows nothing after saving.', clientRequestId: key(), category: 'UI_UX',
+    priority: 'HIGH', projectId: appId, module: ' Invoices ', affectedUrl: 'https://test.example.com/invoices', expectedBehaviour: 'The invoice', actualBehaviour: 'A blank page',
+    businessImpact: 'BLOCKS_WORK', device: 'Computer', browser: 'Chrome 131', os: 'Windows', environment: 'TESTING', extraNotes: 'Since this morning' });
+  check(r.status === 201 && r.json.data.category === 'UI_UX' && r.json.data.module === 'Invoices' && r.json.data.projectName === 'AI CRM' && r.json.data.environment === 'TESTING'
+        && r.json.data.reopenCount === 0, 'tickets 3a API: a ticket with a new category and the details', r);
+  const original = r.json.data.id as string, originalRef = r.json.data.reference as string;
+  r = await api('a', 'POST', '/bugs', { title: 'T3A Invoice blank after save', description: 'After saving an invoice the page goes blank.', clientRequestId: key() });
+  check(r.status === 201 && r.json.data.category === 'BUG', 'tickets 3a API: the old form still works', r);
+  const dup = r.json.data.id as string;
+  r = await api('a', 'POST', '/bugs', { title: 'T3A Bad', description: 'An unknown place for the problem.', clientRequestId: key(), environment: 'MARS' });
+  check(r.status === 422, 'tickets 3a API: an unknown place is refused', r);
+  r = await api('a', 'POST', '/bugs', { title: 'T3A Bad', description: 'Somebody sends who triaged it.', clientRequestId: key(), triagedBy: leadId });
+  check(r.status === 422, 'tickets 3a API: the triage is never sent with a report', r);
+  r = await api('a', 'POST', '/bugs', { title: 'T3A Bad', description: 'An application that is not in the list.', clientRequestId: key(), projectId: crypto.randomUUID() });
+  check(r.status === 422 && /application/.test(r.json.error?.message ?? JSON.stringify(r.json)), 'tickets 3a API: an unknown application is refused by the database', r);
+
+  r = await api('rd1', 'GET', '/bugs?status=UNTRIAGED&pageSize=100');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === original && x.triaged === false) && r.json.data.counts.UNTRIAGED >= 2,
+    'tickets 3a API: a developer sees the To triage list', r);
+  r = await api('rd1', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT' });
+  check(r.status === 403, 'tickets 3a API: a developer who is not the lead cannot triage', r);
+  r = await api('a', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT' });
+  check(r.status === 403, 'tickets 3a API: nor the reporter', r);
+  r = await api('sa', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT' });
+  check(r.status === 403, 'tickets 3a API: nor the Super Admin', r);
+  r = await api(null, 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT' });
+  check(r.status === 401, 'tickets 3a API: nor a visitor', r);
+  r = await api('tl2', 'POST', `/bugs/${original}/triage`, { priority: 'URGENT' });
+  check(r.status === 422, 'tickets 3a API: the triage needs a category', r);
+  r = await api('tl2', 'GET', `/bugs/${original}`);
+  const v1 = r.json.data.version as number;
+  r = await api('tl2', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT', projectId: appId, module: 'Invoices', businessImpact: 'BLOCKS_WORK',
+    note: 'Blocks Accounts', expectedVersion: v1 + 3 });
+  check(r.status === 409, 'tickets 3a API: a triage from an out-of-date screen is refused', r);
+  r = await api('tl2', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT', projectId: appId, module: 'Invoices', businessImpact: 'BLOCKS_WORK',
+    note: 'Blocks Accounts', expectedVersion: v1 });
+  check(r.status === 200 && r.json.data.changed === true && r.json.data.priority === 'URGENT' && r.json.data.category === 'BUG' && r.json.data.triagedAt,
+    'tickets 3a API: the lead triages it', r);
+  r = await api('tl2', 'POST', `/bugs/${original}/triage`, { category: 'BUG', priority: 'URGENT', projectId: appId, module: 'Invoices', businessImpact: 'BLOCKS_WORK' });
+  check(r.status === 200 && r.json.data.changed === false, 'tickets 3a API: the same triage again changes nothing', r);
+  r = await api('a', 'GET', `/bugs/mine/${original}`);
+  check(r.status === 200 && r.json.data.priority === 'URGENT' && r.json.data.triagedAt == null && !r.json.data.history.some((h: any) => h.kind === 'TRIAGED'),
+    'tickets 3a API: the reporter reads the new priority, not the internal triage', r);
+
+  r = await api('rd1', 'POST', `/bugs/${dup}/duplicate`, { original: originalRef });
+  check(r.status === 403, 'tickets 3a API: a developer who is not the lead cannot mark a duplicate', r);
+  r = await api('tl2', 'POST', `/bugs/${dup}/duplicate`, { original: 'the invoice bug' });
+  check(r.status === 422, 'tickets 3a API: the original is a ticket reference', r);
+  r = await api('tl2', 'POST', `/bugs/${dup}/duplicate`, { original: 'BUG-1999-99999' });
+  check(r.status === 404, 'tickets 3a API: an unknown reference is not found', r);
+  r = await api('tl2', 'POST', `/bugs/${dup}/duplicate`, { original: originalRef, note: 'We fix it on the first report.' });
+  check(r.status === 200 && r.json.data.status === 'DUPLICATE' && r.json.data.duplicateOf?.reference === originalRef, 'tickets 3a API: the lead marks the duplicate', r);
+  r = await api('tl2', 'POST', `/bugs/${original}/duplicate`, { original: r.json.data.reference });
+  check(r.status === 422, 'tickets 3a API: the original cannot become a duplicate of its own duplicate', r);
+  r = await api('a', 'GET', `/bugs/mine/${dup}`);
+  check(r.status === 200 && r.json.data.duplicateOf?.reference === originalRef && r.json.data.duplicateOf?.id == null, 'tickets 3a API: the reporter reads the original\'s reference', r);
+  r = await api('a', 'GET', '/bugs/mine?status=DUPLICATE');
+  check(r.status === 200 && r.json.data.some((x: any) => x.id === dup), 'tickets 3a API: and finds it under Duplicate', r);
+  r = await api('tl2', 'GET', '/bugs?status=DUPLICATE&pageSize=100');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === dup && x.duplicateOfReference === originalRef), 'tickets 3a API: the team\'s Duplicates list', r);
+
+  r = await api('rd1', 'POST', `/bugs/${dup}/updates`, { work: 'Looks different to me', status: 'IN_PROGRESS', progress: 10 });
+  check(r.status === 403, 'tickets 3a API: a developer cannot reopen a duplicate', r);
+  r = await api('tl2', 'POST', `/bugs/${dup}/updates`, { work: 'A different cause after all', status: 'IN_PROGRESS', progress: 10 });
+  check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1 && r.json.data.duplicateOf == null, 'tickets 3a API: the lead can, and it is counted', r);
+
+  const audits = (await db.query(`select count(*)::int n from public.audit_logs where action in ('DEV_BUG_TRIAGED', 'DEV_BUG_DUPLICATE') and entity_id = any($1::uuid[])`, [[original, dup]])).rows[0].n;
+  check(audits === 2, 'tickets 3a API: the triage and the duplicate are audited');
+  await db.query(`delete from public.dev_bugs where title like 'T3A %'`);
+  await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[leadId, dev1]]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
