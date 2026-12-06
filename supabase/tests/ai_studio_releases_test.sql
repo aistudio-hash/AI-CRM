@@ -7,7 +7,7 @@
 --  - the tasks: same project, a released type, ready for release or deployed, one open release of an environment at a time, removed rows kept;
 --    an approved release that changes goes back to Planned;
 --  - the stages: approved → deploying → deployed → verified, failed and tried again, rolled back; a note for a failure and a rollback;
---  - the history is append-only; who is told; audit; privileges. No task moves in this phase.
+--  - the history is append-only; who is told; audit; privileges. What a release does to its tasks is Phase 6b's (ai_studio_release_effects_test.sql).
 -- Own people and project; removed at the end.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -209,8 +209,8 @@ select test.check(test.rlrec('1.0.0', 'SUCCEEDED', jsonb_build_object('deployedA
               and (test.rlrel('1.0.0')).deployed_by = test.id('rl_resp')
               and (test.rlrel('1.0.0')).deployed_at between now() - interval '61 minutes' and now() - interval '59 minutes',
   'deployed, with who recorded it and when it was deployed');
-select test.check(test.rlstage('RL Feature A') = 'READY_FOR_RELEASE' and test.rlstage('RL Fix') = 'DEPLOYED',
-  'no task moves in this phase (6b links the release to the stages)');
+select test.check(test.rlstage('RL Fix') = 'DEPLOYED',
+  'a task already deployed stays (what a release does to its tasks: ai_studio_release_effects_test.sql, 20270414001800)');
 select test.check(test.rlrec('1.0.0', 'VERIFICATION_PENDING', '{"note": "Waiting for the morning check"}') ->> 'status' = 'DEPLOYED', 'verification pending is a note');
 select test.check(test.rlrec('1.0.0', 'VERIFIED') ->> 'status' = 'VERIFIED' and (test.rlrel('1.0.0')).verified_by = test.id('rl_resp'), 'verified, and by whom');
 select test.must_fail($$select test.rlrec('1.0.0', 'ROLLED_BACK')$$, 'a rollback says why', 'VALIDATION_ERROR');

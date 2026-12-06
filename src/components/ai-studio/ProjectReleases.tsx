@@ -8,7 +8,7 @@ import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
 import {
-  ENVIRONMENT_LABEL, EVENT_BUTTON, RELEASE_STATUS_CLASS, RELEASE_STATUS_LABEL, addableTasks, eventBody, eventNeedsNote, historyLine, isReleases,
+  ENVIRONMENT_LABEL, EVENT_BUTTON, RELEASE_STATUS_CLASS, RELEASE_STATUS_LABEL, addableTasks, eventBody, eventEffect, eventNeedsNote, historyLine, isReleases,
   itemsSummary, nextEvents, releaseBody, releaseDraft, releaseStatusText, type ReleaseDraft
 } from './releaseText';
 import { newRequestId } from './taskFieldsDraft';
@@ -94,10 +94,12 @@ const EventDialog: React.FC<{ release: AiStudioRelease; event: AiStudioReleaseEv
     } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
   };
   const needsNote = eventNeedsNote(event);
+  const effect = eventEffect(release, event);
   return (
     <Dialog title={`${EVENT_BUTTON[event]} · release ${release.version}`} onClose={onClose} persistent={saving}>
       <form onSubmit={submit} className="space-y-3" data-testid="release-event-form">
         <p className="text-xs text-slate-500">Recorded by you, as you type it. Nothing is read from a deployment system.</p>
+        {effect && <p className="rounded-md border border-blue-200 bg-blue-50 p-2 text-sm text-blue-900" data-testid="release-event-effect">{effect}</p>}
         {event === 'SUCCEEDED' && (
           <Field label="Deployed at (India time; blank: now)" htmlFor="rl-at">
             <input id="rl-at" type="datetime-local" className={fieldCls} value={d.deployedAt} onChange={e => setD(x => ({ ...x, deployedAt: e.target.value }))} />

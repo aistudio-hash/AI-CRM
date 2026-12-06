@@ -594,8 +594,7 @@ CI or a deployment system.
   Deploying, Deployed, Failed or Verified, with what happened and where it went back to). They are recorded by whoever may plan the project
   or the person responsible, while that person has an AI Studio role. Each event, creation, change and task added or removed is in the
   history, and every change uses the version check.
-* **This phase moves no task.** Phase 6b makes a deployed Production release mark its tasks deployed, a rollback send them back, and
-  "verified" join the definition of done.
+* **6a itself moves no task.** What a release does to its tasks is Phase 6b (below).
 * **Screen**: the *Releases* panel of a project (the project cards and the management page): the releases with their status, tasks and
   history, the form of a release and the buttons the database allows the reader.
 
@@ -608,3 +607,27 @@ migration the reader answers null (no panel) and the writes say releases are not
 `AI_STUDIO_RELEASE_PROBLEM` (a failure or a rollback, to the project's lead).
 Tests: `supabase/tests/ai_studio_releases_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6a"
 block of `api_integration.test.ts`.
+
+## What a Production release does to its tasks (AI Studio developer management, Phase 6b; migration 20270414001800)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 ("Recording 'deployed' moves the release's tasks to DEPLOYED; 'verified'
+allows DONE").
+
+* **Deployed**: a **Production** release recorded as deployed marks its tasks that wait in Ready for release as Deployed. Each move is one
+  stage line in the task's history (by whoever recorded it, naming the release), on the audit trail, and the assignee is told. A task
+  already deployed is left as it is. An attempt, a failure, a verification pending and an approval move nothing.
+* **Rolled back**: a Production release rolled back sends back to Ready for release the tasks *it* marked Deployed, unless another
+  Production release holding the task still stands deployed or verified. A completed task is not reopened (its approver reopens it, as
+  before). The note says what happened.
+* **Other environments** (Development, Testing, Staging) move no task: Deployed is the stage before Done, and Done means it is live.
+* **The definition of done** of a type that needs a release gains **Release verified**: a Production release holding the task was verified
+  since the work last went (back) into development. It says what it waits for (no release yet, the release that waits for its verification,
+  a verification from before the work went back).
+* **Unchanged**: the approver may still mark a task Deployed by hand (20270414000300); it then still needs a verified Production release
+  to be completed.
+* **Screen**: the form of *Deployed*, *Verified* and *Rolled back* on a Production release says first what it does to the tasks; the
+  *Sign-off* section shows the new line.
+
+Audit: `AI_STUDIO_TASK_STAGE_CHANGED` (with the release). Notice: `AI_STUDIO_TASK_STAGE` ("Deployed: …", "Rolled back: …"). Tests:
+`supabase/tests/ai_studio_release_effects_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6b" block
+of `api_integration.test.ts` (the Phase 2b and 5d blocks now complete a task with a verified Production release).

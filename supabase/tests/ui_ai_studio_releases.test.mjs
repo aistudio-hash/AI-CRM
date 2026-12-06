@@ -168,6 +168,7 @@ try {
     check(approvals.length === 2 && approvals[1].body.event === 'APPROVED' && approvals[0].body.clientRequestId === approvals[1].body.clientRequestId,
       `${label}: the approval retried with the same request key`, approvals.map(a => a.body));
     await card.getByRole('button', { name: 'Deployment started' }).click();
+    check(await page.getByTestId('release-event-form').getByTestId('release-event-effect').count() === 0, `${label}: starting a deployment moves no task`);
     await page.getByTestId('release-event-form').getByRole('button', { name: 'Record: Deployment started' }).click();
     await page.getByTestId('release-status').getByText('Deploying').waitFor();
     check(await card.getByRole('button', { name: 'Deployed' }).count() === 1 && await card.getByRole('button', { name: 'Failed' }).count() === 1
@@ -177,6 +178,9 @@ try {
     await page.getByTestId('release-event-form').getByText('Say what happened (at least 5 characters).').waitFor();
     await page.getByTestId('release-event-form').getByRole('button', { name: 'Cancel' }).click();
     await card.getByRole('button', { name: 'Deployed' }).click();
+    // 20270414001800: a Production release says what it does to its tasks before it is recorded
+    check((await page.getByTestId('release-event-effect').textContent()) === 'Its tasks waiting in Ready for release are marked Deployed.',
+      `${label}: deployed to Production: its tasks are marked Deployed, said first`);
     await page.getByTestId('release-event-form').getByLabel('Deployed at (India time; blank: now)').fill('2026-12-06T10:30');
     await page.getByTestId('release-event-form').getByRole('button', { name: 'Record: Deployed' }).click();
     await page.getByTestId('release-status').getByText('Deployed').waitFor();

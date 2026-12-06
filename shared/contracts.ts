@@ -9592,7 +9592,8 @@ export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
 // AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
 // who decides and whether the task is done)
 // ---------------------------------------------------------------------------
-export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
+/** VERIFIED: a verified Production release holds the task (20270414001800) */
+export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'VERIFIED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
 export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
 export interface AiStudioCriterionMark { text: string; met: boolean }
 /** a QA decision or a completion request (with its decision) */

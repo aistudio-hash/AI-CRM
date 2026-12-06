@@ -4,7 +4,7 @@
 import type { AiStudioProjectReleases, AiStudioRelease } from '../../shared/contracts.js';
 import { aiStudioReleaseEventSchema, aiStudioReleaseItemSchema, aiStudioReleaseSchema } from '../../shared/validation.js';
 import {
-  addableTasks, eventBody, eventNeedsNote, historyLine, isReleases, itemsSummary, nextEvents, releaseBody, releaseDraft, releaseStatusText
+  addableTasks, eventBody, eventEffect, eventNeedsNote, historyLine, isReleases, itemsSummary, nextEvents, releaseBody, releaseDraft, releaseStatusText
 } from '../../src/components/ai-studio/releaseText.js';
 
 let passed = 0;
@@ -34,6 +34,13 @@ check(nextEvents(release({ status: 'VERIFIED', canRecord: true })).join() === 'R
 check(nextEvents(release({ status: 'ROLLED_BACK', canRecord: true, canApprove: true })).length === 0, 'rolled back: finished');
 check(nextEvents(release({ status: 'DEPLOYED' })).length === 0, 'a reader who may not record is offered nothing');
 check(eventNeedsNote('FAILED') && eventNeedsNote('ROLLED_BACK') && !eventNeedsNote('VERIFIED'), 'a failure and a rollback say what happened');
+// 20270414001800: what a Production release does to its tasks, said before the button is pressed
+check(eventEffect(release(), 'SUCCEEDED')?.includes('marked Deployed') && eventEffect(release(), 'ROLLED_BACK')?.includes('back to Ready for release')
+  && eventEffect(release(), 'VERIFIED')?.includes('definition of done'), 'a Production release says what it does to its tasks');
+check(eventEffect(release(), 'ATTEMPTED') === null && eventEffect(release(), 'FAILED') === null && eventEffect(release(), 'APPROVED') === null,
+  'an attempt, a failure, an approval do nothing to them');
+check(eventEffect(release({ environment: 'STAGING' }), 'SUCCEEDED') === null && eventEffect(release({ environment: 'TESTING' }), 'ROLLED_BACK') === null,
+  'another environment moves no task');
 
 // ---- words
 check(itemsSummary(release()) === '1 task' && itemsSummary(release({ hiddenItems: 2 })) === '3 tasks (2 you cannot open)'

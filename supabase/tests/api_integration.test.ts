@@ -16585,6 +16585,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.devStage === 'READY_FOR_RELEASE', 'AI Studio stages API: the approver records the QA decision (no QA reviewer named); on to release', r);
   r = await move('ail1', 'DEPLOYED');
   check(r.status === 200 && r.json.data.devStage === 'DEPLOYED', 'AI Studio stages API: the approver moves it to DEPLOYED', r);
+  // 20270414001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // through the API: the Phase 6a and 6b blocks)
+  await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
+                     select project_id, 'api-2b-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
+                  insert into public.ai_studio_release_items (release_id, task_id) select r.id, $1 from r`, [id2b]);
   r = await move('ail1', 'DONE', { note: 'Released and checked' });
   check(r.status === 422, 'AI Studio stages API: Done is not a plain move', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/completion`, { summary: 'The list and its empty state are done.', documentationUpdated: false, limitations: 'none' });
@@ -17423,6 +17428,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio sign-off API: the same decision again is recorded once', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/move`, { stage: 'DEPLOYED' });
   check(r.status === 200, 'AI Studio sign-off API: deployed', r);
+  // 20270414001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // through the API: the Phase 6a and 6b blocks)
+  await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
+                     select project_id, 'api-5d-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
+                  insert into public.ai_studio_release_items (release_id, task_id) select r.id, $1 from r`, [id5d]);
   const ask = { summary: 'The report and its phone layout are done.', documentationUpdated: true, limitations: 'none', clientRequestId: 'api-5d-ask-000001' };
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/completion`, { summary: ask.summary, limitations: 'none' });
   check(r.status === 422, 'AI Studio sign-off API: the documentation must be answered', r);
@@ -17508,10 +17518,68 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.status === 'DEPLOYED' && r.json.data.deployedAt, 'AI Studio releases API: deployed', r);
     r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
     check(r.status === 200 && r.json.data.status === 'VERIFIED' && r.json.data.events.length >= 6, 'AI Studio releases API: verified, every step in its history', r);
-    check((await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6a])).rows[0].dev_stage === 'READY_FOR_RELEASE',
-      'AI Studio releases API: no task moves in this phase');
+    check((await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6a])).rows[0].dev_stage === 'DEPLOYED',
+      'AI Studio releases API: a deployed Production release marks its task Deployed (20270414001800)');
     check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action like 'AI_STUDIO_RELEASE_%'`, [rel])).rows[0].count) >= 6,
       'AI Studio releases API: each step is audited');
+  } finally {
+    await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6b (migration 20270414001800): a Production release moves its tasks; "Release verified" in the definition of done
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const leadBefore = (await db.query(`select lead_id from public.ai_studio_projects where id = $1`, [crmId])).rows[0].lead_id as string | null;
+  await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, ailId]);
+  try {
+    let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 6b release task', taskType: 'FEATURE', dueDate: '2099-08-02',
+      clientRequestId: 'api-6b-task-000001' });
+    check(r.status === 201, 'AI Studio release effects API: a feature to release', r);
+    const t6b = r.json.data.id as string;
+    await db.query(`update public.ai_studio_tasks set dev_stage = 'READY_FOR_RELEASE' where id = $1`, [t6b]);
+    const stage = async () => (await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6b])).rows[0].dev_stage as string;
+    const verified = async () => {
+      const s = await api('aim1', 'GET', `/ai-studio/tasks/${t6b}/signoff`);
+      return s.json.data.checks.find((c: { key: string }) => c.key === 'VERIFIED') as { ok: boolean; detail: string } | undefined;
+    };
+    let v = await verified();
+    check(v && v.ok === false && v.detail === 'No Production release with this task is deployed yet.', 'AI Studio release effects API: the task waits for a verified release', v);
+    // a release through its steps, by the API
+    const ship = async (version: string, environment: string) => {
+      let q = await api('ail1', 'POST', '/ai-studio/releases', { projectId: crmId, version, environment });
+      check(q.status === 201, `AI Studio release effects API: release ${version} created`, q);
+      const id = q.json.data.id as string;
+      q = await api('ail1', 'POST', `/ai-studio/releases/${id}/items`, { taskId: t6b });
+      check(q.status === 200, `AI Studio release effects API: the task in ${version}`, q);
+      for (const event of ['APPROVED', 'ATTEMPTED', 'SUCCEEDED']) {
+        q = await api('ail1', 'POST', `/ai-studio/releases/${id}/events`, { event });
+        check(q.status === 200, `AI Studio release effects API: ${version} ${event}`, q);
+      }
+      return q;
+    };
+    r = await ship('api-6b-staging', 'STAGING');
+    check(r.json.data.items[0].devStage === 'READY_FOR_RELEASE' && await stage() === 'READY_FOR_RELEASE', 'AI Studio release effects API: a Staging release moves no task', r);
+    r = await ship('api-6b-prod', 'PRODUCTION');
+    const rel = r.json.data.id as string;
+    check(r.json.data.items[0].devStage === 'DEPLOYED' && await stage() === 'DEPLOYED', 'AI Studio release effects API: a Production release deployed marks it Deployed', r);
+    check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TASK_STAGE' and title like 'Deployed:%'`,
+      [t6b, m1])).rows[0].n === 1, 'AI Studio release effects API: the assignee is told');
+    v = await verified();
+    check(v && v.ok === false && v.detail === 'Release api-6b-prod waits for its verification.', 'AI Studio release effects API: deployed, waiting for the verification', v);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
+    check(r.status === 200, 'AI Studio release effects API: verified', r);
+    v = await verified();
+    check(v && v.ok === true && v.detail === 'Verified in release api-6b-prod.', 'AI Studio release effects API: the definition of done counts it', v);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'ROLLED_BACK', note: 'Sign in broke for some users' });
+    check(r.status === 200 && r.json.data.items[0].devStage === 'READY_FOR_RELEASE' && await stage() === 'READY_FOR_RELEASE',
+      'AI Studio release effects API: rolled back, the task waits for a release again', r);
+    v = await verified();
+    check(v && v.ok === false, 'AI Studio release effects API: a rolled back release no longer counts', v);
   } finally {
     await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
   }
