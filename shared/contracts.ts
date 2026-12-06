@@ -9087,3 +9087,32 @@ export interface AiStudioTask extends AiStudioTaskWorkFields {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AiStudioTaskDetail extends AiStudioTaskWorkDetail {}
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270411000600).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioLinkKind = 'DEPENDS_ON' | 'RELATES_TO' | 'DUPLICATE_OF';
+/** A linked task or a subtask, as the task window shows it (only one the caller may open). */
+export interface AiStudioTaskBrief {
+  id: string; taskKey: string | null; title: string; status: AiStudioTaskStatus; devStage: AiStudioDevStage | null; progress: number;
+  dueDate: string | null; assigneeName: string | null; projectName: string | null;
+}
+/** OUT: this task is the "from" of the link (it waits for, relates to, or duplicates the other); IN: the other way round. */
+export interface AiStudioTaskLink { id: string; kind: AiStudioLinkKind; direction: 'OUT' | 'IN'; task: AiStudioTaskBrief }
+export interface AiStudioTaskLinks { items: AiStudioTaskLink[]; hidden: number; waitingOpen: number }
+export interface AiStudioSubtasks { items: AiStudioTaskBrief[]; total: number; done: number; hidden: number }
+export interface AiStudioTaskLinkFields { parentTaskId?: string | null }
+export interface AiStudioTaskLinkDetail extends AiStudioTaskLinkFields {
+  /** the parent, or { hidden: true } when the caller may not open it */
+  parent?: AiStudioTaskBrief | { hidden: true } | null;
+  subtasks?: AiStudioSubtasks;
+  links?: AiStudioTaskLinks;
+  canLink?: boolean;
+  canAddSubtask?: boolean;
+}
+export interface AiStudioTaskLinked { id: string; kind: AiStudioLinkKind; task: AiStudioTaskBrief; duplicate: boolean }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskLinkFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskLinkDetail {}
+

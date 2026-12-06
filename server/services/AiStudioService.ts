@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -9,6 +9,7 @@ import {
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
   aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
+  aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -71,6 +72,12 @@ export class AiStudioService {
   }
   addTaskNote(id: string, body: unknown): Promise<AiStudioTaskNoteSaved> { return this.repo.addTaskNote(parse(uuidSchema, id), parse(aiStudioTaskNoteSchema, body)); }
   tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
+  linkTask(id: string, body: unknown): Promise<AiStudioTaskLinked> { return this.repo.linkTask(parse(uuidSchema, id), parse(aiStudioTaskLinkSchema, body)); }
+  unlinkTask(linkId: string): Promise<{ removed: boolean }> { return this.repo.unlinkTask(parse(uuidSchema, linkId)); }
+  createSubtask(parentId: string, body: unknown): Promise<AiStudioTaskCreated> {
+    return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
+  }
+  setTaskParent(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.setTaskParent(parse(uuidSchema, id), parse(aiStudioTaskParentSchema, body).parentId); }
   saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
     return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));
   }
