@@ -56,7 +56,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const [previewError, setPreviewError] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const seq = useRef(0);
-  // 20270414002100: the person's ticket updates of the day join the report by themselves, so the preview is fetched for them too
+  // 20270415002100: the person's ticket updates of the day join the report by themselves, so the preview is fetched for them too
   const ticketCount = options.data?.ticketUpdatesOnDate ?? 0;
   const wantsPreview = selected.length > 0 || ticketCount > 0;
   const key = `${date}|${selected.join(',')}|${previewVersion}|${ticketCount}`;
@@ -112,7 +112,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       const details = s
         ? [`${s.projects} project${s.projects === 1 ? '' : 's'}`, `${s.tasks} task${s.tasks === 1 ? '' : 's'}`, `${s.updates} recorded work update${s.updates === 1 ? '' : 's'}`, `${s.links} submitted link${s.links === 1 ? '' : 's'}`]
         : ['No specific task: your description of the work'];
-      // 20270414002100: the ticket work joins the report by itself
+      // 20270415002100: the ticket work joins the report by itself
       if (tk && tk.updates > 0) details.push(ticketCountText(tk.updates, tk.tickets));
       const ok = await confirmAction({
         title: 'Submit Daily Report?',

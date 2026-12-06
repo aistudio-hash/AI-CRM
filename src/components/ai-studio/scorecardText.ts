@@ -2,7 +2,7 @@ import { AI_STUDIO_SCORECARD_KEYS, type AiStudioScorecardEvidence, type AiStudio
 import { aiStudioScorecardDraftSchema } from '../../../shared/validation';
 
 /**
- * Phase 8b (20270414002400, D7): the words and checks of the draft scorecard. Kept apart from the component so a unit test reads them.
+ * Phase 8b (20270415002400, D7): the words and checks of the draft scorecard. Kept apart from the component so a unit test reads them.
  */
 export const weightsTotal = (w: Partial<Record<AiStudioScorecardKey, number | string>>) =>
   AI_STUDIO_SCORECARD_KEYS.reduce((sum, k) => sum + (Number.isFinite(Number(w[k])) ? Number(w[k]) : 0), 0);

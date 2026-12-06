@@ -1,7 +1,7 @@
 import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre } from '../../../shared/contracts';
 import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_DEV_STAGE_LABELS } from '../../../shared/validation';
 
-/** Phase 9a (20270414002600, plan §24, D8): the words of the command centre, kept apart so the unit test reads them without a browser. */
+/** Phase 9a (20270415002600, plan §24, D8): the words of the command centre, kept apart so the unit test reads them without a browser. */
 
 export const ATTENTION_LABELS: Record<AiStudioAttentionKind, string> = {
   OVERDUE_HIGH: 'Overdue High and Urgent tasks',

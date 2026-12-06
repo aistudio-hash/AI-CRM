@@ -1,4 +1,4 @@
-// Browser test of the daily report's work in AI Studio (Phase 7a, 20270414001900): each entry says what kind of work it is (a stage move with
+// Browser test of the daily report's work in AI Studio (Phase 7a, 20270415001900): each entry says what kind of work it is (a stage move with
 // its stages, a review step, a test result, a blocker), a progress update reads as before, the summary counts the work by kind, and an
 // answer from before the migration (no kinds) is drawn as before. Read-only: the data is what the database answers
 // (supabase/tests/ai_studio_report_activity_test.sql).

@@ -575,7 +575,7 @@ Audit: `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMP
 Tests: `supabase/tests/ai_studio_signoff_test.sql`, `ai_studio_signoff.test.ts`, `ui_ai_studio_signoff.test.mjs`, the "AI Studio Phase 5d" block of
 `api_integration.test.ts` (and the Phase 2b block, which now passes Testing and Done through the sign-off).
 
-## Release records (AI Studio developer management, Phase 6a; migration 20270414001700)
+## Release records (AI Studio developer management, Phase 6a; migration 20270415001700)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 (owner's decision D5: the project's Team Lead approves every release,
 Production included; the Managing Director, AI Studio's administrator, may too). Everything is typed in by people: nothing is read from GitHub,
@@ -608,7 +608,7 @@ migration the reader answers null (no panel) and the writes say releases are not
 Tests: `supabase/tests/ai_studio_releases_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6a"
 block of `api_integration.test.ts`.
 
-## What a Production release does to its tasks (AI Studio developer management, Phase 6b; migration 20270414001800)
+## What a Production release does to its tasks (AI Studio developer management, Phase 6b; migration 20270415001800)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 ("Recording 'deployed' moves the release's tasks to DEPLOYED; 'verified'
 allows DONE").
@@ -632,7 +632,7 @@ Audit: `AI_STUDIO_TASK_STAGE_CHANGED` (with the release). Notice: `AI_STUDIO_TAS
 `supabase/tests/ai_studio_release_effects_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6b" block
 of `api_integration.test.ts` (the Phase 2b and 5d blocks now complete a task with a verified Production release).
 
-## Cancelled tasks (AI Studio developer management, Phase 8a; migration 20270414002300)
+## Cancelled tasks (AI Studio developer management, Phase 8a; migration 20270415002300)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.1 and the owner's decision D14 ("Add Cancelled": deleting loses history;
 Delete stays for a task created by mistake).
@@ -660,7 +660,7 @@ API: `POST /ai-studio/tasks/:id/cancel` (`reason`, `expectedVersion`, `clientReq
 answer that it is not switched on yet. Tests: `supabase/tests/ai_studio_cancelled_tasks_test.sql`, `ai_studio_cancelled_tasks.test.ts`,
 `ui_ai_studio_cancel_task.test.mjs`, the "AI Studio Phase 8a" block of `api_integration.test.ts`.
 
-## The draft scorecard (AI Studio developer management, Phase 8b; migration 20270414002400)
+## The draft scorecard (AI Studio developer management, Phase 8b; migration 20270415002400)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 and the owner's decision D7 ("Stored as a draft; the current score keeps
 running until the Managing Director activates it").
@@ -689,7 +689,7 @@ API: `GET /ai-studio/scorecard`, `PATCH /ai-studio/scorecard/draft` (`weights`, 
 `supabase/tests/ai_studio_scorecard_draft_test.sql`, `ai_studio_scorecard_draft.test.ts`, `ui_ai_studio_scorecard.test.mjs`, the "AI Studio
 Phase 8b" block of `api_integration.test.ts`.
 
-## My Performance (AI Studio developer management, Phase 8c; migration 20270414002500)
+## My Performance (AI Studio developer management, Phase 8c; migration 20270415002500)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 point 5 and the owner's decision D12 ("AI Studio members see their own
 approved records, acknowledge or ask for a correction; other departments unchanged").
@@ -710,7 +710,7 @@ run the page says it is not switched on yet. Tests: `supabase/tests/ai_studio_my
 `ui_ai_studio_my_performance.test.mjs`, the "AI Studio Phase 8c" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the new
 menu entry.
 
-## The Engineering Command Centre (AI Studio developer management, Phase 9a; migration 20270414002600)
+## The Engineering Command Centre (AI Studio developer management, Phase 9a; migration 20270415002600)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §24 and the owner's decision D8 ("the Managing Director sees counts only" of
 tickets).

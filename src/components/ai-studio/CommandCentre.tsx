@@ -13,7 +13,7 @@ import {
 } from './commandCentreText';
 
 /**
- * Phase 9a (20270414002600, plan §24): the Managing Director's Engineering Command Centre, the landing page of the AI Studio workspace.
+ * Phase 9a (20270415002600, plan §24): the Managing Director's Engineering Command Centre, the landing page of the AI Studio workspace.
  * Two reads: the department in numbers (one call) and an attention list when it is opened (a page at a time). Tickets are numbers only
  * (D8). Every attention count is the size of its list: the database counts and lists with the same function.
  */

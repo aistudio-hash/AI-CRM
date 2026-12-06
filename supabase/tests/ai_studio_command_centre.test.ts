@@ -1,4 +1,4 @@
-// AI Studio Phase 9a (20270414002600, plan §24, D8), without a database: the attention list a reader asks for (the same checks as the
+// AI Studio Phase 9a (20270415002600, plan §24, D8), without a database: the attention list a reader asks for (the same checks as the
 // server) and the words of the command centre. What is counted and listed, and who may read it, is the database's
 // (ai_studio_command_centre_test.sql).
 import { aiStudioAttentionQuerySchema } from '../../shared/validation.js';

@@ -1,4 +1,4 @@
-// Browser test of the Managing Director's command centre in AI Studio, Phase 9a (20270414002600, plan §24, D8): the department in
+// Browser test of the Managing Director's command centre in AI Studio, Phase 9a (20270415002600, plan §24, D8): the department in
 // numbers (tickets as numbers only), what waits for a decision, this week; the attention lists with their counts, opened a page at a time
 // ("Show more"), each item opening its record (a task, a release's project, a report; a person opens nothing); before the migration
 // (null) and an error. The API is a fake: what is counted and listed, and who may read it, is the database's (ai_studio_command_centre_test.sql).
