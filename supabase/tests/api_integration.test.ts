@@ -17646,6 +17646,39 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422 || r.status === 403, 'AI Studio report helping API: someone who did not work on it cannot pull it into their report', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7c (migration 20270414002100): the person's ticket work of the day joins their daily report
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const wasDeveloper = (await db.query(`select 1 from public.dev_team_members where profile_id = $1`, [m1])).rowCount === 1;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, false) on conflict (profile_id) do nothing`, [m1]);
+  try {
+    let r = await api('a', 'POST', '/bugs', { title: 'Phase 7c slow export', description: 'The customer export takes ten minutes.', clientRequestId: 'api-7c-bug-000001' });
+    check(r.status === 201, 'AI Studio report tickets API: an employee reports a ticket', r);
+    const bug = r.json.data.id as string;
+    const ref = r.json.data.reference as string;
+    const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+    r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+    const before = r.json.data?.ticketUpdatesOnDate as number;
+    check(r.status === 200 && typeof before === 'number', 'AI Studio report tickets API: the form counts the ticket updates of the day', r);
+    r = await api('aim1', 'POST', `/bugs/${bug}/updates`, { work: 'Phase 7c: found the slow query in the export.' });
+    check(r.status === 200 || r.status === 201, 'AI Studio report tickets API: the developer records an update on the ticket', r);
+    r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+    check(r.status === 200 && r.json.data.ticketUpdatesOnDate === before + 1, 'AI Studio report tickets API: it is counted for that day', r);
+    r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [] });
+    const t = r.json.data?.tickets;
+    const mine = t?.entries?.find((e: { note: string }) => e.note === 'Phase 7c: found the slow query in the export.');
+    check(r.status === 200 && t?.visible === true && mine?.reference === ref && !('bugId' in mine) && !('title' in mine) && r.json.data.updateIds.includes(mine.id),
+      'AI Studio report tickets API: the preview shows it to the developer with its reference and note, and lists it among the entries shown', r);
+    r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [] });
+    check(r.status === 200 && !JSON.stringify(r.json.data.tickets ?? {}).includes('Phase 7c: found the slow query'),
+      'AI Studio report tickets API: another member\'s report does not take it', r);
+  } finally {
+    if (!wasDeveloper) await db.query(`delete from public.dev_team_members where profile_id = $1`, [m1]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

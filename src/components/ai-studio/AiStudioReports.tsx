@@ -11,7 +11,7 @@ import { notifyAiStudioChanged, peekPendingAiStudio, usePendingAiStudio, useAiSt
 import { ReportStatusBadge, SentToHrBadge, TableWrap, dateText, dateTimeText, isSentToHr, tdCls, thCls, todayIso, useLoad } from './ui';
 import { DailyReportForm } from './DailyReportForm';
 import { ReportWordFields, reportWordsWithinLimits } from '../common/ReportWordFields';
-import { ReportWorkView, WorkSummary } from './ReportWork';
+import { ReportWorkView, TicketWork, WorkSummary } from './ReportWork';
 import { TaskDialog } from './AiStudioTasks';
 import { Paged } from '../common/Paged';
 import { PreviousReports } from '../reports/previous/PreviousReports';
@@ -226,6 +226,7 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
               {r.work && r.work.length > 0
                 ? <ReportWorkView work={r.work} frozen={r.frozen} onOpenTask={setOpenTask} />
                 : <p className="text-sm text-slate-500">No specific task: the work is described below.</p>}
+              <TicketWork t={r.tickets} />
               {DAILY_EXTRA.some(p => (r[p.key] ?? '').trim() !== '') && (
                 <div className="rounded-xl border border-slate-200 p-4 space-y-3" data-testid="report-extra">
                   <h3 className="text-sm font-extrabold text-slate-900">{r.authorName}'s report</h3>
