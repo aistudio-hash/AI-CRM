@@ -5043,3 +5043,32 @@ export const aiStudioTaskPlanSchema = z.object({
   sprintId: uuidSchema.nullable().optional()
 }).strict().refine(p => p.milestoneId !== undefined || p.sprintId !== undefined, { message: 'Choose a milestone or a sprint.' });
 export type AiStudioTaskPlanInput = z.infer<typeof aiStudioTaskPlanSchema>;
+
+// AI Studio Phase 4b (migration 20270413000200): the project board (the database checks every filter again)
+export const AI_STUDIO_BOARD_COLUMNS = ['BACKLOG', 'ASSIGNED', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'RELEASE', 'DONE'] as const;
+const boardFlag = z.preprocess(v => (v === 'true' || v === true ? true : v === 'false' || v === false || v === '' || v === undefined ? false : v), z.boolean());
+const boardBlank = (v: unknown) => (v === '' ? undefined : v);
+/** the query string of GET /ai-studio/projects/:id/board; `limits` is "TESTING:100,DONE:150" (a column shows 1 to 500 cards) */
+export const aiStudioBoardQuerySchema = z.object({
+  sprint: z.preprocess(boardBlank, z.union([z.literal('NONE'), uuidSchema]).optional()),
+  assignee: z.preprocess(boardBlank, uuidSchema.optional()),
+  type: z.preprocess(boardBlank, z.enum(AI_STUDIO_TASK_TYPES).optional()),
+  priority: z.preprocess(boardBlank, z.enum(AI_STUDIO_PRIORITIES).optional()),
+  blocked: boardFlag.optional(),
+  overdue: boardFlag.optional(),
+  limits: z.preprocess(boardBlank, z.string().max(200).optional())
+}).strict().transform((q, ctx) => {
+  const limits: Partial<Record<(typeof AI_STUDIO_BOARD_COLUMNS)[number], number>> = {};
+  for (const part of (q.limits ?? '').split(',').filter(Boolean)) {
+    const [col, n] = part.split(':');
+    const count = Number(n);
+    if (!(AI_STUDIO_BOARD_COLUMNS as readonly string[]).includes(col) || !Number.isInteger(count) || count < 1 || count > 500) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A column shows 1 to 500 cards.', path: ['limits'] });
+      return z.NEVER;
+    }
+    limits[col as (typeof AI_STUDIO_BOARD_COLUMNS)[number]] = count;
+  }
+  return { sprint: q.sprint ?? null, assignee: q.assignee ?? null, type: q.type ?? null, priority: q.priority ?? null,
+           blocked: q.blocked ?? false, overdue: q.overdue ?? false, limits };
+});
+export type AiStudioBoardQuery = z.infer<typeof aiStudioBoardQuerySchema>;

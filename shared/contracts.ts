@@ -9279,3 +9279,57 @@ export interface AiStudioTaskPlan {
   milestones: Array<{ id: string; title: string; targetDate: string | null }>;
   sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string }>;
 }
+
+// AI Studio Phase 4b (migration 20270413000200): the project board
+export type AiStudioBoardColumnKey = 'BACKLOG' | 'ASSIGNED' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'RELEASE' | 'DONE';
+export interface AiStudioBoardCard {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  devStage: AiStudioDevStage;
+  status: string;
+  priority: AiStudioPriority;
+  taskType: AiStudioTaskType | null;
+  progress: number;
+  dueDate: string | null;
+  estimateHours: number | null;
+  version: number;
+  stageChangedAt: string | null;
+  reopenCount: number | null;
+  assigneeId: string;
+  assigneeName: string | null;
+  sprintName: string | null;
+  overdue: boolean;
+  onHold: boolean;
+  blocked: boolean;
+  /** the moves the reader may make now (the task window's rule); empty for a reader who may not move it */
+  nextStages: AiStudioNextStage[];
+}
+export interface AiStudioBoardColumn {
+  key: AiStudioBoardColumnKey;
+  label: string;
+  /** every card of the column the reader may open, also beyond `limit` */
+  count: number;
+  limit: number;
+  cards: AiStudioBoardCard[];
+}
+export interface AiStudioBoardFilters {
+  /** a sprint id, 'NONE' for the tasks in no sprint, or null for all */
+  sprint: string | null;
+  assignee: string | null;
+  type: string | null;
+  priority: string | null;
+  blocked: boolean;
+  overdue: boolean;
+}
+export interface AiStudioBoard {
+  projectId: string;
+  projectName: string;
+  projectStatus: string;
+  columns: AiStudioBoardColumn[];
+  /** tasks matching the filters that the reader may not open: counted, never named */
+  hidden: number;
+  people: Array<{ id: string; name: string }>;
+  sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus }>;
+  filters: AiStudioBoardFilters;
+}

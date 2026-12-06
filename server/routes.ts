@@ -464,6 +464,7 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/ai-studio/tasks/:id/parent', handler: aiStudio.setTaskParent },
   // 20270413000100: milestones and sprints
   { method: 'GET', path: '/ai-studio/projects/:id/plan', handler: aiStudio.plan },
+  { method: 'GET', path: '/ai-studio/projects/:id/board', handler: aiStudio.board },
   { method: 'POST', path: '/ai-studio/projects/:id/milestones', handler: aiStudio.createMilestone },
   { method: 'PATCH', path: '/ai-studio/milestones/:milestoneId', handler: aiStudio.updateMilestone },
   { method: 'POST', path: '/ai-studio/milestones/:milestoneId/status', handler: aiStudio.setMilestoneStatus },
