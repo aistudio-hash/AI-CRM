@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput } from '../../shared/validation.js';
+import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -120,6 +120,29 @@ export class AiStudioRepository {
     return unwrap({ data, error }) as AiStudioTypeRule[];
   }
   saveTypeRule(type: string, i: AiStudioTypeRuleInput) { return this.rpc<AiStudioTypeRule>('ai_studio_type_rule_save', { p_type: type, p: i }); }
+  /** 20270411000500: the people on a task, its checklist, blockers and notes (the database decides who may). */
+  addTaskPerson(id: string, i: AiStudioTaskPersonInput) {
+    return this.rpc<AiStudioTaskPersonChange>('ai_studio_task_people_add', { p_task: id, p_profile: i.profileId, p_role: i.role });
+  }
+  removeTaskPerson(id: string, i: AiStudioTaskPersonInput) {
+    return this.rpc<AiStudioTaskPersonChange>('ai_studio_task_people_remove', { p_task: id, p_profile: i.profileId, p_role: i.role });
+  }
+  addChecklistItem(id: string, i: AiStudioChecklistAddInput) { return this.rpc<AiStudioChecklistItem>('ai_studio_checklist_add', { p_task: id, p_text: i.text }); }
+  setChecklistItem(itemId: string, done: boolean) { return this.rpc<AiStudioChecklistItem>('ai_studio_checklist_set', { p_item: itemId, p_done: done }); }
+  removeChecklistItem(itemId: string) { return this.rpc<{ removed: boolean }>('ai_studio_checklist_remove', { p_item: itemId }); }
+  raiseBlocker(id: string, i: AiStudioBlockerRaiseInput) { return this.rpc<AiStudioBlocker>('ai_studio_blocker_raise', { p_task: id, p: i }); }
+  resolveBlocker(blockerId: string, i: AiStudioBlockerResolveInput) {
+    return this.rpc<AiStudioBlocker>('ai_studio_blocker_resolve', { p_blocker: blockerId, p_resolution: i.resolution ?? null });
+  }
+  addTaskNote(id: string, i: AiStudioTaskNoteInput) {
+    return this.rpc<AiStudioTaskNoteSaved>('ai_studio_task_note', { p_task: id, p_note: i.note, p_client_request_id: i.clientRequestId ?? null });
+  }
+  /** 20270411000500: the tasks the caller helps on; null before that migration is run. */
+  async tasksHelping(): Promise<AiStudioTask[] | null> {
+    const { data, error } = await this.db.rpc('ai_studio_tasks_helping');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTask[];
+  }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {
     return this.rpc<AiStudioTask>('ai_studio_task_edit', { p_task: id, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null });
   }

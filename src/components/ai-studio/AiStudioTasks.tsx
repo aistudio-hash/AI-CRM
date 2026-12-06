@@ -10,7 +10,7 @@ import {
   type AiStudioTaskDetail,
   type AiStudioTaskPage
 } from '../../../shared/contracts';
-import { aiStudioTaskCreateFullSchema, aiStudioTaskCreateSchema, aiStudioTaskEditSchema, aiStudioTaskUpdateSchema } from '../../../shared/validation';
+import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_TASK_PERSON_ROLE_LABELS, aiStudioTaskCreateFullSchema, aiStudioTaskCreateSchema, aiStudioTaskEditSchema, aiStudioTaskUpdateSchema } from '../../../shared/validation';
 import { aiStudioApi, type AiStudioTaskForm, type AiStudioTasksFilter } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
 import { confirmTaskDeletion, countLine } from '../../lib/taskDeletion';
@@ -21,6 +21,7 @@ import { AssigneePicker, CrossTeamBadge, WorkloadSummary } from './AssigneePicke
 import { notifyAiStudioChanged, usePendingAiStudio, useAiStudioChanged } from './aiStudioEvents';
 import { TaskReportsPanel } from './TaskReportsPanel';
 import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
+import { BlockedBadge, TaskWork } from './TaskWork';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
 import { Paged } from '../common/Paged';
@@ -56,6 +57,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   const { data: task, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
   const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
+  // 20270411000500: a checklist tick, a blocker or a note keeps the window as it is
+  const workChanged = () => { notifyAiStudioChanged(); onChanged?.(); reload(); };
   // Delete: shown only when the database says so (the Team Lead who gave it, the Department Head); the delete is checked there again
   const remove = async () => {
     if (!task?.canDelete) return;
@@ -94,7 +97,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {/* 20270411000400: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
           {task.devStage && task.stagePath ? (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="task-stages">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Stage <StageBadge stage={task.devStage} />{task.reopenCount ? <span className="text-amber-700">Reopened {task.reopenCount}×</span> : null}</div>
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Stage <StageBadge stage={task.devStage} />{task.reopenCount ? <span className="text-amber-700">Reopened {task.reopenCount}×</span> : null}<BlockedBadge blocked={task.blocked} /></div>
               <StageTrack path={task.stagePath} current={task.devStage} />
               {mode === 'view' && <StageActions task={task} onDone={changed} />}
             </div>
@@ -111,6 +114,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               </ul>
             </div>
           )}
+          {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
@@ -137,7 +141,9 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {rows.map(h => (
                 <li key={h.id} className="text-sm border-l-2 border-slate-200 pl-3">
                   <div className="font-semibold text-slate-800">
-                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? 'Task changed'
+                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? 'Task changed'
+                      : h.kind === 'BLOCKER' ? blockerLabel(h.details)
+                      : h.kind === 'CONTRIBUTION' ? 'Note'
                       : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
                       : h.kind === 'REOPENED' ? `Reopened · ${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
                       : h.kind === 'REASSIGNED' ? `Reassigned${h.details && typeof h.details.from === 'string' && typeof h.details.to === 'string' ? ` · ${h.details.from} → ${h.details.to}` : ''}`
@@ -150,12 +156,26 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
             </ol>
             )}</Paged>
           </div>
-          <TaskReportsPanel taskId={task.id} />
+          {/* a contributor or reviewer who does not otherwise see the task: its daily reports are not theirs */}
+          {!task.helperOnly && <TaskReportsPanel taskId={task.id} />}
           <div className="flex justify-end"><button type="button" className={ghostBtn} onClick={onClose}>Close</button></div>
         </div>
       )}
     </Dialog>
   );
+};
+
+// 20270411000500: the history line for a person added to or removed from the task, and for a blocker
+const personChange = (d: Record<string, unknown> | null | undefined): string | null => {
+  const p = d && typeof d.person === 'object' && d.person ? d.person as { action?: string; name?: string; role?: string } : null;
+  if (!p || !p.name || !p.role || !(p.role in AI_STUDIO_TASK_PERSON_ROLE_LABELS)) return null;
+  const role = AI_STUDIO_TASK_PERSON_ROLE_LABELS[p.role as keyof typeof AI_STUDIO_TASK_PERSON_ROLE_LABELS].toLowerCase();
+  return p.action === 'REMOVED' ? `${p.name} is no longer the ${role}` : `${p.name} added as ${role}`;
+};
+const blockerLabel = (d: Record<string, unknown> | null | undefined): string => {
+  const cat = d && typeof d.category === 'string' && d.category in AI_STUDIO_BLOCKER_CATEGORY_LABELS
+    ? AI_STUDIO_BLOCKER_CATEGORY_LABELS[d.category as keyof typeof AI_STUDIO_BLOCKER_CATEGORY_LABELS] : 'Blocker';
+  return d && d.action === 'RESOLVED' ? `Blocker resolved · ${cat}` : `Blocked · ${cat}`;
 };
 
 const Info: React.FC<{ label: string; children: React.ReactNode }> = ({ label, children }) => (
@@ -427,7 +447,7 @@ export const TaskList: React.FC<{
                     <span className={t.overdue ? 'text-rose-700 font-bold inline-flex items-center gap-1' : ''}>{t.overdue && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}{dateText(t.dueDate)}</span>
                   </td>
                   <td className={tdCls}><PriorityBadge priority={t.priority} /></td>
-                  <td className={tdCls}><TaskStatusBadge status={t.status} />{t.taskType && t.devStage ? <StageBadge stage={t.devStage} className="mt-1 block w-fit" /> : null}</td>
+                  <td className={tdCls}><TaskStatusBadge status={t.status} />{t.taskType && t.devStage ? <StageBadge stage={t.devStage} className="mt-1 block w-fit" /> : null}{t.blocked ? <span className="mt-1 block w-fit"><BlockedBadge blocked /></span> : null}</td>
                   <td className={tdCls}><ProgressBar value={t.progress} /></td>
                   {anyDeletable && (
                     <td className={tdCls}>

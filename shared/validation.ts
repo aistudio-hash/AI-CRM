@@ -4831,3 +4831,48 @@ export const aiStudioTypeRuleSchema = z
   .refine(v => Object.keys(v).length > 0, { message: 'Change at least one rule.' });
 export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270411000500).
+// The database decides who may do each of them and checks every value again.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_TASK_PERSON_ROLES = ['CONTRIBUTOR', 'REVIEWER', 'QA'] as const;
+export const AI_STUDIO_TASK_PERSON_ROLE_LABELS: Record<(typeof AI_STUDIO_TASK_PERSON_ROLES)[number], string> = {
+  CONTRIBUTOR: 'Contributor', REVIEWER: 'Code reviewer', QA: 'QA reviewer'
+};
+export const AI_STUDIO_BLOCKER_CATEGORIES = [
+  'MISSING_REQUIREMENTS', 'WAITING_APPROVAL', 'EXTERNAL_API', 'INFRASTRUCTURE', 'TEST_ENV_UNAVAILABLE', 'DEPENDENCY', 'ACCESS', 'AI_TOOL_LIMIT', 'OTHER'
+] as const;
+export const AI_STUDIO_BLOCKER_CATEGORY_LABELS: Record<(typeof AI_STUDIO_BLOCKER_CATEGORIES)[number], string> = {
+  MISSING_REQUIREMENTS: 'Missing requirements', WAITING_APPROVAL: 'Waiting for approval', EXTERNAL_API: 'External API', INFRASTRUCTURE: 'Infrastructure',
+  TEST_ENV_UNAVAILABLE: 'Test environment unavailable', DEPENDENCY: 'Another task', ACCESS: 'Access', AI_TOOL_LIMIT: 'AI tool limit', OTHER: 'Other'
+};
+const aiStudioOptionalText = (max: number, message: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, message).nullable().optional());
+export const aiStudioTaskPersonSchema = z.object({ profileId: uuidSchema, role: z.enum(AI_STUDIO_TASK_PERSON_ROLES) }).strict();
+export type AiStudioTaskPersonInput = z.infer<typeof aiStudioTaskPersonSchema>;
+export const aiStudioChecklistAddSchema = z
+  .object({ text: z.string().trim().min(1, 'Write the step (1 to 300 characters).').max(300, 'Write the step (1 to 300 characters).') })
+  .strict();
+export type AiStudioChecklistAddInput = z.infer<typeof aiStudioChecklistAddSchema>;
+export const aiStudioChecklistSetSchema = z.object({ done: z.boolean() }).strict();
+export type AiStudioChecklistSetInput = z.infer<typeof aiStudioChecklistSetSchema>;
+export const aiStudioBlockerRaiseSchema = z
+  .object({
+    category: z.enum(AI_STUDIO_BLOCKER_CATEGORIES),
+    description: z.string().trim().min(3, 'Describe what blocks the task (3 to 2000 characters).').max(2000, 'Describe what blocks the task (3 to 2000 characters).'),
+    needsFromId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    needsTeam: aiStudioOptionalText(100, 'The team name can have at most 100 characters.'),
+    expectedNextAction: aiStudioOptionalText(500, 'The next action can have at most 500 characters.')
+  })
+  .strict();
+export type AiStudioBlockerRaiseInput = z.infer<typeof aiStudioBlockerRaiseSchema>;
+export const aiStudioBlockerResolveSchema = z.object({ resolution: aiStudioOptionalText(1000, 'The resolution can have at most 1000 characters.') }).strict();
+export type AiStudioBlockerResolveInput = z.infer<typeof aiStudioBlockerResolveSchema>;
+export const aiStudioTaskNoteSchema = z
+  .object({
+    note: z.string().trim().min(3, 'Write the note (3 to 2000 characters).').max(2000, 'Write the note (3 to 2000 characters).'),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioTaskNoteInput = z.infer<typeof aiStudioTaskNoteSchema>;
+
