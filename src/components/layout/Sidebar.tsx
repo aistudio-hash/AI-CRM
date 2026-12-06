@@ -488,11 +488,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
 
           {navSections.map(section => {
-          const sectionId = `nav-section-${(section.label || 'top').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+          // an unlabelled section is named by its first entry: HR has two (the shared top entries, then the Dashboard)
+          const sectionKey = section.label || `top-${section.items[0]?.id ?? ''}`;
+          const sectionId = `nav-section-${sectionKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
           const holdsActive = section.items.some(i => i.id === activeTab);
           const sectionOpen = !sections.enabled || !section.label || holdsActive || !sections.isCollapsed(section.label);
           return (
-          <div key={section.label || 'top'} className="space-y-0.5">
+          <div key={sectionKey} className="space-y-0.5">
           {section.label && (sections.enabled
             ? <div className="pt-4 flex flex-col"><CollapsibleGroupLabel label={section.label} open={sectionOpen} onToggle={() => sections.toggle(section.label!)} controls={sectionId} /></div>
             : <div className={`pt-4 ${navStyles.label}`}>{section.label}</div>)}
