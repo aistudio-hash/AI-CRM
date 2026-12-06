@@ -110,6 +110,8 @@ const tl = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'nav butt
 await signOutChecks(tl, 'Team Lead');
 // ------------------------------------------------------------------ 2. Performance Management: Team Lead
 await menu(tl, 'Performance Management');
+// Performance Management opens on Scores & Approvals (PerformanceHub); the task analytics with Open report is its second tab
+await tl.getByRole('tab', { name: 'Task Analytics & Reports' }).click();
 await tl.getByRole('tab', { name: 'Custom range' }).click();
 await tl.getByLabel('From', { exact: true }).fill('2026-01-01');
 await tl.getByLabel('To', { exact: true }).fill('2026-01-31');
@@ -143,6 +145,8 @@ ok('Team Lead: Sign out signs out and returns to the sign-in page');
 const dh = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'nav button');
 await signOutChecks(dh, 'Department Head');
 await menu(dh, 'Performance Management');
+// Performance Management opens on Scores & Approvals (PerformanceHub); the task analytics with Open report is its second tab
+await dh.getByRole('tab', { name: 'Task Analytics & Reports' }).click();
 await dh.getByRole('tab', { name: 'Custom range' }).click();
 await dh.getByLabel('From', { exact: true }).fill('2026-01-01');
 await dh.getByLabel('To', { exact: true }).fill('2026-01-31');
