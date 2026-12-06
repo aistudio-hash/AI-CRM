@@ -235,3 +235,25 @@ reports stay in the database (history).
 **Tests:** `hr_review_cycles_test.sql` (HR-only reminders and decisions, the Confirm button on Pending, Overdue and On hold, saved dates, duplicates,
 every refusal, no re-overdue after a planner run; the Department Head / CEO mechanics on an internship cycle), `hr_email_test.sql`, and the
 "reviews API" checks of `api_integration.test.ts`.
+
+## The HR menu (project 4 of the dashboard simplification)
+
+The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. The HR Admin Head and the HR
+Assistant still use the department sidebar (`Sidebar.tsx`). Its entries are unchanged; `src/components/layout/hrNav.ts` groups them:
+
+* The shared top entries: Attendance, Meetings, Notice Board, Managing Director Availability, Wallet.
+* The Dashboard, with no heading.
+* **People:**
+  * from the proposal: Employee requests, Confirmations, Internship reviews, Paid leave, Employee issues, Team members, Attendance statement
+  * placed here by us: HR & Operations, Add member, Access control, Meeting requests
+* **Recruitment:** Recruitment management, Recruitment portal, Training.
+* **Letters:** NDA, Offer, Experience.
+* **Reports:**
+  * from the proposal: AI Studio daily reports, Department weekly reports, Telecaller performance, Performance reviews
+  * placed here by us: Field visit tracking, Recharge reminder calls
+* **Help:** Client notices, Raise an issue, Chat, Notifications.
+
+Phone tabs: Home · People · Recruitment · Letters · Help. Each opens the first entry of its section that the person has; Help opens
+Notifications. A tab whose entries the person does not have is left out. Other departments' sidebars are unchanged.
+
+Tests: `hr_nav.test.ts` (every entry in exactly one section) and `ui_hr_shell.test.mjs`.
