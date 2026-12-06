@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 5a (migration 20270413000500): manual code review in rounds (plan §15, D4).
+-- AI Studio developer management, Phase 5a (migration 20270414001300): manual code review in rounds (plan §15, D4).
 --  - who submits (the assignee, for a type that needs review, from development), what a submission must hold, the request key;
 --  - who reads the rounds (whoever may open the task, the people on it included) and who decides (a reviewer on the task or its approver,
 --    never the assignee nor the submitter);
@@ -15,8 +15,8 @@
 \echo '--- AI Studio Phase 5a: code review'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000500_ai_studio_code_review.sql
-\i supabase/migrations/20270413000500_ai_studio_code_review.sql
+\i supabase/migrations/20270414001300_ai_studio_code_review.sql
+\i supabase/migrations/20270414001300_ai_studio_code_review.sql
 
 delete from ai_studio_tasks where title like 'CQ %';
 delete from ai_studio_project_members where project_id in (select id from ai_studio_projects where name like 'CQ %');
@@ -54,7 +54,7 @@ create or replace function test.cqnext(p_title text) returns text language sql s
 create or replace function test.cqtold(p_who text, p_title text, p_type text) returns integer language sql security definer as $$
   select count(*)::integer from public.notifications where recipient_id = test.id(p_who) and entity_id = test.cqid(p_title) and type = p_type $$;
 
--- 20270412000400's body: every stage other than In development before review and Code review must answer as before
+-- 20270414000300's body: every stage other than In development before review and Code review must answer as before
 create or replace function test.cq_old_next(t public.ai_studio_tasks) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   v_path text[]; v_i integer; v_next text;
@@ -127,7 +127,7 @@ select test.check(test.cqnext('CQ Old') = 'IN_DEVELOPMENT<', 'in code review wit
 select test.must_fail($$select ai_studio_task_move(test.cqid('CQ Old'), 'TESTING')$$, 'the approver cannot move it on without a review', 'cannot move');
 select test.login('cq_mem');
 select test.must_fail($$select ai_studio_task_move(test.cqid('CQ Feature'), 'CODE_REVIEW')$$, 'nor the assignee into code review without submitting', 'cannot move');
--- every other stage: the moves of 20270412000400, for each kind of person
+-- every other stage: the moves of 20270414000300, for each kind of person
 select test.login('sa');
 select test.check(test.cq_changed() = 0, 'the Managing Director: every other stage, the same moves');
 select test.login('cq_lead');

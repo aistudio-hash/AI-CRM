@@ -1,4 +1,4 @@
-// Browser test of the code review section of AI Studio's task window (Phase 5a, 20270413000500): submitting the work (what a round must
+// Browser test of the code review section of AI Studio's task window (Phase 5a, 20270414001300): submitting the work (what a round must
 // hold, the links as typed and marked as not verified, a request key that a retry keeps), deciding the latest round (comments needed to
 // request changes or reject, a stale window refused), earlier rounds marked as no longer counting, and nothing shown for a type without
 // review or before the migration. The API is a fake: who may submit and decide is the database's (supabase/tests/ai_studio_code_review_test.sql).

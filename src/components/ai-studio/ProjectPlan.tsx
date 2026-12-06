@@ -14,7 +14,7 @@ import {
 import { ProgressBar, TaskStatusBadge, dateText, todayIso, useLoad } from './ui';
 
 /**
- * Phase 4a (20270413000100): a project's milestones and sprints. Everyone who sees the project reads them; the Managing Director, the
+ * Phase 4a (20270414000900): a project's milestones and sprints. Everyone who sees the project reads them; the Managing Director, the
  * Department Head and the project's lead plan (the database decides: `canPlan`). The tasks listed are only those the reader may open; the
  * others are counted. Before the migration the database has no plan: the panel says so and offers nothing.
  */

@@ -1,7 +1,7 @@
 import type { AiStudioBoard, AiStudioBoardCard, AiStudioBoardColumn, AiStudioBoardColumnKey, AiStudioDevStage, AiStudioNextStage } from '../../../shared/contracts';
 import { AI_STUDIO_DEV_STAGE_LABELS } from '../../../shared/validation';
 
-/** Phase 4b (20270413000200): the words and the rules of the board screen, kept apart so the unit test reads them without a browser. */
+/** Phase 4b (20270414001000): the words and the rules of the board screen, kept apart so the unit test reads them without a browser. */
 
 /** the column a stage is shown in (the database folds the same way); a cancelled task is on no column */
 export const BOARD_COLUMN_OF: Record<AiStudioDevStage, AiStudioBoardColumnKey | null> = {
@@ -29,7 +29,7 @@ export const dropMove = (card: Pick<AiStudioBoardCard, 'nextStages'>, column: Ai
 export const dropRefusal = (card: Pick<AiStudioBoardCard, 'taskKey' | 'title' | 'nextStages'> & { devStage?: AiStudioBoardCard['devStage'] }, columnLabel: string,
                             columnKey?: string): string => {
   const name = card.taskKey ?? card.title;
-  // 20270413000500: code review is entered by submitting the work and left by the review's decision, both in the task window
+  // 20270414001300: code review is entered by submitting the work and left by the review's decision, both in the task window
   if (columnKey === 'CODE_REVIEW' && card.devStage === 'IN_DEVELOPMENT') return `Open ${name} and submit the work for code review.`;
   if (card.devStage === 'CODE_REVIEW' && columnKey !== 'IN_DEVELOPMENT') return `${name} leaves code review when its review is decided. Open it to review.`;
   return card.nextStages.length ? `${name} cannot go to ${columnLabel} from here. Use "Move to" on the card.` : `You cannot move ${name} now.`;

@@ -7,7 +7,7 @@
 --  * Each column carries its exact count and at most `limits[column]` cards (default 50, at most 500), newest change first; the screen
 --    asks again with a larger limit for "Show more".
 --  * Filters: sprint (a sprint of this project, or NONE for the tasks in no sprint), assignee, task type, priority, blocked only, overdue only.
---  * Who reads the board: whoever sees the project (as the plan, 20270413000100). Cards are the tasks the caller may open (the task window's
+--  * Who reads the board: whoever sees the project (as the plan, 20270414000900). Cards are the tasks the caller may open (the task window's
 --    rule); the others are counted ("hidden"), never named. The people offered as a filter are the assignees of the cards.
 --  * A card carries the moves the caller may make now (`nextStages`, the rule of the task window). The board moves a card with the
 --    existing ai_studio_task_move (version check, request key, history, audit, notification): nothing about moving changes here.

@@ -34,15 +34,15 @@ export class BugService {
   addUpdate(id: string, body: unknown): Promise<DevBug> { return this.repo.addUpdate(parse(uuidSchema, id), parse(bugProgressUpdateSchema, body)); }
   comment(id: string, body: unknown): Promise<DevBug> { return this.repo.comment(parse(uuidSchema, id), parse(bugCommentSchema, body).note); }
   team(): Promise<DevTeamMember[]> { return this.repo.team(); }
-  /** 20270412000700 */
+  /** 20270414000600 */
   projects(): Promise<DevBugProject[] | null> { return this.repo.projects(); }
   triage(id: string, body: unknown): Promise<DevBug> { return this.repo.triage(parse(uuidSchema, id), parse(bugTriageSchema, body)); }
   markDuplicate(id: string, body: unknown): Promise<DevBug> { return this.repo.markDuplicate(parse(uuidSchema, id), parse(bugDuplicateSchema, body)); }
-  /** 20270412000800 */
+  /** 20270414000700 */
   linkTask(id: string, body: unknown): Promise<DevBug> { return this.repo.linkTask(parse(uuidSchema, id), parse(bugTaskLinkSchema, body)); }
   unlinkTask(id: string, taskId: string): Promise<DevBug> { return this.repo.unlinkTask(parse(uuidSchema, id), parse(uuidSchema, taskId)); }
   createTask(id: string, body: unknown): Promise<DevBug> { return this.repo.createTask(parse(uuidSchema, id), parse(bugTaskCreateSchema, body)); }
-  /** 20270412000900: the reply targets and working hours */
+  /** 20270414000800: the reply targets and working hours */
   slaSettings(): Promise<DevBugSlaSettings | null> { return this.repo.slaSettings(); }
   saveSlaSettings(body: unknown): Promise<DevBugSlaSettings> { return this.repo.saveSlaSettings(parse(bugSlaSettingsSchema, body)); }
   setTeam(body: unknown): Promise<DevTeamMember[]> {

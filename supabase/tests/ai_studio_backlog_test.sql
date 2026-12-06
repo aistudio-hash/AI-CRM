@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 4d (migration 20270413000400): the backlog without an assignee (D13).
+-- AI Studio developer management, Phase 4d (migration 20270414001200): the backlog without an assignee (D13).
 --  - every assigned task keeps the answer it had from the helpers that decide who sees, changes and approves it (old and new bodies compared);
 --  - who adds to the backlog (the Managing Director, the Department Head, a Team Lead on the project or its lead), with a request key;
 --  - who sees an item nobody has (not a Team Member, not a Team Lead elsewhere), on the board and in the lists;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 4d: the backlog without an assignee'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000400_ai_studio_backlog.sql
-\i supabase/migrations/20270413000400_ai_studio_backlog.sql
+\i supabase/migrations/20270414001200_ai_studio_backlog.sql
+\i supabase/migrations/20270414001200_ai_studio_backlog.sql
 
 delete from ai_studio_tasks where title like 'BL %';
 delete from ai_studio_project_members where project_id in (select id from ai_studio_projects where name like 'BL %');
@@ -53,7 +53,7 @@ create or replace function test.blsees(p_title text) returns boolean language sq
 create or replace function test.bledits(p_title text) returns boolean language sql security definer as $$ select private.ai_studio_can_edit_task(test.bltask(p_title)) $$;
 create or replace function test.blver(p_title text) returns integer language sql security definer as $$ select version from public.ai_studio_tasks where title = p_title $$;
 
--- the helpers' bodies before this migration (20270105000100, 20270221000100, 20270412000400): for a task with an assignee the answers must not change
+-- the helpers' bodies before this migration (20270105000100, 20270221000100, 20270414000300): for a task with an assignee the answers must not change
 create or replace function test.bl_old_see(t public.ai_studio_tasks) returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(case private.ai_studio_role()
     when 'ADMIN' then true

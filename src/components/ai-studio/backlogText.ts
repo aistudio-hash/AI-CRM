@@ -1,5 +1,5 @@
 /**
- * Phase 4d (20270413000400): the backlog form's draft and the body it sends (blank fields left out; the server's schema and the database
+ * Phase 4d (20270414001200): the backlog form's draft and the body it sends (blank fields left out; the server's schema and the database
  * check it again). Kept apart from the dialogs so it is tested without a browser.
  */
 export type BacklogDraft = { title: string; taskType: string; priority: string; estimateHours: string; dueDate: string; description: string };
