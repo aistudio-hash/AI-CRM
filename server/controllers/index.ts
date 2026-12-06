@@ -325,7 +325,11 @@ export const bugsController = {
   // 20270411000700: the applications for the form; triage and duplicates (the lead)
   projects: (async ctx => ok(await svc(ctx).bugs.projects())) as Handler,
   triage: (async ctx => ok(await svc(ctx).bugs.triage(ctx.params.id, ctx.req.body))) as Handler,
-  markDuplicate: (async ctx => ok(await svc(ctx).bugs.markDuplicate(ctx.params.id, ctx.req.body))) as Handler
+  markDuplicate: (async ctx => ok(await svc(ctx).bugs.markDuplicate(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270411000800: the tasks that do the work
+  linkTask: (async ctx => ok(await svc(ctx).bugs.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  unlinkTask: (async ctx => ok(await svc(ctx).bugs.unlinkTask(ctx.params.id, ctx.params.taskId))) as Handler,
+  createTask: (async ctx => ok(await svc(ctx).bugs.createTask(ctx.params.id, ctx.req.body), 201)) as Handler
 };
 
 // Company Notice Board (20270131000200): everyone reads; the database decides who publishes, edits and archives
@@ -1351,6 +1355,7 @@ export const aiStudioController = {
   linkTask: (async ctx => ok(await svc(ctx).aiStudio.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
   unlinkTask: (async ctx => ok(await svc(ctx).aiStudio.unlinkTask(ctx.params.linkId))) as Handler,
   createSubtask: (async ctx => ok(await svc(ctx).aiStudio.createSubtask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  taskTickets: (async ctx => ok(await svc(ctx).aiStudio.taskTickets(ctx.params.id))) as Handler,
   setTaskParent: (async ctx => ok(await svc(ctx).aiStudio.setTaskParent(ctx.params.id, ctx.req.body))) as Handler,
   deleteTask: (async ctx => ok(await svc(ctx).aiStudio.deleteTask(ctx.params.id))) as Handler,
   updateTask: (async ctx => ok(await svc(ctx).aiStudio.updateTask(ctx.params.id, ctx.req.body))) as Handler,

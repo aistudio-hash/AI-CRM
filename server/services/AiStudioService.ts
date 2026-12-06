@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -74,6 +74,7 @@ export class AiStudioService {
   tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
   linkTask(id: string, body: unknown): Promise<AiStudioTaskLinked> { return this.repo.linkTask(parse(uuidSchema, id), parse(aiStudioTaskLinkSchema, body)); }
   unlinkTask(linkId: string): Promise<{ removed: boolean }> { return this.repo.unlinkTask(parse(uuidSchema, linkId)); }
+  taskTickets(id: string): Promise<AiStudioTaskTicket[] | null> { return this.repo.taskTickets(parse(uuidSchema, id)); }
   createSubtask(parentId: string, body: unknown): Promise<AiStudioTaskCreated> {
     return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
   }

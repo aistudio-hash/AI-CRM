@@ -3880,6 +3880,15 @@ export const bugRefSchema = z.string().trim().regex(/^(BUG-\d{4}-\d{1,9}|[0-9a-f
 export const bugDuplicateSchema = z.object({ original: bugRefSchema, note: optionalText(1000), expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
 export type BugDuplicateInput = z.infer<typeof bugDuplicateSchema>;
 
+// Developer tickets Phase 3b (migration 20270411000800): tickets and the tasks that do the work. The database checks who may link
+// (a developer who may open the task) and who may give a task (AI Studio's own rules).
+/** POST /bugs/:id/tasks: link a task by its ID (CRM-0142) or id */
+export const bugTaskLinkSchema = z.object({
+  task: z.string().trim().regex(/^([A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}|[0-9a-fA-F-]{36})$/, 'Enter a task ID such as CRM-0142.'),
+  note: optionalText(500)
+}).strict();
+export type BugTaskLinkInput = z.infer<typeof bugTaskLinkSchema>;
+
 // ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200). The database checks every rule again.
 // ---------------------------------------------------------------------------
@@ -4943,3 +4952,6 @@ export type AiStudioSubtaskCreateInput = z.infer<typeof aiStudioSubtaskCreateSch
 export const aiStudioTaskParentSchema = z.object({ parentId: uuidSchema.nullable() }).strict();
 export type AiStudioTaskParentInput = z.infer<typeof aiStudioTaskParentSchema>;
 
+// Developer tickets Phase 3b: a task made from a ticket is a task like any other (AI Studio's create schema, with its request key)
+export const bugTaskCreateSchema = aiStudioTaskCreateFullSchema;
+export type BugTaskCreateInput = z.infer<typeof bugTaskCreateSchema>;

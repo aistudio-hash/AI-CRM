@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
@@ -147,6 +147,12 @@ export class AiStudioRepository {
   /** 20270411000600: dependencies between tasks and subtasks (the database decides who may and refuses a circle). */
   linkTask(id: string, i: AiStudioTaskLinkInput) { return this.rpc<AiStudioTaskLinked>('ai_studio_task_link', { p_task: id, p_other: i.other, p_kind: i.kind }); }
   unlinkTask(linkId: string) { return this.rpc<{ removed: boolean }>('ai_studio_task_unlink', { p_link: linkId }); }
+  /** 20270411000800: a task's tickets (developers only; null for anyone else, and before the migration) */
+  async taskTickets(id: string): Promise<AiStudioTaskTicket[] | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_tickets', { p_task: id });
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as AiStudioTaskTicket[] | null;
+  }
   createSubtask(parentId: string, i: AiStudioSubtaskCreateInput) { return this.rpc<AiStudioTaskCreated>('ai_studio_subtask_create', { p_parent: parentId, p: i }); }
   setTaskParent(id: string, parentId: string | null) { return this.rpc<AiStudioTask>('ai_studio_task_set_parent', { p_task: id, p_parent: parentId }); }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {

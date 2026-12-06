@@ -1,5 +1,5 @@
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -84,6 +84,8 @@ export const aiStudioApi = {
   /** 20270411000600: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */
   linkTask: (id: string, l: AiStudioTaskLinkInput) => api.post<AiStudioTaskLinked>(`/ai-studio/tasks/${id}/links`, l),
   unlinkTask: (linkId: string) => api.delete<{ removed: boolean }>(`/ai-studio/links/${linkId}`),
+  /** 20270411000800: the tickets a task works on (developers only; null for anyone else) */
+  taskTickets: (id: string) => api.get<AiStudioTaskTicket[] | null>(`/ai-studio/tasks/${id}/tickets`),
   createSubtask: (parentId: string, t: Omit<AiStudioTaskForm, 'projectId'>) => api.post<AiStudioTaskCreated>(`/ai-studio/tasks/${parentId}/subtasks`, t),
   setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
   /** 20270411000300: the project's code and details (the Managing Director / a Department Head). */

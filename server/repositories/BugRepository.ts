@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
-import type { BugDuplicateInput, BugTriageInput } from '../../shared/validation.js';
+import type { BugDuplicateInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
 const TICKET_DETAILS = ['projectId', 'module', 'affectedUrl', 'expectedBehaviour', 'actualBehaviour', 'businessImpact', 'device', 'browser', 'os', 'environment', 'extraNotes'] as const;
@@ -35,6 +35,10 @@ export class BugRepository {
   markDuplicate(id: string, i: BugDuplicateInput) {
     return this.rpc<DevBug>('bug_mark_duplicate', { p_id: id, p_original: i.original, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
   }
+  /** 20270411000800: the tasks that do the work */
+  linkTask(id: string, i: BugTaskLinkInput) { return this.rpc<DevBug>('bug_link_task', { p_bug: id, p_task: i.task, p_note: i.note ?? null }); }
+  unlinkTask(id: string, taskId: string) { return this.rpc<DevBug>('bug_unlink_task', { p_bug: id, p_task: taskId }); }
+  createTask(id: string, i: BugTaskCreateInput) { return this.rpc<DevBug>('bug_create_task', { p_bug: id, p: i }); }
   mine(q: { status?: string; search?: string } = {}) { return this.rpc<DevBugRow[]>('bug_my_list', { p_status: q.status ?? null, p_search: q.search || null }); }
   followUp(id: string, message: string, attachmentIds: string[]) { return this.rpc<DevBug>('bug_my_follow_up', { p_id: id, p_message: message, p_attachments: attachmentIds }); }
   reply(id: string, message: string, requestInfo: boolean) { return this.rpc<DevBug>('bug_dev_reply', { p_id: id, p_message: message, p_request_info: requestInfo }); }
