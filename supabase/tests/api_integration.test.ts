@@ -16337,7 +16337,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'quick lead API: a photo that was never uploaded is not accepted', r);
   // the stored object cannot be made here: the photo row is written straight to the database, as for visit photos
   const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
-    values ($1, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1 || '/' || gen_random_uuid() || '/card.jpg') returning id`, [owner])).rows[0].id as string;
+    values ($1::uuid, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1::text || '/' || gen_random_uuid()::text || '/card.jpg') returning id`, [owner])).rows[0].id as string;
   const mine = await photo(baId);
   const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
     photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
