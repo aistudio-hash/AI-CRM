@@ -184,3 +184,24 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Fix:** two statements, leads first (batch 7).
 - **Prevention:** when a row trigger reads other rows of the same table, set up test data in the order the real workflow uses, one statement per step. A SQL test that fails once and passes on a re-run is order or time, never "flaky" without a cause.
 
+
+### L-26 A test runner trusts whatever server the environment names
+
+- **Finding (6 Dec 2026, CI audit):** `run.sh`, `run-api.sh`, `run-worker.sh` and the e2e runners drop and create a database on whatever
+  `PGHOST` names, and create roles and change role grants, which are server-wide. `TEST_DB` reaches `psql -d`, which also accepts a whole
+  connection string. One wrong environment variable (or a tunnel on `localhost`) and a test run changes a real server's roles.
+- **Fix:** `supabase/tests/test_db_guard.sh`, called first by every such runner; tests in `test_db_guard_test.sh`, including that each
+  runner refuses a remote host.
+- **Trap found on the way:** "the server has `supabase_admin`" looked like the obvious sign of a real Supabase server, but
+  `scripts/ops/restore-drill.sh` creates that role (without login) on scratch servers, which would then refuse every suite. The guard
+  looks for a Supabase role that **can log in**, the CRM in the `postgres` database, or the `_supabase` database.
+- **Prevention:** a new script that drops, truncates or creates roles calls the guard first. Check a "sign" against every script that
+  builds a scratch server before relying on it.
+
+### L-27 Skipping CI work without breaking required checks
+
+- **Rule:** select work with a job's `if:` (a skipped job counts as passed for a required check), never with the workflow's `paths:` (a
+  workflow that does not start never reports, and a required check waits for ever). `ci.yml` selects only the database suite, only on pull
+  requests (`scripts/ci/database-suite-needed.sh`); pushes to `staging` and `main` run everything.
+- **Traps:** the `job` context (a service container's port) cannot be used in a job's `env:`, only in steps; and `vars` in `runs-on`
+  is valid even though older linters (the WebAssembly `actionlint` on npm) call it undefined.
