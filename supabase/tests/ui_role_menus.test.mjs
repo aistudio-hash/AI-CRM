@@ -78,6 +78,19 @@ async function menuOf(which, { workspaces, phone, open: [ws, tab, first] }) {
 try {
   await menuOf('accounts', { workspaces: ['Home', 'Payments', 'Finance', 'Reports', 'Notifications', 'Chat', 'Raise an issue'],
     phone: ['Home', 'Payments', 'Finance', 'Reports', 'Me'], open: ['Payments', 'Monthly plans', 'Confirmation'] });
+  await menuOf('consultant', { workspaces: ['Customers', 'Client portal', 'Daily reports', 'Chat', 'Notifications', 'Raise an issue'],
+    phone: ['Customers', 'Documents', 'Reports', 'Chat', 'Me'], open: ['Customers', 'Follow-ups', 'Customers'] });
+  await menuOf('verifier', { workspaces: ['Customers', 'Client portal'], phone: ['Customers', 'Documents', 'Reports', 'Chat', 'Me'], open: ['Customers', 'Verification', 'Customers'] });
+  {
+    // the Recruiter keeps the desktop menu and gets five phone tabs
+    const { ctx, page } = await open('recruiter', PHONE);
+    await bar(page).waitFor();
+    const labels = await barLabels(page);
+    check(JSON.stringify(labels) === JSON.stringify(['Home', 'Calls', 'Candidates', 'Interviews', 'Reports']), 'recruiter: phone tabs Home, Calls, Candidates, Interviews, Reports', labels);
+    await bar(page).getByRole('button', { name: /^Interviews/ }).click();
+    check(new URL(page.url()).pathname.endsWith('/interviews'), 'recruiter: Interviews opens its own address', page.url());
+    await ctx.close();
+  }
   check(errors.length === 0, 'no page errors or native dialogs', errors);
 } finally {
   await browser.close();
