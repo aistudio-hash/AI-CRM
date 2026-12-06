@@ -1,5 +1,5 @@
 -- =============================================================================
--- The staff list of client chats without per-customer function calls (migration 20270413000100, DB-11): public.chat_my_clients answers
+-- The staff list of client chats without per-customer function calls (migration 20270415000100, DB-11): public.chat_my_clients answers
 -- exactly as before; so does public.chat_review_list (the previous body is kept as test.old_chat_review_list), for every Department Head
 -- per department and the Super Admin, several pages and searches. The previous body (20261230000500) is kept below as test.old_chat_my_clients; it calls private.support_member_of,
 -- support_lead_of, meta_done and client_group_member customer by customer, so the comparison also fails if those rules later change in a
@@ -16,8 +16,8 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 -- safe to run twice
-\i supabase/migrations/20270413000100_chat_my_clients_set_based.sql
-\i supabase/migrations/20270413000100_chat_my_clients_set_based.sql
+\i supabase/migrations/20270415000100_chat_my_clients_set_based.sql
+\i supabase/migrations/20270415000100_chat_my_clients_set_based.sql
 
 -- the previous body (20261230000500_client_support_groups.sql), unchanged
 create or replace function test.old_chat_my_clients(p_search text default null)

@@ -200,7 +200,7 @@ not what people see today.
 ### 3.7 The chat lists, `chat_my_clients` and `chat_review_list` (measured, scratch database)
 
 Same data as §3.6 (64,414 onboarding and active customers in the Wabastore department, 13,500 client chats). Milliseconds per call, no
-search. "Before": one run each, nothing else running. "After" (migration `20270413000100`): three warm runs; the first call after a
+search. "Before": one run each, nothing else running. "After" (migration `20270415000100`): three warm runs; the first call after a
 restart is slower (up to 1.4 s for the Support Team Head).
 
 `chat_my_clients`, the staff list of client chats (`GET /chat/my-clients`):
