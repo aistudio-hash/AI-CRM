@@ -13,6 +13,7 @@ import { useOpenBugsRequest } from '../bugs/bugEvents';
 import { noticeRequested, useOpenNoticeRequest } from '../notices/noticeEvents';
 import { useNoticeUnread } from '../notices/useNoticeUnread';
 import { useOpenWalletRequest } from '../wallet/walletEvents';
+import { MOBILE_TAB_BAR_PX, MobileTabBar, type MobileTabItem } from './MobileTabBar';
 import { GlobalSearchTrigger, useSearchPages } from '../search/GlobalSearch';
 import type { SearchPage } from '../../lib/search/searchEngine';
 
@@ -540,6 +541,8 @@ interface DashboardShellProps {
   ceoAvailability?: boolean;
   /** The Wallet entry (every employee dashboard); off for the Super Admin, who has no wallet. */
   wallet?: boolean;
+  /** The five phone tabs (below 1024 px). Leave it out and the dashboard has no tab bar, as before. Selecting one calls onSelect. */
+  mobileTabs?: MobileTabItem[];
   children: React.ReactNode;
 }
 
@@ -562,6 +565,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   reminders = true,
   ceoAvailability = false,
   wallet = true,
+  mobileTabs,
   children
 }) => {
   // only sections marked collapsible use this; the others are always open as before
@@ -676,7 +680,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar left={topLeft} actions={topActions} user={user} onSignOut={onSignOut} />
         <ScopeBar />
-        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}</main>
+        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{/* the overlays (Attendance, Meetings, ...) are not workspaces: no tab is marked while one is open */}{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}
+          {/* room for the phone tab bar under the last row (a full-height page such as the chat measures the bar itself) */}
+          {mobileTabs && !flush && <div aria-hidden="true" className="lg:hidden" style={{ height: `calc(${MOBILE_TAB_BAR_PX}px + env(safe-area-inset-bottom))` }} />}
+        </main>
+        {mobileTabs && <MobileTabBar tabs={shownOverlay ? mobileTabs.map(t => ({ ...t, active: false })) : mobileTabs} onSelect={id => select(id)} />}
       </div>
     </div>
   );
