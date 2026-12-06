@@ -91,8 +91,10 @@ insert into tf select 'T1', (ai_studio_task_create(jsonb_build_object(
   'taskType', 'FEATURE', 'complexity', 'MEDIUM', 'estimateHours', 6.25, 'businessObjective', 'Let people sign in',
   'acceptanceCriteria', jsonb_build_array('  Sign in works  ', jsonb_build_object('text', 'Errors are shown'), ''),
   'tech', jsonb_build_object('expectedBehaviour', 'A form', 'branch', 'feature/login', 'pullRequestLinks', jsonb_build_array('https://example.com/pr/1')),
-  'startDate', (now() at time zone 'Asia/Kolkata')::date)) ->> 'id')::uuid;
+  'startDate', (now() at time zone 'Asia/Kolkata')::date, 'attachments', jsonb_build_array('https://example.com/spec'))) ->> 'id')::uuid;
 reset role;
+select test.check((select attachments = '["https://example.com/spec"]'::jsonb from ai_studio_tasks where id = (select v from tf where k = 'T1')),
+  'the links the form sends (attachments) are kept');
 select test.check((select task_key = 'TFO-0003' and task_type = 'FEATURE' and complexity = 'MEDIUM' and estimate_hours = 6.3 and start_date is not null
                           and original_due_date = due_date and acceptance_criteria = '[{"text":"Sign in works"},{"text":"Errors are shown"}]'::jsonb
                           and tech = '{"expectedBehaviour":"A form","branch":"feature/login","pullRequestLinks":["https://example.com/pr/1"]}'::jsonb

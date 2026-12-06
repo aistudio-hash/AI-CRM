@@ -16370,11 +16370,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const body = {
     projectId: crmId, assigneeId: m1, title: 'Phase 2a fields task', priority: 'HIGH', dueDate: due, clientRequestId: 'api-2a-request-0001',
     taskType: 'FEATURE', complexity: 'SMALL', estimateHours: '4', businessObjective: 'Faster sign in', acceptanceCriteria: ['Works on a phone', 'Shows errors'],
-    tech: { branch: 'feature/fast-login', pullRequestLinks: ['https://example.com/pr/7'] }
+    tech: { branch: 'feature/fast-login', pullRequestLinks: ['https://example.com/pr/7'] }, attachments: ['https://example.com/spec']
   };
   let r = await api('ail1', 'POST', '/ai-studio/tasks', body);
-  check(r.status === 201 && /^CRM-\d{4}$/.test(r.json.data.taskKey) && r.json.data.taskType === 'FEATURE' && r.json.data.fieldsSaved === true && r.json.data.duplicate === false,
-    'AI Studio task fields API: the task gets an ID of its project and keeps the fields', r);
+  check(r.status === 201 && /^CRM-\d{4}$/.test(r.json.data.taskKey) && r.json.data.taskType === 'FEATURE' && r.json.data.fieldsSaved === true && r.json.data.duplicate === false
+        && r.json.data.attachments?.[0] === 'https://example.com/spec',
+    'AI Studio task fields API: the task gets an ID of its project and keeps the fields and links', r);
   const id2a = r.json.data.id as string;
   const key2a = r.json.data.taskKey as string;
   r = await api('ail1', 'POST', '/ai-studio/tasks', body);
