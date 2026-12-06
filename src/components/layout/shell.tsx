@@ -543,6 +543,8 @@ interface DashboardShellProps {
   wallet?: boolean;
   /** The five phone tabs (below 1024 px). Leave it out and the dashboard has no tab bar, as before. Selecting one calls onSelect. */
   mobileTabs?: MobileTabItem[];
+  /** More pages for global search than the menu shows (the tabs inside workspaces); choosing one calls onSelect with its navId. */
+  searchExtra?: SearchPage[];
   children: React.ReactNode;
 }
 
@@ -566,6 +568,7 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   ceoAvailability = false,
   wallet = true,
   mobileTabs,
+  searchExtra,
   children
 }) => {
   // only sections marked collapsible use this; the others are always open as before
@@ -616,9 +619,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     ? [{ ...groups[0], items: [...shared, ...groups[0].items] }, ...groups.slice(1)]
     : [{ items: shared }, ...groups];
   // global search finds this dashboard's own pages (only what this person's menu has) and opens them through select()
-  const searchPages: SearchPage[] = navGroups.flatMap(g => g.items.flatMap(it => it.children?.length
+  const searchPages: SearchPage[] = [...navGroups.flatMap(g => g.items.flatMap((it): SearchPage[] => it.children?.length
     ? it.children.map(c => ({ navId: c.id, label: c.label, group: g.label, parent: it.label }))
-    : [{ navId: it.id, label: it.label, group: g.label }]));
+    : [{ navId: it.id, label: it.label, group: g.label }])), ...(searchExtra ?? [])];
   useSearchPages(searchPages, id => { select(id); closeMenu(); });
   const toggleGroup = (label: string) => setClosedGroups(prev => {
     const next = new Set(prev);
