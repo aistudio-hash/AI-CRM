@@ -85,11 +85,14 @@ expect(EXISTING.every(l => saNav.includes(l)), 'every existing Super Admin entry
 expect(saNav.filter(l => l === 'AI Studio').length === 1, 'AI Studio is one entry of the Super Admin menu', saNav);
 await root.screenshot({ path: `${OUT}/ai-studio-superadmin-dashboard.png`, fullPage: true });
 await nav(root, 'AI Studio');
-await waitText(root, /AI Studio Overview/, 'AI Studio opens its own management workspace');
+// 20270414002600: the workspace opens on the Engineering Command Centre; the Overview is the next entry
+await waitText(root, /Engineering Command Centre/, 'AI Studio opens its own management workspace, on the command centre');
 const wsNav = await navLabels(root);
-expect(['Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
+expect(['Command Centre', 'Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
 expect(!wsNav.includes('Departments') && !wsNav.includes('Security & Audit Logs'), 'it is a workspace of its own, not the Super Admin menu', wsNav);
 expect(await root.getByRole('button', { name: /Back to Managing Director/ }).count() === 1, 'with a way back to the Managing Director (Super Admin) dashboard');
+await nav(root, 'Overview');
+await waitText(root, /AI Studio Overview/, 'the Overview opens from the menu');
 const overview = await text(root);
 expect(/AI Studio employees/.test(overview) && /Project-wise progress/.test(overview), 'the overview shows the department counts and project-wise progress');
 expect((await q(`select count(*)::int n from profiles where department_id = $1 and status = 'ACTIVE'`, [ai.id]))[0].n === 5, 'five people in AI Studio (two Team Leads, three Team Members) and no Department Head');
@@ -306,7 +309,7 @@ await l1.getByRole('button', { name: 'Close' }).last().click();
 // the Super Admin gives the final approval in the AI Studio workspace
 await root.reload(); await root.waitForSelector('nav button', { state: 'attached' });
 await nav(root, 'AI Studio');
-await waitText(root, /AI Studio Overview/, 'the Super Admin opens AI Studio again');
+await waitText(root, /Engineering Command Centre|AI Studio Overview/, 'the Super Admin opens AI Studio again');
 await nav(root, 'Daily Reports');
 await waitText(root, /Mohan Member/, 'the report approved by the Team Lead is in the Super Admin\'s AI Studio workspace');
 await root.getByRole('button', { name: 'Mohan Member' }).first().click();
@@ -355,7 +358,7 @@ await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Managing
 // the hub card opens the same workspace
 await nav(root, 'Departments');
 await root.locator('div.cursor-pointer').filter({ hasText: 'AI Studio' }).getByRole('button', { name: /Enter Panel/ }).first().click();
-await waitText(root, /AI Studio Overview/, 'the AI Studio department card opens the same workspace');
+await waitText(root, /Engineering Command Centre|AI Studio Overview/, 'the AI Studio department card opens the same workspace');
 await root.getByRole('button', { name: /Back to Managing Director/ }).click();
 
 // Sales and Support Team Leads keep their own dashboards

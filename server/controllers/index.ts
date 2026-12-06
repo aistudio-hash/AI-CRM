@@ -1451,6 +1451,9 @@ export const aiStudioController = {
   // 20270414002500 (D12): My Performance
   myPerformance: (async ctx => ok(await svc(ctx).aiStudio.myPerformance())) as Handler,
   answerPerformance: (async ctx => ok(await svc(ctx).aiStudio.answerPerformance(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414002600: the Managing Director's command centre
+  commandCentre: (async ctx => ok(await svc(ctx).aiStudio.commandCentre())) as Handler,
+  attention: (async ctx => ok(await svc(ctx).aiStudio.attention(ctx.req.query))) as Handler,
   createDailyReport: (async ctx => ok(await svc(ctx).aiStudio.createDailyReport(ctx.req.body), 201)) as Handler,
   updateDailyReport: (async ctx => ok(await svc(ctx).aiStudio.updateDailyReport(ctx.params.id, ctx.req.body))) as Handler,
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler

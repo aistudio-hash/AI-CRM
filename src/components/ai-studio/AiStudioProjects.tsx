@@ -18,7 +18,7 @@ import { WorkloadCard } from './WorkloadCard';
 import { ProjectPlan } from './ProjectPlan';
 import { ProjectBoard } from './ProjectBoard';
 import { ProjectReleases } from './ProjectReleases';
-import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
+import { notifyAiStudioChanged, useAiStudioChanged, usePendingAiStudio } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
 /** The projects the person works on, as cards: the people on each and how many tasks are done. */
@@ -280,7 +280,9 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
   const [openProject, setOpenProject] = useState('');
   const [planFor, setPlanFor] = useState('');
   const [boardFor, setBoardFor] = useState('');
-  const [releasesFor, setReleasesFor] = useState('');
+  // 20270414002600: a Production release in the command centre opens its project's releases
+  const pendingReleases = usePendingAiStudio('releases');
+  const [releasesFor, setReleasesFor] = useState(pendingReleases ?? '');
   const refresh = () => setVersion(v => v + 1);
   useAiStudioChanged(() => { projects.reload(); people.reload(); });
   const list = projects.data ?? [];
