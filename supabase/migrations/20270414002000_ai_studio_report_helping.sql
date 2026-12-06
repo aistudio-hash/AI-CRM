@@ -159,6 +159,8 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'leadId', private.ai_studio_report_lead(r), 'leadName', (select l.full_name from public.profiles l where l.id = private.ai_studio_report_lead(r)),
     'teamName', (select tm.name from public.profiles a join public.teams tm on tm.id = a.team_id where a.id = r.author_id),
     'submittedAt', r.submitted_at, 'approvedAt', r.approved_at, 'updatedAt', r.updated_at,
+    -- (20270302000100) when it reached HR's AI Studio Performance (null = not sent), and the Team Lead's approval time
+    'sentToHrAt', r.hr_sent_at, 'tlReviewedAt', r.tl_reviewed_at,
     'counts', case when r.project_id is null then (
       select jsonb_build_object(
         'projects', count(distinct t.project_id), 'tasks', count(*),
