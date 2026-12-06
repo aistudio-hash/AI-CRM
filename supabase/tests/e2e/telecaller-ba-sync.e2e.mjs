@@ -281,11 +281,11 @@ await expect((await stat(tcPage, 'total-leads')) === tcm.leads && (await stat(tc
 await tcPage.screenshot({ path: `${OUT}/sync-3-telecaller-dashboard.png`, fullPage: true });
 
 // ------------------------------------------------------------------ notifications open the right page
-await baPage.getByRole('button', { name: /^Notifications/ }).click();
+await baPage.locator('header').getByRole('button', { name: /^Notifications/ }).click();   // the bell (the menu has a Notifications entry too)
 await baPage.getByRole('button', { name: /Demo required/ }).first().click();
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 }).catch(() => fail('a Business Associate notification did not open Demo Management'));
 ok('clicking the Business Associate\'s notification opens Demo Management');
-await tcPage.getByRole('button', { name: /^Notifications/ }).click();
+await tcPage.locator('header').getByRole('button', { name: /^Notifications/ }).click();
 await tcPage.getByRole('button', { name: /Demo cancelled|Demo completed/ }).first().click();
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 }).catch(() => fail('a Telecaller notification did not open My Demos'));
 ok('clicking the Telecaller\'s notification opens My Demos');
