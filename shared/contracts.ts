@@ -9592,7 +9592,7 @@ export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
 // AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
 // who decides and whether the task is done)
 // ---------------------------------------------------------------------------
-/** VERIFIED: a verified Production release holds the task (20270414001800) */
+/** VERIFIED: a verified Production release holds the task (20270415001800) */
 export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'VERIFIED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
 export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
 export interface AiStudioCriterionMark { text: string; met: boolean }
@@ -9647,7 +9647,7 @@ export interface AiStudioTaskSignoff {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (typed in by people; nothing calls a deployment system)
+// AI Studio Phase 6a (migration 20270415001700): release records (typed in by people; nothing calls a deployment system)
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_RELEASE_ENVIRONMENTS = ['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'] as const;
 export type AiStudioReleaseEnvironment = (typeof AI_STUDIO_RELEASE_ENVIRONMENTS)[number];
