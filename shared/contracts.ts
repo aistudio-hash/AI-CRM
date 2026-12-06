@@ -6612,7 +6612,7 @@ export interface AdsOverview {
 export const AI_STUDIO_SLUG = 'ai-studio';
 export const AI_STUDIO_PROJECT_STATUSES = ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'] as const;
 export type AiStudioProjectStatus = (typeof AI_STUDIO_PROJECT_STATUSES)[number];
-export const AI_STUDIO_TASK_STATUSES = ['ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;  // CANCELLED: 20270414002300 (D14)
+export const AI_STUDIO_TASK_STATUSES = ['ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;  // CANCELLED: 20270415002300 (D14)
 export type AiStudioTaskStatus = (typeof AI_STUDIO_TASK_STATUSES)[number];
 export const AI_STUDIO_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
 export type AiStudioPriority = (typeof AI_STUDIO_PRIORITIES)[number];
@@ -6784,10 +6784,10 @@ export interface AiStudioReportHistoryEntry {
 /** 20270219000100: one history entry of a task, as a report shows it (read from the task's history, never copied). */
 export interface AiStudioReportWorkEntry {
   id: string; at: string; status: AiStudioTaskStatus; progress: number; note: string | null;
-  /** 20270414001900: what kind of work the entry is, and the stages of a move (absent before the migration: a progress update) */
+  /** 20270415001900: what kind of work the entry is, and the stages of a move (absent before the migration: a progress update) */
   kind?: AiStudioTaskUpdateKindForReport; stageFrom?: string | null; stageTo?: string | null;
 }
-/** 20270414001900: the kinds of history entry a daily report shows (private.ai_studio_report_entry_kinds) */
+/** 20270415001900: the kinds of history entry a daily report shows (private.ai_studio_report_entry_kinds) */
 export type AiStudioTaskUpdateKindForReport = 'PROGRESS' | 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'CONTRIBUTION';
 /** One task of a consolidated report: the day's entries and the state the day ended with. */
 export interface AiStudioReportWorkTask {
@@ -6812,37 +6812,37 @@ export interface AiStudioReportWorkTask {
   links: string[];
   currentStatus: AiStudioTaskStatus;
   currentProgress: number;
-  /** 20270414002000: a task of someone else the person recorded work on that day (never counted as their completion), and whose it is */
+  /** 20270415002000: a task of someone else the person recorded work on that day (never counted as their completion), and whose it is */
   helping?: boolean;
   assigneeName?: string | null;
 }
 export interface AiStudioReportWorkSummary {
   projects: number; tasks: number; completed: number; inProgress: number; onHold: number; crossTeam: number; updates: number; links: number; withoutUpdate: number;
-  /** 20270414001900: the work updates by kind (absent before the migration) */
+  /** 20270415001900: the work updates by kind (absent before the migration) */
   byKind?: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
-  /** 20270414002000: the tasks of other people the person helped on (absent before the migration) */
+  /** 20270415002000: the tasks of other people the person helped on (absent before the migration) */
   helping?: number;
 }
 export interface AiStudioDailyReportOptions {
   date: string;
   existingReportId: string | null;
   tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
-    /** 20270414002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
+    /** 20270415002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
     helping?: boolean; assigneeName?: string | null }[];
-  /** 20270414002100: the person's ticket updates of that day; they join the report by themselves (absent before the migration) */
+  /** 20270415002100: the person's ticket updates of that day; they join the report by themselves (absent before the migration) */
   ticketUpdatesOnDate?: number;
 }
 /**
- * 20270414002100: the person's ticket work of a daily report (their own progress updates on Developers tickets that day). A reader on the
+ * 20270415002100: the person's ticket work of a daily report (their own progress updates on Developers tickets that day). A reader on the
  * Developers team gets each update's reference, status and note; any other reader (the Managing Director included, D8) only the counts.
  */
 export interface AiStudioReportTicketEntry { id: string; at: string; reference: string; note: string | null; statusFrom: string | null; statusTo: string | null; progress: number | null }
 export interface AiStudioReportTickets { updates: number; tickets: number; visible: boolean; entries: AiStudioReportTicketEntry[] }
 export interface AiStudioDailyReportPreview {
   date: string; work: AiStudioReportWorkTask[]; summary: AiStudioReportWorkSummary;
-  /** the task entries' identifiers, then (20270414002100) the ticket updates': what the submission compares */
+  /** the task entries' identifiers, then (20270415002100) the ticket updates': what the submission compares */
   updateIds: string[];
-  /** 20270414002100 (absent before the migration) */
+  /** 20270415002100 (absent before the migration) */
   tickets?: AiStudioReportTickets;
 }
 /** A task's own part of the daily reports that mention it (whoever may see the task, e.g. the Team Lead who gave it). */
@@ -6862,7 +6862,7 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   /** A consolidated report's tasks and their work (null for an older one-task report). */
   work?: AiStudioReportWorkTask[] | null;
   summary?: AiStudioReportWorkSummary | null;
-  /** 20270414002100: the ticket work, as the reader may read it (null for an older one-task report; absent before the migration) */
+  /** 20270415002100: the ticket work, as the reader may read it (null for an older one-task report; absent before the migration) */
   tickets?: AiStudioReportTickets | null;
   workCompleted: string | null;
   workInProgress: string | null;
@@ -9625,7 +9625,7 @@ export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
 // AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
 // who decides and whether the task is done)
 // ---------------------------------------------------------------------------
-/** VERIFIED: a verified Production release holds the task (20270414001800) */
+/** VERIFIED: a verified Production release holds the task (20270415001800) */
 export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'VERIFIED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
 export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
 export interface AiStudioCriterionMark { text: string; met: boolean }
@@ -9680,7 +9680,7 @@ export interface AiStudioTaskSignoff {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (typed in by people; nothing calls a deployment system)
+// AI Studio Phase 6a (migration 20270415001700): release records (typed in by people; nothing calls a deployment system)
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_RELEASE_ENVIRONMENTS = ['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'] as const;
 export type AiStudioReleaseEnvironment = (typeof AI_STUDIO_RELEASE_ENVIRONMENTS)[number];
@@ -9741,7 +9741,7 @@ export interface AiStudioProjectReleases {
   people: { id: string; name: string }[];
 }
 
-// AI Studio Phase 7d (migration 20270414002200): work summaries for a period
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period
 export type AiStudioSummaryScope = 'PERSON' | 'TEAM' | 'PROJECT';
 /** one person's figures in the period (a project's summary: the work on its tasks only; no reports, no tickets) */
 export interface AiStudioSummaryPerson {
@@ -9761,7 +9761,7 @@ export interface AiStudioWorkSummaryPeriod {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 8a: cancelled tasks (20270414002300, D14). Optional: a database that has not run the migration
+// AI Studio developer management, Phase 8a: cancelled tasks (20270415002300, D14). Optional: a database that has not run the migration
 // does not send them (and no task is cancelled).
 // ---------------------------------------------------------------------------
 export interface AiStudioTaskCancelled { at: string; reason: string; byName: string | null }
@@ -9776,7 +9776,7 @@ export interface AiStudioTaskCancelFields {
 export interface AiStudioTaskDetail extends AiStudioTaskCancelFields {}
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 8b: the draft scorecard policy and its side-by-side preview (20270414002400, D7). Nothing here
+// AI Studio developer management, Phase 8b: the draft scorecard policy and its side-by-side preview (20270415002400, D7). Nothing here
 // changes a performance record or the current score.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_SCORECARD_KEYS = ['delivery', 'quality', 'testing', 'ownership', 'team', 'documentation'] as const;

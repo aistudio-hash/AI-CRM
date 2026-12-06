@@ -8,7 +8,7 @@ import { kindsText } from './reportEntryText';
 import { summaryChoices, summaryPeriodError, summaryReportsText, type SummaryChoice } from './workSummaryText';
 
 /**
- * Phase 7d (20270414002200): a read-only summary of the work recorded in a period, for the reader themselves, a Team Lead's team, a person
+ * Phase 7d (20270415002200): a read-only summary of the work recorded in a period, for the reader themselves, a Team Lead's team, a person
  * or a project. Who may read whose is decided by the database (anything else is "not found"); the choices offered here only follow the
  * reader's role. Tickets are counts only (D8). Nothing here is a score.
  */

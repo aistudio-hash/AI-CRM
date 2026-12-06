@@ -13,7 +13,7 @@ import { summaryPeriodError } from './workSummaryText';
 import { draftError, evidenceText, scoreDelta, scoreText, weightsForm, weightsTotal } from './scorecardText';
 
 /**
- * Phase 8b (20270414002400, D7): the draft scorecard policy and, next to the current automatic score, the score the draft would give.
+ * Phase 8b (20270415002400, D7): the draft scorecard policy and, next to the current automatic score, the score the draft would give.
  * The Managing Director changes the draft (the database decides); a Team Lead reads their members, the Department Head and the Managing
  * Director every member or one Team Lead's. Nothing here changes a performance record or the current score.
  */

@@ -21,7 +21,7 @@ import { AI_STUDIO_BASE, parseAiStudioPage, parseAiStudioRecord, type AiStudioPa
 // (Phase 1b) every page but the landing one (Home / Overview) is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
-// 20270414002400 (D7): the draft scorecard next to the performance records
+// 20270415002400 (D7): the draft scorecard next to the performance records
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 const AiStudioMyTasks = lazyPage(() => import('./AiStudioMyTasks'), 'AiStudioMyTasks');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');

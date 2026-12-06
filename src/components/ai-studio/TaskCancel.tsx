@@ -10,7 +10,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { cancelReasonError, cancelledByText } from './taskCancelText';
 
 /**
- * Phase 8a (20270414002300, D14): cancel a task that will not be done, with a reason, instead of deleting it (its history stays); restore it.
+ * Phase 8a (20270415002300, D14): cancel a task that will not be done, with a reason, instead of deleting it (its history stays); restore it.
  * Offered only when the database says so (canCancel / canRestore: the person who gave it, the assignee's Team Lead, the Department Head, the
  * Managing Director); the database checks again and refuses a completed task, one with open subtasks or one in a release not deployed yet.
  */
