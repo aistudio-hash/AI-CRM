@@ -976,3 +976,33 @@ the page took 102 seconds; a signed-in request is cancelled after 8, so the page
 same rule is now applied to all records at once: 2.2 seconds on the same data, the same JSON
 (`supabase/tests/crocodial_sync_status_fast_test.sql` compares it with the previous function). Safe to run twice, no data touched. To
 go back: re-run `croc_sync_status` from `20270115000200`.
+
+## Demo Ready → Business Associate hand-over (migration `20270413000100`, project 3 of the dashboard simplification)
+
+Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.md`. **Built switched off.**
+
+* **Where:** Crocodial Integration › an account › "Demo Ready → Business Associate". It is visible to the Managing Director and to a CEO
+  who runs every department of the account (`private.croc_can_manage`, the same rule as the status mapping).
+* **Off** is the default: nothing is recorded. **Preview** records each change into a Demo Ready status, with what would happen.
+  **On** hands over the changes seen after it was switched on. Changing the mode to Preview or On sets a new switch-on time. Every
+  change is audited as `CROCODIAL_DEMO_READY_SET`.
+* **What counts as a change:** a trigger on `crocodial_ext_leads` records a row in `crocodial_status_transitions` when the status
+  changes **into** one of the chosen statuses. Matching is trimmed and case-insensitive. A lead first seen already in Demo Ready counts
+  only when Crocodial changed it after the switch-on time.
+* **What does not count:** the backlog, re-mapping a status, switching lead import, the weekly full re-read, a change of letter case.
+* **Acting on it:** after each sync's reconciliation, the sync calls `croc_demo_ready_process` (service role) for the account:
+  * The CRM lead is found through the LINKED Crocodial link. Without a link, the change waits and is retried every 15 minutes; after 3
+    days it is closed as "No CRM lead".
+  * The lead must still be a lead, and its owner must be a Telecaller.
+  * Preview records which Business Associate would get it.
+  * On calls the existing `private.ba_sync_lead(lead, temperature, true)`. This gives one hand-over per lead, marked Demo required,
+    with a notification; it is audited as `CROCODIAL_DEMO_READY_HANDOVER`.
+  * A change seen in Preview is never acted on later. A change still waiting when the hand-over is switched Off is closed as "Switched off".
+* **Not changed:** the Business Associate books the demo with their own Schedule Demo, as today. A lead that Crocodial later moves
+  out of Demo Ready keeps its hand-over.
+* **Before the migration is run:** the sync's call fails quietly (`demoReady.error` in the run summary) and the panel cannot load.
+* **Tests:**
+  * `supabase/tests/croc_demo_ready_test.sql` (39 checks)
+  * the "Demo Ready" block in `crocodial_sync.test.ts`
+  * the "Crocodial Demo Ready" block of `api_integration.test.ts`
+  * `ui_demo_ready.test.mjs`

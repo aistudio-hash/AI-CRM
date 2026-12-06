@@ -222,3 +222,30 @@ the active department, never the Sales Department Heads: `sales_lead_assignees` 
   - `private.can_assign_customer_owner` from `20261220000200_department_head_leads.sql`;
   - `croc_refresh_capabilities` from `20270204000100_crocodial_scoped_refresh.sql`.
 - The new functions can stay unused.
+
+## The new menu (pull request 1.3, December 2026)
+
+The Sales Department Head's and Sales CEO's menu is `src/components/sales-head/salesHeadNav.ts` (`salesHeadMenu`): workspaces with tabs.
+
+| Workspace | Tabs (today's pages; every address is unchanged) |
+| --- | --- |
+| Home | Operations (CEO, first), Overview, International & Reseller (CEO supervising a unified department) |
+| Sales pipeline | Department leads (Lead List), My leads, My potential customers, My onboarding, My payment status |
+| Lead assignment | Import leads (Lead Assign and Sheet Upload were the same page), Field leads waiting (not CEO, until project 2), Calling lists (Telecaller Sheets) |
+| Crocodial | Department activity / Overview (CEO), My calls, My leads, Integration (CEO); only when there is something to show, a CEO always |
+| Field visits | Active visits |
+| Demos | Performance, Setup |
+| Quotations | |
+| Team tasks | Assign, Daily tasks, Work updates (badge) |
+| Team | Members and access, Telecallers, Telecaller performance, Business Associates (with the hand-overs held by Sales Executives), Team performance, Rankings, Internship reviews |
+| Reports and income | Sales reports, Daily reports, Department income, Incentive setup |
+| Sales settings | Lead tags (CEO), Welcome WhatsApp (not CEO), Service prices, Client notices |
+| Help | Chat, Notifications, Raise an issue |
+
+Phone tabs: Home · Leads · Assign · Crocodial · Team (Team tasks instead of Crocodial when there is no Crocodial).
+
+**Sales Team Leads** (`src/components/team-lead/teamLeadNav.ts`): Home, Sales pipeline (their own steps), Crocodial (when connected or leading connected
+people), Field visits, Team tasks; Selling: Quotations, Demos (performance), Team customers; Team: Members and access, Team performance,
+Telecaller performance, Incentive setup; Me: Daily reports; Help. Phone tabs: Home · Leads · Crocodial (Field visits without it) · Team · Tasks.
+Team Leads of other teams keep their menu until project 4. Known limit: the Team Lead dashboard still remembers its page in the browser
+(no page addresses yet), as before.
