@@ -513,3 +513,28 @@ API: `GET /ai-studio/tasks/:id/tests`; `POST /ai-studio/tasks/:id/test-cases` (2
 Before the migration the reads answer null and the writes say testing is not switched on.
 Tests: `supabase/tests/ai_studio_test_cases_test.sql`, `ai_studio_test_cases.test.ts`, `ui_ai_studio_tests.test.mjs`, the "AI Studio Phase 5b" block
 of `api_integration.test.ts`.
+
+## Evidence files of a test result (AI Studio developer management, Phase 5c; migration 20270414001500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16 ("Files").
+
+* **A file** (`ai_studio_test_evidence_files`) belongs to one recorded result (Phase 5b): a screenshot (PNG, JPEG, WebP) or a PDF, up to 5 MB,
+  at most 10 a result. A log is pasted into the result's output (5b), not attached: the server's content check refuses `text/plain` for every
+  upload today (see `docs/architecture/ARCHITECTURE_AUDIT.md` §5), and changing it would change the chat and ticket attachments too.
+* **Who adds:** only the person who recorded the result, while the task is open. Nobody adds files to someone else's result; the Team Lead and
+  the QA reviewer record their own result and attach to that. A file is only ever added: it is never replaced or deleted, like the result.
+* **Who reads:** whoever may open the task. Files are private (bucket `ai-studio-evidence`, no public address) and open through a link that works
+  for 2 minutes, issued only after the database allowed it.
+* **How a file is stored** (the same steps as the payment proofs): the database books the upload (it checks the person, the result, the type and
+  the size); the browser sends the file straight to storage with a signed, single-use link; the server then looks at the stored object (it
+  exists, its size, its first bytes match its type) before the database marks it ready (audit `AI_STUDIO_TEST_EVIDENCE_ADDED`). A refused or
+  abandoned upload is given up and its object removed. At most 10 uploads in progress a person an hour; one left pending for a day is given up.
+* **Screen:** under each result in the *Tests* section of the task window, its files (name, size, who added it, when) and, on the reader's own
+  results, "Add evidence". The database says which results the reader may add to (`canAddTo`). Before the migration no files are shown.
+
+API: `GET /ai-studio/tasks/:id/test-evidence` (`{ files, canAddTo }`), `POST /ai-studio/test-runs/:runId/evidence` `{ fileName, mimeType, sizeBytes }`
+(201, the signed upload), `POST /ai-studio/test-evidence/:fileId/complete`, `POST /ai-studio/test-evidence/:fileId/abort`,
+`GET /ai-studio/test-evidence/:fileId/url?action=view|download`. Before the migration the list answers null and the writes say evidence files are
+not switched on.
+Tests: `supabase/tests/ai_studio_test_evidence_test.sql`, `ai_studio_test_evidence.test.ts`, `ui_ai_studio_evidence.test.mjs`, the "AI Studio
+Phase 5c" block of `api_integration.test.ts`.

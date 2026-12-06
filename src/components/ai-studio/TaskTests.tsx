@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { FlaskConical } from 'lucide-react';
-import type { AiStudioTaskTests, AiStudioTaskType, AiStudioTestCase, AiStudioTestRun, AiStudioTestTemplate } from '../../../shared/contracts';
+import type { AiStudioTaskEvidence, AiStudioTaskTests, AiStudioTaskType, AiStudioTestCase, AiStudioTestRun, AiStudioTestTemplate } from '../../../shared/contracts';
 import { aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestRunSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
@@ -10,6 +10,8 @@ import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headP
 import { RESULT_LABEL, RESULT_TONE, RUN_EMPTY, RUN_RESULTS, countsText, isTests, needsFailure, needsReason, requiredText, runBody, runWho, summaryText,
   templatesFor, type RunDraft } from './testText';
 import { newRequestId } from './taskFieldsDraft';
+import { isEvidence } from './evidenceText';
+import { EvidenceContext, RunEvidence } from './TestEvidence';
 import { dateTimeText } from './ui';
 
 /**
@@ -47,6 +49,8 @@ const RunItem: React.FC<{ r: AiStudioTestRun; showCase?: boolean }> = ({ r, show
       {r.outputExcerpt && <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded bg-slate-50 p-2 font-mono text-[11px]" data-testid="test-run-output">{r.outputExcerpt}</pre>}
       {r.links.map(u => <p key={u} className="break-all">Link: <a href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{u}</a></p>)}
     </div>
+    {/* 20270414001500: its evidence files */}
+    <RunEvidence runId={r.id} />
   </li>
 );
 
@@ -340,12 +344,22 @@ export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | 
   }, [taskId]);
   // read again when the task changes (a move elsewhere in the window)
   useEffect(load, [load, version]);
+  // 20270414001500: the evidence files (null on an older database: no files are offered); read again after every recorded result
+  const [evidence, setEvidence] = useState<AiStudioTaskEvidence | null>(null);
+  const loadEvidence = useCallback(() => {
+    let live = true;
+    aiStudioApi.testEvidence(taskId).then(x => { if (live) setEvidence(isEvidence(x) ? x : null); }, () => { if (live) setEvidence(null); });
+    return () => { live = false; };
+  }, [taskId]);
+  const runCount = tests?.runCount ?? 0;
+  useEffect(loadEvidence, [loadEvidence, version, runCount]);
   if (error) return <ErrorBanner message={error} onRetry={load} />;
   if (!tests) return null;
   const done = (v: AiStudioTaskTests) => { setTests(v); setOpen(null); setTaskRun(false); onChanged?.(); };
   const required = requiredText(tests.summary);
   const taskRuns = tests.runs.filter(r => r.caseId === null);
   return (
+    <EvidenceContext.Provider value={{ data: evidence, reload: loadEvidence }}>
     <section className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="task-tests" aria-label="Tests">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-1.5 text-xs font-semibold text-slate-500"><FlaskConical className="h-3.5 w-3.5" aria-hidden /> Tests</h3>
@@ -395,5 +409,6 @@ export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | 
       )}
       {tests.runCount > tests.runs.length && <p className="text-xs text-slate-500">The latest {tests.runs.length} of {tests.runCount} results are shown.</p>}
     </section>
+    </EvidenceContext.Provider>
   );
 };

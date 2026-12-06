@@ -1390,6 +1390,12 @@ export const aiStudioController = {
   testCasesFromCriteria: (async ctx => ok(await svc(ctx).aiStudio.testCasesFromCriteria(ctx.params.id))) as Handler,
   recordTestRun: (async ctx => { const r = await svc(ctx).aiStudio.recordTestRun(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   testTemplates: (async ctx => ok(await svc(ctx).aiStudio.testTemplates())) as Handler,
+  // 20270414001500: evidence files of a test result
+  testEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.list(ctx.params.id))) as Handler,
+  beginEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.beginUpload(ctx.params.runId, ctx.req.body), 201)) as Handler,
+  completeEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.completeUpload(ctx.params.fileId))) as Handler,
+  abortEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.abortUpload(ctx.params.fileId))) as Handler,
+  evidenceUrl: (async ctx => ok(await svc(ctx).aiStudioEvidence.fileUrl(ctx.params.fileId, ctx.req.query))) as Handler,
   createTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.createTestTemplate(ctx.req.body), 201)) as Handler,
   updateTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.updateTestTemplate(ctx.params.templateId, ctx.req.body))) as Handler,
   createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,

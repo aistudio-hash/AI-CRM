@@ -17328,6 +17328,44 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio tests API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (only the person who recorded it adds files; no storage here)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 5c evidence task', taskType: 'FEATURE', dueDate: '2099-07-03',
+    clientRequestId: 'api-5c-request-0001' });
+  check(r.status === 201, 'AI Studio evidence API: a task', r);
+  const id5c = r.json.data.id as string;
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5c}/test-runs`, { result: 'PASSED', suite: 'unit', clientRequestId: 'api-5c-run-000001' });
+  check(r.status === 201, 'AI Studio evidence API: the assignee records a result', r);
+  const run5c = r.json.data.runId as string;
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id5c}/test-evidence`);
+  check(r.status === 200 && r.json.data.files.length === 0 && r.json.data.canAddTo.length === 1 && r.json.data.canAddTo[0] === run5c,
+    'AI Studio evidence API: no file yet; the assignee may add to their result', r);
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${id5c}/test-evidence`);
+  check(r.status === 200 && r.json.data.canAddTo.length === 0, 'AI Studio evidence API: the Team Lead reads, and adds to nothing', r);
+  r = await api('ail1', 'POST', `/ai-studio/test-runs/${run5c}/evidence`, { fileName: 'shot.png', mimeType: 'image/png', sizeBytes: 1000 });
+  check(r.status === 403, "AI Studio evidence API: nobody adds files to someone else's result", r);
+  r = await api('aim2', 'POST', `/ai-studio/test-runs/${run5c}/evidence`, { fileName: 'shot.png', mimeType: 'image/png', sizeBytes: 1000 });
+  check(r.status === 404, 'AI Studio evidence API: someone who may not open the task: not found', r);
+  r = await api('aim1', 'POST', `/ai-studio/test-runs/${run5c}/evidence`, { fileName: 'tool.exe', mimeType: 'application/x-msdownload', sizeBytes: 1000 });
+  check(r.status === 422, 'AI Studio evidence API: only a screenshot, a PDF or a text file', r);
+  r = await api('aim1', 'POST', `/ai-studio/test-runs/${run5c}/evidence`, { fileName: 'shot.png', mimeType: 'image/png', sizeBytes: 6 * 1024 * 1024 });
+  check(r.status === 422, 'AI Studio evidence API: at most 5 MB', r);
+  r = await api('aim1', 'POST', `/ai-studio/test-runs/${run5c}/evidence`, { fileName: 'shot.png', mimeType: 'image/png', sizeBytes: 1000, taskId: id5c });
+  check(r.status === 422, 'AI Studio evidence API: an unknown field is refused', r);
+  r = await api('aim1', 'POST', `/ai-studio/test-evidence/${run5c}/complete`, {});
+  check(r.status === 404, 'AI Studio evidence API: an upload that does not exist cannot be completed', r);
+  r = await api('aim1', 'GET', `/ai-studio/test-evidence/${run5c}/url`);
+  check(r.status === 404, 'AI Studio evidence API: a file that does not exist has no link', r);
+  r = await api('a', 'GET', `/ai-studio/tasks/${id5c}/test-evidence`);
+  check(r.status === 403, 'AI Studio evidence API: another department reads none', r);
+  r = await api(null, 'GET', `/ai-studio/tasks/${id5c}/test-evidence`);
+  check(r.status === 401, 'AI Studio evidence API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
