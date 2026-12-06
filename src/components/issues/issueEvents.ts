@@ -115,7 +115,7 @@ export function openFromNotification(n: { type: string; entityType: string | nul
     else openBugs();
     return true;
   }
-  // (20270411000900) the Managing Director's count of developer tickets past their escalation time: the reply targets on AI Studio's Projects page
+  // (20270412000900) the Managing Director's count of developer tickets past their escalation time: the reply targets on AI Studio's Projects page
   if (n.entityType === 'dev_bug_sla') { openAiStudio({ kind: 'project' }); return true; }
   // (20270413000100) a milestone someone was made responsible for: AI Studio's Projects page
   if (n.entityType === 'ai_studio_milestone') { openAiStudio({ kind: 'project' }); return true; }

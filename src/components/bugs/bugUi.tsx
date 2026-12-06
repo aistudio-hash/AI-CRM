@@ -91,7 +91,7 @@ const KIND_TEXT = (h: DevBug['history'][number]) => {
     return bits.join(' · ');
   }
   if (h.kind === 'STATUS') {
-    // 20270411000700: a duplicate names its original; a reopening says so
+    // 20270412000700: a duplicate names its original; a reopening says so
     const to = `Status: ${BUG_STATUS_LABEL[(d.to as DevBugStatus) ?? 'PENDING'] ?? d.to}`;
     if (d.to === 'DUPLICATE' && d.duplicateOf) return `${to} of ${d.duplicateOf}`;
     return (h.data as { reopened?: boolean }).reopened ? `Reopened · ${to}` : to;
@@ -102,7 +102,7 @@ const KIND_TEXT = (h: DevBug['history'][number]) => {
     const changed = Object.keys(c).map(k => names[k] ?? k);
     return changed.length ? `Triaged · ${changed.join(', ')} changed` : 'Triaged';
   }
-  // 20270411000800: the tasks that do the work (developers only)
+  // 20270412000800: the tasks that do the work (developers only)
   if (h.kind === 'TASK_LINKED') return `Task linked · ${(h.data as { taskKey?: string }).taskKey ?? 'a task'}`;
   if (h.kind === 'TASK_UNLINKED') return `Task unlinked · ${(h.data as { taskKey?: string }).taskKey ?? 'a task'}`;
   if (h.kind === 'TASKS_DONE') return 'All linked tasks are completed';

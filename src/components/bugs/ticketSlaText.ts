@@ -1,7 +1,7 @@
 import type { DevBugSlaBrief, DevBugSlaState, DevBugSlaTargetKey } from '../../../shared/contracts';
 
 /**
- * Phase 3c (20270411000900): the words for the reply targets. Every number is working time (the hours the Managing Director set,
+ * Phase 3c (20270412000900): the words for the reply targets. Every number is working time (the hours the Managing Director set,
  * 10:00 to 19:00 India time on working days to start with), never clock time: "2 h" can span a night.
  */
 export const SLA_TARGET_LABEL: Record<DevBugSlaTargetKey, string> = {
