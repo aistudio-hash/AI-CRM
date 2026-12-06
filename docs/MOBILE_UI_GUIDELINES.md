@@ -136,8 +136,10 @@ The colour values of each token are now set per theme: see *Light and Dark Mode*
 
 Every staff screen has a **Light Mode** and a **Dark Mode**; *Colour themes* below adds more themes of each kind and the picker. The
 table shows Cream & Orange and Premium Blue. The sun / moon button in the top bar (`ThemeToggle` in
-`src/components/layout/shell.tsx`, also in the department `Header.tsx`) switches the whole CRM at once with a short colour fade (none when
-the device asks for reduced motion). The client portal (`/client`), public booking and set-password pages keep their own look.
+`src/components/layout/shell.tsx`, also in the department `Header.tsx`) switches the whole CRM at once with one smooth crossfade of the whole
+screen (a View Transition, 0.42 s: the browser fades a picture of the old theme into the new one, so long pages and phones switch as
+smoothly as short ones; the elements' own colour transitions are paused meanwhile). It is instant when the device asks for reduced motion
+or in a browser without View Transitions. The client portal (`/client`), public booking and set-password pages keep their own look.
 
 | | Light Mode | Dark Mode |
 | --- | --- | --- |
