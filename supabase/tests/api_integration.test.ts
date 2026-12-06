@@ -16247,6 +16247,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 1a audit fixes (migration 20270410000100): the quick bug status change checks the version; a comment bumps it; the reporter's
+// list has no developer names.
+// ---------------------------------------------------------------------------
+{
+  const dev1 = deliveryMember as string;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, false) on conflict (profile_id) do nothing`, [dev1]);
+  tokens.set('adfd1', tokenFor(dev1));
+  try {
+    let r = await api('a', 'POST', '/bugs', { title: 'ADFX Filter resets', description: 'The customer filter resets after saving a note.', attachmentIds: [], clientRequestId: 'adfx-key-0001' });
+    check(r.status === 201, 'audit fixes API: a bug is reported', r);
+    const bugId = r.json.data.id as string;
+    r = await api('adfd1', 'GET', `/bugs/${bugId}`);
+    const v0 = r.json.data.version as number;
+    check(r.status === 200 && Number.isInteger(v0), 'audit fixes API: the developer opens it with its version', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/comment`, { note: 'Probably the list state is not kept.' });
+    check(r.status === 200 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 });
+    check(r.status === 409, 'audit fixes API: a status change from the screen loaded before the comment is refused', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 + 1 });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS', 'audit fixes API: with the current version it is saved', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'TESTING' });
+    check(r.status === 200 && r.json.data.status === 'TESTING', 'audit fixes API: without a version it works as before', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'TESTING', expectedVersion: 0 });
+    check(r.status === 422, 'audit fixes API: a version below 1 is refused by validation', r);
+    r = await api('a', 'GET', '/bugs/mine?status=TESTING');
+    const mine = (r.json.data ?? []).find((b: any) => b.id === bugId);
+    check(r.status === 200 && mine && !('contributors' in mine) && !('lastUpdateBy' in mine), 'audit fixes API: the reporter filters by Testing and sees no developer names', r);
+  } finally {
+    await db.query(`delete from public.dev_bugs where title like 'ADFX %'`);
+    await db.query(`delete from public.dev_team_members where profile_id = $1`, [dev1]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
