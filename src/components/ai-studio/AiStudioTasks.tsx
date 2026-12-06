@@ -31,6 +31,7 @@ import { TaskSignoff } from './TaskSignoff';
 import { CancelTaskForm, CancelledBanner } from './TaskCancel';
 import { cancelHistoryLabel } from './taskCancelText';
 import { TaskTests } from './TaskTests';
+import { HandoverDetails, TaskHandover } from './TaskHandover';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
@@ -144,6 +145,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'view' && <TaskTickets taskId={task.id} />}
           {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
+          {mode === 'view' && <TaskHandover task={task} onChanged={workChanged} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign || task.canCancel) && (
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
@@ -180,6 +182,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
                     {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? linkChange(h.details) ?? planChange(h.details) ?? 'Task changed'
                       : h.kind === 'BLOCKER' ? blockerLabel(h.details)
                       : h.kind === 'CONTRIBUTION' ? 'Note'
+                      : h.kind === 'HANDOVER' ? `Handover${h.details && typeof h.details.agent === 'string' ? ` · ${h.details.agent}` : ''}`
                       : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
                       : h.kind === 'REOPENED' ? `Reopened · ${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
                       : h.kind === 'CANCELLED' ? cancelHistoryLabel(h.details, h.stageFrom, h.stageTo)
@@ -188,6 +191,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
                     <span className="font-normal text-slate-500"> · {h.authorName ?? 'Someone'} · {dateTimeText(h.createdAt)}</span>
                   </div>
                   {h.note && <p className="text-slate-600 whitespace-pre-wrap">{h.note}</p>}
+                  {h.kind === 'HANDOVER' && <HandoverDetails details={h.details} />}
                 </li>
               ))}
             </ol>

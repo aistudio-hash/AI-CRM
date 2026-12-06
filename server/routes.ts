@@ -459,6 +459,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/blockers', handler: aiStudio.raiseBlocker },
   { method: 'POST', path: '/ai-studio/blockers/:blockerId/resolve', handler: aiStudio.resolveBlocker },
   { method: 'POST', path: '/ai-studio/tasks/:id/notes', handler: aiStudio.addTaskNote },
+  { method: 'POST', path: '/ai-studio/tasks/:id/handover', handler: aiStudio.addHandover },
   { method: 'GET', path: '/ai-studio/tasks-helping', handler: aiStudio.tasksHelping },
   { method: 'POST', path: '/ai-studio/tasks/:id/links', handler: aiStudio.linkTask },
   { method: 'DELETE', path: '/ai-studio/links/:linkId', handler: aiStudio.unlinkTask },

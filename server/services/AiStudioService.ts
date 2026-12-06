@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -12,7 +12,7 @@ import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
   aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTaskCancelSchema, aiStudioTaskRestoreSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
-  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
+  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema, aiStudioHandoverSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema, aiStudioQaDecisionSchema, aiStudioCompletionRequestSchema, aiStudioCompletionDecisionSchema,
@@ -84,6 +84,7 @@ export class AiStudioService {
     return this.repo.resolveBlocker(parse(uuidSchema, blockerId), parse(aiStudioBlockerResolveSchema, body ?? {}));
   }
   addTaskNote(id: string, body: unknown): Promise<AiStudioTaskNoteSaved> { return this.repo.addTaskNote(parse(uuidSchema, id), parse(aiStudioTaskNoteSchema, body)); }
+  addHandover(id: string, body: unknown): Promise<AiStudioHandoverSaved> { return this.repo.addHandover(parse(uuidSchema, id), parse(aiStudioHandoverSchema, body)); }
   tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
   linkTask(id: string, body: unknown): Promise<AiStudioTaskLinked> { return this.repo.linkTask(parse(uuidSchema, id), parse(aiStudioTaskLinkSchema, body)); }
   unlinkTask(linkId: string): Promise<{ removed: boolean }> { return this.repo.unlinkTask(parse(uuidSchema, linkId)); }

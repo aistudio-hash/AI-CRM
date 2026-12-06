@@ -9876,3 +9876,11 @@ export interface AiStudioPersonView {
   performance: { id: string; periodStart: string; periodEnd: string; score: number | null; rating: number | null }[];
 }
 export interface AiStudioAttentionPage { kind: AiStudioAttentionKind; total: number; offset: number; items: AiStudioAttentionItem[]; nextOffset: number | null }
+
+// AI Studio developer management, Phase 10a: a handover left on a task (20270414002800). Stored as a HANDOVER entry of the task's history;
+// its details are these fields (an empty one is left out).
+export interface AiStudioHandoverDetails {
+  agent?: string; plan?: string; summary: string; done?: string; pending?: string; files?: string; decisions?: string; tests?: string; blockers?: string;
+  nextStep: string; links?: string[];
+}
+export interface AiStudioHandoverSaved { id: string; duplicate: boolean }
