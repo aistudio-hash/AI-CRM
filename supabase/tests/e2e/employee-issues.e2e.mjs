@@ -7,6 +7,10 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -52,14 +56,8 @@ const login = async (email, viewport, ready = 'nav button') => {
 };
 const wait = async (p, sel, m, t = 12000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
 const gone = async (p, sel, m, t = 12000) => { current = p; await p.waitForSelector(sel, { state: 'detached', timeout: t }).catch(() => fail(m)); };
-const narrow = p => (p.viewportSize()?.width ?? 1440) < 1024;
-const menuItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if (narrow(p)) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 400)); }
-  // the dashboards' own menus are buttons inside <nav>; the HR department's menu is a plain list of buttons
-  const dash = menuItem(p, label);
-  if (await dash.count()) await dash.click(); else await p.getByRole('button', { name: label, exact: true }).first().click();
-};
+// the new menus name pages differently ("Raise an issue"): menuMap.mjs opens them, and the HR department's own side menu too
+const menu = (p, label) => openPage(p, label);
 const navLabels = async p => (await p.locator('button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
 const openRaise = async p => { await menu(p, 'Raise an Issue'); await wait(p, '[data-testid="raise-issue-page"]', 'the Raise an Issue page did not open'); };
 // the meeting request to HR: Meetings > HR meeting requests (it used to be on Raise an Issue)
@@ -90,15 +88,15 @@ const hrDept = (await q(`select id from departments where slug = 'hr'`))[0].id;
 const hrTeam = (await q(`select id from teams where department_id = $1 order by created_at limit 1`, [hrDept]))[0].id;
 const HR_HEAD = 'hr.head.issues@amuwa.com', HR_MEMBER = 'hr.member.issues@amuwa.com';
 PASSWORDS[HR_HEAD] = secret(); PASSWORDS[HR_MEMBER] = secret();
-await api(sa, 'POST', '/users', { email: HR_HEAD, fullName: 'Hema Head', password: PASSWORDS[HR_HEAD], role: 'DEPARTMENT_HEAD', departmentId: hrDept });
-await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam });
+await api(sa, 'POST', '/users', { email: HR_HEAD, fullName: 'Hema Head', password: PASSWORDS[HR_HEAD], role: 'DEPARTMENT_HEAD', departmentId: hrDept, details: hrDetails('HR Admin Head') });
+await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam, details: hrDetails('HR Assistant') });
 const hrMemberId = await idOf(HR_MEMBER);
 ok('HR accounts exist (an HR Department Head and an HR Team Member)');
 
 // ------------------------------------------------------------------ 1. the Team Member: Raise an Issue
 const TM = await login('rahul@amuwa.com');
 let labels = await navLabels(TM);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Team Member has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Team Member has "Raise an Issue" in the sidebar');
 await expect(!labels.some(l => /Employee Issues|Meeting Requests/.test(l)), 'and no HR section');
 await openRaise(TM);
 await expect(await recipients(TM) === RECIPIENTS, 'the page offers two recipients: HR or the Developer Team (no meeting request)');
@@ -171,7 +169,7 @@ await TM.screenshot({ path: `${OUT}/issues-2-meeting-desktop.png`, fullPage: tru
 // ------------------------------------------------------------------ 3. the Team Lead and the Department Head use the same page
 const TL = await login('lead@amuwa.com');
 labels = await navLabels(TL);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Team Lead has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Team Lead has "Raise an Issue" in the sidebar');
 await openRaise(TL);
 await expect(await recipients(TL) === RECIPIENTS, 'the Team Lead has the same two recipients');
 await TL.locator('#issue-title').fill(`Payroll amount ${tag}`);
@@ -195,7 +193,7 @@ ok(`the Team Lead raised an issue (${ref2}) and requested a meeting (${mref2})`)
 
 const DH = await login('dh@amuwa.com');
 labels = await navLabels(DH);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Department Head has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Department Head has "Raise an Issue" in the sidebar');
 await openRaise(DH);
 await expect(await recipients(DH) === RECIPIENTS, 'the Department Head has the same two recipients');
 await DH.locator('#issue-title').fill(`Meeting room booking ${tag}`);
@@ -221,7 +219,7 @@ await expect((await q(`select count(*)::int n from employee_issues`))[0].n === 3
 const HR = await login(HR_HEAD, undefined, 'button:has-text("Employee Issues")');
 labels = await navLabels(HR);
 await expect(labels.includes('Employee Issues') && labels.includes('Meeting Requests') && labels.indexOf('Employee Issues') !== labels.indexOf('Meeting Requests'), 'the HR sidebar has two separate items: Employee Issues and Meeting Requests');
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'and a Raise an Issue item (report to the Developer Team, the employee issues received)');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'and a Raise an Issue item (report to the Developer Team, the employee issues received)');
 await menu(HR, 'Employee Issues');
 await wait(HR, '[data-testid="employee-issues-page"]', 'the Employee Issues page did not open');
 await wait(HR, '[data-testid="issue-row"]', 'the issue table is empty');
