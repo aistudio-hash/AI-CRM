@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones
 } from 'lucide-react';
 
 /**
@@ -16,7 +16,9 @@ import {
 export type WorkspaceId =
   | 'home' | 'pipeline' | 'demos' | 'crocodial' | 'field-visits' | 'my-tasks' | 'customers' | 'follow-ups' | 'quotations' | 'project-scope'
   | 'calendar' | 'subscriptions' | 'invoices' | 'service-delivery' | 'daily-reports' | 'demo-languages' | 'chat' | 'notifications'
-  | 'raise-issue' | 'settings' | 'add-lead';
+  | 'raise-issue' | 'settings' | 'add-lead'
+  // Telecaller (pull request 1.2)
+  | 'calling-lists' | 'my-leads' | 'my-performance';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -41,5 +43,9 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   notifications: { label: 'Notifications', segment: 'notifications', icon: Bell },
   'raise-issue': { label: 'Raise an issue', segment: 'raise-issue', icon: LifeBuoy },
   settings: { label: 'Settings', segment: 'settings', icon: Settings },
-  'add-lead': { label: 'Add lead', segment: 'add-lead', icon: Plus }
+  'add-lead': { label: 'Add lead', segment: 'add-lead', icon: Plus },
+  // the contact sheets a Department Head gives a Telecaller to call (was "Tasks" on the Telecaller's menu)
+  'calling-lists': { label: 'Calling lists', segment: 'calling-lists', icon: PhoneOutgoing },
+  'my-leads': { label: 'My leads', segment: 'my-leads', icon: Target },
+  'my-performance': { label: 'My performance', segment: 'my-performance', icon: Headphones }
 };
