@@ -64,7 +64,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
   const [nonce, setNonce] = useState(0);
   const dept = departments.find(d => d.id === 'ai-studio');
   useOpenChatRequest(useCallback(() => setPage('chat'), []));
-  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); setPage(d.kind === 'task' ? 'tasks' : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly' : 'reports'); }, []));
+  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); setPage(d.kind === 'task' ? 'tasks' : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly' : d.kind === 'kb-link' || d.kind === 'kb-learning' ? 'knowledge' : 'reports'); }, []));
 
   const items = [
     { id: 'command', label: 'Command Centre', icon: Radar },

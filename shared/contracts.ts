@@ -8244,7 +8244,9 @@ export interface SheetSyncResult {
   logins: { row?: number; email: string; created: boolean; mail: 'SENT' | 'NOT_SENT'; detail?: string }[];
 }
 /** Global search (Ctrl / Cmd + K): the kinds of records the database may return (public.global_search). */
-export const SEARCH_RECORD_TYPES = ['employee', 'customer', 'lead', 'meeting', 'ticket', 'department', 'notice', 'ai_studio_task', 'ai_studio_project', 'ai_studio_report'] as const;
+export const SEARCH_RECORD_TYPES = ['employee', 'customer', 'lead', 'meeting', 'ticket', 'department', 'notice', 'ai_studio_task', 'ai_studio_project', 'ai_studio_report',
+  // 20270414003000: the AI Studio knowledge base
+  'ai_studio_doc', 'ai_studio_learning'] as const;
 export type SearchRecordType = (typeof SEARCH_RECORD_TYPES)[number];
 export interface SearchRecord {
   type: SearchRecordType;

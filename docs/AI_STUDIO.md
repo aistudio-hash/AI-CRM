@@ -783,7 +783,13 @@ Managing Director's workspace, the Department Head's, Team Lead's and Team Membe
   lead, its assignees, the Department Head, the Managing Director). Anyone in AI Studio adds; the author changes or removes their own, a Team
   Lead, the Department Head or the Managing Director any (a seeded link: only they). Removing archives; nothing is deleted. Another
   department is refused.
-* Not built yet: the knowledge base in the CRM's global search (§26; `global_search` is shared by every page, so it is a separate change).
+* **In the CRM's search (Phase 10c; migration 20270414003000).** Ctrl / Cmd + K finds the knowledge base's documents (by title, description,
+  path or address) and learnings (by title, problem, solution, lessons or task key) for the people who may read them, with the same rules
+  (`private.search_ai_studio_knowledge`; nothing archived; a project's entry only for those who see the project; nothing for another
+  department). They are the last two groups, after every earlier one. A result is a kind and an id only: a document opens the Knowledge Base
+  on that one document (read again by its id, so the server checks it again; *Show all documents* goes back to the list), a learning opens
+  on the Learnings tab with its window open. One that is gone says so. Tests: `ai_studio_knowledge_search_test.sql`,
+  `ai_studio_knowledge_search.test.ts`, `ui_ai_studio_knowledge_search.test.mjs`, the "AI Studio Phase 10c" block of `api_integration.test.ts`.
 * API: `GET/POST /ai-studio/knowledge/links`, `PATCH /ai-studio/knowledge/links/:id`, `POST /ai-studio/knowledge/links/:id/archive`,
   `GET/POST /ai-studio/knowledge/learnings`, `GET/PATCH /ai-studio/knowledge/learnings/:id`, `POST /ai-studio/knowledge/learnings/:id/archive`.
   Tests: `supabase/tests/ai_studio_knowledge_test.sql`, `ai_studio_knowledge.test.ts`, `ui_ai_studio_knowledge.test.mjs`, the "AI Studio

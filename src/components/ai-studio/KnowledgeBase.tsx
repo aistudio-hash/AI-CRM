@@ -12,6 +12,7 @@ import {
   countText, emptyKbLink, emptyLearning, kbHref, kbLinkForm, kbLinkPayload, LEARNING_FIELDS, learningForm, learningPayload, offersLearning,
   type KbLinkForm, type LearningForm
 } from './knowledgeText';
+import { peekPendingAiStudio, usePendingAiStudio } from './aiStudioEvents';
 import { newRequestId } from './taskFieldsDraft';
 import { dateText, useLoad } from './ui';
 
@@ -25,7 +26,8 @@ const smallBtn = 'inline-flex items-center gap-1 rounded-md border border-slate-
 const tabCls = (on: boolean) => `px-3 py-1.5 rounded-lg text-sm font-semibold ${on ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`;
 
 export const KnowledgeBase: React.FC = () => {
-  const [tab, setTab] = useState<'links' | 'learnings'>('links');
+  // (20270414003000) a learning found by the CRM's search opens on the Learnings tab
+  const [tab, setTab] = useState<'links' | 'learnings'>(() => (peekPendingAiStudio('kb-learning') ? 'learnings' : 'links'));
   return (
     <div className="space-y-4" data-testid="knowledge-base">
       <PageTitle title="Knowledge Base" subtitle="Links to the documents the team works from, and what was learned on past work." />
@@ -88,7 +90,10 @@ const SearchBar: React.FC<{ label: string; onSearch: (q: string) => void; childr
 const LinksTab: React.FC = () => {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
-  const list = usePaged<AiStudioKbLink>(offset => aiStudioApi.kbLinks({ q, category, offset }), [q, category]);
+  // (20270414003000) a document found by the CRM's search: that one only (read again from the server, which checks it), until "Show all"
+  const found = usePendingAiStudio('kb-link');
+  const [only, setOnly] = useState<string | null>(found);
+  const list = usePaged<AiStudioKbLink>(offset => aiStudioApi.kbLinks({ q, category, offset, ...(only ? { id: only } : {}) }), [q, category, only]);
   const [editing, setEditing] = useState<AiStudioKbLink | 'new' | null>(null);
   const archive = async (l: AiStudioKbLink) => {
     if (!window.confirm(`Remove "${l.title}" from the knowledge base? It is kept, but no longer listed.`)) return;
@@ -97,10 +102,16 @@ const LinksTab: React.FC = () => {
   if (list.page === null) return <p className="text-sm text-slate-500" data-testid="kb-off">The knowledge base is not switched on yet.</p>;
   return (
     <div className="space-y-3" data-testid="kb-links">
-      <SearchBar label="Search the documents" onSearch={setQ}>
+      {only && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm text-indigo-900" data-testid="kb-found">
+          <span>The document you searched for.</span>
+          <button type="button" className={smallBtn} onClick={() => setOnly(null)}>Show all documents</button>
+        </div>
+      )}
+      <SearchBar label="Search the documents" onSearch={v => { setOnly(null); setQ(v); }}>
         <div>
           <label htmlFor="kb-category" className="sr-only">Category</label>
-          <select id="kb-category" className={fieldCls} value={category} onChange={e => setCategory(e.target.value)}>
+          <select id="kb-category" className={fieldCls} value={category} onChange={e => { setOnly(null); setCategory(e.target.value); }}>
             <option value="">Every category</option>
             {AI_STUDIO_KB_CATEGORIES.map(c => <option key={c} value={c}>{AI_STUDIO_KB_CATEGORY_LABELS[c]}</option>)}
           </select>
@@ -111,7 +122,9 @@ const LinksTab: React.FC = () => {
         <button type="button" className={primaryBtn} onClick={() => setEditing('new')}><Plus className="h-4 w-4" aria-hidden="true" /> Add a link</button>
       </div>
       {list.error && <ErrorBanner message={list.error} onRetry={list.reload} />}
-      {list.page && list.items.length === 0 && <p className="text-sm text-slate-500" data-testid="kb-empty">No document matches.</p>}
+      {list.page && list.items.length === 0 && (
+        <p className="text-sm text-slate-500" data-testid="kb-empty">{only ? 'This document is no longer in the knowledge base, or you cannot see it.' : 'No document matches.'}</p>
+      )}
       <ul className="space-y-2">
         {list.items.map(l => {
           const href = kbHref(l);
@@ -215,7 +228,9 @@ const LinkDialog: React.FC<{ link: AiStudioKbLink | null; onClose: () => void; o
 const LearningsTab: React.FC = () => {
   const [q, setQ] = useState('');
   const list = usePaged<AiStudioLearningSummary>(offset => aiStudioApi.learnings({ q, offset }), [q]);
-  const [open, setOpen] = useState<string | null>(null);
+  // (20270414003000) a learning found by the CRM's search opens at once (its dialog reads it from the server, which checks it)
+  const found = usePendingAiStudio('kb-learning');
+  const [open, setOpen] = useState<string | null>(found);
   const [writing, setWriting] = useState(false);
   if (list.page === null) return <p className="text-sm text-slate-500" data-testid="kb-off">The knowledge base is not switched on yet.</p>;
   return (
