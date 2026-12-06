@@ -369,7 +369,7 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
 
 * **Columns** over the task's development stage: Backlog · Assigned · In development (with Planning) · Code review · Testing · Release (Ready
   for release and Deployed) · Done (the last 14 days). Cancelled tasks are not on the board. A task without a type is on the board in its
-  stage too; it has no moves (it keeps the progress form). The Backlog column stays empty until tasks without an assignee exist (D13, Phase 4c).
+  stage too; it has no moves (it keeps the progress form). The Backlog column stays empty until tasks without an assignee exist (D13, Phase 4d).
 * **Who reads**: whoever sees the project (as the plan); anyone else gets "not found", another department "forbidden". **The cards** are the
   tasks the reader may open (the task window's rule, so a reviewer on a task sees its card); the others are counted (*2 you cannot open*),
   never named. The people offered as a filter are the assignees of those cards.
@@ -389,3 +389,30 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
 API: `GET /ai-studio/projects/:id/board?sprint=&assignee=&type=&priority=&blocked=&overdue=&limits=TESTING:100` (read only; moves are
 `POST /ai-studio/tasks/:id/move`). Tests: `supabase/tests/ai_studio_board_test.sql`, `ai_studio_board.test.ts`, `ui_ai_studio_board.test.mjs`,
 the "AI Studio Phase 4b" block of `api_integration.test.ts`.
+
+## Workload and capacity (AI Studio developer management, Phase 4c; migration 20270414001100)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §11.3, §18.
+
+* **Who is listed** (decided by the database, plan §18): a Team Member themselves; a Team Lead themselves and their team's members (members
+  whose manager they are, in their team); the Managing Director and the Department Head every active Team Lead and Team Member of AI Studio.
+  The Managing Director and the Department Head appear themselves only when they have open tasks. Another department is refused.
+* **Open work** per person: open tasks (not completed, not cancelled), by stage, overdue, blocked (an open blocker), on hold, without a due
+  date, and the remaining estimate of all of it (estimate × (1 − progress)). The counts include every open task of the person, also tasks
+  another Team Lead gave them. **The next deadlines** (at most three, most urgent first) are only tasks the reader may open.
+* **The window**: from today, 7 days, 2 weeks (the default), 4 or 8 weeks (at most 9 weeks; the database checks it). The capacity counts
+  from today: the days gone are gone.
+* **Capacity** = the working days left in the window (`private.office_working_day`: Sundays and the office holidays are not), minus approved
+  leave (a half day counts half; a request not yet approved does not), × the hours of a working day (7 to start with; the Managing Director
+  changes it, 1 to 12 in half hours, audited as `AI_STUDIO_WORKLOAD_SETTINGS_CHANGED` with before and after).
+* **Effort due** = the remaining estimate of the open tasks due by the end of the window (overdue ones included). Tasks without an
+  estimate are counted and shown, never guessed: the effort is a range whose high end counts each of them at the average estimate.
+* **The load** is judged only when at least 70% of the tasks due carry an estimate: *Over capacity* (the estimated effort alone is more
+  than the capacity), *May be over* (it would be with the unestimated tasks at the average), *Fits*; otherwise *Not enough estimates*;
+  *Nothing due* when nothing is. Never from task counts.
+* **Screen**: the *Workload and capacity* card on AI Studio's Projects page (Project Management, and the Team Lead's and Team Member's
+  Projects), with the window chooser and, for the Managing Director, the hours of a working day. Before the migration the card is not shown.
+
+API: `GET /ai-studio/workload?from=YYYY-MM-DD&to=YYYY-MM-DD` (read only), `PATCH /ai-studio/workload/settings` `{ hoursPerDay }`
+(Managing Director). Tests: `supabase/tests/ai_studio_workload_test.sql`, `ai_studio_workload.test.ts`, `ui_ai_studio_workload.test.mjs`,
+the "AI Studio Phase 4c" block of `api_integration.test.ts`.

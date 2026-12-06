@@ -13,6 +13,7 @@ import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
 import { TypeRulesCard } from './TaskStages';
 import { TicketSlaCard } from './TicketSlaCard';
+import { WorkloadCard } from './WorkloadCard';
 import { ProjectPlan } from './ProjectPlan';
 import { ProjectBoard } from './ProjectBoard';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
@@ -85,6 +86,7 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
             boardFor={boardFor} onBoard={id => setBoardFor(boardFor === id ? '' : id)} />)}
       {boardFor && list.some(p => p.id === boardFor) && <ProjectBoard key={boardFor} projectId={boardFor} onClose={() => setBoardFor('')} />}
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
+      <WorkloadCard />
       {onOpenTasks && list.length > 0 && <button type="button" className={primaryBtn} onClick={onOpenTasks}>Open My Tasks</button>}
       {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setAssigned(true); setVersion(v => v + 1); }} />}
     </div>
@@ -331,6 +333,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
+      {/* 20270414001100: workload and capacity of the people the reader may see (the Managing Director sets the hours of a day) */}
+      <WorkloadCard />
       {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
       <TicketSlaCard />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}

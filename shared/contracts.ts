@@ -9341,6 +9341,55 @@ export interface AiStudioBoard {
   filters: AiStudioBoardFilters;
 }
 
+// AI Studio Phase 4c (migration 20270414001100): workload and capacity
+/** NONE: nothing due in the window; UNKNOWN: fewer than 70% of the tasks due carry an estimate (the load is not judged) */
+export type AiStudioLoad = 'NONE' | 'UNKNOWN' | 'OK' | 'MAYBE_OVER' | 'OVER';
+export interface AiStudioDeadline {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  dueDate: string;
+  devStage: AiStudioDevStage | null;
+  overdue: boolean;
+}
+export interface AiStudioCapacityPerson {
+  id: string;
+  name: string;
+  role: string;
+  self: boolean;
+  /** a Team Member's team ("…'s team"); null for a Team Lead */
+  team: string | null;
+  /** every open task of theirs (also tasks the reader may not open: counted only) */
+  open: number;
+  stages: Partial<Record<AiStudioDevStage, number>>;
+  overdue: number;
+  onHold: number;
+  blocked: number;
+  undated: number;
+  /** estimate × (1 − progress) of all their open work */
+  remainingHours: number;
+  /** open tasks due by the end of the window (overdue ones included) */
+  dueInWindow: number;
+  unestimated: number;
+  /** % of the tasks due that carry an estimate; null when nothing is due */
+  estimatedShare: number | null;
+  /** the estimated effort of the tasks due; the high end counts each unestimated task at the average estimate */
+  effortHours: number;
+  effortHighHours: number;
+  workingDays: number;
+  leaveDays: number;
+  capacityHours: number;
+  load: AiStudioLoad;
+  /** at most three, only tasks the reader may open */
+  nextDeadlines: AiStudioDeadline[];
+}
+export interface AiStudioCapacity {
+  from: string;
+  to: string;
+  hoursPerDay: number;
+  canEditSettings: boolean;
+  people: AiStudioCapacityPerson[];
+}
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {

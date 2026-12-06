@@ -1,6 +1,6 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -94,6 +94,15 @@ export const aiStudioApi = {
   plan: (projectId: string) => api.get<AiStudioPlan | null>(`/ai-studio/projects/${projectId}/plan`),
   /** 20270414001000: the board of a project with its filters (the query string of boardQuery); null on an older database. */
   board: (projectId: string, query: string) => api.get<AiStudioBoard | null>(`/ai-studio/projects/${projectId}/board${query ? `?${query}` : ''}`),
+  /** 20270414001100: workload and capacity of the people the reader may see in a window (two weeks from today by default); null on an older database. */
+  workload: (from?: string, to?: string) => {
+    const q = new URLSearchParams();
+    if (from) q.set('from', from);
+    if (to) q.set('to', to);
+    const qs = q.toString();
+    return api.get<AiStudioCapacity | null>(`/ai-studio/workload${qs ? `?${qs}` : ''}`);
+  },
+  saveWorkloadSettings: (hoursPerDay: number) => api.patch<{ hoursPerDay: number }>('/ai-studio/workload/settings', { hoursPerDay }),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
   setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),
