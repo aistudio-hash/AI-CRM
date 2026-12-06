@@ -5463,3 +5463,76 @@ export const aiStudioHandoverSchema = z
   })
   .strict();
 export type AiStudioHandoverInput = z.infer<typeof aiStudioHandoverSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 10b: the knowledge base (links, not copies) and learnings (20270414002900, plan §26).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_KB_CATEGORIES = ['PROJECT_DOCS', 'ARCHITECTURE', 'CODING_STANDARDS', 'DATABASE', 'SECURITY', 'TESTING', 'TROUBLESHOOTING',
+  'KNOWN_ISSUES', 'ADRS', 'GUIDES', 'RUNBOOKS', 'LEARNINGS', 'AGENT_INSTRUCTIONS'] as const;
+export const AI_STUDIO_KB_CATEGORY_LABELS: Record<(typeof AI_STUDIO_KB_CATEGORIES)[number], string> = {
+  PROJECT_DOCS: 'Project documents', ARCHITECTURE: 'Architecture', CODING_STANDARDS: 'Coding standards', DATABASE: 'Database', SECURITY: 'Security',
+  TESTING: 'Testing', TROUBLESHOOTING: 'Troubleshooting', KNOWN_ISSUES: 'Known issues', ADRS: 'Decision records', GUIDES: 'Guides', RUNBOOKS: 'Runbooks',
+  LEARNINGS: 'Learnings', AGENT_INSTRUCTIONS: 'AI agent instructions'
+};
+const aiStudioKbOptional = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v === null ? undefined : v),
+    z.string({ invalid_type_error: `Write the ${label} as text.` }).trim().max(max, `The ${label} is too long (at most ${max} characters).`).optional());
+export const aiStudioKbLinkSchema = z
+  .object({
+    title: z.string({ required_error: 'Give the link a title (3 to 200 characters).' }).trim()
+      .min(3, 'Give the link a title (3 to 200 characters).').max(200, 'Give the link a title (3 to 200 characters).'),
+    category: z.enum(AI_STUDIO_KB_CATEGORIES, { errorMap: () => ({ message: 'Choose one of the categories.' }) }),
+    url: aiStudioKbOptional(500, 'web address')
+      .refine(v => v === undefined || /^https?:\/\/[^\s<>"]+$/i.test(v), 'The web address starts with http:// or https:// (at most 500 characters).'),
+    repoPath: aiStudioKbOptional(300, 'repository path')
+      .refine(v => v === undefined || (/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*\/?$/.test(v) && !/(^|\/)\.\.(\/|$)/.test(v)),
+        'Write the path from the top of the repository, like docs/engineering/DATABASE_GUIDE.md.'),
+    description: aiStudioKbOptional(1000, 'description'),
+    projectId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional())
+  })
+  .strict()
+  .refine(v => (v.url === undefined) !== (v.repoPath === undefined), { message: 'Give either a web address or a path in the repository.', path: ['url'] });
+export type AiStudioKbLinkInput = z.infer<typeof aiStudioKbLinkSchema>;
+export const aiStudioKbQuerySchema = z
+  .object({
+    q: z.string().trim().max(100, 'Search with at most 100 characters.').optional(),
+    category: z.enum(AI_STUDIO_KB_CATEGORIES, { errorMap: () => ({ message: 'Choose one of the categories.' }) }).optional(),
+    projectId: uuidSchema.optional(),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(100).default(30)
+  })
+  .strict();
+export type AiStudioKbQuery = z.infer<typeof aiStudioKbQuerySchema>;
+export const AI_STUDIO_LEARNING_TEXT_FIELDS = ['rootCause', 'files', 'decisions', 'lessons', 'prevention', 'tests', 'limitations'] as const;
+export const aiStudioLearningSchema = z
+  .object({
+    title: z.string({ required_error: 'Give the learning a title (5 to 200 characters).' }).trim()
+      .min(5, 'Give the learning a title (5 to 200 characters).').max(200, 'Give the learning a title (5 to 200 characters).'),
+    projectId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional()),
+    taskId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional()),
+    problem: z.string({ required_error: 'Describe the problem (10 to 4000 characters).' }).trim()
+      .min(10, 'Describe the problem (10 to 4000 characters).').max(4000, 'Describe the problem (10 to 4000 characters).'),
+    rootCause: aiStudioKbOptional(4000, 'root cause'),
+    solution: z.string({ required_error: 'Describe the solution (10 to 4000 characters).' }).trim()
+      .min(10, 'Describe the solution (10 to 4000 characters).').max(4000, 'Describe the solution (10 to 4000 characters).'),
+    files: aiStudioKbOptional(4000, 'files'),
+    decisions: aiStudioKbOptional(4000, 'decisions'),
+    lessons: aiStudioKbOptional(4000, 'lessons'),
+    prevention: aiStudioKbOptional(4000, 'prevention'),
+    tests: aiStudioKbOptional(4000, 'tests'),
+    limitations: aiStudioKbOptional(4000, 'limitations'),
+    version: z.coerce.number().int().min(1).optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioLearningInput = z.infer<typeof aiStudioLearningSchema>;
+export const aiStudioLearningQuerySchema = z
+  .object({
+    q: z.string().trim().max(100, 'Search with at most 100 characters.').optional(),
+    projectId: uuidSchema.optional(),
+    taskId: uuidSchema.optional(),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export type AiStudioLearningQuery = z.infer<typeof aiStudioLearningQuerySchema>;

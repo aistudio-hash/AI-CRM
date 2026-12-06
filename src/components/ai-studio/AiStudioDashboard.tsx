@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, CalendarRange, ClipboardList, FileText, FolderKanban, Home, LayoutDashboard, LineChart, ListChecks, ListTodo, Users } from 'lucide-react';
+import { Bell, BookOpen, CalendarRange, ClipboardList, FileText, FolderKanban, Home, LayoutDashboard, LineChart, ListChecks, ListTodo, Users } from 'lucide-react';
 import type { AiStudioOverview } from '../../../shared/contracts';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -25,6 +25,7 @@ const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceAp
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 // 20270414002500 (D12): a Team Member's own approved performance records
 const MyPerformance = lazyPage(() => import('./MyPerformance'), 'MyPerformance');
+const KnowledgeBase = lazyPage(() => import('./KnowledgeBase'), 'KnowledgeBase');
 const AiStudioMyTasks = lazyPage(() => import('./AiStudioMyTasks'), 'AiStudioMyTasks');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const MemberProjects = lazyPage(() => import('./AiStudioProjects'), 'MemberProjects');
@@ -106,7 +107,8 @@ export const AiStudioDashboard: React.FC = () => {
           { id: 'tasks', label: 'Tasks', icon: ListChecks },
           { id: 'team', label: 'Team Management', icon: Users },
           { id: 'daily-report', label: 'Daily Reports', icon: FileText, badge: waiting },
-          { id: 'performance', label: 'Performance Management', icon: LineChart }
+          { id: 'performance', label: 'Performance Management', icon: LineChart },
+          { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen }
         ]
       : [
           { id: 'my-tasks', label: 'My Tasks', icon: ListTodo },
@@ -116,7 +118,8 @@ export const AiStudioDashboard: React.FC = () => {
           // (20270308000100) the Team Lead's weekly team report for the Super Admin
           ...(who === 'LEAD' ? [{ id: 'weekly-report', label: 'Weekly Report', icon: CalendarRange }] : []),
           ...(who === 'LEAD' ? [{ id: 'performance', label: 'Performance Management', icon: LineChart }] : []),
-          ...(who === 'MEMBER' ? [{ id: 'my-performance', label: 'My Performance', icon: LineChart }] : [])
+          ...(who === 'MEMBER' ? [{ id: 'my-performance', label: 'My Performance', icon: LineChart }] : []),
+          { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen }
         ]),
     { ...ISSUES_NAV },
     { ...CHAT_NAV, badge: chatUnread },
@@ -124,7 +127,7 @@ export const AiStudioDashboard: React.FC = () => {
   ];
   // Attendance and Meeting Request come first (the shell adds them); then the AI Studio work; then the shared sections, as in the other dashboards
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance'] : ['overview', 'my-tasks', 'projects', 'daily-report', 'my-performance'] },
+    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance', 'knowledge'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance', 'knowledge'] : ['overview', 'my-tasks', 'projects', 'daily-report', 'my-performance', 'knowledge'] },
     { label: 'Team', ids: ['raise-issue', 'chat', 'notifications'] }
   ]);
   const displayName = profile?.fullName || user?.name || 'AI Studio';
@@ -183,6 +186,7 @@ export const AiStudioDashboard: React.FC = () => {
             : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} /></PerformanceWithScorecard>
       )}
       {page === 'my-performance' && who === 'MEMBER' && <MyPerformance key={key} />}
+      {page === 'knowledge' && <KnowledgeBase key={key} />}
       {page === 'raise-issue' && <IssuesRoute />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage onOpenItem={n => void openFromNotification(n)} />}

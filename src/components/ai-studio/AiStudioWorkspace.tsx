@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Bell, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, Radar, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, Bell, BookOpen, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, Radar, UserCheck, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -21,6 +21,7 @@ const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceAp
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 // 20270414002600 (plan §24): the Managing Director's Engineering Command Centre, the workspace's landing page
 const CommandCentre = lazyPage(() => import('./CommandCentre'), 'CommandCentre');
+const KnowledgeBase = lazyPage(() => import('./KnowledgeBase'), 'KnowledgeBase');
 const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
@@ -29,7 +30,7 @@ const AdminWeeklyReports = lazyPage(() => import('./AiStudioWeekly'), 'AdminWeek
 
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
 
-const AI_STUDIO_WORKSPACE_PAGES = ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'chat', 'notifications'] as const;
+const AI_STUDIO_WORKSPACE_PAGES = ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'knowledge', 'chat', 'notifications'] as const;
 type Page = (typeof AI_STUDIO_WORKSPACE_PAGES)[number];
 
 /** Reports waiting for the Super Admin's final decision (the badge of Daily Reports). */
@@ -77,11 +78,13 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'weekly', label: 'Weekly Reports', icon: CalendarRange },
     // (20270411000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
     { id: 'performance', label: 'Performance', icon: Gauge },
+    // (20270414002900) links to the documents and the learnings
+    { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
     { ...CHAT_NAV, badge: chatUnread },
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }
   ];
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance'] },
+    { ids: ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'knowledge'] },
     { label: 'Communication', ids: ['chat', 'notifications'] }
   ]);
   const key = `${page}-${nonce}`;
@@ -109,6 +112,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       flush={page === 'chat'}
     >
       {page === 'command' && <CommandCentre key={key} />}
+      {page === 'knowledge' && <KnowledgeBase key={key} />}
       {page === 'overview' && <AiStudioOverviewPage go={p => setPage(p === 'projects' ? 'projects' : p === 'team' ? 'members' : 'reports')} />}
       {page === 'projects' && <ProjectManagement key={key} role="ADMIN" />}
       {page === 'leads' && <AiStudioPeoplePage kind="LEAD" departmentSlug="ai-studio" />}

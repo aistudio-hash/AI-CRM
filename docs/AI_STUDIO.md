@@ -766,3 +766,25 @@ assignee, a contributor, a reviewer: `canWorkOn`) see *Working with an AI agent*
   One request key per form: a retry saves it once. Refused for a completed or cancelled task and for anyone not working on it.
 * API: `POST /ai-studio/tasks/:id/handover`. Tests: `supabase/tests/ai_studio_handover_test.sql`, `ai_studio_handover.test.ts`,
   `ui_ai_studio_handover.test.mjs`, the "AI Studio Phase 10a" block of `api_integration.test.ts`.
+
+**Knowledge base and learnings (Phase 10b; migration 20270414002900; plan §26).** A *Knowledge Base* page for every AI Studio role (the
+Managing Director's workspace, the Department Head's, Team Lead's and Team Member's dashboards; address `/ai-studio/dashboard/<id>/knowledge`):
+
+* **Documents** (`ai_studio_kb_links`): links, **not copies**. Each is a web address (http or https) or a path in the repository, never both;
+  a path opens the file on GitHub (`https://github.com/aistudio-hash/AI-CRM/blob/main/<path>`) as a plain link, with no GitHub API call. A
+  category (the thirteen of the plan), an optional project and description. Seeded with the canonical documents (`AGENTS.md`, `CLAUDE.md`, the
+  `docs/engineering/` guides, the ADRs, the architecture audit, this document, the plan, the testing environment, the role matrix). Searched
+  (title, description, path, address) and filtered by category on the server, 30 at a time.
+* **Learnings** (`ai_studio_learnings`): title, problem and solution required; root cause, files, decisions, lessons, prevention, tests,
+  known limitations optional (each at most 4000 characters); on a task (it takes the task's project) or a project or neither. In the task
+  window of a done Large / Complex task or bug fix, *Write down what was learned* is offered (never required); a done task shows its learnings.
+  One request key per form; a change carries the version (a stale one is refused).
+* **Who:** an entry without a project is read by everyone in AI Studio; one with a project by the people who see that project (members, its
+  lead, its assignees, the Department Head, the Managing Director). Anyone in AI Studio adds; the author changes or removes their own, a Team
+  Lead, the Department Head or the Managing Director any (a seeded link: only they). Removing archives; nothing is deleted. Another
+  department is refused.
+* Not built yet: the knowledge base in the CRM's global search (§26; `global_search` is shared by every page, so it is a separate change).
+* API: `GET/POST /ai-studio/knowledge/links`, `PATCH /ai-studio/knowledge/links/:id`, `POST /ai-studio/knowledge/links/:id/archive`,
+  `GET/POST /ai-studio/knowledge/learnings`, `GET/PATCH /ai-studio/knowledge/learnings/:id`, `POST /ai-studio/knowledge/learnings/:id/archive`.
+  Tests: `supabase/tests/ai_studio_knowledge_test.sql`, `ai_studio_knowledge.test.ts`, `ui_ai_studio_knowledge.test.mjs`, the "AI Studio
+  Phase 10b" block of `api_integration.test.ts`.

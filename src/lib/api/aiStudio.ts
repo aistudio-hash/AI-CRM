@@ -2,7 +2,7 @@ import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorec
   AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView } from '../../../shared/contracts';
 import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioProjectReleases, AiStudioRelease,
@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/contracts';
 import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
-  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioLearningInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
@@ -194,6 +194,24 @@ export const aiStudioApi = {
   commandCentre: () => api.get<AiStudioCommandCentre | null>('/ai-studio/command-centre'),
   attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
     api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
+  // 20270414002900 (plan §26): the knowledge base's links and the learnings (a list is null before its migration)
+  kbLinks: (q: { q?: string; category?: string; projectId?: string; offset?: number; limit?: number } = {}) =>
+    api.get<AiStudioPage<AiStudioKbLink> | null>('/ai-studio/knowledge/links', {
+      ...(q.q ? { q: q.q } : {}), ...(q.category ? { category: q.category } : {}), ...(q.projectId ? { projectId: q.projectId } : {}),
+      offset: String(q.offset ?? 0), limit: String(q.limit ?? 30)
+    }),
+  kbAdd: (l: AiStudioKbLinkInput) => api.post<AiStudioKbSaved>('/ai-studio/knowledge/links', l),
+  kbChange: (id: string, l: AiStudioKbLinkInput) => api.patch<AiStudioKbSaved>(`/ai-studio/knowledge/links/${id}`, l),
+  kbArchive: (id: string) => api.post<AiStudioArchived>(`/ai-studio/knowledge/links/${id}/archive`),
+  learnings: (q: { q?: string; projectId?: string; taskId?: string; offset?: number; limit?: number } = {}) =>
+    api.get<AiStudioPage<AiStudioLearningSummary> | null>('/ai-studio/knowledge/learnings', {
+      ...(q.q ? { q: q.q } : {}), ...(q.projectId ? { projectId: q.projectId } : {}), ...(q.taskId ? { taskId: q.taskId } : {}),
+      offset: String(q.offset ?? 0), limit: String(q.limit ?? 20)
+    }),
+  learning: (id: string) => api.get<AiStudioLearning>(`/ai-studio/knowledge/learnings/${id}`),
+  learningAdd: (l: AiStudioLearningInput) => api.post<AiStudioLearningSaved>('/ai-studio/knowledge/learnings', l),
+  learningChange: (id: string, l: AiStudioLearningInput) => api.patch<AiStudioLearningSaved>(`/ai-studio/knowledge/learnings/${id}`, l),
+  learningArchive: (id: string) => api.post<AiStudioArchived>(`/ai-studio/knowledge/learnings/${id}/archive`),
   // 20270414002700: the command centre's project and person views (null before its migration)
   projectView: (id: string) => api.get<AiStudioProjectView | null>(`/ai-studio/command-centre/projects/${id}`),
   personView: (id: string) => api.get<AiStudioPersonView | null>(`/ai-studio/command-centre/people/${id}`),
