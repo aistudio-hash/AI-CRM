@@ -1,0 +1,34 @@
+/**
+ * The Accounts staff menu (project 4, docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md, approved by the owner): Payments,
+ * Finance, Reports; phone tabs Home · Payments · Finance · Reports · Me. Every page of the old menu is still there, nothing is added; the
+ * accountant's desk pages (GST, Customers) only for the people the database gives the desk; the waiting counts on their tabs.
+ */
+import { accountsMenu } from '../../src/components/accounts/accountsNav.js';
+import { allPages, validateMenu, workspaceOfPage } from '../../src/components/layout/roleNav.js';
+import { WORKSPACES } from '../../src/components/layout/workspaces.js';
+
+let passed = 0;
+function check(ok: unknown, label: string, extra?: unknown) {
+  if (!ok) { console.error(`FAILED: ${label}`, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); }
+  passed++;
+  console.log(`ok - ${label}`);
+}
+const OLD = (desk: boolean) => ['overview', 'confirmations', 'client-logins', 'business-verification', 'part-payments', 'invoices', 'recharges', 'plans', 'income',
+  'department-income', 'income-attribution', 'customer-revenue', 'finance-mails', 'expenses', ...(desk ? ['gst', 'customers'] : []), 'payouts', 'wallet-admin', 'business-reports',
+  'work-reports', 'raise-issue', 'chat', 'notifications'];
+const same = (a: string[], b: string[]) => JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+for (const desk of [true, false]) {
+  const m = accountsMenu({ desk, confirmations: 3, verification: 2, partPayments: 1, recharges: 4, payouts: 5, reportsBadge: 1, chatUnread: 2, notificationsUnread: 6 });
+  validateMenu(m);
+  const pages = allPages(m);
+  check(same(pages, OLD(desk)), `${desk ? 'with' : 'without'} the accountant's desk: exactly the old menu's pages`, { missing: OLD(desk).filter(p => !pages.includes(p as any)), extra: pages.filter(p => !OLD(desk).includes(p)) });
+  check(new Set(pages).size === pages.length, `${desk ? 'with' : 'without'} the desk: no page twice`);
+  const labels = m.mobileTabs.map(t => t.label ?? WORKSPACES[t.workspace].label);
+  check(JSON.stringify(labels) === JSON.stringify(['Home', 'Payments', 'Finance', 'Reports', 'Me']), 'phone tabs: Home, Payments, Finance, Reports, Me', labels);
+  const pay = workspaceOfPage(m, 'confirmations')!;
+  check(pay.id === 'payments' && pay.badge === 3 + 2 + 1 + 4 && pay.tabs.find(t => t.page === 'recharges')?.badge === 4 && pay.tabs.find(t => t.page === 'confirmations')?.badge === 3,
+    'Payments counts what waits, on each tab and in total', pay);
+  check(workspaceOfPage(m, 'payouts')?.id === 'finance' && workspaceOfPage(m, 'payouts')?.tabs.find(t => t.page === 'payouts')?.badge === 5, 'payout requests waiting are counted under Finance');
+  check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');
+}
+console.log(`=== ${passed} ACCOUNTS MENU CHECKS PASSED ===`);

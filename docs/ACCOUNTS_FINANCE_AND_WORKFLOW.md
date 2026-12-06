@@ -119,3 +119,19 @@ reads the same database functions as the Overview and as the Accounts team's own
 * There is no Accounts-side quotation table; the tab keeps its name but lists invoices only.
 * Other departments' own billing screen (`DepartmentAccountsBillingView`) still uses `accountsStore`; it is a separate screen and was not changed.
 * No migration. Tests: `supabase/tests/accounts_overview_consistency_test.sql` (both screens' functions agree on the seeded records, after a new expense, after a verified payment, with no records; permissions) and `supabase/tests/ui_accounts_department.test.mjs` (browser: both screens side by side, a change updates both, nothing read from browser storage, empty state).
+
+## The Accounts menu (project 4 of the dashboard simplification)
+
+The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. It is built by `accountsMenu` in
+`src/components/accounts/accountsNav.ts`. The pages are the same as before, now grouped into workspaces with tabs:
+
+* **Payments:** Confirmation · Client logins · Business verification · Part payment · Invoices · Recharge verification · Monthly plans.
+  Each count of waiting items is shown on its tab, and the workspace shows the total.
+* **Finance:** Income · Department income · Income by division · Customer revenue · Finance e-mails · Expenses · GST and Customers (only
+  for the accountant's desk) · Payout requests (with its count) · Wallet credits.
+* **Reports:** Business reports · Daily reports.
+* **Help:** Notifications · Chat · Raise an issue.
+
+Phone tabs: Home · Payments · Finance · Reports · **Me**. Me opens Notifications.
+
+Tests: `supabase/tests/accounts_nav.test.ts` (exactly the old pages, with and without the desk) and `ui_role_menus.test.mjs`.

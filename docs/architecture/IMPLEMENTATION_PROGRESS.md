@@ -373,6 +373,18 @@ get the same answers from both. The test takes about 2 to 3 minutes of `test:db`
 Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
 to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.
 
+## Dashboard simplification and Crocodial automation (started 6 December 2026)
+
+A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SIMPLIFICATION_PLAN.md`, the design of its first project in
+`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md`, the build plan in `docs/superpowers/plans/2026-12-06-navigation-and-mobile-shell.md`.
+
+| | |
+| --- | --- |
+| Done (pull requests open into `staging`, stacked: each contains the ones before) | 1.0 hand-overs to Business Associates only (#424, `claude/awesome-goldberg-gtg9n5`); 1.1 shared navigation and phone tab bar (#425); 1.2 Telecaller (#426); 1.3 Sales managers (#427); 1.4 Support member and lead (#428); 1.5 Sales Home "Today" (#429); project 2 quick field lead and CEO field-lead assignment (#432); project 3 Crocodial Demo Ready → Business Associate, built Off (#433); project 4 part 1, Support Department Head menu (#434); project 4.2–4.7, the remaining role menus the owner approved (Department Head variants, Accounts, consultant and Recruiter, Super Admin, HR, unified and General teams; `claude/menus-*`) |
+| Waiting on the owner | (1) Review and merge in order: 1.0 → 1.1 → … → 1.5 → project 2 → project 3 → project 4 → 4.2 → … → 4.7. (2) Run, in this order, on the testing database first: `20270411000200_ba_handover_business_associates_only.sql` (renamed from `…000100`: `staging` took that timestamp), `20270412000100_field_lead_quick_capture_and_ceo_assign.sql`, `20270413000100_crocodial_demo_ready_handover.sql`. Project 2's screens need its migration before they reach people. (3) Decide D7 (Support and Crocodial lead tags; today calls only). (4) Only after testing in Preview: switch a Crocodial account's Demo Ready hand-over On (`docs/CROCODIAL_INTEGRATION.md`) |
+| Known follow-ups | The e2e scripts (not in CI) still walk the old sidebars: `field-visit`, `business-associate`, `dashboards`, `ai-studio`; Team Lead and Department Head pages have no addresses of their own (remembered in the browser, as before); a Business Associate still books demos with their own Schedule Demo (D4 not changed); `ui_sales_role_dashboards` timed out once under load and passed on its re-run |
+| Exact next step | review and merge the stack in order; then update the four e2e scripts for the new menus |
+
 ## AI Studio developer management initiative (separate from the batches above)
 
 A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
@@ -381,7 +393,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 
 | | |
 | --- | --- |
-| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, bottom tabs, `20270412000200`) and 2a (project codes, task IDs, task fields, `20270412000300`) done; later phases follow as stacked pull requests |
+| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, the phone tabs, `20270414000100`) and 2a (project codes, task IDs, task fields, `20270414000200`) done; later phases follow as stacked pull requests |
 | Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → `claude/ai-studio-2a-task-fields` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
 | Exact next step | Phase 2b (development stage, type rules, move / reassign / cancel), from `claude/ai-studio-2a-task-fields` (plan §30, §33) |
