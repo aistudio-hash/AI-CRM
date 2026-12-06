@@ -651,7 +651,8 @@ Delete stays for a task created by mistake).
   was cancelled. Reports, history and approved records already written are not changed.
 * **Nothing on it changes** until it is restored: the database refuses every change of the task and of what hangs off it (history,
   checklist, people, blockers, links, reviews, tests, evidence, release items), whichever function makes it: "This task was cancelled.
-  Restore it before changing it." (Known limit: the sections of its window still show their buttons; the refusal is that message.)
+  Restore it before changing it." Its window shows what was done and offers nothing but restoring: the task detail turns every action off,
+  and (Phase 11) so do the code review, tests and evidence, sign-off and plan sections for what they read (`noActions`).
 * **Restore**: the same people, with an optional note; it goes back to the stage it had (a task cancelled when on hold is on hold again).
   Audit `AI_STUDIO_TASK_RESTORED`; notice `AI_STUDIO_TASK_RESTORED`.
 
@@ -794,3 +795,15 @@ Managing Director's workspace, the Department Head's, Team Lead's and Team Membe
   `GET/POST /ai-studio/knowledge/learnings`, `GET/PATCH /ai-studio/knowledge/learnings/:id`, `POST /ai-studio/knowledge/learnings/:id/archive`.
   Tests: `supabase/tests/ai_studio_knowledge_test.sql`, `ai_studio_knowledge.test.ts`, `ui_ai_studio_knowledge.test.mjs`, the "AI Studio
   Phase 10b" block of `api_integration.test.ts`.
+
+## Screen widths and the cancelled task's window (AI Studio developer management, Phase 11)
+
+* **Every page of every role, at every width of the plan (§28).** `ui_ai_studio_widths.test.mjs` opens each page of the AI Studio menus of the
+  Department Head, the Team Lead, the Team Member and the Managing Director's workspace, in the real dashboards, at 1280, 768, 430, 390, 360
+  and 320 px: the page opens, nothing is wider than the screen and there is no script error (when something is too wide it names the
+  innermost element that sticks out). The API answers empty lists or "not found", so what is measured is the shell, the menus, the titles,
+  the filters, the empty states and the error banners; each page's own browser test covers its full data. Found and fixed: the status filter
+  of the Managing Director's *Weekly Reports* was 12 px wider than a 320 px screen (its longest choice set its width).
+* **A cancelled task's sections** (code review, tests and evidence, sign-off, plan) show what was done and offer no button; before, they
+  offered buttons the database then refused. Nothing changed in the database.
+
