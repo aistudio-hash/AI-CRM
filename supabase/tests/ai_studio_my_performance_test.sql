@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 8c (migration 20270414002500): My Performance for AI Studio's Team Members (plan §20; D12).
+-- AI Studio developer management, Phase 8c (migration 20270415002500): My Performance for AI Studio's Team Members (plan §20; D12).
 --  - a Team Member reads their own APPROVED records only (not pending, not returned, not someone else's, not another department's);
 --  - they acknowledge one, or ask for a correction with remarks; one answer per version; the same answer again is done once;
 --  - the answer is in the record's history and the audit trail; a correction asked for tells the reviewer;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 8c: My Performance'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002500_ai_studio_my_performance.sql
-\i supabase/migrations/20270414002500_ai_studio_my_performance.sql
+\i supabase/migrations/20270415002500_ai_studio_my_performance.sql
+\i supabase/migrations/20270415002500_ai_studio_my_performance.sql
 
 delete from performance_records where subject_id in (select id from profiles where email like 'mp.%@example.com');
 delete from auth.users where email like 'mp.%@example.com';

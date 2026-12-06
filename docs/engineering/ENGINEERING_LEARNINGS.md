@@ -243,9 +243,9 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 
 ### L-31 A redefinition copied from an older body undoes the change in between, and the tests do not see it (verified, scratch database)
 
-- **What:** two AI Studio migrations redefined a function from a body older than the latest one: `20270414002000` (Phase 7b) took
+- **What:** two AI Studio migrations redefined a function from a body older than the latest one: `20270415002000` (Phase 7b) took
   `private.ai_studio_report_row` from `20270219000100` and dropped the `sentToHrAt` and `tlReviewedAt` keys that `20270302000100` had added;
-  `20270414002300` (Phase 8a) took `private.tg_ai_studio_task_stage` from `20270414000300` and brought back the rule that a typed task whose
+  `20270415002300` (Phase 8a) took `private.tg_ai_studio_task_stage` from `20270414000300` and brought back the rule that a typed task whose
   type needs no approver may be completed from the progress form, which `20270414001600` (Phase 5d) had replaced with the sign-off.
 - **Why the SQL suite missed both:** each test re-applies its own migration first (L-30), so the test of the middle migration ran against
   its own body and passed, and no later test checked the behaviour. Only the API suite, which runs against all migrations in date order,

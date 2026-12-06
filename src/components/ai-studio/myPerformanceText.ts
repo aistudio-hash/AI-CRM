@@ -2,7 +2,7 @@ import type { AiStudioMyPerformanceRecord } from '../../../shared/contracts';
 import { aiStudioPerformanceAnswerSchema } from '../../../shared/validation';
 
 /**
- * Phase 8c (20270414002500, D12): the words of My Performance. Kept apart from the component so a unit test reads them.
+ * Phase 8c (20270415002500, D12): the words of My Performance. Kept apart from the component so a unit test reads them.
  */
 export const ratingWords = (r: number | null | undefined) =>
   r ? `${r} of 5 · ${['', 'Needs improvement', 'Below expectations', 'Meets expectations', 'Exceeds expectations', 'Outstanding'][r] ?? ''}`.trim() : 'No rating';

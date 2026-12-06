@@ -11,7 +11,7 @@ import { emptyHandover, HANDOVER_FIELDS, handoverLines, handoverPayload, taskPro
 import { newRequestId } from './taskFieldsDraft';
 
 /**
- * Phase 10a (20270414002800, plan §25): for the people working on a task, a starting prompt for an AI coding agent (made here from the task,
+ * Phase 10a (20270415002800, plan §25): for the people working on a task, a starting prompt for an AI coding agent (made here from the task,
  * editable, copied by the person: no AI service is called) and the handover at the end of a work session. The database checks again who may leave
  * one (private.ai_studio_can_work_on) and accepts only the handover's own fields.
  */

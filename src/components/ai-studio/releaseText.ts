@@ -5,7 +5,7 @@ import type {
 import { istInputToIso } from '../../lib/aiStudioDeadline';
 
 /**
- * Phase 6a (20270414001700): the words of the release records and the bodies they send. Kept apart from the component so it is tested
+ * Phase 6a (20270415001700): the words of the release records and the bodies they send. Kept apart from the component so it is tested
  * without a browser. Who may do what is the database's (`canEdit`, `canChangeItems`, `canApprove`, `canRecord`): the screen only offers
  * what it answered. Everything here is typed in by people; nothing is read from a deployment system.
  */
@@ -54,7 +54,7 @@ export function nextEvents(r: Pick<AiStudioRelease, 'status' | 'canApprove' | 'c
   }
 }
 /**
- * 20270414001800: what recording the event does to the release's tasks (a Production release only; null: nothing). The database does it;
+ * 20270415001800: what recording the event does to the release's tasks (a Production release only; null: nothing). The database does it;
  * this only says so before the button is pressed.
  */
 export function eventEffect(r: Pick<AiStudioRelease, 'environment'>, e: AiStudioReleaseEvent): string | null {

@@ -1,4 +1,4 @@
-// AI Studio Phase 10b (20270414002900, plan §26), without a database: the checks of a link and a learning (the same as the server's), what the
+// AI Studio Phase 10b (20270415002900, plan §26), without a database: the checks of a link and a learning (the same as the server's), what the
 // forms send, where a link opens, when a learning is offered, and the page's address. Who reads and changes what is the database's
 // (ai_studio_knowledge_test.sql).
 import { aiStudioKbLinkSchema, aiStudioKbQuerySchema, aiStudioLearningQuerySchema, aiStudioLearningSchema, AI_STUDIO_KB_CATEGORIES, AI_STUDIO_KB_CATEGORY_LABELS } from '../../shared/validation.js';
