@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import pg from 'pg';
 import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -82,10 +83,16 @@ const SALES_MENU = {
 };
 const openMenu = async p => { if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); } };
 const openTab = async (p, entry, tab) => { if (tab) await p.getByRole('tablist', { name: `${entry} sections` }).getByRole('tab', { name: tab, exact: true }).click(); };
+// the Sales Department Head's (pull request 1.3) and the Telecaller's (1.2) new menus: an old entry -> [workspace, tab]
+const HEAD_MENU = { 'Team Members & Access': ['Team'], 'Service Prices': ['Sales settings', 'Service prices'] };
+const TC_MENU = { 'Leads': ['My leads'] };
+const MENUS = [[/\/business-associate\/dashboard\//, SALES_MENU], [/\/sales-head\//, HEAD_MENU], [/\/telecaller\/dashboard\//, TC_MENU]];
 const menu = async (p, label) => {
+  const map = MENUS.find(([re]) => re.test(p.url()))?.[1];
+  // any other dashboard (the Department Head's has no address of its own): the shared map (it opens the phone menu itself)
+  if (!map || !map[label]) return openPage(p, label);
   await openMenu(p);
-  if (!/\/business-associate\/dashboard\//.test(p.url()) || !SALES_MENU[label]) return navItem(p, label).click();
-  let [entry, tab] = SALES_MENU[label];
+  let [entry, tab] = map[label];
   // a Sales Executive has no Project scope entry: theirs is a tab of Demos
   if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Demos', 'Project scope'];
   await navItem(p, entry).click();
@@ -101,7 +108,7 @@ const pipeStep = async (p, label) => {
 const menuTexts = async p => (await p.locator('aside nav button').allInnerTexts()).map(s => s.split('\n')[0].trim());
 const text = p => p.locator('main').innerText();
 const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).innerText());
+const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).first().innerText());
 
 
 const styleOf = async p => { await p.waitForSelector('main .bg-white.rounded-2xl.border, main h1', { timeout: 20000 }); await p.waitForSelector('main .bg-white.rounded-2xl.border', { timeout: 20000 }).catch(() => {}); return p.evaluate(() => {
@@ -233,7 +240,8 @@ await expect(sameDesign(baDesign, refDesign, ['page', 'sidebar', 'active', 'inac
 await expect(baDesign.primary && refDesign.primary && sameDesign(baDesign, refDesign, ['primary']), 'design: the primary button is the Department Head dashboard\'s (colour, radius, height)', { baDesign: baDesign.primary, refDesign: refDesign.primary });
 await expect(await b1.locator('header').getByRole('button', { name: 'Sign out' }).count() === 1, 'the Sign out button is in the top bar');
 await b1.getByTestId('stat-assigned-leads').waitFor({ timeout: 15000 });
-await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
+// (Home shows "Upcoming Demos" twice, its own card and the shared metrics panel's, so the test id is not unique: on staging too)
+await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').first().innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
 await expect(/Meera Kapoor/.test(await text(b1)) && /Converted by Tele One/.test(await text(b1)), 'Home: recent activity shows the hand-over');
 const quick = (await b1.locator('section[aria-label="Quick actions"] button').allInnerTexts()).map(s => s.trim());
 await expect(quick.join('|') === 'Open Lead Pipeline|Add Lead|Generate Quotation|Schedule Demo|Generate Scope of Project', 'Home: the five quick actions', quick);
@@ -243,7 +251,8 @@ await menu(b1, 'Lead Pipeline');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 15000 });
 const heads = (await b1.locator('thead th').allInnerTexts()).map(s => s.trim().toLowerCase());
 await expect(heads.join('|') === 'business|contact|category|location|temperature|stage|telecaller|assigned|last contacted|research|follow-up|demo|actions', 'Lead Pipeline: the thirteen columns', heads);
-const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim());
+// the page's own filters (not the Demos workspace's tabs above the page, pull request 1.1)
+const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim()).filter(t => !['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Project scope'].includes(t));
 await expect(tabs.join('|') === 'All assigned|Hot|Mediocre|Cold|Newly assigned|Contact pending|Research pending|Research completed|Demo scheduled|Follow-up required|Converted', 'Lead Pipeline: the eleven filters', tabs);
 const row = await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).innerText();
 await expect(/Tele One/.test(row) && /Newly Assigned/.test(row) && /Not yet/.test(row) && /Pending/.test(row), 'Lead Pipeline: the row shows the Telecaller, the stage, not contacted yet and research pending', row);
