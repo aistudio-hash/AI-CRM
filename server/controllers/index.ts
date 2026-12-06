@@ -1382,6 +1382,11 @@ export const aiStudioController = {
   taskReviews: (async ctx => ok(await svc(ctx).aiStudio.taskReviews(ctx.params.id))) as Handler,
   submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
+  // 20270414001600: the QA decision, the completion and the definition of done
+  taskSignoff: (async ctx => ok(await svc(ctx).aiStudio.taskSignoff(ctx.params.id))) as Handler,
+  decideQa: (async ctx => { const r = await svc(ctx).aiStudio.decideQa(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  requestCompletion: (async ctx => { const r = await svc(ctx).aiStudio.requestCompletion(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  decideCompletion: (async ctx => ok(await svc(ctx).aiStudio.decideCompletion(ctx.params.reviewId, ctx.req.body))) as Handler,
   taskTests: (async ctx => ok(await svc(ctx).aiStudio.taskTests(ctx.params.id))) as Handler,
   addTestCase: (async ctx => { const r = await svc(ctx).aiStudio.addTestCase(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   updateTestCase: (async ctx => ok(await svc(ctx).aiStudio.updateTestCase(ctx.params.caseId, ctx.req.body))) as Handler,

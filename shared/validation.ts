@@ -5264,3 +5264,44 @@ export const aiStudioEvidenceUploadSchema = z
   })
   .strict();
 export type AiStudioEvidenceUploadInput = z.infer<typeof aiStudioEvidenceUploadSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision and the completion (the database checks everything again)
+// ---------------------------------------------------------------------------
+const aiStudioCriteriaMarks = z.array(z.boolean({ invalid_type_error: 'Mark each acceptance criterion as met or not met.' }))
+  .max(20, 'Mark each acceptance criterion as met or not met.');
+/** POST /ai-studio/tasks/:id/qa-decision: a QA reviewer on the task or its approver, while it is in Testing */
+export const aiStudioQaDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, ask for more testing or return it to development.' }) }),
+  comments: z.string().trim().max(4000, 'The remarks can have at most 4000 characters.').optional(),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what failed or what is still to test (at least 3 characters).' });
+  }
+});
+export type AiStudioQaDecisionInput = z.infer<typeof aiStudioQaDecisionSchema>;
+/** POST /ai-studio/tasks/:id/completion: the assignee asks for the sign-off at the task's last stage */
+export const aiStudioCompletionRequestSchema = z.object({
+  summary: z.string().trim().min(10, 'Say what was done (at least 10 characters).').max(4000, 'The summary can have at most 4000 characters.'),
+  documentationUpdated: z.boolean({ required_error: 'Say whether the documentation was updated.', invalid_type_error: 'Say whether the documentation was updated.' }),
+  limitations: z.string().trim().min(2, 'Name the known limitations, or write "none".').max(4000, 'The limitations can have at most 4000 characters.'),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict();
+export type AiStudioCompletionRequestInput = z.infer<typeof aiStudioCompletionRequestSchema>;
+/** POST /ai-studio/completions/:reviewId/decision: the task's approver */
+export const aiStudioCompletionDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, ask for changes or return it to development.' }) }),
+  comments: z.string().trim().max(4000, 'The comments can have at most 4000 characters.').optional(),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what needs to change (at least 3 characters).' });
+  }
+});
+export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;

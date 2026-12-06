@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -12,7 +12,7 @@ import {
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
-  aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema,
+  aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema, aiStudioQaDecisionSchema, aiStudioCompletionRequestSchema, aiStudioCompletionDecisionSchema,
   aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
@@ -96,6 +96,15 @@ export class AiStudioService {
   taskReviews(id: string): Promise<AiStudioTaskReviews | null> { return this.repo.taskReviews(parse(uuidSchema, id)); }
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
+  // Phase 5d (20270414001600): the QA decision, the completion and the definition of done (who decides and whether it is done: the database)
+  taskSignoff(id: string): Promise<AiStudioTaskSignoff | null> { return this.repo.taskSignoff(parse(uuidSchema, id)); }
+  decideQa(id: string, body: unknown): Promise<AiStudioTaskSignoff> { return this.repo.decideQa(parse(uuidSchema, id), parse(aiStudioQaDecisionSchema, body)); }
+  requestCompletion(id: string, body: unknown): Promise<AiStudioTaskSignoff> {
+    return this.repo.requestCompletion(parse(uuidSchema, id), parse(aiStudioCompletionRequestSchema, body));
+  }
+  decideCompletion(reviewId: string, body: unknown): Promise<AiStudioTaskSignoff> {
+    return this.repo.decideCompletion(parse(uuidSchema, reviewId), parse(aiStudioCompletionDecisionSchema, body));
+  }
   // Phase 5b (20270414001400): test cases, test runs and test templates
   taskTests(id: string): Promise<AiStudioTaskTests | null> { return this.repo.taskTests(parse(uuidSchema, id)); }
   addTestCase(id: string, body: unknown): Promise<AiStudioTaskTests> { return this.repo.addTestCase(parse(uuidSchema, id), parse(aiStudioTestCaseAddSchema, body)); }
