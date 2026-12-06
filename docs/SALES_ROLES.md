@@ -53,3 +53,22 @@ The owner decided on 6 December 2026 that only Business Associates give demos. S
   A Team Lead can move one only to a Business Associate of their own team, as before.
 * An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
   Associate when one is asked for. Nothing in the data was changed or deleted.
+
+## The Sales dashboard's new menu (pull request 1.1, December 2026)
+
+The dashboard shared by Sales Executives and Business Associates is built from `src/components/business-associate/baNav.ts`:
+
+| | Business Associate | Sales Executive |
+| --- | --- | --- |
+| Phone tabs | Home · Leads · Demos · Crocodial · Tasks | Home · Visits · Add lead · Crocodial · Tasks |
+| Main menu | Home, Sales pipeline, Demos, Crocodial, My tasks; Selling: Quotations (Mine · All I can see), Project scope, Customers, Customer follow-ups, Field visits, Calendar; Billing and delivery; Me: Daily reports, Demo languages; Help | Home, Field visits, Sales pipeline, Crocodial, My tasks; Customers: Customers, Customer follow-ups, Quotations, Calendar; Billing and delivery; Me: Daily reports; Help |
+
+* **Demos** (To schedule · Scheduled · Done · All handovers · Board) replaces Demo Management, Demo Schedule, Assigned Leads and the Lead
+  Pipeline board, which are the same records shown differently. A Sales Executive sees Demos (with Project scope and Quotations › Mine)
+  only once they have held a Telecaller hand-over (`/ba/metrics` `totalAssignedLeads > 0`), so what they still hold stays reachable.
+* **Sales pipeline** (Leads · Potential customers · Onboarding · Payment status) is the old Leads group.
+* **Field visits** (Overview · Assigned · My visits · History): the old All / My / Department Leads, To Accounts and Returned by Accounts
+  pages were the Overview's own filters; their old addresses open Overview with that filter.
+* **Crocodial** (My calls · My leads) holds the panels that were on Home.
+* Every old address and page id still opens its page (`aliases` in `baNav.ts`); an address of a page the person does not have opens Home.
+* Opening Home makes 8 requests instead of 11 (the Crocodial panels moved off it); pages are downloaded when first opened.

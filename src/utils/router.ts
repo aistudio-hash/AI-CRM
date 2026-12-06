@@ -72,7 +72,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2b2. /business-associate/dashboard/:id[/:page] - Sales Business Associates only
-  const baMatch = path.match(/^\/business-associate\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const baMatch = path.match(/^\/business-associate\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (baMatch) {
     return {
       path,

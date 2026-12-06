@@ -60,6 +60,8 @@ export const FIELD_VISIT_NAV: { id: FieldVisitPage; label: string }[] = [
   { id: 'fv-history', label: 'Visit History' }
 ];
 /** The sidebar group the three dashboards share (the Sales Team Member's own menu draws the same ten pages). */
+/** The lead-list filter an old field-visit page showed (All / My / Department / To Accounts / Returned), for menus that fold them into Overview. */
+export const fieldVisitFilterOfPage = (page: string): FieldVisitFilter | undefined => PAGE_FILTER[page as FieldVisitPage];
 export const FIELD_VISIT_GROUP_ID = 'field-visit-group';
 export const FIELD_VISIT_SEGMENT: Record<FieldVisitPage, string> = {
   'fv-overview': 'field-visit',
@@ -387,8 +389,8 @@ const LeadTable: React.FC<{ filter: FieldVisitFilter; onFilter?: (f: FieldVisitF
 // ---------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------
-const Overview: React.FC<{ tick: number; dialogs: Dialogs }> = ({ tick, dialogs }) => {
-  const [filter, setFilter] = useState<FieldVisitFilter>('ALL');
+const Overview: React.FC<{ tick: number; dialogs: Dialogs; initialFilter?: FieldVisitFilter }> = ({ tick, dialogs, initialFilter }) => {
+  const [filter, setFilter] = useState<FieldVisitFilter>(initialFilter ?? 'ALL');
   const { data, error, reload } = useLoad(() => fieldVisitApi.overview(), [], tick);
   const n = (v: number | undefined) => (data ? v ?? 0 : '…');
   return (
@@ -640,13 +642,15 @@ export const FieldVisitWorkspace: React.FC<{
   onNavigate: (page: FieldVisitPage) => void;
   /** The dashboard's own Add Lead form, so a lead is added in one place only. `source` is the lead source to start with. */
   renderAddLead: (a: { onCancel: () => void; onSaved: () => void; source: string }) => React.ReactNode;
-}> = ({ page, onNavigate, renderAddLead }) => {
+  /** Overview opens with this filter (a dashboard whose menu folds the separate lead lists into Overview). */
+  overviewFilter?: FieldVisitFilter;
+}> = ({ page, onNavigate, renderAddLead, overviewFilter }) => {
   const tick = useRefreshTick();
   const dialogs = useVisitDialogs();
   return (
     <div className="space-y-5" data-testid="field-visit-workspace">
       {dialogs.element}
-      {page === 'fv-overview' && <Overview tick={tick} dialogs={dialogs} />}
+      {page === 'fv-overview' && <Overview key={overviewFilter ?? 'ALL'} tick={tick} dialogs={dialogs} initialFilter={overviewFilter} />}
       {page === 'fv-assigned' && <Assigned tick={tick} dialogs={dialogs} />}
       {page === 'fv-add' &&
         renderAddLead({

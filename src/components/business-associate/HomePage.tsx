@@ -14,10 +14,9 @@ import { Card, CardHead } from '../tasks/head/headParts';
 import { EmptyState, StatCard, TemperatureBadge, dateText, dateTimeText, tcBtn } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED } from './ui';
-import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
-import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { Paged } from '../common/Paged';
 import { useLiveReload } from '../../lib/useLiveReload';
+import { loadBaMetrics } from './baMetrics';
 import { BaMetricCards } from './SyncParts';
 
 const greeting = () => {
@@ -49,14 +48,17 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  const firstLoad = useRef(true);
   const load = useCallback(() => {
     setError(null);
     businessAssociateApi.home().then(d => alive.current && setData(d), err => alive.current && setError(errorMessage(err)));
-    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list
-    businessAssociateApi.metrics().then(m => alive.current && setMetrics(m), () => undefined);
+    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list.
+    // The first load reuses the answer the dashboard's menu just asked for (baMetrics.ts); later reloads ask again.
+    loadBaMetrics(profile?.id || '', firstLoad.current ? 10_000 : 0).then(m => { if (alive.current && m) setMetrics(m); });
+    firstLoad.current = false;
     // the subscription counts are an extra: if they cannot be read the tiles show a dash, the rest of Home still works
     pipelineApi.subscriptionsList({ pageSize: 1 }).then(d => alive.current && setSubs(d), () => undefined);
-  }, []);
+  }, [profile?.id]);
   useEffect(() => {
     alive.current = true;
     load();
@@ -78,13 +80,14 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and project scopes." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
-      {/* Crocodial call activity next to the CRM's own demos (demo counts come from the CRM demo schedule, never from Crocodial) */}
-      <CrocodialActivityPanel showDemos />
-      <CrocodialLeadsPanel />
-      <section aria-label="Assigned leads and demos" className="space-y-2">
-        <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
-        <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
-      </section>
+      {/* (Crocodial activity and leads moved to the Crocodial workspace of the menu) */}
+      {/* only Business Associates give demos: a Sales Executive sees these only while they still hold hand-overs (20270410000100) */}
+      {(profile?.salesSubRole === 'BUSINESS_ASSOCIATE' || (metrics?.totalAssignedLeads ?? 0) > 0) && (
+        <section aria-label="Assigned leads and demos" className="space-y-2">
+          <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
+          <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+        </section>
+      )}
       {data && (
         <>
           <section aria-label="Sales summary" className="grid grid-cols-2 xl:grid-cols-4 gap-4">
