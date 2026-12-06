@@ -16228,6 +16228,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'daily report visibility: the Team Lead, the Department Head and the Operations Head are notified once each', notes);
 }
 
+// ---------------------------------------------------------------------------- the leads list's Crocodial status filter, any letter case
+{
+  console.log('--- Crocodial status filter: a status as Crocodial writes it ("Follow-Up")');
+  let cid: string | null = null;
+  try {
+    let r = await api('a', 'POST', '/pipeline/leads', { name: 'Case Status Lead', company: 'Case Status Co', phone: '+91 98700 88199', leadSource: 'Instagram', services: ['BLUE_TICK'] });
+    check(r.status === 201, 'status case: a lead to filter', r);
+    const leadId = r.json.data.id as string;
+    cid = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled) values ('API status case', 'CROCODIAL_TOKEN_APICASE', false) returning id`)).rows[0].id as string;
+    await db.query(`insert into public.crocodial_crm_lead_links (connection_id, external_lead_id, customer_id, status, external_status) values ($1, 77001, $2, 'LINKED', 'Follow-Up')`, [cid, leadId]);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&crocStatuses=Follow-Up&search=Case%20Status`);
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.id === leadId), 'status case: the status as the screen offers it ("Follow-Up") finds the lead', r);
+    r = await api('a', 'GET', `/pipeline/customers?stage=LEAD&crocStatuses=interested&search=Case%20Status`);
+    check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === leadId), 'status case: another status does not', r);
+  } finally {
+    if (cid) await db.query(`delete from public.crocodial_connections where id = $1`, [cid]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

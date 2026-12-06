@@ -327,7 +327,10 @@ export class PipelineRepository {
     // (20270322000100) several tags (OR), several "Counts as" stages, the original Crocodial status, created dates, one team
     if (q.leadTagIds?.length) query = query.in('lead_tag_id', q.leadTagIds);
     if (q.leadStatuses?.length) query = query.in('lead_status', q.leadStatuses);
-    if (q.crocStatuses?.length) query = query.in('crocodial_status', q.crocStatuses.map(s => s.toLowerCase()));
+    // Statuses are stored as Crocodial sends them ("Follow-Up") and the screen offers those stored values, so each is matched as given; the
+    // lower-case form is kept as well, so a caller that sends "interested" for a stored "interested" still matches as before. (Lower-casing
+    // only made every status with a capital letter match nothing.)
+    if (q.crocStatuses?.length) query = query.in('crocodial_status', [...new Set(q.crocStatuses.flatMap(s => [s, s.toLowerCase()]))]);
     // (20270402000100) the Crocodial Admin account / branch of the lead (computed columns that answer only for a lead the caller can read)
     if (q.crocConnectionId) query = query.eq('crocodial_connection', q.crocConnectionId);
     if (q.crocBranchId) query = query.eq('crocodial_branch', q.crocBranchId);

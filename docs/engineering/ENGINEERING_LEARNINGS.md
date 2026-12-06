@@ -163,3 +163,24 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Cause of the miscount:** the count grepped for failure lines. A test that crashes (an uncaught `TypeError`, a Playwright timeout) prints no "FAILED" line, so four were missed. Count the tests that printed **no pass line** instead ([TESTING_GUIDE.md](TESTING_GUIDE.md) §6).
 - **Cause of the failures:** none was a product fault. Seven were tests left behind when a feature changed (new statuses, a page, a column added by a later `alter table`, a notification type with no category, a changed condition); two were fake APIs that answered every unknown route with `[]`, so a component that expected an object crashed when a new call was added to the screen; one compared with the UTC date instead of India's; one waited for a text that is on the page twice; one lacked a build define.
 - **Prevention:** when a feature changes behaviour on purpose, change its tests in the same pull request. A browser-test fake that does not know a route should answer with the real shape (or fail loudly), not with an empty list. Dates in tests use `officeToday()`, never `new Date().toISOString().slice(0, 10)`. Wait for the visible element (`locator('visible=true')`) when a screen renders both a table and phone cards.
+
+### L-23 Lower-casing one side of a comparison
+
+- **Problem:** the "Crocodial status" filter of the leads list and of the calls list offered statuses such as "Follow-Up" and then found nothing for them.
+- **Where:** `server/repositories/PipelineRepository.ts` (`crocStatuses`), `croc_calls_search` (`20270402000100` onwards).
+- **Cause:** the chosen statuses were lower-cased, the stored ones were not (Crocodial's own case is kept). Every test used lower-case statuses, so it never showed. The status mapping table does lower-case its keys, which made "statuses are lower case" look like a rule; it was a rule of that table only.
+- **Fix:** compare `lower(stored) = any(lowered choices)` in SQL (`20270409000100`); in the PostgREST list, match each choice as given and lower-cased.
+- **Prevention:** normalise **both** sides or neither. Test with data in the shape the outside system really sends (mixed case, spaces), not the tidy shape of the fixtures.
+
+### L-24 A proposed fix can be worse than the problem
+
+- **Finding:** the audit proposed restarting interrupted Crocodial pulls from page 1 (CROC-05). Reading the run limits showed that a top-up longer than ten pages would then restart every run and never finish, and a full read of a large account would never mark anything missing. Re-reading one page back covers the same risk without either failure.
+- **Prevention:** before implementing a proposal from the register, check it against the limits it runs under (page caps, time budgets, the size of the largest account). The register records the reasoning of the day, not a decision.
+
+### L-25 One UPDATE over several rows, with a trigger that looks at the other rows
+
+- **Problem:** `daily_report_submit_fix_test.sql` failed on one full run and passed on the next, with the same code ("no Team Lead is set for the member of a two-lead team").
+- **Cause:** the test moved two Team Leads and a member into a team in **one** `update`. `private.tg_profiles_manager_guard` gives a member joining a team its sole Team Lead (`private.sole_team_lead`). Rows are updated in physical order, so when the member's row came after exactly one of the leads, that lead was its "sole" lead. Nothing in the product is wrong.
+- **Fix:** two statements, leads first (batch 7).
+- **Prevention:** when a row trigger reads other rows of the same table, set up test data in the order the real workflow uses, one statement per step. A SQL test that fails once and passes on a re-run is order or time, never "flaky" without a cause.
+

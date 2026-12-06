@@ -4,7 +4,7 @@
  * and resumes from its page, one failing resource does not stop the others, a refused token stops the connection, nothing is called
  * without a token, and only the needed fields are kept.
  */
-import { runCrocodialSync, sinceParam, TO_STORE } from '../../server/crocodial/sync.js';
+import { resumePage, runCrocodialSync, sinceParam, TO_STORE } from '../../server/crocodial/sync.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -93,7 +93,10 @@ function stubDb(begins: Record<string, any> = {}) {
   const leads = urls.find(u => u.pathname.endsWith('leads'))!;
   check(leads.searchParams.get('updated_since') === '2026-11-19T04:20:00+00:00' && sinceParam('2026-11-19T04:20:00.000Z') === '2026-11-19T04:20:00+00:00',
     'an incremental pull asks for rows updated since the checkpoint (date-time with an offset)');
-  check(urls.find(u => u.pathname.endsWith('call-logs'))!.searchParams.get('page') === '3', 'a pull in progress resumes from its page');
+  // (CROC-05) it re-reads the last page it stored too: rows that left Crocodial's list in between would otherwise slide past unread
+  check(urls.find(u => u.pathname.endsWith('call-logs'))!.searchParams.get('page') === '2', 'a pull in progress resumes one page back (page 3 stopped: reads 2 again)');
+  check(urls.find(u => u.pathname.endsWith('leads'))!.searchParams.get('page') === '1', 'a new pull starts on page 1');
+  check(resumePage(null) === 1 && resumePage(undefined) === 1 && resumePage(1) === 1 && resumePage(2) === 1 && resumePage(10) === 9, 'resume page: never below 1');
   check(!urls.some(u => u.pathname.endsWith('followups')) && r.connections[0].resources.find(x => x.resource === 'followups')!.outcome === 'SKIPPED',
     'a resource another run holds is skipped, not fetched twice');
   check(urls.every(u => u.searchParams.get('per_page') === '500' || u.pathname.endsWith('employees') || u.pathname.endsWith('branches')), 'pages of 500 rows');

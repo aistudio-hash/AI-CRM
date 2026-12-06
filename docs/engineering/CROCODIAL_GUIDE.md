@@ -65,9 +65,9 @@ A token is read from the named Worker secret, or stored encrypted in the databas
 | Unit | one Admin account at a time is read whole and split by the mappings; never per branch |
 | Requests | `employees` and `branches`, then `leads`, `followups`, `remarks`, `call-logs`, 500 rows per page, with `updated_since` = the checkpoint for a top-up |
 | Storing | one database call per page (`croc_sync_store`): an upsert that **skips rows that did not change** |
-| Checkpoints | `crocodial_sync_state` per (connection, resource): `checkpoint`, `next_page` (a pull in progress resumes), `running_since` (a 10-minute lease). The checkpoint moves only when a resource was read to the end |
+| Checkpoints | `crocodial_sync_state` per (connection, resource): `checkpoint`, `next_page` (a pull in progress resumes, re-reading the last page it stored so rows that moved up are not skipped), `running_since` (a 10-minute lease). The checkpoint moves only when a resource was read to the end |
 | Full re-read | the very first pull; after that **only** from Sync now, when a week has passed. It rewrites every row and finds records Crocodial no longer returns (marked `missing_since`, never deleted) |
-| Pace | a 1.2 s gap between requests per account; a 429 waits 60 s (twice); network errors retry twice; 30 s per request |
+| Pace | a 1.2 s gap between requests per account; a 429 waits 60 s (twice), but never past the run's deadline (then the pull stops and resumes next run); network errors retry twice; 30 s per request |
 | Concurrency | two accounts at a time (`CONNECTION_CONCURRENCY`), oldest sync first (`croc_sync_due`) |
 | Failure | per account and per resource: one failing does not stop the others. A refused token stops that account only and shows as its health |
 | After the read | `croc_reconcile` links Crocodial leads to CRM customers in batches, within the same time budget |
@@ -85,7 +85,7 @@ screens say "last synced", and must keep saying it.
 | Field map (every field Crocodial sends, its stored key and CRM column) | `shared/crocodialFields.ts`; `supabase/tests/sales_role_dashboards.test.ts` fails if the sync (`server/crocodial/sync.ts`) and the map list different fields, or a mapped column exists in no migration: add a new field to both |
 | Screens | `src/components/crocodial/` (admin page, team panel, activity, leads, calls) |
 | Routes | `/crocodial/*` in `server/routes.ts`; the cron endpoint `/internal/crocodial/sync` in `server/app.ts` |
-| Latest definitions | `croc_can_view` `20270115000100`; `croc_sync_begin` `20270127000100`; `croc_sync_store`, `croc_reconcile` `20270304000100`; `croc_sync_due` `20270407000100`; `croc_calls_search` `20270407000200`; `croc_sync_status` `20270408000100`; `croc_mapping_create` `20270331000100`; `croc_activity`, `croc_team_activity` `20270117000200` |
+| Latest definitions | `croc_can_view` `20270115000100`; `croc_sync_begin` `20270127000100`; `croc_sync_store`, `croc_reconcile` `20270304000100`; `croc_sync_due` `20270407000100`; `croc_calls_search` `20270409000100`; `croc_sync_status` `20270408000100`; `croc_mapping_create` `20270331000100`; `croc_activity`, `croc_team_activity` `20270117000200` |
 | Tests | `supabase/tests/crocodial*_test.sql` (21 files), `crocodial*.test.ts`, `ui_crocodial*.test.mjs` |
 | Scale data | `scripts/perf/seed-crocodial.sql`, `scripts/perf/bench-crocodial.sh` |
 
@@ -107,6 +107,6 @@ the new account is already mapped on another; the heads of each side see only th
 | A full re-read started by a button any employee has | now only Sync now |
 | Reading accounts one by one in a fixed order | the last accounts never got their turn inside the time budget |
 
-Open: held links are rewritten on every run where lead import is on (CROC-04); a partial pull resumes by page number and can skip
-rows if Crocodial's order shifts (CROC-05); statuses are stored in raw case but filtered lower-cased; a person who moved division
-shows earlier calls to the new head (confirm the intended rule before changing). Details: `docs/architecture/ARCHITECTURE_AUDIT.md` §5.4.
+Open: held links are rewritten on every run where lead import is on (CROC-04); a person who moved division shows earlier calls to the
+new head (confirm the intended rule before changing). Statuses are stored as Crocodial writes them ("Follow-Up"): compare them
+case-insensitively, never by lower-casing one side only (batch 7 fixed exactly that bug in both lists). Details: `docs/architecture/ARCHITECTURE_AUDIT.md` §5.4.

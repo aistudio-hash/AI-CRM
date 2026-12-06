@@ -142,6 +142,15 @@ export function dueInterval(env: NodeJS.ProcessEnv = process.env): string {
   return `${syncEveryMinutes(env) * 60 - DUE_MARGIN_SECONDS} seconds`;
 }
 
+/**
+ * The page a pull starts on. A new pull starts on page 1. A pull that stopped part-way (time budget, page cap, an error) resumes on a later run,
+ * and by then rows may have left Crocodial's list before the stopping point (a lead deleted, say): every later row moves up, and the first rows
+ * of the page it stopped on would slide onto the page already read and be skipped, and after a full read wrongly marked missing. So it re-reads
+ * the last page it stored as well: a shift of up to one page (500 rows) is covered. The cost is one request; the rows read twice are unchanged
+ * and are not rewritten (croc_sync_store skips them). Crocodial's list order is not documented, so this does not assume one. (CROC-05)
+ */
+export const resumePage = (page: number | null | undefined): number => (page && page > 1 ? page - 1 : 1);
+
 /** How many Admin accounts a run reads at the same time (each has its own token and rows). */
 export const CONNECTION_CONCURRENCY = 2;
 
@@ -154,7 +163,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
   const b = await rpc<Begin>(db, 'croc_sync_begin', { p_connection: connectionId, p_resource: resource, p_full_every: fullEvery });
   if (!b.ok) return { resource, outcome: 'SKIPPED', pages: 0, rows: 0, skipped: 0, error: b.reason };
   const { schema, map } = TO_STORE[resource];
-  let url: string | null = client.url(resource as CrocodialResource, { per_page: 500, updated_since: b.full ? undefined : sinceParam(b.since), page: b.page ?? 1 });
+  let url: string | null = client.url(resource as CrocodialResource, { per_page: 500, updated_since: b.full ? undefined : sinceParam(b.since), page: resumePage(b.page) });
   let pages = 0;
   let rows = 0;
   let skipped = 0;
@@ -249,14 +258,15 @@ export async function runCrocodialSync(
       return;
     }
     // the account's users first: a new Crocodial user appears for mapping, a removed one is marked missing
-    const dir = await testCrocodialConnection(c, { ...opts, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
+    const dir = await testCrocodialConnection(c, { ...opts, deadline: opts.deadline ?? deadline, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
     out.requests += dir.requests;
     if (!dir.ok) {
       summary.health = dir.health;
       summary.error = dir.message;
       return;
     }
-    const client = new CrocodialClient(token, opts);
+    // the client knows the run's deadline, so a 429 never waits a minute past it (the pull resumes on the next run instead)
+    const client = new CrocodialClient(token, { ...opts, deadline: opts.deadline ?? deadline });
     try {
       // Sync now (one connection): the weekly full re-read when due, and no page cap; scheduled runs: top-ups only, at most MAX_PAGES_PER_RUN.
       // An employee's Refresh reads one connection too, but never starts the full re-read: that rewrites every row of the account and

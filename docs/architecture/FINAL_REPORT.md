@@ -83,6 +83,7 @@ before and after each):
 | 2 | `20270407000200_croc_calls_search_fast_path.sql` | faster Crocodial calls list |
 | 3 | `20270408000100_croc_sync_status_set_based.sql` | faster Crocodial sync status |
 | 4 | `20270408000200_dashboard_scope_overview_set_based.sql` | faster scope overview (the most important of the four) |
+| 5 | `20270409000100_croc_status_filter_any_case.sql` (batch 7; after no. 2) | the calls list's Crocodial status filter matches "Follow-Up" (a bug fix) |
 
 **After deploying, watch for a day**
 
