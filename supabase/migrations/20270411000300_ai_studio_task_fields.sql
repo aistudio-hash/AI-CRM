@@ -367,7 +367,10 @@ begin
   begin v_due := nullif(p ->> 'dueDate', '')::date; exception when others then
     raise exception 'VALIDATION_ERROR: Enter the deadline as a date.' using errcode = 'P0001'; end;
   v_row := public.ai_studio_task_assign(nullif(p ->> 'projectId', '')::uuid, nullif(p ->> 'assigneeId', '')::uuid, p ->> 'title', p ->> 'description',
-                                        p ->> 'priority', v_due, case when jsonb_typeof(p -> 'links') = 'array' then p -> 'links' end);
+                                        p ->> 'priority', v_due,
+                                        -- the form sends its links as attachments (the API's name); links is accepted too
+                                        case when jsonb_typeof(p -> 'attachments') = 'array' then p -> 'attachments'
+                                             when jsonb_typeof(p -> 'links') = 'array' then p -> 'links' end);
   update public.ai_studio_tasks set client_request_id = v_req, task_type = v_f ->> 'taskType', complexity = v_f ->> 'complexity',
          estimate_hours = (v_f ->> 'estimateHours')::numeric, business_objective = v_f ->> 'businessObjective',
          acceptance_criteria = nullif(v_f -> 'acceptanceCriteria', 'null'::jsonb), tech = nullif(v_f -> 'tech', 'null'::jsonb),
