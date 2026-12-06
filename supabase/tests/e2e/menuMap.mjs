@@ -97,14 +97,16 @@ export const ACCOUNTS_MENU = {
 };
 
 // the side menu only (the phone tab bar is a second navigation, hidden on a desktop)
-const navItem = (p, label) => p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first();
+// the side menu's buttons: a <nav> in the shared shell, an <aside> in the HR dashboard's own Sidebar.tsx; never the phone tab bar
+const SIDE_MENU = ':is(nav:not([aria-label="Quick navigation"]), aside) button';
+const navItem = (p, label) => p.locator(SIDE_MENU).filter({ has: p.locator('span', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first();
 
 /** Open the page an old menu entry named. `map` overrides the address-based choice. Without either (the Department Head, Super Admin
  *  and Accounts dashboards have no address of their own), an entry not on screen is looked up in their maps: the first whose workspace
  *  is in the menu wins. */
 export async function openPage(p, label, map) {
   // the menu must be there before it is read (count() does not wait)
-  await p.locator('nav:not([aria-label="Quick navigation"]) button').first().waitFor({ state: 'attached', timeout: 25000 });
+  await p.locator(SIDE_MENU).first().waitFor({ state: 'attached', timeout: 25000 });
   if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
   let hit = (map ?? MENU_MAP.find(([re]) => re.test(p.url()))?.[1])?.[label];
   if (!hit && !map && !(await navItem(p, label).count())) {
@@ -123,7 +125,7 @@ export async function openPage(p, label, map) {
 /** Daily reports: its own side-menu entry ("Daily Reports" or "Daily reports"), or the Daily reports tab of "Reports and income" (the Sales
  *  Department Head, and the Department Heads since 4.2). The side menu only: the phone tab bar is a second navigation. */
 export async function openDailyReports(p) {
-  const side = p.locator('nav:not([aria-label="Quick navigation"]) button');
+  const side = p.locator(SIDE_MENU);
   await side.first().waitFor({ state: 'attached', timeout: 25000 });
   const entry = side.filter({ hasText: /^\s*(Daily )?Reports?(\s*\d+)?\s*$/i }).first();
   if (await entry.count()) return entry.click();
