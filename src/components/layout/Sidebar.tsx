@@ -10,6 +10,8 @@ import { closeMenu, useMenu } from './menuState';
 import { CollapsibleGroupLabel, DocumentationLink, SidebarToggle, groupNavItems, navStyles } from './shell';
 import { useCollapsedSections } from './sidebarSections';
 import { CHAT_NAV, useChatNavBadge } from '../chat/ChatRoute';
+import { HR_SECTIONS, hrPhoneTabs } from './hrNav';
+import { MobileTabBar } from './MobileTabBar';
 
 /** HR > Employee Letters: one entry per letter, each opening the letters page on that letter. */
 const HR_LETTER_NAV = [
@@ -425,7 +427,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
-  const navSections = groupNavItems(navItems, [
+  // HR (project 4, the approved proposal): People, Recruitment, Letters, Reports and Help (hrNav.ts); other departments as before
+  const navSections = key === 'hr' ? groupNavItems(navItems, HR_SECTIONS) : groupNavItems(navItems, [
     { ids: navItems.slice(0, topCount).map(i => i.id) },
     { label: 'Work', ids: navItems.slice(topCount).map(i => i.id).filter(id => !TEAM_IDS.includes(id) && !LETTER_IDS.includes(id) && !REPORT_IDS.includes(id)) },
     ...(REPORT_IDS.length ? [{ label: 'Reports', ids: REPORT_IDS }] : []),
@@ -539,6 +542,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
     </aside>
+    {/* HR's five phone tabs (outside the aside: its transform would carry a fixed bar with it) */}
+    {key === 'hr' && <MobileTabBar tabs={hrPhoneTabs(activeTab, navItems.map(i => i.id))} onSelect={id => onSelectTab(id as ActiveTab)} />}
     </>
   );
 };

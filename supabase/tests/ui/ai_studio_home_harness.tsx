@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { FileText, Home, ListTodo, ClipboardList } from 'lucide-react';
+import { FileText, Home, ListTodo, ClipboardList, MessageCircle } from 'lucide-react';
 import { DashboardShell } from '../../../src/components/layout/shell';
 import { AiStudioHomePage } from '../../../src/components/ai-studio/AiStudioHome';
 import './withAppFeedback';
 
 /**
- * AI Studio Phase 1b: the Home page of a Team Member / Team Lead inside the real dashboard shell, with its opt-in bottom tab bar. The API is answered
+ * AI Studio Phase 1b: the Home page of a Team Member / Team Lead inside the real dashboard shell, with the phone tab bar (staging's mobileTabs). The API is answered
  * here like ai_studio_home (20270414000100) would: the numbers are fixed by the test. Every request is recorded in window.__calls; every card's
  * navigation is recorded in window.__went.
  */
@@ -44,11 +44,12 @@ const Dash: React.FC<{ lead: boolean }> = ({ lead }) => {
   const [page, setPage] = useState('overview');
   const tabs = [
     { id: 'overview', label: 'Home', icon: Home }, { id: 'my-tasks', label: 'Tasks', icon: ListTodo },
-    { id: 'projects', label: 'Projects', icon: ClipboardList }, { id: 'daily-report', label: 'Reports', icon: FileText, badge: lead ? 2 : 0 }
+    { id: 'projects', label: 'Projects', icon: ClipboardList }, { id: 'daily-report', label: 'Reports', icon: FileText, badge: lead ? 2 : 0 },
+    { id: 'chat', label: 'Chat', icon: MessageCircle, badge: 3 }
   ];
   return (
     <DashboardShell title="AI Studio" ariaLabel="AI Studio navigation" active={page} onSelect={setPage} user={{ name: 'Mohan Member', role: 'Team Member' }}
-      onSignOut={() => undefined} reminders={false} wallet={false} wide bottomTabs={w.__noTabs ? undefined : tabs}
+      onSignOut={() => undefined} reminders={false} wallet={false} wide mobileTabs={w.__noTabs ? undefined : tabs.map(t => ({ ...t, active: page === t.id }))}
       groups={[{ items: tabs.map(t => ({ id: t.id, label: t.label, icon: t.icon })) }]}>
       {page === 'overview' && <AiStudioHomePage name="Mohan Member" go={(pg, status) => { w.__went.push(status ? `${pg}:${status}` : pg); }}
         fallback={<p data-testid="old-overview">The earlier Overview</p>} />}

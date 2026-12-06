@@ -25,7 +25,8 @@ const ChatPage: React.FC<{ summary?: ChatUnreadSummary; refresh?: () => void }> 
   const { profile } = useAuth();
   const [canReview, setCanReview] = useState(false);
   const [version, setVersion] = useState(0);
-  const page = useFillViewport<HTMLDivElement>();
+  // the staff phone tab bar (DashboardShell) sits under the chat: leave its room (it hides itself while the keyboard is open)
+  const page = useFillViewport<HTMLDivElement>(() => document.querySelector<HTMLElement>('nav[aria-label="Quick navigation"]')?.offsetHeight ?? 0);
 
   // already on the page when a notification asks for a conversation
   useEffect(() => {

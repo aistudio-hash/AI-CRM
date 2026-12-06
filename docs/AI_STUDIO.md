@@ -193,8 +193,8 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
   *Assign task*).
 * **Menu**: Home, My Tasks, Projects, Daily Report (and for a Team Lead Weekly Report and Performance Management), then Raise an Issue, Chat,
   Notification Center. The Department Head's menu is unchanged.
-* **Phone and tablet**: a bottom tab bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports · More
-  (`docs/MOBILE_UI_GUIDELINES.md` "Bottom tabs").
+* **Phone and tablet**: the shell's five-tab phone bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports ·
+  Chat; the hamburger keeps the whole menu (`docs/MOBILE_UI_GUIDELINES.md` "Phone tab bar and workspace tabs").
 * Every page except the landing one is loaded when first opened (`lazyPage`), here and in the Managing Director's workspace.
 
 Tests: `supabase/tests/ai_studio_home_test.sql`, the "AI Studio Phase 1b" block of `api_integration.test.ts`, `ai_studio.test.ts` (addresses),

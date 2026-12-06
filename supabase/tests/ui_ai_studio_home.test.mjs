@@ -1,6 +1,7 @@
 // Browser test of AI Studio Phase 1b: the Team Member's / Team Lead's Home (next up and its reason, the counts, the lists, the daily report and ticket
-// cards, the Team Lead's team strip, the fallback to the earlier Overview on a database without migration 20270414000100) and the shell's opt-in
-// bottom tab bar on phones (five items, the current page marked, More opens the menu, hidden on desktop and while typing, absent when not asked for).
+// cards, the Team Lead's team strip, the fallback to the earlier Overview on a database without migration 20270414000100) and the five AI Studio tabs
+// in the shell's phone tab bar (staging's MobileTabBar: the current page marked, a badge, hidden on desktop, absent when not asked for; the bar's own
+// rules, the keyboard and dialogs, are checked by ui_mobile_tab_bar.test.mjs).
 // The API is a fake (supabase/tests/ui/ai_studio_home_harness.tsx): the numbers themselves are the database's (ai_studio_home_test.sql).
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from 'node:fs';
@@ -27,7 +28,7 @@ await build({
 const bundle = readFileSync(out, 'utf8');
 const cssFile = existsSync('dist/assets') ? readdirSync('dist/assets').find(f => /^index-.*\.css$/.test(f)) : null;
 const css = cssFile ? readFileSync(path.join('dist/assets', cssFile), 'utf8') : '';
-if (!css) { console.log('SKIPPED - build the app first (npm run build): the bottom tab bar is checked with the real styles'); process.exit(0); }
+if (!css) { console.log('SKIPPED - build the app first (npm run build): the phone tab bar is checked with the real styles'); process.exit(0); }
 
 let passed = 0;
 const errors = [];
@@ -76,7 +77,7 @@ try {
   await desk.getByRole('dialog').waitFor();
   check((await desk.getByRole('dialog').innerText()).includes('Export button spacing'), 'a task in a list opens in its window');
   await desk.keyboard.press('Escape');
-  check(!(await tabBar(desk).isVisible()), 'on a desktop the bottom tab bar is not shown');
+  check(!(await tabBar(desk).isVisible()), 'on a desktop the phone tab bar is not shown');
 
   // ---------------------------------------------------------------- a Team Lead
   await mount(desk, 'lead');
@@ -91,46 +92,32 @@ try {
   await desk.waitForSelector('[data-testid="old-overview"]');
   check((await desk.locator('[data-testid="home-next-up"]').count()) === 0, 'before migration 20270414000100 the earlier Overview is shown');
 
-  // ---------------------------------------------------------------- phone: the bottom tab bar
+  // ---------------------------------------------------------------- phone: the five tabs in the shell's phone tab bar
   for (const width of [390, 320]) {
     const phone = await newPage({ width, height: 800 });
     await mount(phone, 'lead');
     await phone.waitForSelector('[data-testid="home-next-up"]');
-    check(await tabBar(phone).isVisible(), `${width}px: the bottom tab bar is shown`);
+    check(await tabBar(phone).isVisible(), `${width}px: the phone tab bar is shown`);
+    const tab = label => tabBar(phone).getByRole('button', { name: new RegExp(`^${label}`) });
     const labels = (await tabBar(phone).locator('button').allInnerTexts()).map(t => t.replace(/\d+/g, '').trim());
-    check(labels.join('|') === 'Home|Tasks|Projects|Reports|More', `${width}px: five items, More last`, labels);
-    check(await phone.locator('[data-testid="bottom-tab-overview"]').getAttribute('aria-current') === 'page', `${width}px: Home is marked as the current page`);
-    check((await phone.locator('[data-testid="bottom-tab-daily-report"]').innerText()).includes('2'), `${width}px: a badge shows on Reports`);
+    check(labels.join('|') === 'Home|Tasks|Projects|Reports|Chat', `${width}px: five tabs, no More (the hamburger keeps the whole menu)`, labels);
+    check(await tab('Home').getAttribute('aria-current') === 'page', `${width}px: Home is marked as the current page`);
+    check((await tab('Reports').innerText()).includes('2'), `${width}px: a badge shows on Reports`);
     const box = await tabBar(phone).boundingBox();
     check(box && Math.abs(box.y + box.height - 800) < 2, `${width}px: it sits at the bottom of the screen`, box);
     const smallest = await tabBar(phone).locator('button').evaluateAll(bs => Math.min(...bs.map(b => b.getBoundingClientRect().height)));
-    check(smallest >= 44, `${width}px: every item is at least 44px tall`, smallest);
+    check(smallest >= 44, `${width}px: every tab is at least 44px tall`, smallest);
     check(await noSideScroll(phone), `${width}px: no sideways scrolling`);
-    // the last card is not hidden behind the bar
-    await phone.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
-    const lastBottom = await phone.evaluate(() => { const m = document.querySelector('main'); const kids = m ? [...m.querySelectorAll('section')] : []; return kids.length ? kids[kids.length - 1].getBoundingClientRect().bottom : 0; });
-    check(lastBottom <= box.y + 1, `${width}px: the end of the page stays above the bar`, { lastBottom, bar: box.y });
-    await phone.locator('[data-testid="bottom-tab-my-tasks"]').click();
+    await tab('Tasks').click();
     await phone.waitForSelector('[data-testid="other-page"]');
-    check(await phone.locator('[data-testid="bottom-tab-my-tasks"]').getAttribute('aria-current') === 'page', `${width}px: a tab opens its page and is marked`);
-    await phone.locator('[data-testid="bottom-tab-more"]').click();
-    await phone.waitForTimeout(300);
-    check(await phone.locator('[data-testid="bottom-tab-more"]').getAttribute('aria-current') === 'page' || await phone.getByRole('navigation', { name: /AI Studio navigation pages/ }).isVisible(),
-      `${width}px: More opens the menu`);
-    await phone.keyboard.press('Escape');
-    await phone.waitForTimeout(200);
-    await phone.getByLabel('A field').focus();
-    await phone.waitForTimeout(100);
-    check((await tabBar(phone).count()) === 0, `${width}px: the bar hides while typing`);
-    await phone.getByLabel('A field').blur();
-    await phone.waitForTimeout(100);
-    check(await tabBar(phone).isVisible(), `${width}px: and comes back after`);
+    check(await tab('Tasks').getAttribute('aria-current') === 'page', `${width}px: a tab opens its page and is marked`);
+    check(await tab('Home').getAttribute('aria-current') === null, `${width}px: and Home is no longer marked`);
     await phone.close();
   }
   const plain = await newPage({ width: 390, height: 800 });
   await mount(plain, 'member', true);
   await plain.waitForSelector('[data-testid="home-next-up"]');
-  check((await tabBar(plain).count()) === 0, 'a dashboard that does not ask for bottom tabs has none (every other dashboard is unchanged)');
+  check((await tabBar(plain).count()) === 0, 'a dashboard that passes no tabs has no bar (the Department Head keeps the menu only)');
   check(errors.length === 0, 'no page errors', errors);
 } finally {
   await browser.close();

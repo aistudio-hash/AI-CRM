@@ -462,6 +462,3 @@ html:is(.nav-light, :not([data-theme])) .app-nav .text-amber-200 {
 html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
   box-shadow: 0 0 0 1px rgb(var(--nav-line)), 0 2px 6px rgba(36, 36, 36, 0.06);
 }
-
-/* The staff dashboards' bottom tab bar (DashboardShell bottomTabs) hides while the on-screen keyboard is open (data-kbd, src/lib/chat/useFillViewport.ts). */
-html[data-kbd='1'] .shell-tabbar { display: none; }

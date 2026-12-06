@@ -111,7 +111,8 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
-export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary }
+export interface DemoReadySummary { processed: number; handedOver: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
+export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary }
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
 
 type Begin = { ok: boolean; reason?: string; full?: boolean; since?: string | null; page?: number };
@@ -276,6 +277,8 @@ export async function runCrocodialSync(
       for (const r of SYNC_RESOURCES) summary.resources.push(await syncResource(db, client, c.id, r, deadline, fullEvery, maxPages));
       // the CRM lead links: after the read, in batches, within the same time budget (what is left continues on the next run)
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
+      // Demo Ready -> Business Associate (20270413000100): after the reconciliation, so the CRM links exist; Off unless a manager switched it on
+      summary.demoReady = await demoReadyHandovers(db, c.id, deadline);
       const failed = summary.resources.find(r => r.outcome === 'FAILED');
       summary.health = failed ? 'ERROR' : 'OK';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: failed ? 'ERROR' : 'OK', p_error: failed ? `${failed.resource}: ${failed.error}` : null });
@@ -327,6 +330,19 @@ export async function reconcileLeads(db: SupabaseClient, connectionId: string, d
     out.error = (err as Error).message.slice(0, 200);
   }
   return out;
+}
+
+/** Acts on the account's recorded changes into a Demo Ready status (croc_demo_ready_process). Never throws: before the migration is run, or
+ *  on any error, the sync's own result is unchanged and the summary carries the error. */
+export async function demoReadyHandovers(db: SupabaseClient, connectionId: string, deadline: number, limit = 200): Promise<DemoReadySummary> {
+  // out of time: the changes stay recorded and waiting, and the next run acts on them
+  if (Date.now() > deadline) return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: 'Left for the next run (no time left in this one).' };
+  try {
+    const r = await rpc<Partial<DemoReadySummary>>(db, 'croc_demo_ready_process', { p_connection: connectionId, p_limit: limit });
+    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
+  } catch (err) {
+    return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: (err as Error).message.slice(0, 200) };
+  }
 }
 
 /** With the automation dispatch: a short, best-effort run. */

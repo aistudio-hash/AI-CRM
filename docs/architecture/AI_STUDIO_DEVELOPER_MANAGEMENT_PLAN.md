@@ -222,7 +222,7 @@ Legend: **Done** exists and is kept; **Partial** exists, needs extending; **New*
 | 56-58 | Prompt generator, handover | New | Template in the browser, handover as a task update kind (§25) |
 | 59-60 | Knowledge base, learnings | New | Link registry to repository docs + learnings on tasks (§26) |
 | 61-62 | Notifications and reminders | Partial | New types with dedupe keys; one reminders run in the 5-minute tick (§21) |
-| 63-64 | Mobile 5-tab bottom navigation | New for staff dashboards | Opt-in `bottomTabs` on `DashboardShell` (§6) |
+| 63-64 | Mobile 5-tab bottom navigation | New for staff dashboards | Staging's `mobileTabs` on `DashboardShell` (§6; the opt-in `bottomTabs` first written in 1b was dropped for it) |
 | 65-67 | Security, audit | **Done** (model) | Follow the same model; matrix in §18 |
 | 68-69 | No GitHub / CI; future-ready | n/a | Manual records with an `evidence_source` field (§29) |
 
@@ -292,6 +292,10 @@ search open exact records and links can be shared. All pages through `lazyPage`.
 ---
 
 ## 6. Mobile navigation (deliverables 19, 20) [proposal]
+
+> **Update (staging merge, December 2026):** `staging` has since gained its own phone tab bar (`MobileTabBar`, the `mobileTabs` prop of
+> `DashboardShell`, five tabs, no "More"; `docs/MOBILE_UI_GUIDELINES.md` "Phone tab bar and workspace tabs"). Phase 1b now uses that bar
+> rather than a second one: Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports · Chat. The plan below is kept as written.
 
 There is **no** bottom tab bar in any staff dashboard and no written "navigation simplification" document in the repository; the only
 bottom bar is the client portal's (`.cd-tabbar`: 5 columns, 52 px targets, safe-area padding, hidden while the keyboard is open). Plan:
@@ -951,7 +955,7 @@ what needs the missing function, `isMissingFunction`).
 | --- | --- | --- |
 | 0 | this plan (docs only) | – |
 | 1a | audit fixes AS-01..05, AS-09, AS-10 (small migration + text) | – |
-| 1b | workspace: lazy pages, router record segment, Home (`ai_studio_home`), My Tasks page, menu regrouping, bottom tabs in `DashboardShell` (opt-in) + guideline, e2e menu test updated | – |
+| 1b | workspace: lazy pages, router record segment, Home (`ai_studio_home`), My Tasks page, menu regrouping, five phone tabs (staging's `mobileTabs`), e2e menu test updated | – |
 | 2a | project codes, task keys, types, complexity, estimates, structured fields, idempotent create | D2 not needed yet |
 | 2b | stages, type rules, move / reassign / cancel, richer progress updates | D2, D3, D14 |
 | 2c | people on a task, dependencies, subtasks, checklist, blockers | D4 |
@@ -997,7 +1001,7 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | --- | --- | --- | --- |
 | 2026-12-06 | 0 | Read-only audit of AI Studio (19 migrations, API, 17 screens, tests), Developer Bugs (7 migrations), shared infrastructure; this plan. No code, no migration, no test run (documentation only) | `claude/amazing-pascal-ilo0v9` |
 | 2026-12-06 | 1a | Audit fixes AS-01 to AS-05, AS-09, AS-10, AS-13 (migration `20270411000100_ai_studio_dev_audit_fixes.sql`); the Managing Director's *Performance* page in the AI Studio workspace; Wallet hidden there. Test `ai_studio_dev_audit_fixes_test.sql`, API block "AI Studio Phase 1a audit fixes" | `claude/ai-studio-1a-audit-fixes` |
-| 2026-12-06 | 1b | Home (`ai_studio_home`, migration `20270414000100`), My Tasks, task addresses `/my-tasks/<id>`, menu regrouped, opt-in bottom tabs in `DashboardShell` (+ MOBILE_UI_GUIDELINES "Bottom tabs"), lazy pages (AS-11). AS-08 partly: the e2e menu / My Tasks / Managing Director assertions are updated; the e2e script still fails later at the daily report steps, which use the one-task report form removed by `20270312000100` (open, see AS-08) | `claude/ai-studio-1b-workspace` |
+| 2026-12-06 | 1b | Home (`ai_studio_home`, migration `20270414000100`), My Tasks, task addresses `/my-tasks/<id>`, menu regrouped, five phone tabs (first an opt-in `bottomTabs` in `DashboardShell`; replaced by staging's `mobileTabs` when staging gained its own phone tab bar), lazy pages (AS-11). AS-08 partly: the e2e menu / My Tasks / Managing Director assertions are updated; the e2e script still fails later at the daily report steps, which use the one-task report form removed by `20270312000100` (open, see AS-08) | `claude/ai-studio-1b-workspace` |
 | 2026-12-06 | 2a | Project codes and task IDs (`CRM-0142`, given on insert from the project counter; existing tasks numbered when a project first gets a code), task type, complexity, estimate, start date, business objective, acceptance criteria, technical sections, `original_due_date`, `version` (optimistic concurrency), `client_request_id` (AS-06); project owner, lead, start date, priority, repository links. Migration `20270414000200_ai_studio_task_fields.sql`; tests `ai_studio_task_fields_test.sql`, `ai_studio_task_fields.test.ts`, API block "AI Studio Phase 2a". Deferred: `PLANNING` status, search by ID, *Critical* label | `claude/ai-studio-2a-task-fields` |
 | 2026-12-06 | 2b | Development stage beside the status (`dev_stage`, kept in step with the status by one trigger both ways), rules per task type (`ai_studio_task_type_rules`, D3; the Managing Director changes them), `ai_studio_task_move` (assignee hands on, approver moves on / sends back / completes / reopens with a reason; row lock, version, request key), `ai_studio_task_reassign` (reason, the rules of giving a task), history kinds and `stage_from` / `stage_to`, `reopen_count`. Migration `20270414000300_ai_studio_dev_stages.sql`; tests `ai_studio_dev_stages_test.sql`, `ai_studio_dev_stages.test.ts`, API block "AI Studio Phase 2b". Deferred: `CANCELLED` (Phase 8, which redefines the status readers: every one must learn it), richer progress updates (2c) | `claude/ai-studio-2b-stages` |
 | 2026-12-06 | 2c | People on a task (`ai_studio_task_people`: contributor, code reviewer, QA reviewer under the rules of giving a task; D4 separation), checklist (`ai_studio_task_checklist`), blockers (`ai_studio_task_blockers`, a repeated raise is one blocker), notes from the people on a task (`CONTRIBUTION`, request key); *Helping on* in My Tasks; `blocked` on task rows. The lists keep `ai_studio_can_see_task`. Migration `20270414000400_ai_studio_task_work.sql`; tests `ai_studio_task_work_test.sql`, `ai_studio_task_work.test.ts`, API block "AI Studio Phase 2c". `CANCELLED` moved to Phase 8 (it must change every status reader, which Phase 8 redefines anyway). Split: dependencies and subtasks are Phase 2d | `claude/ai-studio-2c-task-work` |
