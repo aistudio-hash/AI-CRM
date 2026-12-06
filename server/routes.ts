@@ -426,7 +426,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-design-studio/issues/:id/escalate', handler: ads.issueEscalate, options: S },
   // AI Studio: projects, tasks and daily reports (Team Member -> Team Lead -> Department Head); the database decides who may do what
   { method: 'GET', path: '/ai-studio/overview', handler: aiStudio.overview },
-  // (20270410000200) the Team Member's and Team Lead's Home: null before the migration is run
+  // (20270411000200) the Team Member's and Team Lead's Home: null before the migration is run
   { method: 'GET', path: '/ai-studio/home', handler: aiStudio.home },
   { method: 'GET', path: '/ai-studio/people', handler: aiStudio.people },
   { method: 'POST', path: '/ai-studio/people/assign-lead', handler: aiStudio.assignLead, options: S },

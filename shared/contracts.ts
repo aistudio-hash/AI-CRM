@@ -8939,7 +8939,7 @@ export interface DailyReportView extends WorkReportDetail {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270410000200)
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270411000200)
 // ---------------------------------------------------------------------------
 /** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
 export type AiStudioNextUp = AiStudioTask & { reason: string };
@@ -8958,7 +8958,7 @@ export interface AiStudioHome {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270410000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270411000300).
 // Every field is optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioTaskType =
@@ -8996,7 +8996,7 @@ export interface AiStudioTaskDetailFields extends AiStudioTaskKeyFields {
   originalDueDate?: string | null;
 }
 /** POST /ai-studio/tasks answers with the task; duplicate = the same request had already made it. fieldsSaved false = the database has not run
- *  20270410000300, so the task was made with the earlier fields only. */
+ *  20270411000300, so the task was made with the earlier fields only. */
 export type AiStudioTaskCreated = AiStudioTask & AiStudioTaskKeyFields & { duplicate?: boolean; fieldsSaved?: boolean };
 export interface AiStudioRepositoryLink { label: string; url: string }
 /** What the project list carries in addition. */

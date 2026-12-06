@@ -23,7 +23,7 @@ const LIST_TITLE: Record<ListKey, string> = { overdue: 'Overdue', dueToday: 'Due
 
 /**
  * Home of an AI Studio Team Member and Team Lead (Phase 1b): what to do next, from one database call (ai_studio_home). Every number is counted by the
- * database from the person's own records; every card leads to the list behind it. On a database without migration 20270410000200 the earlier
+ * database from the person's own records; every card leads to the list behind it. On a database without migration 20270411000200 the earlier
  * Overview (`fallback`) is shown instead.
  */
 export const AiStudioHomePage: React.FC<{ go: HomeGo; fallback: React.ReactNode; name?: string }> = ({ go, fallback, name }) => {

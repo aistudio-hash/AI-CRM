@@ -1,5 +1,5 @@
 // Browser test of AI Studio Phase 1b: the Team Member's / Team Lead's Home (next up and its reason, the counts, the lists, the daily report and ticket
-// cards, the Team Lead's team strip, the fallback to the earlier Overview on a database without migration 20270410000200) and the shell's opt-in
+// cards, the Team Lead's team strip, the fallback to the earlier Overview on a database without migration 20270411000200) and the shell's opt-in
 // bottom tab bar on phones (five items, the current page marked, More opens the menu, hidden on desktop and while typing, absent when not asked for).
 // The API is a fake (supabase/tests/ui/ai_studio_home_harness.tsx): the numbers themselves are the database's (ai_studio_home_test.sql).
 import { createRequire } from 'node:module';
@@ -89,7 +89,7 @@ try {
   // ---------------------------------------------------------------- a database without the migration: the earlier Overview
   await mount(desk, 'old-database');
   await desk.waitForSelector('[data-testid="old-overview"]');
-  check((await desk.locator('[data-testid="home-next-up"]').count()) === 0, 'before migration 20270410000200 the earlier Overview is shown');
+  check((await desk.locator('[data-testid="home-next-up"]').count()) === 0, 'before migration 20270411000200 the earlier Overview is shown');
 
   // ---------------------------------------------------------------- phone: the bottom tab bar
   for (const width of [390, 320]) {

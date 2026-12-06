@@ -19,7 +19,7 @@ export class AiStudioService {
   constructor(private readonly repo: AiStudioRepository) {}
 
   overview(): Promise<AiStudioOverview> { return this.repo.overview(); }
-  /** The Team Member's and Team Lead's Home (null before migration 20270410000200 is run). */
+  /** The Team Member's and Team Lead's Home (null before migration 20270411000200 is run). */
   home(): Promise<AiStudioHome | null> { return this.repo.home(); }
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
@@ -37,14 +37,14 @@ export class AiStudioService {
 
   tasks(query: unknown): Promise<AiStudioTaskPage> { return this.repo.tasks(parse(aiStudioTasksQuerySchema, query)); }
   task(id: string): Promise<AiStudioTaskDetail> { return this.repo.task(parse(uuidSchema, id)); }
-  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270410000300) goes through ai_studio_task_create. */
+  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270411000300) goes through ai_studio_task_create. */
   assignTask(body: unknown): Promise<AiStudioTask | AiStudioTaskCreated> {
     const input = parse(aiStudioTaskCreateFullSchema, body);
     const extra = Object.entries(input).some(([k, v]) => v !== undefined && !(k in aiStudioTaskCreateSchema.shape));
     return extra ? this.repo.createTask(input) : this.repo.assignTask(parse(aiStudioTaskCreateSchema, body));
   }
   saveTaskDetails(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.saveTaskDetails(parse(uuidSchema, id), parse(aiStudioTaskDetailsSchema, body)); }
-  /** null: the database has not run 20270410000300 (the screen then opens by uuid only). */
+  /** null: the database has not run 20270411000300 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
   saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
     return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));

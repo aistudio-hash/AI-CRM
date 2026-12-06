@@ -106,7 +106,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
-              {/* 20270410000300: only when the database sends the version (an older one has no structured fields) */}
+              {/* 20270411000300: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
                 <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 sm:ml-auto"
@@ -251,7 +251,7 @@ export const AssignTaskDialog: React.FC<{ role: AiStudioRole; projects: AiStudio
   const [dueDate, setDueDate] = useState('');
   const [links, setLinks] = useState('');
   const [fields, setFields] = useState<TaskFieldsDraft>(emptyTaskFields);
-  // 20270410000300: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
+  // 20270411000300: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
   const fieldsSupported = projects.some(p => p.code !== undefined);
   // one key for this form until it succeeds: a double click, or a retry after a lost answer, returns the task already made
   const [requestId] = useState(newRequestId);

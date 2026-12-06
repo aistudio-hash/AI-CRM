@@ -1325,7 +1325,7 @@ export const aiStudioController = {
   task: (async ctx => ok(await svc(ctx).aiStudio.task(ctx.params.id))) as Handler,
   assignTask: (async ctx => ok(await svc(ctx).aiStudio.assignTask(ctx.req.body), 201)) as Handler,
   editTask: (async ctx => ok(await svc(ctx).aiStudio.editTask(ctx.params.id, ctx.req.body))) as Handler,
-  // 20270410000300: the structured fields, a task by its ID, the project's code and details
+  // 20270411000300: the structured fields, a task by its ID, the project's code and details
   saveTaskDetails: (async ctx => ok(await svc(ctx).aiStudio.saveTaskDetails(ctx.params.id, ctx.req.body))) as Handler,
   resolveTask: (async ctx => ok(await svc(ctx).aiStudio.resolveTask(ctx.params.ref))) as Handler,
   saveProjectDetails: (async ctx => ok(await svc(ctx).aiStudio.saveProjectDetails(ctx.params.id, ctx.req.body))) as Handler,

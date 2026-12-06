@@ -152,11 +152,19 @@ export class PipelineService {
     return { verified: await this.repo.verifyAll(parse(uuidSchema, id)) };
   }
 
-  /** (20270322000100) Per tag, how many of the caller's leads match the other filters (one count each, read as the caller). */
+  /**
+   * (20270322000100) Per tag, how many of the caller's leads match the other filters, read as the caller. (20270410000100) One grouped query
+   * (public.lead_tag_counts) instead of one count per tag, up to 60 at once; tag by tag, as before, for the queue filters and until the
+   * migration runs.
+   */
   async tagCounts(actor: Actor, query: unknown): Promise<Record<string, number>> {
     const { countTags, ...rest } = parse(pipelineTagCountsQuerySchema, query);
     // the division's teams are looked up once for all the tags; each count then asks for the number only (no row, no joined detail)
     const teamIds = rest.departmentId && rest.division ? await this.repo.divisionTeamIds(rest.departmentId, rest.division) : undefined;
+    // a division with no team has no leads (the list answers 0 without asking)
+    if (teamIds && !teamIds.length) return Object.fromEntries(countTags.map(id => [id, 0]));
+    const grouped = await this.repo.tagCountsGrouped(rest, actor.id, countTags, teamIds);
+    if (grouped) return grouped;
     const entries = await Promise.all(countTags.map(async id => {
       const r = await this.repo.list({ ...rest, leadTagIds: [id], page: 1, pageSize: 1 }, actor.id, { count: true, teamIds });
       return [id, r.total] as const;
