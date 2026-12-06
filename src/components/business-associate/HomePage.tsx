@@ -17,6 +17,7 @@ import { BA_CHANGED } from './ui';
 import { Paged } from '../common/Paged';
 import { useLiveReload } from '../../lib/useLiveReload';
 import { loadBaMetrics } from './baMetrics';
+import { TodayPanel } from './TodayPanel';
 import { BaMetricCards } from './SyncParts';
 
 const greeting = () => {
@@ -31,7 +32,7 @@ interface HomeProps {
   /** The lead pipeline's counts: accounts created (customers in onboarding) and payments still being collected. */
   pipelineCounts: { onboarding: { all: number }; partPayments?: number } | null;
   /** Open another page of this dashboard. */
-  open: (page: 'customers' | 'subscriptions' | 'onboarding' | 'part-payments' | 'follow-ups') => void;
+  open: (page: 'customers' | 'subscriptions' | 'onboarding' | 'part-payments' | 'follow-ups' | 'fv-add' | 'fv-my-visits' | 'work-tasks' | 'demo-management' | 'demos') => void;
   userName: string;
   roleLabel: string;
 }
@@ -80,6 +81,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and project scopes." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
+      <TodayPanel businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} metrics={metrics} onOpen={open} />
       {/* (Crocodial activity and leads moved to the Crocodial workspace of the menu) */}
       {/* only Business Associates give demos: a Sales Executive sees these only while they still hold hand-overs (20270410000100) */}
       {(profile?.salesSubRole === 'BUSINESS_ASSOCIATE' || (metrics?.totalAssignedLeads ?? 0) > 0) && (

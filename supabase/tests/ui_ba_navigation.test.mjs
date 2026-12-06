@@ -119,6 +119,19 @@ try {
     check((await tabsOf(page, 'Demos sections')).includes('Project scope'), 'and their Project scope is under Demos');
     await ctx.close();
   }
+  // ---- Home's "Today" (pull request 1.5)
+  {
+    const { ctx, page } = await open({ who: 'se', held: 0 });
+    await page.getByRole('region', { name: 'Today' }).getByRole('button', { name: 'Add a lead' }).click();
+    check(pathOf(page) === `${BASE}/add-lead`, 'Sales Executive Home: Add a lead opens the form', pathOf(page));
+    await ctx.close();
+  }
+  {
+    const { ctx, page } = await open({ who: 'ba' });
+    await page.getByRole('region', { name: 'Today' }).getByRole('button', { name: /Waiting for a demo slot/ }).click();
+    check(pathOf(page) === `${BASE}/demos` && await selectedTab(page, 'Demos sections') === 'To schedule', 'Business Associate Home: Waiting for a demo slot opens Demos › To schedule', pathOf(page));
+    await ctx.close();
+  }
   // ---- search finds a tab; the request count on opening Home
   {
     const { ctx, page } = await open({ who: 'ba', viewport: { width: 1280, height: 900 } });
