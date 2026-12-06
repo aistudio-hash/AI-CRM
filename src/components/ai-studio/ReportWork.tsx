@@ -147,7 +147,7 @@ export const WorkSummary: React.FC<{ s: AiStudioReportWorkSummary }> = ({ s }) =
 };
 
 /**
- * Phase 7c (20270414002100): the person's ticket work of the day. The database decides what the reader gets: a developer each update's
+ * Phase 7c (20270415002100): the person's ticket work of the day. The database decides what the reader gets: a developer each update's
  * reference, status and note; anyone else (the Managing Director included) only the counts. Nothing else of a ticket is ever sent.
  */
 export const TicketWork: React.FC<{ t: AiStudioReportTickets | null | undefined }> = ({ t }) => {

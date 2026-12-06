@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 8b (migration 20270414002400): the draft scorecard policy and its side-by-side preview (plan §20; D7).
+-- AI Studio developer management, Phase 8b (migration 20270415002400): the draft scorecard policy and its side-by-side preview (plan §20; D7).
 --  - version 1 is the brief's weights as a draft; the current automatic score is untouched;
 --  - only the Managing Director changes the draft (weights that add up to 100, the team target, a note; an old revision is refused; audited);
 --  - the preview: each category from what is recorded, "no data" left out and re-weighted; cancelled tasks left out;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 8b: the draft scorecard policy'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002400_ai_studio_scorecard_draft.sql
-\i supabase/migrations/20270414002400_ai_studio_scorecard_draft.sql
+\i supabase/migrations/20270415002400_ai_studio_scorecard_draft.sql
+\i supabase/migrations/20270415002400_ai_studio_scorecard_draft.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from ai_studio_tasks where title like 'SC %';

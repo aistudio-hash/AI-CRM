@@ -121,7 +121,7 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
-  // 20270414001700: release records (null before the migration)
+  // 20270415001700: release records (null before the migration)
   releases: (projectId: string) => api.get<AiStudioProjectReleases | null>(`/ai-studio/projects/${projectId}/releases`),
   createRelease: (body: AiStudioReleaseInput) => api.post<AiStudioRelease>('/ai-studio/releases', body),
   updateRelease: (id: string, body: AiStudioReleaseInput) => api.patch<AiStudioRelease>(`/ai-studio/releases/${id}`, body),
@@ -186,20 +186,20 @@ export const aiStudioApi = {
   weeklyReview: (id: string, decision: 'ACKNOWLEDGE' | 'RETURN', comment?: string) => api.post<AiStudioWeeklyReport>(`/ai-studio/weekly-reports/${id}/review`, { decision, comment }),
   dailyReportOptions: (date: string) => api.get<AiStudioDailyReportOptions>('/ai-studio/daily-reports/options', { date }),
   dailyReportPreview: (reportDate: string, taskIds: string[]) => api.post<AiStudioDailyReportPreview>('/ai-studio/daily-reports/preview', { reportDate, taskIds }),
-  /** 20270414002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
+  /** 20270415002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
   workSummary: (q: { scope: AiStudioSummaryScope; id?: string; from: string; to: string }) =>
     api.get<AiStudioWorkSummaryPeriod | null>('/ai-studio/work-summaries', { scope: q.scope, ...(q.id ? { id: q.id } : {}), from: q.from, to: q.to }),
-  // 20270414002600 (plan §24, D8): the Managing Director's command centre (null before its migration)
+  // 20270415002600 (plan §24, D8): the Managing Director's command centre (null before its migration)
   commandCentre: () => api.get<AiStudioCommandCentre | null>('/ai-studio/command-centre'),
   attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
     api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
-  // 20270414002700: the command centre's project and person views (null before its migration)
+  // 20270415002700: the command centre's project and person views (null before its migration)
   projectView: (id: string) => api.get<AiStudioProjectView | null>(`/ai-studio/command-centre/projects/${id}`),
   personView: (id: string) => api.get<AiStudioPersonView | null>(`/ai-studio/command-centre/people/${id}`),
-  // 20270414002500 (D12): My Performance (null before its migration)
+  // 20270415002500 (D12): My Performance (null before its migration)
   myPerformance: () => api.get<AiStudioMyPerformance | null>('/ai-studio/my-performance'),
   answerPerformance: (id: string, a: AiStudioPerformanceAnswerInput) => api.post<AiStudioPerformanceAnswered>(`/ai-studio/my-performance/${id}/answer`, a),
-  // 20270414002400 (D7): the draft scorecard (null before its migration)
+  // 20270415002400 (D7): the draft scorecard (null before its migration)
   scorecard: () => api.get<AiStudioScorecardPolicies | null>('/ai-studio/scorecard'),
   saveScorecardDraft: (d: AiStudioScorecardDraftInput) => api.patch<AiStudioScorecardPolicy>('/ai-studio/scorecard/draft', d),
   scorecardPreview: (q: { from: string; to: string; leadId?: string }) =>

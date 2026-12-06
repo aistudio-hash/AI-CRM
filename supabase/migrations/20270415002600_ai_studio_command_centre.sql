@@ -13,7 +13,7 @@
 -- in Testing for more than 1 working day), RELEASE_APPROVAL (Production releases still Planned: waiting for their approval, D5),
 -- REPORT_RETURNED (daily reports returned and not sent again), OVER_CAPACITY (people whose estimated work due in the next two weeks is
 -- more than their working hours, the rule of 20270414001100). Working days: private.office_working_day (the office calendar).
--- Cancelled tasks (20270414002300) are in none of them. Nothing is written; no ticket is read beyond the counts.
+-- Cancelled tasks (20270415002300) are in none of them. Nothing is written; no ticket is read beyond the counts.
 --
 -- Added: private.ai_studio_working_cutoff, private.ai_studio_attention_items, the two public functions, two partial indexes.
 -- Safe to run twice ("create or replace", "if not exists"). No data is changed or deleted.

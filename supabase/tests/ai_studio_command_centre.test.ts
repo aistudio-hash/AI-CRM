@@ -1,4 +1,4 @@
-// AI Studio Phase 9a (20270414002600, plan §24, D8), without a database: the attention list a reader asks for (the same checks as the
+// AI Studio Phase 9a (20270415002600, plan §24, D8), without a database: the attention list a reader asks for (the same checks as the
 // server) and the words of the command centre. What is counted and listed, and who may read it, is the database's
 // (ai_studio_command_centre_test.sql).
 import { aiStudioAttentionQuerySchema } from '../../shared/validation.js';
@@ -78,7 +78,7 @@ check(JSON.stringify(items.map(attentionTarget)) === JSON.stringify([
   { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' }, { kind: 'task', id: 't1' },
   { kind: 'releases', id: 'p1' }, { kind: 'report', id: 'd1' }, null]), 'a task, a release (its project), a report open their record; a person opens nothing');
 
-// Phase 9b (20270414002700): the project and person views
+// Phase 9b (20270415002700): the project and person views
 check(stageLine({ CODE_REVIEW: 3, IN_DEVELOPMENT: 6, DONE: 4 }) === 'In development 6 · Code review 3' && stageLine({}) === 'No open task', 'the open stages in order, Done left out');
 const cap = { open: 3, effortHours: 46, capacityHours: 28, dueInWindow: 5, leaveDays: 0, load: 'OVER', workingDays: 4 };
 check(capacityLine(cap) === 'Over capacity: 46 h of estimated work due, 28 h available' && capacityLine({ ...cap, load: 'NONE' }) === 'Nothing dated in the next two weeks'
