@@ -9646,7 +9646,7 @@ export interface AiStudioTaskSignoff {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (typed in by people; nothing calls a deployment system)
+// AI Studio Phase 6a (migration 20270415001700): release records (typed in by people; nothing calls a deployment system)
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_RELEASE_ENVIRONMENTS = ['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'] as const;
 export type AiStudioReleaseEnvironment = (typeof AI_STUDIO_RELEASE_ENVIRONMENTS)[number];

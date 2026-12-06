@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 6a (migration 20270414001700): release records (plan §17, D5).
+-- AI Studio developer management, Phase 6a (migration 20270415001700): release records (plan §17, D5).
 --  - who reads (whoever sees the project; the tasks named only to a reader who may open them, the others counted), who creates and changes
 --    (the Managing Director, the Department Head, the project's lead), who records (they and the person responsible), who approves (the
 --    project's lead or the Managing Director; never another Team Lead, a member, the person responsible on their own);
@@ -15,8 +15,8 @@
 \echo '--- AI Studio Phase 6a: release records'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414001700_ai_studio_releases.sql
-\i supabase/migrations/20270414001700_ai_studio_releases.sql
+\i supabase/migrations/20270415001700_ai_studio_releases.sql
+\i supabase/migrations/20270415001700_ai_studio_releases.sql
 
 delete from ai_studio_releases where project_id in (select id from ai_studio_projects where name like 'RL %');
 delete from ai_studio_tasks where title like 'RL %';

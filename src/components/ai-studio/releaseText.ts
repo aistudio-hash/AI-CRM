@@ -5,7 +5,7 @@ import type {
 import { istInputToIso } from '../../lib/aiStudioDeadline';
 
 /**
- * Phase 6a (20270414001700): the words of the release records and the bodies they send. Kept apart from the component so it is tested
+ * Phase 6a (20270415001700): the words of the release records and the bodies they send. Kept apart from the component so it is tested
  * without a browser. Who may do what is the database's (`canEdit`, `canChangeItems`, `canApprove`, `canRecord`): the screen only offers
  * what it answered. Everything here is typed in by people; nothing is read from a deployment system.
  */

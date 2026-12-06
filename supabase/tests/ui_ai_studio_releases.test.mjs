@@ -1,4 +1,4 @@
-// Browser test of a project's releases in AI Studio (Phase 6a, 20270414001700): the list with what each reader may do; creating a release
+// Browser test of a project's releases in AI Studio (Phase 6a, 20270415001700): the list with what each reader may do; creating a release
 // (the version and environment needed, a request key, the person responsible); adding and removing a task with the version loaded; the
 // approval offered only to the approver; recording a deployment (a failure needs its note, the time typed in India time); the history; a
 // hidden task counted, never named; a refusal from the database shown; nothing before the migration. The API is a fake: who may do what is
