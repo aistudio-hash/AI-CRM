@@ -351,3 +351,16 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 | Waiting on the owner | (1) Review and merge in order: 1.0 → 1.1 → … → 1.5 → project 2 → project 3 → project 4. (2) Run, in this order, on the testing database first: `20270411000100_ba_handover_business_associates_only.sql`, `20270412000100_field_lead_quick_capture_and_ceo_assign.sql`, `20270413000100_crocodial_demo_ready_handover.sql`. Project 2's screens need its migration before they reach people. (3) Approve or change the remaining role menus: `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. (4) Decide D7 (Support and Crocodial lead tags; today calls only). (5) Only after testing in Preview: switch a Crocodial account's Demo Ready hand-over On |
 | Known follow-ups | `supabase/tests/e2e/field-visit.e2e.mjs` and the Business Associate e2e still walk the old sidebars (the e2e scripts are not in CI); Team Lead and Department Head pages have no addresses of their own (remembered in the browser, as before); a Business Associate still books demos with their own Schedule Demo (D4 not changed) |
 | Exact next step | after the owner's answer on the proposal: one pull request per dashboard in the shape of 1.3/1.4 (a `…Nav.ts` module, its unit test, a browser test), starting from the top of the stack or from `staging` once the stack is merged |
+
+## AI Studio developer management initiative (separate from the batches above)
+
+A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
+Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, audit findings (AS-01 to AS-13) and its own progress log are in
+[`AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md`](AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md) (§1 decisions, §33 current state).
+
+| | |
+| --- | --- |
+| Phase | 0 (read-only audit and plan) done, 6 December 2026; documentation only, no code, no migration, no test run |
+| Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
+| Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
+| Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
