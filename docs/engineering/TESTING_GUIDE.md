@@ -21,8 +21,47 @@ There is no linter and no separate frontend test runner. These are all of them (
 | `scripts/ops/restore-drill.sh <dump>` | restores a backup into a new scratch database and checks it | a scratch server | on demand |
 
 CI (`.github/workflows/ci.yml`) runs typecheck, build, `test:unit` (job "Unit and browser tests", added in batch 6; it fails if any
-browser test reports `SKIPPED`), `test:db`, `test:api` and `test:worker`. Run them locally too: if CI shows failures with no log, read
-the check run's annotations: in December 2026 every job was refused for an account billing reason, so nothing ran.
+browser test reports `SKIPPED`), `test:db`, `test:api` and `test:worker`. On a pull request that changes nothing the database suite reads,
+the job "RLS + API integration tests" is skipped (§1.1); every push to `staging` and `main` runs everything. Where CI runs is chosen by
+the repository variable `CI_RUNS_ON` (GitHub's runners when it is not set; the self-hosted CI machine,
+`docs/engineering/SELF_HOSTED_RUNNER.md`, when it is). Run the suites locally too: if CI shows failures with no log, read the check run's
+annotations: in December 2026 every job was refused for an account billing reason, so nothing ran.
+
+### 1.1 When to run what
+
+| Tier | When | What | Time |
+| --- | --- | --- | --- |
+| 1. While developing | after each change | `npm run typecheck`; the one unit or browser test you touched; the one SQL test, on the database a full run left behind (below) | seconds to 2 min |
+| 2. Before calling a feature done | before pushing for review | the suites the changed paths reach (table below) | 10 to 35 min |
+| 3. Before merging a significant change | in the pull request | all of `AGENTS.md` §6, locally; CI repeats them on the pull request | about 60 min locally |
+
+"Significant": any migration; anything about permissions, row-level security, authentication, money, invoices, payments, GST or audit;
+`shared/validation.ts` or `shared/contracts.ts`; routes; workflow files; dependencies; a change across more than one area.
+
+Which suites a changed path reaches:
+
+| Changed | Suites |
+| --- | --- |
+| `supabase/migrations/**`, `supabase/tests/*.sql`, the shell runners in `supabase/tests/` (and `e2e/run-*.sh`), `supabase_shim.sql`, `scripts/staging/**`, `scripts/ci/**` | `test:db`, `test:api`, `test:worker` |
+| `server/**`, `shared/**`, `worker/**`, `api/**` | `test:unit`, `test:api`, `test:worker` (and `test:db` if a migration came with it) |
+| `src/**` | `test:unit` (after a build), `test:worker` (it serves the built app) |
+| `package.json`, `package-lock.json`, `.github/workflows/**`, `wrangler.jsonc`, `tsconfig*` | everything |
+| `docs/**`, `*.md` only | `npm run build` (it renders the documentation sites) |
+
+CI applies the first row only, to the database suite only: `scripts/ci/database-suite-needed.sh` decides from the pull request's changed
+files (anything under `supabase/` counts except TypeScript / JavaScript tests and Markdown; tests: `supabase/tests/ci_selection_test.sh`).
+The other jobs run on every pull request. Never skip, delete or weaken a test to save time or CI minutes.
+
+### 1.2 The test-database guard
+
+Every runner that drops and creates databases (`run.sh`, `run-api.sh`, `run-worker.sh`, `staging_migrations.sh`, `e2e/run-*.sh`) first
+calls `supabase/tests/test_db_guard.sh`. It refuses, before any connection is made, a `PGHOST` that is not this machine (`localhost`,
+`127.x`, `::1`, a socket directory or empty), a non-loopback `PGHOSTADDR`, `PGSERVICE`, and a `TEST_DB` that is not a plain name (`psql -d`
+also takes a connection string). Then it refuses a server that looks real: a Supabase role that can log in, the CRM's tables in the
+`postgres` database, or Supabase's `_supabase` database. A CI job that reaches its throw-away database by another name sets
+`ALLOW_TEST_DB_HOST` to exactly that name. Never set it for a server that holds anything of value. Tests:
+`supabase/tests/test_db_guard_test.sh` (run by `test:db`; it briefly gives the role `supabase_functions_admin` a login, so a suite started
+on the same server in that second is refused, which is safe; start it again).
 
 A single test, without the whole suite:
 
