@@ -258,5 +258,7 @@ latest `staging` before changing code.
 | D1 | The CEO (Operations Head) may assign field leads in the Sales departments they run |
 | D2 | A field lead needs name, business and mobile; the location is captured automatically; a photo of the visiting card or shop banner is required. Service is optional for field leads only |
 | D6 | The Demo Ready automation is built switched off, with a preview; only changes seen after it is switched on per Crocodial account are acted on |
+| D7 | Support keeps Crocodial **calls only**: no Crocodial lead import or status → tag for Support (`croc_lead_import_set` stays Sales-only) |
+| Menus | The remaining role menus (`docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`) are approved and built |
 
 Decisions D3, D4, D5, D7, D8 and D9 were not put to the owner; each project's pull request states the safest choice it made.
