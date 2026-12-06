@@ -9,14 +9,14 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 
 ## Current state (update this section first when stopping or handing over)
 
-*Last updated: 6 December 2026, end of batch 7 (Crocodial status filter bug, sync resume and rate-limit wait).*
+*Last updated: 6 December 2026, CI: workflow changes and the test-database guard (after batch 7).*
 
 | | |
 | --- | --- |
-| Task in hand | CI cost audit and self-hosted runner proposal (`CI_AND_TESTING_ARCHITECTURE.md`): documentation only, **waiting for the owner's decisions** in its §15 before any workflow change |
-| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 7; see the pull request list on GitHub for its number and state) |
+| Task in hand | CI (`CI_AND_TESTING_ARCHITECTURE.md`): the audit, plus the approved code side: `ci.yml` takes its runner from the variable `CI_RUNS_ON`, gives each database job its own port, skips the database suite on pull requests that do not reach it; every test runner refuses any server but a throw-away local one (`supabase/tests/test_db_guard.sh`); the test tiers in `AGENTS.md` §6. **The runner itself is not installed** (needs the owner's machine) |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging`, pull request #420 (audit and implementation together) |
 | Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7) |
-| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: the decisions in `CI_AND_TESTING_ARCHITECTURE.md` §15 (runner location, workflow changes, optional GitHub Pro for branch protection). (2) Run the five migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the five migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
 | Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); lead tag counts as one grouped function (API-02). Better after the live diagnostics: `chat_unread_summary` (DB-09), Crocodial held links (CROC-04) |
 | Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
@@ -267,6 +267,23 @@ Until it runs, the calls list keeps the bug; the leads list is fixed by the code
 - **CROC-05 fixed differently from the register's proposal** (L-24): restarting from page 1 would stop long top-ups from ever finishing.
 - **Not changed:** the lease owner token (a migration for a race that was not seen), the directory rewriting about a hundred rows per
   account per run (cheap, and the missing-marking relies on it), CROC-04 (needs production facts), the division move (owner's rule).
+
+## CI: runner-ready workflow and the test-database guard (pull request #420 into `staging`, December 2026)
+
+The audit is `CI_AND_TESTING_ARCHITECTURE.md`; the owner approved the code side on 6 Dec 2026.
+
+| Change | Where | Issue |
+| --- | --- | --- |
+| Every CI job runs where the repository variable `CI_RUNS_ON` says (GitHub's runners while it is not set) | `.github/workflows/ci.yml` | OPS-04, M1 |
+| Each database job's PostgreSQL on a free port; PostgREST in the job's own temporary folder; `psql` and Chromium's libraries installed only where missing / where there is sudo | `ci.yml` | M2, M3 |
+| The database suite skipped on pull requests that change nothing it reads; always run on `staging` and `main` | `ci.yml` (job "Choose the suites"), `scripts/ci/database-suite-needed.sh`, `supabase/tests/ci_selection_test.sh` | M4 |
+| Every runner that drops databases refuses any server but a throw-away local one | `supabase/tests/test_db_guard.sh` in `run.sh`, `run-api.sh`, `run-worker.sh`, `staging_migrations.sh`, 38 `e2e/run-*.sh`; `test_db_guard_test.sh` | I-8, M8, L-26 |
+| Test tiers, path table, guard | `AGENTS.md` §6, `CLAUDE.md`, `TESTING_GUIDE.md` §1.1, §1.2 | M9 |
+
+No migration. Not done, on purpose: M5 (a clean-up step would repeat what checkout and the runner already do), caching PostgREST (a
+cached binary on a persistent machine could be replaced by one branch for every later job). Not verified: the workflow on GitHub (the
+allowance is spent, so no job can start there); it was checked with `actionlint` (WebAssembly build, which does not know `vars`) and the
+selection script by its own tests.
 
 ## Outstanding risks
 

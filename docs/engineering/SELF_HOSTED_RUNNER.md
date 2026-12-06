@@ -1,6 +1,6 @@
 # Self-hosted GitHub Actions runner for `ci.yml`
 
-*Status: **proposal, not installed**. The architecture, the reasons and the approvals it needs are in
+*Status: **`ci.yml` is ready for it (6 Dec 2026); the runner is not installed**. The architecture, the reasons and the approvals it needs are in
 [`docs/architecture/CI_AND_TESTING_ARCHITECTURE.md`](../architecture/CI_AND_TESTING_ARCHITECTURE.md). Installing a runner is
 infrastructure work: the owner approves it (`AGENTS.md` §0.3, §9).*
 
@@ -159,13 +159,15 @@ A second instance on the same machine (two jobs at once): repeat §5.2 in a fold
 
 ### 5.3 Send CI to it
 
-Only after the workflow change M1 is merged: **Settings → Secrets and variables → Actions → Variables → New repository variable**,
+Only once the workflow change M1 is on the branch the pull requests are based on (`staging`): **Settings → Secrets and variables → Actions → Variables → New repository variable**,
 `CI_RUNS_ON` = `["self-hosted","linux","x64","ai-crm-ci"]`. Then re-run the checks of an open pull request from its page.
 
 ## 6. Check it
 
 - A pull request's four checks run on `ai-crm-ci-1` (the job log's first lines name the runner) and pass as they do locally.
 - `docker ps` on the machine is empty between jobs (service containers are removed after each job).
+- The database jobs pass `supabase/tests/test_db_guard.sh`: their PostgreSQL is the job's own container on `localhost`. A machine that
+  already runs a PostgreSQL of its own does not matter: each job gets a free port.
 - Nothing in `/home/runner` contains a secret: `grep -rIl "service_role\|SUPABASE_\|BEGIN OPENSSH" /home/runner 2>/dev/null` finds nothing
   outside the repository's own test fixtures.
 

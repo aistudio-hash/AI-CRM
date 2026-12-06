@@ -12,13 +12,17 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+# This workflow reads no secret and must never read one: it runs the code of any pushed branch, and may run on a self-hosted machine
+# (docs/architecture/CI_AND_TESTING_ARCHITECTURE.md §8). Only actions made by GitHub are used.
 permissions:
   contents: read
 
 jobs:
   build:
     name: Typecheck, build & secret scan
-    runs-on: ubuntu-latest
+    # GitHub's runners unless the repository variable CI_RUNS_ON names others: ["self-hosted","linux","x64","ai-crm-ci"] sends this job to
+    # the CI machine (docs/engineering/SELF_HOSTED_RUNNER.md). Deleting the variable sends it back, without a commit.
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
@@ -45,9 +49,44 @@ jobs:
             echo "::error::A hard-coded JWT/API key was found"; exit 1
           fi
 
+  changes:
+    name: Choose the suites
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
+    timeout-minutes: 5
+    outputs:
+      database: ${{ steps.pick.outputs.database }}
+    steps:
+      # a pull request is checked out as its merge commit: its first parent is the base branch, so the diff is what the merge would change
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+      - id: pick
+        name: Does this change reach the database suite?
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" != pull_request ]; then
+            echo "database=true" >> "$GITHUB_OUTPUT"; echo "Not a pull request: every suite runs."; exit 0
+          fi
+          if ! git diff --no-renames --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"; then
+            echo "::warning::The changed files could not be listed, so the database suite runs."; echo "database=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "Files changed by this pull request: $(wc -l < "$RUNNER_TEMP/changed.txt")"
+          if why="$(bash scripts/ci/database-suite-needed.sh < "$RUNNER_TEMP/changed.txt")"; then
+            echo "database=true" >> "$GITHUB_OUTPUT"; echo "The database suite runs. First file that reaches it: $why"
+          else
+            echo "database=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No file the database suite reads is changed, so it is skipped on this pull request. It still runs on every push to staging and main."
+          fi
+
   database:
     name: RLS + API integration tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
+    # Pull requests that change nothing the suite reads skip it (the `changes` job, scripts/ci/database-suite-needed.sh). A job skipped by
+    # `if` counts as passed for a required check; a workflow skipped by `paths` would never report, so selection is done here and only here.
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
     # The database suite alone takes about 16 to 25 minutes: at 20 the job was cancelled mid-run on main (#349, #351) and on pull requests.
     # The API and Worker suites used to run after it in this same job; they now run beside it in the `api` job below (each job has its own
     # PostgreSQL), so a run takes as long as the longer of the two instead of their sum. This job keeps its name: it may be a required check.
@@ -57,13 +96,13 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
+        # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database (PGPORT is set below)
+        ports: ['5432']
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGHOST: localhost
-      PGPORT: 5432
       PGUSER: postgres
       PGPASSWORD: postgres
       POSTGREST_VERSION: v12.2.3
@@ -73,34 +112,40 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # the `job` context cannot be used in the job's `env`: the database container's port is passed on from here
+      - name: Database port
+        run: echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
       - run: npm ci
+      # GitHub's runners and the CI machine have it already; installed only where it is missing (the CI machine's runner has no sudo)
       - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+      # into this job's own temporary folder (emptied after every job): a shared /tmp on a self-hosted machine would let two jobs at once
+      # overwrite each other's copy, and a copy kept between jobs could be replaced by a branch's code
       - name: Download PostgREST
         run: |
-          curl -sSL -o /tmp/postgrest.tar.xz \
+          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
             "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
-          tar -xf /tmp/postgrest.tar.xz -C /tmp
-          echo "POSTGREST_BIN=/tmp/postgrest" >> "$GITHUB_ENV"
+          tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
       - name: Authorization test-suite (every role × every table)
         run: npm run test:db
 
   api:
     name: API + Worker end-to-end tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
     timeout-minutes: 25
     services:
       postgres:
         image: postgres:16
         env:
           POSTGRES_PASSWORD: postgres
-        ports: ['5432:5432']
+        # a free port of the machine, not 5432: two jobs on one self-hosted machine each get their own database (PGPORT is set below)
+        ports: ['5432']
         options: >-
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       PGHOST: localhost
-      PGPORT: 5432
       PGUSER: postgres
       PGPASSWORD: postgres
       POSTGREST_VERSION: v12.2.3
@@ -110,15 +155,21 @@ jobs:
         with:
           node-version: 22
           cache: npm
+      # the `job` context cannot be used in the job's `env`: the database container's port is passed on from here
+      - name: Database port
+        run: echo "PGPORT=${{ job.services.postgres.ports[5432] }}" >> "$GITHUB_ENV"
       - run: npm ci
+      # GitHub's runners and the CI machine have it already; installed only where it is missing (the CI machine's runner has no sudo)
       - name: Install PostgreSQL client
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client
+        run: command -v psql || { sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client; }
+      # into this job's own temporary folder (emptied after every job): a shared /tmp on a self-hosted machine would let two jobs at once
+      # overwrite each other's copy, and a copy kept between jobs could be replaced by a branch's code
       - name: Download PostgREST
         run: |
-          curl -sSL -o /tmp/postgrest.tar.xz \
+          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
             "https://github.com/PostgREST/postgrest/releases/download/${POSTGREST_VERSION}/postgrest-${POSTGREST_VERSION}-linux-static-x64.tar.xz"
-          tar -xf /tmp/postgrest.tar.xz -C /tmp
-          echo "POSTGREST_BIN=/tmp/postgrest" >> "$GITHUB_ENV"
+          tar -xf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
       - name: End-to-end API tests (HTTP → PostgREST → Postgres)
         run: npm run test:api
       - name: Cloudflare Worker end-to-end (Workers runtime → PostgREST → Postgres)
@@ -126,7 +177,7 @@ jobs:
 
   unit:
     name: Unit and browser tests
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.CI_RUNS_ON && fromJSON(vars.CI_RUNS_ON) || 'ubuntu-latest' }}   # see the build job
     # About 20 minutes on a developer machine: the logic tests (supabase/tests/*.test.ts, with fakes) and the browser tests
     # (supabase/tests/ui_*.test.mjs, real components in Chromium against a mocked API). Until December 2026 this suite was not run by CI,
     # which is how twelve failing tests sat on staging unnoticed (docs/architecture/ARCHITECTURE_AUDIT.md, TEST-01 and TEST-03).
@@ -141,10 +192,12 @@ jobs:
           cache: npm
       - run: npm ci
       # Playwright is not a dependency of the app: installed for the run only (the tests look for it, and skip loudly without it)
+      # Chromium's system libraries need sudo: installed here where the runner has it (GitHub's runners), once by the administrator on the
+      # CI machine, whose runner has none (docs/engineering/SELF_HOSTED_RUNNER.md §3). There the browser is kept between jobs.
       - name: Install Playwright and Chromium
         run: |
           npm install --no-save --no-audit --no-fund "playwright@${PLAYWRIGHT_VERSION}"
-          npx playwright install --with-deps chromium
+          if sudo -n true 2>/dev/null; then npx playwright install --with-deps chromium; else npx playwright install chromium; fi
       # the browser tests read the built files (dist/assets)
       - run: npm run build
       - name: Unit and browser tests

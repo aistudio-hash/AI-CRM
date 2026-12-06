@@ -1,7 +1,9 @@
 # CI cost and testing architecture: audit and proposal
 
-*December 2026. Status: **audit done, proposal awaiting the owner's approval**. Nothing in `.github/workflows/`, in GitHub's settings,
-in billing or on any server was changed by this document.* How to install the runner: [`docs/engineering/SELF_HOSTED_RUNNER.md`](../engineering/SELF_HOSTED_RUNNER.md).
+*December 2026. Status: **audit done; the workflow and test changes (M1 to M4, M8, M9) are in `ci.yml` and the test runners, approved
+by the owner on 6 Dec 2026 ("can you do the CI for me"). The runner itself is not installed: that needs the owner's machine (§12 steps 2
+to 5, 7).* Nothing in GitHub's settings, in billing or on any server was changed. Until the variable `CI_RUNS_ON` is set, CI runs on
+GitHub's runners exactly as before, apart from the database suite being skipped on pull requests that do not reach it. How to install the runner: [`docs/engineering/SELF_HOSTED_RUNNER.md`](../engineering/SELF_HOSTED_RUNNER.md).
 
 The GitHub Actions allowance of this **private** repository is used up, and every CI job has been refused since 5 December 2026. The
 repository stays private. This document measures where the minutes went, what can be run elsewhere, and proposes a self-hosted runner
@@ -19,7 +21,7 @@ Kinds of statement: **measured** (from GitHub's API or a local run, with the dat
 | What fixes it without weakening anything | Run `ci.yml` on a **self-hosted runner** on a separate machine (not the production server). Same jobs, same check names, same suites. GitHub-hosted minutes then drop to the backup and research workflows, an estimated 200 to 300 a month |
 | What helps on top | Path-based selection of the database suite on pull requests (about a quarter of pull requests do not touch anything it reads); caching PostgREST and Chromium; never a full run on a branch push without a pull request (already so) |
 | **Most urgent finding** | **The nightly database backup has never taken a backup.** All 39 runs since 27 Oct 2026 lasted 16 seconds or less: its secrets are not set, so the dump, encryption and upload steps are skipped, and the run still reports "success" (I-10) |
-| Found on the way | No branch protection exists at all (the plan refuses it for a private repository); the test scripts will drop and create databases on any server `PGHOST` points at; the backup-check workflow has never run (schedules run only from `main`); the repository was public from 30 Sep 2026, so the two keys committed in September were public |
+| Found on the way | No branch protection exists at all (the plan refuses it for a private repository); the test scripts would drop and create databases on any server `PGHOST` points at (fixed: M8); the backup-check workflow has never run (schedules run only from `main`); the repository was public from 30 Sep 2026, so the two keys committed in September were public |
 
 ## 2. Current CI architecture (measured, 6 Dec 2026)
 
@@ -82,7 +84,7 @@ month, with a median of 1 and a p90 of 4 runs per pull request, that is in the o
 | I-5 | Each job repeats set-up work | `npm ci` in all four jobs; `apt-get install postgresql-client` in two; PostgREST downloaded in two; Chromium with its system packages in one; the unit job builds again | ~1 to 3 min per job | **Proposal:** cache PostgREST and Chromium by version; skip apt when the tool is already installed (self-hosted) (M3) |
 | I-6 | No branch protection at all | `GET .../branches/main/protection` and `.../rulesets` answer 403 "Upgrade to GitHub Pro or make this repository public" (measured 6 Dec 2026); `main` and `staging` report `protected: false` | not a cost; a gap | Nothing enforces "only through a reviewed, green pull request" today: `AGENTS.md` §1 is a convention. Options in §9 |
 | I-7 | The backup check and restore drill never ran | `db-backup-verify.yml` is on `staging` only; scheduled workflows run from the default branch (`main`) | none | Reaches `main` with the next release; nothing to change |
-| I-8 | The test runners have no guard against a real database | `run.sh`, `run-api.sh`, `run-worker.sh` run `drop database if exists` / `create database` on `PGHOST`, then the shim creates roles (cluster-wide) | risk, not cost | **Proposal:** a guard (M8). Only `staging_migrations.sh` and `restore-drill.sh` have one today |
+| I-8 | The test runners have no guard against a real database | `run.sh`, `run-api.sh`, `run-worker.sh` run `drop database if exists` / `create database` on `PGHOST`, then the shim creates roles (cluster-wide) | risk, not cost | **Fixed** (M8, 6 Dec 2026): `supabase/tests/test_db_guard.sh` in every runner that drops databases |
 | I-10 | **The "Database backup" workflow has never produced a backup, and reports success** | all 39 runs (27 Oct to 5 Dec 2026) took 3 to 16 s; the job steps of the latest runs show "Dump the database: skipped", "Upload to R2: skipped" (measured) | none: it costs seconds | **Owner:** set the secrets listed in `db-backup.yml` for the self-hosted database (or decide on a server-side backup, `SELF_HOSTED_SUPABASE_OPERATIONS.md` §6), run it by hand, check the bucket. **Proposal:** make the workflow fail (red) instead of passing when it is not configured, so a missing backup cannot look green |
 | I-9 | The repository was public from 30 Sep 2026 | the repository event log has a `PublicEvent` at 2026-09-30T10:21:55Z | security | The two keys committed in September (`ENGINEERING_LEARNINGS.md` L-16) were public: rotating them is not optional |
 
@@ -205,7 +207,7 @@ CI machine (option B or C) ── nothing else runs here; no production credenti
   required checks on private repositories, and more included minutes), or move the repository to an organization on GitHub Team. Then
   protect `main` and `staging`: pull request required, the four checks required, no force push, no deletion.
 
-## 10. Required workflow modifications (proposal; not applied)
+## 10. Workflow modifications (applied 6 Dec 2026 unless marked otherwise)
 
 Each is small, keeps every suite, and is reversible by reverting its commit.
 
@@ -228,29 +230,41 @@ The owner sets the variable `CI_RUNS_ON` to `["self-hosted","linux","x64","ai-cr
       - run: echo "PGPORT=${{ job.services.postgres.ports['5432'] }}" >> "$GITHUB_ENV"
 ```
 
-**M3. Set-up that is not repeated:** install `postgresql-client` only if `psql` is missing; cache the PostgREST binary and the Playwright
-browser by version with `actions/cache`; install Chromium's system packages only on GitHub-hosted runners (pre-installed on the CI machine).
+**M3. Set-up that is not repeated:** install `postgresql-client` only if `psql` is missing; install Chromium's system packages only where
+the runner has sudo (GitHub's runners; the CI machine has them pre-installed and its runner has no sudo). **Changed while applying it:**
+PostgREST is not cached. It is downloaded into the job's own `$RUNNER_TEMP` each time (a few seconds): a copy kept between jobs on a
+persistent machine could be replaced by one branch's code and then used by every later job, and the old shared `/tmp/postgrest` would let
+two jobs at once overwrite each other's copy. The Playwright browser is kept between jobs on the CI machine without any cache action
+(it lives in the runner's home folder), and `actions/setup-node` already caches npm.
 
-**M4. Database suite selected by path on pull requests only.** A first job lists the files the pull request changes
-(`git diff --name-only <base>...<head>`, no third-party action) and says whether the database suite is needed (paths in §6). The
+**M4. Database suite selected by path on pull requests only.** A first job, "Choose the suites", checks the pull request out as its merge
+commit (depth 2), lists the files it changes (`git diff --no-renames --name-only HEAD^1 HEAD`, no third-party action) and asks
+`scripts/ci/database-suite-needed.sh` whether the database suite is needed (paths in §6; anything under `supabase/` counts except
+TypeScript / JavaScript tests and Markdown; if the files cannot be listed, it runs). The
 `database` job runs when `github.event_name != 'pull_request'` **or** that answer is yes. Pushes to `staging` and `main` always run
 everything. Saves about a quarter of database-suite runs on pull requests (I-4). `api`, `unit` and `build` keep running on every
 pull request: nearly every code change reaches them.
 
-**M5. A clean workspace on the self-hosted runner:** `actions/checkout` already cleans (`clean: true`); add a final step that removes
-`dist/`, `.unit_*.tmp.mjs` and test temp folders even when a job fails. Service containers are removed by the runner after each job.
+**M5. A clean workspace on the self-hosted runner: not added.** `actions/checkout` cleans the work folder at the start of every job
+(`clean: true`, which removes untracked and ignored files, `dist/` and `node_modules` included); the test runners delete their own temporary
+folders on exit; PostgREST now lives in `$RUNNER_TEMP`, which the runner empties after each job; service containers are removed by the
+runner. A clean-up step would repeat all of that.
 
 **M6. Concurrency:** keep as is. Superseded pull request runs are cancelled; backup runs never are.
 
 **M7. No change** to `db-backup.yml`, `db-backup-verify.yml`, `research-worker.yml` (they stay GitHub-hosted, §7.2).
 
-**M8. A guard in the test runners** (`supabase/tests/run.sh`, `run-api.sh`, `run-worker.sh`, sourced from one small script): refuse
-unless `PGHOST` is local (`localhost`, `127.0.0.1`, `::1`, a socket directory) or equals an explicitly allowed `ALLOW_TEST_DB_HOST`; and
-refuse if the server has the role `supabase_admin` (every real Supabase server has it; the test shim does not create it). With unit
-checks of the guard. This is the code side of "never run destructive tests against production".
+**M8. A guard in the test runners:** `supabase/tests/test_db_guard.sh`, called first by `run.sh`, `run-api.sh`, `run-worker.sh`,
+`staging_migrations.sh` and the 38 `e2e/run-*.sh` that create their own database. Refuses unless `PGHOST` is local (`localhost`,
+`127.x`, `::1`, a socket directory, empty) or equals `ALLOW_TEST_DB_HOST`; refuses a non-loopback `PGHOSTADDR`, `PGSERVICE`, and a `TEST_DB`
+that is not a plain name. Then refuses a server that looks real. **Changed while applying it:** the role `supabase_admin` alone is not
+the sign, because `scripts/ops/restore-drill.sh` (and the scratch servers it ran on) create it without login; the signs are a Supabase
+role that **can log in**, the CRM's tables in the `postgres` database, or the `_supabase` database. Tests:
+`supabase/tests/test_db_guard_test.sh` (72 checks, in `test:db`), including that every one of those runners refuses a remote host. This is
+the code side of "never run destructive tests against production".
 
-**M9. Documents:** `AGENTS.md` §6 and `CLAUDE.md` describe the tiers (§6) and the runner once approved; `TESTING_GUIDE.md` gets the
-path table.
+**M9. Documents:** `AGENTS.md` §6 and `CLAUDE.md` describe the tiers (§6), the guard and the runner variable; `TESTING_GUIDE.md` §1.1
+and §1.2 have the tiers, the path table and the guard.
 
 ## 11. Expected savings (estimates)
 
@@ -267,16 +281,16 @@ Not counted: GitHub's postponed self-hosted charge, if it is ever introduced (at
 
 | Step | What | Who | Approval |
 | --- | --- | --- | --- |
-| 1 | M8 (test database guard) and M2, M3, M5 (harmless on GitHub-hosted runners too): one pull request into `staging` | agent | normal review |
+| 1 | M8 (test database guard) and M2, M3, M5 (harmless on GitHub-hosted runners too): one pull request into `staging` | agent | **done** (with steps 6 and 10, same pull request) |
 | 2 | Choose option B or C; for B, get a quote | owner | **yes (spend)** |
 | 3 | Prepare the machine (`docs/engineering/SELF_HOSTED_RUNNER.md` §2-§5) | owner, or an agent on that machine | yes (it is infrastructure) |
 | 4 | Check repository settings: fork pull request workflows off; Actions limited to GitHub-owned; workflow permissions read-only | owner | - |
 | 5 | Register the runner to this repository with label `ai-crm-ci` | owner | - |
-| 6 | M1 (+ M4): pull request into `staging`. Behaviour unchanged until the variable is set | agent | normal review |
+| 6 | M1 (+ M4): pull request into `staging`. Behaviour unchanged until the variable is set | agent | **done** |
 | 7 | Set `CI_RUNS_ON`; re-run the latest pull request's checks from its page (no empty commit); compare the results and times with a local run | owner | - |
 | 8 | Watch a week: queue times, disk, failures that are about the machine and not the code | owner / agent | - |
 | 9 | Optional: GitHub Pro (or Team) to protect `main` and `staging` with the four required checks | owner | **yes (spend)** |
-| 10 | Update `AGENTS.md`, `CLAUDE.md`, `TESTING_GUIDE.md` with the approved tiers and runner | agent | normal review |
+| 10 | Update `AGENTS.md`, `CLAUDE.md`, `TESTING_GUIDE.md` with the approved tiers and runner | agent | **done** |
 | 11 | Phase 2, optional: ephemeral runners | agent + owner | yes |
 
 Until step 7, CI stays refused (the allowance is spent); the local suites in `AGENTS.md` §6 are the gate, as they have been since 5 December.
@@ -307,9 +321,9 @@ Asked: why pull requests may temporarily disappear when the repository is switch
 
 ## 15. Decisions needed from the owner
 
-1. Approve step 1 (guard and the harmless workflow changes): yes / no.
-2. Runner location: B (separate server: approve a quote) or C (the Windows computer, WSL2) to start.
-3. Approve M1 and M4.
+1. ~~Approve step 1~~: approved 6 Dec 2026, done.
+2. Runner location: B (separate server: approve a quote) or C (the Windows computer, WSL2) to start. **Open.**
+3. ~~Approve M1 and M4~~: approved 6 Dec 2026, done.
 4. Optional spend: GitHub Pro (or Team) for branch protection on the private repository.
 5. Rotate the two keys committed in September (public from 30 Sep).
 6. Backups (I-10): configure the backup workflow's secrets, or choose a server-side backup; and approve making an unconfigured backup run fail instead of pass.
