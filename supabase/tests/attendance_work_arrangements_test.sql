@@ -1,5 +1,5 @@
 -- =============================================================================
--- Attendance: employee work arrangements (migration 20270414000100): who may read and set them, the checks on each arrangement,
+-- Attendance: employee work arrangements (migration 20270415000100): who may read and set them, the checks on each arrangement,
 -- versions from a date, bulk assignment (dry run, all or nothing, retry), clearing, and the mode the server works out for a day.
 -- Reuses rls_test.sql's Super Admin ('sa') and HR Department Head ('hr_head'); makes its own people. Safe to run again.
 -- =============================================================================
@@ -8,8 +8,8 @@
 \echo '--- Attendance: work arrangements'
 reset role;
 \i supabase/migrations/20270411000100_attendance_office_locations.sql
-\i supabase/migrations/20270414000100_attendance_work_arrangements.sql
-\i supabase/migrations/20270414000100_attendance_work_arrangements.sql
+\i supabase/migrations/20270415000100_attendance_work_arrangements.sql
+\i supabase/migrations/20270415000100_attendance_work_arrangements.sql
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 create or replace function test.office(p_code text) returns uuid language sql stable security definer set search_path = '' as $$
   select o.id from public.office_locations o where o.code = p_code $$;

@@ -979,7 +979,7 @@ An out-of-scope id returns `NOT_FOUND`.
 | --- | --- | --- | --- |
 | 1. Audit and plan | **Done** (this document) | — | Read-only. Nothing executed against any database |
 | 2. Office register (mode OFF) | **Merged into staging** | #431 | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
-| 3. Work arrangements (policies, bulk, "not configured") | **Built, in review** | branch `claude/attendance-policies` | Migration `20270414000100_attendance_work_arrangements.sql` (to run by hand). Versions from a date, bulk with a dry run, clearing, `private.attendance_policy_for`. Company HR only. Enforcement fixed at SHADOW, remote location verification off. Punch functions unchanged. Tests: SQL 80 checks, `work_arrangement_rules` unit 30, `ui_work_arrangements` browser 27 |
+| 3. Work arrangements (policies, bulk, "not configured") | **Built, in review** | branch `claude/attendance-policies` | Migration `20270415000100_attendance_work_arrangements.sql` (to run by hand). Versions from a date, bulk with a dry run, clearing, `private.attendance_policy_for`. Company HR only. Enforcement fixed at SHADOW, remote location verification off. Punch functions unchanged. Tests: SQL 80 checks, `work_arrangement_rules` unit 30, `ui_work_arrangements` browser 27 |
 | 4–12 | Not started | — | Phase 4 (verification inside punches, SHADOW) next. Biometric (§24 Q3) still unknown |
 
 **Validated facts a later agent can rely on** (re-check the latest migration before changing anything):

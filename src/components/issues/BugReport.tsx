@@ -1,9 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { CheckCircle2, Loader2, RefreshCw, Search, Send } from 'lucide-react';
-import type { Department, DevBug, DevBugRow, MeetingDirectoryEntry } from '../../../shared/contracts';
-import { bugFollowUpSchema, bugSubmitSchema, DEV_ISSUE_CATEGORIES, DEV_ISSUE_CATEGORY_LABELS, DEV_ISSUE_PRIORITIES } from '../../../shared/validation';
+import type { Department, DevBug, DevBugProject, DevBugRow, MeetingDirectoryEntry } from '../../../shared/contracts';
+import {
+  bugFollowUpSchema, bugSubmitSchema, DEV_BUG_BUSINESS_IMPACT_LABELS, DEV_BUG_BUSINESS_IMPACTS, DEV_BUG_ENVIRONMENT_LABELS, DEV_BUG_ENVIRONMENTS,
+  DEV_ISSUE_CATEGORIES, DEV_ISSUE_PRIORITIES, DEV_TICKET_CATEGORIES, DEV_TICKET_CATEGORY_LABELS
+} from '../../../shared/validation';
 import { ApiError } from '../../lib/api/client';
-import { bugsApi } from '../../lib/api/bugs';
+import { bugsApi, type TicketDetails } from '../../lib/api/bugs';
+import { TicketDetailsList } from '../bugs/TicketTriage';
+import { ticketWorkText } from '../bugs/TicketTasks';
+import { guessTicketSystem } from './ticketSystem';
 import { organizationApi } from '../../lib/api/endpoints';
 import { meetingsApi } from '../../lib/api/meetings';
 import { btn, Card, Dialog, ErrorBanner, Field, inputCls, selectCls, Spinner, useDebounced } from '../team-member/pipeline/shared';
@@ -23,12 +29,28 @@ const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in cry
 const PRIORITY_LABEL: Record<(typeof DEV_ISSUE_PRIORITIES)[number], string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
 const LIST_FILTERS: [string, string][] = [['', 'All'], ['OPEN', 'Open'], ['NEEDS_INFO', 'Waiting for my reply'], ['DONE', 'Resolved or closed']];
 
+/** Phase 3a (20270414000600): the optional details, as typed (strings); the device, browser, system and site start from the browser */
+type DetailsForm = Record<'projectId' | 'module' | 'affectedUrl' | 'expectedBehaviour' | 'actualBehaviour' | 'businessImpact' | 'device' | 'browser' | 'os' | 'environment' | 'extraNotes', string>;
+const emptyDetails = (): DetailsForm => {
+  const g = typeof navigator !== 'undefined' && typeof location !== 'undefined' ? guessTicketSystem(navigator.userAgent, location.hostname) : null;
+  return { projectId: '', module: '', affectedUrl: '', expectedBehaviour: '', actualBehaviour: '', businessImpact: '', device: g?.device ?? '', browser: g?.browser ?? '',
+    os: g?.os ?? '', environment: g?.environment ?? '', extraNotes: '' };
+};
+/** only what was filled in (an older server never sees the new fields when nobody used them) */
+const detailsBody = (d: DetailsForm): TicketDetails =>
+  Object.fromEntries(Object.entries(d).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)) as TicketDetails;
+
 export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }> = ({ hr = false, openId = null }) => {
   const [requestId, setRequestId] = useState(newRequestId);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [steps, setSteps] = useState('');
-  const [category, setCategory] = useState<(typeof DEV_ISSUE_CATEGORIES)[number]>('BUG');
+  const [category, setCategory] = useState<(typeof DEV_TICKET_CATEGORIES)[number]>('BUG');
+  // undefined: loading; null: the database has not run 20270414000600 (the old six categories, no details)
+  const [projects, setProjects] = useState<DevBugProject[] | null | undefined>(undefined);
+  const [details, setDetails] = useState<DetailsForm>(emptyDetails);
+  const setDetail = (k: keyof DetailsForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setDetails(d => ({ ...d, [k]: e.target.value }));
+  const ticketing = Array.isArray(projects);
   const [priority, setPriority] = useState<(typeof DEV_ISSUE_PRIORITIES)[number]>('MEDIUM');
   const [deptId, setDeptId] = useState('');
   const [empId, setEmpId] = useState('');
@@ -56,6 +78,8 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
   const deptName = departments.find(d => d.id === deptId)?.name;
   const peopleShown = deptName ? people.filter(p => p.department === deptName) : people;
 
+  useEffect(() => { bugsApi.projects().then(setProjects, () => setProjects(null)); }, []);
+
   const load = useCallback(() => {
     setListError('');
     bugsApi.mine({ status: filter || undefined, search: q || undefined }).then(setMine, e => { setListError(errText(e)); setMine(m => m ?? []); });
@@ -67,7 +91,8 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
     if (busy || files.busy) return;
     const body = {
       title: title.trim(), description: description.trim(), steps: steps.trim() || null, attachmentIds: files.ids, clientRequestId: requestId, category, priority,
-      ...(hr ? { affectedDepartmentId: deptId || null, affectedEmployeeId: empId || null } : {})
+      ...(hr ? { affectedDepartmentId: deptId || null, affectedEmployeeId: empId || null } : {}),
+      ...(ticketing ? detailsBody(details) : {})
     };
     const checked = bugSubmitSchema.safeParse(body);
     const e: Record<string, string> = {};
@@ -78,7 +103,7 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
     setProblem('');
     try {
       const bug = await bugsApi.submit(body);
-      setTitle(''); setDescription(''); setSteps(''); setCategory('BUG'); setPriority('MEDIUM'); setDeptId(''); setEmpId(''); files.clear(); setErrors({});
+      setTitle(''); setDescription(''); setSteps(''); setCategory('BUG'); setPriority('MEDIUM'); setDeptId(''); setEmpId(''); setDetails(emptyDetails()); files.clear(); setErrors({});
       setRequestId(newRequestId());
       setDone(bug);
       load();
@@ -110,7 +135,7 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Field label="Category" required htmlFor="bug-category" error={errors.category}>
               <select id="bug-category" className={`${selectCls} w-full`} value={category} onChange={e => setCategory(e.target.value as typeof category)}>
-                {DEV_ISSUE_CATEGORIES.map(c => <option key={c} value={c}>{DEV_ISSUE_CATEGORY_LABELS[c]}</option>)}
+                {(ticketing ? DEV_TICKET_CATEGORIES : DEV_ISSUE_CATEGORIES).map(c => <option key={c} value={c}>{DEV_TICKET_CATEGORY_LABELS[c]}</option>)}
               </select>
             </Field>
             <Field label="Priority" required htmlFor="bug-priority" error={errors.priority}>
@@ -142,6 +167,58 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
           <Field label="Steps to reproduce (optional)" htmlFor="bug-steps" error={errors.steps}>
             <textarea id="bug-steps" rows={3} className={inputCls} value={steps} maxLength={5000} onChange={e => setSteps(e.target.value)} placeholder={'1. Open …\n2. Click …\n3. See …'} />
           </Field>
+          {ticketing && (
+            <details className="rounded-xl border border-slate-200 p-3" data-testid="bug-more-details"
+              open={Object.keys(errors).some(k => k in details) || undefined}>
+              <summary className="cursor-pointer text-sm font-semibold text-slate-700">More details (optional): helps the developers find it faster</summary>
+              <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <Field label="Application" htmlFor="bug-project" error={errors.projectId}>
+                  <select id="bug-project" className={`${selectCls} w-full`} value={details.projectId} onChange={setDetail('projectId')}>
+                    <option value="">Not sure</option>
+                    {(projects ?? []).map(p => <option key={p.id} value={p.id}>{p.name}{p.code ? ` (${p.code})` : ''}</option>)}
+                  </select>
+                </Field>
+                <Field label="Module or screen" htmlFor="bug-module" error={errors.module}>
+                  <input id="bug-module" className={inputCls} value={details.module} maxLength={120} onChange={setDetail('module')} placeholder="e.g. Invoices" />
+                </Field>
+                <Field label="Page address" htmlFor="bug-url" error={errors.affectedUrl}>
+                  <input id="bug-url" className={inputCls} value={details.affectedUrl} maxLength={500} onChange={setDetail('affectedUrl')} placeholder="Copy it from the address bar" />
+                </Field>
+                <Field label="How does it affect your work?" htmlFor="bug-impact" error={errors.businessImpact}>
+                  <select id="bug-impact" className={`${selectCls} w-full`} value={details.businessImpact} onChange={setDetail('businessImpact')}>
+                    <option value="">Not sure</option>
+                    {DEV_BUG_BUSINESS_IMPACTS.map(i => <option key={i} value={i}>{DEV_BUG_BUSINESS_IMPACT_LABELS[i]}</option>)}
+                  </select>
+                </Field>
+                <Field label="What did you expect?" htmlFor="bug-expected" error={errors.expectedBehaviour}>
+                  <textarea id="bug-expected" rows={2} className={inputCls} value={details.expectedBehaviour} maxLength={3000} onChange={setDetail('expectedBehaviour')} />
+                </Field>
+                <Field label="What happened instead?" htmlFor="bug-actual" error={errors.actualBehaviour}>
+                  <textarea id="bug-actual" rows={2} className={inputCls} value={details.actualBehaviour} maxLength={3000} onChange={setDetail('actualBehaviour')} />
+                </Field>
+                <Field label="Where" htmlFor="bug-env" error={errors.environment}>
+                  <select id="bug-env" className={`${selectCls} w-full`} value={details.environment} onChange={setDetail('environment')}>
+                    <option value="">Not sure</option>
+                    {DEV_BUG_ENVIRONMENTS.map(x => <option key={x} value={x}>{DEV_BUG_ENVIRONMENT_LABELS[x]}</option>)}
+                  </select>
+                </Field>
+                <Field label="Device" htmlFor="bug-device" error={errors.device}>
+                  <input id="bug-device" className={inputCls} value={details.device} maxLength={120} onChange={setDetail('device')} />
+                </Field>
+                <Field label="Browser" htmlFor="bug-browser" error={errors.browser}>
+                  <input id="bug-browser" className={inputCls} value={details.browser} maxLength={120} onChange={setDetail('browser')} />
+                </Field>
+                <Field label="Operating system" htmlFor="bug-os" error={errors.os}>
+                  <input id="bug-os" className={inputCls} value={details.os} maxLength={120} onChange={setDetail('os')} />
+                </Field>
+                <div className="sm:col-span-2">
+                  <Field label="Anything else" htmlFor="bug-notes" error={errors.extraNotes}>
+                    <textarea id="bug-notes" rows={2} className={inputCls} value={details.extraNotes} maxLength={3000} onChange={setDetail('extraNotes')} />
+                  </Field>
+                </div>
+              </div>
+            </details>
+          )}
           <div>
             <div className="text-xs font-medium text-slate-600 mb-1">Screenshots or files (optional)</div>
             <TicketFileButton files={files} label disabled={busy} className="tf-attach-btn" />
@@ -254,9 +331,20 @@ const MyBugDialog: React.FC<{ id: string; onClose: () => void; onChanged: () => 
               <dt className="text-slate-500">Sent</dt><dd>{bugWhen(b.createdAt)}</dd>
             </dl>
             {b.status === 'NEEDS_INFO' && <p className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-orange-900" role="status">The developers asked for more information. Reply below.</p>}
+            {/* 20270414000700: whether work is planned or done, never the task itself */}
+            {ticketWorkText(b.work) && bugOpen(b.status) && (
+              <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900" role="status" data-testid="my-bug-work">{ticketWorkText(b.work)}</p>
+            )}
+            {b.status === 'DUPLICATE' && b.duplicateOf && (
+              <p className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-slate-800" role="status" data-testid="my-bug-duplicate">
+                This is the same problem as <span className="font-mono font-bold">{b.duplicateOf.reference}</span> ({BUG_STATUS_LABEL[b.duplicateOf.status] ?? b.duplicateOf.status}).
+                The developers work on that one.
+              </p>
+            )}
             {b.resolutionNote && <p className="whitespace-pre-wrap rounded-lg bg-emerald-50 p-3"><b>{b.status === 'REJECTED' ? 'Reason' : 'Resolution'}:</b> {b.resolutionNote}</p>}
             <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3">{b.description}</p>
             {b.steps && <p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3"><b>Steps:</b> {b.steps}</p>}
+            <TicketDetailsList b={b} team={false} />
             <BugFiles files={b.attachments} />
             <div><h3 className="text-xs font-bold uppercase text-slate-500 mb-1.5">Progress and conversation</h3><BugHistory history={b.history} /></div>
             {b.status === 'CLOSED' ? (

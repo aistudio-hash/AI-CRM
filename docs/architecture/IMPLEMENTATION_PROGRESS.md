@@ -393,11 +393,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 
 | | |
 | --- | --- |
-| Phase | 0 (read-only audit and plan) done, 6 December 2026; documentation only, no code, no migration, no test run |
-| Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
-| Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
-| Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
-| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
-| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, the phone tabs, `20270414000100`), 2a (project codes, task IDs, task fields, `20270414000200`), 2b (development stages, type rules, move, reassign, `20270414000300`) 2c (people on a task, checklist, blockers, notes, `20270414000400`), 2d (dependencies, subtasks, `20270414000500`) 3a (ticket details, triage, duplicates, `20270414000600`) 3b (tickets linked to tasks, `20270414000700`), 3c (reply targets, `20270414000800`) and 4a (milestones and sprints, `20270414000900`) done; 1a is merged (#430); later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → `claude/ai-studio-2a-task-fields` → `claude/ai-studio-2b-stages` → `claude/ai-studio-2c-task-work` → `claude/ai-studio-2d-links` → `claude/ai-studio-3a-ticket-triage` → `claude/ai-studio-3b-ticket-tasks` → `claude/ai-studio-3c-ticket-sla` → `claude/ai-studio-4a-milestones-sprints` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
-| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |
+| Exact next step | Phase 4b (board, backlog without assignee; D13) from `claude/ai-studio-4a-milestones-sprints`, then 4c (workload); `CANCELLED` with Phase 8 (plan §30, §33) |

@@ -245,7 +245,7 @@ attendance module does), not through the API.
 
 Tests: `supabase/tests/attendance_office_locations_test.sql`, `supabase/tests/office_geo.test.ts`, `supabase/tests/ui_office_locations.test.mjs`.
 
-## Work arrangements (migration 20270414000100)
+## Work arrangements (migration 20270415000100)
 
 Phase 3 of the office geofence plan. It records **where each employee is meant to work**. **Arrangements are not used by Punch In /
 Punch Out yet**: nothing changes for employees. Anyone without one is "not configured", punches exactly as today, and is never marked absent

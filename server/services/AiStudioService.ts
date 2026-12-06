@@ -1,10 +1,17 @@
+import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees,
-  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
+  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
+  aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
+  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
+  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
+  aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
+  aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -18,6 +25,8 @@ export class AiStudioService {
   constructor(private readonly repo: AiStudioRepository) {}
 
   overview(): Promise<AiStudioOverview> { return this.repo.overview(); }
+  /** The Team Member's and Team Lead's Home (null before migration 20270414000100 is run). */
+  home(): Promise<AiStudioHome | null> { return this.repo.home(); }
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
   projects(): Promise<AiStudioProject[]> { return this.repo.projects(); }
@@ -34,7 +43,70 @@ export class AiStudioService {
 
   tasks(query: unknown): Promise<AiStudioTaskPage> { return this.repo.tasks(parse(aiStudioTasksQuerySchema, query)); }
   task(id: string): Promise<AiStudioTaskDetail> { return this.repo.task(parse(uuidSchema, id)); }
-  assignTask(body: unknown): Promise<AiStudioTask> { return this.repo.assignTask(parse(aiStudioTaskCreateSchema, body)); }
+  /** The earlier form keeps its exact path; a form with the structured fields or a request key (20270414000200) goes through ai_studio_task_create. */
+  assignTask(body: unknown): Promise<AiStudioTask | AiStudioTaskCreated> {
+    const input = parse(aiStudioTaskCreateFullSchema, body);
+    const extra = Object.entries(input).some(([k, v]) => v !== undefined && !(k in aiStudioTaskCreateSchema.shape));
+    return extra ? this.repo.createTask(input) : this.repo.assignTask(parse(aiStudioTaskCreateSchema, body));
+  }
+  saveTaskDetails(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.saveTaskDetails(parse(uuidSchema, id), parse(aiStudioTaskDetailsSchema, body)); }
+  /** null: the database has not run 20270414000200 (the screen then opens by uuid only). */
+  resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
+  moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
+  reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
+  typeRules(): Promise<AiStudioTypeRule[] | null> { return this.repo.typeRules(); }
+  saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {
+    return this.repo.saveTypeRule(parse(z.enum(AI_STUDIO_TASK_TYPES), type), parse(aiStudioTypeRuleSchema, body));
+  }
+  // 20270414000400: the people on a task, its checklist, blockers and notes
+  addTaskPerson(id: string, body: unknown): Promise<AiStudioTaskPersonChange> { return this.repo.addTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, body)); }
+  removeTaskPerson(id: string, profileId: string, role: string): Promise<AiStudioTaskPersonChange> {
+    return this.repo.removeTaskPerson(parse(uuidSchema, id), parse(aiStudioTaskPersonSchema, { profileId, role }));
+  }
+  addChecklistItem(id: string, body: unknown): Promise<AiStudioChecklistItem> { return this.repo.addChecklistItem(parse(uuidSchema, id), parse(aiStudioChecklistAddSchema, body)); }
+  setChecklistItem(itemId: string, body: unknown): Promise<AiStudioChecklistItem> {
+    return this.repo.setChecklistItem(parse(uuidSchema, itemId), parse(aiStudioChecklistSetSchema, body).done);
+  }
+  removeChecklistItem(itemId: string): Promise<{ removed: boolean }> { return this.repo.removeChecklistItem(parse(uuidSchema, itemId)); }
+  raiseBlocker(id: string, body: unknown): Promise<AiStudioBlocker> { return this.repo.raiseBlocker(parse(uuidSchema, id), parse(aiStudioBlockerRaiseSchema, body)); }
+  resolveBlocker(blockerId: string, body: unknown): Promise<AiStudioBlocker> {
+    return this.repo.resolveBlocker(parse(uuidSchema, blockerId), parse(aiStudioBlockerResolveSchema, body ?? {}));
+  }
+  addTaskNote(id: string, body: unknown): Promise<AiStudioTaskNoteSaved> { return this.repo.addTaskNote(parse(uuidSchema, id), parse(aiStudioTaskNoteSchema, body)); }
+  tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
+  linkTask(id: string, body: unknown): Promise<AiStudioTaskLinked> { return this.repo.linkTask(parse(uuidSchema, id), parse(aiStudioTaskLinkSchema, body)); }
+  unlinkTask(linkId: string): Promise<{ removed: boolean }> { return this.repo.unlinkTask(parse(uuidSchema, linkId)); }
+  taskTickets(id: string): Promise<AiStudioTaskTicket[] | null> { return this.repo.taskTickets(parse(uuidSchema, id)); }
+  createSubtask(parentId: string, body: unknown): Promise<AiStudioTaskCreated> {
+    return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
+  }
+  setTaskParent(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.setTaskParent(parse(uuidSchema, id), parse(aiStudioTaskParentSchema, body).parentId); }
+  // 20270414000900: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
+  plan(projectId: string): Promise<AiStudioPlan | null> { return this.repo.plan(parse(uuidSchema, projectId)); }
+  createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
+    const i = parse(aiStudioMilestoneSchema, body);
+    return this.repo.saveMilestone({ projectId: parse(uuidSchema, projectId) }, { ...i, version: undefined });
+  }
+  updateMilestone(id: string, body: unknown): Promise<AiStudioMilestone> {
+    const i = parse(aiStudioMilestoneSchema.refine(m => m.version !== undefined, { message: 'Reload the milestone and try again.', path: ['version'] }), body);
+    return this.repo.saveMilestone({ id: parse(uuidSchema, id) }, i);
+  }
+  setMilestoneStatus(id: string, body: unknown): Promise<AiStudioMilestone> { return this.repo.setMilestoneStatus(parse(uuidSchema, id), parse(aiStudioMilestoneStatusSchema, body)); }
+  createSprint(projectId: string, body: unknown): Promise<AiStudioSprint> {
+    const i = parse(aiStudioSprintSchema, body);
+    return this.repo.saveSprint({ projectId: parse(uuidSchema, projectId) }, { ...i, version: undefined });
+  }
+  updateSprint(id: string, body: unknown): Promise<AiStudioSprint> {
+    const i = parse(aiStudioSprintSchema.refine(s => s.version !== undefined, { message: 'Reload the sprint and try again.', path: ['version'] }), body);
+    return this.repo.saveSprint({ id: parse(uuidSchema, id) }, i);
+  }
+  startSprint(id: string, body: unknown): Promise<AiStudioSprint> { return this.repo.startSprint(parse(uuidSchema, id), parse(aiStudioSprintStartSchema, body).version); }
+  closeSprint(id: string, body: unknown): Promise<AiStudioSprint> { return this.repo.closeSprint(parse(uuidSchema, id), parse(aiStudioSprintCloseSchema, body)); }
+  taskPlan(id: string): Promise<AiStudioTaskPlan | null> { return this.repo.taskPlan(parse(uuidSchema, id)); }
+  setTaskPlan(id: string, body: unknown): Promise<AiStudioTaskPlan> { return this.repo.setTaskPlan(parse(uuidSchema, id), parse(aiStudioTaskPlanSchema, body)); }
+  saveProjectDetails(id: string, body: unknown): Promise<AiStudioProjectDetailsSaved> {
+    return this.repo.saveProjectDetails(parse(uuidSchema, id), parse(aiStudioProjectDetailsSchema, body));
+  }
   /** Who a task of this project can go to: the database works out the team, the assignment type and who is eligible (20270221000100). */
   assignees(projectId: string): Promise<AiStudioAssignees> { return this.repo.assignees(parse(uuidSchema, projectId)); }
   editTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.editTask(parse(uuidSchema, id), parse(aiStudioTaskEditSchema, body)); }
