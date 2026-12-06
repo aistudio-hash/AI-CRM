@@ -125,6 +125,9 @@ select test.login('rh_lead');
 select test.check((test.rhwork(ai_studio_report_get(test.rhreport('rh_mem')), 'RH Search') ->> 'helping')::boolean
                   and ai_studio_report_get(test.rhreport('rh_mem')) -> 'summary' @> '{"helping": 1}'::jsonb,
   'the Team Lead reads it as submitted: still helping, after the task was reassigned');
+-- the row keeps what 20270302000100 added (HR's AI Studio Performance and the Team Lead's approval time read them); null until then
+select test.check(ai_studio_report_get(test.rhreport('rh_mem')) ?& array['sentToHrAt', 'tlReviewedAt']
+                  and ai_studio_report_get(test.rhreport('rh_mem')) ->> 'sentToHrAt' is null, 'the report still says when it reached HR (not yet)');
 reset role;
 update ai_studio_tasks set assignee_id = test.id('rh_mem2') where id = test.rhid('RH Search');
 
