@@ -864,6 +864,7 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 9 | `ai_studio_command_centre` | `ai_studio_command_centre()`, attention queue, person view |
 | 10a | `ai_studio_handover` (`20270414002800`, done) | `public.ai_studio_task_handover(task, handover, request key)`: a `HANDOVER` entry of `ai_studio_task_updates` (no new table) |
 | 10b | `ai_studio_knowledge` (`20270414002900`, done) | `ai_studio_kb_links` (seeded), `ai_studio_learnings`; `ai_studio_kb_list/save/archive`, `ai_studio_learnings_list`, `ai_studio_learning_get/save/archive`; `private.ai_studio_seen_projects` |
+| 10c | `ai_studio_knowledge_search` (`20270414003000`, done) | `private.search_ai_studio_knowledge`; `public.global_search` with two groups added (`ai_studio_doc`, `ai_studio_learning`) |
 | 2-10 | `ai_studio_reminders` (with the phase that needs it) | `ai_studio_reminders_run` |
 
 Why new tables at all: people on a task, links, checklist items, blockers, review rounds, test cases and runs, releases, sprints and
@@ -1025,7 +1026,7 @@ what needs the missing function, `isMissingFunction`).
 | 7d | summaries for a period (done; a person, a Team Lead's team, a project; work entries by kind, tasks worked on and helped on, completed, daily reports by status, ticket updates as counts; a project's without reports or tickets; nothing stored or scored) | D1, D8 |
 | 8 | 8a: cancelled tasks (done; D14). 8b: the draft scorecard policy and its side-by-side preview (done; D7). 8c: My Performance, acknowledgement and correction (done; D12) | D7, D12, D14 |
 | 9 | 9a: command centre and attention queue (done; the workspace's landing page; tickets as counts; every count the size of its list). 9b: project / person views (done; opened from the command centre; tickets as counts; attendance left to its page) | D8 |
-| 10 | 10a: prompt generator and handover (done; the prompt made in the browser, no AI call; the handover's fields only, no reasoning transcript). 10b: knowledge base and learnings (done; links not copies, seeded with the repository's documents; learnings offered on a done Large / Complex task or bug fix; global search not yet) | – |
+| 10 | 10a: prompt generator and handover (done; the prompt made in the browser, no AI call; the handover's fields only, no reasoning transcript). 10b: knowledge base and learnings (done; links not copies, seeded with the repository's documents; learnings offered on a done Large / Complex task or bug fix). 10c: the knowledge base in the CRM's global search (done) | – |
 | 11 | full role × screen-width pass, measurements, regression clean-up | – |
 
 ---
