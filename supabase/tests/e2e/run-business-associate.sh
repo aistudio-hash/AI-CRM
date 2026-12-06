@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Browser test of the Business Associate workspace: hand-over from a Telecaller, Tasks, Leads, AI quotations (PDF), demos, Business Research, routing and permissions (the AI service is a local stand-in)
+# Browser test of the Business Associate workspace: hand-over from a Telecaller, Tasks, Leads, AI quotations (PDF), demos, AI Scope of Project (PDF), routing and permissions (the AI service is a local stand-in)
 # against a throw-away local stack (see run-dashboards.sh).
 # Postgres database + PostgREST + the local gateway (auth, storage and a Realtime stand-in) + the web app.
 # No Docker, no Supabase project, no production data. Passwords are made up on every run.
@@ -9,6 +9,7 @@
 # Usage: PGHOST=... PGPORT=... PGUSER=postgres POSTGREST_BIN=... supabase/tests/e2e/run-business-associate.sh [screenshot-dir]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. supabase/tests/test_db_guard.sh && test_db_guard   # refuses any server but a throw-away local one
 OUT="${1:-$(mktemp -d)}"; mkdir -p "$OUT"
 export PGDATABASE="${TEST_DB:-crm_e2e_ba}"
 export JWT_SECRET="local-test-secret-that-is-at-least-32-chars"

@@ -988,7 +988,7 @@ export const TicketPane: React.FC<{
           setAtBottom(bottom);
           if (bottom) setNewBelow(false);
         }}
-        className="relative flex-1 min-h-0 overflow-y-auto bg-[#e9efec] px-3 sm:px-5 py-4 space-y-2"
+        className="relative flex-1 min-h-0 overflow-y-auto bg-[#e9efec] dark:bg-[#0F1913] px-3 sm:px-5 py-4 space-y-2"
         aria-live="polite"
         aria-label="Conversation"
       >
@@ -1018,7 +1018,7 @@ export const TicketPane: React.FC<{
                     ? 'bg-white text-slate-900 rounded-tl-sm'
                     : e.side === 'note'
                       ? 'bg-amber-50 border border-amber-200 text-amber-950 rounded-tr-sm'
-                      : 'bg-[#d9f2e3] text-slate-900 rounded-tr-sm'
+                      : 'bg-[#d9f2e3] dark:bg-[#1E3A28] text-slate-900 rounded-tr-sm'
                 }`}
               >
                 <div className={`text-xs font-bold ${e.side === 'customer' ? 'text-slate-600' : e.side === 'note' ? 'text-amber-800' : 'text-blue-800'}`}>
@@ -1048,7 +1048,7 @@ export const TicketPane: React.FC<{
         {pending.map(p => (
           <div key={p.key} className="flex justify-end">
             <div
-              className={`max-w-[88%] sm:max-w-[68%] rounded-xl rounded-tr-sm px-3 py-2 shadow-sm ${p.internal ? 'bg-amber-50 border border-amber-200' : 'bg-[#d9f2e3]'} ${
+              className={`max-w-[88%] sm:max-w-[68%] rounded-xl rounded-tr-sm px-3 py-2 shadow-sm ${p.internal ? 'bg-amber-50 border border-amber-200' : 'bg-[#d9f2e3] dark:bg-[#1E3A28]'} ${
                 p.state === 'sending' ? 'opacity-70' : 'ring-2 ring-rose-400'
               }`}
             >
@@ -1205,7 +1205,7 @@ export const TicketWorkspace: React.FC<{
         {ticket ? (
           <TicketPane key={ticket.id} ticket={ticket} data={data} people={people} teams={teams} onBack={() => setSelectedId(null)} onOpenCustomer={onOpenCustomer} />
         ) : (
-          <div className="flex-1 flex items-center justify-center p-8 text-center bg-[#e9efec]">
+          <div className="flex-1 flex items-center justify-center p-8 text-center bg-[#e9efec] dark:bg-[#0F1913]">
             <div>
               <p className="text-sm font-semibold text-slate-700">Select a ticket</p>
               <p className="text-xs text-slate-500 mt-1">The conversation with the customer opens here.</p>

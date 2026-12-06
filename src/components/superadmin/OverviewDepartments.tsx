@@ -126,7 +126,7 @@ const AttendanceBand: React.FC<{ data: OverviewDepartmentsData | null; loading: 
     <section aria-label="Attendance by department" className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0">
-          <h2 className="text-base font-extrabold text-[#0B2A5B]">Attendance by department</h2>
+          <h2 className="text-base font-extrabold text-slate-900">Attendance by department</h2>
           <p className="text-[13px] text-slate-500 mt-0.5">
             {data
               ? `${date === today ? 'Today' : longDate(date)}: ${num(totalAbsent)} of ${num(totalStaff)} employees have not punched in.`
@@ -171,7 +171,7 @@ const AttendanceCell: React.FC<{ row: OverviewDepartmentAttendance }> = ({ row }
       </h3>
       <span className="text-xs text-slate-500 shrink-0">{num(row.staff)} staff</span>
     </div>
-    <p className={`mt-1 text-[26px] leading-none font-extrabold ${row.absentCount ? 'text-[#0B2A5B]' : 'text-emerald-700'}`}>
+    <p className={`mt-1 text-[26px] leading-none font-extrabold ${row.absentCount ? 'text-slate-900' : 'text-emerald-700'}`}>
       {num(row.absentCount)}
       <span className="ml-1.5 text-xs font-semibold text-slate-500">absent</span>
     </p>
@@ -220,7 +220,7 @@ const DepartmentBusiness: React.FC<{
     <section aria-label="Business by department" className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-5 pb-3">
         <div className="min-w-0">
-          <h2 className="text-base font-extrabold text-[#0B2A5B]">Business by department</h2>
+          <h2 className="text-base font-extrabold text-slate-900">Business by department</h2>
           <p className="text-[13px] text-slate-500 mt-0.5">
             {data ? `${longDate(data.period.from)} – ${longDate(data.period.to)}. ` : ''}
             Income and expenses are the Accounts figures; Department Income is all verified income to date.
@@ -233,7 +233,7 @@ const DepartmentBusiness: React.FC<{
               type="button"
               aria-pressed={period === p.id}
               onClick={() => onPeriod(p.id)}
-              className={`h-8 px-3 rounded-full font-bold ${period === p.id ? 'bg-[#0B2A5B] text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
+              className={`h-8 px-3 rounded-full font-bold ${period === p.id ? 'bg-slate-900 dark:bg-blue-600 text-white' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'}`}
             >
               {p.label}
             </button>
@@ -286,7 +286,7 @@ const BusinessCell: React.FC<{ row: OverviewDepartmentPerformance }> = ({ row })
       {row.name}
     </h3>
     <p className="mt-1 text-[11px] font-bold uppercase tracking-wide text-blue-700">Department Income</p>
-    <p className="text-[24px] leading-tight font-extrabold text-[#0B2A5B] truncate" title={money(row.departmentIncome)}>
+    <p className="text-[24px] leading-tight font-extrabold text-slate-900 truncate" title={money(row.departmentIncome)}>
       {money(row.departmentIncome)}
     </p>
     <dl className="mt-3 space-y-1.5 border-t border-slate-100 pt-3">

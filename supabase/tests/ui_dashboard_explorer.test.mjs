@@ -163,7 +163,8 @@ try {
 
   // ---- Suggest Improvement --------------------------------------------------------------------------------------------------------
   // the frame reports its page within 350 ms of a change; wait for the dashboard's page (not the "/" the preview starts from)
-  await toolbar.getByText(/Page: Dashboard/).waitFor({ timeout: 10000 });
+  // (the Support Team Lead's first menu entry is "Home" since the new Support menu, pull request 1.4)
+  await toolbar.getByText(/Page: Home/).waitFor({ timeout: 10000 });
   await page.getByRole('button', { name: 'Suggest improvement' }).click();
   const dialog = page.getByRole('dialog', { name: 'Suggest an improvement' });
   await dialog.waitFor();

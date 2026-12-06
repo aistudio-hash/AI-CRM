@@ -91,13 +91,13 @@ export const BranchLinks: React.FC<{
         {links.length ? links.map(l => {
           const mdOff = !!l.mdDisabledAt;
           return (
-            <div key={l.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-[#E5EAF1] px-4 py-3 text-sm" data-testid="croc-link">
+            <div key={l.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-sm" data-testid="croc-link">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500"><Building2 className="h-4 w-4" aria-hidden /></span>
               <span className="min-w-0 flex-1 basis-48">
-                <span className="flex flex-wrap items-center gap-2"><span className="font-medium text-[#172033]">{linkName(l)}</span>
+                <span className="flex flex-wrap items-center gap-2"><span className="font-medium text-slate-900">{linkName(l)}</span>
                   <Badge tone={l.enabled ? 'success' : 'neutral'}>{l.enabled ? `On · ${l.stage === 'PILOT' ? 'pilot' : 'production'}` : 'Linked, off'}</Badge></span>
-                {mdOff && !l.enabled ? <span className="mt-0.5 block text-xs text-[#64748B]">Switched off by you</span> : null}
-                <span className="mt-0.5 block text-xs text-[#64748B]">Updated {new Date(l.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
+                {mdOff && !l.enabled ? <span className="mt-0.5 block text-xs text-slate-500">Switched off by you</span> : null}
+                <span className="mt-0.5 block text-xs text-slate-500">Updated {new Date(l.updatedAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</span>
               </span>
               {sel === NO_BRANCH && branches.length > 0 ? (
                 <label className="flex items-center gap-2 text-[13px] text-slate-600">Crocodial branch
@@ -116,7 +116,7 @@ export const BranchLinks: React.FC<{
             </div>
           );
         }) : (
-          <div className="flex items-center gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-4 text-[13px] text-[#64748B]" data-testid="croc-branch-unmapped">
+          <div className="flex items-center gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-4 text-[13px] text-slate-500" data-testid="croc-branch-unmapped">
             <Building2 className="h-4 w-4 shrink-0" aria-hidden />
             {sel === NO_BRANCH ? 'Every link of this connection names a branch.' : branchId === null ? 'No branch yet: Test the connection to read the account’s branches.' : 'No CRM department is mapped to this branch yet. Linking one does not switch anything on.'}
           </div>
@@ -124,7 +124,7 @@ export const BranchLinks: React.FC<{
       </div>
       {branchId !== null ? (
         <div className={`${ui.panel} mt-5 space-y-3`} data-testid="croc-link-form">
-          <p className="text-[13px] font-semibold text-[#172033]">Link a department to this branch</p>
+          <p className="text-[13px] font-semibold text-slate-900">Link a department to this branch</p>
           <div className="grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] items-end">
             <FormField label="Division" htmlFor={`croc-link-div-${c.id}`}>
               <select id={`croc-link-div-${c.id}`} className={ui.select} value={division} onChange={e => { setDivision(e.target.value as CrocodialDivision); setDept(''); }}>

@@ -1,5 +1,9 @@
 # Candidate careers portal implementation plan
 
+> Historical plan. Two things changed since it was written: work now branches from and merges into `staging`, not `main` (`AGENTS.md` §1),
+> and the `/candidate` and `/careers` screens are no longer served on the CRM domain (`src/main.tsx`); the candidate API and the HR
+> recruitment screens remain.
+
 ## Review and scope
 Read root AGENTS.md and the recruitment/training, backend, authentication, storage and existing candidate-demo implementation. Implement on new codex branches from current main; additive migrations only. Ship separately reviewable increments with dependencies made explicit.
 

@@ -203,9 +203,9 @@ Branch `claude/ba-digital-profile`. **Nothing is committed** (the whole branch, 
 - `claude/ba-sales-pipeline`: `origin/staging` merged in, rename committed. `claude/ba-digital-profile`: work committed, then `claude/ba-sales-pipeline` merged in, renames committed. (Pushed later: see "Where things stand" below.)
 - When pushing: open one PR, `claude/ba-digital-profile` into `staging` (owner's decision, 4 Dec 2026). It contains the sales-pipeline work too.
 
-## 5 Dec 2026: research PDF, Scope of Project removed, easier navigation
+## 5 Dec 2026: research PDF, easier navigation (Scope of Project kept)
 - **Edit & download PDF** (research page, also a button at the top): the whole research as editable sections (title, subtitle, each section's heading and text; add or remove sections). `POST /ba/contacts/:id/research-pdf` draws it with the quotation PDF's branding (`renderResearchPdf` in `server/ba/pdf.ts`); nothing is stored, and the database still checks the client is the caller's. Edits stay in the browser tab (sessionStorage), not in the CRM. Characters outside the PDF font (Devanagari, emoji) print as "?", like the quotation PDF.
-- **Scope of Project removed from the dashboard** (menu, Home, client page, Digital Profile link; `ScopePage.tsx` and `ClientResearchPanel.tsx` deleted). The server routes, database functions, tables and stored scope PDFs are unchanged; no data is deleted.
+- **Scope of Project is kept** (decision of 6 Dec 2026, when this work was merged with the new menus, which have "Project scope"). Only its old "research this client" panel (`ClientResearchPanel.tsx`, the Tavily + Claude endpoint) is gone; the page links to Business Research and the Digital Profile instead. The first version of this change removed the whole page.
 - **Navigation:** the Business Associate menu starts with Lead Pipeline, then Business Research (a searchable client list with research status; one click opens the research). The client page leads with "Business research"; Assigned Leads names open the client, and its Actions menu has "Open client" and "Business Research". The research page has "Back to the client" and "Research another client".
 - Also on 5 Dec: when a demo is completed the client still moves to the stage "Scope of Project Pending" (`SCOPE_PENDING`, set by the database). The stage was left as it is; relabelling it (for example "Proposal Pending") is a possible follow-up.
 
@@ -224,7 +224,7 @@ Branch `claude/ba-digital-profile`. **Nothing is committed** (the whole branch, 
 **Branch and pull request**
 - **The work is on `claude/ba-free-research-providers`.** It was started from `origin/staging` at `6d89b853` on 5 Dec, because the earlier branch `feature/ba-business-research` was already contained in staging. The uncommitted 5 Dec work was moved onto the new branch with no merge conflicts.
 - **Pushed commit:** `8f524a77`, "BA research: free web search and maps, accurate competitors, Claude removed". It has 51 files (47 changed or new, 4 deleted) and no migrations.
-  - The 4 deleted files: `server/ba/research.ts`, `ClientResearchPanel.tsx`, `ScopePage.tsx` and `supabase/tests/ba_research.test.ts`.
+  - The 3 deleted files: `server/ba/research.ts`, `ClientResearchPanel.tsx` and `supabase/tests/ba_research.test.ts` (`ScopePage.tsx` is kept).
   - Only this branch was pushed. `staging` and `main` were not touched.
 - **Repository:** the push went to `shreya-amuwa/AI-CRM`, and GitHub reported the repository now lives at `aistudio-hash/AI-CRM`.
 - **The PR into `staging` is not open yet**; the owner will open it later. Start it at https://github.com/aistudio-hash/AI-CRM/pull/new/claude/ba-free-research-providers (base `staging`). The title and description are in `PR_DESCRIPTION_ba-free-research.md`, next to the repository folder.

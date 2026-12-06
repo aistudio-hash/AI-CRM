@@ -14,14 +14,15 @@ const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e
 const dayOf = (iso: string | null | undefined) => (iso ? iso.slice(0, 10) : '');
 const daysAgo = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return isoOf(d); };
 
-const WHO: Record<ReportKind, (names: string) => React.ReactNode> = {
-  MEMBER: n => (n ? <>Your Team Lead <b>{n}</b> approves it first, then your Department Head.</> : 'No Team Lead is assigned to you yet; you can save drafts, but submitting needs one.'),
-  TEAM_LEAD: n => (n ? <>It goes straight to your Department Head <b>{n}</b>. You cannot approve your own report.</> : 'No Department Head is set for your department yet; you can save drafts, but submitting needs one.'),
-  DEPARTMENT_HEAD: n => (n ? <>It is kept in the department's reporting history and goes to the CEO <b>{n}</b>.</> : 'No CEO manages your department yet; you can save drafts, but submitting needs one.')
+// (20270401000100) once submitted, the report is visible at once to every higher authority (visible: the names the database gave); no approval is needed
+const WHO: Record<ReportKind, (names: string, visible: string) => React.ReactNode> = {
+  MEMBER: (n, v) => (n ? <>Once submitted it is visible at once to <b>{v || n}</b>. Assigned tasks are optional.</> : 'No Team Lead or Department Head is set for you yet; you can save drafts, but submitting needs one.'),
+  TEAM_LEAD: (n, v) => (n ? <>Once submitted it is visible at once to <b>{v || n}</b>.</> : 'No Department Head is set for your department yet; you can save drafts, but submitting needs one.'),
+  DEPARTMENT_HEAD: (n, v) => (n ? <>Once submitted it is visible at once to <b>{v || n}</b> and kept in the department's reporting history.</> : 'No CEO manages your department yet; you can save drafts, but submitting needs one.')
 };
 
 const NO_REVIEWER: Record<ReportKind, string> = {
-  MEMBER: 'You are not assigned to a Team Lead yet, so the report cannot be submitted. Ask your Department Head to assign you, then submit again. You can save it as a draft meanwhile.',
+  MEMBER: 'No Team Lead or Department Head is set for you yet, so the report cannot be submitted. Ask HR or your Department Head, then submit again. You can save it as a draft meanwhile.',
   TEAM_LEAD: 'No Department Head is set for your department yet, so the report cannot be submitted. Ask the Super Admin or HR. You can save it as a draft meanwhile.',
   DEPARTMENT_HEAD: 'No CEO manages your department yet, so the report cannot be submitted. Ask the Managing Director. You can save it as a draft meanwhile.'
 };
@@ -30,7 +31,7 @@ const Spinner2: React.FC = () => <span className="inline-block w-3.5 h-3.5 round
 /**
  * THE standard daily report form, the same for every level (Team Member, Team Lead, Department Head): a title, the report date, the tasks
  * assigned to the author, the ones they completed and (20270312000100) the three fields of every department's Daily Report (Work Completed,
- * required, 10 to 150 words; Work Pending, 150 (20270319000100); Additional Note, 50 — ReportWordFields). The tasks are the author's own records
+ * required, 10 to 150 words; Work Pending, 100 (20270401000100); Additional Note, 50 — ReportWordFields). The tasks are the author's own records
  * (work_reports_my_tasks), the completed ones are only those the task records really show as completed, and the database checks both lists
  * again on save and on submit. "Save as draft" keeps the report private; "Submit report" sends it to the next reviewer.
  *
@@ -41,10 +42,12 @@ const Spinner2: React.FC = () => <span className="inline-block w-3.5 h-3.5 round
 export const DailyReportForm: React.FC<{
   kind: ReportKind;
   reportsTo: string[];
+  /** (20270401000100) everyone the submitted report becomes visible to (Team Lead, Department Head, Operations Head) */
+  visibleTo?: string[];
   initial?: WorkReportDetail | null;
   onDone: (r: WorkReportDetail, submitted: boolean) => void;
   onCancel?: () => void;
-}> = ({ kind, reportsTo, initial, onDone, onCancel }) => {
+}> = ({ kind, reportsTo, visibleTo = [], initial, onDone, onCancel }) => {
   const uid = useId();
   const [title, setTitle] = useState(initial?.title ?? `Daily report - ${dateLabel(todayIso())}`);
   const [text, setText] = useState<ReportWordValues>({
@@ -202,7 +205,7 @@ export const DailyReportForm: React.FC<{
       <form onSubmit={e => { e.preventDefault(); void run(true); }} noValidate className="space-y-4" aria-label="Submit report">
         <div>
           <h2 className="text-base font-bold text-slate-900">{initial ? (sentBack ? 'Revise your Daily Report' : 'Edit your draft') : kind === 'MEMBER' ? 'Daily Report' : 'My Daily Report'}</h2>
-          <p className="text-xs text-slate-500 mt-0.5">{WHO[kind](reportsTo.join(', '))}</p>
+          <p className="text-xs text-slate-500 mt-0.5">{WHO[kind](reportsTo.join(', '), visibleTo.join(', '))}</p>
         </div>
 
         {sentBack && initial?.reviewComment ? (
@@ -221,12 +224,13 @@ export const DailyReportForm: React.FC<{
           </Field>
         </div>
 
-        {loadError ? <ErrorBanner message={loadError} onRetry={loadTasks} /> : null}
+        {/* (20270401000100) the task list is optional: a failed load never blocks writing or submitting the report */}
+        {loadError ? <ErrorBanner message={`${loadError} You can still write and submit your report without tasks.`} onRetry={loadTasks} /> : null}
         {!tasks && !loadError ? <Spinner label="Loading your tasks..." /> : (
           <div className="grid gap-4 md:grid-cols-2">
             <fieldset className="rounded-xl border border-slate-200 p-3">
               <legend className="px-1 text-xs font-semibold text-slate-700">Assigned tasks <span className="font-normal text-slate-500">({assigned.size})</span></legend>
-              {options.length === 0 ? <p className="text-xs text-slate-500 py-2">No tasks are assigned to you.</p> : (
+              {options.length === 0 ? <p className="text-xs text-slate-500 py-2">No tasks are assigned to you. That is fine: write your report below and submit it.</p> : (
                 <ul className="max-h-64 overflow-y-auto space-y-1" data-testid="assigned-tasks">
                   {options.map(t => (
                     <li key={t.id}>

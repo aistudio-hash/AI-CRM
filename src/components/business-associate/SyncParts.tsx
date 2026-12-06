@@ -46,7 +46,7 @@ export const BaMetricCards: React.FC<{ metrics: BaDashboardMetrics | null; onOpe
       <StatCard label="Total Assigned Leads" value={v(m?.totalAssignedLeads)} onClick={onOpen ? () => onOpen('leads') : undefined} />
       <StatCard label="Hot Leads" value={v(m?.hotLeads)} tone="red" />
       <StatCard label="Mediocre Leads" value={v(m?.mediocreLeads)} tone="amber" />
-      <StatCard label="Cold Leads" value={v(m?.coldLeads)} tone="blue" />
+      <StatCard label="Cold Leads" value={v(m?.coldLeads)} tone="sky" />
       <StatCard label="Pending Demos" value={v(m?.pendingDemos)} tone="amber" onClick={onOpen ? () => onOpen('demos') : undefined} />
       <StatCard label="Upcoming Demos" value={v(m?.upcomingDemos)} onClick={onOpen ? () => onOpen('demos') : undefined} />
       <StatCard label="Today's Demos" value={v(m?.todaysDemos)} />

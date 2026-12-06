@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Bell, CalendarRange, FileText, FolderKanban, LayoutDashboard, ListChecks, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, UserCheck, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -9,18 +9,23 @@ import { useOpenChatRequest } from '../chat/chatEvents';
 import { openFromNotification } from '../issues/issueEvents';
 import { DashboardShell, groupNavItems, navStyles, type ShellNavGroup } from '../layout/shell';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { NotificationsPage } from '../notifications/NotificationsPage';
 import { AiStudioOverviewPage } from './AiStudioOverview';
-import { AiStudioPeoplePage } from './AiStudioPeople';
-import { DepartmentTasks, ProjectManagement } from './AiStudioProjects';
-import { DepartmentReports } from './AiStudioReports';
-import { AdminWeeklyReports } from './AiStudioWeekly';
 import { AI_STUDIO_CHANGED_EVENT, useOpenAiStudioRequest } from './aiStudioEvents';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
+import { lazyPage } from '../../lib/lazyPage';
+
+// (Phase 1b, AS-11) every page but the Overview is downloaded when it is first opened
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
+const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
+const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
+const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
+const DepartmentReports = lazyPage(() => import('./AiStudioReports'), 'DepartmentReports');
+const AdminWeeklyReports = lazyPage(() => import('./AiStudioWeekly'), 'AdminWeeklyReports');
 
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
 
-const AI_STUDIO_WORKSPACE_PAGES = ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'chat', 'notifications'] as const;
+const AI_STUDIO_WORKSPACE_PAGES = ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'chat', 'notifications'] as const;
 type Page = (typeof AI_STUDIO_WORKSPACE_PAGES)[number];
 
 /** Reports waiting for the Super Admin's final decision (the badge of Daily Reports). */
@@ -65,11 +70,13 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'reports', label: 'Daily Reports', icon: FileText, badge: awaiting },
     // (20270308000100) the Team Leads' weekly team reports, received as AI Studio's Department Head
     { id: 'weekly', label: 'Weekly Reports', icon: CalendarRange },
+    // (20270411000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
+    { id: 'performance', label: 'Performance', icon: Gauge },
     { ...CHAT_NAV, badge: chatUnread },
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }
   ];
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly'] },
+    { ids: ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance'] },
     { label: 'Communication', ids: ['chat', 'notifications'] }
   ]);
   const key = `${page}-${nonce}`;
@@ -81,6 +88,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       groups={groups}
       active={page}
       meetingsLabel="Meeting Requests"
+      wallet={false}
       attendanceView={<Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><AttendancePage hrView defaultDepartment={dept?.dbId ? { id: dept.dbId, name: dept.name } : undefined} /></Suspense>}
       onSelect={id => setPage(id as Page)}
       user={{ name: user?.name || 'Managing Director', role: 'Managing Director' }}
@@ -102,6 +110,9 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       {page === 'tasks' && <DepartmentTasks key={key} role="ADMIN" />}
       {page === 'reports' && <DepartmentReports key={key} role="ADMIN" />}
       {page === 'weekly' && <AdminWeeklyReports key={key} />}
+      {page === 'performance' && (dept?.dbId
+        ? <PerformanceApprovals key={key} departmentId={dept.dbId} title="Performance" subtitle="AI Studio's Team Leads, and Team Members without a Team Lead, are decided here." />
+        : <p role="status" className="p-8 text-sm text-slate-500">Loading the department…</p>)}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage onOpenItem={n => void openFromNotification(n)} />}
     </DashboardShell>

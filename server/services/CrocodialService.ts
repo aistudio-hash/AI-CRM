@@ -1,10 +1,10 @@
 import type {
-  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -248,6 +248,12 @@ export class CrocodialService {
     // the old body (a disposition) is translated by the database with the migration's table
     if (b.disposition !== undefined) return this.repo.statusMappingSet(parse(uuidSchema, id), b.status, b.disposition);
     return this.repo.statusMappingTagSet(parse(uuidSchema, id), b.status, b.tagId ?? null, b.ignore ?? false);
+  }
+  // ---- Demo Ready -> Business Associate (20270413000100); the database checks the account's managers
+  demoReady(id: string): Promise<CrocodialDemoReady> { return this.repo.demoReady(parse(uuidSchema, id)); }
+  demoReadySet(id: string, body: unknown): Promise<CrocodialDemoReady> {
+    const b = parse(crocodialDemoReadySchema, body ?? {});
+    return this.repo.demoReadySet(parse(uuidSchema, id), b.mode, b.statuses);
   }
   /** "Reconcile now": the Super Admin check is the overview call (as the signed-in user); the batches run with the service key. */
   async reconcileNow(id: string): Promise<CrocodialReconcileRun> {

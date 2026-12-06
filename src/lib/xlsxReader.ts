@@ -1,4 +1,5 @@
-import JSZip from 'jszip';
+import type JSZip from 'jszip';
+import { loadJsZip } from './loadJsZip';
 
 /**
  * A small .xlsx reader for the browser: sheet names and cell values (text, number or empty).
@@ -29,9 +30,11 @@ function columnIndex(ref: string): number {
 }
 
 export async function readXlsx(file: Blob): Promise<Workbook> {
+  // fetched outside the try: a failed download of the reader must not be reported as "this is not an Excel file"
+  const zipLib = await loadJsZip();
   let zip: JSZip;
   try {
-    zip = await JSZip.loadAsync(file);
+    zip = await zipLib.loadAsync(file);
   } catch {
     throw new Error('This is not an Excel (.xlsx) file. Save it as "Excel Workbook (.xlsx)" and try again.');
   }

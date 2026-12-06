@@ -68,3 +68,97 @@ The person is **never** in the request: the database takes it from the login.
   simultaneous saves** (one wins, two get a conflict; simultaneous notes are all kept).
 * `supabase/tests/ui_bugs.test.mjs` (browser): all three developers see every bug, the progress form, contributors, the conflict message and a double click.
 * `developer_bugs_test.sql` and `issue_routing_test.sql` keep testing the earlier migrations they apply themselves (they re-apply their own migration first).
+
+## Audit fixes (migration 20270411000100)
+
+From the AI Studio developer management audit (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §3):
+
+* The reporter's own list (`bug_my_list`) no longer carries the developers' names (`contributors`, `lastUpdateBy`), like the reporter's bug view; it accepts
+  the **Testing** filter.
+* An internal comment is audited (`DEV_BUG_COMMENTED`, with the length, not the text) and bumps the bug's version, so a screen loaded before it is told.
+* The quick status change takes `expectedVersion` (`POST /bugs/:id/status`, optional): a change from an out-of-date screen is refused with `CONFLICT`.
+  Without it, it works as before.
+* The first bug form's function `bug_submit` is no longer callable by signed-in users (`bug_report` replaced it).
+
+Tests: `supabase/tests/ai_studio_dev_audit_fixes_test.sql`.
+
+## Ticket details, triage and duplicates (Phase 3a, migration 20270414000600)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12; owner's decisions D9, D10, D11).
+
+* **Raise an Issue** offers five more categories: Security, Server / infrastructure, Screen / design (UI / UX), Technical help, Integration.
+  HR's escalation of an employee's issue keeps its six categories. `SECURITY` tickets are seen by every developer, like any other (D9).
+* An optional **More details** section: the application (an AI Studio project that is active, on hold or completed: `GET /bugs/projects`),
+  module, page address, what was expected, what happened, the effect on work (`BLOCKS_WORK`, `SLOWS_WORK`, `MINOR`, `COSMETIC`), where
+  (`PRODUCTION`, `TESTING`, `OTHER`), device, browser, system and extra notes. Device, browser, system and where start from the browser
+  (`src/components/issues/ticketSystem.ts`: the kind of device and the names and major versions only, never the whole browser string) and can be
+  changed. The section and the new categories appear only when `GET /bugs/projects` answers (the migration has run); before that the form is as it was.
+* **Triage** (`POST /bugs/:id/triage`, `bug_triage`): the Team Lead of the Developers team (`dev_team_members.is_lead`, D10) confirms the
+  category and priority and sets the application, module and effect on work, on the version the screen loaded (`CONFLICT` otherwise). The
+  same triage again changes nothing. An internal `TRIAGED` history entry lists what changed; audited as `DEV_BUG_TRIAGED`. Developers get a
+  **To triage** list (new and under-review tickets never triaged, oldest first) with its count.
+* **Duplicate of** (`POST /bugs/:id/duplicate`, `bug_mark_duplicate`): the lead names the original by its reference (`BUG-2026-00031`, any letter
+  case) or id. A duplicate of a duplicate points at the original; a ticket is never its own duplicate; a closed ticket and a ticket others
+  duplicate are refused. The ticket becomes **Duplicate**, the reporter is told and reads "Duplicate of BUG-… (its status)" (never its id or the
+  team's triage). Audited as `DEV_BUG_DUPLICATE`. A **Duplicates** list for the team and the reporter.
+* **Reopening:** a Closed, Rejected or Duplicate ticket is reopened by the lead only, through every path (a progress update, the status button,
+  asking the reporter for information); other developers can still add notes and reply. Every reopening (also of a Resolved ticket, by the
+  developers or by the reporter's follow-up) adds one to `reopen_count`, and the status entry says `reopened`. Leaving Duplicate clears `duplicate_of`.
+* The Super Admin still has no Bugs section (D8): triage and duplicates are refused like every other bug function.
+
+Tests: `supabase/tests/dev_ticket_triage_test.sql`, `supabase/tests/dev_ticket_triage.test.ts`, the API block "Developer tickets Phase 3a".
+
+## Tickets linked to AI Studio tasks (Phase 3b, migration 20270414000700)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12; owner's decision D8).
+
+* **Link a task** (`POST /bugs/:id/tasks`, `bug_link_task`): any developer links a ticket to an AI Studio task they can open, by its task ID
+  (`AIW-123`) or id, with an optional note (at most 500 characters). A task they cannot open is "not found". The same link again changes nothing;
+  a ticket has at most 20 tasks. Stored in `dev_bug_task_links` (no direct table access; RLS on). An internal `TASK_LINKED` history entry;
+  audited as `DEV_BUG_TASK_LINKED`.
+* **Create a task from the ticket** (`POST /bugs/:id/tasks/new`, `bug_create_task`): goes through `ai_studio_task_create`, so only the people who
+  may give tasks in AI Studio (its Admin, Head and Team Leads) can, under the same rules, and the request key makes a repeated click create one
+  task. The form starts from the ticket (title, description and steps, the priority, a task type from the category, what happened and what
+  was expected); it never copies the reference, the reporter or the page address. The database copies nothing from the ticket into the task.
+* **Not on** a duplicate ("link the work to the original ticket") or a closed or rejected ticket ("reopen it first"): `CONFLICT`.
+* **Remove a link** (`DELETE /bugs/:id/tasks/:taskId`, `bug_unlink_task`): the person who linked it, the developer-team lead, or whoever may
+  edit the task; anyone else is `FORBIDDEN`. `TASK_UNLINKED` entry; audited as `DEV_BUG_TASK_UNLINKED`.
+* **The reporter** is told "Work on your issue BUG-… is scheduled" on the first link, and their ticket reads "Work scheduled" or "Linked work
+  done" while it is open. They never see the tasks (`work` is `NONE`, `SCHEDULED` or `DONE`; `tasks` is for the team only).
+* **When every linked task is completed** (a trigger on `ai_studio_tasks`), an open ticket gets a `TASKS_DONE` entry and its assignee, the
+  people who linked it and the developer-team lead are told once. The ticket is not resolved by itself: a developer checks and resolves it.
+* **In AI Studio** the task window lists the tickets it works on (`GET /ai-studio/tasks/:id/tickets`, `ai_studio_task_tickets`), for
+  developers only. The Managing Director opens every task but reads no ticket (D8): the answer is `null` and nothing is shown.
+* Before the migration runs the functions are missing: the Bugs page and the task window show nothing new.
+
+Tests: `supabase/tests/dev_ticket_task_links_test.sql`, `supabase/tests/dev_ticket_task_links.test.ts`, the API block "Developer tickets Phase 3b".
+
+## Reply targets and escalation (Phase 3c, migration 20270414000800)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12.4; owner's decisions D6 and D8).
+
+* **Targets** (`dev_bug_sla_targets`), in working minutes: Urgent (the brief's "Critical") 15, High 60, Medium 240, Low 540 (one working day),
+  feature requests 1080 (two working days, whatever their priority). Each has an escalation time (twice the target to start with) and an optional
+  resolution target, empty for now (D6: until three months of data exist). They are targets, not promises.
+* **The hours that count** (`dev_bug_sla_settings`): 10:00 to 19:00 India time on working days (`private.office_working_day`: the attendance
+  days and the holiday calendar); the Managing Director may let Urgent tickets count on every day. Only tickets raised after the targets were
+  switched on are measured, so the first run does not escalate every old open ticket; switching escalation off and on again starts afresh.
+* **Measured from the history** (`private.dev_bug_sla`, no clock table): *acknowledged* (the first thing the team did after the ticket was
+  raised), *first reply* (a reply to the reporter or a status change: asking for information counts), *investigation* (the first progress
+  update), *resolved*. The reporter's own follow-ups never stop the clock, and what happened with the submission itself (the automatic routing) is
+  not a reply. Time in Needs information is time waiting for the reporter and is not counted against a resolution target. Computed only for
+  the tickets on the page shown.
+* **The team** sees the reply clock on each row of the Bugs page ("Reply due in 40 min", "No reply: 35 min past the target", "Replied in
+  40 min") and every measure on the ticket. The reporter never sees it.
+* **Escalation** (`dev_bug_sla_run`, a step of the reminders' 5-minute run, service role only): a ticket past its reply target with no reply is
+  sent, once, to the developer-team lead(s) and the ticket's primary contact (urgent for an Urgent ticket), audited as `DEV_BUG_SLA_ESCALATED`.
+  Past its escalation time the Managing Director is told **how many** tickets, once per ticket, never a title or a reference (D8); the
+  notice opens AI Studio's Projects page.
+* **Settings** (`GET` / `PATCH /bugs/sla`, `bug_sla_settings`, `bug_sla_settings_save`): on AI Studio's Projects page, next to the stages per
+  task type. The Managing Director changes the targets, the hours, the Urgent rule and whether escalation runs (each value checked; audited as
+  `DEV_BUG_SLA_SETTINGS` with before and after) and reads the counts (open, urgent, to triage, past the reply target, escalated). Developers
+  read them; anyone else gets nothing. The Super Admin still opens no ticket.
+* Before the migration runs the functions are missing: the Bugs page and AI Studio show nothing new and the 5-minute run skips the step.
+
+Tests: `supabase/tests/dev_ticket_sla_test.sql`, `supabase/tests/dev_ticket_sla.test.ts`, `supabase/tests/ui_ticket_sla.test.mjs`, the API block
+"Developer tickets Phase 3c".

@@ -38,10 +38,11 @@ type Dlg =
  * Assigned Leads and Demo Management (one page, two views): the leads the Telecallers handed to this Business Associate, read from the same
  * customers / contact / demo rows the Telecaller's dashboard reads. `mode` 'demos' lists only the leads that have a demo status.
  */
-export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNavigate; initialContactId?: string }> = ({ mode, go, initialContactId }) => {
+export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNavigate; initialContactId?: string; initialDemoStatus?: string }> = ({ mode, go, initialContactId, initialDemoStatus }) => {
   const [search, setSearch] = useState('');
   const [temperature, setTemperature] = useState('');
-  const [demoStatus, setDemoStatus] = useState('');
+  // Demos › To schedule / Done open with that status chosen; the filter can still be changed
+  const [demoStatus, setDemoStatus] = useState(initialDemoStatus ?? '');
   const [page, setPage] = useState(1);
   const q = useDebounced(search.trim(), 300);
   const [data, setData] = useState<BaAssignedLeadList | null>(null);

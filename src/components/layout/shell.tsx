@@ -1,6 +1,7 @@
 import { ScopeBar } from '../scope/ScopeBar';
 import React, { useEffect, useRef, useState } from 'react';
-import { BookOpen, Bug, CalendarDays, ChevronDown, Clock3, Crown, LogOut, Megaphone, Menu, Wallet, X } from 'lucide-react';
+import { BookOpen, Bug, CalendarDays, Check, ChevronDown, Clock3, Crown, LogOut, Megaphone, Menu, Moon, Palette, Sun, Wallet, X } from 'lucide-react';
+import { isDarkTheme, setTheme, THEMES, toggleTheme, useTheme, type ThemeInfo } from '../../lib/theme';
 import { DOCUMENTATION_ROUTE } from '../../lib/documentation';
 import { closeMenu, toggleMenu, useMenu } from './menuState';
 import { attendanceRequested } from '../attendance/attendanceEvents';
@@ -12,6 +13,7 @@ import { useOpenBugsRequest } from '../bugs/bugEvents';
 import { noticeRequested, useOpenNoticeRequest } from '../notices/noticeEvents';
 import { useNoticeUnread } from '../notices/useNoticeUnread';
 import { useOpenWalletRequest } from '../wallet/walletEvents';
+import { MOBILE_TAB_BAR_PX, MobileTabBar, type MobileTabItem } from './MobileTabBar';
 import { GlobalSearchTrigger, useSearchPages } from '../search/GlobalSearch';
 import type { SearchPage } from '../../lib/search/searchEngine';
 
@@ -98,13 +100,13 @@ export const navStyles = {
   panel: 'app-nav bg-navy-900 text-navy-100 border-r border-white/[0.06]',
   item: (active: boolean) =>
     `group w-full flex items-center gap-[11px] px-2.5 py-2.5 rounded-[9px] text-sm text-left transition-colors ${
-      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#22C3E0]' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_rgb(var(--c-nav-accent))]' : 'text-navy-100/85 font-medium hover:bg-white/[0.05] hover:text-white'
     }`,
   subItem: (active: boolean) =>
     `w-full flex items-center gap-2 px-2.5 py-2 rounded-[9px] text-[13.5px] text-left transition-colors ${
-      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_#22C3E0]' : 'text-navy-100/75 font-medium hover:bg-white/[0.05] hover:text-white'
+      active ? 'bg-white/[0.09] text-white font-semibold shadow-[inset_3px_0_0_0_rgb(var(--c-nav-accent))]' : 'text-navy-100/75 font-medium hover:bg-white/[0.05] hover:text-white'
     }`,
-  icon: (active: boolean) => `w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-cyan-300' : 'text-navy-300 group-hover:text-navy-100'}`,
+  icon: (active: boolean) => `w-[18px] h-[18px] shrink-0 transition-colors ${active ? 'text-[rgb(var(--c-nav-accent))]' : 'text-navy-300 group-hover:text-navy-100'}`,
   label: 'px-2.5 pb-1.5 text-[10.5px] font-bold uppercase tracking-[0.12em] text-navy-300',
   count: (active: boolean) => `shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 ${active ? 'bg-white/15 text-white' : 'bg-white/[0.07] text-navy-200'}`,
   badge: 'shrink-0 text-[11px] font-bold rounded-full px-2 py-0.5 bg-amber-400/[0.16] text-amber-200',
@@ -307,10 +309,144 @@ export const SignOutButton: React.FC<{ onClick: () => void }> = ({ onClick }) =>
   </button>
 );
 
+/**
+ * Light / Dark switch (src/lib/theme.ts): a sun in a dark theme, a moon in a light theme, crossfading as it switches. It goes to the
+ * person's dark theme and back to their light theme (chosen in the ThemePicker). In the top bar of every dashboard, beside Sign out;
+ * on a phone the top bar has no room for it and the ThemePicker, which lists the light and the dark themes, does both jobs.
+ */
+export const ThemeToggle: React.FC = () => {
+  const dark = isDarkTheme(useTheme());
+  const label = dark ? 'Switch to Light Mode' : 'Switch to Dark Mode';
+  return (
+    <button
+      type="button"
+      onClick={toggleTheme}
+      title={label}
+      aria-label={label}
+      aria-pressed={dark}
+      className="relative shrink-0 w-10 h-10 rounded-xl text-slate-500 hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 hidden sm:flex items-center justify-center transition-colors"
+    >
+      <Sun className={`absolute w-[18px] h-[18px] transition-all duration-300 ${dark ? 'opacity-100 rotate-0 scale-100' : 'opacity-0 -rotate-90 scale-50'}`} strokeWidth={1.9} aria-hidden="true" />
+      <Moon className={`absolute w-[18px] h-[18px] transition-all duration-300 ${dark ? 'opacity-0 rotate-90 scale-50' : 'opacity-100 rotate-0 scale-100'}`} strokeWidth={1.9} aria-hidden="true" />
+    </button>
+  );
+};
+
+/** A small picture of a theme: its sidebar, page and primary colour (the theme's own colours, whatever theme is on). */
+const ThemeSwatch: React.FC<{ theme: ThemeInfo }> = ({ theme }) => {
+  const [page, sidebar, primary] = theme.swatch;
+  return (
+    <span className="shrink-0 w-10 h-7 rounded-md overflow-hidden flex border border-slate-200" style={{ background: page }} aria-hidden="true">
+      <span className="w-3 h-full" style={{ background: sidebar, borderRight: '1px solid rgba(0, 0, 0, 0.08)' }} />
+      <span className="flex-1 flex items-center justify-center">
+        <span className="w-3.5 h-3.5 rounded-full" style={{ background: primary }} />
+      </span>
+    </span>
+  );
+};
+
+/**
+ * Theme picker (src/lib/theme.ts): a palette button beside the Light / Dark switch that lists every colour theme, light and dark, with
+ * a swatch. Choosing one switches the whole CRM and is remembered for the signed-in person.
+ */
+export const ThemePicker: React.FC = () => {
+  const current = useTheme();
+  const [open, setOpen] = useState(false);
+  const wrap = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    menu.current?.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+    const outside = (e: MouseEvent) => {
+      if (!wrap.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const keys = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', outside);
+    document.addEventListener('keydown', keys);
+    return () => {
+      document.removeEventListener('mousedown', outside);
+      document.removeEventListener('keydown', keys);
+    };
+  }, [open]);
+
+  // up and down arrows move between the themes
+  const moveFocus = (e: React.KeyboardEvent) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const items = Array.from(menu.current?.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]') ?? []);
+    const i = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length]?.focus();
+  };
+
+  const group = (scheme: 'light' | 'dark', title: string) => (
+    <div role="group" aria-label={title}>
+      <div className="px-2.5 pt-2 pb-1 text-[10.5px] font-bold uppercase tracking-[0.12em] text-slate-500">{title}</div>
+      {THEMES.filter(t => t.scheme === scheme).map(t => (
+        <button
+          key={t.id}
+          type="button"
+          role="menuitemradio"
+          aria-checked={current === t.id}
+          onClick={() => {
+            setTheme(t.id);
+            setOpen(false);
+            button.current?.focus();
+          }}
+          className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
+            current === t.id ? 'bg-blue-50 text-slate-900 font-semibold' : 'text-slate-700 font-medium hover:bg-slate-100'
+          }`}
+        >
+          <ThemeSwatch theme={t} />
+          <span className="flex-1 min-w-0 truncate">{t.name}</span>
+          {current === t.id && <Check className="w-4 h-4 shrink-0 text-blue-600" strokeWidth={2.4} aria-hidden="true" />}
+        </button>
+      ))}
+    </div>
+  );
+
+  return (
+    <div ref={wrap} className="relative shrink-0">
+      <button
+        ref={button}
+        type="button"
+        onClick={() => setOpen(o => !o)}
+        title="Colour theme"
+        aria-label="Colour theme"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className={`shrink-0 w-10 h-10 rounded-xl hover:text-slate-900 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 flex items-center justify-center transition-colors ${
+          open ? 'bg-slate-100 text-slate-900' : 'text-slate-500'
+        }`}
+      >
+        <Palette className="w-[18px] h-[18px]" strokeWidth={1.9} aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          ref={menu}
+          role="menu"
+          aria-label="Colour theme"
+          onKeyDown={moveFocus}
+          className="absolute right-0 top-full mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-slate-200 bg-white shadow-xl p-1.5 z-50"
+        >
+          {group('light', 'Light themes')}
+          {group('dark', 'Dark themes')}
+        </div>
+      )}
+    </div>
+  );
+};
+
 /** The signed-in person: initials, name and role. */
 export const UserChip: React.FC<{ name: string; role: string }> = ({ name, role }) => (
   <div className="flex items-center gap-2.5 pl-2.5 ml-1">
-    <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_#DDE7FF]" aria-hidden="true">
+    <div className="w-[38px] h-[38px] rounded-full bg-navy-800 text-white font-extrabold text-[13px] flex items-center justify-center shrink-0 ring-2 ring-white shadow-[0_0_0_3px_rgb(var(--c-blue-100))]" aria-hidden="true">
       {initialsOf(name)}
     </div>
     <div className="hidden sm:block leading-tight min-w-0">
@@ -357,6 +493,8 @@ export const TopBar: React.FC<{
       {/* global search (Ctrl / Cmd + K): the same palette from the keyboard, this field, or the phone's search icon */}
       <GlobalSearchTrigger />
       {actions}
+      <ThemePicker />
+      <ThemeToggle />
       {user && <UserChip name={user.name} role={user.role} />}
       {onSignOut && <SignOutButton onClick={onSignOut} />}
     </div>
@@ -403,6 +541,10 @@ interface DashboardShellProps {
   ceoAvailability?: boolean;
   /** The Wallet entry (every employee dashboard); off for the Super Admin, who has no wallet. */
   wallet?: boolean;
+  /** The five phone tabs (below 1024 px). Leave it out and the dashboard has no tab bar, as before. Selecting one calls onSelect. */
+  mobileTabs?: MobileTabItem[];
+  /** More pages for global search than the menu shows (the tabs inside workspaces); choosing one calls onSelect with its navId. */
+  searchExtra?: SearchPage[];
   children: React.ReactNode;
 }
 
@@ -425,6 +567,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   reminders = true,
   ceoAvailability = false,
   wallet = true,
+  mobileTabs,
+  searchExtra,
   children
 }) => {
   // only sections marked collapsible use this; the others are always open as before
@@ -475,9 +619,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     ? [{ ...groups[0], items: [...shared, ...groups[0].items] }, ...groups.slice(1)]
     : [{ items: shared }, ...groups];
   // global search finds this dashboard's own pages (only what this person's menu has) and opens them through select()
-  const searchPages: SearchPage[] = navGroups.flatMap(g => g.items.flatMap(it => it.children?.length
+  const searchPages: SearchPage[] = [...navGroups.flatMap(g => g.items.flatMap((it): SearchPage[] => it.children?.length
     ? it.children.map(c => ({ navId: c.id, label: c.label, group: g.label, parent: it.label }))
-    : [{ navId: it.id, label: it.label, group: g.label }]));
+    : [{ navId: it.id, label: it.label, group: g.label }])), ...(searchExtra ?? [])];
   useSearchPages(searchPages, id => { select(id); closeMenu(); });
   const toggleGroup = (label: string) => setClosedGroups(prev => {
     const next = new Set(prev);
@@ -539,7 +683,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar left={topLeft} actions={topActions} user={user} onSignOut={onSignOut} />
         <ScopeBar />
-        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}</main>
+        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{/* the overlays (Attendance, Meetings, ...) are not workspaces: no tab is marked while one is open */}{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}
+          {/* room for the phone tab bar under the last row (a full-height page such as the chat measures the bar itself) */}
+          {mobileTabs && !flush && <div aria-hidden="true" className="lg:hidden" style={{ height: `calc(${MOBILE_TAB_BAR_PX}px + env(safe-area-inset-bottom))` }} />}
+        </main>
+        {mobileTabs && <MobileTabBar tabs={shownOverlay ? mobileTabs.map(t => ({ ...t, active: false })) : mobileTabs} onSelect={id => select(id)} />}
       </div>
     </div>
   );

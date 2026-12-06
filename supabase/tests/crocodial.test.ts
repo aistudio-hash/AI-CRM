@@ -86,6 +86,19 @@ slept.length = 0;
   check(p.rows.length === 1 && slept.includes(60_000), '429: waits a minute and tries again');
 }
 check((await errorOf([json(429, {}), json(429, {}), json(429, {})]))?.health === 'RATE_LIMITED', 'a third 429 stops with "rate limited"');
+// (CROC-06) a 429 is not waited out past the caller's deadline: a scheduled run stops and resumes next time instead of sleeping a minute
+slept.length = 0;
+{
+  const c = new CrocodialClient(TOKEN, { fetch: fake([json(429, {}), page([{ id: 7 }], null)]).f, sleep, minGapMs: 0, deadline: Date.now() + 20_000 });
+  const e = await c.page(`${B}/employees?page=1`).then(() => null, (err: unknown) => err as CrocodialError);
+  check(e?.health === 'RATE_LIMITED' && !slept.includes(60_000), 'a 429 with less than a minute of the budget left: stops at once, no minute\'s wait', { e, slept });
+}
+slept.length = 0;
+{
+  const c = new CrocodialClient(TOKEN, { fetch: fake([json(429, {}), page([{ id: 7 }], null)]).f, sleep, minGapMs: 0, deadline: Date.now() + 120_000 });
+  const p = await c.page(`${B}/employees?page=1`);
+  check(p.rows.length === 1 && slept.includes(60_000), 'a 429 with more than a minute left: still waits and tries again');
+}
 check((await errorOf([new TypeError('fetch failed'), json(502, {}), page([], null)])) === null, 'a network error and a 5xx are retried');
 check((await errorOf([json(500, {}), json(500, {}), json(500, {})]))?.health === 'ERROR', 'repeated server errors stop with an error');
 check((await errorOf([json(200, { hello: 'world' })]))?.health === 'ERROR', 'an answer in an unexpected shape is an error, not data');

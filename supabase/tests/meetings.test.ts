@@ -4,8 +4,9 @@
  */
 import {
   authorizeUrl, decryptToken, deleteEvent, encryptToken, eventBody, exchangeCode, freeBusy, googleConfig, GoogleAuthLostError, insertEvent, patchEvent,
-  refreshAccessToken, signState, verifyState, type CalendarMeeting
+  refreshAccessToken, signState, verifyState, verifyBoundState, newBrowserNonce, browserNonceCookie, GOOGLE_NONCE_COOKIE, type CalendarMeeting
 } from '../../server/meetings/google.js';
+import { cookieValue, finishGoogleConnect } from '../../server/meetings/connect.js';
 import { manageToken, meetingIcs, renderMeetingEmail, verifyManageToken, whenText, type MailMeeting } from '../../server/meetings/mail.js';
 import { mailDecision, meetingSender, organiserOf, type ClaimedMail } from '../../server/meetings/worker.js';
 import { DEFAULT_WINDOWS, freeSlots, localDate, slotStep, zonedTimeToUtc, zoneOffsetMinutes } from '../../server/meetings/slots.js';
@@ -65,6 +66,36 @@ check(verifyState(st, KEY, 1_000 + 11 * 60_000) === null, 'it expires after 10 m
 check(verifyState(st, 'x'.repeat(40), 2_000) === null, 'a state signed with another key is refused');
 check(verifyState(st.replace(/^./, c => (c === 'a' ? 'b' : 'a')), KEY, 2_000) === null, 'an altered state is refused');
 check(verifyState(null, KEY) === null && verifyState('garbage', KEY) === null, 'a missing or malformed state is refused');
+// the sign-in is tied to the browser that started it: the state carries the hash of a value only that browser holds (in a cookie)
+{
+  const nonce = newBrowserNonce();
+  const bound = signState('11111111-1111-1111-1111-111111111111', KEY, 1_000, nonce);
+  check(verifyBoundState(bound, KEY, nonce, 2_000) === '11111111-1111-1111-1111-111111111111', 'the browser that started the sign-in finishes it');
+  check(verifyBoundState(bound, KEY, null, 2_000) === null && verifyBoundState(bound, KEY, '', 2_000) === null, 'a browser without the cookie cannot finish it (a link passed to a colleague)');
+  check(verifyBoundState(bound, KEY, newBrowserNonce(), 2_000) === null, 'nor a browser with another sign-in\'s cookie');
+  check(verifyBoundState(st, KEY, nonce, 2_000) === null, 'a state made without the browser value is refused, whatever cookie comes with it');
+  check(verifyBoundState(bound, KEY, nonce, 1_000 + 11 * 60_000) === null, 'and it still expires after 10 minutes');
+  check(!bound.includes(nonce) && !Buffer.from(bound.split('.')[0], 'base64url').toString().includes(nonce), 'the value itself never travels in the link, only its hash');
+  check(newBrowserNonce() !== newBrowserNonce() && nonce.length >= 32, 'the value is random and long');
+  const cfgS = googleConfig({ GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_TOKEN_KEY: KEY } as NodeJS.ProcessEnv, 'https://crm.example.com')!;
+  const cookie = browserNonceCookie(nonce, cfgS);
+  check(cookie.startsWith(`${GOOGLE_NONCE_COOKIE}=${nonce};`) && /; Path=\/api\/v1\/integrations\/google;/.test(cookie) && /; Max-Age=600;/.test(cookie)
+    && /; HttpOnly/.test(cookie) && /; Secure/.test(cookie) && /; SameSite=Lax$/.test(cookie),
+    'the cookie is HttpOnly, Secure, short-lived and sent only to Google\'s return address', cookie);
+  check(cookieValue(`a=1; ${GOOGLE_NONCE_COOKIE}=${nonce}; b=2`, GOOGLE_NONCE_COOKIE) === nonce && cookieValue('a=1', GOOGLE_NONCE_COOKIE) === null && cookieValue(undefined, GOOGLE_NONCE_COOKIE) === null,
+    'the cookie is read from the request among others, and missing is missing');
+  const u = new URL(authorizeUrl(cfgS, '11111111-1111-1111-1111-111111111111', 'a@b.com', nonce));
+  check(verifyBoundState(u.searchParams.get('state'), KEY, nonce) === '11111111-1111-1111-1111-111111111111', 'the link Google receives carries the bound state');
+  // the return itself: without the cookie, or with a state that names nobody, it is answered as expired and nothing is exchanged
+  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, key: process.env.GOOGLE_TOKEN_KEY };
+  Object.assign(process.env, { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_TOKEN_KEY: KEY });
+  const fresh = signState('11111111-1111-1111-1111-111111111111', KEY, Date.now(), nonce);
+  check(/google=expired$/.test(await finishGoogleConnect({ state: fresh, code: 'x' }, undefined)), 'Google\'s return without the cookie: "expired, try again"');
+  check(/google=expired$/.test(await finishGoogleConnect({ state: fresh, code: 'x' }, `${GOOGLE_NONCE_COOKIE}=${newBrowserNonce()}`)), 'with another browser\'s cookie: the same');
+  check(/google=expired$/.test(await finishGoogleConnect({ state: signState('11111111-1111-1111-1111-111111111111', KEY), code: 'x' }, `${GOOGLE_NONCE_COOKIE}=${nonce}`)),
+    'a link made the old way (no browser value): the same');
+  for (const [k, v] of [['GOOGLE_CLIENT_ID', saved.id], ['GOOGLE_CLIENT_SECRET', saved.sec], ['GOOGLE_TOKEN_KEY', saved.key]] as const) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+}
 const cfg = googleConfig({ GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_TOKEN_KEY: KEY } as NodeJS.ProcessEnv, 'https://crm.example.com')!;
 check(cfg.redirectUri === 'https://crm.example.com/api/v1/integrations/google/callback', 'the callback address defaults to the CRM\'s own');
 check(googleConfig({ GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_TOKEN_KEY: 'short' } as NodeJS.ProcessEnv) === null, 'a key shorter than 32 characters leaves Google off');

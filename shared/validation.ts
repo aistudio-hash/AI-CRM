@@ -3519,8 +3519,8 @@ export type AiStudioDailyReportInput = z.infer<typeof aiStudioDailyReportSchema>
 // (20270312000100) Work Completed is required, with at least 10 words; Work Pending and the Additional Note stay optional.
 export const DAILY_REPORT_FIELDS = [
   { key: 'workCompleted', label: 'Work Completed', minWords: 10, maxWords: 150 },
-  // (20270319000100) Work Pending up to 150 words (was 100)
-  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 150 },
+  // (20270401000100) Work Pending up to 100 words, as specified for every daily report (20270319000100 had raised it to 150)
+  { key: 'pendingWork', label: 'Work Pending', minWords: 0, maxWords: 100 },
   { key: 'remarks', label: 'Additional Note', minWords: 0, maxWords: 50 }
 ] as const;
 export type DailyReportFieldKey = (typeof DAILY_REPORT_FIELDS)[number]['key'];
@@ -3683,6 +3683,14 @@ export const crocodialStatusMappingSchema = z
   .strict()
   .refine(b => b.disposition === undefined || (b.tagId === undefined && b.ignore === undefined), { message: 'Send a tag or a disposition, not both.', path: ['disposition'] })
   .refine(b => !(b.ignore && b.tagId), { message: 'Choose a tag or Ignore, not both.', path: ['ignore'] });
+/** Crocodial "Demo Ready" -> Business Associate (20270413000100): Off / Preview / On and the statuses that mean Demo Ready. */
+export const crocodialDemoReadySchema = z
+  .object({
+    mode: z.enum(['OFF', 'PREVIEW', 'ON']),
+    statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.')
+  })
+  .strict()
+  .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),
@@ -3782,27 +3790,59 @@ export const DEV_ISSUE_CATEGORY_LABELS: Record<(typeof DEV_ISSUE_CATEGORIES)[num
   BUG: 'Bug / error', FEATURE_REQUEST: 'Feature request', ACCESS_LOGIN: 'Access / login', DATA_ISSUE: 'Wrong or missing data', PERFORMANCE: 'Slow / performance', OTHER: 'Other'
 };
 export const DEV_ISSUE_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+// AI Studio developer management, Phase 3a (20270414000600): five more categories for the reporter's form and triage (HR's escalation keeps
+// DEV_ISSUE_CATEGORIES), and the ticket's optional details. Security is a category like any other: the whole developer team sees it (D9).
+export const DEV_TICKET_CATEGORIES = [...DEV_ISSUE_CATEGORIES, 'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'] as const;
+export const DEV_TICKET_CATEGORY_LABELS: Record<(typeof DEV_TICKET_CATEGORIES)[number], string> = {
+  ...DEV_ISSUE_CATEGORY_LABELS, SECURITY: 'Security', INFRASTRUCTURE: 'Server / infrastructure', UI_UX: 'Screen / design (UI / UX)',
+  TECH_ASSISTANCE: 'Technical help', INTEGRATION: 'Integration with another system'
+};
+export const DEV_BUG_BUSINESS_IMPACTS = ['BLOCKS_WORK', 'SLOWS_WORK', 'MINOR', 'COSMETIC'] as const;
+export const DEV_BUG_BUSINESS_IMPACT_LABELS: Record<(typeof DEV_BUG_BUSINESS_IMPACTS)[number], string> = {
+  BLOCKS_WORK: 'I cannot do my work', SLOWS_WORK: 'It slows my work down', MINOR: 'Minor: I can work around it', COSMETIC: 'Only how it looks'
+};
+export const DEV_BUG_ENVIRONMENTS = ['PRODUCTION', 'TESTING', 'OTHER'] as const;
+export const DEV_BUG_ENVIRONMENT_LABELS: Record<(typeof DEV_BUG_ENVIRONMENTS)[number], string> = {
+  PRODUCTION: 'The live CRM', TESTING: 'The testing site', OTHER: 'Somewhere else'
+};
+const devTicketOpt = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, `${label} can have at most ${max} characters.`).nullable().optional());
+const devTicketDetailsShape = {
+  projectId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+  module: devTicketOpt(120, 'The module'),
+  affectedUrl: devTicketOpt(500, 'The page address'),
+  expectedBehaviour: devTicketOpt(3000, 'What you expected'),
+  actualBehaviour: devTicketOpt(3000, 'What happened'),
+  businessImpact: z.preprocess(v => (v === '' ? null : v), z.enum(DEV_BUG_BUSINESS_IMPACTS, { errorMap: () => ({ message: 'Choose how it affects your work.' }) }).nullable().optional()),
+  device: devTicketOpt(120, 'The device'),
+  browser: devTicketOpt(120, 'The browser'),
+  os: devTicketOpt(120, 'The operating system'),
+  environment: z.preprocess(v => (v === '' ? null : v), z.enum(DEV_BUG_ENVIRONMENTS, { errorMap: () => ({ message: 'Choose where it happened.' }) }).nullable().optional()),
+  extraNotes: devTicketOpt(3000, 'The extra notes')
+};
 export const bugSubmitSchema = z.object({
   title: trimmed(200).min(3, 'Give the issue a title (at least 3 characters).'),
   description: trimmed(5000).min(10, 'Describe the issue (at least 10 characters).'),
   steps: optionalText(5000),
   attachmentIds: z.array(uuidSchema).max(5, 'Attach at most 5 files.').default([]),
   clientRequestId: z.string().trim().min(8).max(80),
-  category: z.enum(DEV_ISSUE_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
+  /** the first six (20270128000200), and the five of Phase 3a (20270414000600; a database without it refuses them) */
+  category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).default('MEDIUM'),
   /** optional context (HR's reports): which department / employee the problem affects */
   affectedDepartmentId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
-  affectedEmployeeId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional())
+  affectedEmployeeId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+  ...devTicketDetailsShape
 }).strict();
 export const bugListQuerySchema = z.object({
-  status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE']).optional(),
+  status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE', 'DUPLICATE', 'UNTRIAGED']).optional(),
   assignee: z.union([z.enum(['ME', 'UNASSIGNED', 'CONTRIBUTED']), uuidSchema]).optional(),
   search: trimmed(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(50)
 }).strict();
 /** GET /bugs/mine: the reporter's own issues to the Developer Team (OPEN: still being worked on, DONE: resolved, rejected or closed) */
-export const bugMyListQuerySchema = z.object({ status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE']).optional(), search: trimmed(120).optional() }).strict();
+export const bugMyListQuerySchema = z.object({ status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE', 'DUPLICATE']).optional(), search: trimmed(120).optional() }).strict();
 /** the reporter answers the developers */
 export const bugFollowUpSchema = z.object({
   message: trimmed(3000).min(2, 'Write your message.'),
@@ -3817,7 +3857,9 @@ export const issueEscalateSchema = z.object({
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).optional()
 }).strict();
 export const bugAssignSchema = z.object({ developerId: uuidSchema.nullable() }).strict();
-export const bugStatusSchema = z.object({ status: z.enum(DEV_BUG_STATUSES), note: optionalText(3000) }).strict()
+export const bugStatusSchema = z.object({ status: z.enum(DEV_BUG_STATUSES), note: optionalText(3000),
+  /** the bug's version when the screen was loaded (20270411000100): a change made by someone else since is refused instead of overwritten */
+  expectedVersion: z.number().int().min(1).optional() }).strict()
   .refine(v => !['RESOLVED', 'REJECTED'].includes(v.status) || (v.note ?? '').trim().length >= 5,
     { message: 'Write the resolution note or the reason (at least 5 characters). The employee will read it.', path: ['note'] });
 export const bugCommentSchema = z.object({ note: trimmed(3000).min(1, 'Write a comment.') }).strict();
@@ -3834,6 +3876,31 @@ export const bugProgressUpdateSchema = z.object({
   .refine(v => !['RESOLVED', 'REJECTED'].includes(v.status ?? '') || ((v.notes ?? v.work).trim().length >= 5),
     { message: 'Write the resolution note or the reason (at least 5 characters). The employee will read it.', path: ['notes'] });
 export const devTeamSetSchema = z.object({ profileId: uuidSchema, member: z.boolean(), lead: z.boolean().optional() }).strict();
+/** POST /bugs/:id/triage (Phase 3a, the developer team's lead): the category, priority, application, module and impact, on the version the screen loaded */
+export const bugTriageSchema = z.object({
+  category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }),
+  priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }),
+  projectId: devTicketDetailsShape.projectId,
+  module: devTicketDetailsShape.module,
+  businessImpact: devTicketDetailsShape.businessImpact,
+  note: optionalText(1000),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type BugTriageInput = z.infer<typeof bugTriageSchema>;
+/** a ticket's reference (BUG-2026-00031) or id */
+export const bugRefSchema = z.string().trim().regex(/^(BUG-\d{4}-\d{1,9}|[0-9a-fA-F-]{36})$/i, 'Enter a ticket reference such as BUG-2026-00031.');
+/** POST /bugs/:id/duplicate (Phase 3a, the lead): the original ticket and an optional note the reporter reads */
+export const bugDuplicateSchema = z.object({ original: bugRefSchema, note: optionalText(1000), expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
+export type BugDuplicateInput = z.infer<typeof bugDuplicateSchema>;
+
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the tasks that do the work. The database checks who may link
+// (a developer who may open the task) and who may give a task (AI Studio's own rules).
+/** POST /bugs/:id/tasks: link a task by its ID (CRM-0142) or id */
+export const bugTaskLinkSchema = z.object({
+  task: z.string().trim().regex(/^([A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}|[0-9a-fA-F-]{36})$/, 'Enter a task ID such as CRM-0142.'),
+  note: optionalText(500)
+}).strict();
+export type BugTaskLinkInput = z.infer<typeof bugTaskLinkSchema>;
 
 // ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200). The database checks every rule again.
@@ -4694,3 +4761,552 @@ export const dswReviewSchema = z.object({
   reviewed: z.boolean()
 }).strict().refine(v => v.reviewed || !!v.remarks, { message: 'Write a remark or mark the report reviewed.', path: ['remarks'] });
 export const dswHrRecipientSchema = z.object({ profileId: uuidSchema, allowed: z.boolean() }).strict();
+
+// ---- Daily reports: direct visibility through the hierarchy (20270401000100) ----
+/** The longest range the hierarchy view reads at once (the database refuses more). */
+export const DAILY_REPORT_HIERARCHY_MAX_DAYS = 93;
+export const dailyReportHierarchyQuerySchema = z
+  .object({
+    from: isoDate,
+    to: isoDate,
+    departmentId: uuidSchema.optional(),
+    teamId: uuidSchema.optional(),
+    designation: z.string().trim().max(100).optional(),
+    search: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+    status: z.enum(['SUBMITTED', 'PENDING'], { message: 'Choose Submitted or Pending.' }).optional()
+  })
+  .strict()
+  .refine(d => d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] })
+  .refine(d => (Date.parse(d.to) - Date.parse(d.from)) / 86400000 < DAILY_REPORT_HIERARCHY_MAX_DAYS, {
+    message: `Choose at most ${DAILY_REPORT_HIERARCHY_MAX_DAYS} days.`, path: ['to']
+  });
+export type DailyReportHierarchyQuery = z.infer<typeof dailyReportHierarchyQuerySchema>;
+export type DailyReportRangePreset = 'TODAY' | 'YESTERDAY' | 'DATE' | 'THIS_WEEK' | 'LAST_WEEK' | 'CUSTOM';
+const isoOfDate = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** The dates of a filter preset; weeks run Monday to Sunday (ends after today are cut at today). today: YYYY-MM-DD. */
+export function dailyReportRange(preset: DailyReportRangePreset, today: string, date?: string, custom?: { from: string; to: string }): { from: string; to: string } {
+  const [y, m, d] = today.split('-').map(Number);
+  const base = new Date(y, m - 1, d);
+  const shift = (n: number) => { const x = new Date(base); x.setDate(x.getDate() + n); return isoOfDate(x); };
+  const dow = (base.getDay() + 6) % 7; // Monday = 0
+  switch (preset) {
+    case 'TODAY': return { from: today, to: today };
+    case 'YESTERDAY': return { from: shift(-1), to: shift(-1) };
+    case 'DATE': return { from: date || today, to: date || today };
+    case 'THIS_WEEK': return { from: shift(-dow), to: today };
+    case 'LAST_WEEK': return { from: shift(-dow - 7), to: shift(-dow - 1) };
+    case 'CUSTOM': return custom && custom.from && custom.to ? custom : { from: today, to: today };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
+// The database function checks every value again (private.ai_studio_task_fields).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
+  'DOCUMENTATION', 'MAINTENANCE', 'TECH_DEBT'] as const;
+export const AI_STUDIO_TASK_TYPE_LABELS: Record<(typeof AI_STUDIO_TASK_TYPES)[number], string> = {
+  FEATURE: 'Feature', BUG_FIX: 'Bug fix', IMPROVEMENT: 'Improvement', UI_UX: 'UI / UX', RESEARCH: 'Research', TESTING: 'Testing', SECURITY: 'Security',
+  INFRASTRUCTURE: 'Infrastructure', REFACTORING: 'Refactoring', DOCUMENTATION: 'Documentation', MAINTENANCE: 'Maintenance', TECH_DEBT: 'Technical debt'
+};
+export const AI_STUDIO_COMPLEXITIES = ['SMALL', 'MEDIUM', 'LARGE', 'COMPLEX'] as const;
+export const AI_STUDIO_TECH_TEXT_KEYS = ['existingBehaviour', 'expectedBehaviour', 'technicalRequirements', 'references', 'implementationNotes'] as const;
+const aiStudioOptText = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, `${label} can have at most ${max} characters.`).nullable().optional());
+const aiStudioHttpLink = z.string().trim().max(500).regex(/^https?:\/\/[^\s<>"]+$/i, 'A link must start with http:// or https://.');
+export const aiStudioTaskTechSchema = z
+  .object({
+    existingBehaviour: aiStudioOptText(4000, 'Each technical section'),
+    expectedBehaviour: aiStudioOptText(4000, 'Each technical section'),
+    technicalRequirements: aiStudioOptText(4000, 'Each technical section'),
+    references: aiStudioOptText(4000, 'Each technical section'),
+    implementationNotes: aiStudioOptText(4000, 'Each technical section'),
+    repositoryUrl: z.preprocess(v => (v === '' ? null : v), aiStudioHttpLink.nullable().optional()),
+    branch: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(200).regex(/^[A-Za-z0-9._/-]+$/, 'Enter the branch name only (letters, digits, . _ / -).').nullable().optional()),
+    pullRequestLinks: z.array(aiStudioHttpLink).max(5, 'Up to 5 links in each list.').optional(),
+    documentationLinks: z.array(aiStudioHttpLink).max(5, 'Up to 5 links in each list.').optional()
+  })
+  .strict();
+/** The structured fields of a task (create and edit). */
+export const aiStudioTaskFieldsSchema = z
+  .object({
+    taskType: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_TASK_TYPES).nullable().optional()),
+    complexity: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_COMPLEXITIES).nullable().optional()),
+    estimateHours: z.preprocess(v => (v === '' ? null : v),
+      z.coerce.number({ invalid_type_error: 'Enter the estimate in hours (for example 6 or 2.5).' }).min(0.5, 'The estimate must be between 0.5 and 999 hours.').max(999, 'The estimate must be between 0.5 and 999 hours.').nullable().optional()),
+    businessObjective: aiStudioOptText(2000, 'The business objective'),
+    acceptanceCriteria: z.array(z.string().trim().max(300, 'Each acceptance criterion can have at most 300 characters.')).max(20, 'Up to 20 acceptance criteria.').optional(),
+    tech: aiStudioTaskTechSchema.optional(),
+    startDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional())
+  })
+  .strict();
+export type AiStudioTaskFieldsInput = z.infer<typeof aiStudioTaskFieldsSchema>;
+/** POST /ai-studio/tasks with the structured fields; clientRequestId makes a repeated request (a double click, a retry) return the first task. */
+export const aiStudioTaskCreateFullSchema = aiStudioTaskCreateSchema
+  .extend(aiStudioTaskFieldsSchema.shape)
+  .extend({ clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional() })
+  .strict();
+export type AiStudioTaskCreateFullInput = z.infer<typeof aiStudioTaskCreateFullSchema>;
+/** PATCH /ai-studio/tasks/:id/details: the whole set of fields (one that is left out is cleared), with the version the screen loaded. */
+export const aiStudioTaskDetailsSchema = aiStudioTaskFieldsSchema.extend({ expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
+export type AiStudioTaskDetailsInput = z.infer<typeof aiStudioTaskDetailsSchema>;
+/** GET /ai-studio/tasks/resolve/:ref: a task ID (CRM-0142) or a uuid. */
+export const aiStudioTaskRefSchema = z.string().trim().regex(/^([A-Za-z][A-Za-z0-9]{1,9}-\d{1,9}|[0-9a-fA-F-]{36})$/, 'Enter a task ID such as CRM-0142.');
+/** PATCH /ai-studio/projects/:id/details: a key that is left out stays as it is. */
+export const aiStudioProjectDetailsSchema = z
+  .object({
+    code: z.preprocess(v => (typeof v === 'string' ? (v.trim() === '' ? null : v.trim().toUpperCase()) : v),
+      z.string().regex(/^[A-Z][A-Z0-9]{1,9}$/, 'The project code is 2 to 10 capital letters or digits, starting with a letter (for example CRM).').nullable().optional()),
+    businessObjective: aiStudioOptText(2000, 'The business objective'),
+    ownerId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    leadId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    startDate: z.preprocess(v => (v === '' ? null : v), isoDate.nullable().optional()),
+    priority: z.preprocess(v => (v === '' ? null : v), z.enum(AI_STUDIO_PRIORITIES).nullable().optional()),
+    repositoryLinks: z.array(z.object({ label: z.string().trim().max(60, 'A link label can have at most 60 characters.').default(''), url: aiStudioHttpLink }).strict())
+      .max(5, 'Up to 5 repository links.').optional()
+  })
+  .strict();
+export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270414000300).
+// The database decides who may do which move (private.ai_studio_next_stages).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_DEV_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED', 'DONE', 'CANCELLED'] as const;
+export const AI_STUDIO_DEV_STAGE_LABELS: Record<(typeof AI_STUDIO_DEV_STAGES)[number], string> = {
+  BACKLOG: 'Backlog', ASSIGNED: 'Assigned', PLANNING: 'Planning', IN_DEVELOPMENT: 'In development', CODE_REVIEW: 'Code review', TESTING: 'Testing',
+  READY_FOR_RELEASE: 'Ready for release', DEPLOYED: 'Deployed', DONE: 'Done', CANCELLED: 'Cancelled'
+};
+const aiStudioRequestKey = z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.');
+export const aiStudioTaskMoveSchema = z
+  .object({
+    stage: z.enum(AI_STUDIO_DEV_STAGES),
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The note can have at most 2000 characters.').nullable().optional()),
+    expectedVersion: z.coerce.number().int().min(1).optional(),
+    clientRequestId: aiStudioRequestKey.optional()
+  })
+  .strict();
+export type AiStudioTaskMoveInput = z.infer<typeof aiStudioTaskMoveSchema>;
+export const aiStudioTaskReassignSchema = z
+  .object({
+    assigneeId: uuidSchema,
+    reason: z.string().trim().min(3, 'Say why the task is reassigned (3 to 500 characters).').max(500, 'Say why the task is reassigned (3 to 500 characters).'),
+    expectedVersion: z.coerce.number().int().min(1).optional()
+  })
+  .strict();
+export type AiStudioTaskReassignInput = z.infer<typeof aiStudioTaskReassignSchema>;
+export const aiStudioTypeRuleSchema = z
+  .object({ needsReview: z.boolean().optional(), needsQa: z.boolean().optional(), needsRelease: z.boolean().optional(), needsApproval: z.boolean().optional() })
+  .strict()
+  .refine(v => Object.keys(v).length > 0, { message: 'Change at least one rule.' });
+export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
+// The database decides who may do each of them and checks every value again.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_TASK_PERSON_ROLES = ['CONTRIBUTOR', 'REVIEWER', 'QA'] as const;
+export const AI_STUDIO_TASK_PERSON_ROLE_LABELS: Record<(typeof AI_STUDIO_TASK_PERSON_ROLES)[number], string> = {
+  CONTRIBUTOR: 'Contributor', REVIEWER: 'Code reviewer', QA: 'QA reviewer'
+};
+export const AI_STUDIO_BLOCKER_CATEGORIES = [
+  'MISSING_REQUIREMENTS', 'WAITING_APPROVAL', 'EXTERNAL_API', 'INFRASTRUCTURE', 'TEST_ENV_UNAVAILABLE', 'DEPENDENCY', 'ACCESS', 'AI_TOOL_LIMIT', 'OTHER'
+] as const;
+export const AI_STUDIO_BLOCKER_CATEGORY_LABELS: Record<(typeof AI_STUDIO_BLOCKER_CATEGORIES)[number], string> = {
+  MISSING_REQUIREMENTS: 'Missing requirements', WAITING_APPROVAL: 'Waiting for approval', EXTERNAL_API: 'External API', INFRASTRUCTURE: 'Infrastructure',
+  TEST_ENV_UNAVAILABLE: 'Test environment unavailable', DEPENDENCY: 'Another task', ACCESS: 'Access', AI_TOOL_LIMIT: 'AI tool limit', OTHER: 'Other'
+};
+const aiStudioOptionalText = (max: number, message: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, message).nullable().optional());
+export const aiStudioTaskPersonSchema = z.object({ profileId: uuidSchema, role: z.enum(AI_STUDIO_TASK_PERSON_ROLES) }).strict();
+export type AiStudioTaskPersonInput = z.infer<typeof aiStudioTaskPersonSchema>;
+export const aiStudioChecklistAddSchema = z
+  .object({ text: z.string().trim().min(1, 'Write the step (1 to 300 characters).').max(300, 'Write the step (1 to 300 characters).') })
+  .strict();
+export type AiStudioChecklistAddInput = z.infer<typeof aiStudioChecklistAddSchema>;
+export const aiStudioChecklistSetSchema = z.object({ done: z.boolean() }).strict();
+export type AiStudioChecklistSetInput = z.infer<typeof aiStudioChecklistSetSchema>;
+export const aiStudioBlockerRaiseSchema = z
+  .object({
+    category: z.enum(AI_STUDIO_BLOCKER_CATEGORIES),
+    description: z.string().trim().min(3, 'Describe what blocks the task (3 to 2000 characters).').max(2000, 'Describe what blocks the task (3 to 2000 characters).'),
+    needsFromId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+    needsTeam: aiStudioOptionalText(100, 'The team name can have at most 100 characters.'),
+    expectedNextAction: aiStudioOptionalText(500, 'The next action can have at most 500 characters.')
+  })
+  .strict();
+export type AiStudioBlockerRaiseInput = z.infer<typeof aiStudioBlockerRaiseSchema>;
+export const aiStudioBlockerResolveSchema = z.object({ resolution: aiStudioOptionalText(1000, 'The resolution can have at most 1000 characters.') }).strict();
+export type AiStudioBlockerResolveInput = z.infer<typeof aiStudioBlockerResolveSchema>;
+export const aiStudioTaskNoteSchema = z
+  .object({
+    note: z.string().trim().min(3, 'Write the note (3 to 2000 characters).').max(2000, 'Write the note (3 to 2000 characters).'),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioTaskNoteInput = z.infer<typeof aiStudioTaskNoteSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270414000500).
+// The database decides who may link, refuses a dependency that goes in a circle, and checks every value again.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_LINK_KINDS = ['DEPENDS_ON', 'RELATES_TO', 'DUPLICATE_OF'] as const;
+/** How a link reads from each end (OUT: from this task; IN: from the other one). */
+export const AI_STUDIO_LINK_LABELS: Record<(typeof AI_STUDIO_LINK_KINDS)[number], { OUT: string; IN: string }> = {
+  DEPENDS_ON: { OUT: 'Waits for', IN: 'Blocks' },
+  RELATES_TO: { OUT: 'Relates to', IN: 'Relates to' },
+  DUPLICATE_OF: { OUT: 'Duplicate of', IN: 'Duplicated by' }
+};
+export const aiStudioTaskLinkSchema = z.object({ other: aiStudioTaskRefSchema, kind: z.enum(AI_STUDIO_LINK_KINDS) }).strict();
+export type AiStudioTaskLinkInput = z.infer<typeof aiStudioTaskLinkSchema>;
+/** POST /ai-studio/tasks/:id/subtasks: a task's fields without the project (the parent's). */
+export const aiStudioSubtaskCreateSchema = aiStudioTaskCreateFullSchema.omit({ projectId: true }).strict();
+export type AiStudioSubtaskCreateInput = z.infer<typeof aiStudioSubtaskCreateSchema>;
+export const aiStudioTaskParentSchema = z.object({ parentId: uuidSchema.nullable() }).strict();
+export type AiStudioTaskParentInput = z.infer<typeof aiStudioTaskParentSchema>;
+
+// Developer tickets Phase 3b: a task made from a ticket is a task like any other (AI Studio's create schema, with its request key)
+export const bugTaskCreateSchema = aiStudioTaskCreateFullSchema;
+export type BugTaskCreateInput = z.infer<typeof bugTaskCreateSchema>;
+
+// Developer tickets Phase 3c (migration 20270414000800): the reply targets and working hours (the Managing Director; the database checks again)
+const slaMinutes = (label: string, max: number) =>
+  z.number({ invalid_type_error: `Enter the ${label} in minutes.` }).int(`The ${label} must be a whole number of minutes from 1 to ${max}.`)
+    .min(1, `The ${label} must be a whole number of minutes from 1 to ${max}.`).max(max, `The ${label} must be a whole number of minutes from 1 to ${max}.`);
+const slaHour = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Enter the hours as HH:MM, for example 10:00.');
+export const DEV_BUG_SLA_TARGET_KEYS = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'FEATURE_REQUEST'] as const;
+export const bugSlaTargetSchema = z.object({
+  targetKey: z.enum(DEV_BUG_SLA_TARGET_KEYS),
+  responseMinutes: slaMinutes('reply target', 43200),
+  resolutionMinutes: slaMinutes('resolution target', 525600).nullable().optional(),
+  escalateAfterMinutes: slaMinutes('escalation time', 43200).nullable().optional()
+}).strict().superRefine((t, ctx) => {
+  if (t.escalateAfterMinutes != null && t.escalateAfterMinutes < t.responseMinutes) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['escalateAfterMinutes'], message: 'The Managing Director is told after the reply target has passed: the escalation time cannot be shorter than it.' });
+  }
+  if (t.resolutionMinutes != null && t.resolutionMinutes < t.responseMinutes) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['resolutionMinutes'], message: 'The resolution target cannot be shorter than the reply target.' });
+  }
+});
+const slaHourMinutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+export const bugSlaSettingsSchema = z.object({
+  coverageStart: slaHour.optional(),
+  coverageEnd: slaHour.optional(),
+  urgentAllDays: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+  targets: z.array(bugSlaTargetSchema).max(5).optional()
+}).strict().superRefine((p, ctx) => {
+  if (p.coverageStart && p.coverageEnd && slaHourMinutes(p.coverageEnd) < slaHourMinutes(p.coverageStart) + 60) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['coverageEnd'], message: 'The working hours must end at least an hour after they start.' });
+  }
+  const keys = (p.targets ?? []).map(t => t.targetKey);
+  if (new Set(keys).size !== keys.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targets'], message: 'Choose the priority each target is for, once.' });
+});
+export type BugSlaSettingsInput = z.infer<typeof bugSlaSettingsSchema>;
+
+// AI Studio Phase 4a (migration 20270414000900): milestones and sprints (the database checks every rule again)
+const planText = (max: number, label: string) => z.string().trim().max(max, `The ${label} can have at most ${max} characters.`);
+export const aiStudioMilestoneSchema = z.object({
+  version: z.number().int().positive().optional(),
+  title: z.string().trim().min(1, 'Give the milestone a title.').max(200, 'The title can have at most 200 characters.'),
+  description: planText(4000, 'description').nullable().optional(),
+  targetDate: isoDate.nullable().optional(),
+  responsibleId: uuidSchema.nullable().optional(),
+  criteria: planText(4000, 'completion criteria').nullable().optional(),
+  dependsOnId: uuidSchema.nullable().optional(),
+  position: z.number().int().min(0).max(10000).optional()
+}).strict();
+export type AiStudioMilestoneInput = z.infer<typeof aiStudioMilestoneSchema>;
+export const AI_STUDIO_MILESTONE_STATUSES = ['OPEN', 'DONE', 'CANCELLED'] as const;
+export const aiStudioMilestoneStatusSchema = z.object({
+  status: z.enum(AI_STUDIO_MILESTONE_STATUSES),
+  version: z.number().int().positive(),
+  reason: planText(1000, 'reason').nullable().optional()
+}).strict();
+export type AiStudioMilestoneStatusInput = z.infer<typeof aiStudioMilestoneStatusSchema>;
+const SPRINT_MAX_DAYS = 55;
+export const aiStudioSprintSchema = z.object({
+  version: z.number().int().positive().optional(),
+  name: z.string().trim().min(1, 'Give the sprint a name.').max(120, 'The name can have at most 120 characters.'),
+  goal: planText(2000, 'goal').nullable().optional(),
+  startDate: isoDate,
+  endDate: isoDate,
+  capacityHours: z.number({ invalid_type_error: 'Enter the capacity in hours.' }).min(0, 'The capacity is between 0 and 20000 hours.').max(20000, 'The capacity is between 0 and 20000 hours.').nullable().optional(),
+  retroNotes: planText(4000, 'retrospective notes').nullable().optional()
+}).strict().superRefine((s, ctx) => {
+  const start = dayNumber(s.startDate), end = dayNumber(s.endDate);
+  if (start === null) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['startDate'], message: 'Enter a real start date.' }); return; }
+  if (end === null) { ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'Enter a real end date.' }); return; }
+  const days = end - start;
+  if (days < 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'The sprint ends on or after its start.' });
+  else if (days > SPRINT_MAX_DAYS) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['endDate'], message: 'A sprint lasts at most 8 weeks.' });
+});
+export type AiStudioSprintInput = z.infer<typeof aiStudioSprintSchema>;
+export const aiStudioSprintStartSchema = z.object({ version: z.number().int().positive() }).strict();
+export const aiStudioSprintCloseSchema = z.object({
+  version: z.number().int().positive(),
+  /** the planned sprint the unfinished tasks move to; null: out of any sprint */
+  nextSprintId: uuidSchema.nullable(),
+  retroNotes: planText(4000, 'retrospective notes').nullable().optional()
+}).strict();
+export type AiStudioSprintCloseInput = z.infer<typeof aiStudioSprintCloseSchema>;
+/** a key present changes it; null takes the task out */
+export const aiStudioTaskPlanSchema = z.object({
+  milestoneId: uuidSchema.nullable().optional(),
+  sprintId: uuidSchema.nullable().optional()
+}).strict().refine(p => p.milestoneId !== undefined || p.sprintId !== undefined, { message: 'Choose a milestone or a sprint.' });
+export type AiStudioTaskPlanInput = z.infer<typeof aiStudioTaskPlanSchema>;
+
+// AI Studio Phase 4b (migration 20270414001000): the project board (the database checks every filter again)
+export const AI_STUDIO_BOARD_COLUMNS = ['BACKLOG', 'ASSIGNED', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'RELEASE', 'DONE'] as const;
+const boardFlag = z.preprocess(v => (v === 'true' || v === true ? true : v === 'false' || v === false || v === '' || v === undefined ? false : v), z.boolean());
+const boardBlank = (v: unknown) => (v === '' ? undefined : v);
+/** the query string of GET /ai-studio/projects/:id/board; `limits` is "TESTING:100,DONE:150" (a column shows 1 to 500 cards) */
+export const aiStudioBoardQuerySchema = z.object({
+  sprint: z.preprocess(boardBlank, z.union([z.literal('NONE'), uuidSchema]).optional()),
+  /** a person, or 'NONE' for the items nobody has (20270414001200) */
+  assignee: z.preprocess(boardBlank, z.union([z.literal('NONE'), uuidSchema]).optional()),
+  type: z.preprocess(boardBlank, z.enum(AI_STUDIO_TASK_TYPES).optional()),
+  priority: z.preprocess(boardBlank, z.enum(AI_STUDIO_PRIORITIES).optional()),
+  blocked: boardFlag.optional(),
+  overdue: boardFlag.optional(),
+  limits: z.preprocess(boardBlank, z.string().max(200).optional())
+}).strict().transform((q, ctx) => {
+  const limits: Partial<Record<(typeof AI_STUDIO_BOARD_COLUMNS)[number], number>> = {};
+  for (const part of (q.limits ?? '').split(',').filter(Boolean)) {
+    const [col, n] = part.split(':');
+    const count = Number(n);
+    if (!(AI_STUDIO_BOARD_COLUMNS as readonly string[]).includes(col) || !Number.isInteger(count) || count < 1 || count > 500) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'A column shows 1 to 500 cards.', path: ['limits'] });
+      return z.NEVER;
+    }
+    limits[col as (typeof AI_STUDIO_BOARD_COLUMNS)[number]] = count;
+  }
+  return { sprint: q.sprint ?? null, assignee: q.assignee ?? null, type: q.type ?? null, priority: q.priority ?? null,
+           blocked: q.blocked ?? false, overdue: q.overdue ?? false, limits };
+});
+export type AiStudioBoardQuery = z.infer<typeof aiStudioBoardQuerySchema>;
+
+// AI Studio Phase 4c (migration 20270414001100): workload and capacity (the database checks the window again)
+const workloadDate = z.preprocess(v => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.').optional());
+/** the query string of GET /ai-studio/workload: a window of at most 9 weeks (63 days), two weeks from today by default */
+export const aiStudioWorkloadQuerySchema = z.object({ from: workloadDate, to: workloadDate }).strict()
+  .refine(q => !q.from || !q.to || q.to >= q.from, { message: 'The window ends on or after its start.', path: ['to'] })
+  .refine(q => !q.from || !q.to || (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 62, { message: 'The window is at most 9 weeks.', path: ['to'] })
+  .transform(q => ({ ...(q.from ? { from: q.from } : {}), ...(q.to ? { to: q.to } : {}) }));
+export type AiStudioWorkloadQuery = z.infer<typeof aiStudioWorkloadQuerySchema>;
+/** the hours of a working day: 1 to 12, in half hours (the Managing Director's) */
+export const aiStudioWorkloadSettingsSchema = z.object({
+  hoursPerDay: z.number().min(1, 'A working day has at least 1 hour.').max(12, 'A working day has at most 12 hours.')
+    .refine(h => Number.isInteger(h * 2), 'Give the hours in half hours.')
+}).strict();
+export type AiStudioWorkloadSettingsInput = z.infer<typeof aiStudioWorkloadSettingsSchema>;
+
+// AI Studio Phase 4d (migration 20270414001200): the backlog without an assignee (D13; the database checks everything again)
+/** POST /ai-studio/projects/:id/backlog: a task's fields without an assignee (the project comes from the address) */
+export const aiStudioBacklogAddSchema = aiStudioTaskCreateSchema.omit({ projectId: true, assigneeId: true })
+  .extend(aiStudioTaskFieldsSchema.shape)
+  .extend({ clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional() })
+  .strict();
+export type AiStudioBacklogAddInput = z.infer<typeof aiStudioBacklogAddSchema>;
+/** POST /ai-studio/tasks/:id/assign: give an item nobody has to a person, with the version the screen loaded */
+export const aiStudioBacklogAssignSchema = z.object({
+  assigneeId: uuidSchema,
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type AiStudioBacklogAssignInput = z.infer<typeof aiStudioBacklogAssignSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270414001300): manual code review in rounds (the database checks everything again)
+// ---------------------------------------------------------------------------
+const aiStudioReviewLink = z.string().trim().max(500, 'A link can have at most 500 characters.')
+  .regex(/^https?:\/\/[^\s<>"']+$/i, 'A link must start with http:// or https://.');
+const aiStudioReviewText = z.string().trim().max(4000, 'A field can have at most 4000 characters.');
+/** POST /ai-studio/tasks/:id/reviews: the assignee submits the work (a new round) */
+export const aiStudioReviewSubmitSchema = z.object({
+  summary: z.string().trim().min(10, 'Say what was done (at least 10 characters).').max(4000, 'The summary can have at most 4000 characters.'),
+  repositoryUrl: aiStudioReviewLink.optional(),
+  branch: z.string().trim().max(200, 'The branch name can have at most 200 characters.').regex(/^\S+$/, 'The branch name has no spaces.').optional(),
+  prUrls: z.array(aiStudioReviewLink).max(10, 'At most 10 pull request links.').optional(),
+  commitRef: z.string().trim().regex(/^[A-Za-z0-9._/-]{4,100}$/, 'The commit is its hash or tag (4 to 100 letters, digits, . _ / -).').optional(),
+  filesSummary: aiStudioReviewText.optional(),
+  decisions: aiStudioReviewText.optional(),
+  limitations: aiStudioReviewText.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+}).strict();
+export type AiStudioReviewSubmitInput = z.infer<typeof aiStudioReviewSubmitSchema>;
+export const AI_STUDIO_REVIEW_DECISIONS = ['APPROVED', 'CHANGES_REQUESTED', 'REJECTED'] as const;
+/** POST /ai-studio/reviews/:id/decision: a reviewer on the task or its approver decides the latest round */
+export const aiStudioReviewDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, request changes or reject.' }) }),
+  comments: z.string().trim().max(4000, 'The comments can have at most 4000 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what needs to change (at least 3 characters).' });
+  }
+});
+export type AiStudioReviewDecisionInput = z.infer<typeof aiStudioReviewDecisionSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5b (migration 20270414001400): test cases, test runs and test templates (the database checks everything again)
+// ---------------------------------------------------------------------------
+const aiStudioTestCaseTitle = z.string().trim().min(3, 'Give the test case a title (3 to 200 characters).').max(200, 'Give the test case a title (3 to 200 characters).');
+const aiStudioTestCaseText = z.string().trim().max(2000, 'The steps and the expected result can have at most 2000 characters each.');
+/** POST /ai-studio/tasks/:id/test-cases */
+export const aiStudioTestCaseAddSchema = z.object({
+  title: aiStudioTestCaseTitle,
+  steps: aiStudioTestCaseText.optional(),
+  expectedResult: aiStudioTestCaseText.optional(),
+  required: z.boolean().optional()
+}).strict();
+export type AiStudioTestCaseAddInput = z.infer<typeof aiStudioTestCaseAddSchema>;
+/** PATCH /ai-studio/test-cases/:caseId: only a case never run */
+export const aiStudioTestCaseUpdateSchema = z.object({
+  title: aiStudioTestCaseTitle.optional(),
+  steps: aiStudioTestCaseText.optional(),
+  expectedResult: aiStudioTestCaseText.optional(),
+  required: z.boolean().optional()
+}).strict().refine(v => Object.keys(v).length > 0, 'Change the title, the steps, the expected result or whether it is required.');
+export type AiStudioTestCaseUpdateInput = z.infer<typeof aiStudioTestCaseUpdateSchema>;
+/** POST /ai-studio/test-cases/:caseId/remove: a case that was run needs a reason (the database decides) */
+export const aiStudioTestCaseRemoveSchema = z.object({
+  reason: z.string().trim().max(500, 'The reason can have at most 500 characters.').optional()
+}).strict();
+export const aiStudioTestCasesFromTemplateSchema = z.object({ templateId: z.string().uuid('Choose a template.') }).strict();
+export const AI_STUDIO_TEST_RUN_RESULTS = ['IN_PROGRESS', 'PASSED', 'FAILED', 'BLOCKED', 'NOT_APPLICABLE'] as const;
+const aiStudioTestCount = z.number({ invalid_type_error: 'The number of tests is a whole number from 0 to 1000000.' }).int('The number of tests is a whole number from 0 to 1000000.').min(0).max(1000000, 'The number of tests is a whole number from 0 to 1000000.');
+/** POST /ai-studio/tasks/:id/test-runs: the source (developer-submitted or verified by QA) is never sent */
+export const aiStudioTestRunSchema = z.object({
+  caseId: z.string().uuid('The test case is its id.').optional(),
+  result: z.enum(AI_STUDIO_TEST_RUN_RESULTS, { errorMap: () => ({ message: 'Choose the result: in progress, passed, failed, blocked or not applicable.' }) }),
+  actualResult: z.string().trim().max(4000, 'The actual result can have at most 4000 characters.').optional(),
+  environment: z.string().trim().max(100, 'The environment can have at most 100 characters.').optional(),
+  failureDetails: z.string().trim().max(4000, 'The failure details can have at most 4000 characters.').optional(),
+  reason: z.string().trim().max(2000, 'The reason can have at most 2000 characters.').optional(),
+  notes: z.string().trim().max(2000, 'The notes can have at most 2000 characters.').optional(),
+  command: z.string().trim().max(500, 'The command can have at most 500 characters.').optional(),
+  suite: z.string().trim().max(200, 'The suite can have at most 200 characters.').optional(),
+  testsTotal: aiStudioTestCount.optional(),
+  testsPassed: aiStudioTestCount.optional(),
+  testsFailed: aiStudioTestCount.optional(),
+  outputExcerpt: z.string().max(4000, 'The output can have at most 4000 characters.').optional(),
+  links: z.array(aiStudioReviewLink).max(5, 'At most 5 links.').optional(),
+  clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+}).strict().superRefine((v, ctx) => {
+  const say = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (v.result === 'FAILED' && (v.failureDetails ?? '').length < 3 && (v.actualResult ?? '').length < 3) say('failureDetails', 'Say what failed (the failure details or the actual result).');
+  if (v.result === 'BLOCKED' && (v.reason ?? '').length < 3) say('reason', 'Say what blocks the test (at least 3 characters).');
+  if (v.result === 'NOT_APPLICABLE' && !v.caseId) say('caseId', 'Not applicable is a result of a test case, not of the whole task.');
+  if (v.testsTotal !== undefined && (v.testsPassed ?? 0) + (v.testsFailed ?? 0) > v.testsTotal) say('testsTotal', 'Passed and failed tests add up to more than the total.');
+});
+export type AiStudioTestRunInput = z.infer<typeof aiStudioTestRunSchema>;
+const aiStudioTestTemplateItem = z.union([
+  z.string().trim().min(3, 'Each item has a title of 3 to 200 characters.').max(200, 'Each item has a title of 3 to 200 characters.'),
+  z.object({ title: z.string().trim().min(3, 'Each item has a title of 3 to 200 characters.').max(200, 'Each item has a title of 3 to 200 characters.'), required: z.boolean().optional() }).strict()
+]);
+/** POST /ai-studio/test-templates and PATCH /ai-studio/test-templates/:id (the Managing Director) */
+export const aiStudioTestTemplateSchema = z.object({
+  name: z.string().trim().min(1, 'Give the template a name (1 to 100 characters).').max(100, 'Give the template a name (1 to 100 characters).').optional(),
+  taskTypes: z.array(z.enum(AI_STUDIO_TASK_TYPES)).max(AI_STUDIO_TASK_TYPES.length).optional(),
+  items: z.array(aiStudioTestTemplateItem).min(1, 'A template has 1 to 30 items.').max(30, 'A template has 1 to 30 items.').optional(),
+  active: z.boolean().optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type AiStudioTestTemplateInput = z.infer<typeof aiStudioTestTemplateSchema>;
+
+
+
+
+// ---- Quick field lead capture (migration 20270412000100; docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md) ------------
+/** Where the phone was when the lead was captured, or why the location is not available (the lead still saves without one). */
+export const fieldLeadLocationSchema = z.discriminatedUnion('status', [
+  z.object({
+    status: z.literal('CAPTURED'),
+    latitude: z.coerce.number().min(-90).max(90),
+    longitude: z.coerce.number().min(-180).max(180),
+    accuracyM: z.coerce.number().min(0).max(1_000_000).optional()
+  }).strict(),
+  z.object({ status: z.literal('UNAVAILABLE'), reason: trimmed(200).min(1, 'Say why the location is not available.') }).strict()
+]);
+/** The quick Add Lead of the Field visits workspace: name, business, mobile, the photo and the location; everything else optional. */
+export const fieldLeadQuickSchema = z
+  .object({
+    clientRequestId: z.string().uuid(),
+    name: leadFields.name,
+    company: leadFields.company,
+    phone: leadFields.phone,
+    whatsapp: leadFields.whatsapp,
+    email: leadFields.email,
+    address: leadFields.address,
+    businessCategory: leadFields.businessCategory,
+    notes: leadFields.notes,
+    services: z.array(serviceCodeOne).max(40).optional(),
+    photoId: z.string().uuid({ message: 'Add a photo of the visiting card or the shop banner.' }),
+    location: fieldLeadLocationSchema
+  })
+  .strict();
+export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
+export const fieldLeadMyAddedQuerySchema = z
+  .object({
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (the database checks the person, the type and the size again)
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_EVIDENCE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export const AI_STUDIO_EVIDENCE_MAX_BYTES = 5 * 1024 * 1024;
+export const aiStudioEvidenceUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200, 'The file name can have at most 200 characters.'),
+    mimeType: z.enum(AI_STUDIO_EVIDENCE_TYPES, { errorMap: () => ({ message: 'Evidence is a screenshot (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive('This file is empty.').max(AI_STUDIO_EVIDENCE_MAX_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+export type AiStudioEvidenceUploadInput = z.infer<typeof aiStudioEvidenceUploadSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision and the completion (the database checks everything again)
+// ---------------------------------------------------------------------------
+const aiStudioCriteriaMarks = z.array(z.boolean({ invalid_type_error: 'Mark each acceptance criterion as met or not met.' }))
+  .max(20, 'Mark each acceptance criterion as met or not met.');
+/** POST /ai-studio/tasks/:id/qa-decision: a QA reviewer on the task or its approver, while it is in Testing */
+export const aiStudioQaDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, ask for more testing or return it to development.' }) }),
+  comments: z.string().trim().max(4000, 'The remarks can have at most 4000 characters.').optional(),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what failed or what is still to test (at least 3 characters).' });
+  }
+});
+export type AiStudioQaDecisionInput = z.infer<typeof aiStudioQaDecisionSchema>;
+/** POST /ai-studio/tasks/:id/completion: the assignee asks for the sign-off at the task's last stage */
+export const aiStudioCompletionRequestSchema = z.object({
+  summary: z.string().trim().min(10, 'Say what was done (at least 10 characters).').max(4000, 'The summary can have at most 4000 characters.'),
+  documentationUpdated: z.boolean({ required_error: 'Say whether the documentation was updated.', invalid_type_error: 'Say whether the documentation was updated.' }),
+  limitations: z.string().trim().min(2, 'Name the known limitations, or write "none".').max(4000, 'The limitations can have at most 4000 characters.'),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict();
+export type AiStudioCompletionRequestInput = z.infer<typeof aiStudioCompletionRequestSchema>;
+/** POST /ai-studio/completions/:reviewId/decision: the task's approver */
+export const aiStudioCompletionDecisionSchema = z.object({
+  decision: z.enum(AI_STUDIO_REVIEW_DECISIONS, { errorMap: () => ({ message: 'Approve, ask for changes or return it to development.' }) }),
+  comments: z.string().trim().max(4000, 'The comments can have at most 4000 characters.').optional(),
+  criteria: aiStudioCriteriaMarks.optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict().superRefine((v, ctx) => {
+  if (v.decision !== 'APPROVED' && (v.comments ?? '').length < 3) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['comments'], message: 'Say what needs to change (at least 3 characters).' });
+  }
+});
+export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
