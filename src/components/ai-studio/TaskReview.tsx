@@ -10,6 +10,7 @@ import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headP
 import { DECISION_LABEL, DECISION_TONE, REVIEW_EMPTY, isReviews, linkNote, reviewBody, reviewStatus, roundTitle, type ReviewDraft } from './reviewText';
 import { newRequestId } from './taskFieldsDraft';
 import { dateTimeText } from './ui';
+import { noActions } from './taskCancelText';
 
 /**
  * Phase 5a (20270414001300): manual code review in the task window. The assignee submits the work as a round (what was done, the links
@@ -140,17 +141,17 @@ const DecideForm: React.FC<{ reviews: AiStudioTaskReviews; round: AiStudioReview
   );
 };
 
-export const TaskReview: React.FC<{ taskId: string; version: number | null; onChanged?: () => void }> = ({ taskId, version, onChanged }) => {
+export const TaskReview: React.FC<{ taskId: string; version: number | null; onChanged?: () => void; readOnly?: boolean }> = ({ taskId, version, onChanged, readOnly }) => {
   const [reviews, setReviews] = useState<AiStudioTaskReviews | null>(null);
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const load = useCallback(() => {
     let live = true;
     aiStudioApi.taskReviews(taskId).then(
-      x => { if (live) { setReviews(isReviews(x) ? x : null); setError(''); } },
+      x => { if (live) { setReviews(isReviews(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
       err => { if (live) setError(errorMessage(err)); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [taskId, readOnly]);
   // read again when the task changes (a move elsewhere in the window)
   useEffect(load, [load, version]);
   if (error) return <ErrorBanner message={error} onRetry={load} />;

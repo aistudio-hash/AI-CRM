@@ -25,3 +25,14 @@ export const cancelReasonError = (reason: string): string | null => {
 /** "Cancelled on 5 Dec 2026 by Asha Rao" */
 export const cancelledByText = (at: string, byName: string | null, dateText: (iso: string) => string) =>
   `Cancelled on ${dateText(at)}${byName ? ` by ${byName}` : ''}`;
+
+/**
+ * Phase 11: a section of a cancelled task's window shows what was done and offers nothing (the database refuses every change until the task is
+ * restored; this only stops offering buttons that would be refused). Every "can..." flag, at any depth, becomes false; nothing else changes.
+ */
+export function noActions<T>(v: T): T {
+  if (Array.isArray(v)) return v.map(x => noActions(x)) as T;
+  if (v === null || typeof v !== 'object') return v;
+  return Object.fromEntries(Object.entries(v as Record<string, unknown>).map(([k, x]) =>
+    [k, /^can[A-Z]/.test(k) && typeof x === 'boolean' ? false : noActions(x)])) as T;
+}

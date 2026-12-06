@@ -124,12 +124,13 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {mode === 'view' && <StageActions task={task} onDone={changed} />}
             </div>
           ) : null}
+          {/* Phase 11: the sections of a cancelled task show what was done and offer nothing (readOnly); the database refuses changes anyway */}
           {/* 20270414001300: code review in rounds (shown only for a type that has it, or once something was submitted) */}
-          {mode === 'view' && task.taskType && <TaskReview taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
+          {mode === 'view' && task.taskType && <TaskReview taskId={task.id} version={task.version ?? null} onChanged={workChanged} readOnly={!!task.cancelled} />}
           {/* 20270414001400: the test plan and its results (developer-submitted or verified by QA) */}
-          {mode === 'view' && task.taskType && <TaskTests taskId={task.id} taskType={task.taskType} version={task.version ?? null} onChanged={workChanged} />}
+          {mode === 'view' && task.taskType && <TaskTests taskId={task.id} taskType={task.taskType} version={task.version ?? null} onChanged={workChanged} readOnly={!!task.cancelled} />}
           {/* 20270414001600: the QA decision, the completion and the definition of done */}
-          {mode === 'view' && task.taskType && <TaskSignoff taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
+          {mode === 'view' && task.taskType && <TaskSignoff taskId={task.id} version={task.version ?? null} onChanged={workChanged} readOnly={!!task.cancelled} />}
           <div><div className="text-xs font-semibold text-slate-500 mb-1">Progress</div><ProgressBar value={task.progress} /></div>
           {mode !== 'details' && <TaskFieldsView task={task} />}
           {task.description && <div><div className="text-xs font-semibold text-slate-500 mb-1">Description</div><p className="text-sm text-slate-700 whitespace-pre-wrap">{task.description}</p></div>}
@@ -144,7 +145,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           )}
           {mode === 'view' && <TaskLinks task={task} onChanged={workChanged} onOpenTask={openTask} />}
           {mode === 'view' && <TaskTickets taskId={task.id} />}
-          {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} />}
+          {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} readOnly={!!task.cancelled} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && <TaskHandover task={task} onChanged={workChanged} />}
           {mode === 'view' && <TaskLearnings task={task} />}
