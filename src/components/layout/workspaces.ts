@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone
 } from 'lucide-react';
 
 /**
@@ -24,7 +24,9 @@ export type WorkspaceId =
   // Support (pull request 1.4)
   | 'support-desk' | 'billing' | 'client-handover'
   // Department Head variants (project 4)
-  | 'payments' | 'finance' | 'client-portal';
+  | 'payments' | 'finance' | 'client-portal'
+  // Super Admin (project 4)
+  | 'company' | 'ai-studio' | 'automations' | 'governance' | 'communication';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -64,5 +66,10 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   'client-handover': { label: 'Client handover', segment: 'client-handover', icon: ArrowRightLeft },
   payments: { label: 'Payments', segment: 'payments', icon: BadgeIndianRupee },
   finance: { label: 'Finance', segment: 'finance', icon: Landmark },
-  'client-portal': { label: 'Client portal', segment: 'client-portal', icon: FolderOpen }
+  'client-portal': { label: 'Client portal', segment: 'client-portal', icon: FolderOpen },
+  company: { label: 'Company', segment: 'company', icon: Building2 },
+  'ai-studio': { label: 'AI Studio', segment: 'ai-studio', icon: Sparkles },
+  automations: { label: 'Automations', segment: 'automations', icon: Workflow },
+  governance: { label: 'Governance', segment: 'governance', icon: ShieldCheck },
+  communication: { label: 'Communication', segment: 'communication', icon: Megaphone }
 };

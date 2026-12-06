@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { AccountsDashboard } from '../../../src/components/accounts/AccountsDashboard';
 import { TechnicalSupportDashboard } from '../../../src/components/support/TechnicalSupportDashboard';
 import { RecruiterDashboard } from '../../../src/components/hr-recruiter/RecruiterDashboard';
+import { SuperAdminDashboard } from '../../../src/components/superadmin/SuperAdminDashboard';
 import { DepartmentProvider } from '../../../src/context/DepartmentContext';
 import { GlobalSearchProvider } from '../../../src/components/search/GlobalSearch';
 import './withAppFeedback';
@@ -42,6 +43,10 @@ const DASHBOARDS: Record<string, { profile: Record<string, unknown>; render: () 
   recruiter: {
     profile: { role: 'TEAM_MEMBER', department: { name: 'HR', slug: 'hr' }, team: { name: 'HR', division: 'GENERAL' } },
     render: () => <RecruiterDashboard />
+  },
+  'super-admin': {
+    profile: { role: 'SUPER_ADMIN', department: null, team: null },
+    render: () => <SuperAdminDashboard />
   }
 };
 w.mount = (which: string) => {
