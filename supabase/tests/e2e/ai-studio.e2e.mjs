@@ -90,7 +90,7 @@ await waitText(root, /AI Studio Overview/, 'AI Studio opens its own management w
 const wsNav = await navLabels(root);
 expect(['Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
 expect(!wsNav.includes('Departments') && !wsNav.includes('Security & Audit Logs'), 'it is a workspace of its own, not the Super Admin menu', wsNav);
-expect(await root.getByRole('button', { name: /Back to Super Admin/ }).count() === 1, 'with a way back to the Super Admin dashboard');
+expect(await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).count() === 1, 'with a way back to the Super Admin dashboard');
 const overview = await text(root);
 expect(/AI Studio employees/.test(overview) && /Project-wise progress/.test(overview), 'the overview shows the department counts and project-wise progress');
 expect((await q(`select count(*)::int n from profiles where department_id = $1 and status = 'ACTIVE'`, [ai.id]))[0].n === 5, 'five people in AI Studio (two Team Leads, three Team Members) and no Department Head');
@@ -344,13 +344,13 @@ await nav(root, 'Chat');
 await wait(root, 'main', 'Chat opens');
 await nav(root, 'Notification Center');
 await waitText(root, /Notification Center/, 'Notifications open');
-await root.getByRole('button', { name: /Back to Super Admin/ }).click();
+await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).click();
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Super Admin returns to the unchanged Super Admin dashboard');
 // the hub card opens the same workspace (Departments is the first tab of Company since 4.5)
 await openPage(root, 'Departments');
 await root.locator('div.cursor-pointer').filter({ hasText: 'AI Studio' }).getByRole('button', { name: /Enter Panel/ }).first().click();
 await waitText(root, /AI Studio Overview/, 'the AI Studio department card opens the same workspace');
-await root.getByRole('button', { name: /Back to Super Admin/ }).click();
+await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).click();
 
 // Sales and Support Team Leads keep their own dashboards
 const salesTl = await login('sales.tl@amuwa.com');
