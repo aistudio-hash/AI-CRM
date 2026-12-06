@@ -17953,11 +17953,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio handover API: the same request key again is done once', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', reasoning: 'x' });
-  check(r.status === 400, 'AI Studio handover API: no field it does not know', r);
+  check(r.status === 422, 'AI Studio handover API: no field it does not know', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'short', nextStep: 'Go on.' });
-  check(r.status === 400, 'AI Studio handover API: a summary of 10 characters at least', r);
+  check(r.status === 422, 'AI Studio handover API: a summary of 10 characters at least', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', links: ['javascript:alert(1)'] });
-  check(r.status === 400, 'AI Studio handover API: links are http(s)', r);
+  check(r.status === 422, 'AI Studio handover API: links are http(s)', r);
   r = await api('a', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.' });
   check(r.status === 403, 'AI Studio handover API: not another department', r);
   await db.query(`delete from public.notifications where entity_id = $1`, [task]);
