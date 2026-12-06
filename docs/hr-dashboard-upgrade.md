@@ -222,8 +222,22 @@ The employee's name opens the review page, as "View details" did.
 - Saved: `approved_by` / `approved_at` (who and when), the decision fields, one `hr_review_decisions` row with `wasOverdue`, `daysOverdue`, `previousStatus` and
   the due date, the audit entry `EMPLOYEE_CONFIRMED_BY_HR` (before / after). `EMPLOYEE_CONFIRMED` stays the audit of the moment the e-mail is sent.
 - The joining date and the confirmation due date are never changed. A confirmed employee leaves the Overdue list and can never become overdue again
-  (only PENDING cycles are overdue). The Remaining column shows "Confirmed <date> (N days late)".
+  (only PENDING cycles are overdue). The Remaining column shows **Completed**, with "Confirmed <date> by <HR person> · N days late" under it (history is kept).
 - A second press (double click, retry) changes nothing and returns `duplicate: true`.
+
+**The Employee Confirmations table** (`src/components/hr/reviews/EmployeeReviews.tsx`): Employee, Department, Designation, Type, Joining Date, Confirmation Date,
+Remaining, Status, Confirm. There is no separate HR column (Internship Reviews keep theirs). Status reads Overdue, Pending, Upcoming or **Confirmed** (a
+record whose confirmation e-mail is still queued already reads Confirmed: HR's decision is what counts). The Confirm column shows:
+
+| Record | Confirm column |
+| --- | --- |
+| Overdue, Pending (review started or due within 10 days), On hold | **Confirm** button (authorized HR only) |
+| Upcoming and more than 10 days away | Not yet due |
+| Confirmed | a disabled **Confirmed ✓** |
+
+The button opens "Are you sure you want to confirm this employee?" (Cancel / Confirm Employee), disables itself while the request runs, and on success the
+row, the Overdue / Pending / Confirmed cards and any open filter update at once; the list is then reloaded from the server. Viewers who are not allowed to
+confirm (`canConfirm` false) see a dash; the database refuses them anyway. No migration belongs to this screen change.
 
 **What else changed for probation cycles:** no Department Head / CEO reviewer is assigned (`rv_assign`), reminders go to HR only (`rv_remind`, e-mail wording
 "press Confirm in Employee Confirmations"), `hr_review_my_queue` lists internships only (the Department Head / CEO menu entry is now **Internship Reviews**),

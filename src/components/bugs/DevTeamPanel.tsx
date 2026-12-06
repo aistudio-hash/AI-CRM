@@ -30,7 +30,7 @@ export const DevTeamPanel: React.FC = () => {
     <section className="p-6 rounded-3xl bg-white border border-slate-200 shadow-sm space-y-4" aria-labelledby="dev-team-heading" data-testid="dev-team-panel">
       <div>
         <h3 id="dev-team-heading" className="text-base font-bold text-slate-900 flex items-center gap-2"><Bug className="w-5 h-5 text-rose-600" aria-hidden /> Developers team (Bugs access)</h3>
-        <p className="text-xs text-slate-500 mt-1">Only these people see the Bugs section. Every new bug is seen by all of them; the Team Lead assigns it to one developer, and then only the Team Lead and that developer see it. Removing a developer puts their open bugs back to unassigned. Changes take effect when they next open their dashboard.</p>
+        <p className="text-xs text-slate-500 mt-1">Only these people see the Bugs section. All of them see every bug and work on it together; the Team Lead may name a primary contact, which hides nothing from the others. Removing a developer puts the bugs where they were the primary contact back to unassigned. Changes take effect when they next open their dashboard.</p>
       </div>
       {error && <p role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">{error}</p>}
       {!team && !error && <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</p>}
