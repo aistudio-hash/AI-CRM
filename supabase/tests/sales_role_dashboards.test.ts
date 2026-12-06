@@ -32,7 +32,8 @@ check(parseSalesHeadPage(`${base}/performance`) === 'performance' && parseSalesH
 check(parseSalesHeadPage(`${base}/crocodial/setup`) === 'crocodial-setup', 'the CEO\'s Crocodial Integration has its own address');
 // 38: + employee-reviews and telecaller-performance (HR dashboard upgrade, docs/hr-dashboard-upgrade.md)
 // 42: + unified-supervision (International and Reseller supervision, 20270328000100, a561100f, 3 Dec 2026)
-check(Object.keys(PATHS).length === 42 && PATHS['unified-supervision'] === 'international-reseller' && PATHS['demo-performance'] === 'demo-performance' && PATHS['demo-setup'] === 'demo-setup' && PATHS.quotations === 'quotations' && PATHS['telecaller-performance'] === 'telecaller-performance' && PATHS.telecallers === 'telecallers' && PATHS['my-income'] === 'my-income' && PATHS.income === 'income', 'the role-wise and income pages were added; Department Income keeps its address', Object.keys(PATHS).length);
+// 41: - employee-reviews (Internship Reviews are HR only, 20270416000100)
+check(Object.keys(PATHS).length === 41 && PATHS['unified-supervision'] === 'international-reseller' && PATHS['demo-performance'] === 'demo-performance' && PATHS['demo-setup'] === 'demo-setup' && PATHS.quotations === 'quotations' && PATHS['telecaller-performance'] === 'telecaller-performance' && PATHS.telecallers === 'telecallers' && PATHS['my-income'] === 'my-income' && PATHS.income === 'income', 'the role-wise and income pages were added; Department Income keeps its address', Object.keys(PATHS).length);
 
 // what the browser may send
 check(salesRoleSchema.safeParse('TELECALLER').success && salesRoleSchema.safeParse('BUSINESS_ASSOCIATE').success && !salesRoleSchema.safeParse('INFLUENCER').success,
