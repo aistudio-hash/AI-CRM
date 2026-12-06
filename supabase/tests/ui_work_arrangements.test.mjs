@@ -121,8 +121,9 @@ try {
     check(real.p_dry_run === false && real.p_batch === dry.p_batch && UUID.test(real.p_batch) && JSON.stringify([...real.p_profiles].sort()) === '["p2","p3"]'
       && real.p_arrangement === 'OFFICE' && real.p_primary_office === 'o-pune', 'the save sends the checked people with the same batch id as the check', real);
     check(await page.getByText('0 selected').isVisible(), 'the selection is cleared after saving');
-    await row(page, 'Deepak Tester').waitFor();
-    check(await row(page, 'Bina Developer').count() === 0, 'the saved people leave the "Not configured" list');
+    // Deepak's row is in the list before and after the reload, so wait for the saved people's rows to go, not for his to appear.
+    const gone = await row(page, 'Bina Developer').waitFor({ state: 'detached', timeout: 10000 }).then(() => true, () => false);
+    check(gone && await row(page, 'Deepak Tester').count() === 1, 'the saved people leave the "Not configured" list');
 
     // removing an arrangement
     await page.locator('#wa-filter').selectOption('ALL');
