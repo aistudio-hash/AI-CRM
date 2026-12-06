@@ -1,10 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Bell, Briefcase, ClipboardList, Headphones, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, Presentation, SlidersHorizontal, UserPlus, Users , FileText } from 'lucide-react';
+import { Bell, Briefcase, ClipboardList, Headphones, LayoutDashboard, LineChart, ListChecks, Navigation, PhoneCall, SlidersHorizontal, UserPlus, Users , FileText } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { FieldVisitTrackerView } from '../common/FieldVisitTrackerView';
 import { ActiveFieldVisits } from '../field-visit/ActiveFieldVisits';
 import { ScopeOverviewPanel } from '../common/ScopeOverviewPanel';
-import { TeamMemberManagement } from '../common/TeamMemberManagement';
 import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
@@ -14,25 +13,32 @@ import { LeaveCenter } from '../leave/LeaveCenter';
 import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { PerformanceHub } from '../performance/PerformanceHub';
-import { TeamLeadTasksView } from '../tasks/TeamLeadTasksView';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
-import { TeamCustomers } from './TeamCustomers';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
-import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
-import { CrocodialLeadsPage } from '../crocodial/CrocodialLeadsPage';
-import { CrocodialDemoRequests } from '../crocodial/CrocodialDemoRequests';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
-import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
-import { QuotationsPage } from '../quotations/QuotationsPage';
-import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
-import { IncentiveSetup } from '../income/IncentiveSetup';
-import { TelecallerPerformance } from '../hr/performance/TelecallerPerformance';
+import { lazyPage } from '../../lib/lazyPage';
+import { HeldHandoversPanel } from '../business-associate/HeldHandoversPanel';
+import { salesTeamLeadMenu } from './teamLeadNav';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { generalLeadPhoneTabs } from '../layout/phoneTabs';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const PerformanceHub = lazyPage(() => import('../performance/PerformanceHub'), 'PerformanceHub');
+const TeamLeadTasksView = lazyPage(() => import('../tasks/TeamLeadTasksView'), 'TeamLeadTasksView');
+const TeamCustomers = lazyPage(() => import('./TeamCustomers'), 'TeamCustomers');
+const CrocodialActivityPanel = lazyPage(() => import('../crocodial/CrocodialActivity'), 'CrocodialActivityPanel');
+const CrocodialLeadsPage = lazyPage(() => import('../crocodial/CrocodialLeadsPage'), 'CrocodialLeadsPage');
+const OpenWalletInstead = lazyPage(() => import('../wallet/OpenWalletInstead'), 'OpenWalletInstead');
+const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
+const DemoPerformancePage = lazyPage(() => import('../demo-pipeline/DemoPerformancePage'), 'DemoPerformancePage');
+const IncentiveSetup = lazyPage(() => import('../income/IncentiveSetup'), 'IncentiveSetup');
+const TelecallerPerformance = lazyPage(() => import('../hr/performance/TelecallerPerformance'), 'TelecallerPerformance');
 
-export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'crocodial-demos', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance'] as const;
+export const TEAM_LEAD_NAVS = ['overview', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments', 'customers', 'assigned-tasks', 'performance', 'field-visits', 'team-members', 'chat', 'raise-issue', 'work-reports', 'notifications', 'crocodial', 'crocodial-me', 'crocodial-leads', 'my-income', 'incentive-setup', 'telecaller-performance', 'quotations', 'demo-performance'] as const;
 export type TeamLeadNav = (typeof TEAM_LEAD_NAVS)[number];
 
 const MY_SECTION: Record<'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments', PipelineSection> = {
@@ -96,9 +102,9 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         label: 'Crocodial',
         items: [
           ...(crocodial.self ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }] : []),
-          // (20270403000200) the leads page: their own, and their people's
+          // the Crocodial Leads page (20270417000200): their own, and their people's
           { id: 'crocodial-leads', label: crocodial.team ? 'Crocodial Leads' : 'My Crocodial Leads', icon: ListChecks },
-          ...(crocodial.team ? [{ id: 'crocodial', label: 'Team Crocodial Activity', icon: Users }, { id: 'crocodial-demos', label: 'Demos to assign', icon: Presentation }] : [])
+          ...(crocodial.team ? [{ id: 'crocodial', label: 'Team Crocodial Activity', icon: Users }] : [])
         ]
       }] : []),
       {
@@ -125,15 +131,22 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
     ],
     [chatUnread, reportsBadge, crocodial.self, crocodial.team, sales, support]
   );
+  // a Sales Team Lead has the new menu (pull request 1.3): workspaces with tabs and five phone tabs; other Team Leads keep theirs for now
+  const salesMenu = useMemo(() => (sales ? salesTeamLeadMenu({ crocodialSelf: crocodial.self, crocodialTeam: crocodial.team, chatUnread, reportsBadge }) : null),
+    [sales, crocodial.self, crocodial.team, chatUnread, reportsBadge]);
+  const current = salesMenu ? workspaceOfPage(salesMenu, nav) : undefined;
+  const openNav = (id: string) => { setNav((salesMenu ? pageOfNav(salesMenu, id, 'overview') : id) as TeamLeadNav); setNavNonce(n => n + 1); };
 
   return (
     <DashboardShell
       title="Amuwa"
       subtitle={profile?.team?.name ? `${profile.team.name} team` : 'Team Lead'}
       ariaLabel="Team Lead navigation"
-      groups={groups}
-      active={nav}
-      onSelect={id => { setNav(id as TeamLeadNav); setNavNonce(n => n + 1); }}
+      groups={salesMenu ? toShellGroups(salesMenu) : groups}
+      active={current?.id ?? nav}
+      onSelect={openNav}
+      mobileTabs={salesMenu ? mobileTabItems(salesMenu, nav) : generalLeadPhoneTabs(nav)}
+      searchExtra={salesMenu ? searchTabEntries(salesMenu) : undefined}
       user={{ name: userName || 'Team Lead', role: 'Team Lead' }}
       onSignOut={() => void logout()}
       flush={nav === 'chat'}
@@ -145,6 +158,10 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
         </>
       }
     >
+      {current && current.tabs.length > 1 && nav !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={nav} onSelect={id => { setNav(id as TeamLeadNav); setNavNonce(n => n + 1); }}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+      )}
       {nav === 'overview' && (
         <div className="space-y-6">
           <PageTitle title={`Hello, ${userName?.split(' ')[0] || 'there'}`} subtitle="Where your team's customers are, who is carrying what, and what is overdue." />
@@ -165,6 +182,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           <FieldVisitTrackerView viewerRole="team-lead" userName={userName} />
         </div>
       )}
+      {nav === 'team-members' && sales && <HeldHandoversPanel teamLead />}
       {nav === 'team-members' && (
         <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} subDept={profile?.team?.division === 'SALES' ? 'sales' : profile?.team?.division === 'SUPPORT' ? 'support' : null} />
       )}
@@ -179,7 +197,6 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       {nav === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial Activity" />}
       {nav === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial Activity" showDemos={false} />}
       {nav === 'crocodial-leads' && <CrocodialLeadsPage title="Crocodial Leads" defaultScope={crocodial.team ? 'TEAM' : 'MINE'} />}
-      {nav === 'crocodial-demos' && <CrocodialDemoRequests />}
     </DashboardShell>
   );
 };

@@ -1,4 +1,4 @@
-/* Shared dashboard design language: Manrope, neutral greys, indigo accent (see tailwind.config.js). */
+/* Shared dashboard design language: Manrope and the Light / Dark Mode colour themes of tailwind.config.js. */
 :root {
   --font-sans: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-heading: 'Manrope', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
@@ -12,8 +12,10 @@
 
 body {
   font-family: var(--font-body);
-  background-color: #F7F8FA;
-  color: #111827;
+  background-color: rgb(var(--c-slate-50));
+  color: rgb(var(--c-slate-900));
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
   margin: 0;
   padding: 0;
   overflow-x: hidden;
@@ -58,8 +60,12 @@ h1, h2, h3, h4, h5, h6, .font-heading {
 
 /* One visible keyboard focus ring for every dashboard control. */
 :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
-  outline: 2px solid #2F5BEA;
+  outline: 2px solid rgb(var(--c-blue-600));
   outline-offset: 2px;
+}
+/* On the dark navigation the focus ring is the navigation accent, so it stays visible. */
+.app-nav :where(a, button, [tabindex]):focus-visible {
+  outline-color: rgb(var(--c-nav-accent));
 }
 input:focus-visible, select:focus-visible, textarea:focus-visible {
   outline-offset: 0;
@@ -85,23 +91,27 @@ code, pre, kbd {
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #F1F2F4;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #C4C9D2;
+  background: rgb(var(--c-slate-300));
   border-radius: 4px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #2F5BEA;
+  background: rgb(var(--c-slate-400));
+}
+.app-nav::-webkit-scrollbar-thumb,
+.app-nav ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
 }
 
 /* Glassmorphism Premium Light Panel */
 .glass-panel {
-  background: rgba(255, 255, 255, 0.92);
+  background: rgb(var(--c-card) / 0.92);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  border: 1px solid #E7E9EE;
-  box-shadow: 0 1px 3px rgba(17, 24, 39, 0.05);
+  border: 1px solid rgb(var(--c-slate-200));
+  box-shadow: 0 1px 3px rgba(36, 36, 36, 0.05);
 }
 
 .glass-panel-hover {
@@ -109,10 +119,10 @@ code, pre, kbd {
 }
 
 .glass-panel-hover:hover {
-  background: #FFFFFF;
-  border-color: #A5B4FC;
+  background: rgb(var(--c-card));
+  border-color: rgb(var(--c-blue-300));
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(17, 24, 39, 0.08);
+  box-shadow: 0 8px 24px rgba(36, 36, 36, 0.08);
 }
 
 /* Floating Ambient Orbs Keyframes */
@@ -352,3 +362,103 @@ code, pre, kbd {
 /* In-app feedback (src/components/feedback/AppFeedback.tsx): short entrances, none with reduced motion (motion-safe:) */
 @keyframes toastIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+/*
+ * Enterprise defaults for every screen (the visual redesign). Each rule sits inside :where(), so it has no specificity: a page
+ * that sets its own class (a row colour, a hover, a transition) keeps it, and these only fill the gaps.
+ */
+::selection {
+  background: rgb(var(--c-blue-100));
+  color: rgb(var(--c-slate-900));
+}
+/* checkboxes, radios and sliders in the primary colour; native date and time pickers in the light scheme */
+:where(input[type='checkbox'], input[type='radio'], input[type='range'], progress) {
+  accent-color: rgb(var(--c-blue-600));
+}
+:where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+  color-scheme: light;
+}
+:where(input, select, textarea)::placeholder {
+  color: rgb(var(--c-slate-400));
+  opacity: 1;
+}
+/* calm colour changes on every control */
+:where(button, a, input, select, textarea, summary) {
+  transition-property: color, background-color, border-color, box-shadow, opacity;
+  transition-duration: 150ms;
+  transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+/* data tables: aligned figures and a quiet hover on rows that have no colour of their own */
+:where(main table) {
+  font-variant-numeric: tabular-nums;
+}
+:where(main tbody tr:not([class*='bg-'])):hover {
+  background-color: rgb(var(--c-slate-50));
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a, input, select, textarea, summary) {
+    transition: none;
+  }
+}
+
+/*
+ * Colour themes (src/lib/theme.ts, docs/MOBILE_UI_GUIDELINES.md "Colour themes"). The colours above read the theme variables from
+ * tailwind.config.js; these are the few values of the dark themes (html.dark) that have no colour class of their own.
+ */
+html.dark :where(input[type='date'], input[type='datetime-local'], input[type='time'], input[type='month'], input[type='week'], select) {
+  color-scheme: dark;
+}
+html.dark :where(main tbody tr:not([class*='bg-'])):hover {
+  background-color: rgb(var(--c-slate-100));
+}
+html.dark .glass-panel,
+html.dark .glass-panel-hover:hover {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+/*
+ * Switching the theme (src/lib/theme.ts): the whole screen crossfades from a picture of the old theme to the new one (a View Transition).
+ * While html.theme-switching is on, the elements' own transitions are off, so every colour is final at once in the new picture instead of
+ * fading a second time on its own.
+ */
+html.theme-switching,
+html.theme-switching *,
+html.theme-switching *::before,
+html.theme-switching *::after {
+  transition: none !important;
+}
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/*
+ * Light sidebar (themes with html.nav-light, such as Cream & Orange and Royal Purple, and the default theme before one is applied): the
+ * sidebar (.app-nav) is a light panel (navy-900). Its classes were made for a dark panel (white text, white washes), so here those take the
+ * theme's --nav-* colours: dark text, a tinted active entry and light lines. Themes with a dark sidebar keep the classes as they are.
+ */
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.text-white, .hover\:text-white:hover):not([class*='bg-indigo-'], [class*='bg-blue-'], [class*='bg-orange-'], [class*='bg-emerald-'], [class*='bg-green-'], [class*='bg-rose-'], [class*='bg-red-'], [class*='bg-amber-'], [class*='bg-slate-'], [class*='bg-navy-8']) {
+  color: rgb(var(--nav-text));
+}
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/\[0\.09\] {
+  background-color: rgb(var(--nav-active));
+}
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.hover\:bg-white\/\[0\.05\]:hover, .hover\:bg-white\/\[0\.08\]:hover) {
+  background-color: rgb(var(--nav-hover));
+}
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/15 {
+  background-color: rgb(var(--nav-count));
+}
+html:is(.nav-light, :not([data-theme])) .app-nav .bg-white\/\[0\.07\] {
+  background-color: rgba(36, 36, 36, 0.05);
+}
+html:is(.nav-light, :not([data-theme])) .app-nav :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10),
+html:is(.nav-light, :not([data-theme])) .app-nav.border-white\/\[0\.06\] {
+  border-color: rgb(var(--nav-line));
+}
+html:is(.nav-light, :not([data-theme])) .app-nav .text-amber-200 {
+  color: #B45309;
+}
+html:is(.nav-light, :not([data-theme])) .app-nav .shadow-\[0_0_0_1px_rgba\(255\2c 255\2c 255\2c 0\.12\)\2c 0_6px_16px_rgba\(0\2c 0\2c 0\2c 0\.25\)\] {
+  box-shadow: 0 0 0 1px rgb(var(--nav-line)), 0 2px 6px rgba(36, 36, 36, 0.06);
+}

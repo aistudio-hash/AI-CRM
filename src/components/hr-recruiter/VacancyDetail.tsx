@@ -23,7 +23,7 @@ const TEST_LABEL: Record<string, string> = { NONE: 'Not invited', PENDING: 'Pend
 const INTERVIEW_LABEL: Record<string, string> = { NONE: 'None', SCHEDULED: 'Scheduled', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 const TEST_TONE: Record<string, string> = { NONE: 'text-slate-500', PENDING: 'text-amber-700', PASSED: 'text-emerald-700', FAILED: 'text-rose-700' };
 const CANDIDATES_PAGE = 10;
-const NAVY = 'text-[#0f2547]';
+const NAVY = 'text-slate-900';
 
 /** Lines of a free-text field as list items: one per line, or the parts of a single line separated by ";" (a leading "-", "*" or "•" is dropped). */
 export const toItems = (text: string | null | undefined): string[] => {

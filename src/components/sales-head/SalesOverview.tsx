@@ -42,8 +42,8 @@ export const SalesOverview: React.FC<{ go: SalesHeadNavigate }> = ({ go }) => {
       <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-4 [&>button]:h-full [&>button>div]:h-full [&>div]:h-full">
         <StatCard label="Total Leads" value={c.totalLeads} onClick={() => go('leads-list', { filter: 'ALL' })} />
         <StatCard label="Hot Leads" value={c.hot} tone="red" onClick={() => go('leads-list', { filter: 'HOT' })} />
-        <StatCard label="Warm Leads" value={c.warm} tone="amber" onClick={() => go('leads-list', { filter: 'WARM' })} />
-        <StatCard label="Cold Leads" value={c.cold} tone="blue" onClick={() => go('leads-list', { filter: 'COLD' })} />
+        <StatCard label="Mediocre Leads" value={c.warm} tone="amber" onClick={() => go('leads-list', { filter: 'WARM' })} />
+        <StatCard label="Cold Leads" value={c.cold} tone="sky" onClick={() => go('leads-list', { filter: 'COLD' })} />
         <StatCard label="Leads Assigned" value={c.assigned} onClick={() => go('leads-list', { filter: 'ASSIGNED' })} />
         <StatCard label="Pending Assignment" value={c.pendingAssignment} tone={c.pendingAssignment ? 'amber' : 'neutral'} hint="Enquiries nobody has taken" onClick={() => go('leads-list', { filter: 'UNASSIGNED' })} />
         <StatCard label="Team Members" value={c.teamMembers} onClick={() => go('team')} />

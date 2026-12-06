@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useMemo, useState } from 'react';
-import { Activity, AtSign, BarChart3, Bell, Building2, Eye, FileBarChart, FileText, LayoutDashboard, LineChart, MessageCircle, PhoneCall, RotateCcw, ShieldCheck, SlidersHorizontal, Sparkles, Tag, Trophy, UserPlus, Users, Wallet } from 'lucide-react';
+import { RotateCcw, UserPlus } from 'lucide-react';
 import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
 import { DemoPerformancePage } from '../demo-pipeline/DemoPerformancePage';
 import { QuotationsPage } from '../quotations/QuotationsPage';
@@ -7,10 +7,13 @@ import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { TeamMemberManagement, type TeamMemberTab } from '../common/TeamMemberManagement';
 import { DepartmentGrid } from '../dashboard/DepartmentSelector';
-import { DashboardShell, PageTitle, type ShellNavGroup } from '../layout/shell';
+import { DashboardShell, PageTitle } from '../layout/shell';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { SUPER_ADMIN_PAGES, superAdminMenu, type SuperAdminPage } from './superAdminNav';
 import { NotificationBell } from '../notifications/NotificationBell';
 import { NotificationsPage } from '../notifications/NotificationsPage';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
 import { useOpenReportsRequest } from '../reports/reportEvents';
 import { BusinessReports } from '../reports/BusinessReports';
@@ -25,7 +28,6 @@ import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
 import { CrocodialLeadsPage } from '../crocodial/CrocodialLeadsPage';
-import { CrocodialDemoRequests } from '../crocodial/CrocodialDemoRequests';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 
 const ReportPerformance = lazy(() => import('./performance/ReportPerformance'));
@@ -37,8 +39,7 @@ const WalletAdmin = lazy(() => import('../wallet/WalletAdmin'));
 const DashboardExplorer = lazy(() => import('../dashboard-explorer/DashboardExplorer'));
 const AiStudioWorkspace = lazy(() => import('../ai-studio/AiStudioWorkspace').then(m => ({ default: m.AiStudioWorkspace })));
 
-const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance', 'security', 'lead-whatsapp', 'crocodial', 'crocodial-activity', 'crocodial-leads', 'crocodial-demos', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer', 'quotations', 'demo-setup', 'demo-performance'] as const;
-type Page = (typeof SUPER_ADMIN_PAGES)[number];
+type Page = SuperAdminPage;
 
 /**
  * The Super Admin's dashboard (the only role with a company-wide view). It replaces the old "pick a department" hub:
@@ -65,51 +66,14 @@ export const SuperAdminDashboard: React.FC = () => {
   useOpenChatRequest(React.useCallback(() => setPage('chat'), []));
   useOpenReportsRequest(React.useCallback(() => setPage('report-performance'), []));
 
-  const groups: ShellNavGroup[] = useMemo(
-    () => [
-      { items: [{ id: 'overview', label: 'Overview', icon: LayoutDashboard }] },
-      {
-        label: 'Company',
-        items: [
-          { id: 'departments', label: 'Departments', icon: Building2 },
-          { id: 'team', label: 'Team Members', icon: Users },
-          { id: 'income', label: 'Department Income', icon: Building2 },
-          { id: 'incentives', label: 'Incentive Section', icon: SlidersHorizontal },
-          // the demo pipeline: demo lengths, BA products, the headline metric (20270316000100)
-          { id: 'demo-setup', label: 'Demo setup', icon: SlidersHorizontal },
-          // demo performance by the headline metric and the language gap report (20270318000100)
-          { id: 'demo-performance', label: 'Demo performance', icon: LineChart },
-          // every quotation of the company; the MD decides the discounts of a CEO's own quotations (20270315000100)
-          { id: 'quotations', label: 'Quotations', icon: FileText },
-          // wallet credits (bonus, adjustment, refund) and the wallet report (20270207000100); the Super Admin has no wallet of their own
-          { id: 'wallet-admin', label: 'Wallet', icon: Wallet },
-          // each department's Team Leads and members, their figures and approvals (read only: the Team Leads and the Department Heads decide)
-          { id: 'performance', label: 'Performance Management', icon: LineChart },
-          { id: 'top-performers', label: 'Top Performers & Rankings', icon: Trophy },
-          { id: 'report-performance', label: 'Reports & Performance', icon: FileBarChart },
-          { id: 'reports', label: 'Business Reports', icon: BarChart3 }
-        ]
-      },
-      // AI Studio: the Super Admin is its Department Head; the entry opens AI Studio's own workspace (a button there brings the Super Admin back)
-      { label: 'AI Studio', items: [{ id: 'ai-studio', label: 'AI Studio', icon: Sparkles }] },
-      // Dashboard Explorer: what every position sees, with demonstration data (separate from Team Members and account management)
-      { label: 'Management', items: [{ id: 'dashboard-explorer', label: 'Dashboard Explorer', icon: Eye }] },
-      { label: 'Governance', items: [{ id: 'security', label: 'Security & Audit Logs', icon: ShieldCheck }] },
-      { label: 'Automations', items: [{ id: 'lead-whatsapp', label: 'Lead Welcome WhatsApp', icon: MessageCircle }, { id: 'lead-tags', label: 'Lead tags', icon: Tag }, { id: 'crocodial', label: 'Crocodial Integration', icon: PhoneCall }, { id: 'crocodial-activity', label: 'Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'Crocodial Leads', icon: PhoneCall }, { id: 'crocodial-demos', label: 'Demos from Crocodial', icon: PhoneCall }] },
-      {
-        label: 'Communication',
-        items: [
-          { ...CHAT_NAV, badge: chatUnread },
-          { id: 'notifications', label: 'Notification Center', icon: Bell },
-          // attendance reminders: who can receive them, what the scheduler and the push services did (20270126000200)
-          { id: 'notification-health', label: 'Notification Health', icon: Activity },
-          // providers, senders, CC/BCC rules and the delivery of every e-mail (20270201000100)
-          { id: 'email', label: 'Email Management', icon: AtSign }
-        ]
-      }
-    ],
-    [chatUnread]
-  );
+  // the approved menu (project 4, superAdminNav.ts): workspaces with tabs and five phone tabs
+  const menu = useMemo(() => superAdminMenu({ chatUnread }), [chatUnread]);
+  const current = workspaceOfPage(menu, page);
+  const select = (next: Page) => {
+    // the menu opens Team Members on the directory (the header button opens the Add tab)
+    if (next === 'team' && page !== 'team') setTeamTab(t => ({ tab: 'members', n: t.n }));
+    setPage(next);
+  };
 
   if (page === 'ai-studio') {
     return (
@@ -126,13 +90,11 @@ export const SuperAdminDashboard: React.FC = () => {
       reminders="meetings"
       wallet={false}
       ariaLabel="Managing Director navigation"
-      groups={groups}
-      active={page}
-      onSelect={id => {
-        // the menu entry opens Team Members on the directory (the header button opens the Add tab)
-        if (id === 'team' && page !== 'team') setTeamTab(t => ({ tab: 'members', n: t.n }));
-        setPage(id as Page);
-      }}
+      groups={toShellGroups(menu)}
+      active={current?.id ?? page}
+      onSelect={id => select(pageOfNav(menu, id, 'overview') as Page)}
+      mobileTabs={mobileTabItems(menu, page)}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: user?.name || 'Managing Director', role: 'Managing Director' }}
       onSignOut={() => void logout()}
       wide={page === 'overview' || page === 'security' || page === 'reports' || page === 'income' || page === 'incentives' || page === 'top-performers' || page === 'report-performance' || page === 'performance' || page === 'team' || page === 'notification-health' || page === 'email' || page === 'dashboard-explorer'}
@@ -147,6 +109,10 @@ export const SuperAdminDashboard: React.FC = () => {
         </>
       }
     >
+      {current && current.tabs.length > 1 && page !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => select(id as Page)}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+      )}
       {page === 'overview' && <CompanyOverview onOpenDepartment={slug => selectDepartment(slug as never)} />}
       {page === 'departments' && (
         <div className="space-y-6">
@@ -179,7 +145,6 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'crocodial' && <CrocodialAdminPage />}
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'crocodial-leads' && <CrocodialLeadsPage title="Crocodial Leads" defaultScope="ALL" />}
-      {page === 'crocodial-demos' && <CrocodialDemoRequests title="Demos from Crocodial" />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage />}
       {page === 'email' && <Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}><EmailManagement /></Suspense>}

@@ -58,3 +58,15 @@ Run `supabase/migrations/20261103000100_order_tax_basis.sql` in the Supabase SQL
 ## Tests
 
 `npm run test:unit` (calculation, PDF, delivery), `npm run test:db` (section 30-37 of `invoices_test.sql`), `npm run test:api`, and the browser test `supabase/tests/e2e/run-invoices.sh` (Sales form without GST, Accounts choosing the GST, a paid invoice after a part payment, a phone-sized builder). New cases: `supabase/tests/paid_invoices_test.sql` and the "paid-only" block of `api_integration.test.ts`.
+
+
+## Create Invoice from recorded payments (UAT SALES-011, migration `20270406000300_payments_invoice_selection.sql`)
+
+- **Generate invoice** beside a verified payment is unchanged: one invoice for that payment.
+- **Create Invoice** (on the customer, under Payment confirmation) lists the customer's **verified payments without an invoice**. Accounts ticks one or several and **one**
+  invoice is made for all of them (a customer who pays in parts but wants a single invoice). Nothing that was not received can be invoiced; the existing cap (all invoices
+  together may not be worth more than the verified money) applies. `accounts_issue_payments_invoice(uuid[], jsonb)`; API `POST /accounts/payments-invoice {paymentIds, customer?}`.
+- A payment is on at most one invoice (`payment_invoices` keeps its key on the payment; the old unique key on the invoice was dropped so an invoice may cover several payments).
+  Asking again with the same selection returns the same invoice; a selection that is partly invoiced is refused. **Cancelling** such an invoice frees all its payments.
+- The free-form builder on the customer and on the Invoices page is limited to *additional* invoices (add-ons start from Business Verification). Invoices of the agreed
+  services are created from the recorded payments. (The database function `accounts_issue_invoice` itself is unchanged: this rule is enforced by the screens and by the new function.)

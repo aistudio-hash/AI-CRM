@@ -1,7 +1,6 @@
-// Browser test of the Crocodial Leads page, "Demos to assign" and the owner-login tools (20270403000100..300): the leads page sends its
-// filters and sort to the server and shows the status chips, the table on a desktop and cards on a phone; the Team Lead assigns a demo
-// (Business Associate, time, Telecaller change needs a reason); the Super Admin adds a user found in records and moves a mapping after a
-// before / after preview.
+// Browser test of the Crocodial Leads page and the owner-login tools (20270417000100..200): the leads page sends its filters and sort to the
+// server and shows the status chips, the table on a desktop and cards on a phone; the Super Admin adds a user found in records and moves a
+// mapping after a before / after preview. (The design's "demos from Crocodial" was left out: staging's Demo Ready hand-over does that job.)
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
@@ -28,7 +27,7 @@ const bundle = built.outputFiles[0].text;
 const now = new Date().toISOString();
 const CONN = 'cccccccc-0000-4000-8000-000000000001', MP = 'dddddddd-0000-4000-8000-000000000001';
 const SUP = 'aaaaaaaa-0000-4000-8000-000000000002', TC = 'aaaaaaaa-0000-4000-8000-000000000003', TC2 = 'aaaaaaaa-0000-4000-8000-000000000004', BA = 'aaaaaaaa-0000-4000-8000-000000000005';
-const REQ = 'rrrrrrrr-0000-4000-8000-000000000001', MAP = 'mmmmmmmm-0000-4000-8000-000000000001';
+const MAP = 'mmmmmmmm-0000-4000-8000-000000000001';
 const lead = (id, name, status, calls) => ({ id, connectionId: CONN, name, company: `${name} Co`, city: 'Pune', email: null, status, source: null, phone: 'XXXXXX00' + id,
   called: calls > 0, calls, remarkCount: 1, latestRemark: id === 1 ? 'Call back Monday' : null, products: 'CRM', dealValue: 5000 * id, importBatch: id === 2 ? 'B-17' : null,
   nextFollowupAt: null, followUpDue: false, lastActivityAt: now, createdAt: now, owner: { id: SUP, name: 'Supriya Parab' }, crocodialOwner: 'Owner', ownerFromCreator: false });
@@ -36,11 +35,6 @@ const leadsAnswer = q => ({ enabled: true, scope: q.scope ?? 'TEAM', scopes: ['M
   statusCounts: [{ status: 'Interested', count: 1 }, { status: 'New', count: 1 }], importBatches: ['B-17'], products: ['CRM'],
   owners: [{ id: SUP, name: 'Supriya Parab' }, { id: TC, name: 'Telecaller' }], page: Number(q.page ?? 1), pageSize: Number(q.pageSize ?? 25), sort: q.sort, dir: q.dir,
   lastSyncAt: now, items: [lead(1, 'Asha', 'Interested', 2), lead(2, 'Bharat', 'New', 0)] });
-const request = { id: REQ, connectionId: CONN, leadId: 10, status: 'OPEN', seenAt: now, backlog: true,
-  lead: { name: 'Demo Client', company: 'Demo Co', city: null, email: null, products: 'CRM', phone: 'XXXXXX0010', crocodialStatus: 'Demo Scheduled' },
-  latestRemark: 'Wants a demo on Friday', department: { id: MP, name: 'M Pillar' }, telecaller: { id: TC, name: 'Telecaller' }, telecallerCrocodialId: 900,
-  creditedTelecaller: { id: TC, name: 'Telecaller' }, overrideReason: null, routedTo: null, demo: null, customerId: null, assignedAt: null, closedAt: null,
-  closeReason: null, crocodialNotUpdated: false, crocodialUpdatedAt: null, canAct: true };
 const overview = {
   rollout: [{ departmentId: MP, departmentName: 'M Pillar', departmentSlug: 'mpillar', division: 'SALES', allowed: true, note: null, updatedAt: now }],
   connections: [{ id: CONN, name: 'M Pillar', externalAccountLabel: 'M pillar corporation', credentialRef: 'CROCODIAL_TOKEN_MPILLAR', credentialConfigured: true, enabled: true,
@@ -63,9 +57,6 @@ function api(req, res, body) {
   const q = Object.fromEntries(u.searchParams);
   calls.push({ method: req.method, path: p, body, q });
   if (p === '/crocodial/leads-v2') return ok(res, leadsAnswer(q));
-  if (p === '/crocodial/demo-requests') return ok(res, { counts: { open: 1, assigned: 0, closed: 0, notUpdated: 2, all: 3 }, total: 1, page: 1, pageSize: 25, items: q.tab === 'OPEN' || !q.tab ? [request] : [] });
-  if (p === `/crocodial/demo-requests/${REQ}/options`) return ok(res, { businessAssociates: [{ id: BA, name: 'Associate', teamName: 'Sales' }], telecallers: [{ id: TC, name: 'Telecaller' }, { id: TC2, name: 'Telecaller Two' }], services: [] });
-  if (p === `/crocodial/demo-requests/${REQ}/assign`) return ok(res, { ...request, status: 'ASSIGNED' });
   if (p === '/crocodial/admin') return ok(res, overview);
   if (p === '/crocodial/sync') return ok(res, []);
   if (p === '/crocodial/connection-health') return ok(res, { server: { runtime: 'x', platform: 'x', environment: 'x', deployment: 'v', host: 'h' }, connections: [] });
@@ -76,7 +67,6 @@ function api(req, res, body) {
     overview.externalEmployees.push({ connectionId: CONN, externalId: 340, name: 'Owner', isActive: true, branchIds: [], lastSeenAt: now, missingSince: null, mappingStatus: null });
     return ok(res, { added: true });
   }
-  if (p === `/crocodial/connections/${CONN}/demo-statuses`) return ok(res, { connectionId: CONN, mapped: [], seen: [{ status: 'demo scheduled', count: 3 }, { status: 'new', count: 40 }] });
   if (p === `/crocodial/mappings/${MAP}/move`) return ok(res, { mappingId: MAP, person: { id: SUP, name: 'Supriya Parab' }, period: { from: '2026-11-01T00:00:00Z', to: now },
     fromUser: { externalId: 371, name: 'Someone Else', counts: counts(4, 1) }, toUser: { externalId: 340, name: 'Owner', unlisted: true, counts: counts(52, 52) },
     personBefore: counts(4, 1), personAfter: counts(52, 52), weeksToRecalculate: 2, applied: !!body?.apply });
@@ -146,29 +136,6 @@ try {
   const width = await phone.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 390, 'no sideways scrolling on a phone', width);
 
-  // ---- demos to assign
-  const tl = await browser.newPage({ viewport: { width: 1280, height: 900 } });
-  tl.on('pageerror', e => errors.push(String(e)));
-  await tl.goto(base);
-  await tl.evaluate(() => window.mount('demos'));
-  await tl.getByTestId('croc-demo-request').waitFor();
-  check(await tl.getByText('Wants a demo on Friday').isVisible(), 'a request shows the lead, the Telecaller and the latest remark');
-  check(await tl.getByTestId('croc-demo-not-updated').isVisible(), 'the Team Lead sees how many finished demos are not updated in Crocodial');
-  await tl.getByRole('button', { name: 'Assign' }).click();
-  const dlg = tl.getByTestId('croc-demo-assign');
-  await dlg.getByLabel('Business Associate', { exact: true }).selectOption(BA);
-  await dlg.getByLabel('Telecaller credited').selectOption(TC2);
-  await dlg.getByRole('button', { name: 'Schedule demo' }).click();
-  await tl.waitForTimeout(200);
-  check(await dlg.getByLabel(/Why another Telecaller/).isVisible() && await dlg.getByLabel(/Why another Telecaller/).evaluate(el => !el.checkValidity()), 'changing the Telecaller asks why (required)');
-  check(!last(`/crocodial/demo-requests/${REQ}/assign`), 'nothing is sent without the reason');
-  await dlg.getByLabel(/Why another Telecaller/).fill('She booked it on the owner login');
-  await shot(tl, 'demo-assign');
-  await dlg.getByRole('button', { name: 'Schedule demo' }).click();
-  await tl.getByText('Demo scheduled. The Business Associate and the Telecaller are told.').waitFor();
-  const a = last(`/crocodial/demo-requests/${REQ}/assign`).body;
-  check(a.businessAssociate === BA && a.telecaller === TC2 && a.overrideReason === 'She booked it on the owner login' && !isNaN(Date.parse(a.startsAt)), 'the assignment is sent with the reason', a);
-
   // ---- the Super Admin: a user found in records, moving a mapping with history
   const sa = await browser.newPage({ viewport: { width: 1280, height: 900 } });
   sa.on('pageerror', e => errors.push(String(e)));
@@ -181,7 +148,6 @@ try {
   await owner.getByRole('button', { name: 'Add to the list' }).click();
   await sa.getByText('In the list').waitFor();
   check(last(`/crocodial/connections/${CONN}/unlisted-users`, 'POST')?.body?.externalEmployeeId === 340, 'it is added to the list (after confirming)');
-  check(await sa.getByLabel('Demo step for demo scheduled').isVisible(), 'the statuses seen on leads can be mapped to demo steps');
   await sa.getByRole('button', { name: 'Move' }).click();
   const mv = sa.getByTestId('croc-move-mapping');
   await mv.getByLabel('Move to').selectOption('340');

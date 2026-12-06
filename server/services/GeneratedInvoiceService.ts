@@ -1,6 +1,6 @@
 import type { AgreementReviewItem, InvoiceSeriesRow, InvoiceSeriesSetResult, ClientDocumentUrl, GeneratedInvoice, Invoice, InvoicePrefill, InvoiceRunResult, PaymentInvoiceBilling, PaymentInvoiceOutcome, InvoiceStage, InvoiceStep, InvoiceWhatsAppDispatch, InvoiceWhatsAppResult, InvoiceWhatsAppSettings, OrderSummary } from '../../shared/contracts.js';
 import { invoiceDate, rs, toPaise } from '../../shared/invoiceCalc.js';
-import { agreementBasisSchema, invoiceSeriesSetSchema, generatedInvoiceIssueSchema, invoiceConfirmPaymentSchema, invoiceCancelSchema, invoiceDeliverSchema, invoiceFileQuerySchema, invoicePrefillQuerySchema, paymentInvoiceInputSchema, invoiceWhatsAppRequestSchema, invoiceWhatsAppSettingsSchema, uuidSchema } from '../../shared/validation.js';
+import { agreementBasisSchema, invoiceSeriesSetSchema, generatedInvoiceIssueSchema, invoiceConfirmPaymentSchema, invoiceCancelSchema, invoiceDeliverSchema, invoiceFileQuerySchema, invoicePrefillQuerySchema, paymentInvoiceInputSchema, paymentsInvoiceInputSchema, invoiceWhatsAppRequestSchema, invoiceWhatsAppSettingsSchema, uuidSchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { sendInvoiceEmail } from '../invoices/mailer.js';
@@ -146,6 +146,14 @@ export class GeneratedInvoiceService {
     const issued = await this.repo.issueForPayment(id, input.customer ?? null);
     const run = await this.runStage(issued.id, 'PAID');
     return { status: issued.replayed ? 'EXISTS' : 'CREATED', invoiceId: issued.id, number: issued.number, steps: run.steps, message: null, paymentId: id };
+  }
+
+  /** "Create Invoice": ONE paid invoice for the selected recorded payments (several payments of a customer who wants a single invoice). Same delivery as any paid invoice. */
+  async invoiceForPayments(body: unknown): Promise<PaymentInvoiceOutcome> {
+    const input = parse(paymentsInvoiceInputSchema, body ?? {});
+    const issued = await this.repo.issueForPayments(input.paymentIds, input.customer ?? null);
+    const run = await this.runStage(issued.id, 'PAID');
+    return { status: issued.replayed ? 'EXISTS' : 'CREATED', invoiceId: issued.id, number: issued.number, steps: run.steps, message: null, paymentId: input.paymentIds[0] };
   }
 
   /** Before "Generate invoice": which billing details are there and which are missing, so the screen asks for them once. */

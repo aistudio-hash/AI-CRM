@@ -10,6 +10,8 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import http from 'node:http';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -36,6 +38,11 @@ const api = async (who, method, path, body) => {
   const j = await r.json();
   if (!j.success) throw new Error(`${method} ${path} ${JSON.stringify(j)}`);
   return j.data;
+};
+// the status and body of a call that may be refused
+const apiRaw = async (who, method, path, body) => {
+  const r = await fetch(BASE + '/api/v1' + path, { method, headers: { authorization: `Bearer ${sign({ sub: who, role: 'authenticated' })}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+  return { status: r.status, body: await r.json() };
 };
 
 const browser = await chromium.launch(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : { executablePath: '/opt/pw-browsers/chromium-1194/chrome-linux/chrome' }).catch(async () => chromium.launch());
@@ -68,19 +75,40 @@ const login = async (email, viewport, ready) => {
   return p;
 };
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
+// the Sales dashboard's menu since pull request 1.1 (src/components/business-associate/baNav.ts): an old page name -> [menu entry, tab]
+const SALES_MENU = {
+  'Dashboard': ['Home'], 'Lead Pipeline': ['Demos', 'Board'], 'Assigned Leads': ['Demos', 'All handovers'], 'Demo Management': ['Demos', 'To schedule'],
+  'Demo Schedule': ['Demos', 'Scheduled'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
+  'Tasks & Follow-ups': ['Customer follow-ups'], 'Delivery Queue': ['Service delivery'], 'Notification Center': ['Notifications'], 'My Languages': ['Demo languages']
+};
+const openMenu = async p => { if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); } };
+const openTab = async (p, entry, tab) => { if (tab) await p.getByRole('tablist', { name: `${entry} sections` }).getByRole('tab', { name: tab, exact: true }).click(); };
+// the Sales Department Head's (pull request 1.3) and the Telecaller's (1.2) new menus: an old entry -> [workspace, tab]
+const HEAD_MENU = { 'Team Members & Access': ['Team'], 'Service Prices': ['Sales settings', 'Service prices'] };
+const TC_MENU = { 'Leads': ['My leads'] };
+const MENUS = [[/\/business-associate\/dashboard\//, SALES_MENU], [/\/sales-head\//, HEAD_MENU], [/\/telecaller\/dashboard\//, TC_MENU]];
 const menu = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await navItem(p, label).click();
+  const map = MENUS.find(([re]) => re.test(p.url()))?.[1];
+  // any other dashboard (the Department Head's has no address of its own): the shared map (it opens the phone menu itself)
+  if (!map || !map[label]) return openPage(p, label);
+  await openMenu(p);
+  let [entry, tab] = map[label];
+  // a Sales Executive has no Project scope entry: theirs is a tab of Demos
+  if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Demos', 'Project scope'];
+  await navItem(p, entry).click();
+  await openTab(p, entry, tab);
 };
-// the Leads group of the Business Associate sidebar: Leads, Potential, Customer onboarding, Part payments
+// the Sales pipeline workspace (the old Leads group): Leads, Potential customers, Onboarding, Payment status
+const PIPE = { 'Leads': 'Leads', 'Potential': 'Potential customers', 'Customer onboarding': 'Onboarding', 'Part payments': 'Payment status' };
 const pipeStep = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  if (!(await p.locator('#nav-sub-leads-group').count())) await navItem(p, 'Leads').click();
-  await p.locator('#nav-sub-leads-group button', { hasText: new RegExp(`^${label}$`) }).click();
+  await openMenu(p);
+  await navItem(p, 'Sales pipeline').click();
+  await openTab(p, 'Sales pipeline', PIPE[label] === 'Leads' ? null : PIPE[label]);
 };
+const menuTexts = async p => (await p.locator('aside nav button').allInnerTexts()).map(s => s.split('\n')[0].trim());
 const text = p => p.locator('main').innerText();
 const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).innerText());
+const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).first().innerText());
 
 
 const styleOf = async p => { await p.waitForSelector('main .bg-white.rounded-2xl.border, main h1', { timeout: 20000 }); await p.waitForSelector('main .bg-white.rounded-2xl.border', { timeout: 20000 }).catch(() => {}); return p.evaluate(() => {
@@ -204,34 +232,37 @@ await t1.close();
 // ------------------------------------------------------------------ 3. the Business Associate: Home and Tasks
 const b1 = await login('ba.one@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(b1.url()), 'routing: a Business Associate lands on the Business Associate dashboard', b1.url());
-const nav = (await b1.locator('aside nav button').allInnerTexts()).map(s => s.trim());
-await expect(nav.join('|') === 'Dashboard|Leads|My Customers|Tasks & Follow-ups|My Tasks|Field Visit|Calendar|BA Tasks|Quotation|Demo Schedule|Scope of Project|Subscriptions|Invoices|Delivery Queue|Chat|Notification Center|Raise an Issue|Settings', 'sidebar: the unified Sales menu (Overview, Sales & Leads, Business Associate, Subscriptions & Services, Communication, Account) - every page once', nav);
+const nav = await menuTexts(b1);
+await expect(nav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Sales pipeline|Demos|Crocodial|My tasks|Quotations|Project scope|Customers|Customer follow-ups|Field visits|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Demo languages|Chat|Notifications|Raise an issue|Settings',
+  'sidebar: the Business Associate menu (pull request 1.1): workspaces, each once', nav);
 const baDesign = await styleOf(b1);
 await expect(sameDesign(baDesign, refDesign, ['page', 'sidebar', 'active', 'inactive', 'header', 'title', 'card']), 'design: the page background, sidebar, active menu item, header, page title and cards are the Department Head dashboard\'s', { baDesign, refDesign });
 await expect(baDesign.primary && refDesign.primary && sameDesign(baDesign, refDesign, ['primary']), 'design: the primary button is the Department Head dashboard\'s (colour, radius, height)', { baDesign: baDesign.primary, refDesign: refDesign.primary });
 await expect(await b1.locator('header').getByRole('button', { name: 'Sign out' }).count() === 1, 'the Sign out button is in the top bar');
-await b1.getByTestId('stat-assigned-contacts').waitFor({ timeout: 15000 });
-await expect(Number(await b1.getByTestId('stat-assigned-contacts').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
+await b1.getByTestId('stat-assigned-leads').waitFor({ timeout: 15000 });
+// (Home shows "Upcoming Demos" twice, its own card and the shared metrics panel's, so the test id is not unique: on staging too)
+await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').first().innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
 await expect(/Meera Kapoor/.test(await text(b1)) && /Converted by Tele One/.test(await text(b1)), 'Home: recent activity shows the hand-over');
 const quick = (await b1.locator('section[aria-label="Quick actions"] button').allInnerTexts()).map(s => s.trim());
-await expect(quick.join('|') === 'Open BA Tasks|Add Lead|Generate Quotation|Schedule Demo|Generate Scope of Project', 'Home: the five quick actions', quick);
+await expect(quick.join('|') === 'Open Lead Pipeline|Add Lead|Generate Quotation|Schedule Demo|Generate Scope of Project', 'Home: the five quick actions', quick);
 await b1.screenshot({ path: `${OUT}/ba-3-home.png`, fullPage: true });
 
-await menu(b1, 'BA Tasks');
+await menu(b1, 'Lead Pipeline');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 15000 });
 const heads = (await b1.locator('thead th').allInnerTexts()).map(s => s.trim().toLowerCase());
-await expect(heads.join('|') === 'contact name|company/business name|phone number|email|lead source|assigned telecaller|assigned date|business associate|requirement status|next follow-up|actions', 'Tasks: the eleven required columns', heads);
-const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim());
-await expect(tabs.join('|') === 'All Contacts|New|In Progress|Quotation Pending|Demo Scheduled|Scope of Project Pending|Completed', 'Tasks: the seven filters', tabs);
+await expect(heads.join('|') === 'business|contact|category|location|temperature|stage|telecaller|assigned|last contacted|research|follow-up|demo|actions', 'Lead Pipeline: the thirteen columns', heads);
+// the page's own filters (not the Demos workspace's tabs above the page, pull request 1.1)
+const tabs = (await b1.getByRole('tab').allInnerTexts()).map(s => s.replace(/\s*\d+$/, '').trim()).filter(t => !['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Project scope'].includes(t));
+await expect(tabs.join('|') === 'All assigned|Hot|Mediocre|Cold|Newly assigned|Contact pending|Research pending|Research completed|Demo scheduled|Follow-up required|Converted', 'Lead Pipeline: the eleven filters', tabs);
 const row = await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).innerText();
-await expect(/Tele One/.test(row) && /Biz One/.test(row) && /Cold call/.test(row) && /New/.test(row), 'Tasks: the row shows the Telecaller, the Business Associate, the source and the status', row);
-await b1.getByRole('tab', { name: /^Completed/ }).click();
-await b1.getByText('No contacts match').waitFor({ timeout: 10000 });
-ok('Tasks: the Completed filter shows an empty state');
-await b1.getByRole('tab', { name: /^All Contacts/ }).click();
-await b1.getByLabel('Search contacts').fill('zzzz');
-await b1.getByText('No contacts match').waitFor({ timeout: 10000 });
-await b1.getByLabel('Search contacts').fill('kapoor');
+await expect(/Tele One/.test(row) && /Newly Assigned/.test(row) && /Not yet/.test(row) && /Pending/.test(row), 'Lead Pipeline: the row shows the Telecaller, the stage, not contacted yet and research pending', row);
+await b1.getByRole('tab', { name: /^Converted/ }).click();
+await b1.getByText('No leads match').waitFor({ timeout: 10000 });
+ok('Lead Pipeline: the Converted filter shows an empty state');
+await b1.getByRole('tab', { name: /^All assigned/ }).click();
+await b1.getByLabel('Search assigned leads').fill('zzzz');
+await b1.getByText('No leads match').waitFor({ timeout: 10000 });
+await b1.getByLabel('Search assigned leads').fill('kapoor');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 10000 });
 ok('Tasks: search');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).click();
@@ -406,7 +437,7 @@ await b1.locator('#sc-client').selectOption(contactId);
 await b1.getByText('Version 1').first().waitFor({ timeout: 10000 });
 await expect(/Version 2/.test(await text(b1)) && /Final/.test(await text(b1)), 'Scope: both versions are listed; the final one is kept');
 await b1.screenshot({ path: `${OUT}/ba-9-scope-versions.png`, fullPage: true });
-await menu(b1, 'BA Tasks');
+await menu(b1, 'Lead Pipeline');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 15000 });
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).click();
 await b1.getByRole('heading', { name: 'Meera Kapoor' }).waitFor();
@@ -468,6 +499,7 @@ await b1.screenshot({ path: `${OUT}/ba-7-leads.png`, fullPage: true });
 // To Accounts, Returned by Accounts and the resubmission: the real Accounts workflow, end to end
 const arunId = await idOf('acc.member@amuwa.com');
 const anita = await api(baOne.id, 'POST', '/pipeline/leads', { name: 'Anita Desai', company: 'Desai Foods', phone: '+91 98200 44444', leadSource: 'Referral', services: [svc[0].code], notes: 'Wants to start this month' });
+await prepareSendToAccounts(q, anita.id);
 await api(baOne.id, 'POST', `/pipeline/customers/${anita.id}/send-to-accounts`, { amount: 25000, note: 'Pays by bank transfer' });
 await b1.reload();
 await b1.locator('[data-testid="lead-scope-tabs"]').waitFor({ timeout: 20000 });
@@ -488,6 +520,7 @@ await b1.locator('tbody tr:visible', { hasText: 'Anita Desai' }).first().waitFor
 const ret = await b1.locator('[data-testid="lead-accounts-RETURNED"]').innerText();
 await expect(/GST number is missing/.test(ret) && /Arun Accounts/.test(ret) && /Returned on/.test(ret) && /Biz One/.test(ret), 'Returned by Accounts: when, by whom, why and who is responsible are shown', ret);
 await b1.screenshot({ path: `${OUT}/ba-7-returned.png`, fullPage: true });
+await prepareSendToAccounts(q, anita.id);
 await api(baOne.id, 'POST', `/pipeline/customers/${anita.id}/send-to-accounts`, { amount: 26000, note: 'GST added' });
 await b1.reload();
 await b1.locator('[data-testid="lead-scope-tabs"]').waitFor({ timeout: 20000 });
@@ -512,8 +545,8 @@ await b1.close();
 
 // ------------------------------------------------------------------ 8. routing and permissions
 const b2 = await login('ba.two@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
-await expect(Number(await b2.getByTestId('stat-assigned-contacts').innerText()) === 0, 'permissions: the other Business Associate has their own (empty) counts');
-await menu(b2, 'BA Tasks');
+await expect(Number(await b2.getByTestId('stat-assigned-leads').innerText()) === 0, 'permissions: the other Business Associate has their own (empty) counts');
+await menu(b2, 'Lead Pipeline');
 await b2.getByText('No contacts have been handed over to you yet').waitFor({ timeout: 10000 }).catch(() => fail('Tasks: no empty state'));
 ok('Tasks: an empty state when nothing has been handed over');
 await b2.goto(`${BASE}/business-associate/dashboard/${baOne.id}`);
@@ -539,26 +572,30 @@ await rahul.waitForFunction(() => location.pathname.startsWith('/business-associ
 ok('routing: the old /team-member/dashboard address of a Sales member redirects to the unified dashboard');
 await rahul.close();
 
-// ------------------------------------------------------------------ 8b. a Sales member works as a Business Associate from the Sales Team Member dashboard
+// ------------------------------------------------------------------ 8b. a Sales member keeps the hand-overs they already hold, and receives no new ones (20270411000200)
 const rahulId = await idOf('rahul@amuwa.com');
 const sunita = await mkLead('Sunita Rao', 'INTERESTED', [svc[0].code]);
-const handed = await api(tele.id, 'POST', `/telecaller/leads/${sunita.id}/convert`, { assigneeId: rahulId, note: 'Please call today' });
-await expect(handed.assigneeName === 'Rahul' || !!handed.contactId, 'Sales member: a Telecaller hands a contact to a Sales member', handed);
+const refused = await apiRaw(tele.id, 'POST', `/telecaller/leads/${sunita.id}/convert`, { assigneeId: rahulId, note: 'Please call today' });
+await expect(refused.status === 422 || refused.status === 400, 'Sales member: a Telecaller can no longer hand a contact to a Sales member (only Business Associates give demos)', refused);
+// a hand-over the Sales member received before the rule (made in the database, as it was then)
+await q(`insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by, handover_note)
+         select $1, p.department_id, p.team_id, $2, p.id, $2, 'Please call today' from profiles p where p.id = $3`, [sunita.id, tele.id, rahulId]);
 const sm = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(sm.url()), 'Sales member: lands on the unified Sales dashboard (the Business Associate dashboard)', sm.url());
-const smNav = (await sm.locator('aside nav button').allInnerTexts()).map(t => t.trim());
-await expect(smNav.join('|') === 'Dashboard|Leads|My Customers|Tasks & Follow-ups|My Tasks|Field Visit|Calendar|BA Tasks|Quotation|Demo Schedule|Scope of Project|Subscriptions|Invoices|Delivery Queue|Chat|Notification Center|Raise an Issue|Settings', 'Sales member: the one menu has the Sales Team Member pages and the Business Associate pages, each once', smNav);
-await expect((await sm.locator('aside nav button').filter({ hasText: /^Home$/ }).count()) === 0 && (await sm.locator('aside nav button').filter({ hasText: /^My Leads$/ }).count()) === 0, 'Sales member: no second Home and no second Leads entry');
-await menu(sm, 'BA Tasks');
-await sm.locator('tbody tr:visible, main ul li:visible', { hasText: 'Sunita Rao' }).first().waitFor({ timeout: 15000 }).catch(() => fail('Sales member: the contact handed to them is not in BA Tasks'));
+const smNav = await menuTexts(sm);
+await expect(smNav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Field visits|Sales pipeline|Demos|Crocodial|My tasks|Customers|Customer follow-ups|Quotations|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Chat|Notifications|Raise an issue|Settings',
+  'Sales member who holds a hand-over: the field-focused menu, with Demos (pull request 1.1)', smNav);
+await expect(smNav.filter(t => t === 'Home').length === 1 && !smNav.includes('My Leads') && !smNav.includes('Demo languages'), 'Sales member: one Home, no second Leads entry, no Demo languages');
+await menu(sm, 'Lead Pipeline');
+await sm.locator('tbody tr:visible, main ul li:visible', { hasText: 'Sunita Rao' }).first().waitFor({ timeout: 15000 }).catch(() => fail('Sales member: the contact handed to them is not in Assigned Leads'));
 await expect(!(await text(sm)).includes('Meera Kapoor'), 'Sales member: sees only their own contacts (not a Business Associate\'s)');
 await sm.screenshot({ path: `${OUT}/ba-8b-sales-member-contacts.png`, fullPage: true });
 // the Sales member's own pipeline is untouched: a lead created there appears in Leads, once, and the Lead -> Potential -> Customer onboarding -> Part payments steps are all in the menu
 const pipeLead = await api(rahulId, 'POST', '/pipeline/leads', { name: 'Pipeline Pal', company: 'Pal Co', phone: '+91 98200 33333', leadSource: 'Instagram', services: [svc[0].code] });
 await expect(!!pipeLead.id, 'Pipeline: a Sales member creates a lead', pipeLead);
 await pipeStep(sm, 'Leads');
-const steps = (await sm.locator('#nav-sub-leads-group button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
-await expect(JSON.stringify(steps) === JSON.stringify(['Leads', 'Potential', 'Customer onboarding', 'Part payments']), 'Pipeline: Leads still has Leads, Potential, Customer onboarding and Part payments', steps);
+const steps = (await sm.getByRole('tablist', { name: 'Sales pipeline sections' }).getByRole('tab').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
+await expect(JSON.stringify(steps) === JSON.stringify(['Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'Pipeline: the Sales pipeline has Leads, Potential customers, Onboarding and Payment status', steps);
 await sm.locator('tbody tr:visible, main ul li:visible', { hasText: 'Pipeline Pal' }).first().waitFor({ timeout: 15000 }).catch(() => fail('Pipeline: the new lead is not in Leads'));
 await expect((await q(`select count(*)::int n from customers where name = 'Pipeline Pal'`))[0].n === 1, 'Pipeline: exactly one record exists for the lead');
 await expect((await q(`select count(*)::int n from ba_contacts c join customers l on l.id = c.lead_id where l.name = 'Pipeline Pal'`))[0].n === 0, 'Pipeline: the lead is not turned into a Business Associate contact by itself');
@@ -597,7 +634,7 @@ await leadPage.close();
 const ph = await login('ba.one@amuwa.com', { width: 390, height: 844 }, 'text=Quick actions');
 const noSideways = async label => expect(await ph.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `phone: no sideways scrolling on ${label}`);
 await noSideways('Home');
-await menu(ph, 'BA Tasks'); await ph.locator('ul li').first().waitFor({ timeout: 10000 }); await noSideways('BA Tasks');
+await menu(ph, 'Lead Pipeline'); await ph.locator('ul li').first().waitFor({ timeout: 10000 }); await noSideways('Lead Pipeline');
 await pipeStep(ph, 'Leads'); await ph.getByRole('heading', { name: 'Leads' }).first().waitFor({ timeout: 10000 }); await noSideways('Leads');
 await menu(ph, 'Quotation'); await ph.getByRole('heading', { name: 'Quotation' }).first().waitFor({ timeout: 10000 }); await noSideways('Quotation');
 await ph.screenshot({ path: `${OUT}/ba-10-phone-quotation.png`, fullPage: true });
@@ -610,7 +647,7 @@ await ph.close();
 const tb = await login('ba.one@amuwa.com', { width: 820, height: 1180 }, 'text=Quick actions');
 const tabletOk = async label => expect(await tb.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `tablet: no sideways scrolling on ${label}`);
 await tabletOk('Home');
-for (const [label, ready] of [['BA Tasks', 'tbody tr:visible, main ul li:visible'], ['Leads', 'tbody tr:visible, main ul li:visible'], ['Quotation', 'tbody tr:visible, main ul li:visible'], ['Demo Schedule', 'text=Demo Schedule'], ['Scope of Project', '#sc-client']]) {
+for (const [label, ready] of [['Lead Pipeline', 'tbody tr:visible, main ul li:visible'], ['Leads', 'tbody tr:visible, main ul li:visible'], ['Quotation', 'tbody tr:visible, main ul li:visible'], ['Demo Schedule', 'text=Demo Schedule'], ['Scope of Project', '#sc-client']]) {
   if (label === 'Leads') await pipeStep(tb, 'Leads'); else await menu(tb, label);
   await tb.waitForSelector(ready, { timeout: 15000 });
   await tabletOk(label);

@@ -39,7 +39,7 @@ export function useLeadScopeCounts() {
 
 export const LeadScopeTabs: React.FC<{ scope: LeadScope; onChange: (s: LeadScope) => void; counts: LeadScopeCounts | null }> = ({ scope, onChange, counts }) => (
   <div role="tablist" aria-label="Lead filter" className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" data-testid="lead-scope-tabs">
-    {LEAD_SCOPES.map(s => {
+    {LEAD_SCOPES.filter(s => !(s === 'DEPARTMENT' && counts?.departmentView === false)).map(s => {
       const on = scope === s;
       const n = counts ? counts[COUNT_KEY[s]] : null;
       return (

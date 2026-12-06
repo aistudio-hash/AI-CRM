@@ -12,9 +12,12 @@ import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
-import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption, CrocodialLeadsV2, CrocodialUnlistedUser, CrocodialMappingMove, CrocodialDemoStatuses, CrocodialDemoRole, CrocodialDemoTab, CrocodialDemoRequestList, CrocodialDemoRequestOptions, CrocodialDemoRequest } from '../../../shared/contracts';
+import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption, CrocodialLeadsV2, CrocodialUnlistedUser, CrocodialMappingMove } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
+import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
+import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
+import type { FieldLeadQuickInput } from '../../../shared/validation';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -24,7 +27,7 @@ import type {
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
-  BaAssignee, BaClientResearch, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
+  BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
@@ -44,6 +47,8 @@ import type {
   FieldVisitLeadList,
   FieldVisitOverview,
   LeadVisit,
+  LeadVisitPhoto,
+  LeadVisitPhotoTicket,
   LeadVisitList,
   SalesVisitAssignee,
   VisitPriority,
@@ -206,7 +211,7 @@ import type { BusinessOrdersQuery, BusinessReportQuery, BusinessTransactionsQuer
 import type { HrAwardDetail, HrAwardOptions, HrAwardsOverview } from '../../../shared/contracts';
 import type { AwardNominateInput } from '../../../shared/validation';
 import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTemplateContent, OfferTemplateFile, OfferTemplateHistory, OfferTemplateList, OfferTemplateVersion } from '../../../shared/contracts';
-import type { RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
+import type { PaymentProof, PaymentProofUploadTicket, RechargeCustomer, RechargeInvoice, RechargeInvoicePlan, RechargeRmPerformance, RechargeSendResult, RechargeUploadTicket, SupportRecharge, SupportRechargeList } from '../../../shared/contracts';
 import { requireSupabase } from '../../services/supabaseClient';
 import { api } from './client';
 
@@ -376,8 +381,6 @@ export const pipelineApi = {
   assignToTeamMember: (id: string, memberId: string, note?: string | null) =>
     api.post<null>(`/pipeline/customers/${id}/handover/team-member`, { memberId, note: note || null }),
   backOut: (id: string, reason?: string | null) => api.post<PipelineCustomer>(`/pipeline/customers/${id}/back-out`, { reason: reason || null }),
-  startOnboarding: (id: string, body: { amountReceived: number; paymentMethod: PaymentMethod; targetHandoverDate?: string | null }) =>
-    api.post<PipelineCustomer>(`/pipeline/customers/${id}/start-onboarding`, body),
   updateOnboarding: (id: string, body: { targetHandoverDate: string | null }) =>
     api.patch<PipelineCustomer>(`/pipeline/customers/${id}/onboarding`, body),
   handoffInfo: (id: string) => api.get<OnboardingHandoffInfo>(`/pipeline/customers/${id}/handoff`),
@@ -397,6 +400,12 @@ export const pipelineApi = {
   conversations: (id: string) => api.get<Conversation[]>(`/pipeline/customers/${id}/conversations`),
   addConversation: (id: string, note: string) => api.post<Conversation[]>(`/pipeline/customers/${id}/conversations`, { note }),
   updateConversation: (conversationId: string, note: string) => api.patch<null>(`/pipeline/conversations/${conversationId}`, { note }),
+  paymentProofs: (customerId: string) => api.get<PaymentProof[]>(`/pipeline/customers/${customerId}/payment-proofs`),
+  beginPaymentProof: (customerId: string, body: { fileName: string; mimeType: string; sizeBytes: number; paymentId?: string | null }) =>
+    api.post<PaymentProofUploadTicket>(`/pipeline/customers/${customerId}/payment-proofs`, body),
+  completePaymentProof: (id: string) => api.post<{ id: string; name: string; mime: string; size: number }>(`/pipeline/payment-proofs/${id}/complete`, {}),
+  abortPaymentProof: (id: string) => api.post<null>(`/pipeline/payment-proofs/${id}/abort`, {}),
+  paymentProofUrl: (id: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/pipeline/payment-proofs/${id}/url`, { action }),
   sendToAccounts: (id: string, body: { amount: number; note?: string | null }) =>
     api.post<PipelineCustomer>(`/pipeline/customers/${id}/send-to-accounts`, { amount: body.amount, note: body.note || null }),
   paymentOverview: (id: string) => api.get<PaymentOverview>(`/pipeline/customers/${id}/payment-overview`),
@@ -526,6 +535,7 @@ export const generatedInvoicesApi = {
   confirmPayment: (id: string, body: { method?: PaymentMethod | null; reference?: string | null; note?: string | null; paidOn?: string | null; amount?: string | null; requestId?: string }) =>
     api.post<InvoiceRunResult>(`/accounts/generated-invoices/${id}/confirm-payment`, body),
   /** The paid invoice of one verified payment (also the retry when the automatic one could not be made). Idempotent. */
+  invoiceForPayments: (paymentIds: string[], body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>('/accounts/payments-invoice', { paymentIds, ...body }),
   invoiceForPayment: (paymentId: string, body: { customer?: Record<string, string | undefined> } = {}) => api.post<PaymentInvoiceOutcome>(`/accounts/payments/${paymentId}/invoice`, body),
   /** Which billing details the payment's invoice has and which the customer record lacks (address, state). */
   paymentInvoiceBilling: (paymentId: string) => api.get<PaymentInvoiceBilling>(`/accounts/payments/${paymentId}/invoice-billing`),
@@ -743,6 +753,19 @@ export const fieldVisitApi = {
   complete: (id: string, body: { status: 'COMPLETED' | 'FOLLOW_UP_REQUIRED'; outcome: string; notes?: string | null; requirements?: string | null; nextSteps?: string | null; followUpDate?: string | null }) =>
     api.post<LeadVisit>(`/field-visits/${id}/complete`, body),
   cancel: (id: string, reason?: string | null) => api.post<LeadVisit>(`/field-visits/${id}/cancel`, { reason: reason || null }),
+  /** The device position for a visit started without it (a visit needs its location and a photo before it can be completed). */
+  recordLocation: (id: string, body: { latitude: number; longitude: number; accuracyMeters?: number | null }) => api.post<LeadVisit>(`/field-visits/${id}/location`, body),
+  photoBegin: (id: string, body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>(`/field-visits/${id}/photos`, body),
+  photoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/photos/${photoId}/complete`, {}),
+  photoAbort: (photoId: string) => api.post<null>(`/field-visits/photos/${photoId}/abort`, {}),
+  photoUrl: (photoId: string) => api.get<ClientDocumentUrl>(`/field-visits/photos/${photoId}/url`, { action: 'view' }),
+  // quick field lead capture (20270412000100): the card or banner photo first, then the lead
+  leadPhotoBegin: (body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>('/field-visits/lead-photos', body),
+  leadPhotoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/lead-photos/${photoId}/complete`, {}),
+  leadPhotoAbort: (photoId: string) => api.post<null>(`/field-visits/lead-photos/${photoId}/abort`, {}),
+  quickLead: (body: FieldLeadQuickInput) => api.post<FieldLeadQuickResult>('/field-visits/quick-leads', body),
+  myAddedLeads: (q: { status?: 'PENDING' | 'ASSIGNED' | 'ALL'; page?: number; pageSize?: number } = {}) => api.get<FieldLeadMyAddedList>('/field-visits/my-added-leads', q),
+  leadPhotoUrl: (leadId: string) => api.get<ClientDocumentUrl>(`/field-visits/quick-leads/${leadId}/photo-url`),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
   cancelAssignment: (leadId: string) => api.delete<{ id: string; leadId: string }>(`/field-visits/assignments/${leadId}`),
@@ -855,11 +878,14 @@ export const businessAssociateApi = {
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
-  contacts: (q: { search?: string; stage?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
+  contacts: (q: { search?: string; stage?: string; filter?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
   contact: (id: string) => api.get<BaContactDetail>(`/ba/contacts/${id}`),
   updateContact: (id: string, body: { requirements?: string | null; profile?: Record<string, string>; nextFollowUp?: string | null; stage?: string }) => api.patch<BaContactDetail>(`/ba/contacts/${id}`, body),
   addNote: (id: string, note: string) => api.post<{ ok: true }>(`/ba/contacts/${id}/notes`, { note }),
-  reassign: (id: string, assigneeId: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId }),
+  logContact: (id: string, channel: string, note?: string) => api.post<BaContactDetail>(`/ba/contacts/${id}/contact-log`, { channel, note: note || undefined }),
+  reassign: (id: string, assigneeId: string, reason?: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId, reason: reason || undefined }),
+  // the open hand-overs Sales Executives still hold, for the managers who may move them (20270411000200)
+  heldBySalesExecutives: () => api.get<BaHeldHandover[]>('/ba/held-by-sales-executives'),
   prices: () => api.get<ServicePrice[]>('/ba/prices'),
   savePrice: (code: string, body: { unitLabel: string; unitPrice: number; gstRate: number; maxDiscountPct: number; isActive: boolean }) => api.post<{ serviceCode: string }>(`/ba/prices/${code}`, body),
   quotations: (contactId?: string) => api.get<BaQuotationRow[]>('/ba/quotations', { contactId }),
@@ -882,6 +908,14 @@ export const businessAssociateApi = {
   aiScope: (id: string, body: { section?: string; instructions?: string }) => api.post<BaScope>(`/ba/scope/${id}/ai`, body),
   research: (contactId: string) => api.get<BaClientResearch | null>(`/ba/contacts/${contactId}/research`),
   runResearch: (contactId: string, force = false) => api.post<BaClientResearch>(`/ba/contacts/${contactId}/research`, force ? { force: true } : {}),
+  digitalProfile: (contactId: string) => api.get<BaDigitalProfile | null>(`/ba/contacts/${contactId}/digital-profile`),
+  runDigitalProfile: (contactId: string, website?: string) => api.post<BaDigitalProfile>(`/ba/contacts/${contactId}/digital-profile`, website ? { website } : {}),
+  researchStatus: (contactId: string) => api.get<BaResearchStatus>(`/ba/contacts/${contactId}/research-job`),
+  requestResearch: (contactId: string) => api.post<BaResearchJob>(`/ba/contacts/${contactId}/research-job`, {}),
+  retryResearch: (contactId: string) => api.post<BaResearchJob>(`/ba/contacts/${contactId}/research-job/retry`, {}),
+  cancelResearch: (contactId: string) => api.delete<BaResearchJob>(`/ba/contacts/${contactId}/research-job`),
+  researchPitch: (contactId: string) => api.get<BaResearchPitch | null>(`/ba/contacts/${contactId}/research-pitch`),
+  saveResearchPitch: (contactId: string, reportId: string | null, body: string) => api.patch<BaResearchPitch>(`/ba/contacts/${contactId}/research-pitch`, { reportId, body }),
   reviewScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/review`),
   finalizeScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/finalize`),
   scopeFile: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/ba/scope/${id}/file`, { action }),
@@ -1223,7 +1257,7 @@ export const leadUploadApi = {
 };
 
 /** The lead welcome WhatsApp ("our services", once when a lead first reaches a sales person). */
-/** (20270403000200) The Crocodial Leads page's filters (the server and the database check them). */
+/** (20270417000200) The Crocodial Leads page's filters (the server and the database check them). */
 export interface CrocodialLeadsV2Query {
   scope?: 'MINE' | 'TEAM' | 'DEPARTMENT' | 'ALL'; profile?: string; department?: string; owner?: string; search?: string; status?: string;
   created?: 'TODAY' | 'YESTERDAY' | '7D' | '30D' | 'THIS_MONTH' | 'ALL' | 'CUSTOM'; from?: string; to?: string; importBatch?: string; product?: string;
@@ -1268,25 +1302,15 @@ export const crocodialApi = {
   activity: (q: { profileId?: string; from?: string; to?: string } = {}) => api.get<CrocodialActivity>('/crocodial/activity', { ...q }),
   leads: (q: { profileId?: string; search?: string; filter?: 'ALL' | 'NEVER_CALLED' | 'FOLLOW_UP_DUE'; page?: number; pageSize?: number } = {}) =>
     api.get<CrocodialLeads>('/crocodial/leads', { ...q }),
-  /** (20270403000200) The Crocodial Leads page: filters, counts, sorting and paging in the database, scoped by role. */
+  /** (20270417000200) The Crocodial Leads page: filters, counts, sorting and paging in the database, scoped by role. */
   leadsV2: (q: CrocodialLeadsV2Query = {}) => api.get<CrocodialLeadsV2>('/crocodial/leads-v2', { ...q }),
-  // (20270403000100) users found in records (the owner login), moving a mapping with history, the lead owner fallback
+  // (20270417000100) users found in records (the owner login), moving a mapping with history, the lead owner fallback
   unlistedUsers: (connectionId: string) => api.get<CrocodialUnlistedUser[]>(`/crocodial/connections/${connectionId}/unlisted-users`),
   linkUnlistedUser: (connectionId: string, body: { externalEmployeeId: number; profileId: string | null; departmentId: string }) =>
     api.post<CrocodialMapping | { added: true }>(`/crocodial/connections/${connectionId}/unlisted-users`, body),
   moveMapping: (mappingId: string, body: { toExternalEmployeeId: number; reason?: string; apply?: boolean }) =>
     api.post<CrocodialMappingMove>(`/crocodial/mappings/${mappingId}/move`, body),
   setOwnerFallback: (connectionId: string, on: boolean) => api.post<{ connectionId: string; leadOwnerFallback: boolean }>(`/crocodial/connections/${connectionId}/owner-fallback`, { on }),
-  // (20270403000300) demos from Crocodial
-  demoStatuses: (connectionId: string) => api.get<CrocodialDemoStatuses>(`/crocodial/connections/${connectionId}/demo-statuses`),
-  setDemoStatus: (connectionId: string, status: string, role: CrocodialDemoRole | null) =>
-    api.post<CrocodialDemoStatuses>(`/crocodial/connections/${connectionId}/demo-statuses`, { status, role }),
-  demoRequests: (q: { tab?: CrocodialDemoTab; department?: string; page?: number; pageSize?: number } = {}) => api.get<CrocodialDemoRequestList>('/crocodial/demo-requests', { ...q }),
-  demoRequestOptions: (id: string) => api.get<CrocodialDemoRequestOptions>(`/crocodial/demo-requests/${id}/options`),
-  assignDemoRequest: (id: string, body: { businessAssociate: string; startsAt: string; durationMinutes?: number; mode?: 'ONLINE' | 'IN_PERSON'; location?: string;
-    meetingLink?: string; note?: string; service?: string; telecaller?: string; overrideReason?: string }) =>
-    api.post<CrocodialDemoRequest>(`/crocodial/demo-requests/${id}/assign`, body),
-  dismissDemoRequest: (id: string, reason: string) => api.post<CrocodialDemoRequest>(`/crocodial/demo-requests/${id}/dismiss`, { reason }),
   refreshCapabilities: () => api.get<CrocodialRefreshCapabilities>('/crocodial/refresh-capabilities'),
   refresh: (scope: CrocodialRefreshScope, departmentId?: string) =>
     api.post<CrocodialRefreshRequest>('/crocodial/refresh', departmentId ? { scope, departmentId } : { scope }),
@@ -1300,6 +1324,9 @@ export const crocodialApi = {
   setLeadImport: (connectionId: string, departmentId: string, mode: 'OFF' | 'PREVIEW' | 'IMPORT') => api.post<{ mode: string }>(`/crocodial/connections/${connectionId}/lead-import`, { departmentId, mode }),
   /** Map a Crocodial status to a lead tag (tagId), to Ignore (ignore: true) or to nothing (null, false: the mapping is removed). Always send both. */
   setStatusMappingTag: (connectionId: string, status: string, tagId: string | null, ignore: boolean) => api.post<{ status: string; tagId: string | null; ignored: boolean }>(`/crocodial/connections/${connectionId}/status-mappings`, { status, tagId, ignore }),
+  // Demo Ready -> Business Associate (20270413000100)
+  demoReady: (connectionId: string) => api.get<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`),
+  setDemoReady: (connectionId: string, body: { mode: CrocodialDemoReadyMode; statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`, body),
   resolveLeadLink: (id: string, action: 'LINK' | 'IGNORE' | 'RETRY' | 'RELEASE_OVERRIDE', customerId?: string) => api.post<{ id: string; status: string }>(`/crocodial/lead-links/${id}/resolve`, customerId ? { action, customerId } : { action }),
   leadActivity: (customerId: string) => api.get<CrocodialLeadActivity>(`/crocodial/lead-activity/${customerId}`),
   teamLeads: (q: { departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamLeads>('/crocodial/team-leads', { ...q }),

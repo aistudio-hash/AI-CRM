@@ -32,7 +32,7 @@ begin
 end $$;
 set role authenticated;
 select test.login('tm_a');
-select start_customer_onboarding(id, 0, 'UPI', null) from au;
+select test.start_onboarding(id, 0, 'UPI', null) from au;
 
 -- Website: only a real web address is accepted
 select test.must_fail($$select save_onboarding_entry((select id from au where name = 'site'), 'WA_WEBSITE_URL', 'a')$$, 'a single letter is not a website', 'Enter the website address');

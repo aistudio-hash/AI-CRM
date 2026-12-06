@@ -1,0 +1,2 @@
+# hash-checked copy (vendor/cq-provenance.json): keep its bytes, including its mixed line endings
+research-worker/vendor/cq-engine.mjs -text

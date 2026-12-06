@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, Eye, MapPinned, Search, UserCheck } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, Eye, MapPinned, Search, UserCheck } from 'lucide-react';
 import { SALES_LEAD_FILTERS, type SalesTeamPerson, type SalesLeadDetail, type SalesLeadFilter, type SalesLeadList, type SalesLeadRow } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { toast } from '../feedback/AppFeedback';
@@ -14,7 +14,7 @@ import type { SalesHeadNavigate } from './SalesHeadDashboard';
 import { Paged } from '../common/Paged';
 
 const FILTER_LABEL: Record<SalesLeadFilter, string> = {
-  ALL: 'All Leads', HOT: 'Hot Leads', WARM: 'Warm Leads', COLD: 'Cold Leads', UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', FOLLOW_UP: 'Follow-up Required', CONVERTED: 'Converted'
+  ALL: 'All Leads', HOT: 'Hot Leads', WARM: 'Mediocre Leads', COLD: 'Cold Leads', UNASSIGNED: 'Unassigned', ASSIGNED: 'Assigned', FOLLOW_UP: 'Follow-up Required', CONVERTED: 'Converted'
 };
 const COUNT_KEY: Record<SalesLeadFilter, keyof SalesLeadList['counts']> = {
   ALL: 'all', HOT: 'hot', WARM: 'warm', COLD: 'cold', UNASSIGNED: 'unassigned', ASSIGNED: 'assigned', FOLLOW_UP: 'followUp', CONVERTED: 'converted'
@@ -35,7 +35,7 @@ const Conversion: React.FC<{ row: SalesLeadRow }> = ({ row }) =>
   );
 
 /** Lead List: the leads of the Sales teams (and the enquiries nobody has taken), searchable, filterable and sortable. */
-export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate }> = ({ initialFilter }) => {
+export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate; onBack?: () => void }> = ({ initialFilter, onBack }) => {
   const [filter, setFilter] = useState<SalesLeadFilter>(isFilter(initialFilter) ? initialFilter : 'ALL');
   const [search, setSearch] = useState('');
   const query = useDebounced(search, 300);
@@ -80,6 +80,11 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate 
   const counts = data?.counts;
   return (
     <div className="space-y-5">
+      {onBack && (
+        <button type="button" className={tcBtn.secondary} onClick={onBack} data-testid="lead-list-back">
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Dashboard
+        </button>
+      )}
       <PageTitle title="Lead List" subtitle="Every lead of the Sales teams: who owns it, how warm it is and when it was last followed up." />
       {error && <ErrorBanner message={error} onRetry={load} />}
 

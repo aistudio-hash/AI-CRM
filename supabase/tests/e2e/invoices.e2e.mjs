@@ -6,6 +6,8 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -67,10 +69,8 @@ const login = async (email, viewport, ready) => {
   return p;
 };
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await navItem(p, label).click();
-};
+// the new menus: supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab
+const menu = (p, label) => openPage(p, label);
 const text = p => p.locator('main').innerText();
 const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 
@@ -83,6 +83,7 @@ const bd = p => p.locator('[role=dialog]').last();
 // 1. Sales: Send to Accounts asks for the amount and a note, nothing about GST
 const sales = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'nav button');
 await menu(sales, 'My Leads').catch(() => {});
+await prepareSendToAccounts(q, lead); // Ready to buy + an uploaded payment proof (the upload itself goes to file storage)
 await sales.getByText('Meera Joshi').first().click();
 await sales.getByRole('button', { name: 'Send to Accounts' }).first().click();
 const dlg = sales.getByRole('dialog');

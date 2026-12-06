@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -70,10 +71,12 @@ const login = async (email, viewport, ready) => {
   return p;
 };
 const menuLabels = p => p.locator('aside nav button').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ').trim()));
-const page = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await p.locator('aside nav button').filter({ hasText: new RegExp(`^\\s*${label}\\s*$`) }).first().click();
-};
+// the new menus (pull requests 1.1–1.4): a page is a tab of a workspace; supabase/tests/e2e/menuMap.mjs turns the old entry into it
+const page = (p, label) => openPage(p, label);
+// what sticks out past the right edge (the first six), for the sideways-scrolling checks
+const wideOnes = p => p.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1 && e.getBoundingClientRect().width > 0)
+  .slice(0, 6).map(e => `${e.tagName.toLowerCase()}${e.getAttribute('data-testid') ? '#' + e.getAttribute('data-testid') : ''}.${String(e.className).slice(0, 60)} → ${Math.round(e.getBoundingClientRect().right)}`));
+const tabsOf = (p, workspace) => p.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab').allInnerTexts();
 const text = p => p.locator('main').innerText();
 
 // A minimal .xlsx (a real zip) with the given rows, written for the test.
@@ -122,23 +125,23 @@ const sh = await login('sales.head@amuwa.com', { width: 1440, height: 900 }, 'as
 await sh.waitForURL(/\/sales-head\/dashboard\//, { timeout: 15000 }).catch(() => fail('the Sales head did not land on /sales-head/dashboard/…: ' + sh.url()));
 ok('the Sales Department Head opens the Sales Department Head dashboard');
 let labels = await menuLabels(sh);
-const expectedTop = ['Attendance', 'Overview', 'Leads', 'Sheet Upload', 'My Leads', 'Field Visits', 'Assign Task', 'Daily Tasks', 'Performance Management', 'Top Performers & Rankings', 'Department Income', 'Sales Reports', 'Daily Reports', 'Telecaller Sheets', 'Service Prices', 'Client Notices', 'Team Members & Access', 'Raise an Issue', 'Chat', 'Notification Center'];
-await expect(JSON.stringify(labels.filter(l => expectedTop.includes(l))) === JSON.stringify(expectedTop) && labels.length === expectedTop.length, 'the menu is in the agreed order', labels);
-await sh.locator('aside nav button').filter({ hasText: /^\s*Leads\s*$/ }).first().click();
-labels = await menuLabels(sh);
-const li = labels.indexOf('Leads');
-await expect(labels[li + 1] === 'Lead List' && labels[li + 2] === 'Lead Assign' && labels[li + 3] === 'Sheet Upload', 'Leads opens Lead List and Lead Assign; Sheet Upload follows', labels);
+const expectedTop = ['Home', 'Sales pipeline', 'Lead assignment', 'Field visits', 'Demos', 'Quotations', 'Team tasks', 'Team', 'Reports and income', 'Sales settings', 'Chat', 'Notifications', 'Raise an issue'];
+await expect(JSON.stringify(labels.filter(l => expectedTop.includes(l))) === JSON.stringify(expectedTop), 'the menu is in the agreed order (pull request 1.3)', labels);
+await page(sh, 'Lead Assign');
+const assignTabs = await tabsOf(sh, 'Lead assignment');
+await expect(JSON.stringify(assignTabs) === JSON.stringify(['Import leads', 'Field leads waiting', 'Calling lists']), 'Lead assignment: Import leads (Lead Assign and Sheet Upload in one), Field leads waiting, Calling lists', assignTabs);
+await page(sh, 'Overview');
 await expect(/Sales overview/i.test(await text(sh)), 'Overview is the first page');
 await sh.screenshot({ path: `${OUT}/sh-1-overview.png`, fullPage: true });
 
 const dhPage = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
 const dhLabels = await menuLabels(dhPage);
-await expect(dhLabels.includes('Assign') && dhLabels.includes('Team Activity') && !dhLabels.includes('Lead Assign') && !dhLabels.includes('Leads'), 'the Support Department Head keeps the Department Head dashboard, unchanged', dhLabels);
+await expect(dhLabels.includes('Team tasks') && dhLabels.includes('Support desk') && !dhLabels.includes('Lead assignment') && !dhLabels.includes('Sales pipeline'), 'the Support Department Head keeps the Department Head dashboard, unchanged', dhLabels);
 await dhPage.goto(BASE + `/sales-head/dashboard/${head.id}`);
 await until(async () => !/\/sales-head\//.test(dhPage.url())) || await fail('the Support head could open the Sales head URL: ' + dhPage.url());
 await dhPage.locator('aside nav button').first().waitFor({ timeout: 15000 });
 const dhAgain = await menuLabels(dhPage);
-await expect(!/\/sales-head\//.test(dhPage.url()) && dhAgain.includes('Assign') && !dhAgain.includes('Lead Assign'), 'and cannot open the Sales Department Head URL (sent back to their own dashboard)', { url: dhPage.url(), dhAgain });
+await expect(!/\/sales-head\//.test(dhPage.url()) && dhAgain.includes('Team tasks') && !dhAgain.includes('Lead assignment'), 'and cannot open the Sales Department Head URL (sent back to their own dashboard)', { url: dhPage.url(), dhAgain });
 await dhPage.context().close();
 
 // ------------------------------------------------------------------ 2. Overview
@@ -201,7 +204,7 @@ await sh.getByText(/Choose an Excel \(\.xlsx, \.xls\) or CSV file/).first().wait
 ok('Lead Assign: a file named .xls that is no workbook is refused with what to do');
 // the Telecaller sees the contacts in their Tasks
 const tele = await login('apurva.tele@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
-await tele.locator('aside nav button').filter({ hasText: /^\s*Tasks\s*$/ }).first().click();
+await openPage(tele, 'Tasks');   // the Telecaller's Calling lists (pull request 1.2)
 await tele.getByText('Anil Kumar').first().waitFor({ timeout: 20000 }).catch(() => fail('the Telecaller does not see the contact in their Tasks'));
 ok('the Telecaller sees the contacts in their own Tasks');
 await tele.context().close();
@@ -258,8 +261,7 @@ await sh.screenshot({ path: `${OUT}/sh-2c-failed-rows.png` });
 await sh.keyboard.press('Escape');
 // the leads where the people work: the member's and the Team Lead's own dashboards
 const rahulPage = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
-await rahulPage.locator('aside nav button').filter({ hasText: /^\s*Leads\s*$/ }).first().click();
-if (!(await rahulPage.getByText('Kiran Upload').count())) await rahulPage.locator('aside nav button').filter({ hasText: /^\s*Leads\s*$/ }).last().click();
+await openPage(rahulPage, 'Leads');   // Sales pipeline › Leads (pull request 1.1)
 // his own leads (the department's other leads stay read-only under "Department Leads", as for every lead)
 await rahulPage.locator('main').getByRole('button', { name: /^My Leads/ }).first().click().catch(() => rahulPage.locator('main').getByRole('tab', { name: /^My Leads/ }).first().click());
 await rahulPage.getByText('Kiran Upload').first().waitFor({ timeout: 20000 }).catch(() => fail('Rahul does not see the uploaded lead in his own leads'));
@@ -267,13 +269,24 @@ const mine = await rahulPage.locator('main').innerText();
 await expect(/Lata Upload/.test(mine) && !/Mehta, Uday|Contact person 1\d\d Sharma/.test(mine), 'Sheet Upload: the uploaded leads are under Rahul\'s own leads; the Team Lead\'s and Neha\'s are not his');
 await rahulPage.context().close();
 const tlPage = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
-await tlPage.locator('aside nav button').filter({ hasText: /^\s*My Leads\s*$/ }).first().click();
-await tlPage.locator('aside nav button').filter({ hasText: /^\s*Leads\s*$/ }).last().click();
+await openPage(tlPage, 'My Leads');   // Sales pipeline › My leads (pull request 1.3)
 await tlPage.getByText('Mehta, Uday').first().waitFor({ timeout: 20000 }).catch(() => fail('the Team Lead does not see the uploaded lead in My Leads'));
 ok('Sheet Upload: the Team Lead sees the lead in their own My Leads');
 await tlPage.context().close();
 current = sh;
 
+// SALES-001: the Hot and Cold Leads cards open the Lead List with a way back to the dashboard
+for (const [card, tab] of [['stat-hot-leads', /Hot Leads/], ['stat-cold-leads', /Cold Leads/]]) {
+  await page(sh, 'Overview');
+  await sh.getByTestId(card).click();
+  await sh.getByTestId('lead-list-back').waitFor({ timeout: 15000 }).catch(() => fail(`${card}: the Lead List opened from the card has no back button`));
+  await expect(await sh.getByRole('tab', { name: tab, selected: true }).count() === 1, `${card}: the list opens on its own filter`);
+  await sh.getByTestId('lead-list-back').click();
+  await sh.getByTestId('stat-total-leads').waitFor({ timeout: 15000 }).catch(() => fail(`${card}: Back did not return to the dashboard`));
+  ok(`${card}: Back returns to the dashboard`);
+}
+await page(sh, 'Lead List');
+await expect(await sh.getByTestId('lead-list-back').count() === 0, 'Lead List opened from the menu has no back button (it is the page itself)');
 // ------------------------------------------------------------------ 4. Lead List
 await page(sh, 'Lead List');
 await sh.getByRole('tab', { name: /Hot Leads/ }).waitFor({ timeout: 15000 });
@@ -324,7 +337,12 @@ const taskOptions = await (async () => { await sh.getByRole('button', { name: /N
 await expect(!taskOptions.some(o => /Dina Delivery/.test(o)), 'Daily Tasks: Support Team Leads cannot be chosen', taskOptions);
 
 // ------------------------------------------------------------------ 6. Performance
+// (close the New task form opened just above: it would sit over the menu)
+await sh.keyboard.press('Escape');
+await sh.getByRole('dialog').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
 await page(sh, 'Performance Management');
+// the performance page opens on Scores & Approvals; the people cards are its Sales Performance tab
+await sh.getByRole('tab', { name: 'Sales Performance' }).click();
 await sh.getByRole('button', { name: 'Open Rahul Mehta' }).waitFor({ timeout: 20000 });
 await expect(!/Mohan Member|Rina Rao|Dina Delivery|Tara Consultant/.test(await text(sh)), 'Performance: only Sales people have a card');
 await sh.screenshot({ path: `${OUT}/sh-4-performance.png`, fullPage: true });
@@ -380,9 +398,8 @@ for (const [name, size] of [['tablet', { width: 820, height: 1100 }], ['phone', 
   const p = await login('sales.head@amuwa.com', size, 'main');
   await p.getByTestId('stat-total-leads').waitFor({ timeout: 20000 });
   const overflow = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
-  await expect(overflow <= 1, `${name}: the Overview has no sideways scrolling`, overflow);
-  await page(p, 'Leads').catch(() => {});
-  await p.locator('aside nav button').filter({ hasText: /^\s*Lead List\s*$/ }).first().click();
+  await expect(overflow <= 1, `${name}: the Overview has no sideways scrolling`, overflow <= 1 ? overflow : [overflow, ...(await wideOnes(p))]);
+  await page(p, 'Lead List');
   await p.getByRole('tab', { name: /All Leads/ }).waitFor({ timeout: 15000 });
   const o2 = await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   await expect(o2 <= 1, `${name}: the Lead List has no sideways scrolling`, o2);

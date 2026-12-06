@@ -4,7 +4,7 @@
  * and resumes from its page, one failing resource does not stop the others, a refused token stops the connection, nothing is called
  * without a token, and only the needed fields are kept.
  */
-import { personName, runCrocodialSync, scanDemos, sinceParam, storeExtra, TO_STORE, TO_STORE_EXTRA } from '../../server/crocodial/sync.js';
+import { personName, resumePage, runCrocodialSync, sinceParam, storeExtra, TO_STORE, TO_STORE_EXTRA } from '../../server/crocodial/sync.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -93,7 +93,10 @@ function stubDb(begins: Record<string, any> = {}) {
   const leads = urls.find(u => u.pathname.endsWith('leads'))!;
   check(leads.searchParams.get('updated_since') === '2026-11-19T04:20:00+00:00' && sinceParam('2026-11-19T04:20:00.000Z') === '2026-11-19T04:20:00+00:00',
     'an incremental pull asks for rows updated since the checkpoint (date-time with an offset)');
-  check(urls.find(u => u.pathname.endsWith('call-logs'))!.searchParams.get('page') === '3', 'a pull in progress resumes from its page');
+  // (CROC-05) it re-reads the last page it stored too: rows that left Crocodial's list in between would otherwise slide past unread
+  check(urls.find(u => u.pathname.endsWith('call-logs'))!.searchParams.get('page') === '2', 'a pull in progress resumes one page back (page 3 stopped: reads 2 again)');
+  check(urls.find(u => u.pathname.endsWith('leads'))!.searchParams.get('page') === '1', 'a new pull starts on page 1');
+  check(resumePage(null) === 1 && resumePage(undefined) === 1 && resumePage(1) === 1 && resumePage(2) === 1 && resumePage(10) === 9, 'resume page: never below 1');
   check(!urls.some(u => u.pathname.endsWith('followups')) && r.connections[0].resources.find(x => x.resource === 'followups')!.outcome === 'SKIPPED',
     'a resource another run holds is skipped, not fetched twice');
   check(urls.every(u => u.searchParams.get('per_page') === '500' || u.pathname.endsWith('employees') || u.pathname.endsWith('branches')), 'pages of 500 rows');
@@ -107,14 +110,46 @@ function stubDb(begins: Record<string, any> = {}) {
   const inner = s.db.rpc;
   s.db.rpc = async (fn: string, a: any) => { if (fn === 'croc_sync_due') seen.due.push(a); if (fn === 'croc_sync_begin') seen.begin.push(a); return inner(fn, a); };
   await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
-  check(seen.due[0]?.p_min_interval === '60 minutes', 'a scheduled run asks for connections not synced in the last hour (the default)', seen.due[0]);
+  // the hourly tick must find a connection that was stamped a few seconds AFTER the previous tick due again: the interval asked for is the
+  // setting less half a 5-minute tick, never the whole hour (with the whole hour every second tick was skipped: a sync every two hours)
+  check(seen.due[0]?.p_min_interval === '3450 seconds', 'a scheduled run asks for connections not synced in the last hour, less half a tick (the default)', seen.due[0]);
   check(seen.begin.length > 0 && seen.begin.every(b => 'p_full_every' in b && b.p_full_every === null), 'a scheduled run never asks for a full re-read on its own', seen.begin);
   seen.due.length = 0; seen.begin.length = 0;
   await runCrocodialSync({ db: s.db, env: { ...env, CROCODIAL_SYNC_EVERY_MINUTES: '30' }, fetch: f as any, sleep, minGapMs: 0 });
-  check(seen.due[0]?.p_min_interval === '30 minutes', 'the interval follows CROCODIAL_SYNC_EVERY_MINUTES', seen.due[0]);
+  check(seen.due[0]?.p_min_interval === '1650 seconds', 'the interval follows CROCODIAL_SYNC_EVERY_MINUTES', seen.due[0]);
+  seen.due.length = 0; seen.begin.length = 0;
+  await runCrocodialSync({ db: s.db, env: { ...env, CROCODIAL_SYNC_EVERY_MINUTES: '5' }, fetch: f as any, sleep, minGapMs: 0 });
+  check(seen.due[0]?.p_min_interval === '150 seconds', 'the shortest setting (5 minutes) still leaves a positive interval', seen.due[0]);
   seen.due.length = 0; seen.begin.length = 0;
   await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, connectionId: 'c1' });
   check(seen.begin.length > 0 && seen.begin.every(b => b.p_full_every === '7 days'), 'Sync now still does the weekly full re-read when it is due', seen.begin);
+  // an employee's Refresh reads one connection as well, but never starts the full re-read (it rewrites every row of the account)
+  seen.due.length = 0; seen.begin.length = 0;
+  await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, connectionId: 'c1', context: 'REFRESH' });
+  check(seen.begin.length > 0 && seen.begin.every(b => b.p_full_every === null), 'a Refresh never asks for the full re-read', seen.begin);
+}
+
+// ---------------------------------------------------------------------------- several Admin accounts: side by side, two at a time, each on its own
+{
+  const ids = ['c1', 'c2', 'c3', 'c4', 'c5'];
+  let running = 0;
+  let most = 0;
+  const { f } = crocodial({});
+  const slow = async (url: string) => { running++; most = Math.max(most, running); await new Promise(r => setTimeout(r, 5)); running--; return f(url); };
+  const s = stubDb();
+  const inner = s.db.rpc;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_sync_due') return { data: ids.map(id => ({ id, credentialRef: 'CROCODIAL_TOKEN_MP' })), error: null };
+    // the third account's directory cannot be stored: an unexpected failure of one account
+    if (fn === 'croc_store_directory' && a.p_connection === 'c3') throw new Error('boom');
+    return inner(fn, a);
+  };
+  const r = await runCrocodialSync({ db: s.db, env, fetch: slow as any, sleep, minGapMs: 0, budgetMs: 60_000 });
+  check(r.connections.length === 5 && ids.every(id => r.connections.some(c => c.connectionId === id)), 'every due account is read in one run', r.connections.map(c => c.connectionId));
+  check(most === 2, 'at most two accounts are read at the same time', most);
+  check(r.connections.filter(c => c.health === 'OK').length === 4 && r.connections.find(c => c.connectionId === 'c3')!.health !== 'OK',
+    'one account failing does not stop the others', r.connections.map(c => [c.connectionId, c.health]));
+  check(ids.filter(id => id !== 'c3').every(id => s.finishes.filter(x => x.p_connection === id && x.p_outcome === 'DONE').length === 4), 'each of the other accounts read all four resources');
 }
 {
   let n = 0;
@@ -188,7 +223,7 @@ function stubDb(begins: Record<string, any> = {}) {
   const rm = TO_STORE.remarks.map(TO_STORE.remarks.schema.parse({ id: 7, written_by: { id: 371 }, remark: 'Interested' }));
   check(rm.writtenBy === 371, 'a remark keeps who wrote it');
   check(!TO_STORE['call-logs'].schema.safeParse({ id: 'x' }).success, 'a row without a valid id is refused');
-  // (20270403000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
+  // (20270417000100) the latest remark and the names Crocodial gives the people on a record (for users missing from the employee list)
   const owner = TO_STORE_EXTRA.leads(TO_STORE.leads.schema.parse({ id: 2, assigned_to: { id: 340, name: 'Owner' }, created_by: { id: 340, name: 'Owner' }, latest_remark: 'Demo on Friday' }));
   check(owner.latestRemark === 'Demo on Friday' && owner.assignedToName === 'Owner' && owner.createdByName === 'Owner', 'a lead keeps its latest remark and the people\'s names', owner);
   const call = TO_STORE_EXTRA['call-logs'](TO_STORE['call-logs'].schema.parse({ id: 3, called_by: { id: 340, name: 'Owner' } }));
@@ -197,16 +232,33 @@ function stubDb(begins: Record<string, any> = {}) {
   check(personName({ id: 1, name: { x: 1 } }) === null && personName('Owner') === null, 'a name of another shape is dropped');
 }
 {
-  // the extra store and the demo scan never stop a sync (a database without the migration, or an error)
+  // the extra store never stops a sync (a database without the migration, or an error)
   const missing: any = { rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } }) };
   check(await storeExtra(missing, 'c', 'leads', [{ id: 1 }]) === null, 'no croc_sync_store_extra yet: ignored');
   const broken: any = { rpc: async () => { throw new Error('network'); } };
   check(await storeExtra(broken, 'c', 'leads', [{ id: 1 }]) === 'network', 'an error is returned, not thrown');
-  const scan: any = { rpc: async (fn: string) => (fn === 'croc_demo_scan' ? { data: { opened: 2, cleared: 1, configured: true }, error: null } : { data: null, error: null }) };
-  const r = await scanDemos(scan, 'c');
-  check(r.opened === 2 && r.cleared === 1 && r.configured, 'the demo scan reports what it opened and cleared');
-  const r2 = await scanDemos(missing, 'c');
-  check(r2.opened === 0 && !r2.error, 'no demo scan yet: nothing, no error');
+}
+
+// ---------------------------------------------------------------------------- Demo Ready hand-overs after the reconciliation (20270413000100)
+{
+  const { f } = crocodial({});
+  const s = stubDb();
+  const order: string[] = [];
+  const asked: any[] = [];
+  const inner = s.db.rpc;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_reconcile') { order.push(fn); return { data: { processed: 0, enabled: true }, error: null }; }
+    if (fn === 'croc_demo_ready_process') { order.push(fn); asked.push(a); return { data: { processed: 2, handedOver: 1, preview: 0, waiting: 1, failed: 0, mode: 'ON' }, error: null }; }
+    return inner(fn, a);
+  };
+  const r = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
+  check(JSON.stringify(order) === JSON.stringify(['croc_reconcile', 'croc_demo_ready_process']), 'Demo Ready changes are acted on after the reconciliation (the CRM links exist by then)', order);
+  check(asked[0]?.p_connection === 'c1' && asked[0]?.p_limit > 0, 'for the account just read', asked[0]);
+  check(r.connections[0].demoReady?.handedOver === 1 && r.connections[0].demoReady?.waiting === 1, 'the run summary says what was handed over', r.connections[0].demoReady);
+  // before the migration is run the function does not exist: the sync is not affected
+  s.db.rpc = async (fn: string, a: any) => (fn === 'croc_demo_ready_process' ? { data: null, error: { message: 'Could not find the function public.croc_demo_ready_process', code: 'PGRST202' } } : inner(fn, a));
+  const r2 = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
+  check(r2.connections[0].health === 'OK' && typeof r2.connections[0].demoReady?.error === 'string', 'a missing Demo Ready function never fails the sync', r2.connections[0]);
 }
 
 console.log(`=== ${passed} CROCODIAL SYNC CHECKS PASSED ===`);

@@ -25,8 +25,8 @@ set role authenticated;
 select test.login('tm_a');
 insert into jy select 'A', create_lead('{"name":"Journey Alpha","company":"Alpha Journey Co","email":"alpha.journey@example.com","phone":"9819901001","leadSource":"Walk-in"}', array['WHATSAPP_API_BLUE_TICK', 'AI_CALLING']);
 insert into jy select 'B', create_lead('{"name":"Journey Beta","company":"Beta Journey Co","email":"beta.journey@example.com","phone":"9819901002","leadSource":"Walk-in"}', array['WHATSAPP_API_BLUE_TICK']);
-select send_lead_to_accounts((select id from jy where name = 'A'), 10000, null);
-select send_lead_to_accounts((select id from jy where name = 'B'), 5000, null);
+select test.send_accounts((select id from jy where name = 'A'), 10000, null);
+select test.send_accounts((select id from jy where name = 'B'), 5000, null);
 select test.login('acc_m');
 select accounts_set_order_gst(id, 0) from jy where name in ('A', 'B');
 select accounts_record_payment((select id from jy where name = 'A'), 'PART', 4000, 'UPI', 'JY-A-UPI', null, null, true);
@@ -338,7 +338,7 @@ select test.check((client_onboarding_journey() ->> 'completed')::boolean, 'signi
 \echo '--- 86. Journey: a customer whose services need no Meta verification'
 select test.login('sup_plain');
 insert into jy select 'D', create_lead('{"name":"Journey Direct","company":"Direct Journey Co","email":"direct.journey@example.com","phone":"9819901003","leadSource":"Referral"}', array['DS_META_ADS']);
-select send_lead_to_accounts((select id from jy where name = 'D'), 3000, null);
+select test.send_accounts((select id from jy where name = 'D'), 3000, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from jy where name = 'D'), 0);
 select accounts_record_payment((select id from jy where name = 'D'), 'FULL', 3000, 'CASH', null, null, null, true);

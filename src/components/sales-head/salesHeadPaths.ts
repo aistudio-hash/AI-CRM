@@ -1,7 +1,7 @@
 /** The pages of the Sales Department Head dashboard and their addresses (kept apart from the component so they can be tested without a browser). */
 export type SalesHeadPage =
   | 'overview' | 'operations' | 'leads-list' | 'leads-assign' | 'sheet-upload' | 'my-leads' | 'my-potential' | 'my-onboarding' | 'my-part-payments' | 'tasks' | 'assign-task' | 'performance' | 'top-performers' | 'income' | 'reports' | 'work-reports' | 'telecaller-sheets' | 'service-prices' | 'notices' | 'team' | 'chat' | 'raise-issue' | 'notifications' | 'field-visit-leads' | 'field-tracking' | 'lead-whatsapp' | 'crocodial' | 'crocodial-me' | 'crocodial-leads' | 'work-updates'
-  | 'telecallers' | 'business-associates' | 'my-income' | 'incentive-setup' | 'lead-tags' | 'crocodial-setup' | 'employee-reviews' | 'telecaller-performance' | 'demo-setup' | 'quotations' | 'demo-performance' | 'unified-supervision' | 'crocodial-demos';
+  | 'telecallers' | 'business-associates' | 'my-income' | 'incentive-setup' | 'lead-tags' | 'crocodial-setup' | 'employee-reviews' | 'telecaller-performance' | 'demo-setup' | 'quotations' | 'demo-performance' | 'unified-supervision';
 
 export interface SalesHeadNavigate {
   (page: SalesHeadPage, options?: { filter?: string }): void;
@@ -40,7 +40,6 @@ export const PATHS: Record<SalesHeadPage, string> = {
   crocodial: 'crocodial',
   'crocodial-me': 'crocodial/me',
   'crocodial-leads': 'crocodial/leads',
-  'crocodial-demos': 'crocodial/demos',
   'work-updates': 'work-updates',
   // role-wise sections (migration 20270117000300): the list, and one person's dashboard at <list>/<profile id>
   telecallers: 'telecallers',

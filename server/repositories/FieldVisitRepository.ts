@@ -1,9 +1,26 @@
+import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../shared/contracts.js';
+import type { FieldLeadQuickInput } from '../../shared/validation.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  FieldVisitAssignedList, FieldVisitLeadList, FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitOverview, FieldVisitTelecaller, LeadVisit, LeadVisitList, SalesVisitAssignee,
+  FieldVisitAssignedList, FieldVisitLeadList, FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitOverview, FieldVisitTelecaller, LeadVisit, LeadVisitList, LeadVisitPhoto, SalesVisitAssignee,
   TrackingBoard, TrackingTrail, VisitTrackingState
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
+
+/** A row of lead_visit_photos as the upload / download functions return it. */
+export interface VisitPhotoRow {
+  id: string;
+  /** (not set for the photo of a quick field lead) */
+  visit_id?: string;
+  uploader_id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  status: string;
+  storage_bucket: string;
+  storage_path: string;
+  storage_provider: 'SUPABASE' | 'R2' | null;
+}
 
 /** Field Visit for the Sales employees, and the Sales Department Head's assignments. Who may do what is decided in the database. */
 export class FieldVisitRepository {
@@ -45,6 +62,35 @@ export class FieldVisitRepository {
     });
   }
   cancel(id: string, reason?: string | null) { return this.rpc<LeadVisit>('field_visit_cancel', { p_id: id, p_reason: reason ?? null }); }
+  recordLocation(id: string, i: { latitude: number; longitude: number; accuracyMeters?: number | null }) {
+    return this.rpc<LeadVisit>('field_visit_record_location', { p_id: id, p_lat: i.latitude, p_lng: i.longitude, p_accuracy: i.accuracyMeters ?? null });
+  }
+
+  // the photo of a visit: the database books, confirms and allows the viewing; the API signs the links
+  photoBegin(visitId: string, fileName: string, mime: string, size: number) {
+    return this.rpc<VisitPhotoRow>('field_visit_photo_begin', { p_visit: visitId, p_file_name: fileName, p_mime: mime, p_size: size });
+  }
+  photoPending(id: string) { return this.rpc<VisitPhotoRow>('field_visit_photo_pending', { p_photo: id }); }
+  photoComplete(id: string, size: number, etag: string | null) {
+    return this.rpc<LeadVisitPhoto>('field_visit_photo_complete', { p_photo: id, p_size: size, p_etag: etag });
+  }
+  async photoAbort(id: string) { await this.rpc<null>('field_visit_photo_abort', { p_photo: id }); }
+  photoFile(id: string) { return this.rpc<VisitPhotoRow>('field_visit_photo_download', { p_photo: id }); }
+
+  // ---- quick field lead capture (20270412000100)
+  leadPhotoBegin(fileName: string, mime: string, size: number) { return this.rpc<VisitPhotoRow>('field_lead_photo_begin', { p_file_name: fileName, p_mime: mime, p_size: size }); }
+  leadPhotoPending(id: string) { return this.rpc<VisitPhotoRow>('field_lead_photo_pending', { p_photo: id }); }
+  leadPhotoComplete(id: string, size: number, etag: string | null) { return this.rpc<{ id: string }>('field_lead_photo_complete', { p_photo: id, p_size: size, p_etag: etag }); }
+  async leadPhotoAbort(id: string) { await this.rpc<null>('field_lead_photo_abort', { p_photo: id }); }
+  leadPhotoFile(leadId: string) { return this.rpc<VisitPhotoRow>('field_lead_photo_download', { p_lead: leadId }); }
+  quickLead(i: FieldLeadQuickInput) {
+    const fields = { name: i.name, company: i.company, phone: i.phone, whatsapp: i.whatsapp ?? null, email: i.email ?? null, address: i.address ?? null,
+      businessCategory: i.businessCategory ?? null, notes: i.notes ?? null };
+    return this.rpc<FieldLeadQuickResult>('field_lead_quick_create', { p_fields: fields, p_services: i.services ?? null, p_request: i.clientRequestId, p_photo: i.photoId, p_location: i.location });
+  }
+  myAddedLeads(i: { status: string; page: number; pageSize: number }) {
+    return this.rpc<FieldLeadMyAddedList>('field_lead_my_added', { p_status: i.status, p_page: i.page, p_page_size: i.pageSize });
+  }
 
   assignees() { return this.rpc<SalesVisitAssignee[]>('sales_visit_assignees'); }
   assign(i: { leadId: string; assigneeId: string; priority: string; instructions?: string | null }) {

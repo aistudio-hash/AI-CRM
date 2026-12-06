@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRightLeft, Presentation, UserSearch, X } from 'lucide-react';
-import type { CrocodialAdminOverview, CrocodialDemoRole, CrocodialDemoStatuses, CrocodialExtCounts, CrocodialMapping, CrocodialMappingMove, CrocodialUnlistedUser } from '../../../shared/contracts';
+import { ArrowRightLeft, UserSearch, X } from 'lucide-react';
+import type { CrocodialAdminOverview, CrocodialExtCounts, CrocodialMapping, CrocodialMappingMove, CrocodialUnlistedUser } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 import { confirmAction, toast } from '../feedback/AppFeedback';
@@ -10,7 +10,6 @@ import { confirmAction, toast } from '../feedback/AppFeedback';
  *  - Found in records: Crocodial users that appear on calls, leads, follow-ups or remarks but not in the account's employee list (the
  *    account's owner login, for example), with their record counts; "Add to the list" (then map or move a mapping onto it).
  *  - Lead owner fallback: a lead with no assignee counts as its creator's (switch on only after checking Crocodial does that).
- *  - Demo statuses: which Crocodial status means "Demo scheduled" and which "Demo done" (other departments name them differently).
  * MoveMappingDialog: move an approved mapping to another Crocodial user with its history, after a before / after preview.
  * The database checks who may do each.
  */
@@ -19,13 +18,11 @@ const countLine = (c: CrocodialExtCounts) => `${c.calls} calls (${c.connectedCal
 
 export const CrocodialOwnerTools: React.FC<{ connectionId: string; departmentId: string | null; leadOwnerFallback?: boolean; onChanged: () => void }> = ({ connectionId, departmentId, leadOwnerFallback, onChanged }) => {
   const [users, setUsers] = useState<CrocodialUnlistedUser[] | null>(null);
-  const [demo, setDemo] = useState<CrocodialDemoStatuses | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [fallback, setFallback] = useState(!!leadOwnerFallback);
   const load = useCallback(() => {
     crocodialApi.unlistedUsers(connectionId).then(setUsers).catch(e => setError(errText(e)));
-    crocodialApi.demoStatuses(connectionId).then(setDemo).catch(() => undefined);
   }, [connectionId]);
   useEffect(load, [load]);
   useEffect(() => setFallback(!!leadOwnerFallback), [leadOwnerFallback]);
@@ -46,19 +43,12 @@ export const CrocodialOwnerTools: React.FC<{ connectionId: string; departmentId:
       onChanged();
     } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
   };
-  const setRole = async (status: string, role: CrocodialDemoRole | null) => {
-    setBusy(true);
-    try { setDemo(await crocodialApi.setDemoStatus(connectionId, status, role)); toast.success('Saved.'); } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
-  };
   const toggleFallback = async () => {
     const next = !fallback;
     if (next && !(await confirmAction({ title: 'Count a lead with no assignee as its creator\'s?', description: 'Switch this on only after checking in Crocodial that the owner\'s own leads have no "assigned to".', confirmLabel: 'Switch on' }))) return;
     setBusy(true);
     try { await crocodialApi.setOwnerFallback(connectionId, next); setFallback(next); toast.success(next ? 'Leads with no assignee now count as their creator\'s.' : 'Switched off.'); } catch (e) { toast.error(errText(e)); } finally { setBusy(false); }
   };
-  const roleOf = (s: string) => demo?.mapped.find(m => m.status === s)?.role ?? '';
-  const statuses = Array.from(new Set([...(demo?.seen ?? []).map(s => s.status), ...(demo?.mapped ?? []).map(m => m.status)]));
-
   return (
     <div className="space-y-3" data-testid="croc-owner-tools">
       {error ? <p className="text-xs text-rose-700" role="alert">{error}</p> : null}
@@ -81,22 +71,6 @@ export const CrocodialOwnerTools: React.FC<{ connectionId: string; departmentId:
         <input type="checkbox" checked={fallback} disabled={busy} onChange={() => void toggleFallback()} />
         A lead with no assignee counts as its creator's (the owner login's own leads)
       </label>
-      <div className="space-y-1.5">
-        <p className="text-xs font-bold text-slate-700 flex items-center gap-1.5"><Presentation className="w-3.5 h-3.5" aria-hidden /> Demo statuses</p>
-        <p className="text-[11px] text-slate-500">A lead moved to the "Demo scheduled" status goes to the Telecaller's Team Lead to assign a Business Associate. "Demo done" tells the CRM Crocodial was updated after the demo.</p>
-        {!statuses.length ? <p className="text-xs text-slate-500">No statuses seen yet. Sync first.</p> : null}
-        <div className="grid gap-1.5 sm:grid-cols-2">
-          {statuses.map(s => (
-            <label key={s} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-1.5 text-xs">
-              <span className="truncate">{s} <span className="text-slate-400">{demo?.seen.find(x => x.status === s)?.count ?? 0}</span></span>
-              <select className="border border-slate-200 rounded-md px-1.5 py-1 text-xs bg-white" disabled={busy} value={roleOf(s)}
-                onChange={e => void setRole(s, (e.target.value || null) as CrocodialDemoRole | null)} aria-label={`Demo step for ${s}`}>
-                <option value="">—</option><option value="DEMO_SCHEDULED">Demo scheduled</option><option value="DEMO_DONE">Demo done</option>
-              </select>
-            </label>
-          ))}
-        </div>
-      </div>
     </div>
   );
 };

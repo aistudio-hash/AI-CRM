@@ -1,0 +1,16 @@
+{
+  "name": "amuwa-research-worker",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Local free research worker (Playwright + Chromium). Not part of the CRM app or its Worker bundle.",
+  "type": "module",
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "worker": "node --env-file=../.env.local src/worker.mjs",
+    "worker:once": "node --env-file=../.env.local src/worker.mjs --once",
+    "test": "node test/guard.test.mjs && node test/probe.test.mjs && node test/analyze.test.mjs && node test/social.test.mjs && node test/google.test.mjs && node test/egress.test.mjs && node test/competitors.test.mjs && node test/discover.test.mjs && node test/geoapify.test.mjs && node test/cq.test.mjs && node test/reuse.test.mjs && node test/run.test.mjs && node test/worker.test.mjs"
+  }
+}

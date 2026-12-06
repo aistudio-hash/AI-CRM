@@ -1,6 +1,6 @@
 import type { CrocodialCallsPage, CrocodialFilterOption } from '../../shared/contracts.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialLeadsV2, CrocodialUnlistedUser, CrocodialMappingMove, CrocodialDemoStatuses, CrocodialDemoRequestList, CrocodialDemoRequestOptions, CrocodialDemoRequest } from '../../shared/contracts.js';
+import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady, CrocodialLeadsV2, CrocodialUnlistedUser, CrocodialMappingMove } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The Crocodial integration's database functions, called with the signed-in user's own login (the database decides who may do what). */
@@ -67,9 +67,9 @@ export class CrocodialRepository {
   leads(profileId: string | null, search: string | null, filter: string, page: number, pageSize: number) {
     return this.rpc<CrocodialLeads>('croc_leads', { p_profile: profileId, p_search: search, p_filter: filter, p_page: page, p_page_size: pageSize });
   }
-  /** (20270403000200) The Crocodial Leads page: filters, counts, sorting and paging in the database, scoped by role. */
+  /** (20270417000200) The Crocodial Leads page: filters, counts, sorting and paging in the database, scoped by role. */
   leadsV2(filter: Record<string, unknown>) { return this.rpc<CrocodialLeadsV2>('croc_leads_v2', { f: filter }); }
-  // (20270403000100) users found in records, the owner login, moving a mapping with history
+  // (20270417000100) users found in records, the owner login, moving a mapping with history
   unlistedUsers(connectionId: string) { return this.rpc<CrocodialUnlistedUser[]>('croc_unlisted_users', { p_connection: connectionId }); }
   unlistedLink(connectionId: string, externalId: number, profileId: string | null, departmentId: string) {
     return this.rpc<CrocodialMapping | { added: true }>('croc_unlisted_link', { p_connection: connectionId, p_external: externalId, p_profile: profileId, p_department: departmentId });
@@ -78,15 +78,6 @@ export class CrocodialRepository {
     return this.rpc<CrocodialMappingMove>('croc_mapping_move', { p_mapping: id, p_to_external: toExternal, p_reason: reason, p_apply: apply });
   }
   ownerFallbackSet(connectionId: string, on: boolean) { return this.rpc<{ connectionId: string; leadOwnerFallback: boolean }>('croc_lead_owner_fallback_set', { p_connection: connectionId, p_on: on }); }
-  // (20270403000300) demos from Crocodial
-  demoStatuses(connectionId: string) { return this.rpc<CrocodialDemoStatuses>('croc_demo_statuses', { p_connection: connectionId }); }
-  demoStatusSet(connectionId: string, status: string, role: string | null) {
-    return this.rpc<CrocodialDemoStatuses>('croc_demo_status_set', { p_connection: connectionId, p_status: status, p_role: role });
-  }
-  demoRequests(filter: Record<string, unknown>) { return this.rpc<CrocodialDemoRequestList>('croc_demo_requests', { f: filter }); }
-  demoRequestOptions(id: string) { return this.rpc<CrocodialDemoRequestOptions>('croc_demo_request_options', { p_id: id }); }
-  demoRequestAssign(id: string, body: Record<string, unknown>) { return this.rpc<CrocodialDemoRequest>('croc_demo_request_assign', { p_id: id, p: body }); }
-  demoRequestDismiss(id: string, reason: string) { return this.rpc<CrocodialDemoRequest>('croc_demo_request_dismiss', { p_id: id, p_reason: reason }); }
   teamActivity(from: string | null, to: string | null, departmentId: string | null, teamId: string | null) {
     return this.rpc<CrocodialTeamActivity>('croc_team_activity', { p_from: from, p_to: to, p_department: departmentId, p_team: teamId });
   }
@@ -104,6 +95,9 @@ export class CrocodialRepository {
   statusMappingTagSet(connectionId: string, status: string, tagId: string | null, ignore: boolean) {
     return this.rpc<CrocodialStatusMappingResult>('croc_status_mapping_tag_set', { p_connection: connectionId, p_status: status, p_tag: tagId, p_ignore: ignore });
   }
+  // Demo Ready -> Business Associate (20270413000100): the account's managers only, checked by each function
+  demoReady(connectionId: string) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_get', { p_connection: connectionId }); }
+  demoReadySet(connectionId: string, mode: string, statuses: string[]) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_set', { p_connection: connectionId, p_mode: mode, p_statuses: statuses }); }
   teamLeads(departmentId: string | null, teamId: string | null) { return this.rpc<CrocodialTeamLeads>('croc_team_leads', { p_department: departmentId, p_team: teamId }); }
   leadActivity(customerId: string) { return this.rpc<CrocodialLeadActivity>('croc_lead_activity', { p_customer: customerId }); }
   /** Checks the caller (Super Admin), the connection is on, and the 5-minute limit; records the request. */

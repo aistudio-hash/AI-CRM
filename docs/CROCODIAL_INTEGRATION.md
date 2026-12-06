@@ -886,7 +886,7 @@ Account → Branch → Division are dependent: each level offers only what fits 
 2. **Digitree Infotech (Dtalk Sales)**: add a connection with key name `CROCODIAL_TOKEN_SARIKA`, *Test connection*, read the branch names and ids it discovers, and link the Dtalk branch to the CRM department **D Talk Corporation**, division **Sales** (the department is not called "Digitree Infotech"). Map only users who are not already mapped through the DIVYA connection: the overlap guard refuses a second mapping of the same Crocodial user (*Several Admin accounts*), so Dtalk Sales is never counted twice. The Account overview lists any user or branch both accounts can read.
 3. **Check** with the account overview (branches, users, mapped / unmapped, overlaps), then use the filters above to compare.
 
-## Owner login, the Crocodial Leads page and demos from Crocodial (migrations `20270403000100` to `20270403000300`)
+## Owner login and the Crocodial Leads page (migrations `20270417000100` and `20270417000200`)
 
 Design: `docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md`. Nothing here writes to Crocodial: the Outbound API has no
 endpoint to change a lead or add a remark. Keep the token's **Allow changes** off.
@@ -913,7 +913,8 @@ endpoint to change a lead or add a remark. Keep the token's **Allow changes** of
 
 ### The Crocodial Leads page (`croc_leads_v2`)
 
-- On the Team Lead, Department Head / CEO and Super Admin dashboards (**Crocodial → Crocodial Leads**).
+- On the Team Lead and Department Head / CEO dashboards (**Crocodial → Leads**, or **My leads** for someone with no connected people) and the
+  Super Admin's (**Automations → Crocodial leads**).
 - Filters run in the database over the whole set: search (name, phone digits, company, e-mail, city), status chips with counts, date
   created (Today / Yesterday / 7 days / 30 days / This month / All time / custom), import batch, product, called / not called, from an
   import / direct, person; sorting by lead, status, calls, deal value, last activity, created; 25 / 50 / 100 per page.
@@ -921,36 +922,18 @@ endpoint to change a lead or add a remark. Keep the token's **Allow changes** of
   what the person may use. Phones are masked. On a phone the table is a card list with the filters behind a **Filters** button.
 - The sync also keeps each lead's latest remark (shown on the lead).
 
-### Demos from Crocodial
-
-1. **Set the demo statuses** (Crocodial Integration → a connection → Demo statuses): which Crocodial status means **Demo scheduled** and
-   which **Demo done**. Nothing opens until "Demo scheduled" is set. Other departments name them differently, so this is per connection.
-2. After each leads sync (`croc_demo_scan`), a lead in "Demo scheduled" opens one request in **Demos to assign**, for the Telecaller's direct
-   Team Lead (no Team Lead: the department's Sales Department Head). The Telecaller is the one Crocodial assigned the lead to at that time
-   (choice A). Leads already in "Demo scheduled" when this goes live enter the queue once (marked "from before launch").
-3. The Team Lead **Assigns** a Business Associate of the department, a date and time, online / in person (and optionally a product and a
-   note). The Telecaller is pre-filled; crediting another Telecaller needs a reason, which is recorded. This creates the CRM client from the
-   Crocodial lead (or reuses the linked lead, or the one lead of the department with the same phone), the Business Associate's contact and a
-   demo in the existing demo schedule (`ba_demos`, booked via `CROCODIAL`). The Business Associate and the Telecaller are told.
-   **Dismiss** (with a reason) closes a request that is not a real demo.
-4. **Completing** the demo (COMPLETED with "authorised person attended") pays the existing DEMO_COMPLETED split: the Business Associate's
-   share and the Telecaller's share, which goes to the request's credited Telecaller (not to whoever owns the CRM lead).
-5. When the demo is completed or cancelled, the Telecaller is reminded to update Crocodial ("Mark … as Demo Done", or "update its status").
-   The request shows **Crocodial not updated yet** until a sync sees "Demo done" (or any status other than "Demo scheduled" after a
-   cancellation); the Team Lead sees how many are outstanding. **Pay never waits for this.**
-6. No duplicates: one open request per lead, one demo per request. A closed request's lead comes back only after Crocodial showed it out
-   of "Demo scheduled" and then in it again.
-- Who sees a request: the Telecaller (theirs, read-only, on their home page), the Team Lead it went to and the Telecaller's direct Team
-  Lead, the Business Associate of its demo and their Team Lead, the Department Heads / CEO covering the department, the Super Admin.
+Demos from Crocodial were part of the first design (`docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md` §3) and were
+left out when this work was merged (6 December 2026): the Demo Ready hand-over (`20270413000100`, above) already turns a Crocodial demo
+status into a Business Associate hand-over, and two automations must not act on the same leads.
 
 ### Adding another department
 
-1. Link the department to its Crocodial account. 2. Map the people (and add any user found in records). 3. Set the demo statuses.
-4. Set the demo incentive split.
+1. Link the department to its Crocodial account. 2. Map the people (and add any user found in records). 3. Set its Demo Ready statuses
+(Demo Ready hand-over, above). 4. Set the demo incentive split.
 
 ## Migration to run (Supabase SQL editor)
 
-- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql`, then `20270401000100_crocodial_unified_departments.sql`, then `20270402000100_crocodial_account_filters.sql`, then `20270403000100_crocodial_owner_link.sql`, `20270403000200_crocodial_leads_v2.sql` and `20270403000300_crocodial_demo_requests.sql` (the owner login, the Leads page, demos from Crocodial) (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
+- `supabase/migrations/20270115000100_crocodial_integration.sql`, then `20270115000200_crocodial_sync.sql`, then `20270115000300_crocodial_activity.sql`, then `20270115000400_crocodial_team_activity.sql`, then `20270115000500_crocodial_sync_now_minute.sql`, then `20270116000300_crocodial_count_from.sql`, then `20270116000400_crocodial_leads.sql`, then `20270117000200_crocodial_field_alignment.sql`, then `20270127000100_crocodial_sync_quiet.sql`, then `20270204000100_crocodial_scoped_refresh.sql`, then `20270303000100_sales_ceo_lead_assignment.sql`, then `20270304000100_crocodial_crm_lead_links.sql`, then `20270305000100_lead_tags.sql`, then `20270306000100_crocodial_status_tags.sql`, then `20270307000100_crocodial_ceo_connections.sql`, then `20270321000100_crocodial_branches.sql`, then `20270322000100_lead_call_tag_filters.sql`, then `20270328000100_crocodial_admin_accounts.sql`, then `20270330000100_crocodial_branch_division.sql`, then `20270331000100_crocodial_overlap_guard.sql`, then `20270401000100_crocodial_unified_departments.sql`, then `20270402000100_crocodial_account_filters.sql`, then `20270417000100_crocodial_owner_link.sql` and `20270417000200_crocodial_leads_v2.sql` (the owner login, the Leads page) (the Calls list with each linked lead's tag: see *Filtering leads and calls by tag* in `docs/WABASTORE_SALES_SUPERADMIN.md`)
   - Run them after every earlier migration.
   - It is additive and safe to run twice.
   - It adds the tables (RLS on, no grants), the `croc_*` functions, and the M Pillar Sales rollout row.
@@ -1000,3 +983,71 @@ confirmation, permission and database call is the same, and the CEO's page keeps
   badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
 
 The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.
+
+## Sync schedule, account order and the calls list (migrations `20270407000100`, `20270407000200`)
+
+From the December 2026 architecture audit (`docs/architecture/ARCHITECTURE_AUDIT.md`, CROC-01 to CROC-03, DB-01, DB-02).
+
+- **The hourly sync is hourly.** `croc_sync_due` skips a connection synced within the interval it is given. The server passed the whole
+  setting (60 minutes), but a run stamps its connection a few seconds *after* its tick, so at the next tick the stamp was a few seconds
+  younger than an hour and the connection was "not due yet": every second tick was skipped. The server now passes the setting less half a
+  5-minute tick (`dueInterval` in `server/crocodial/sync.ts`: 3,450 seconds for the default). To see the real gaps on a database: block 17
+  of `supabase/maintenance/performance_diagnostics.sql`.
+- **Two accounts at a time, oldest sync first.** A scheduled run read the accounts one after another, in the order they were created,
+  inside one time budget; with five accounts the last ones were the ones cut off. Each account has its own token and its own rows, so a
+  run now reads two side by side (`CONNECTION_CONCURRENCY`), and `croc_sync_due` returns never-synced accounts first, then the one whose
+  last run is oldest. One account failing still never stops the others.
+- **A Refresh never starts the full re-read.** The weekly full re-read rewrites every stored row of an account. It was started by any
+  read of a single connection, which included an employee's *Sync My Data* / *Sync My Team*; it is now started only by the Super Admin's
+  **Sync now**, as this document always said.
+- **A lead's calls have their index.** Two earlier migrations meant to replace `crocodial_ext_calls_lead` with (connection, lead, call
+  time newest first) but reused the existing index's name with `create index if not exists`, so nothing changed. The index now exists as
+  `crocodial_ext_calls_lead_recent`; the old one is dropped.
+- **The calls list is faster and answers exactly as before.** When a request does not filter or sort by the lead (tag, stage, Crocodial
+  status, linked / unlinked), `croc_calls_search` reads the calls per person through the existing index, counts and sorts them on their
+  own, and looks up the lead, link, customer and tag for the rows of the page only. On 2,000,000 calls (scratch database): a Team
+  Member's list 459 → 54 ms, the Super Admin's 30-day list 1,502 → 414 ms (`docs/architecture/PERFORMANCE_BASELINE.md` §3.1). The total
+  stays exact. `supabase/tests/crocodial_calls_fast_path_test.sql` compares the new function with the previous one for 1,232 requests.
+
+Both migrations are safe to run twice and touch no data. The code works before they are run (the order of accounts is then the old
+one, and the calls list the old speed). To go back: re-run `croc_sync_due` from `20270307000100` and `croc_calls_search` from
+`20270402000100`.
+
+## Sync status no longer slows down with the number of calls (migration `20270408000100`)
+
+`croc_sync_status` (the Super Admin's *Synchronization* step: *Stored* and *Not attributed*) asked for every stored call, follow-up and lead
+whether its Crocodial user had a mapping in effect at that time, with one small query per record. On 2,000,000 calls (scratch database)
+the page took 102 seconds; a signed-in request is cancelled after 8, so the page would have stopped opening at roughly 150,000 calls. The
+same rule is now applied to all records at once: 2.2 seconds on the same data, the same JSON
+(`supabase/tests/crocodial_sync_status_fast_test.sql` compares it with the previous function). Safe to run twice, no data touched. To
+go back: re-run `croc_sync_status` from `20270115000200`.
+
+## Demo Ready → Business Associate hand-over (migration `20270413000100`, project 3 of the dashboard simplification)
+
+Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.md`. **Built switched off.**
+
+* **Where:** Crocodial Integration › an account › "Demo Ready → Business Associate". It is visible to the Managing Director and to a CEO
+  who runs every department of the account (`private.croc_can_manage`, the same rule as the status mapping).
+* **Off** is the default: nothing is recorded. **Preview** records each change into a Demo Ready status, with what would happen.
+  **On** hands over the changes seen after it was switched on. Changing the mode to Preview or On sets a new switch-on time. Every
+  change is audited as `CROCODIAL_DEMO_READY_SET`.
+* **What counts as a change:** a trigger on `crocodial_ext_leads` records a row in `crocodial_status_transitions` when the status
+  changes **into** one of the chosen statuses. Matching is trimmed and case-insensitive. A lead first seen already in Demo Ready counts
+  only when Crocodial changed it after the switch-on time.
+* **What does not count:** the backlog, re-mapping a status, switching lead import, the weekly full re-read, a change of letter case.
+* **Acting on it:** after each sync's reconciliation, the sync calls `croc_demo_ready_process` (service role) for the account:
+  * The CRM lead is found through the LINKED Crocodial link. Without a link, the change waits and is retried every 15 minutes; after 3
+    days it is closed as "No CRM lead".
+  * The lead must still be a lead, and its owner must be a Telecaller.
+  * Preview records which Business Associate would get it.
+  * On calls the existing `private.ba_sync_lead(lead, temperature, true)`. This gives one hand-over per lead, marked Demo required,
+    with a notification; it is audited as `CROCODIAL_DEMO_READY_HANDOVER`.
+  * A change seen in Preview is never acted on later. A change still waiting when the hand-over is switched Off is closed as "Switched off".
+* **Not changed:** the Business Associate books the demo with their own Schedule Demo, as today. A lead that Crocodial later moves
+  out of Demo Ready keeps its hand-over.
+* **Before the migration is run:** the sync's call fails quietly (`demoReady.error` in the run summary) and the panel cannot load.
+* **Tests:**
+  * `supabase/tests/croc_demo_ready_test.sql` (39 checks)
+  * the "Demo Ready" block in `crocodial_sync.test.ts`
+  * the "Crocodial Demo Ready" block of `api_integration.test.ts`
+  * `ui_demo_ready.test.mjs`

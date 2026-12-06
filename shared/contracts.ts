@@ -756,6 +756,8 @@ export interface CustomerOnboarding {
   /** Set when the Technical Consultant sent it back for re-verification. */
   returnedAt: string | null;
   returnNote: string | null;
+  /** Who sent it back (the verifier's name, kept with the send-back because Sales cannot read that profile). */
+  returnedByName?: string | null;
   mandatorySaved: number;
   itemsTotal: number;
   itemsSaved: number;
@@ -3916,8 +3918,24 @@ export interface LeadVisit {
   trackingStatus?: VisitTrackingStatus;
   trackingStartedAt?: string | null;
   trackingStoppedAt?: string | null;
+  /** A location added after the check-in (the visit was started without one). It never counts as a check-in position. */
+  locationAddedAt?: string | null;
+  locationAddedLat?: number | null;
+  locationAddedLng?: number | null;
+  /** The photos of the visit (migration 20270404000100); absent before it runs. A visit needs one, and its location, before it can be completed. */
+  photos?: LeadVisitPhoto[];
   createdAt: string;
   updatedAt: string;
+}
+/** A stored photo of a field visit (the picture itself is opened through a short-lived link). */
+export interface LeadVisitPhoto { id: string; name: string; size: number; createdAt: string }
+export interface LeadVisitPhotoTicket {
+  photo: { id: string; name: string; mime: string; size: number };
+  bucket: string;
+  path: string;
+  provider: 'R2' | 'SUPABASE';
+  token: string;
+  upload?: { url: string; headers: Record<string, string> };
 }
 export interface LeadVisitList {
   total: number;
@@ -3948,6 +3966,8 @@ export interface LeadScopeCounts {
   department: number;
   toAccounts: number;
   returned: number;
+  /** false: this person sees only their own leads (no Department Leads view). Absent on a database that has not run 20270403000100. */
+  departmentView?: boolean;
 }
 /** What the Accounts workflow recorded for a lead that is with Accounts or was returned by them. */
 export interface LeadAccountsInfo {
@@ -4007,16 +4027,34 @@ export interface TelecallerSheetCheck {
 // ---------------------------------------------------------------------------
 // Business Associate
 // ---------------------------------------------------------------------------
-export const BA_STAGES = ['NEW', 'IN_PROGRESS', 'QUOTATION_PENDING', 'DEMO_SCHEDULED', 'SCOPE_PENDING', 'COMPLETED'] as const;
+// The pipeline in the order a client moves through it (20270403000100 added the stages after SCOPE_PENDING; the first six keep their meaning).
+// "Converted" is not a stage: a contact is converted when its lead leaves LEAD (the Accounts confirmation), see BaContactRow.converted.
+export const BA_STAGES = [
+  'NEW', 'IN_PROGRESS', 'CONTACTED', 'DEMO_PROPOSED', 'DEMO_SCHEDULED', 'DEMO_COMPLETED', 'FOLLOW_UP_PENDING', 'QUOTATION_PENDING', 'QUOTATION_SENT',
+  'NEGOTIATION', 'SCOPE_PENDING', 'CONVERSION_SUBMITTED', 'COMPLETED', 'LOST'
+] as const;
 export type BaStage = (typeof BA_STAGES)[number];
 export const BA_STAGE_LABELS: Record<BaStage, string> = {
-  NEW: 'New',
+  NEW: 'Newly Assigned',
   IN_PROGRESS: 'In Progress',
-  QUOTATION_PENDING: 'Quotation Pending',
+  CONTACTED: 'Contacted',
+  DEMO_PROPOSED: 'Demo Proposed',
   DEMO_SCHEDULED: 'Demo Scheduled',
+  DEMO_COMPLETED: 'Demo Completed',
+  FOLLOW_UP_PENDING: 'Follow-up Pending',
+  QUOTATION_PENDING: 'Quotation Pending',
+  QUOTATION_SENT: 'Quotation Sent',
+  NEGOTIATION: 'Negotiation',
   SCOPE_PENDING: 'Scope of Project Pending',
-  COMPLETED: 'Completed'
+  CONVERSION_SUBMITTED: 'Conversion Submitted',
+  COMPLETED: 'Completed',
+  LOST: 'Lost / Closed'
 };
+/** The Assigned Leads filters (ba_contacts_list p_filter); MEDIOCRE is the stored temperature WARM. */
+export const BA_LEAD_FILTERS = ['ALL', 'HOT', 'MEDIOCRE', 'COLD', 'NEW', 'CONTACT_PENDING', 'RESEARCH_PENDING', 'RESEARCH_DONE', 'DEMO_SCHEDULED', 'FOLLOW_UP', 'CONVERTED'] as const;
+export type BaLeadFilter = (typeof BA_LEAD_FILTERS)[number];
+export const BA_CONTACT_CHANNELS = ['CALL', 'WHATSAPP', 'EMAIL', 'MEETING', 'OTHER'] as const;
+export type BaContactChannel = (typeof BA_CONTACT_CHANNELS)[number];
 export const DEMO_STATUSES = ['SCHEDULED', 'RESCHEDULED', 'COMPLETED', 'CANCELLED'] as const;
 export type DemoStatus = (typeof DEMO_STATUSES)[number];
 export const DEMO_MODES = ['ONLINE', 'IN_PERSON'] as const;
@@ -4046,12 +4084,21 @@ export interface BaContactRow {
   quotation: BaDocRef | null;
   nextDemo: { id: string; startsAt: string; status: DemoStatus } | null;
   scope: BaDocRef | null;
+  // 20270403000100 (optional so an older database still type-checks at runtime)
+  leadTemperature?: LeadTemperature | null;
+  category?: string | null;
+  location?: string | null;
+  lastContactedAt?: string | null;
+  researchedAt?: string | null;
+  converted?: boolean;
+  lastDemo?: { id: string; startsAt: string; status: DemoStatus } | null;
 }
 export interface BaContactList {
   total: number;
   page: number;
   pageSize: number;
   counts: Partial<Record<BaStage, number>>;
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
   items: BaContactRow[];
 }
 export interface BaContactEvent { id: string; kind: string; note: string; at: string; by: string | null }
@@ -4189,6 +4236,155 @@ export interface BaClientResearch {
   /** true when this is a stored result (no new web search was made) */
   cached: boolean;
 }
+// ---- Business Associate: Digital Profile (20270403000200): what the client's website and social presence show, each finding with its source and time
+export type DpStatus = 'FOUND' | 'NOT_FOUND' | 'UNKNOWN';
+export type DpGroup = 'BASICS' | 'CONTENT' | 'MOBILE' | 'CONTACT' | 'TOOLS' | 'FILES';
+export interface DpCheck {
+  key: string;
+  group: DpGroup;
+  label: string;
+  status: DpStatus;
+  detail: string | null;
+  evidenceUrl: string | null;
+  checkedAt: string;
+}
+export type DpPlatform = 'INSTAGRAM' | 'FACEBOOK' | 'LINKEDIN' | 'YOUTUBE' | 'X' | 'PINTEREST';
+export interface DpSocial {
+  platform: DpPlatform;
+  handle: string | null;
+  url: string;
+  source: 'WEBSITE' | 'RESEARCH';
+  sourceUrl: string;
+}
+export interface BaDigitalAnalysis {
+  websiteUrl: string | null;
+  fetchedUrl: string | null;
+  httpStatus: number | null;
+  /** true when the page is a JavaScript shell, so a signal missing from its HTML proves nothing */
+  jsRendered: boolean;
+  checks: DpCheck[];
+}
+export interface BaDigitalProfile {
+  id: string;
+  contactId: string;
+  websiteUrl: string | null;
+  websiteSource: 'TYPED' | 'SCOPE_PROFILE' | 'RESEARCH' | null;
+  analysis: BaDigitalAnalysis;
+  social: DpSocial[];
+  createdAt: string;
+}
+
+// ---- Business Associate: research jobs and reports (20270403000300)
+export type ResearchState = 'VERIFIED_PRESENT' | 'NOT_DETECTED' | 'NO_VERIFIED_RESULT' | 'UNABLE_TO_VERIFY' | 'ACCESS_RESTRICTED' | 'NOT_APPLICABLE' | 'REQUIRES_CONFIRMATION';
+export type ResearchFindingKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'google_listing' | 'instagram' | 'social_activity' | 'ads_pixel' | 'ecommerce' | 'contact_form' | 'mobile';
+/** One thing the research looked for: what it found, where, and when. Nothing is a finding without its evidence. */
+export interface ResearchFinding {
+  key: ResearchFindingKey;
+  state: ResearchState;
+  evidenceUrl: string | null;
+  detail: string | null;
+  checkedAt: string;
+}
+export interface ResearchRecommendation {
+  findingKey: ResearchFindingKey;
+  finding: string;
+  evidenceUrl: string | null;
+  problem: string;
+  serviceCode: string;
+  serviceName: string;
+  why: string;
+  benefit: string;
+  discoveryQuestion: string;
+  demoFeature: string;
+  confidence: 'HIGH' | 'MEDIUM';
+  priority: 'HIGH' | 'MEDIUM' | 'LOW';
+}
+/** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
+export interface BaResearchJob {
+  id: string;
+  contactId: string;
+  status: BaResearchJobStatus;
+  /** The stage the worker is really in (never simulated). */
+  stage: string | null;
+  stagesDone: string[];
+  /** What could not be done, kept with a partial result. */
+  error: string | null;
+  /** True when this job only redid the checks that could not be verified before. */
+  retry?: boolean;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+/** A nearby business found in open map data. `signals` are the page checks of its website; with no website listed every column is "to confirm", never "has none". */
+export interface ResearchCompetitor {
+  name: string;
+  website: string | null;
+  phone: string | null;
+  sourceUrl: string | null;
+  signals: Record<'website' | 'booking' | 'whatsapp' | 'chat' | 'mobile', ResearchState>;
+  /** Why its website could not be checked, in plain words (null when it was read or has no website listed). */
+  note?: string | null;
+  /** Set when the Customer Qualification niche rules judged it: "direct" sells what the client sells, "adjacent" is related. */
+  relevance?: 'direct' | 'adjacent';
+  reason?: string | null;
+  checkedAt: string;
+}
+/** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
+export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
+export interface ResearchCompetitorSection {
+  state: ResearchState;
+  detail: string | null;
+  /** When the lookup was made (an empty list has no per-item time to age by). */
+  checkedAt?: string;
+  items: ResearchCompetitor[];
+  /** Whether the niche rules were applied. Without them the list is the open map's own category, not checked for what each business sells. */
+  screening?: { applied: boolean; note?: string; ownNiche?: string | null; nicheStatus?: string };
+  rejected?: ResearchRejectedCompetitor[];
+  /** Big chains: shown as a reference, never as a local competitor. */
+  reference?: ResearchRejectedCompetitor[];
+}
+/** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
+export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
+/** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
+export interface BaResearchReport {
+  business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null;
+    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null } };
+  /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
+  reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
+  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  suggestions?: ResearchSuggestion[];
+  identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
+  competitors?: ResearchCompetitorSection;
+  reviews?: ResearchReviews;
+  /** The Instagram handle the client's website links to (null when none was found). */
+  social?: { instagramHandle: string | null };
+  findings: ResearchFinding[];
+  recommendations: ResearchRecommendation[];
+  /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
+  toConfirm: ResearchFindingKey[];
+  sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+}
+export interface BaResearchReportRow {
+  id: string;
+  contactId: string;
+  jobId: string | null;
+  report: BaResearchReport;
+  createdAt: string;
+}
+export interface BaResearchStatus {
+  job: BaResearchJob | null;
+  report: BaResearchReportRow | null;
+}
+/** The sales pitch the Business Associate saved (20270403000500). reportId: the research report it was written from. */
+export interface BaResearchPitch {
+  contactId: string;
+  reportId: string | null;
+  body: string;
+  updatedAt: string;
+  updatedBy: string | null;
+}
 export interface ServicePrice {
   serviceCode: string;
   name: string;
@@ -4213,8 +4409,32 @@ export interface BaHome {
   stageCounts: Partial<Record<BaStage, number>>;
   upcoming: BaDemo[];
   recent: { contactId: string; client: string; kind: string; note: string; at: string }[];
+  // 20270403000100
+  filterCounts?: Partial<Record<BaLeadFilter, number>>;
+  todaysDemos?: number;
+  completedDemos?: number;
+  quotationsSent?: number;
+  convertedContacts?: number;
+  /** converted / assigned in per cent; null when nothing is assigned */
+  conversionRate?: number | null;
+  priority?: BaPriorityItem[];
+}
+export interface BaPriorityItem {
+  contactId: string;
+  client: string;
+  company: string | null;
+  temperature: LeadTemperature | null;
+  kind: 'DEMO_SOON' | 'HOT_UNCONTACTED' | 'FOLLOW_UP_OVERDUE' | 'AWAITING_QUOTATION' | 'UNCONTACTED' | 'NO_RESEARCH';
+  reason: string;
 }
 export interface BaAssignee { id: string; name: string; departmentId: string; openContacts: number }
+
+// ---- Hand-overs held by Sales Executives (migration 20270411000200): only Business Associates receive new hand-overs; managers move the
+// open ones a Sales Executive still holds. One row per open contact (any stage but COMPLETED) in the caller's scope.
+export interface BaHeldHandover {
+  contactId: string; leadId: string; leadName: string; company: string | null; holderId: string; holderName: string;
+  stage: string; demoStatus: string | null; nextDemoAt: string | null; assignedAt: string;
+}
 
 // ---------------------------------------------------------------------------
 // Sales Department Head dashboard
@@ -4930,6 +5150,8 @@ export interface ReportContext {
   name: string;
   team: string | null;
   reportsTo: { id: string; name: string }[];
+  /** (20270401000100) Everyone a submitted report becomes visible to at once (Team Lead, Department Head(s), Operations Head). Older databases: absent. */
+  visibleTo?: { id: string; name: string; role: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' }[];
   pendingReview: number;
   /** Department Head: Team Lead reports waiting / Team Member reports the Team Leads approved and that wait for the head. */
   pendingLeadReports?: number;
@@ -6470,8 +6692,9 @@ export interface AiStudioTask {
   assignedAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  assigneeId: string;
-  assigneeName: string;
+  /** null: an item in the backlog that nobody has yet (20270414001200, D13) */
+  assigneeId: string | null;
+  assigneeName: string | null;
   assignedById: string | null;
   assignedByName: string | null;
   lastUpdateNote: string | null;
@@ -6489,7 +6712,7 @@ export interface AiStudioTask {
 }
 export type AiStudioAssignmentType = 'STANDARD' | 'CROSS_TEAM';
 export interface AiStudioTaskHistoryEntry {
-  id: string; kind: 'ASSIGNED' | 'PROGRESS' | 'EDITED'; status: AiStudioTaskStatus; progress: number; note: string | null; authorName: string | null; createdAt: string;
+  id: string; kind: 'ASSIGNED' | 'PROGRESS' | 'EDITED' | AiStudioHistoryKind2b; status: AiStudioTaskStatus; progress: number; note: string | null; authorName: string | null; createdAt: string;
   /** 20270221000100: an edit's values before / after (field -> {from, to}). */
   details?: Record<string, unknown> | null;
 }
@@ -6716,7 +6939,7 @@ export type CrocodialKeySource = 'DATABASE' | 'SERVER_SETTING' | 'NONE';
 export interface CrocodialConnection {
   id: string;
   name: string;
-  /** (20270403000100) a lead with no assignee counts as its creator's */
+  /** (20270417000100) a lead with no assignee counts as its creator's */
   leadOwnerFallback?: boolean;
   externalAccountLabel: string | null;
   /** The NAME of the server setting that holds the token (null: none; a CEO's connection has its key stored by the CRM). The token itself
@@ -7058,7 +7281,7 @@ export interface CrocodialLeads {
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
   }[];
 }
-/** (20270403000200) The Crocodial Leads page: croc_leads_v2. */
+/** (20270417000200) The Crocodial Leads page: croc_leads_v2. */
 export type CrocodialLeadScope = 'MINE' | 'TEAM' | 'DEPARTMENT' | 'ALL';
 export interface CrocodialLeadsV2Item {
   id: number; connectionId: string; name: string | null; company: string | null; city: string | null; email: string | null; status: string | null;
@@ -7085,7 +7308,7 @@ export interface CrocodialLeadsV2 {
   lastSyncAt?: string | null;
   items?: CrocodialLeadsV2Item[];
 }
-/** (20270403000100) A Crocodial user found in records but not in the account's employee list. */
+/** (20270417000100) A Crocodial user found in records but not in the account's employee list. */
 export interface CrocodialUnlistedUser {
   externalId: number; name: string | null; added: boolean;
   counts: CrocodialExtCounts;
@@ -7103,38 +7326,6 @@ export interface CrocodialMappingMove {
   weeksToRecalculate: number;
   applied: boolean;
   mapping?: CrocodialMapping;
-}
-/** (20270403000300) Demos from Crocodial. */
-export type CrocodialDemoRole = 'DEMO_SCHEDULED' | 'DEMO_DONE';
-export interface CrocodialDemoStatuses { connectionId: string; mapped: { status: string; role: CrocodialDemoRole }[]; seen: { status: string; count: number }[] }
-export type CrocodialDemoRequestStatus = 'OPEN' | 'ASSIGNED' | 'COMPLETED' | 'CANCELLED' | 'DISMISSED';
-export interface CrocodialDemoRequest {
-  id: string; connectionId: string; leadId: number; status: CrocodialDemoRequestStatus; seenAt: string; backlog: boolean;
-  lead: { name: string | null; company: string | null; city: string | null; email: string | null; products: string | null; phone: string | null; crocodialStatus: string | null } | null;
-  latestRemark: string | null;
-  department: { id: string; name: string } | null;
-  telecaller: { id: string; name: string } | null;
-  telecallerCrocodialId: number | null;
-  creditedTelecaller: { id: string; name: string } | null;
-  overrideReason: string | null;
-  routedTo: { id: string; name: string } | null;
-  demo: { id: string; startsAt: string; endsAt: string; status: string; mode: string; location: string | null; authorisedPersonAttended: boolean;
-          businessAssociate: { id: string; name: string } | null } | null;
-  customerId: string | null;
-  assignedAt: string | null; closedAt: string | null; closeReason: string | null;
-  crocodialNotUpdated: boolean; crocodialUpdatedAt: string | null;
-  canAct: boolean;
-}
-export type CrocodialDemoTab = 'OPEN' | 'ASSIGNED' | 'CLOSED' | 'NOT_UPDATED' | 'ALL';
-export interface CrocodialDemoRequestList {
-  counts: { open: number; assigned: number; closed: number; notUpdated: number; all: number };
-  total: number; page: number; pageSize: number;
-  items: CrocodialDemoRequest[];
-}
-export interface CrocodialDemoRequestOptions {
-  businessAssociates: { id: string; name: string; teamName: string | null }[];
-  telecallers: { id: string; name: string }[];
-  services: { code: string; name: string }[];
 }
 export interface CrocodialTeamActivity {
   connectedEmployees: number;
@@ -7224,10 +7415,11 @@ export interface MeetingMail {
 // ---------------------------------------------------------------------------
 // Bugs for the Developers team (migration 20270122000300)
 // ---------------------------------------------------------------------------
-export type DevBugStatus = 'PENDING' | 'UNDER_REVIEW' | 'IN_PROGRESS' | 'TESTING' | 'NEEDS_INFO' | 'RESOLVED' | 'REJECTED' | 'CLOSED';
+export type DevBugStatus = 'PENDING' | 'UNDER_REVIEW' | 'IN_PROGRESS' | 'TESTING' | 'NEEDS_INFO' | 'RESOLVED' | 'REJECTED' | 'CLOSED' | 'DUPLICATE';
 /** Issue routing (20270128000200): EMPLOYEE (an employee reported it), HR_REPORT (HR reported it), HR_ESCALATION (HR escalated an employee issue) */
-export type DevBugSource = 'EMPLOYEE' | 'HR_REPORT' | 'HR_ESCALATION';
-export type DevIssueCategory = 'BUG' | 'FEATURE_REQUEST' | 'ACCESS_LOGIN' | 'DATA_ISSUE' | 'PERFORMANCE' | 'OTHER';
+export type DevBugSource = 'EMPLOYEE' | 'HR_REPORT' | 'HR_ESCALATION' | 'DASHBOARD_EXPLORER';
+export type DevIssueCategory = 'BUG' | 'FEATURE_REQUEST' | 'ACCESS_LOGIN' | 'DATA_ISSUE' | 'PERFORMANCE' | 'OTHER'
+  | 'SECURITY' | 'INFRASTRUCTURE' | 'UI_UX' | 'TECH_ASSISTANCE' | 'INTEGRATION';
 export type DevIssuePriority = 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
 export interface DevBugRouting {
   category?: DevIssueCategory; priority?: DevIssuePriority; source?: DevBugSource; sourceIssueReference?: string | null;
@@ -7246,7 +7438,7 @@ export interface DevBugRow extends DevBugRouting {
   /** shared tracking (20270312000400): overall progress 0-100, the team members who worked on it (names), the last update */
   progress?: number; contributors?: string[]; lastUpdateAt?: string | null; lastUpdateBy?: string | null;
 }
-export interface DevBugHistoryEntry { id: number; kind: 'SUBMITTED' | 'ASSIGNED' | 'STATUS' | 'COMMENT' | 'MESSAGE' | 'PROGRESS'; internal: boolean; note: string | null; data: Record<string, unknown>; by: string | null; byId?: string | null; at: string }
+export interface DevBugHistoryEntry { id: number; kind: 'SUBMITTED' | 'ASSIGNED' | 'STATUS' | 'COMMENT' | 'MESSAGE' | 'PROGRESS' | 'TRIAGED' | 'TASK_LINKED' | 'TASK_UNLINKED' | 'TASKS_DONE'; internal: boolean; note: string | null; data: Record<string, unknown>; by: string | null; byId?: string | null; at: string }
 /** a team member who worked on a bug, derived from its history (shared tracking, 20270312000400) */
 export interface DevBugContributor { id: string; name: string; updates: number; lastAt: string }
 export interface DevBug extends DevBugRouting {
@@ -7269,7 +7461,7 @@ export interface DevBug extends DevBugRouting {
 export interface DevBugList {
   total: number;
   counts: { PENDING: number; IN_PROGRESS: number; RESOLVED: number; REJECTED: number; MINE: number; UNASSIGNED: number;
-    UNDER_REVIEW?: number; TESTING?: number; NEEDS_INFO?: number; CLOSED?: number; OPEN?: number };
+    UNDER_REVIEW?: number; TESTING?: number; NEEDS_INFO?: number; CLOSED?: number; OPEN?: number; DUPLICATE?: number; UNTRIAGED?: number };
   /** every developer sees every bug (20270312000400); isLead only says who may name an optional primary contact */
   isLead: boolean;
   /** the lead's view of the team's workload */
@@ -7279,6 +7471,104 @@ export interface DevBugList {
 /** developers: who the Team Lead can assign to (empty for everyone else) */
 export interface DevBugAccess { isDeveloper: boolean; isLead: boolean; meId?: string | null; developers: { id: string; name: string }[]; /** the whole team (20270312000400) */ team?: { id: string; name: string; isLead: boolean }[] }
 export interface DevTeamMember { id: string; name: string; email: string | null; active: boolean; isLead: boolean; department: string | null; addedAt: string }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates (20270414000600).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type DevBugBusinessImpact = 'BLOCKS_WORK' | 'SLOWS_WORK' | 'MINOR' | 'COSMETIC';
+export type DevBugEnvironment = 'PRODUCTION' | 'TESTING' | 'OTHER';
+/** an application a ticket may be about (an AI Studio project): GET /bugs/projects */
+export interface DevBugProject { id: string; name: string; code: string | null }
+export interface DevBugTicketFields {
+  projectId?: string | null; projectName?: string | null; module?: string | null; affectedUrl?: string | null;
+  expectedBehaviour?: string | null; actualBehaviour?: string | null; businessImpact?: DevBugBusinessImpact | null;
+  device?: string | null; browser?: string | null; os?: string | null; environment?: DevBugEnvironment | null; extraNotes?: string | null;
+  reopenCount?: number;
+  /** the original of a duplicate: its reference and status (its id for the team only) */
+  duplicateOf?: { id: string | null; reference: string; status: DevBugStatus } | null;
+  /** the team only */
+  triagedAt?: string | null; triagedByName?: string | null; duplicates?: { id: string; reference: string; title: string }[];
+  /** triage / duplicate: false when nothing changed (a double click) */
+  changed?: boolean;
+}
+export interface DevBugRowTicketFields {
+  projectName?: string | null; businessImpact?: DevBugBusinessImpact | null; environment?: DevBugEnvironment | null;
+  /** the team's list only */
+  triaged?: boolean; reopenCount?: number; duplicateOfReference?: string | null;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBug extends DevBugTicketFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBugRow extends DevBugRowTicketFields {}
+
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the tasks that do the work
+// ---------------------------------------------------------------------------
+/** NONE: no task yet; SCHEDULED: work is planned; DONE: every linked task is completed (the reporter reads only this) */
+export type DevBugWork = 'NONE' | 'SCHEDULED' | 'DONE';
+/** A task linked to a ticket, as the developers see it (its title and person only if they may open the task) */
+export interface DevBugLinkedTask {
+  taskId: string; taskKey: string | null; status: AiStudioTaskStatus; devStage: AiStudioDevStage | null; progress: number;
+  canOpen: boolean; title: string | null; assigneeName: string | null; projectName: string | null;
+  linkedByName: string | null; linkedAt: string; note: string | null; canUnlink: boolean;
+}
+export interface DevBugTaskFields {
+  work?: DevBugWork;
+  /** the team only */
+  tasks?: DevBugLinkedTask[]; canLinkTask?: boolean; canCreateTask?: boolean;
+  /** POST /bugs/:id/tasks/new: the task made (or found again for a repeated request) */
+  createdTask?: AiStudioTaskBrief;
+}
+export interface DevBugRowTaskFields { work?: DevBugWork }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBug extends DevBugTaskFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBugRow extends DevBugRowTaskFields {}
+/** GET /ai-studio/tasks/:id/tickets: the tickets a task works on (developers only; null for anyone else) */
+export interface AiStudioTaskTicket {
+  id: string; reference: string; title: string; status: DevBugStatus; priority: string; category: string; department: string | null; createdAt: string; linkedAt: string;
+}
+
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3c (migration 20270414000800): reply targets in working time and their escalation (D6)
+// ---------------------------------------------------------------------------
+/** Urgent is the brief's "Critical"; a feature request has its own target whatever its priority */
+export type DevBugSlaTargetKey = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW' | 'FEATURE_REQUEST';
+/** DUE / DUE_SOON (three quarters gone) / OVERDUE while the clock runs; MET / MISSED once it stopped; NONE: nothing measured */
+export type DevBugSlaState = 'DUE' | 'DUE_SOON' | 'OVERDUE' | 'MET' | 'MISSED' | 'NONE';
+/** The reply clock, in working minutes (the team's lists) */
+export interface DevBugSlaBrief {
+  targetKey: DevBugSlaTargetKey; responseTargetMinutes: number; responseMinutes: number; responseState: DevBugSlaState;
+}
+/** Every measure (the team's ticket) */
+export interface DevBugSla extends DevBugSlaBrief {
+  resolutionTargetMinutes: number | null; resolutionMinutes: number | null; resolutionState: DevBugSlaState;
+  acknowledgedAt: string | null; acknowledgeMinutes: number | null; firstResponseAt: string | null;
+  investigationAt: string | null; investigationMinutes: number | null; resolvedAt: string | null;
+  /** working minutes in Needs information: waiting for the reporter, not counted against the resolution target */
+  waitingMinutes: number;
+  /** the reply target passed and the lead was told */
+  escalated: boolean;
+  coverage: { start: string; end: string; allDays: boolean };
+}
+/** null for a ticket raised before the targets were switched on; absent before the migration and for the reporter */
+export interface DevBugSlaFields { sla?: DevBugSla | null }
+export interface DevBugRowSlaFields { sla?: DevBugSlaBrief | null }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBug extends DevBugSlaFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBugRow extends DevBugRowSlaFields {}
+export interface DevBugSlaTarget {
+  targetKey: DevBugSlaTargetKey; responseMinutes: number; resolutionMinutes: number | null; escalateAfterMinutes: number | null;
+}
+/** Numbers only (the Managing Director reads no ticket, D8) */
+export interface DevBugSlaSummary { open: number; urgent: number; untriaged: number; pastReplyTarget: number; escalated: number }
+/** GET /bugs/sla: developers and the Managing Director; null for anyone else */
+export interface DevBugSlaSettings {
+  coverageStart: string; coverageEnd: string; urgentAllDays: boolean; enabled: boolean; startedAt: string;
+  updatedAt: string; updatedByName: string | null; canEdit: boolean; targets: DevBugSlaTarget[]; summary: DevBugSlaSummary;
+}
 
 // ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200)
@@ -8103,6 +8393,13 @@ export interface RechargeUploadTicket {
   token: string;
   upload?: { url: string; headers: Record<string, string> };
 }
+// ---- Payment proof of a customer's payment (SALES-004 / SALES-011)
+export interface PaymentProof {
+  id: string; name: string; mime: string; size: number; source: 'SALES' | 'ACCOUNTS'; uploadedBy: string | null; uploadedAt: string;
+  /** the request it was sent with (null while Sales has not sent it yet) and the recorded payment Accounts attached it to */
+  requestId: string | null; paymentId: string | null; attached: boolean;
+}
+export type PaymentProofUploadTicket = RechargeUploadTicket;
 export type RechargeDeliveryChannel = 'EMAIL' | 'WHATSAPP';
 export type RechargeDeliveryStatus = 'SENDING' | 'SENT' | 'NOT_SENT' | 'FAILED';
 export interface RechargeDelivery {
@@ -8702,3 +8999,696 @@ export interface DswForwardResult { forward: DswForward; skipped: { target: DswT
 export interface DswForwardPage { items: DswForward[]; total: number; page: number; pageSize: number; departments: { id: string; name: string }[] }
 export interface DswAccess { head: boolean; hr: boolean; superAdmin: boolean; department: string | null }
 export interface DswHrRecipients { recipients: { profileId: string; name: string; email: string; active: boolean }[]; candidates: { profileId: string; name: string; email: string }[] }
+
+// ---- Daily reports: direct visibility through the hierarchy (20270401000100) ----
+/** A submitted daily report, as a line of a person's card. Its review status is information only: it never decides who sees it. */
+export interface DailyReportLine {
+  id: string;
+  reportDate: string;
+  title: string;
+  status: string;
+  submittedAt: string | null;
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  reviewed: boolean;
+  reviewedBy: string | null;
+  taskCount: number;
+  preview: string;
+}
+export type DailyReportPersonLevel = 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER';
+/** SUBMITTED: every expected report of the range is in; PARTIAL: some; PENDING: none (Pending Submission). */
+export type DailyReportPersonStatus = 'SUBMITTED' | 'PARTIAL' | 'PENDING';
+export interface DailyReportPerson {
+  id: string;
+  name: string;
+  designation: string | null;
+  level: DailyReportPersonLevel;
+  departmentId: string;
+  department: string;
+  teamId: string | null;
+  team: string | null;
+  /** A Team Member's Team Lead ("Department Head" when they have none). */
+  reportingTo: string | null;
+  expected: number;
+  submitted: number;
+  pending: number;
+  status: DailyReportPersonStatus;
+  reports: DailyReportLine[];
+}
+export interface DailyReportCounts {
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  expected: number;
+  submitted: number;
+  pending: number;
+  /** null when no report was expected in the range */
+  percent: number | null;
+}
+export interface DailyReportTeam {
+  id: string;
+  name: string;
+  leads: DailyReportPerson[];
+  members: DailyReportPerson[];
+  summary: { teamMembers: number; expected: number; submitted: number; pending: number };
+}
+export interface DailyReportDepartment {
+  id: string;
+  name: string;
+  summary: DailyReportCounts;
+  departmentHeads: DailyReportPerson[];
+  teamLeads: DailyReportPerson[];
+  teams: DailyReportTeam[];
+  /** Team Members with no team or no Team Lead: they report to the Department Head directly. */
+  directMembers: DailyReportPerson[];
+}
+export interface DailyReportHierarchy {
+  level: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'OPERATIONS_HEAD' | 'SUPER_ADMIN';
+  periodStart: string;
+  periodEnd: string;
+  today: string;
+  summary: DailyReportCounts;
+  options: { departments: { id: string; name: string }[]; teams: { id: string; name: string; departmentId: string }[]; designations: string[] };
+  departments: DailyReportDepartment[];
+}
+export interface DailyReportTask {
+  id: string;
+  title: string;
+  status: string;
+  priority: string | null;
+  progress: number | null;
+  dueDate: string | null;
+  completedAt: string | null;
+  completedInReport: boolean;
+}
+/** One daily report in full (GET /work-reports/hierarchy/reports/:id). */
+export interface DailyReportView extends WorkReportDetail {
+  employee: { id: string; name: string; designation: string | null; level: string; department: string | null; team: string | null; reportingAuthority: string | null };
+  visibleTo: string[];
+  firstSubmittedAt: string | null;
+  lastEditedAt: string | null;
+  editCount: number;
+  reviewed: boolean;
+  tasks: DailyReportTask[];
+  previous: DailyReportLine[];
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270414000100)
+// ---------------------------------------------------------------------------
+/** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
+export type AiStudioNextUp = AiStudioTask & { reason: string };
+export interface AiStudioHome {
+  role: 'LEAD' | 'MEMBER';
+  today: string;
+  nextUp: AiStudioNextUp | null;
+  counts: { dueToday: number; overdue: number; onHold: number; inProgress: number; notStarted: number; completedThisWeek: number };
+  /** up to five tasks each */
+  lists: { overdue: AiStudioTask[]; dueToday: AiStudioTask[]; onHold: AiStudioTask[] };
+  dailyReport: { todayStatus: AiStudioReportStatus | null; returned: number; lastSubmittedDate: string | null };
+  /** the person's own bug reports (Raise an Issue) */
+  tickets: { open: number; needsMyAnswer: number };
+  /** a Team Lead only: their own team's waiting work */
+  team?: { members: number; overdue: number; onHold: number; reportsToReview: number; lastWeekStart: string; lastWeekStatus: AiStudioWeeklyStatus | null };
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
+// Every field is optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioTaskType =
+  | 'FEATURE' | 'BUG_FIX' | 'IMPROVEMENT' | 'UI_UX' | 'RESEARCH' | 'TESTING' | 'SECURITY' | 'INFRASTRUCTURE' | 'REFACTORING' | 'DOCUMENTATION'
+  | 'MAINTENANCE' | 'TECH_DEBT';
+export type AiStudioComplexity = 'SMALL' | 'MEDIUM' | 'LARGE' | 'COMPLEX';
+/** The optional technical sections of a task (the database accepts only these keys). */
+export interface AiStudioTaskTech {
+  existingBehaviour?: string;
+  expectedBehaviour?: string;
+  technicalRequirements?: string;
+  references?: string;
+  implementationNotes?: string;
+  repositoryUrl?: string;
+  branch?: string;
+  pullRequestLinks?: string[];
+  documentationLinks?: string[];
+}
+/** What a task row carries in addition (lists, Home, the task window). */
+export interface AiStudioTaskKeyFields {
+  /** CRM-0142: given once, from the project's code; null while the project has no code. */
+  taskKey?: string | null;
+  taskType?: AiStudioTaskType | null;
+  complexity?: AiStudioComplexity | null;
+  estimateHours?: number | null;
+  /** Bumped by every change of the task: sent back with an edit so a stale screen is told. */
+  version?: number;
+}
+/** What the task window carries in addition. */
+export interface AiStudioTaskDetailFields extends AiStudioTaskKeyFields {
+  businessObjective?: string | null;
+  acceptanceCriteria?: { text: string }[];
+  tech?: AiStudioTaskTech;
+  startDate?: string | null;
+  originalDueDate?: string | null;
+}
+/** POST /ai-studio/tasks answers with the task; duplicate = the same request had already made it. fieldsSaved false = the database has not run
+ *  20270414000200, so the task was made with the earlier fields only. */
+export type AiStudioTaskCreated = AiStudioTask & AiStudioTaskKeyFields & { duplicate?: boolean; fieldsSaved?: boolean };
+export interface AiStudioRepositoryLink { label: string; url: string }
+/** What the project list carries in addition. */
+export interface AiStudioProjectDetailFields {
+  code?: string | null;
+  businessObjective?: string | null;
+  startDate?: string | null;
+  priority?: AiStudioPriority | null;
+  repositoryLinks?: AiStudioRepositoryLink[];
+  owner?: { id: string; name: string } | null;
+  lead?: { id: string; name: string } | null;
+  /** The code can no longer change: the project's tasks have IDs. */
+  codeLocked?: boolean;
+}
+export interface AiStudioProjectDetailsSaved { id: string; code: string | null; nextTaskNumber: number; tasksWithIds: number }
+// the existing shapes gain the fields above (interface merging keeps their declarations untouched)
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskKeyFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskDetailFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioProject extends AiStudioProjectDetailFields {}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270414000300).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+/** 20270414000300: the history kinds added for the stages (and reserved for later phases). */
+export type AiStudioHistoryKind2b = 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'REASSIGNED' | 'CANCELLED' | 'CONTRIBUTION';
+export type AiStudioDevStage = 'BACKLOG' | 'ASSIGNED' | 'PLANNING' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'READY_FOR_RELEASE' | 'DEPLOYED' | 'DONE' | 'CANCELLED';
+/** A stage the caller may move the task to now (worked out by the database). back = sent back to development; reopen = a completed task opened again. */
+export interface AiStudioNextStage { stage: AiStudioDevStage; back: boolean; needsNote: boolean; reopen?: boolean }
+export interface AiStudioTaskStageFields { devStage?: AiStudioDevStage; stageChangedAt?: string | null; reopenCount?: number }
+export interface AiStudioTaskStageDetail extends AiStudioTaskStageFields {
+  nextStages?: AiStudioNextStage[];
+  /** the stages of the task's type, in order (null: a task without a type) */
+  stagePath?: AiStudioDevStage[] | null;
+  canReassign?: boolean;
+}
+export interface AiStudioTypeRule {
+  taskType: AiStudioTaskType;
+  needsReview: boolean;
+  needsQa: boolean;
+  needsRelease: boolean;
+  needsApproval: boolean;
+  stages: AiStudioDevStage[];
+  updatedAt?: string;
+  updatedByName?: string | null;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskStageFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskStageDetail {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskHistoryEntry { stageFrom?: AiStudioDevStage | null; stageTo?: AiStudioDevStage | null }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioTaskPersonRole = 'CONTRIBUTOR' | 'REVIEWER' | 'QA';
+export interface AiStudioTaskPerson { profileId: string; name: string; role: AiStudioTaskPersonRole; addedAt: string }
+export interface AiStudioChecklistItem { id: string; text: string; done: boolean; doneAt: string | null; doneByName: string | null }
+export type AiStudioBlockerCategory =
+  | 'MISSING_REQUIREMENTS' | 'WAITING_APPROVAL' | 'EXTERNAL_API' | 'INFRASTRUCTURE' | 'TEST_ENV_UNAVAILABLE' | 'DEPENDENCY' | 'ACCESS' | 'AI_TOOL_LIMIT' | 'OTHER';
+export interface AiStudioBlocker {
+  id: string; category: AiStudioBlockerCategory; description: string;
+  needsFromId: string | null; needsFromName: string | null; needsTeam: string | null; expectedNextAction: string | null;
+  raisedById: string | null; raisedByName: string | null; raisedAt: string;
+  resolvedAt: string | null; resolvedByName: string | null; resolution: string | null;
+  duplicate?: boolean;
+}
+export interface AiStudioTaskWorkFields { blocked?: boolean; myTaskRoles?: AiStudioTaskPersonRole[] }
+export interface AiStudioTaskWorkDetail extends AiStudioTaskWorkFields {
+  people?: AiStudioTaskPerson[];
+  checklist?: AiStudioChecklistItem[];
+  blockers?: AiStudioBlocker[];
+  canManagePeople?: boolean;
+  canKeepChecklist?: boolean;
+  canWorkOn?: boolean;
+  /** on the task as a contributor or reviewer only: the task's daily reports are not theirs */
+  helperOnly?: boolean;
+}
+export interface AiStudioTaskPersonChange { added?: boolean; removed?: boolean; profileId?: string; name?: string; role?: AiStudioTaskPersonRole }
+export interface AiStudioTaskNoteSaved { id: string; duplicate: boolean }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskWorkFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskWorkDetail {}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270414000500).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioLinkKind = 'DEPENDS_ON' | 'RELATES_TO' | 'DUPLICATE_OF';
+/** A linked task or a subtask, as the task window shows it (only one the caller may open). */
+export interface AiStudioTaskBrief {
+  id: string; taskKey: string | null; title: string; status: AiStudioTaskStatus; devStage: AiStudioDevStage | null; progress: number;
+  dueDate: string | null; assigneeName: string | null; projectName: string | null;
+}
+/** OUT: this task is the "from" of the link (it waits for, relates to, or duplicates the other); IN: the other way round. */
+export interface AiStudioTaskLink { id: string; kind: AiStudioLinkKind; direction: 'OUT' | 'IN'; task: AiStudioTaskBrief }
+export interface AiStudioTaskLinks { items: AiStudioTaskLink[]; hidden: number; waitingOpen: number }
+export interface AiStudioSubtasks { items: AiStudioTaskBrief[]; total: number; done: number; hidden: number }
+export interface AiStudioTaskLinkFields { parentTaskId?: string | null }
+export interface AiStudioTaskLinkDetail extends AiStudioTaskLinkFields {
+  /** the parent, or { hidden: true } when the caller may not open it */
+  parent?: AiStudioTaskBrief | { hidden: true } | null;
+  subtasks?: AiStudioSubtasks;
+  links?: AiStudioTaskLinks;
+  canLink?: boolean;
+  canAddSubtask?: boolean;
+}
+export interface AiStudioTaskLinked { id: string; kind: AiStudioLinkKind; task: AiStudioTaskBrief; duplicate: boolean }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskLinkFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskLinkDetail {}
+
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4a (migration 20270414000900): milestones and sprints
+// ---------------------------------------------------------------------------
+export type AiStudioMilestoneStatus = 'OPEN' | 'DONE' | 'CANCELLED';
+export type AiStudioSprintStatus = 'PLANNED' | 'ACTIVE' | 'CLOSED';
+/** A task in a milestone or a sprint (only those the caller may open are listed; the others are counted in `hidden`) */
+export interface AiStudioPlanTask extends AiStudioTaskBrief { cancelled: boolean }
+/** The numbers of a milestone or a sprint. Cancelled tasks are counted apart and left out of the rest. */
+export interface AiStudioPlanStats {
+  total: number; done: number; cancelled: number; overdue: number; hidden: number;
+  /** open tasks with a blocker not resolved */
+  blocked: number;
+  /** average progress of the tasks that are not cancelled */
+  progress: number;
+  /** % of those tasks with an estimate; null without tasks */
+  estimatedShare: number | null;
+  /** progress weighted by estimated hours, when at least 70% of the tasks are estimated */
+  hoursProgress: number | null;
+  estimateHours: number; doneHours: number;
+  items: AiStudioPlanTask[];
+}
+export interface AiStudioMilestone {
+  id: string; projectId: string; title: string; description: string | null; targetDate: string | null;
+  responsible: { id: string; name: string } | null; criteria: string | null;
+  dependsOnId: string | null; dependsOnTitle: string | null; dependsOnStatus: AiStudioMilestoneStatus | null;
+  position: number; status: AiStudioMilestoneStatus; doneAt: string | null; doneByName: string | null;
+  /** why it was marked done with tasks open (an audited override) */
+  overrideReason: string | null;
+  version: number; late: boolean; tasks: AiStudioPlanStats;
+}
+/** What a sprint held when it was closed (frozen) */
+export interface AiStudioSprintSummary {
+  total: number; done: number; cancelled: number; carried: number; carriedIn: number; blocked: number;
+  committedHours: number; doneHours: number; capacityHours: number | null; progress: number;
+  movedTo: { id: string; name: string } | null; closedOn: string;
+}
+export interface AiStudioSprint {
+  id: string; projectId: string; name: string; goal: string | null; startDate: string; endDate: string;
+  status: AiStudioSprintStatus; capacityHours: number | null; retroNotes: string | null; summary: AiStudioSprintSummary | null;
+  startedAt: string | null; closedAt: string | null; closedByName: string | null; version: number;
+  daysLeft: number | null; pastEnd: boolean; carriedIn: number; tasks: AiStudioPlanStats;
+}
+export interface AiStudioPlan {
+  projectId: string; projectName: string; projectStatus: string; lead: { id: string; name: string } | null;
+  /** the Managing Director, the Department Head or the project's lead, on a project that is not archived */
+  canPlan: boolean;
+  milestones: AiStudioMilestone[]; sprints: AiStudioSprint[];
+  /** open tasks of the project in no sprint */
+  unplanned: number;
+  /** who a planner may make responsible for a milestone (empty for others) */
+  people: Array<{ id: string; name: string; role: string }>;
+}
+/** A task's place in the plan, for the task window */
+export interface AiStudioTaskPlan {
+  taskId: string;
+  milestone: { id: string; title: string; status: AiStudioMilestoneStatus; targetDate: string | null } | null;
+  sprint: { id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string } | null;
+  carriedOverFrom: string | null;
+  canPlan: boolean;
+  /** for a planner: the open milestones and the sprints not closed of the task's project */
+  milestones: Array<{ id: string; title: string; targetDate: string | null }>;
+  sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string }>;
+}
+
+// AI Studio Phase 4b (migration 20270414001000): the project board
+export type AiStudioBoardColumnKey = 'BACKLOG' | 'ASSIGNED' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'RELEASE' | 'DONE';
+export interface AiStudioBoardCard {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  devStage: AiStudioDevStage;
+  status: string;
+  priority: AiStudioPriority;
+  taskType: AiStudioTaskType | null;
+  progress: number;
+  dueDate: string | null;
+  estimateHours: number | null;
+  version: number;
+  stageChangedAt: string | null;
+  reopenCount: number | null;
+  /** null: in the backlog, nobody has it yet (20270414001200) */
+  assigneeId: string | null;
+  assigneeName: string | null;
+  sprintName: string | null;
+  overdue: boolean;
+  onHold: boolean;
+  blocked: boolean;
+  /** the moves the reader may make now (the task window's rule); empty for a reader who may not move it */
+  nextStages: AiStudioNextStage[];
+  /** 20270414001200: nobody has it and the reader may give it (absent on an older database) */
+  canAssign?: boolean;
+}
+export interface AiStudioBoardColumn {
+  key: AiStudioBoardColumnKey;
+  label: string;
+  /** every card of the column the reader may open, also beyond `limit` */
+  count: number;
+  limit: number;
+  cards: AiStudioBoardCard[];
+}
+export interface AiStudioBoardFilters {
+  /** a sprint id, 'NONE' for the tasks in no sprint, or null for all */
+  sprint: string | null;
+  assignee: string | null;
+  type: string | null;
+  priority: string | null;
+  blocked: boolean;
+  overdue: boolean;
+}
+export interface AiStudioBoard {
+  projectId: string;
+  projectName: string;
+  projectStatus: string;
+  columns: AiStudioBoardColumn[];
+  /** tasks matching the filters that the reader may not open: counted, never named */
+  hidden: number;
+  /** 20270414001200: the reader may add to this project's backlog; how many items nobody has (absent on an older database) */
+  canAddBacklog?: boolean;
+  unassigned?: number;
+  people: Array<{ id: string; name: string }>;
+  sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus }>;
+  filters: AiStudioBoardFilters;
+}
+
+// AI Studio Phase 4c (migration 20270414001100): workload and capacity
+/** NONE: nothing due in the window; UNKNOWN: fewer than 70% of the tasks due carry an estimate (the load is not judged) */
+export type AiStudioLoad = 'NONE' | 'UNKNOWN' | 'OK' | 'MAYBE_OVER' | 'OVER';
+export interface AiStudioDeadline {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  dueDate: string;
+  devStage: AiStudioDevStage | null;
+  overdue: boolean;
+}
+export interface AiStudioCapacityPerson {
+  id: string;
+  name: string;
+  role: string;
+  self: boolean;
+  /** a Team Member's team ("…'s team"); null for a Team Lead */
+  team: string | null;
+  /** every open task of theirs (also tasks the reader may not open: counted only) */
+  open: number;
+  stages: Partial<Record<AiStudioDevStage, number>>;
+  overdue: number;
+  onHold: number;
+  blocked: number;
+  undated: number;
+  /** estimate × (1 − progress) of all their open work */
+  remainingHours: number;
+  /** open tasks due by the end of the window (overdue ones included) */
+  dueInWindow: number;
+  unestimated: number;
+  /** % of the tasks due that carry an estimate; null when nothing is due */
+  estimatedShare: number | null;
+  /** the estimated effort of the tasks due; the high end counts each unestimated task at the average estimate */
+  effortHours: number;
+  effortHighHours: number;
+  workingDays: number;
+  leaveDays: number;
+  capacityHours: number;
+  load: AiStudioLoad;
+  /** at most three, only tasks the reader may open */
+  nextDeadlines: AiStudioDeadline[];
+}
+export interface AiStudioCapacity {
+  from: string;
+  to: string;
+  hoursPerDay: number;
+  canEditSettings: boolean;
+  people: AiStudioCapacityPerson[];
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270414001300): manual code review in rounds (the database decides who submits and who decides)
+// ---------------------------------------------------------------------------
+export type AiStudioReviewKind = 'CODE' | 'QA' | 'COMPLETION' | 'RELEASE_CHECK';
+export type AiStudioReviewDecision = 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED';
+export interface AiStudioReviewRound {
+  id: string;
+  kind: AiStudioReviewKind;
+  round: number;
+  /** false once a newer round was submitted: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** typed by the person who submitted; never checked against GitHub */
+  repositoryUrl: string | null;
+  branch: string | null;
+  prUrls: string[];
+  commitRef: string | null;
+  summary: string | null;
+  filesSummary: string | null;
+  decisions: string | null;
+  limitations: string | null;
+  evidenceSource: 'MANUAL';
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskReviews {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  needsReview: boolean;
+  canSubmit: boolean;
+  canDecide: boolean;
+  reviewers: { id: string; name: string }[];
+  rounds: AiStudioReviewRound[];
+  duplicate?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5b (migration 20270414001400): test cases, test runs and test templates (the database decides who plans, runs and keeps)
+// ---------------------------------------------------------------------------
+/** a recorded result; "Not tested" is a case without a run */
+export type AiStudioTestRunResult = 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'BLOCKED' | 'NOT_APPLICABLE';
+export type AiStudioTestResult = AiStudioTestRunResult | 'NOT_TESTED';
+/** set by the database: "Verified by QA" only when the QA reviewer on the task recorded it */
+export type AiStudioTestEvidenceSource = 'DEVELOPER_SUBMITTED' | 'QA_VERIFIED';
+export interface AiStudioTestCase {
+  id: string;
+  position: number;
+  title: string;
+  steps: string | null;
+  expectedResult: string | null;
+  required: boolean;
+  source: 'MANUAL' | 'TEMPLATE' | 'ACCEPTANCE';
+  templateName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** the latest run's result */
+  result: AiStudioTestResult;
+  latestRunId: string | null;
+  latestSource: AiStudioTestEvidenceSource | null;
+  latestRunAt: string | null;
+  latestTesterName: string | null;
+  runCount: number;
+  /** a case that was run keeps its words */
+  canEdit: boolean;
+  canRemove: boolean;
+}
+export interface AiStudioTestRun {
+  id: string;
+  /** null: a run of the whole task (a suite from a terminal) */
+  caseId: string | null;
+  caseTitle: string | null;
+  result: AiStudioTestRunResult;
+  actualResult: string | null;
+  environment: string | null;
+  failureDetails: string | null;
+  reason: string | null;
+  notes: string | null;
+  evidenceSource: AiStudioTestEvidenceSource;
+  command: string | null;
+  suite: string | null;
+  /** as typed by the person, when they knew them; never computed */
+  testsTotal: number | null;
+  testsPassed: number | null;
+  testsFailed: number | null;
+  outputExcerpt: string | null;
+  links: string[];
+  testerId: string | null;
+  testerName: string | null;
+  runAt: string;
+}
+export interface AiStudioTestSummary {
+  total: number;
+  required: number;
+  passed: number;
+  failed: number;
+  blocked: number;
+  notApplicable: number;
+  inProgress: number;
+  notTested: number;
+  /** required cases neither passed nor not applicable */
+  requiredOpen: number;
+}
+export interface AiStudioTaskTests {
+  taskId: string;
+  devStage: AiStudioDevStage;
+  taskType: AiStudioTaskType | null;
+  open: boolean;
+  canPlan: boolean;
+  canRun: boolean;
+  qaPeople: { id: string; name: string }[];
+  iAmQa: boolean;
+  hasCriteria: boolean;
+  summary: AiStudioTestSummary;
+  cases: AiStudioTestCase[];
+  removedCases: { id: string; title: string; removedAt: string; reason: string | null; removedByName: string | null }[];
+  /** all the runs of the task; `runs` holds the latest 200 */
+  runCount: number;
+  runs: AiStudioTestRun[];
+  caseId?: string;
+  runId?: string;
+  added?: number;
+  duplicate?: boolean;
+}
+export interface AiStudioTestTemplateItem { title: string; required: boolean }
+export interface AiStudioTestTemplate {
+  id: string;
+  name: string;
+  taskTypes: AiStudioTaskType[];
+  items: AiStudioTestTemplateItem[];
+  active: boolean;
+  version: number;
+  /** one of the brief's five lists */
+  seeded: boolean;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+export interface AiStudioTestTemplates { canEdit: boolean; templates: AiStudioTestTemplate[] }
+
+// ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
+export interface FieldLeadQuickResult { id: string; existing: boolean }
+export interface FieldLeadMyAddedItem {
+  leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
+  assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+}
+export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
+
+// ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
+export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export interface CrocodialDemoReadyTransition {
+  id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
+  businessAssociate: { id: string; name: string } | null;
+}
+export interface CrocodialDemoReady {
+  connectionId: string; mode: CrocodialDemoReadyMode; statuses: string[]; activatedAt: string | null; updatedAt: string | null; updatedBy: string | null;
+  /** The last 30 days, by outcome. */
+  counts: Partial<Record<CrocodialDemoReadyOutcome, number>>;
+  recent: CrocodialDemoReadyTransition[];
+  /** Statuses seen on the account's leads (lower case), to choose from. */
+  statusesSeen: string[];
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (private; links that work for 2 minutes)
+// ---------------------------------------------------------------------------
+export interface AiStudioTestEvidence {
+  id: string;
+  runId: string;
+  name: string;
+  mime: string;
+  size: number;
+  uploadedByName: string | null;
+  uploadedAt: string;
+}
+export interface AiStudioTaskEvidence {
+  files: AiStudioTestEvidence[];
+  /** the results the caller recorded on this task while it is open: the ones they may add files to */
+  canAddTo: string[];
+}
+/** POST /ai-studio/test-runs/:runId/evidence: the one signed upload for the file the database booked */
+export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
+// who decides and whether the task is done)
+// ---------------------------------------------------------------------------
+export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
+export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
+export interface AiStudioCriterionMark { text: string; met: boolean }
+/** a QA decision or a completion request (with its decision) */
+export interface AiStudioSignoffRound {
+  id: string;
+  kind: 'QA' | 'COMPLETION';
+  round: number;
+  /** false once a newer one was made: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** a completion request: what the assignee answered */
+  summary: string | null;
+  documentationUpdated: boolean | null;
+  limitations: string | null;
+  /** the acceptance criteria as the decider marked them */
+  criteria: AiStudioCriterionMark[];
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskSignoff {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  /** the stage the task completes from (the one before Done) */
+  lastStage: AiStudioDevStage;
+  open: boolean;
+  needsReview: boolean;
+  needsQa: boolean;
+  needsRelease: boolean;
+  needsApproval: boolean;
+  /** the acceptance criteria, in order (the marks are sent in the same order) */
+  criteria: string[];
+  tests: { required: number; settled: number; results: number };
+  qaPeople: { id: string; name: string }[];
+  canDecideQa: boolean;
+  canRequest: boolean;
+  canDecideCompletion: boolean;
+  /** the latest code review summary, to start the completion summary from */
+  codeSummary: string | null;
+  /** the definition of done for the task's type, against the current request */
+  checks: AiStudioDoneCheck[];
+  /** QA decisions and completion requests, newest first */
+  rounds: AiStudioSignoffRound[];
+  duplicate?: boolean;
+}

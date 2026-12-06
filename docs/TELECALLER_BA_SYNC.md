@@ -82,3 +82,19 @@ Every function checks the caller in the database. A BA reads and changes only co
 ## Tests
 
 `supabase/tests/telecaller_ba_sync_test.sql` (database: link, hand-over, no duplicates, status mapping, notifications, cards, access), `telecaller_ba_sync.test.ts` (unit: words, routing, validation), the "Telecaller ⇄ Business Associate synchronisation" block of `api_integration.test.ts`, `ui_book_demo.test.mjs` (My Demos at phone width) and `supabase/tests/e2e/run-telecaller-ba-sync.sh` (two signed-in browsers, Realtime, screenshots).
+
+## Hand-overs go to Business Associates only (migration 20270411000200, December 2026)
+
+The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
+
+* A Telecaller hand-over (Convert, the automatic hand-over through a Telecaller link, "Demo required", a reassignment) can only be given
+  to a **Business Associate** (`private.ba_handover_eligible`). Sales Executives (Sales Team Members with no Sales role) are no longer
+  picked, offered, linked or accepted. Members of the unified departments (International, Reseller) keep the earlier rule.
+* A Sales Executive keeps every hand-over they already hold and keeps working it (contact, notes, quotations, scope documents, demos):
+  `private.ba_eligible` and `private.is_business_associate` are unchanged.
+* Managers move those hand-overs: the Sales Department Head's Business Associate list and the Sales Team Lead's Team Members page show
+  "Hand-overs held by Sales Executives" with a Reassign button (`GET /ba/held-by-sales-executives`,
+  `public.ba_contacts_held_by_sales_executives()`; Super Admin: all, Department Head: their department, Team Lead: their team).
+  A Team Lead can move one only to a Business Associate of their own team, as before.
+* An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
+  Associate when one is asked for. Nothing in the data was changed or deleted.

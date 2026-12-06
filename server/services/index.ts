@@ -58,6 +58,7 @@ import { SheetSyncService } from './SheetSyncService.js';
 import { ChatService } from './ChatService.js';
 import { TicketAttachmentService } from './TicketAttachmentService.js';
 import { SupportRechargeService } from './SupportRechargeService.js';
+import { PaymentProofService } from './PaymentProofService.js';
 import { RechargeInvoiceService } from './RechargeInvoiceService.js';
 import { EmployeeCaseService } from './EmployeeCaseService.js';
 import { BugService } from './BugService.js';
@@ -92,6 +93,7 @@ import { ReportAnalyticsRepository } from '../repositories/ReportAnalyticsReposi
 import { ReportAnalyticsService } from './ReportAnalyticsService.js';
 import { TicketAttachmentRepository } from '../repositories/TicketAttachmentRepository.js';
 import { SupportRechargeRepository } from '../repositories/SupportRechargeRepository.js';
+import { PaymentProofRepository } from '../repositories/PaymentProofRepository.js';
 import { ChatRepository } from '../repositories/ChatRepository.js';
 import { DashboardRepository } from '../repositories/DashboardRepository.js';
 import { DashboardService } from './DashboardService.js';
@@ -106,6 +108,8 @@ import { TrainingService } from './TrainingService.js';
 import { TelecallerService } from './TelecallerService.js';
 import { AiStudioService } from './AiStudioService.js';
 import { AiStudioRepository } from '../repositories/AiStudioRepository.js';
+import { AiStudioEvidenceService } from './AiStudioEvidenceService.js';
+import { AiStudioEvidenceRepository } from '../repositories/AiStudioEvidenceRepository.js';
 import { LeadUploadService } from './LeadUploadService.js';
 import { LeadUploadRepository } from '../repositories/LeadUploadRepository.js';
 import { FieldVisitService } from './FieldVisitService.js';
@@ -140,8 +144,9 @@ export function createServices(db: SupabaseClient) {
     performers: new PerformersService(new PerformersRepository(db)),
     recruitment: new RecruitmentService(new RecruitmentRepository(db)),
     training: new TrainingService(new TrainingRepository(db)),
-    fieldVisit: new FieldVisitService(new FieldVisitRepository(db)),
+    fieldVisit: new FieldVisitService(new FieldVisitRepository(db), new StorageRepository()),
     aiStudio: new AiStudioService(new AiStudioRepository(db)),
+    aiStudioEvidence: new AiStudioEvidenceService(new AiStudioEvidenceRepository(db), new StorageRepository()),
     telecaller: new TelecallerService(new TelecallerRepository(db), new StorageRepository()),
     leadUploads: new LeadUploadService(new LeadUploadRepository(db)),
     salesHead: new SalesHeadService(new SalesHeadRepository(db), new StorageRepository()),
@@ -197,6 +202,7 @@ export function createServices(db: SupabaseClient) {
     welcomeEmails: new WelcomeEmailService(new WelcomeEmailRepository(db)),
     reminderCalls: new ReminderCallService(new ReminderCallRepository(db)),
     ticketFiles: new TicketAttachmentService(new TicketAttachmentRepository(db), new StorageRepository()),
+    paymentProofs: new PaymentProofService(new PaymentProofRepository(db), new StorageRepository()),
     supportRecharges: new SupportRechargeService(new SupportRechargeRepository(db), new StorageRepository()),
     rechargeInvoices: new RechargeInvoiceService(new SupportRechargeRepository(db), new StorageRepository()),
     hrEmployeeFiles: new HrEmployeeFileService(new HrEmployeeFileRepository(db), new StorageRepository()),

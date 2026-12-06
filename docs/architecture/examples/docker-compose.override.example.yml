@@ -1,0 +1,68 @@
+# EXAMPLE ONLY: a docker-compose.override.yml for the self-hosted Supabase stack on the Contabo server (4 vCPU, 8 GB).
+# It was written without seeing the server's own compose file: service names, images and ports must be checked against it
+# (docker compose config --services), and the memory figures replaced with what `docker stats` shows (the server report,
+# scripts/ops/contabo-readonly-diagnostics.sh). Nothing here is applied by the repository. Each part needs the owner's approval, a
+# backup first, and `docker compose up -d <service>` restarts that service: do it in a quiet hour.
+# Why each part: docs/architecture/SELF_HOSTED_SUPABASE_OPERATIONS.md §2, §4, §9.
+
+x-logging: &rotated-logs
+  driver: json-file
+  options:
+    max-size: "20m"   # without rotation the container logs fill the disk
+    max-file: "5"
+
+services:
+  db:
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 3g            # PostgreSQL's share of the 8 GB (shared_buffers 1.5 GB + backends + work memory)
+    oom_score_adj: -500      # the database is the last thing the kernel should kill
+    ports:
+      - "127.0.0.1:5432:5432"   # never on every address: only the proxy (80 / 443) and SSH face the internet
+
+  rest:                       # PostgREST: every interactive request of every user goes through this pool
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 256m
+    environment:
+      PGRST_DB_POOL: "20"                       # about 5 per core; more only queues inside the CPU
+      PGRST_DB_POOL_ACQUISITION_TIMEOUT: "10"   # a saturated pool answers "busy" after 10 s instead of hanging
+
+  auth:
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 256m
+
+  realtime:
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 512m
+
+  kong:
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 512m
+    ports:
+      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8443:8443"
+
+  supavisor:                  # the pooler: only administrative tools and the nightly pg_dump use it
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 384m
+    ports:
+      - "127.0.0.1:6543:6543"
+
+  studio:                     # needed for the SQL editor; reach it through an SSH tunnel, never publicly
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 384m
+
+  meta:
+    logging: *rotated-logs
+    restart: unless-stopped
+    mem_limit: 192m
+
+  # Candidates to switch off AFTER verifying nothing uses them (§2): analytics + vector (Studio's log pages only), storage + imgproxy
+  # (the CRM keeps files in R2; check STORAGE_PROVIDER on the Worker and that no bucket holds objects), functions (none in the repository).
+  # Switching one off: `docker compose stop <service>`; other services that list it under depends_on must be checked first.

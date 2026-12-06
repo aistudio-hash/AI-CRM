@@ -20,8 +20,8 @@ insert into dc select 'A', create_lead('{"name":"Delete Me A","company":"Delete 
 insert into dc select 'B', create_lead('{"name":"Delete Me B","company":"Delete B Co","phone":"+91 98000 70002","notes":"b"}', array['AI_CALLING']);
 insert into dc select 'C', create_lead('{"name":"Keep Me C","company":"Keep C Co","phone":"+91 98000 70003","notes":"c"}', array['AI_CALLING']);
 insert into dc select 'D', create_lead('{"name":"Other Dept D","company":"Delete D Co","phone":"+91 98000 70004","notes":"d"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from dc where name = 'B'), 5000, null);
-select send_lead_to_accounts((select id from dc where name = 'C'), 7000, null);
+select test.send_accounts((select id from dc where name = 'B'), 5000, null);
+select test.send_accounts((select id from dc where name = 'C'), 7000, null);
 select test.login('acc_m');
 -- Accounts chooses the GST of each order first (0% keeps the rupee figures of these checks as written)
 select accounts_set_order_gst((select id from dc where name = 'B'), 0);
@@ -86,8 +86,8 @@ select test.must_fail($$select delete_customer((select id from dc where name = '
 select test.login('tm_a');
 insert into dc select 'P2', create_lead('{"name":"Two Services","company":"Two Co","phone":"+91 98000 70005","notes":"p2"}', array['AI_CALLING', 'META_ADS_MANAGEMENT']);
 insert into dc select 'P1', create_lead('{"name":"One Service","company":"One Co","phone":"+91 98000 70006","notes":"p1"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from dc where name = 'P2'), 12, null);
-select send_lead_to_accounts((select id from dc where name = 'P1'), 12, null);
+select test.send_accounts((select id from dc where name = 'P2'), 12, null);
+select test.send_accounts((select id from dc where name = 'P1'), 12, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from dc where name = 'P2'), 0);
 select accounts_set_order_gst((select id from dc where name = 'P1'), 0);

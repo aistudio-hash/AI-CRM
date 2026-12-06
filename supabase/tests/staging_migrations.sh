@@ -4,6 +4,7 @@
 # Usage: PGHOST=... PGUSER=... bash supabase/tests/staging_migrations.sh   (a throw-away local PostgreSQL, like run.sh)
 set -uo pipefail
 cd "$(dirname "$0")/../.."
+. supabase/tests/test_db_guard.sh && test_db_guard   # refuses any server but a throw-away local one
 DB=crm_staging_script_test
 PSQL="psql -v ON_ERROR_STOP=1 -q"
 SCRIPT=scripts/staging/apply-migrations.sh

@@ -1,6 +1,6 @@
 # Crocodial leads, demos and Telecaller credit: design
 
-Date: 2026-12-01. Status: awaiting approval.
+Date: 2026-12-01. Status: sections 1 and 2 built (owner link, Leads page; migrations 20270417000100 and 20270417000200). Section 3 (demos from Crocodial) was not built: the Demo Ready hand-over (20270413000100) does that job (owner's decision, 6 December 2026).
 
 ## Why
 

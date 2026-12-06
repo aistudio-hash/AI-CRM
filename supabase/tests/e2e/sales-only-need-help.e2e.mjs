@@ -6,6 +6,10 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -68,7 +72,7 @@ const dep = slug => deps.find(d => d.slug === slug);
 const mkUser = async (email, fullName, body) => { PW[email] = secret(); const r = await api(sa, 'POST', '/users', { email, fullName, password: PW[email], ...body }); return r.id; };
 const salesHeadId = await mkUser('wbx.sales@amuwa.com', 'Sunil Sales Head', { role: 'DEPARTMENT_HEAD', departmentId: dep('whatsbox').id, headDivision: 'SALES' });
 const supportHeadId = await mkUser('wbx.support@amuwa.com', 'Sara Support Head', { role: 'DEPARTMENT_HEAD', departmentId: dep('whatsbox').id, headDivision: 'SUPPORT' });
-await mkUser('hr.head@amuwa.com', 'Hema HR Head', { role: 'DEPARTMENT_HEAD', departmentId: dep('hr').id });
+await mkUser('hr.head@amuwa.com', 'Hema HR Head', { role: 'DEPARTMENT_HEAD', departmentId: dep('hr').id, details: hrDetails('HR Admin Head') });
 Object.assign(PW, PASSWORDS);
 // a price and a service for the Sales pages to show
 await api(sa, 'POST', `/ba/prices/AI_CALLING`, { unitLabel: 'one time', unitPrice: 5000, gstRate: 18, maxDiscountPct: 10, isActive: true });
@@ -96,6 +100,7 @@ for (const [vp, vpName] of [[{ width: 1440, height: 900 }, 'desktop'], [{ width:
 {
   const rahul = await idOf('rahul@amuwa.com'), arun = await idOf('acc.member@amuwa.com'), tara = await idOf('consultant@amuwa.com');
   const l = await api(rahul, 'POST', '/pipeline/leads', { name: 'Anil Acharya', company: 'Acharya Traders', phone: randomPhone(), leadSource: 'Walk-in', services: ['AI_CALLING'], notes: 'Wants to buy.' });
+  await prepareSendToAccounts(q, l.id);
   await api(rahul, 'POST', `/pipeline/customers/${l.id}/send-to-accounts`, { amount: 40000 });
   await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/payments`, { type: 'PART', amount: 20000, method: 'CASH', verify: true });
   await api(arun, 'POST', `/pipeline/customers/${l.id}/accounts/payment-confirmed`, { note: 'ok' });

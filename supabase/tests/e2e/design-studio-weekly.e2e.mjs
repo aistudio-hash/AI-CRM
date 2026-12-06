@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -54,6 +55,15 @@ const waitText = async (p, re, m, t = 20000) => { current = p; await p.waitForFu
 const SIDEBAR = 'nav, #app-sidebar';
 const navTo = async (p, label) => { current = p; await p.locator('nav button, #app-sidebar button').filter({ hasText: label }).first().click(); };
 const tab = (p, name) => p.getByRole('tab', { name });
+// the new menus: "Daily reports" is its own entry, or the Daily reports tab of "Reports and income" (a Department Head since 4.2)
+const sideNav = p => p.locator('nav:not([aria-label="Quick navigation"]) button, #app-sidebar button');
+const openDaily = async p => {
+  current = p;
+  const entry = sideNav(p).filter({ hasText: /^\s*Daily Reports?/i }).first();
+  if (await entry.count()) return entry.click();
+  await sideNav(p).filter({ hasText: /^\s*Reports and income/ }).first().click();
+  await p.getByRole('tablist', { name: 'Reports and income sections' }).getByRole('tab', { name: /^Daily reports/ }).click();
+};
 // the tabs inside Weekly Reports (the page around it has its own "Team Reports" tab)
 const wtab = (p, name) => p.getByTestId('dsw-weekly').getByRole('tab', { name });
 /** Clicks something that downloads a file; returns the file's bytes. */
@@ -85,7 +95,7 @@ ok('fixture: Mansi Wadekar (Amuwa Design Studio Department Head), a Team Lead an
 
 // ------------------------------------------------------------------ the existing daily report: the member submits, the Team Lead approves
 const member = await login('mira.ds.e2e@amuwa.com');
-await navTo(member, /^\s*Daily Reports/);
+await openDaily(member);
 await wait(member, '[data-testid="reports-workspace"]', 'the member\'s Daily Reports page did not open');
 await wait(member, 'form[aria-label="Submit report"] textarea', 'the daily report form did not load');
 await member.getByLabel('Report title').fill('Poster series');
@@ -96,9 +106,9 @@ await member.getByTestId('report-submit').click();
 await waitText(member, /Daily report submitted successfully/, 'the member\'s daily report was not submitted');
 const [{ id: daily }] = await q(`select id from public.work_reports where author_id = $1 and title = 'Poster series'`, [mira.id]);
 const lead = await login('tara.ds.e2e@amuwa.com');
-await navTo(lead, /^\s*Daily Reports/);
+await openDaily(lead);
 await wait(lead, '[data-testid="reports-workspace"]', 'the Team Lead\'s Daily Reports page did not open');
-await tab(lead, /^Team Member Reports/).click();
+await tab(lead, /^Review Queue/).click();   // (20270401000100) the optional reviews
 await waitText(lead, /Poster series/, 'the Team Lead does not see the member\'s report');
 await lead.getByRole('button', { name: 'Open report Poster series' }).click();
 await wait(lead, '[data-testid="report-detail"]', 'the report did not open for the Team Lead');
@@ -114,7 +124,7 @@ await api(tara.id, 'POST', `/work-reports/${tlDaily.id}/submit`, {});
 
 // ------------------------------------------------------------------ Mansi: Daily Reports > Weekly Reports
 const head = await login('mansi.e2e@amuwa.com');
-await navTo(head, /^\s*Daily Reports/);
+await openDaily(head);
 await wait(head, '[data-testid="reports-workspace"]', 'Mansi\'s Daily Reports page did not open');
 expect(await tab(head, /^Weekly Reports/).isVisible(), 'the Weekly Reports subsection is in Mansi\'s Daily Reports (no new sidebar module)');
 await tab(head, /^Weekly Reports/).click();
@@ -162,7 +172,7 @@ await head.screenshot({ path: `${OUT}/dsw-2-head-department.png`, fullPage: true
 
 // ------------------------------------------------------------------ forwarding: Send to HR needs a named HR member; the Superadmin names Payal
 const root = await login('root@amuwa.com');
-await navTo(root, /Reports & Performance/);
+await openPage(root, 'Reports & Performance');   // Money and reports › Reports and performance (4.5)
 await wait(root, '[data-testid="report-performance"]', 'the Superadmin\'s Reports & Performance did not open');
 await tab(root, /^Department Weekly Reports/).click();
 await waitText(root, /HR recipients of weekly reports/, 'the HR recipients panel is not shown');
@@ -235,7 +245,7 @@ ok('HR review status and remarks are saved and filterable');
 
 // ------------------------------------------------------------------ the Superadmin: Reports & Performance > Department Weekly Reports
 await root.reload();
-await navTo(root, /Reports & Performance/);
+await openPage(root, 'Reports & Performance');   // Money and reports › Reports and performance (4.5)
 await tab(root, /^Department Weekly Reports/).click();
 await wait(root, '[data-testid="dsw-forward-row"]', 'the Superadmin sees no forwarded report');
 expect(await root.locator('[data-testid="dsw-forward-row"]').count() === 2, 'the Superadmin receives the two reports sent to the Superadmin (department and Tara\'s)');
@@ -253,7 +263,7 @@ await root.screenshot({ path: `${OUT}/dsw-4-superadmin.png`, fullPage: true });
 // ------------------------------------------------------------------ Mansi: the forwarding status and the remarks; still there after signing in again
 await head.close();
 const head2 = await login('mansi.e2e@amuwa.com');
-await navTo(head2, /^\s*Daily Reports/);
+await openDaily(head2);
 await tab(head2, /^Weekly Reports/).click();
 await wtab(head2, /^Forwarded Reports/).click();
 await wait(head2, '[data-testid="dsw-forward-row"]', 'Mansi\'s forwarded reports are not listed after signing in again');

@@ -111,7 +111,7 @@ export const TO_STORE: Record<SyncResource, { schema: z.ZodTypeAny; map: (r: any
 };
 
 /**
- * (20270403000100) What croc_sync_store_extra keeps besides the mapped fields: each lead's latest remark, and the names Crocodial gives the
+ * (20270417000100) What croc_sync_store_extra keeps besides the mapped fields: each lead's latest remark, and the names Crocodial gives the
  * people on a record (to list Crocodial users missing from the employee list). Kept apart from TO_STORE, whose keys are the shared field
  * map's (shared/crocodialFields.ts).
  */
@@ -128,7 +128,8 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
-export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demos?: DemoScanSummary }
+export interface DemoReadySummary { processed: number; handedOver: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
+export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary }
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
 
 type Begin = { ok: boolean; reason?: string; full?: boolean; since?: string | null; page?: number };
@@ -150,6 +151,28 @@ export function syncEveryMinutes(env: NodeJS.ProcessEnv = process.env): number {
 }
 
 /**
+ * "Not synced within ..." as croc_sync_due receives it: the setting less half a tick of the Worker's 5-minute cron. A run stamps its
+ * connection a few seconds AFTER its tick, so at the next tick the stamp was always a few seconds younger than the full interval and the
+ * connection was "not due yet": an hourly setting synced every two hours. With the margin, the tick that is due finds the connection due.
+ */
+export const DUE_MARGIN_SECONDS = 150;
+export function dueInterval(env: NodeJS.ProcessEnv = process.env): string {
+  return `${syncEveryMinutes(env) * 60 - DUE_MARGIN_SECONDS} seconds`;
+}
+
+/**
+ * The page a pull starts on. A new pull starts on page 1. A pull that stopped part-way (time budget, page cap, an error) resumes on a later run,
+ * and by then rows may have left Crocodial's list before the stopping point (a lead deleted, say): every later row moves up, and the first rows
+ * of the page it stopped on would slide onto the page already read and be skipped, and after a full read wrongly marked missing. So it re-reads
+ * the last page it stored as well: a shift of up to one page (500 rows) is covered. The cost is one request; the rows read twice are unchanged
+ * and are not rewritten (croc_sync_store skips them). Crocodial's list order is not documented, so this does not assume one. (CROC-05)
+ */
+export const resumePage = (page: number | null | undefined): number => (page && page > 1 ? page - 1 : 1);
+
+/** How many Admin accounts a run reads at the same time (each has its own token and rows). */
+export const CONNECTION_CONCURRENCY = 2;
+
+/**
  * One resource of one connection: begin (lease), pages until done, out of time or MAX_PAGES_PER_RUN, finish. Never throws for Crocodial's
  * errors. fullEvery: the periodic full re-read ('7 days' for Sync now); null for scheduled runs, which then never re-read everything on
  * their own (only the very first pull of a connection is full).
@@ -158,7 +181,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
   const b = await rpc<Begin>(db, 'croc_sync_begin', { p_connection: connectionId, p_resource: resource, p_full_every: fullEvery });
   if (!b.ok) return { resource, outcome: 'SKIPPED', pages: 0, rows: 0, skipped: 0, error: b.reason };
   const { schema, map } = TO_STORE[resource];
-  let url: string | null = client.url(resource as CrocodialResource, { per_page: 500, updated_since: b.full ? undefined : sinceParam(b.since), page: b.page ?? 1 });
+  let url: string | null = client.url(resource as CrocodialResource, { per_page: 500, updated_since: b.full ? undefined : sinceParam(b.since), page: resumePage(b.page) });
   let pages = 0;
   let rows = 0;
   let skipped = 0;
@@ -195,7 +218,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
 }
 
 /**
- * The page's latest remarks and people's names (20270403000100). Best-effort and never throws: the records themselves are already stored,
+ * The page's latest remarks and people's names (20270417000100). Best-effort and never throws: the records themselves are already stored,
  * and a database without that migration yet (the app deployed first) keeps syncing without them. Returns the error, if any.
  */
 export async function storeExtra(db: SupabaseClient, connectionId: string, resource: SyncResource, rows: Record<string, unknown>[]): Promise<string | null> {
@@ -208,15 +231,6 @@ export async function storeExtra(db: SupabaseClient, connectionId: string, resou
   }
 }
 const isMissingFunction = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || e.code === '42883' || /could not find the function/i.test(e.message ?? '');
-
-export interface DemoScanSummary { opened: number; cleared: number; configured: boolean; error?: string }
-/** Demos from Crocodial (20270403000300): open requests for leads marked "Demo scheduled", see Crocodial updated after a demo. Never throws. */
-export async function scanDemos(db: SupabaseClient, connectionId: string): Promise<DemoScanSummary> {
-  const { data, error } = await db.rpc('croc_demo_scan', { p_connection: connectionId });
-  if (error) return { opened: 0, cleared: 0, configured: false, error: isMissingFunction(error) ? undefined : error.message.slice(0, 200) };
-  const r = (data ?? {}) as { opened?: number; cleared?: number; configured?: boolean };
-  return { opened: r.opened ?? 0, cleared: r.cleared ?? 0, configured: !!r.configured };
-}
 
 /**
  * Sync the connections that are due (or one connection, for "Sync now"). Stops starting new pages at the time budget; a pull in
@@ -232,14 +246,12 @@ export async function runCrocodialSync(
   let due: { id: string; credentialRef: string | null; tokenCiphertext?: string | null }[];
   try {
     // Sync now (one connection) is always due; scheduled runs only for connections not synced within the setting
-    due = await rpc(db, 'croc_sync_due', { p_connection: opts.connectionId ?? null, p_min_interval: `${syncEveryMinutes(opts.env)} minutes` });
+    due = await rpc(db, 'croc_sync_due', { p_connection: opts.connectionId ?? null, p_min_interval: dueInterval(opts.env) });
   } catch (err) {
     return { ...out, note: (err as Error).message.slice(0, 200) };
   }
-  for (const c of due ?? []) {
-    if (Date.now() > deadline) break;
-    const summary: ConnectionSummary = { connectionId: c.id, health: 'OK', resources: [] };
-    out.connections.push(summary);
+  // One connection, start to finish. Crocodial's errors become the connection's health.
+  const syncOne = async (c: (typeof due)[number], summary: ConnectionSummary): Promise<void> => {
     // a key stored by the CRM comes first; one this server can no longer decrypt (AUTOMATION_SECRET_KEY changed) is never guessed around:
     // the connection is marked "Key needs to be entered again" and skipped
     const secret = keySecret(opts.env);
@@ -249,21 +261,21 @@ export async function runCrocodialSync(
       await reportRuntime(db, c.id, runtimeInfo(opts.env), { nameValid: false, detected: false, formatValid: false }, opts.context ?? 'SYNC');
       summary.health = 'KEY_UNREADABLE';
       summary.error = 'Skipped: this server has no AUTOMATION_SECRET_KEY, so it cannot open the stored key; a server that has it reads this connection.';
-      continue;
+      return;
     }
     const stored = c.tokenCiphertext ? openKey(c.tokenCiphertext, secret) : null;
     if (c.tokenCiphertext && !stored) {
       summary.health = 'KEY_UNREADABLE';
       summary.error = 'Key needs to be entered again.';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: 'KEY_UNREADABLE', p_error: null });
-      continue;
+      return;
     }
     const token = stored ?? crocodialToken(c.credentialRef, opts.env);
     if (!token && !c.credentialRef) {
       summary.health = 'NO_CREDENTIAL';
       summary.error = 'No Crocodial key has been entered for this connection yet.';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: 'NO_CREDENTIAL', p_error: summary.error });
-      continue;
+      return;
     }
     if (!token) {
       // A server without the token never marks a connection broken while another server (for example the Cloudflare Worker, when an
@@ -274,30 +286,33 @@ export async function runCrocodialSync(
       summary.health = 'NO_CREDENTIAL';
       if (seen.otherHasCredential) {
         summary.error = 'Skipped: this server has no token; another server that has it reads this connection.';
-        continue;
+        return;
       }
       summary.error = credentialProblem(c.credentialRef ?? '', check, rt);
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: 'NO_CREDENTIAL', p_error: summary.error });
-      continue;
+      return;
     }
     // the account's users first: a new Crocodial user appears for mapping, a removed one is marked missing
-    const dir = await testCrocodialConnection(c, { ...opts, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
+    const dir = await testCrocodialConnection(c, { ...opts, deadline: opts.deadline ?? deadline, db, context: opts.context ?? 'SYNC', token: stored ?? undefined });
     out.requests += dir.requests;
     if (!dir.ok) {
       summary.health = dir.health;
       summary.error = dir.message;
-      continue;
+      return;
     }
-    const client = new CrocodialClient(token, opts);
+    // the client knows the run's deadline, so a 429 never waits a minute past it (the pull resumes on the next run instead)
+    const client = new CrocodialClient(token, { ...opts, deadline: opts.deadline ?? deadline });
     try {
-      // Sync now (one connection): the weekly full re-read when due, and no page cap; scheduled runs: top-ups only, at most MAX_PAGES_PER_RUN
-      const fullEvery = opts.connectionId ? '7 days' : null;
+      // Sync now (one connection): the weekly full re-read when due, and no page cap; scheduled runs: top-ups only, at most MAX_PAGES_PER_RUN.
+      // An employee's Refresh reads one connection too, but never starts the full re-read: that rewrites every row of the account and
+      // belongs to the Super Admin's Sync now (docs/CROCODIAL_INTEGRATION.md), not to a button any mapped employee can press at midday.
+      const fullEvery = opts.connectionId && (opts.context ?? 'SYNC') !== 'REFRESH' ? '7 days' : null;
       const maxPages = opts.connectionId ? Number.POSITIVE_INFINITY : MAX_PAGES_PER_RUN;
       for (const r of SYNC_RESOURCES) summary.resources.push(await syncResource(db, client, c.id, r, deadline, fullEvery, maxPages));
       // the CRM lead links: after the read, in batches, within the same time budget (what is left continues on the next run)
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
-      // demos to assign: only after the leads were read in this run (DONE or PARTIAL pages are stored either way)
-      if (summary.resources.some(r => r.resource === 'leads' && r.outcome !== 'SKIPPED' && r.outcome !== 'FAILED')) summary.demos = await scanDemos(db, c.id);
+      // Demo Ready -> Business Associate (20270413000100): after the reconciliation, so the CRM links exist; Off unless a manager switched it on
+      summary.demoReady = await demoReadyHandovers(db, c.id, deadline);
       const failed = summary.resources.find(r => r.outcome === 'FAILED');
       summary.health = failed ? 'ERROR' : 'OK';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: failed ? 'ERROR' : 'OK', p_error: failed ? `${failed.resource}: ${failed.error}` : null });
@@ -308,7 +323,26 @@ export async function runCrocodialSync(
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: e.health, p_error: e.message });
     }
     out.requests += client.requests;
-  }
+  };
+  // Each Admin account has its own token (so its own Crocodial rate limit) and its own rows, so accounts are read side by side, at most
+  // CONNECTION_CONCURRENCY at a time: read one after another, five accounts did not fit the scheduled run's time budget and the last ones
+  // in the list were cut off run after run. A small pool keeps the database's share of a 4-core server modest.
+  const queue = [...(due ?? [])];
+  const worker = async (): Promise<void> => {
+    for (let c = queue.shift(); c; c = queue.shift()) {
+      if (Date.now() > deadline) return;
+      const summary: ConnectionSummary = { connectionId: c.id, health: 'OK', resources: [] };
+      out.connections.push(summary);
+      try {
+        await syncOne(c, summary);
+      } catch (err) {
+        // one account's unexpected failure never stops the others
+        summary.health = 'ERROR';
+        summary.error = (err as Error).message?.slice(0, 200) || 'The sync of this connection failed.';
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CONNECTION_CONCURRENCY, queue.length) }, worker));
   return out;
 }
 
@@ -330,6 +364,19 @@ export async function reconcileLeads(db: SupabaseClient, connectionId: string, d
     out.error = (err as Error).message.slice(0, 200);
   }
   return out;
+}
+
+/** Acts on the account's recorded changes into a Demo Ready status (croc_demo_ready_process). Never throws: before the migration is run, or
+ *  on any error, the sync's own result is unchanged and the summary carries the error. */
+export async function demoReadyHandovers(db: SupabaseClient, connectionId: string, deadline: number, limit = 200): Promise<DemoReadySummary> {
+  // out of time: the changes stay recorded and waiting, and the next run acts on them
+  if (Date.now() > deadline) return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: 'Left for the next run (no time left in this one).' };
+  try {
+    const r = await rpc<Partial<DemoReadySummary>>(db, 'croc_demo_ready_process', { p_connection: connectionId, p_limit: limit });
+    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
+  } catch (err) {
+    return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: (err as Error).message.slice(0, 200) };
+  }
 }
 
 /** With the automation dispatch: a short, best-effort run. */

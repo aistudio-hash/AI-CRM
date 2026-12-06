@@ -55,6 +55,11 @@ export class GeneratedInvoiceRepository {
     return unwrap(await this.db.rpc('accounts_issue_payment_invoice_billed', { p_payment: paymentId, p_customer: customer ?? null })) as Invoice & { replayed: boolean };
   }
 
+  /** One paid invoice for SEVERAL verified payments of one customer (made and marked paid in one step; asking again returns the same invoice). */
+  async issueForPayments(paymentIds: string[], customer?: Record<string, unknown> | null): Promise<Invoice & { replayed: boolean }> {
+    return unwrap(await this.db.rpc('accounts_issue_payments_invoice', { p_payments: paymentIds, p_customer: customer ?? null })) as Invoice & { replayed: boolean };
+  }
+
   /** The billing details that invoice would use, and which of them the customer record lacks (address, state). */
   async paymentInvoiceBilling(paymentId: string): Promise<PaymentInvoiceBilling> {
     return unwrap(await this.db.rpc('accounts_payment_invoice_billing', { p_payment: paymentId })) as PaymentInvoiceBilling;

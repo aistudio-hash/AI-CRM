@@ -1,18 +1,17 @@
 -- =============================================================================
--- Crocodial leads, the owner-login link with history, and demos from Crocodial (migrations 20270403000100..300).
+-- Crocodial leads and the owner-login link with history (migrations 20270417000100..200). The "demos from Crocodial" part of the design was
+-- left out: staging's Demo Ready hand-over (20270413000100) does that job.
 -- docs/superpowers/specs/2026-12-01-crocodial-leads-demos-design.md. Runs after the other Crocodial tests (reuses cr_s1, cr_s2, cr_s3,
 -- cr_tl1, cr_tl2, gb_h, sa). Each migration is run twice (safe to re-run).
 -- =============================================================================
 \set ON_ERROR_STOP 1
 \set QUIET 1
-\echo '--- Crocodial leads, owner link and demos'
+\echo '--- Crocodial leads and owner link'
 reset role;
-\i supabase/migrations/20270403000100_crocodial_owner_link.sql
-\i supabase/migrations/20270403000100_crocodial_owner_link.sql
-\i supabase/migrations/20270403000200_crocodial_leads_v2.sql
-\i supabase/migrations/20270403000200_crocodial_leads_v2.sql
-\i supabase/migrations/20270403000300_crocodial_demo_requests.sql
-\i supabase/migrations/20270403000300_crocodial_demo_requests.sql
+\i supabase/migrations/20270417000100_crocodial_owner_link.sql
+\i supabase/migrations/20270417000100_crocodial_owner_link.sql
+\i supabase/migrations/20270417000200_crocodial_leads_v2.sql
+\i supabase/migrations/20270417000200_crocodial_leads_v2.sql
 
 -- people: two Telecallers (one under each Team Lead) and a Business Associate of M Pillar Sales
 do $$
@@ -160,135 +159,9 @@ set role anon;
 select test.must_fail($$select croc_leads_v2('{}')$$, 'anonymous callers cannot call it', 'permission denied');
 reset role;
 
--- ---------------------------------------------------------------------------
--- 3. Demos from Crocodial
--- ---------------------------------------------------------------------------
-select test.check((select (croc_demo_scan((select id from ld where k = 'c1')) ->> 'configured')::boolean = false), 'nothing opens until a status is mapped as "Demo scheduled"');
-set role authenticated;
-select test.login('sa');
-select croc_demo_status_set((select id from ld where k = 'c1'), 'Demo Scheduled', 'DEMO_SCHEDULED');
-select test.check((select croc_demo_status_set((select id from ld where k = 'c1'), ' demo done ', 'DEMO_DONE') -> 'mapped' @> '[{"status":"demo done","role":"DEMO_DONE"}]'),
-  'the Super Admin maps the demo statuses (any case)');
-select test.login('cr_tl1');
-select test.must_fail($$select croc_demo_status_set((select id from ld where k = 'c1'), 'x', 'DEMO_DONE')$$, 'a Team Lead cannot', 'FORBIDDEN');
-reset role;
-create temp table sc as select croc_demo_scan((select id from ld where k = 'c1')) as x;
-select test.check((select (x ->> 'opened')::int = 2 and (x ->> 'backlog')::boolean from sc), 'the backlog in "Demo scheduled" enters the queue once');
-select test.check((select (croc_demo_scan((select id from ld where k = 'c1')) ->> 'opened')::int = 0), 'a second sync opens nothing (idempotent)');
-insert into ld select 'r10', id from crocodial_demo_requests where connection_id = (select id from ld where k = 'c1') and lead_ext = 10;
-insert into ld select 'r11', id from crocodial_demo_requests where connection_id = (select id from ld where k = 'c1') and lead_ext = 11;
-select test.check((select telecaller_id = test.id('cd_tc') and credited_telecaller_id = test.id('cd_tc') and route_to = test.id('cr_tl1')
-                      and latest_remark = 'Wants a demo on Friday' from crocodial_demo_requests where id = (select id from ld where k = 'r10')),
-  'the Telecaller is the one Crocodial assigned the lead to; it goes to their Team Lead');
-select test.check((select telecaller_id = test.id('cr_s2') and route_to = test.id('cr_tl2') from crocodial_demo_requests where id = (select id from ld where k = 'r11')),
-  'the owner login''s demo lead is Supriya''s (through the moved mapping)');
-select test.check((select exists (select 1 from notifications where recipient_id = test.id('cr_tl1') and type = 'CROCODIAL_DEMO_REQUESTS')), 'the Team Lead is told');
-set role authenticated;
-select test.login('cr_tl1');
-select test.check((select (croc_demo_requests('{}') -> 'counts' ->> 'open')::int = 1
-                      and croc_demo_requests('{}') -> 'items' -> 0 ->> 'id' = (select id::text from ld where k = 'r10')
-                      and (croc_demo_requests('{}') -> 'items' -> 0 ->> 'canAct')::boolean), 'the Team Lead sees their Telecaller''s request, not others''');
-select test.login('cd_tc');
-select test.check((select (croc_demo_requests('{}') -> 'counts' ->> 'open')::int = 1 and not (croc_demo_requests('{}') -> 'items' -> 0 ->> 'canAct')::boolean),
-  'the Telecaller sees their own request (read-only)');
-select test.login('cr_s1');
-select test.check((select (croc_demo_requests('{"tab":"ALL"}') -> 'counts' ->> 'all')::int = 0), 'another Telecaller sees none');
-select test.login('cd_ba');
-select test.check((select (croc_demo_requests('{"tab":"ALL"}') -> 'counts' ->> 'all')::int = 0), 'the Business Associate sees nothing before it is assigned');
-select test.login('cr_tl2');
-select test.must_fail($$select croc_demo_request_assign((select id from ld where k = 'r10'), jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() + interval '2 days'))$$,
-  'another Team Lead cannot assign it', 'NOT_FOUND');
-select test.login('cr_tl1');
-select test.check((select croc_demo_request_options((select id from ld where k = 'r10')) -> 'businessAssociates' @> jsonb_build_array(jsonb_build_object('id', test.id('cd_ba'))::jsonb)),
-  'the Business Associates of the department are offered');
-select test.must_fail($$select croc_demo_request_assign((select id from ld where k = 'r10'), jsonb_build_object('businessAssociate', test.id('cr_s1'), 'startsAt', now() + interval '2 days'))$$,
-  'only a Business Associate can be chosen', 'VALIDATION_ERROR');
-select test.must_fail($$select croc_demo_request_assign((select id from ld where k = 'r10'), jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() - interval '1 day'))$$,
-  'a time in the past is refused', 'VALIDATION_ERROR');
-select test.must_fail($$select croc_demo_request_assign((select id from ld where k = 'r10'), jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() + interval '2 days', 'telecaller', test.id('cd_tc2')))$$,
-  'changing the Telecaller needs a reason', 'VALIDATION_ERROR');
-create temp table asg as select croc_demo_request_assign((select id from ld where k = 'r10'),
-  jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() + interval '2 days', 'mode', 'ONLINE', 'meetingLink', 'https://meet.example.com/x')) as x;
-select test.check((select x ->> 'status' = 'ASSIGNED' and x -> 'demo' -> 'businessAssociate' ->> 'id' = test.id('cd_ba')::text from asg), 'the Team Lead assigns a Business Associate and a time');
-select test.must_fail($$select croc_demo_request_assign((select id from ld where k = 'r10'), jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() + interval '3 days'))$$,
-  'a request is assigned once', 'CONFLICT');
-reset role;
-select test.check((select d.booked_via = 'CROCODIAL' and d.assigned_to = test.id('cd_ba') and d.status = 'SCHEDULED' and c.telecaller_id = test.id('cd_tc')
-                     from crocodial_demo_requests q join ba_demos d on d.id = q.ba_demo_id join ba_contacts c on c.id = d.contact_id
-                    where q.id = (select id from ld where k = 'r10')), 'it is a CRM demo in the existing schedule');
-select test.check((select cu.owner_id = test.id('cd_tc') and cu.lead_source = 'Crocodial' and k.status = 'LINKED'
-                     from crocodial_demo_requests q join customers cu on cu.id = q.customer_id
-                     join crocodial_crm_lead_links k on k.connection_id = q.connection_id and k.external_lead_id = q.lead_ext
-                    where q.id = (select id from ld where k = 'r10')), 'the client was created from the Crocodial lead, owned by the Telecaller, and linked');
-select test.check((select exists (select 1 from notifications where recipient_id = test.id('cd_ba') and type = 'BA_DEMO_BOOKED')), 'the Business Associate is told');
-select test.check((select exists (select 1 from audit_logs where action = 'CROCODIAL_DEMO_ASSIGNED' and entity_id = (select id from ld where k = 'r10'))), 'the assignment is audited');
-set role authenticated;
-select test.login('cd_ba');
-select test.check((select (croc_demo_requests('{"tab":"ASSIGNED"}') ->> 'total')::int = 1), 'the Business Associate now sees it');
-select test.login('gb_h');
-select test.check((select (croc_demo_requests('{"tab":"ALL"}') -> 'counts' ->> 'all')::int = 2), 'the Department Head sees every request of the department');
-
--- Supriya's demo: the Team Lead credits another Telecaller with a reason
-select test.login('cr_tl2');
-select croc_demo_request_assign((select id from ld where k = 'r11'),
-  jsonb_build_object('businessAssociate', test.id('cd_ba'), 'startsAt', now() + interval '3 days', 'telecaller', test.id('cd_tc2'), 'overrideReason', 'She booked it on Supriya''s login'));
-reset role;
-select test.check((select credited_telecaller_id = test.id('cd_tc2') and telecaller_id = test.id('cr_s2') and override_by = test.id('cr_tl2')
-                     from crocodial_demo_requests where id = (select id from ld where k = 'r11')), 'the change of Telecaller is recorded with who and why');
-
--- completion pays the request's Telecaller and reminds them to update Crocodial
-insert into incentive_rules (name, event_type, amount, scope_type, scope_value, active_from)
-select v.* from (values ('LD test BA', 'DEMO_COMPLETED', 300, 'PERSON', test.id('cd_ba')::text, current_date - 1),
-                        ('LD test TC2', 'DEMO_COMPLETED', 200, 'PERSON', test.id('cd_tc2')::text, current_date - 1),
-                        ('LD test Supriya', 'DEMO_COMPLETED', 200, 'PERSON', test.id('cr_s2')::text, current_date - 1)) v(name, event_type, amount, scope_type, scope_value, active_from)
- where not exists (select 1 from incentive_rules r where r.name = v.name);
-update ba_demos set status = 'COMPLETED', authorised_person_attended = true where id = (select ba_demo_id from crocodial_demo_requests where id = (select id from ld where k = 'r11'));
-select test.check((select exists (select 1 from earnings e where e.event_ref = 'DEMO:' || (select ba_demo_id from crocodial_demo_requests where id = (select id from ld where k = 'r11'))
-                                   and e.profile_id = test.id('cd_tc2'))
-                      and not exists (select 1 from earnings e where e.event_ref = 'DEMO:' || (select ba_demo_id from crocodial_demo_requests where id = (select id from ld where k = 'r11'))
-                                   and e.profile_id = test.id('cr_s2'))), 'the Telecaller share goes to the credited Telecaller, not the lead''s owner');
-select test.check((select exists (select 1 from earnings e where e.event_ref = 'DEMO:' || (select ba_demo_id from crocodial_demo_requests where id = (select id from ld where k = 'r11'))
-                                   and e.profile_id = test.id('cd_ba'))), 'and the Business Associate share to the Business Associate');
-select test.check((select status = 'COMPLETED' and crocodial_updated_at is null from crocodial_demo_requests where id = (select id from ld where k = 'r11')), 'the request is completed');
-select test.check((select exists (select 1 from notifications where recipient_id = test.id('cd_tc2') and type = 'CROCODIAL_UPDATE_REMINDER' and body like 'Mark Second Demo as "Demo Done"%')),
-  'the Telecaller is reminded to mark it "Demo Done" in Crocodial');
-set role authenticated;
-select test.login('cr_tl2');
-select test.check((select (croc_demo_requests('{"tab":"NOT_UPDATED"}') ->> 'total')::int = 1 and (croc_demo_requests('{"tab":"NOT_UPDATED"}') -> 'items' -> 0 ->> 'crocodialNotUpdated')::boolean),
-  'the Team Lead sees it as "Crocodial not updated yet"');
-reset role;
--- a sync that still sees "Demo scheduled" changes nothing; one that sees "Demo Done" clears it, and no new request opens
-select croc_demo_scan((select id from ld where k = 'c1'));
-select test.check((select crocodial_updated_at is null from crocodial_demo_requests where id = (select id from ld where k = 'r11')), 'still "Demo scheduled": not updated');
-update crocodial_ext_leads set status = 'Demo Done' where connection_id = (select id from ld where k = 'c1') and external_id = 11;
-select test.check((select (croc_demo_scan((select id from ld where k = 'c1')) ->> 'cleared')::int = 1), 'a sync that sees "Demo Done" clears it');
-select test.check((select count(*) = 1 from crocodial_demo_requests where connection_id = (select id from ld where k = 'c1') and lead_ext = 11), 'and opens nothing');
-
--- a cancelled demo: reminder, no re-queue while Crocodial still says "Demo scheduled"; back in the queue after it left and came back
-update ba_demos set status = 'CANCELLED' where id = (select ba_demo_id from crocodial_demo_requests where id = (select id from ld where k = 'r10'));
-select test.check((select status = 'CANCELLED' from crocodial_demo_requests where id = (select id from ld where k = 'r10')), 'a cancelled demo closes its request');
-select test.check((select exists (select 1 from notifications where recipient_id = test.id('cd_tc') and type = 'CROCODIAL_UPDATE_REMINDER' and body like '%was cancelled%')),
-  'the Telecaller is reminded to update the status');
-select test.check((select (croc_demo_scan((select id from ld where k = 'c1')) ->> 'opened')::int = 0), 'still "Demo scheduled" in Crocodial: it does not come straight back');
-update crocodial_ext_leads set status = 'Interested' where connection_id = (select id from ld where k = 'c1') and external_id = 10;
-select croc_demo_scan((select id from ld where k = 'c1'));
-update crocodial_ext_leads set status = 'Demo Scheduled' where connection_id = (select id from ld where k = 'c1') and external_id = 10;
-select test.check((select (croc_demo_scan((select id from ld where k = 'c1')) ->> 'opened')::int = 1), 'marked "Demo scheduled" again after the cancellation: back in the queue');
-select test.check((select count(*) = 1 from crocodial_demo_requests where connection_id = (select id from ld where k = 'c1') and lead_ext = 10 and status = 'OPEN'),
-  'one open request per lead');
-
--- dismissing
-insert into ld select 'r10b', id from crocodial_demo_requests where lead_ext = 10 and status = 'OPEN' and connection_id = (select id from ld where k = 'c1');
-set role authenticated;
-select test.login('cr_tl1');
-select test.must_fail($$select croc_demo_request_dismiss((select id from ld where k = 'r10b'), 'no')$$,
-  'dismissing needs a reason', 'VALIDATION_ERROR');
-select test.check((select croc_demo_request_dismiss((select id from ld where k = 'r10b'),
-                                                    'Client said no demo needed') ->> 'status' = 'DISMISSED'), 'the Team Lead dismisses a request with a reason');
-reset role;
 set role anon;
-select test.must_fail($$select croc_demo_requests('{}')$$, 'anonymous callers cannot list requests', 'permission denied');
+select test.must_fail($$select croc_leads_v2('{}')$$, 'anonymous callers cannot read the leads page', 'permission denied');
 reset role;
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_LDTEST%';
-\echo '=== CROCODIAL LEADS AND DEMOS TESTS PASSED ==='
+\echo '=== CROCODIAL LEADS AND OWNER LINK TESTS PASSED ==='

@@ -23,8 +23,8 @@ select test.login('tm_a');
 insert into ppc select 'R', create_lead('{"name":"Parts Order","company":"Parts Order Traders","email":"partsorder@example.com","phone":"9820000881","address":"Nanded City, Pune 411068, Maharashtra","leadSource":"Walk-in"}', array['AI_CALLING']);
 insert into ppc select 'S', create_lead('{"name":"Single Payment","company":"Single Payment Traders","email":"singlepay@example.com","phone":"9820000882","address":"Nanded City, Pune 411068, Maharashtra","leadSource":"Walk-in"}', array['AI_CALLING']);
 -- agreed 14,000 + 18% GST = 16,520 payable
-select send_lead_to_accounts((select id from ppc where name = 'R'), 14000, null, 'EXCLUSIVE');
-select send_lead_to_accounts((select id from ppc where name = 'S'), 14000, null, 'EXCLUSIVE');
+select test.send_accounts((select id from ppc where name = 'R'), 14000, null, 'EXCLUSIVE');
+select test.send_accounts((select id from ppc where name = 'S'), 14000, null, 'EXCLUSIVE');
 select test.login('acc_m');
 select accounts_set_order_gst((select id from ppc where name = 'R'), 18);
 select accounts_set_order_gst((select id from ppc where name = 'S'), 18);
