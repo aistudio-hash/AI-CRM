@@ -265,3 +265,5 @@ select test.check(exists (select 1 from pg_constraint where conname = 'dev_bugs_
 select test.must_fail($$insert into public.dev_bugs (reference, reporter_id, reporter_name, title, description, client_request_id, business_impact)
                         values ('TT-X', test.id('tt_rep'), 'x', 'TT bad impact', 'a description long enough', 'tt-key-9999', 'HUGE')$$,
   'an unknown effect on work is refused by the table too', 'dev_bugs_ticket_fields_check');
+
+\echo '=== DEVELOPER TICKETS PHASE 3A TRIAGE TESTS PASSED ==='
