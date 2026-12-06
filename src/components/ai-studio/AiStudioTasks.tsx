@@ -27,6 +27,7 @@ import { TaskLinks } from './TaskLinks';
 import { TaskTickets } from './TaskTickets';
 import { TaskPlan } from './TaskPlan';
 import { TaskReview } from './TaskReview';
+import { TaskTests } from './TaskTests';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
@@ -118,6 +119,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           ) : null}
           {/* 20270414001300: code review in rounds (shown only for a type that has it, or once something was submitted) */}
           {mode === 'view' && task.taskType && <TaskReview taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
+          {/* 20270414001400: the test plan and its results (developer-submitted or verified by QA) */}
+          {mode === 'view' && task.taskType && <TaskTests taskId={task.id} taskType={task.taskType} version={task.version ?? null} onChanged={workChanged} />}
           <div><div className="text-xs font-semibold text-slate-500 mb-1">Progress</div><ProgressBar value={task.progress} /></div>
           {mode !== 'details' && <TaskFieldsView task={task} />}
           {task.description && <div><div className="text-xs font-semibold text-slate-500 mb-1">Description</div><p className="text-sm text-slate-700 whitespace-pre-wrap">{task.description}</p></div>}

@@ -17250,6 +17250,84 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio code review API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5b (migration 20270414001400): test cases, results and templates (who plans, who records, who verifies)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 5b tested task', taskType: 'FEATURE', dueDate: '2099-07-02',
+    acceptanceCriteria: ['The export has the totals', 'An empty month exports a header only'], clientRequestId: 'api-5b-request-0001' });
+  check(r.status === 201, 'AI Studio tests API: a task to test', r);
+  const id5b = r.json.data.id as string;
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id5b}/tests`);
+  check(r.status === 200 && r.json.data.canPlan === true && r.json.data.cases.length === 0 && r.json.data.summary.total === 0 && r.json.data.hasCriteria === true,
+    'AI Studio tests API: the assignee may write the plan; it is empty', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases/from-criteria`);
+  check(r.status === 200 && r.json.data.added === 2 && r.json.data.cases.every((c: { source: string }) => c.source === 'ACCEPTANCE'),
+    'AI Studio tests API: the acceptance criteria become cases', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases/from-criteria`);
+  check(r.status === 200 && r.json.data.added === 0 && r.json.data.cases.length === 2, 'AI Studio tests API: again, nothing is doubled', r);
+  r = await api('aim1', 'GET', '/ai-studio/test-templates');
+  check(r.status === 200 && r.json.data.canEdit === false && r.json.data.templates.length >= 5, 'AI Studio tests API: the seeded templates are read; a member keeps none', r);
+  const feature = r.json.data.templates.find((t: { taskTypes: string[] }) => t.taskTypes.includes('FEATURE'));
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases/from-template`, { templateId: feature.id });
+  check(r.status === 200 && r.json.data.added === feature.items.length && r.json.data.summary.total === 2 + feature.items.length,
+    'AI Studio tests API: a template fills the plan', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases`, { title: 'Totals match the ledger', required: true, taskId: id5b });
+  check(r.status === 422, 'AI Studio tests API: the task comes from the address only', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases`, { title: 'Totals match the ledger', expectedResult: 'Equal to the rupee', required: true });
+  check(r.status === 201 && r.json.data.duplicate === false, 'AI Studio tests API: a case written by hand', r);
+  const caseId = r.json.data.caseId as string;
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-cases`, { title: 'totals match the ledger' });
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.caseId === caseId, 'AI Studio tests API: the same title again is the same case', r);
+  r = await api('aim2', 'POST', `/ai-studio/tasks/${id5b}/test-cases`, { title: 'Someone else\'s case' });
+  check(r.status === 404, 'AI Studio tests API: someone who may not open the task: not found', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id5b}/people`, { profileId: m5, role: 'QA' });
+  check(r.status === 200, 'AI Studio tests API: a QA reviewer on the task', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, { caseId, result: 'PASSED', evidenceSource: 'QA_VERIFIED' });
+  check(r.status === 422, 'AI Studio tests API: the source is never sent', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, { caseId, result: 'FAILED' });
+  check(r.status === 422, 'AI Studio tests API: a failure says what failed', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, { result: 'PASSED', testsTotal: 5, testsPassed: 4, testsFailed: 3 });
+  check(r.status === 422, 'AI Studio tests API: the counts add up', r);
+  const run1 = { caseId, result: 'PASSED', environment: 'Local', clientRequestId: 'api-5b-run-000001' };
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, run1);
+  check(r.status === 201 && r.json.data.runs[0].evidenceSource === 'DEVELOPER_SUBMITTED' && r.json.data.summary.passed === 1,
+    'AI Studio tests API: the assignee records a pass, labelled developer-submitted', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, run1);
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.runCount === 1, 'AI Studio tests API: the same request again records nothing', r);
+  r = await api('aim1', 'PATCH', `/ai-studio/test-cases/${caseId}`, { title: 'Totals match the ledger exactly' });
+  check(r.status === 409, 'AI Studio tests API: a case that was run is not rewritten', r);
+  r = await api('aim5', 'POST', `/ai-studio/tasks/${id5b}/test-runs`, { caseId, result: 'FAILED', failureDetails: 'Off by one rupee on a refund', clientRequestId: 'api-5b-run-000002' });
+  check(r.status === 201 && r.json.data.runs[0].evidenceSource === 'QA_VERIFIED' && r.json.data.summary.failed === 1 && r.json.data.summary.passed === 0,
+    'AI Studio tests API: the QA reviewer\'s failure is verified by QA and is the latest result', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TEST_FAILED'`, [id5b, m1])).rows[0].n === 1,
+    'AI Studio tests API: the assignee is told of the failure');
+  check((await db.query(`select count(*)::int n from public.ai_studio_test_runs where task_id = $1`, [id5b])).rows[0].n === 2,
+    'AI Studio tests API: both results are kept (append-only)');
+  r = await api('aim1', 'POST', `/ai-studio/test-cases/${caseId}/remove`, {});
+  check(r.status === 403, 'AI Studio tests API: the assignee does not remove a case that was run', r);
+  r = await api('aim5', 'POST', `/ai-studio/test-cases/${caseId}/remove`, { reason: 'Covered by the ledger suite' });
+  check(r.status === 200 && r.json.data.removedCases.some((c: { id: string }) => c.id === caseId), 'AI Studio tests API: the QA reviewer removes it with a reason; it stays readable', r);
+  r = await api('aim1', 'POST', '/ai-studio/test-templates', { name: 'Mobile checks', items: ['Works offline'] });
+  check(r.status === 403, 'AI Studio tests API: only the Managing Director keeps the templates', r);
+  r = await api('sa', 'POST', '/ai-studio/test-templates', { name: 'Mobile checks', taskTypes: ['UI_UX'], items: ['Works offline', { title: 'Back button', required: false }] });
+  check(r.status === 201 && r.json.data.version === 1 && r.json.data.items.length === 2, 'AI Studio tests API: the Managing Director adds a template', r);
+  const tpl = r.json.data.id as string;
+  r = await api('sa', 'PATCH', `/ai-studio/test-templates/${tpl}`, { active: false, expectedVersion: 2 });
+  check(r.status === 409, 'AI Studio tests API: a template changed from a stale screen is a conflict', r);
+  r = await api('sa', 'PATCH', `/ai-studio/test-templates/${tpl}`, { active: false, expectedVersion: 1 });
+  check(r.status === 200 && r.json.data.active === false, 'AI Studio tests API: switched off, never deleted', r);
+  r = await api('aim1', 'GET', '/ai-studio/test-templates');
+  check(r.status === 200 && !r.json.data.templates.some((t: { id: string }) => t.id === tpl), 'AI Studio tests API: a template switched off is not offered', r);
+  r = await api('a', 'GET', `/ai-studio/tasks/${id5b}/tests`);
+  check(r.status === 403, 'AI Studio tests API: another department reads none', r);
+  r = await api(null, 'GET', `/ai-studio/tasks/${id5b}/tests`);
+  check(r.status === 401, 'AI Studio tests API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -1,14 +1,15 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
-  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput } from '../../shared/validation.js';
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
+  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -205,6 +206,30 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
     return unwrap({ data, error }) as AiStudioTaskReviews;
   }
+  /** 20270414001400: a task's test cases and results; null before the migration (the task window then shows no test section). */
+  async taskTests(id: string): Promise<AiStudioTaskTests | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_tests', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskTests;
+  }
+  /** 20270414001400: the test templates; null before the migration */
+  async testTemplates(): Promise<AiStudioTestTemplates | null> {
+    const { data, error } = await this.db.rpc('ai_studio_test_templates');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTestTemplates;
+  }
+  private async testing<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.db.rpc(fn, args);
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Testing is not switched on yet. Ask the administrator to run the AI Studio test cases migration.');
+    return unwrap({ data, error }) as T;
+  }
+  addTestCase(id: string, i: AiStudioTestCaseAddInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_add', { p_task: id, p: i }); }
+  updateTestCase(caseId: string, i: AiStudioTestCaseUpdateInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_update', { p_case: caseId, p: i }); }
+  removeTestCase(caseId: string, reason: string | null) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_remove', { p_case: caseId, p_reason: reason }); }
+  testCasesFromTemplate(id: string, templateId: string) { return this.testing<AiStudioTaskTests>('ai_studio_test_cases_from_template', { p_task: id, p_template: templateId }); }
+  testCasesFromCriteria(id: string) { return this.testing<AiStudioTaskTests>('ai_studio_test_cases_from_criteria', { p_task: id }); }
+  recordTestRun(id: string, i: AiStudioTestRunInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_run_record', { p_task: id, p: i }); }
+  saveTestTemplate(templateId: string | null, i: AiStudioTestTemplateInput) { return this.testing<AiStudioTestTemplate>('ai_studio_test_template_save', { p_id: templateId, p: i }); }
   saveWorkloadSettings(hoursPerDay: number) { return this.rpc<{ hoursPerDay: number }>('ai_studio_workload_settings_save', { p_hours: hoursPerDay }); }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
     return this.rpc<AiStudioMilestone>('ai_studio_milestone_save', { p: { ...i, ...target } });

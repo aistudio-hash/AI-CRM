@@ -1,6 +1,6 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -9,7 +9,8 @@ import type {
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
-  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput } from '../../../shared/validation';
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
+  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -111,6 +112,17 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
+  /** 20270414001400: a task's test cases and results (null on an older database); the plan; recording a result; the templates */
+  taskTests: (id: string) => api.get<AiStudioTaskTests | null>(`/ai-studio/tasks/${id}/tests`),
+  addTestCase: (id: string, body: AiStudioTestCaseAddInput) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases`, body),
+  updateTestCase: (caseId: string, body: AiStudioTestCaseUpdateInput) => api.patch<AiStudioTaskTests>(`/ai-studio/test-cases/${caseId}`, body),
+  removeTestCase: (caseId: string, reason?: string) => api.post<AiStudioTaskTests>(`/ai-studio/test-cases/${caseId}/remove`, reason ? { reason } : {}),
+  testCasesFromTemplate: (id: string, templateId: string) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases/from-template`, { templateId }),
+  testCasesFromCriteria: (id: string) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases/from-criteria`, {}),
+  recordTestRun: (id: string, body: AiStudioTestRunInput) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-runs`, body),
+  testTemplates: () => api.get<AiStudioTestTemplates | null>('/ai-studio/test-templates'),
+  createTestTemplate: (body: AiStudioTestTemplateInput) => api.post<AiStudioTestTemplate>('/ai-studio/test-templates', body),
+  updateTestTemplate: (templateId: string, body: AiStudioTestTemplateInput) => api.patch<AiStudioTestTemplate>(`/ai-studio/test-templates/${templateId}`, body),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
   setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),
