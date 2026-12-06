@@ -29,7 +29,7 @@ export class BugService {
   assign(id: string, body: unknown): Promise<DevBug> { return this.repo.assign(parse(uuidSchema, id), parse(bugAssignSchema, body).developerId); }
   setStatus(id: string, body: unknown): Promise<DevBug> {
     const i = parse(bugStatusSchema, body);
-    return this.repo.setStatus(parse(uuidSchema, id), i.status, i.note);
+    return this.repo.setStatus(parse(uuidSchema, id), i.status, i.note, i.expectedVersion);
   }
   addUpdate(id: string, body: unknown): Promise<DevBug> { return this.repo.addUpdate(parse(uuidSchema, id), parse(bugProgressUpdateSchema, body)); }
   comment(id: string, body: unknown): Promise<DevBug> { return this.repo.comment(parse(uuidSchema, id), parse(bugCommentSchema, body).note); }

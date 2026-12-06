@@ -6766,7 +6766,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const warmId = (await db.query(`select id from customers where name = 'Warm Customer'`)).rows[0].id as string;
   r = await api('tca', 'GET', '/telecaller/ba-assignees');
   check(r.status === 200 && [baOne, baTwo].every(id => r.json.data.some((x: any) => x.id === id)) && !r.json.data.some((x: any) => x.id === memberA) && !r.json.data.some((x: any) => x.name === 'Tele Alpha'),
-    'business associate API: a Telecaller lists who can take a contact: the Business Associates only, not Sales members (20270411000100) nor Telecallers', r);
+    'business associate API: a Telecaller lists who can take a contact: the Business Associates only, not Sales members (20270411000200) nor Telecallers', r);
   r = await api('tca', 'POST', `/telecaller/leads/${warmId}/convert`, {});
   check(r.status === 422 && /Interested/.test(r.json.error.message), 'business associate API: a lead that is not qualified cannot be converted', r);
   r = await api('tcb', 'POST', `/telecaller/leads/${leadId}/convert`, {});
@@ -16307,7 +16307,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
-// ---------------------------------------------------------------------------- hand-overs held by Sales Executives (20270411000100)
+// ---------------------------------------------------------------------------- hand-overs held by Sales Executives (20270411000200)
 {
   console.log('--- hand-overs held by Sales Executives: who may list them');
   let r = await api('dh', 'GET', '/ba/held-by-sales-executives');
@@ -16411,6 +16411,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_DEMO_READY_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'demo ready API: the change is audited');
   } finally {
     await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 1a audit fixes (migration 20270411000100): the quick bug status change checks the version; a comment bumps it; the reporter's
+// list has no developer names.
+// ---------------------------------------------------------------------------
+{
+  const dev1 = deliveryMember as string;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, false) on conflict (profile_id) do nothing`, [dev1]);
+  tokens.set('adfd1', tokenFor(dev1));
+  try {
+    let r = await api('a', 'POST', '/bugs', { title: 'ADFX Filter resets', description: 'The customer filter resets after saving a note.', attachmentIds: [], clientRequestId: 'adfx-key-0001' });
+    check(r.status === 201, 'audit fixes API: a bug is reported', r);
+    const bugId = r.json.data.id as string;
+    r = await api('adfd1', 'GET', `/bugs/${bugId}`);
+    const v0 = r.json.data.version as number;
+    check(r.status === 200 && Number.isInteger(v0), 'audit fixes API: the developer opens it with its version', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/comment`, { note: 'Probably the list state is not kept.' });
+    check(r.status === 201 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 });
+    check(r.status === 409, 'audit fixes API: a status change from the screen loaded before the comment is refused', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 + 1 });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS', 'audit fixes API: with the current version it is saved', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'TESTING' });
+    check(r.status === 200 && r.json.data.status === 'TESTING', 'audit fixes API: without a version it works as before', r);
+    r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'TESTING', expectedVersion: 0 });
+    check(r.status === 422, 'audit fixes API: a version below 1 is refused by validation', r);
+    r = await api('a', 'GET', '/bugs/mine?status=TESTING');
+    const mine = (r.json.data ?? []).find((b: any) => b.id === bugId);
+    check(r.status === 200 && mine && !('contributors' in mine) && !('lastUpdateBy' in mine), 'audit fixes API: the reporter filters by Testing and sees no developer names', r);
+  } finally {
+    await db.query(`delete from public.dev_bugs where title like 'ADFX %'`);
+    await db.query(`delete from public.dev_team_members where profile_id = $1`, [dev1]);
   }
 }
 
