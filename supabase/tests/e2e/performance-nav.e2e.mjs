@@ -134,7 +134,8 @@ for (const D of DEPTS) {
     await waitText(tl, /Edited by the Team Lead/, 'AI Studio Team Lead: the edit is saved and shown in the approval history');
     const [edited] = await q(`select work_completed, status from ai_studio_daily_reports where id = $1`, [aiReport.id]);
     expect(edited.work_completed === 'Built the login form layout and the password field with its checks' && edited.status === 'PENDING_TL_APPROVAL', 'AI Studio Team Lead: the database holds the corrected report, still waiting for the Team Lead', edited);
-    await tl.getByRole('button', { name: /^Approve and send to (the )?Department Head$/ }).click();
+    // "Approve (sent to HR and the Department Head)" since the HR step was added: the button by its test id
+    await tl.getByTestId('ai-report-approve').click();
     await tl.waitForTimeout(800);
     expect((await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0].status === 'PENDING_DH_APPROVAL', 'AI Studio Team Lead: the report is approved (sent to the Department Head)');
     await tl.keyboard.press('Escape');
