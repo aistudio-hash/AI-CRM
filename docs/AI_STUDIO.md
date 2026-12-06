@@ -574,3 +574,37 @@ Audit: `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMP
 `AI_STUDIO_QA_REQUESTED`, `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMPLETION_DECIDED`.
 Tests: `supabase/tests/ai_studio_signoff_test.sql`, `ai_studio_signoff.test.ts`, `ui_ai_studio_signoff.test.mjs`, the "AI Studio Phase 5d" block of
 `api_integration.test.ts` (and the Phase 2b block, which now passes Testing and Done through the sign-off).
+
+## Release records (AI Studio developer management, Phase 6a; migration 20270414001700)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 (owner's decision D5: the project's Team Lead approves every release,
+Production included; the Managing Director, AI Studio's administrator, may too). Everything is typed in by people: nothing is read from GitHub,
+CI or a deployment system.
+
+* **A release** (`ai_studio_releases`): a version (unique in its project, case and spaces ignored), an environment (Development, Testing,
+  Staging, Production), notes, a planned date, the person responsible, known limitations and a rollback reference. The Managing Director, the
+  Department Head or the project's lead creates and changes it while it is Planned or Approved; a change to an Approved release withdraws the
+  approval. The same request key twice makes one release.
+* **Its tasks** (`ai_studio_release_items`): a task of the same project whose type needs a release, in Ready for release or Deployed, that
+  the person adding it may open, and that is in no other open release of the same environment; at most 100. Removing a task keeps its row
+  (who and when). A change to the tasks also withdraws an approval. A reader who may not open a task sees it counted, not named.
+* **Its events** (`ai_studio_release_events`, append-only): *Approve* (Planned, with at least one task; the project's lead or an
+  administrator), *Deployment started* (Approved or Failed → Deploying), *Deployed* (→ Deployed, at a time in the last 30 days, now when
+  blank), *Failed* (with what happened), *Waiting for verification* (stays Deployed), *Verified* (→ Verified) and *Rolled back* (from
+  Deploying, Deployed, Failed or Verified, with what happened and where it went back to). They are recorded by whoever may plan the project
+  or the person responsible, while that person has an AI Studio role. Each event, creation, change and task added or removed is in the
+  history, and every change uses the version check.
+* **This phase moves no task.** Phase 6b makes a deployed Production release mark its tasks deployed, a rollback send them back, and
+  "verified" join the definition of done.
+* **Screen**: the *Releases* panel of a project (the project cards and the management page): the releases with their status, tasks and
+  history, the form of a release and the buttons the database allows the reader.
+
+API: `GET /ai-studio/projects/:id/releases`, `POST /ai-studio/releases` `{ projectId, version, environment, notes?, plannedDate?, responsibleId?,
+knownLimitations?, rollbackReference?, clientRequestId? }` (201; 200 for the same request again), `PATCH /ai-studio/releases/:id` (the same
+without `projectId`, with `expectedVersion`), `POST /ai-studio/releases/:id/items` and `/items/remove` `{ taskId, expectedVersion? }`,
+`POST /ai-studio/releases/:id/events` `{ event, note?, deployedAt?, rollbackReference?, expectedVersion?, clientRequestId? }`. Before the
+migration the reader answers null (no panel) and the writes say releases are not switched on. Audit: `AI_STUDIO_RELEASE_CREATED`,
+`AI_STUDIO_RELEASE_CHANGED`, `AI_STUDIO_RELEASE_RECORDED`. Notices: `AI_STUDIO_RELEASE_RESPONSIBLE`, `AI_STUDIO_RELEASE_APPROVED`,
+`AI_STUDIO_RELEASE_PROBLEM` (a failure or a rollback, to the project's lead).
+Tests: `supabase/tests/ai_studio_releases_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6a"
+block of `api_integration.test.ts`.

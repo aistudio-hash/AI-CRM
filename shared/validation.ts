@@ -5305,3 +5305,42 @@ export const aiStudioCompletionDecisionSchema = z.object({
   }
 });
 export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6a (migration 20270414001700): release records (the database checks everything again)
+// ---------------------------------------------------------------------------
+/** POST /ai-studio/releases (create: projectId) and PATCH /ai-studio/releases/:id (change: expectedVersion) */
+export const aiStudioReleaseSchema = z.object({
+  projectId: uuidSchema.optional(),
+  version: z.string().trim().min(1, 'Enter the release version (up to 60 characters).').max(60, 'Enter the release version (up to 60 characters).'),
+  environment: z.enum(['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'], { errorMap: () => ({ message: 'Choose the environment: Development, Testing, Staging or Production.' }) }),
+  notes: z.string().trim().max(4000, 'The notes are at most 4000 characters.').optional(),
+  plannedDate: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the planned date as a date.')]).optional(),
+  responsibleId: z.union([z.literal(''), uuidSchema]).optional(),
+  knownLimitations: z.string().trim().max(2000, 'The known limitations are at most 2000 characters.').optional(),
+  rollbackReference: z.string().trim().max(500, 'The rollback reference is at most 500 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict();
+export type AiStudioReleaseInput = z.infer<typeof aiStudioReleaseSchema>;
+/** POST /ai-studio/releases/:id/items and .../items/remove */
+export const aiStudioReleaseItemSchema = z.object({
+  taskId: uuidSchema,
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type AiStudioReleaseItemInput = z.infer<typeof aiStudioReleaseItemSchema>;
+/** POST /ai-studio/releases/:id/events: approved, attempted, succeeded, failed, verification pending, verified, rolled back */
+export const aiStudioReleaseEventSchema = z.object({
+  event: z.enum(['APPROVED', 'ATTEMPTED', 'SUCCEEDED', 'FAILED', 'VERIFICATION_PENDING', 'VERIFIED', 'ROLLED_BACK'],
+    { errorMap: () => ({ message: 'Choose what happened.' }) }),
+  note: z.string().trim().max(2000, 'The note is at most 2000 characters.').optional(),
+  deployedAt: z.string().datetime({ offset: true, message: 'Enter when it was deployed as a date and time.' }).optional(),
+  rollbackReference: z.string().trim().max(500, 'The rollback reference is at most 500 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict().superRefine((v, ctx) => {
+  if ((v.event === 'FAILED' || v.event === 'ROLLED_BACK') && (v.note ?? '').length < 5) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['note'], message: 'Say what happened (at least 5 characters).' });
+  }
+});
+export type AiStudioReleaseEventInput = z.infer<typeof aiStudioReleaseEventSchema>;

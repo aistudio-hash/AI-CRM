@@ -2,11 +2,13 @@ import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
+  AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
+import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
@@ -113,6 +115,13 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
+  // 20270414001700: release records (null before the migration)
+  releases: (projectId: string) => api.get<AiStudioProjectReleases | null>(`/ai-studio/projects/${projectId}/releases`),
+  createRelease: (body: AiStudioReleaseInput) => api.post<AiStudioRelease>('/ai-studio/releases', body),
+  updateRelease: (id: string, body: AiStudioReleaseInput) => api.patch<AiStudioRelease>(`/ai-studio/releases/${id}`, body),
+  addReleaseItem: (id: string, body: AiStudioReleaseItemInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/items`, body),
+  removeReleaseItem: (id: string, body: AiStudioReleaseItemInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/items/remove`, body),
+  recordRelease: (id: string, body: AiStudioReleaseEventInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/events`, body),
   // 20270414001600: the QA decision, the completion and the definition of done (null before the migration)
   taskSignoff: (id: string) => api.get<AiStudioTaskSignoff | null>(`/ai-studio/tasks/${id}/signoff`),
   decideQa: (id: string, body: AiStudioQaDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/qa-decision`, body),
