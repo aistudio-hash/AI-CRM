@@ -262,7 +262,7 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.6, §9.1 to
   assignee's Team Lead are told. A completed task is not reassigned.
 * Before the migration is run: the task window has no stage block, the list no stage badge, the Projects page no rules card (the task has no
   `devStage`, the rules call answers null).
-* Not yet: the Cancelled status (its own pull request: every reader of the status must learn it), the review, QA and release records
+* Not yet: the Cancelled status (with Phase 8, which redefines the readers of the status: every one of them must learn it), the review, QA and release records
   (phases 5 and 6), the Kanban board (phase 4).
 
 API: `POST /ai-studio/tasks/:id/move` (`stage`, `note`, `expectedVersion`, `clientRequestId`; answers `duplicate`),
