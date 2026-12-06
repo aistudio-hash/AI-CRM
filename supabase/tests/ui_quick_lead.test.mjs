@@ -147,6 +147,11 @@ try {
     await p2.getByText('None of your leads is assigned yet').waitFor();
     check(true, `${label}: an empty filter says so`);
     check(!(await p2.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `${label}: Leads I added does not scroll sideways`);
+    // Field visits › Overview has the Add lead button (the menus have no Add Lead entry any more; design §5.3)
+    await p2.goto(origin);
+    await p2.evaluate(() => { window.__nav = null; window.mountOverview(); });
+    await p2.getByTestId('fv-add-lead').click();
+    check(await p2.evaluate(() => window.__nav) === 'fv-add', `${label}: Overview's Add lead opens the Add lead form`);
     await ctx2.close();
   }
 } finally {

@@ -66,6 +66,6 @@ the approved design (`docs/superpowers/specs/2026-12-06-navigation-and-mobile-sh
 * **Phone tabs:** Home, Customers, Support, Crocodial, Team. Tasks replaces Crocodial when the department has no Crocodial.
 * **Other heads are unchanged:** Accounts, a head with no side, and the CEOs keep their menu. A proposal for them is in
   `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`, waiting for the owner.
-* **Crocodial for Support** shows calls only. Lead tags from Crocodial stay Sales-only (decision D7, not changed).
+* **Crocodial for Support** shows calls only. Lead tags from Crocodial stay Sales-only: the owner decided this on 6 December 2026 (D7).
 * **Known limit:** the page is still remembered in the browser and has no address of its own, as before.
 * **Tests:** `support_nav.test.ts` (Support Department Head block) and `ui_department_head_dashboard.test.mjs` (Support-side head).

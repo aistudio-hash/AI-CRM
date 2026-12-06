@@ -6,11 +6,11 @@ Status: **approved by the owner on 6 December 2026 ("The menu proposal looks rig
 choice made is written in the pull request and in the dashboard's doc. Examples: pages the table did not place, and the consultant's Home
 and Customers being one tab, because that dashboard has no separate home page.
 
-## D7: Support and Crocodial lead tags (decided safest, not built)
+## D7: Support and Crocodial lead tags (decided by the owner: calls only)
 
-Support keeps Crocodial **calls only** (built in 1.4 for Support members and Team Leads; in project 4 for the Support Department Head).
-Crocodial lead import and status → tag stay Sales-only (`croc_lead_import_set` refuses Support). Turning them on for Support would put
-Support contacts through Sales lead stages. That is a business rule and needs the owner's decision.
+Support keeps Crocodial **calls only**. The owner decided this on 6 December 2026 ("Keep Support on calls only"). Support members and Team
+Leads have had calls since 1.4, and the Support Department Head since project 4. Crocodial lead import and status → tag stay Sales-only:
+`croc_lead_import_set` refuses Support, so Support contacts never go through Sales lead stages.
 
 ## Proposed menus
 
@@ -29,7 +29,3 @@ Each role keeps its current pages. The proposal groups those pages into workspac
 | General team member / Team Lead (`TeamMemberLayout`, `TeamLeadDashboard` general) | Home · Leads · Customers · Tasks · Me | My leads ▸ 4 steps · Customers · Calendar · Invoices · Tasks · Delivery |
 | AI Studio | unchanged until AI Studio's own review | — |
 
-## Questions for the owner
-
-1. Approve the table (or mark the rows to change), and say which dashboards come first.
-2. D7: should Support ever get Crocodial lead tags, or calls only (today)?
