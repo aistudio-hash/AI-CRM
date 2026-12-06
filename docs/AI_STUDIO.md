@@ -445,3 +445,34 @@ API: `POST /ai-studio/projects/:id/backlog` (201, or 200 with `duplicate` for th
 `{ assigneeId, expectedVersion? }`; `GET /ai-studio/projects/:id/board?assignee=NONE`. Before the migration both writes answer that the
 backlog is not switched on. Tests: `supabase/tests/ai_studio_backlog_test.sql`, `ai_studio_backlog.test.ts`, `ui_ai_studio_backlog.test.mjs`,
 the "AI Studio Phase 4d" block of `api_integration.test.ts`.
+
+## Code review in rounds (AI Studio developer management, Phase 5a; migration 20270413000500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §15; the owner's decision D4.
+
+* **A round** (`ai_studio_task_reviews`, kind `CODE`): what the assignee submits for review:
+  * what was done (at least 10 characters);
+  * the repository link, branch, commit and up to 10 pull request links;
+  * the files and areas changed, the decisions made and the known limitations.
+  * The links are typed by a person and **never checked against GitHub**: the screen says "Entered by …, not verified". Nothing calls GitHub.
+* **Who submits:** only the assignee, for a task whose type needs code review (the type rules), from *In development* or *Code review*.
+  * From In development the task moves to Code review.
+  * A new round supersedes the earlier ones. They stay readable, marked as no longer counting; an earlier approval "no longer applies".
+  * A request key means a double click or a retry submits once.
+  * The reviewers on the task are told. With none, the person who gave the task and the assignee's Team Lead are told.
+* **Who decides:** a reviewer on the task (Phase 2c) or the task's approver (the people who decide its stages), never the assignee nor the person who submitted the round. Only the latest round can be decided, once; a trigger keeps a decided round and what was submitted unchanged.
+  * *Approved*: the task goes on to its next stage (Testing, or Ready for release). When the next stage is Done, it waits in Code review for its approver to complete it.
+  * *Changes requested* or *Rejected*: back to In development, with comments (at least 3 characters).
+  * The assignee is told. History kind `REVIEW`, audit `AI_STUDIO_REVIEW_SUBMITTED` / `AI_STUDIO_REVIEW_DECIDED`.
+* **The moves:** for a type that needs code review, the plain move into Code review and out of it to the next stage are replaced by the review.
+  * The approver keeps "Send back to development" from Code review.
+  * A task that was in Code review before the migration: the assignee submits its first round there.
+  * A type whose rule no longer needs review keeps the moves it had. Every other stage answers as before (the SQL test compares the old body over every task).
+  * On the board, a drop into or out of Code review says to open the task.
+* **Who reads:** whoever may open the task, the people on it included.
+* **Screen:** the *Code review* section of the task window: where the review stands, "Submit for code review" (or "Submit a new round") for the assignee, Approve / Request changes / Reject for the reviewer, and the rounds, newest first. Before the migration nothing is shown.
+
+API: `GET /ai-studio/tasks/:id/reviews`, `POST /ai-studio/tasks/:id/reviews` (201, or 200 with `duplicate`), `POST /ai-studio/reviews/:reviewId/decision`
+`{ decision, comments?, expectedVersion? }`. Before the migration the reads answer null and the writes say code review is not switched on.
+Tests: `supabase/tests/ai_studio_code_review_test.sql`, `ai_studio_code_review.test.ts`, `ui_ai_studio_review.test.mjs`, the "AI Studio Phase 5a"
+block of `api_integration.test.ts` (and the 2b block, whose feature now goes through the review).

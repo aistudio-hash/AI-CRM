@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -12,6 +12,7 @@ import {
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
+  aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -90,6 +91,10 @@ export class AiStudioService {
   // 20270413000400: the backlog without an assignee (who may add and give is the database's)
   addBacklog(projectId: string, body: unknown): Promise<AiStudioTaskCreated> { return this.repo.addBacklog(parse(uuidSchema, projectId), parse(aiStudioBacklogAddSchema, body)); }
   assignBacklog(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.assignBacklog(parse(uuidSchema, id), parse(aiStudioBacklogAssignSchema, body)); }
+  // Phase 5a (20270413000500): code review rounds
+  taskReviews(id: string): Promise<AiStudioTaskReviews | null> { return this.repo.taskReviews(parse(uuidSchema, id)); }
+  submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
+  decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
   saveWorkloadSettings(body: unknown): Promise<{ hoursPerDay: number }> { return this.repo.saveWorkloadSettings(parse(aiStudioWorkloadSettingsSchema, body).hoursPerDay); }
   createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
     const i = parse(aiStudioMilestoneSchema, body);

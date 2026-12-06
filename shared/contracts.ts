@@ -9390,3 +9390,46 @@ export interface AiStudioCapacity {
   canEditSettings: boolean;
   people: AiStudioCapacityPerson[];
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270413000500): manual code review in rounds (the database decides who submits and who decides)
+// ---------------------------------------------------------------------------
+export type AiStudioReviewKind = 'CODE' | 'QA' | 'COMPLETION' | 'RELEASE_CHECK';
+export type AiStudioReviewDecision = 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED';
+export interface AiStudioReviewRound {
+  id: string;
+  kind: AiStudioReviewKind;
+  round: number;
+  /** false once a newer round was submitted: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** typed by the person who submitted; never checked against GitHub */
+  repositoryUrl: string | null;
+  branch: string | null;
+  prUrls: string[];
+  commitRef: string | null;
+  summary: string | null;
+  filesSummary: string | null;
+  decisions: string | null;
+  limitations: string | null;
+  evidenceSource: 'MANUAL';
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskReviews {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  needsReview: boolean;
+  canSubmit: boolean;
+  canDecide: boolean;
+  reviewers: { id: string; name: string }[];
+  rounds: AiStudioReviewRound[];
+  duplicate?: boolean;
+}
