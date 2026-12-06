@@ -21,7 +21,9 @@ const expect: [string, string | null, string][] = [
   ['CHAT_COVER_REPLY', 'chat', 'Chat'], ['CHAT_UNANSWERED', 'chat', 'Chat'], ['CLIENT_MESSAGE_ESCALATED', 'chat', 'Chat'],
   ['TICKET_FROM_CLIENT', 'support_ticket', 'Tickets'], ['ATTENDANCE_REMINDER', 'attendance', 'Attendance'], ['LEAVE_AWAITING_HR', null, 'Leave'],
   ['INVOICE_PAID', null, 'Accounts'], ['ONBOARDING_VERIFIED', null, 'Onboarding'], ['LEAD_ASSIGNED', null, 'Sales'], ['CUSTOMER_ASSIGNED', null, 'Customers'],
-  ['RECRUITER_NEW_APPLICATION', null, 'HR'], ['REPORT_SUBMITTED', null, 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
+  ['RECRUITER_NEW_APPLICATION', null, 'HR'], ['REPORT_SUBMITTED', null, 'Reports'],
+  // the daily report seen at once by every higher authority (20270401000100)
+  ['DAILY_REPORT_SUBMITTED', 'work_report', 'Reports'], ['DAILY_REPORT_UPDATED', 'work_report', 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
   // HR dashboard upgrade, Phase 3: the review meeting invitation is a meeting; a review waiting for a time is HR's
   ['PERFORMANCE_REVIEW_MEETING', 'meeting', 'Meetings'], ['PERFORMANCE_REVIEW_MEETING', null, 'Meetings'], ['PERFORMANCE_REVIEW_PENDING', 'telecaller_performance', 'HR']
 ];

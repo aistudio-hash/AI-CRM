@@ -118,7 +118,11 @@ State the conditions with every number: data size, role, machine, warm or cold, 
 ## 7. What is still slow (open)
 
 In priority order, from the load test at 200 people and the audit: the scope overview (still 1 to 2.6 s at 100,000 customers),
-`customer_pipeline_counts`, the exact count of the lead list, `chat_unread_summary` (DB-09), customer search (`ilike`, DB-05), the
-Crocodial filters of the lead list (DB-03), the 307 KB shell, the Team Member and Team Lead dashboards (FE-02), lead tag counts
+`chat_unread_summary` (DB-09), customer search (`ilike`, DB-05), the Crocodial filters of the lead list (DB-03), the 307 KB shell, lead tag counts
 (API-02), the payment-with-invoice chain of about 15 round trips (API-03). The register in
 `docs/architecture/ARCHITECTURE_AUDIT.md` §5 has the evidence for each.
+
+Measured and found not slow (batch 6, scratch database, 100,000 customers, warm, as the Super Admin, a Department Head, a Team Lead
+and a Team Member): `customer_pipeline_counts` 74 to 123 ms; the lead list's exact count 40 to 84 ms; a lead page 37 to 46 ms. They were
+on this list because they were the slowest routes in the local 200-person load test; alone they are fast, so their place there was
+queuing behind everything else. Re-check them in the load test on the testing site before changing them.

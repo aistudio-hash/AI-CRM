@@ -9,16 +9,16 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 
 ## Current state (update this section first when stopping or handing over)
 
-*Last updated: 5 December 2026, end of the knowledge-transfer task.*
+*Last updated: 5 December 2026, end of batch 6 (tests, CI unit job, two dashboards, R2 timeouts).*
 
 | | |
 | --- | --- |
-| Task in hand | None in progress. The last task wrote the engineering knowledge base (`docs/engineering/`), the decision records (`docs/architecture/decisions/`), `CLAUDE.md` and the restructured `AGENTS.md` |
-| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (documentation only; see the pull request list on GitHub for its number and state) |
-| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4) |
-| Waiting on the owner | (1) GitHub Actions billing: no CI job and no nightly backup runs until it is fixed. (2) Run the four migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200` on the testing database, then production. (3) Set `WEBHOOK_SECRET` on both Workers. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Task in hand | None in progress. Batch 6 (below) is in a pull request into `staging` |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 6; see the pull request list on GitHub for its number and state) |
+| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer) |
+| Waiting on the owner | (1) GitHub Actions billing: no CI job and no nightly backup runs until it is fixed. (2) Run the four migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200` on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
-| Not blocked: good next tasks | the eight failing unit checks, then a unit job in CI (TEST-01, TEST-03); on-demand pages for the Team Member and Team Lead dashboards (FE-02); `customer_pipeline_counts` and the lead list's count at scale; `chat_unread_summary` set-based (DB-09); Crocodial held links and safer resume (CROC-04, CROC-05) |
+| Not blocked: good next tasks | `chat_unread_summary` set-based (DB-09: needs the chat equivalence method); Crocodial held links and safer resume (CROC-04, CROC-05: read the open questions in the audit first); customer search (DB-05); the 307 KB shell (FE-02) |
 | Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
 
 How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
@@ -30,7 +30,7 @@ How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
 | 0. Safety and environment | **Done** for the repository. Production / staging isolation, backups and server access: **not verified** (no access) |
 | 1. Audit and baseline | **Done** from code and a scratch database. Live baseline: **waiting** for the diagnostics |
 | 2. High-impact improvements | **Batch 1 merged** (#412); batch 2 below |
-| 3. Frontend | Batch 2: pages loaded on demand in six dashboards, shared downloads for tickets and tasks, legacy leads only where shown. Boot endpoint, Support Member / Team Member dashboards and the shell not started |
+| 3. Frontend | Batch 2: pages loaded on demand in six dashboards, shared downloads for tickets and tasks, legacy leads only where shown. Batch 3: Support Member. Batch 6: Team Member and Team Lead. Boot endpoint and the shell not started |
 | 4. Backend and database structure | Not started |
 | 5. Security hardening | **Code part done** (batch 4). Needs the owner: SEC-01, SEC-03, the webhook secret. Open: `zod`, SEC-07 |
 | 6. Crocodial | CROC-01 to CROC-03 fixed, the calls list and the sync status made fast. CROC-04 to CROC-06 not started |
@@ -216,6 +216,36 @@ No application code changed. Written so that a later agent or developer does not
 Deliberately not created, to keep one source for each thing: a second role matrix (the existing `docs/ROLE_AND_PERMISSION_MATRIX.md`
 stays the matrix), a separate known-issues file (the register in `ARCHITECTURE_AUDIT.md` §5), separate API, troubleshooting and
 Definition-of-Done files (sections of the guides).
+
+## Batch 6: the red unit tests, a unit job in CI, two dashboards, R2 timeouts (pull request into `staging`, December 2026)
+
+No migration. No behaviour change for users except that the Team Member and Team Lead dashboards download less at sign-in.
+
+### What changed
+
+| Change | Where | Issue |
+| --- | --- | --- |
+| The twelve unit and browser tests that failed on `staging` fixed, each at its cause (table in `docs/engineering/TESTING_GUIDE.md` §6). Only one product file changed for it: `DAILY_REPORT_*` notifications are now in the Reports category; the preview's fake session token no longer looks like a token; the Crocodial field map lists the lead fields the sync already stored | `supabase/tests/*`, `src/lib/notifications/notificationCategory.ts`, `src/dashboard-preview/runtime/demoSupabase.ts`, `shared/crocodialFields.ts` | TEST-01, TEST-04 |
+| CI job "Unit and browser tests": build, then `npm run test:unit` with Chromium; fails if any browser test reports `SKIPPED` | `.github/workflows/ci.yml` | TEST-03 |
+| Menu pages of the Team Member and Team Lead dashboards load on demand (`lazyPage`); the landing pages stay in the first download | `src/components/team-member/MemberSections.tsx`, `src/components/team-lead/TeamLeadDashboard.tsx` | FE-02 |
+| R2 `HEAD`, range `GET` and `DELETE` get a 20 s deadline; a failed range read answers "service unavailable" instead of throwing | `server/storage/R2Driver.ts` | API-07 |
+
+### Measured
+
+- Dashboards, gzip, static-import closure, built the same way from untouched `staging` and from the branch: Team Lead 665 → 499 KB,
+  Team Member 519 → 480 KB.
+- Pipeline numbers at 100,000 customers (scratch database, warm, four roles): `customer_pipeline_counts` 74 to 123 ms, the lead
+  list's exact count 40 to 84 ms, a page of leads 37 to 46 ms. Fast alone, so not changed (`PERFORMANCE_BASELINE.md` §3.2); they were
+  the slowest routes in the 200-person local load test, which points at queuing. The load test on the testing site decides.
+
+### Decisions made, and why
+
+- **Fixed the tests, not the product**, except where the test was right (the notification category). Every change to a test keeps
+  its intent; none was skipped or loosened. The `no_native_dialogs` rule now skips method declarations and still catches the five
+  forms of a real call (self-checks in the test).
+- **Not done, deliberately**: DB-09 (`chat_unread_summary`), CROC-04 and CROC-05 need either the equivalence method on real chat data
+  or an answer from the owner on intended behaviour; SEC-06 (`zod` major version) touches every schema and is a release of its own.
+- The CI unit job could not be seen running: GitHub Actions still refuses every job (OPS-04).
 
 ## Outstanding risks
 

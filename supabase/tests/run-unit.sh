@@ -11,7 +11,7 @@ for t in in dashboard_explorer support_recharges_validation invoice_series_valid
   [ -f "$f" ] || continue
   echo "=== $t"
   # the browser API client reads Vite's import.meta.env (empty in Node)
-  extra=(); { [ "$t" = api_client_cache ] || [ "$t" = realtime_shared ] || [ "$t" = chat_live ] || [ "$t" = field_visit_tracking ] || [ "$t" = ai_website_onboarding ] || [ "$t" = session_persistence ] || [ "$t" = sample_sheets ] || [ "$t" = sales_head_nav ] || [ "$t" = client_meetings ] || [ "$t" = task_tracker ] || [ "$t" = notification_open ] || [ "$t" = crocodial_runtime ] || [ "$t" = incentive_claims_client ] || [ "$t" = environment_banner ]; } && extra=(--define:import.meta.env={})
+  extra=(); { [ "$t" = api_client_cache ] || [ "$t" = realtime_shared ] || [ "$t" = chat_live ] || [ "$t" = field_visit_tracking ] || [ "$t" = ai_website_onboarding ] || [ "$t" = session_persistence ] || [ "$t" = sample_sheets ] || [ "$t" = sales_head_nav ] || [ "$t" = client_meetings ] || [ "$t" = task_tracker ] || [ "$t" = notification_open ] || [ "$t" = crocodial_runtime ] || [ "$t" = incentive_claims_client ] || [ "$t" = environment_banner ] || [ "$t" = telecaller_ba_sync ]; } && extra=(--define:import.meta.env={})
   npx esbuild "$f" --bundle --platform=node --format=esm --packages=external --outfile="$WORK/$t.mjs" --log-level=warning "${extra[@]}"
   # run from the repo root so package imports resolve; the bundle itself lives in a temp directory
   cp "$WORK/$t.mjs" "./.unit_$t.tmp.mjs"

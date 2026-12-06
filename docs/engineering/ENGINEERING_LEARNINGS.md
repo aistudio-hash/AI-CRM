@@ -127,10 +127,11 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 
 ## Process and tooling
 
-### L-17 The unit suite is not in CI, and CI can be silently off
+### L-17 The unit suite was not in CI, and CI can be silently off
 
-- **Finding:** `npm run test:unit` is not run by GitHub Actions, so eight failing checks sat on `staging`. Separately, for a period every Actions job was refused for a billing reason, so no check ran at all and the nightly backup was refused too.
-- **Prevention:** run the unit suite locally; when checks fail instantly with no log, read the annotations; do not assume "CI is red" means the code is wrong, or "CI passed" means the unit tests ran.
+- **Finding:** `npm run test:unit` was not run by GitHub Actions, so twelve failing tests sat on `staging` (first counted as eight: see L-22). Separately, for a period every Actions job was refused for a billing reason, so no check ran at all and the nightly backup was refused too.
+- **Fix:** the twelve were fixed and a "Unit and browser tests" job added to `.github/workflows/ci.yml` (batch 6). It fails when a browser test reports `SKIPPED`, so a missing Chromium cannot pass silently.
+- **Prevention:** run the suites locally anyway; when checks fail instantly with no log, read the annotations; do not assume "CI is red" means the code is wrong, or "CI passed" means anything ran.
 
 ### L-18 Telling your failures from the ones already there
 
@@ -155,3 +156,10 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 The live system was never reachable during this work. Not known, and not to be assumed: production's data volumes, response times,
 the server's configuration and location, which Crocodial accounts are enabled, whether the testing environment is really separate,
 whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists how each can be verified.
+
+### L-22 Why the unit tests were red, and how a crash hid from the count
+
+- **Problem:** twelve unit and browser tests failed on `staging`; an earlier count said eight.
+- **Cause of the miscount:** the count grepped for failure lines. A test that crashes (an uncaught `TypeError`, a Playwright timeout) prints no "FAILED" line, so four were missed. Count the tests that printed **no pass line** instead ([TESTING_GUIDE.md](TESTING_GUIDE.md) §6).
+- **Cause of the failures:** none was a product fault. Seven were tests left behind when a feature changed (new statuses, a page, a column added by a later `alter table`, a notification type with no category, a changed condition); two were fake APIs that answered every unknown route with `[]`, so a component that expected an object crashed when a new call was added to the screen; one compared with the UTC date instead of India's; one waited for a text that is on the page twice; one lacked a build define.
+- **Prevention:** when a feature changes behaviour on purpose, change its tests in the same pull request. A browser-test fake that does not know a route should answer with the real shape (or fail loudly), not with an empty list. Dates in tests use `officeToday()`, never `new Date().toISOString().slice(0, 10)`. Wait for the visible element (`locator('visible=true')`) when a screen renders both a table and phone cards.
