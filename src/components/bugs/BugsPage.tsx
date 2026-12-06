@@ -261,7 +261,6 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
             {/* 20270412000800: the AI Studio tasks that do the work (every developer) */}
             <TicketTasks b={b} busy={busy} run={run} />
             {/* 20270412000700: triage and duplicates are the Team Lead's (D10) */}
-            {/* 20270412000700: triage and duplicates are the Team Lead's (D10) */}
             {lead && hasTicketDetails(b) && <TriagePanel b={b} busy={busy} run={run} />}
             {lead && hasTicketDetails(b) && <DuplicatePanel b={b} busy={busy} run={run} />}
             {lead && (
