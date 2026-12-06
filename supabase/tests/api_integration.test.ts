@@ -16247,8 +16247,68 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------- lead tag counts in one query (20270410000100, API-02)
+{
+  console.log('--- lead tag counts: one grouped query gives the numbers the list gives, tag by tag');
+  // the tags in use on a lead, and one that is not (it must count 0)
+  const tagIds = (await db.query(`select id from (select distinct lead_tag_id id from public.customers where lead_tag_id is not null
+      union all (select id from public.lead_tags where id not in (select lead_tag_id from public.customers where lead_tag_id is not null) limit 1)) x
+    order by id limit 60`)).rows.map((x: any) => x.id as string);
+  check(tagIds.length > 2, 'tag counts: fixtures (tags in use, and one that is not)', tagIds);
+  const subOf = (who: string) => JSON.parse(Buffer.from(tokens.get(who)!.split('.')[1], 'base64url').toString()).sub as string;
+  const memberTeam = (await db.query(`select team_id from public.profiles where id = $1`, [subOf('a')])).rows[0].team_id as string;
+  const dhRow = (await db.query(`select p.department_id, t.division from public.profiles p left join public.teams t on t.department_id = p.department_id
+    where p.id = $1 and t.division is not null limit 1`, [subOf('dh')])).rows[0];
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const filters = [
+    'stage=LEAD', 'stage=LEAD&search=Lead', 'stage=LEAD&leadStatuses=INTERESTED,READY_TO_BUY', 'stage=LEAD&leadStatus=NEW',
+    `stage=LEAD&createdFrom=${today}&createdTo=${today}`, 'stage=LEAD&createdTo=2020-01-01', 'stage=LEAD&payment=AWAITING', 'stage=LEAD&payment=OVERDUE',
+    'stage=LEAD&payment=PART_PAID', 'stage=LEAD&accounts=WITH_ACCOUNTS', 'stage=LEAD&accounts=RETURNED', 'stage=LEAD&noFollowUp=true',
+    `stage=LEAD&followUpFrom=${encodeURIComponent('2026-01-01T00:00:00.000Z')}&followUpTo=${encodeURIComponent('2030-01-01T00:00:00.000Z')}`,
+    'stage=LEAD&source=Instagram', 'stage=LEAD&service=BLUE_TICK', 'stage=LEAD&mine=true', 'stage=LEAD&crocStatuses=Follow-Up,interested',
+    `stage=LEAD&teamId=${memberTeam}`, `stage=LEAD&ownerId=${subOf('a')}`, 'stage=POTENTIAL', 'stage=POTENTIAL&payment=AWAITING', 'stage=ONBOARDING&payment=PAID',
+    ...(dhRow ? [`stage=LEAD&departmentId=${dhRow.department_id}`, `stage=LEAD&departmentId=${dhRow.department_id}&division=${dhRow.division}`] : []),
+    // a queue filter: counted tag by tag, as before
+    'stage=ONBOARDING&onboarding=GET_STARTED', 'stage=ONBOARDING&forwarded=true'
+  ];
+  const viaList = async (who: string, qs: string) => {
+    const out: Record<string, number> = {};
+    for (const t of tagIds) {
+      const r = await api(who, 'GET', `/pipeline/customers?${qs}&leadTagIds=${t}&pageSize=1`);
+      if (r.status !== 200) return { error: r } as const;
+      out[t] = r.json.data.total;
+    }
+    return out;
+  };
+  let compared = 0;
+  let nonZero = 0;
+  for (const who of ['sa', 'dh', 'th', 'a', 'sm']) {
+    for (const qs of filters) {
+      const r = await api(who, 'GET', `/pipeline/leads/tag-counts?${qs}&countTags=${tagIds.join(',')}`);
+      const want = await viaList(who, qs);
+      if (r.status !== 200 || 'error' in want || JSON.stringify(r.json.data) !== JSON.stringify(want)) {
+        check(false, `tag counts: ${who} ${qs} gives the list's numbers`, { got: r.status === 200 ? r.json.data : r, want });
+      }
+      compared++;
+      if (Object.values(want as Record<string, number>).some(n => n > 0)) nonZero++;
+    }
+  }
+  check(compared === 5 * filters.length, `tag counts: ${compared} persona and filter combinations give, tag for tag, the totals of the list itself`);
+  check(nonZero > filters.length, `tag counts: and ${nonZero} of them count some leads (not only zeros)`);
+  // the grouped query is really used: without the right to call it, the count fails; a queue filter (tag by tag) still answers
+  try {
+    await db.query(`revoke execute on function public.lead_tag_counts(uuid[], jsonb) from authenticated`);
+    let r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=LEAD&countTags=${tagIds.join(',')}`);
+    check(r.status !== 200, 'tag counts: the answer comes from public.lead_tag_counts (refused when it may not be called)', r);
+    r = await api('a', 'GET', `/pipeline/leads/tag-counts?stage=ONBOARDING&onboarding=GET_STARTED&countTags=${tagIds.join(',')}`);
+    check(r.status === 200, 'tag counts: a queue filter is counted tag by tag, without it', r);
+  } finally {
+    await db.query(`grant execute on function public.lead_tag_counts(uuid[], jsonb) to authenticated`);
+  }
+}
+
 // ---------------------------------------------------------------------------
-// AI Studio Phase 1a audit fixes (migration 20270410000100): the quick bug status change checks the version; a comment bumps it; the reporter's
+// AI Studio Phase 1a audit fixes (migration 20270411000100): the quick bug status change checks the version; a comment bumps it; the reporter's
 // list has no developer names.
 // ---------------------------------------------------------------------------
 {
@@ -16263,7 +16323,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     const v0 = r.json.data.version as number;
     check(r.status === 200 && Number.isInteger(v0), 'audit fixes API: the developer opens it with its version', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/comment`, { note: 'Probably the list state is not kept.' });
-    check(r.status === 200 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
+    check(r.status === 201 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 });
     check(r.status === 409, 'audit fixes API: a status change from the screen loaded before the comment is refused', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 + 1 });
@@ -16282,7 +16342,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 1b (migration 20270410000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
+// AI Studio Phase 1b (migration 20270411000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
 // ---------------------------------------------------------------------------
 {
   let r = await api('aim1', 'GET', '/ai-studio/home');

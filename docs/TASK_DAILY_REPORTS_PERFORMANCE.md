@@ -225,7 +225,7 @@ International and Reseller (and a Sales Team Lead) and checks the side panel, th
 Rollout: run the migration in the Supabase SQL editor. Before it is run the AI Studio entry already shows, but the page shows AI Studio people with no task data,
 and *Edit report* does not appear.
 
-## AI Studio: who decides a Team Lead's record (migration 20270410000100)
+## AI Studio: who decides a Team Lead's record (migration 20270411000100)
 
 AI Studio has no Department Head account, so before this migration nobody could decide an AI Studio Team Lead's performance record. Now the Super Admin
 (the Managing Director, AI Studio's administrator) decides, in `private.perf2_can_decide`:

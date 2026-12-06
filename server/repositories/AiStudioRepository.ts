@@ -19,7 +19,7 @@ export class AiStudioRepository {
   }
 
   overview() { return this.rpc<AiStudioOverview>('ai_studio_overview'); }
-  /** The Home page (20270410000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
+  /** The Home page (20270411000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
   async home(): Promise<AiStudioHome | null> {
     const { data, error } = await this.db.rpc('ai_studio_home');
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;

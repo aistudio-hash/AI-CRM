@@ -3813,7 +3813,7 @@ export const issueEscalateSchema = z.object({
 }).strict();
 export const bugAssignSchema = z.object({ developerId: uuidSchema.nullable() }).strict();
 export const bugStatusSchema = z.object({ status: z.enum(DEV_BUG_STATUSES), note: optionalText(3000),
-  /** the bug's version when the screen was loaded (20270410000100): a change made by someone else since is refused instead of overwritten */
+  /** the bug's version when the screen was loaded (20270411000100): a change made by someone else since is refused instead of overwritten */
   expectedVersion: z.number().int().min(1).optional() }).strict()
   .refine(v => !['RESOLVED', 'REJECTED'].includes(v.status) || (v.note ?? '').trim().length >= 5,
     { message: 'Write the resolution note or the reason (at least 5 characters). The employee will read it.', path: ['note'] });
