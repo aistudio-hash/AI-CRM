@@ -1,11 +1,11 @@
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
-import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput } from '../../../shared/validation';
+import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -60,6 +60,13 @@ export const aiStudioApi = {
   saveTaskDetails: (id: string, d: AiStudioTaskDetailsInput) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/details`, d),
   /** 20270414000200: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
+  /** 20270414000300: the next stage (the database decides who may), with the version and a request key. */
+  moveTask: (id: string, m: AiStudioTaskMoveInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/move`, m),
+  /** 20270414000300: to another person, with a reason. */
+  reassignTask: (id: string, r: AiStudioTaskReassignInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/reassign`, r),
+  /** 20270414000300: the rules per task type; null on an older database. */
+  typeRules: () => api.get<AiStudioTypeRule[] | null>('/ai-studio/type-rules'),
+  saveTypeRule: (type: string, r: AiStudioTypeRuleInput) => api.patch<AiStudioTypeRule>(`/ai-studio/type-rules/${type}`, r),
   /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),

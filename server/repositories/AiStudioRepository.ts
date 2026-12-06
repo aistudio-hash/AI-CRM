@@ -1,10 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved, AiStudioTypeRule,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput } from '../../shared/validation.js';
+import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -103,6 +103,23 @@ export class AiStudioRepository {
   saveProjectDetails(id: string, i: AiStudioProjectDetailsInput) {
     return this.rpc<AiStudioProjectDetailsSaved>('ai_studio_project_details_save', { p_project: id, p: i });
   }
+  /** 20270414000300: the next stage (the database decides who may make which move), with the version and a request key. */
+  moveTask(id: string, i: AiStudioTaskMoveInput) {
+    return this.rpc<AiStudioTask & { duplicate?: boolean }>('ai_studio_task_move', {
+      p_task: id, p_stage: i.stage, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
+    });
+  }
+  /** 20270414000300: to another person, with a reason (the rules of giving a task). */
+  reassignTask(id: string, i: AiStudioTaskReassignInput) {
+    return this.rpc<AiStudioTask>('ai_studio_task_reassign', { p_task: id, p_assignee: i.assigneeId, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null });
+  }
+  /** 20270414000300: the rules per task type; null before that migration is run. */
+  async typeRules(): Promise<AiStudioTypeRule[] | null> {
+    const { data, error } = await this.db.rpc('ai_studio_type_rules');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTypeRule[];
+  }
+  saveTypeRule(type: string, i: AiStudioTypeRuleInput) { return this.rpc<AiStudioTypeRule>('ai_studio_type_rule_save', { p_type: type, p: i }); }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {
     return this.rpc<AiStudioTask>('ai_studio_task_edit', { p_task: id, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null });
   }

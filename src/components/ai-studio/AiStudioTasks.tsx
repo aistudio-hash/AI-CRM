@@ -20,6 +20,7 @@ import { Card, ghostBtn, fieldCls, primaryBtn, textareaCls } from '../tasks/head
 import { AssigneePicker, CrossTeamBadge, WorkloadSummary } from './AssigneePicker';
 import { notifyAiStudioChanged, usePendingAiStudio, useAiStudioChanged } from './aiStudioEvents';
 import { TaskReportsPanel } from './TaskReportsPanel';
+import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
 import { Paged } from '../common/Paged';
@@ -53,7 +54,7 @@ export async function deleteAiStudioTaskFromList(id: string): Promise<boolean> {
 /** One task in full: its details, the progress history, and (when the database says so) the forms to update it or change it. */
 export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?: () => void }> = ({ id, onClose, onChanged }) => {
   const { data: task, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
-  const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details'>('view');
+  const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
   // Delete: shown only when the database says so (the Team Lead who gave it, the Department Head); the delete is checked there again
   const remove = async () => {
@@ -90,6 +91,14 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               <Info label="Employee's team">{task.assigneeTeam ?? '-'}{task.assigneeTeamAtAssignment && task.assigneeTeamAtAssignment !== task.assigneeTeam ? <span className="block text-xs text-slate-500">At assignment: {task.assigneeTeamAtAssignment}</span> : null}</Info>
             </div>
           ) : null}
+          {/* 20270414000300: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
+          {task.devStage && task.stagePath ? (
+            <div className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="task-stages">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Stage <StageBadge stage={task.devStage} />{task.reopenCount ? <span className="text-amber-700">Reopened {task.reopenCount}×</span> : null}</div>
+              <StageTrack path={task.stagePath} current={task.devStage} />
+              {mode === 'view' && <StageActions task={task} onDone={changed} />}
+            </div>
+          ) : null}
           <div><div className="text-xs font-semibold text-slate-500 mb-1">Progress</div><ProgressBar value={task.progress} /></div>
           {mode !== 'details' && <TaskFieldsView task={task} />}
           {task.description && <div><div className="text-xs font-semibold text-slate-500 mb-1">Description</div><p className="text-sm text-slate-700 whitespace-pre-wrap">{task.description}</p></div>}
@@ -102,10 +111,11 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               </ul>
             </div>
           )}
-          {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete) && (
+          {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
+              {task.canReassign && <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>}
               {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
@@ -119,6 +129,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'update' && <UpdateForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'edit' && <EditForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'details' && <TaskDetailsForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
+          {mode === 'reassign' && <ReassignForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">History</h3>
             <Paged items={task.history} noun="entries">{rows => (
@@ -126,7 +137,11 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {rows.map(h => (
                 <li key={h.id} className="text-sm border-l-2 border-slate-200 pl-3">
                   <div className="font-semibold text-slate-800">
-                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? 'Task changed' : `${TASK_STATUS_LABELS[h.status]} · ${h.progress}%`}
+                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? 'Task changed'
+                      : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
+                      : h.kind === 'REOPENED' ? `Reopened · ${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
+                      : h.kind === 'REASSIGNED' ? `Reassigned${h.details && typeof h.details.from === 'string' && typeof h.details.to === 'string' ? ` · ${h.details.from} → ${h.details.to}` : ''}`
+                      : `${TASK_STATUS_LABELS[h.status]} · ${h.progress}%`}
                     <span className="font-normal text-slate-500"> · {h.authorName ?? 'Someone'} · {dateTimeText(h.createdAt)}</span>
                   </div>
                   {h.note && <p className="text-slate-600 whitespace-pre-wrap">{h.note}</p>}
@@ -412,7 +427,7 @@ export const TaskList: React.FC<{
                     <span className={t.overdue ? 'text-rose-700 font-bold inline-flex items-center gap-1' : ''}>{t.overdue && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}{dateText(t.dueDate)}</span>
                   </td>
                   <td className={tdCls}><PriorityBadge priority={t.priority} /></td>
-                  <td className={tdCls}><TaskStatusBadge status={t.status} /></td>
+                  <td className={tdCls}><TaskStatusBadge status={t.status} />{t.taskType && t.devStage ? <StageBadge stage={t.devStage} className="mt-1 block w-fit" /> : null}</td>
                   <td className={tdCls}><ProgressBar value={t.progress} /></td>
                   {anyDeletable && (
                     <td className={tdCls}>

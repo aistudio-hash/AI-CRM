@@ -6711,7 +6711,7 @@ export interface AiStudioTask {
 }
 export type AiStudioAssignmentType = 'STANDARD' | 'CROSS_TEAM';
 export interface AiStudioTaskHistoryEntry {
-  id: string; kind: 'ASSIGNED' | 'PROGRESS' | 'EDITED'; status: AiStudioTaskStatus; progress: number; note: string | null; authorName: string | null; createdAt: string;
+  id: string; kind: 'ASSIGNED' | 'PROGRESS' | 'EDITED' | AiStudioHistoryKind2b; status: AiStudioTaskStatus; progress: number; note: string | null; authorName: string | null; createdAt: string;
   /** 20270221000100: an edit's values before / after (field -> {from, to}). */
   details?: Record<string, unknown> | null;
 }
@@ -9026,6 +9026,40 @@ export interface AiStudioTask extends AiStudioTaskKeyFields {}
 export interface AiStudioTaskDetail extends AiStudioTaskDetailFields {}
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AiStudioProject extends AiStudioProjectDetailFields {}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270414000300).
+// Optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+/** 20270414000300: the history kinds added for the stages (and reserved for later phases). */
+export type AiStudioHistoryKind2b = 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'REASSIGNED' | 'CANCELLED' | 'CONTRIBUTION';
+export type AiStudioDevStage = 'BACKLOG' | 'ASSIGNED' | 'PLANNING' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'READY_FOR_RELEASE' | 'DEPLOYED' | 'DONE' | 'CANCELLED';
+/** A stage the caller may move the task to now (worked out by the database). back = sent back to development; reopen = a completed task opened again. */
+export interface AiStudioNextStage { stage: AiStudioDevStage; back: boolean; needsNote: boolean; reopen?: boolean }
+export interface AiStudioTaskStageFields { devStage?: AiStudioDevStage; stageChangedAt?: string | null; reopenCount?: number }
+export interface AiStudioTaskStageDetail extends AiStudioTaskStageFields {
+  nextStages?: AiStudioNextStage[];
+  /** the stages of the task's type, in order (null: a task without a type) */
+  stagePath?: AiStudioDevStage[] | null;
+  canReassign?: boolean;
+}
+export interface AiStudioTypeRule {
+  taskType: AiStudioTaskType;
+  needsReview: boolean;
+  needsQa: boolean;
+  needsRelease: boolean;
+  needsApproval: boolean;
+  stages: AiStudioDevStage[];
+  updatedAt?: string;
+  updatedByName?: string | null;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskStageFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskStageDetail {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskHistoryEntry { stageFrom?: AiStudioDevStage | null; stageTo?: AiStudioDevStage | null }
+
 
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }

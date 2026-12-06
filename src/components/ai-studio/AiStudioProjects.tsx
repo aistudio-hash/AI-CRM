@@ -11,6 +11,7 @@ import { Card, CardHead, Tabs, fieldCls, ghostBtn, primaryBtn, textareaCls } fro
 import { AssignTaskButton, AssignTaskDialog, TaskList } from './AiStudioTasks';
 import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
+import { TypeRulesCard } from './TaskStages';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
@@ -302,6 +303,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <TaskList key={openProject} scope="team" projects={list.filter(p => p.id === openProject)} emptyText="No task in this project yet." />
         </div>
       )}
+      {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
+      <TypeRulesCard canEdit={role === 'ADMIN'} />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
       {peopleProject && <PeopleDialog project={peopleProject} people={people.data ?? []} onClose={() => setPeopleFor(null)} onChanged={refresh} />}

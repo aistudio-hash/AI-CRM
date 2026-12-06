@@ -16525,6 +16525,93 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'AI Studio task fields API: not for visitors', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 2b (migration 20270414000300): development stages, sending back and reopening with a note, the approver, one move per request
+// key, the version check, reassigning with a reason, the rules per task type
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m5 = (await db.query(`select id from public.profiles where email = 'ai.m5@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', {
+    projectId: crmId, assigneeId: m1, title: 'Phase 2b stages task', dueDate: '2099-03-01', clientRequestId: 'api-2b-request-0001', taskType: 'FEATURE'
+  });
+  check(r.status === 201 && r.json.data.devStage === 'ASSIGNED', 'AI Studio stages API: a typed task starts at Assigned', r);
+  const id2b = r.json.data.id as string;
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
+  check(r.status === 200 && r.json.data.nextStages.map((s: any) => s.stage).sort().join() === 'IN_DEVELOPMENT,PLANNING' && r.json.data.canReassign === false,
+    'AI Studio stages API: the assignee is offered Planning and In development, and cannot reassign', r);
+  const v1 = r.json.data.version as number;
+  const move = (who: string, stage: string, extra: Record<string, unknown> = {}) => api(who, 'POST', `/ai-studio/tasks/${id2b}/move`, { stage, ...extra });
+  r = await move('aim1', 'IN_DEVELOPMENT', { expectedVersion: v1, clientRequestId: 'api-2b-move-00001' });
+  check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT' && r.json.data.status === 'IN_PROGRESS' && r.json.data.duplicate === false,
+    'AI Studio stages API: the assignee starts development (the status follows)', r);
+  r = await move('aim1', 'IN_DEVELOPMENT', { expectedVersion: v1, clientRequestId: 'api-2b-move-00001' });
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio stages API: the same move again is made once', r);
+  r = await move('aim1', 'CODE_REVIEW', { expectedVersion: v1 });
+  check(r.status === 409, 'AI Studio stages API: a move from a stale window is refused', r);
+  r = await move('aim1', 'CODE_REVIEW');
+  check(r.status === 200 && r.json.data.devStage === 'CODE_REVIEW', 'AI Studio stages API: the assignee hands it to code review', r);
+  r = await move('aim1', 'TESTING');
+  check(r.status === 422, 'AI Studio stages API: the assignee cannot pass their own review', r);
+  r = await move('aim2', 'TESTING');
+  check(r.status === 404, 'AI Studio stages API: a member who cannot see the task is told it does not exist', r);
+  r = await move('a', 'TESTING');
+  check(r.status === 403, 'AI Studio stages API: another department is refused', r);
+  r = await move('ail1', 'IN_DEVELOPMENT');
+  check(r.status === 422, 'AI Studio stages API: sending back needs a note', r);
+  r = await move('ail1', 'IN_DEVELOPMENT', { note: 'Handle the empty list' });
+  check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT', 'AI Studio stages API: the approver sends it back with a note', r);
+  r = await move('ail1', 'SHIPPED');
+  check(r.status === 422, 'AI Studio stages API: an unknown stage is refused', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/update`, { status: 'COMPLETED', progress: 100, note: 'All done by me' });
+  check(r.status === 422, 'AI Studio stages API: the assignee cannot complete a task that needs approval with Update progress', r);
+  r = await move('aim1', 'CODE_REVIEW');
+  check(r.status === 200, 'AI Studio stages API: back to review', r);
+  for (const stage of ['TESTING', 'READY_FOR_RELEASE', 'DEPLOYED']) {
+    r = await move('ail1', stage);
+    check(r.status === 200 && r.json.data.devStage === stage, `AI Studio stages API: the approver moves it to ${stage}`, r);
+  }
+  r = await move('ail1', 'DONE', { note: 'Released and checked' });
+  check(r.status === 200 && r.json.data.devStage === 'DONE' && r.json.data.status === 'COMPLETED' && r.json.data.progress === 100,
+    'AI Studio stages API: the approver completes it', r);
+  r = await move('aim1', 'IN_DEVELOPMENT', { note: 'I want to change it' });
+  check(r.status === 422, 'AI Studio stages API: the assignee cannot reopen it', r);
+  r = await move('ail1', 'IN_DEVELOPMENT', { note: 'The empty list shows an error on a phone' });
+  check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT' && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1,
+    'AI Studio stages API: the approver reopens it with a note', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
+  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REOPENED') && r.json.data.history.filter((h: any) => h.kind === 'STAGE').length >= 8,
+    'AI Studio stages API: every move is in the history', r);
+  check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'AI_STUDIO_TASK_REOPENED'`, [id2b])).rows[0].count) === 1,
+    'AI Studio stages API: the reopening is on the audit trail');
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'I am on leave' });
+  check(r.status === 403, 'AI Studio stages API: the assignee cannot reassign their own task', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'x' });
+  check(r.status === 422, 'AI Studio stages API: reassigning needs a reason', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'Member One is on leave this week' });
+  check(r.status === 200 && r.json.data.assigneeId === m5, 'AI Studio stages API: the Team Lead who gave it reassigns it with a reason', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
+  check(r.status === 404, 'AI Studio stages API: the earlier assignee no longer sees it', r);
+  r = await api('aim5', 'GET', `/ai-studio/tasks/${id2b}`);
+  check(r.status === 200 && r.json.data.history.some((h: any) => h.kind === 'REASSIGNED'), 'AI Studio stages API: the new assignee does, with the reassignment in the history', r);
+  const legacy = (await db.query(`select id from public.ai_studio_tasks where title = 'Phase 2a earlier form'`)).rows[0].id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${legacy}/move`, { stage: 'IN_DEVELOPMENT' });
+  check(r.status === 422 && /type first/.test(r.json.error.message), 'AI Studio stages API: a task without a type keeps Update progress', r);
+  r = await api('aim1', 'GET', '/ai-studio/type-rules');
+  check(r.status === 200 && r.json.data.some((t: any) => t.taskType === 'TESTING' && t.needsQa === true && t.needsReview === false), 'AI Studio stages API: everyone in AI Studio reads the type rules', r);
+  r = await api('ail1', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: true });
+  check(r.status === 403, 'AI Studio stages API: a Team Lead cannot change a type rule', r);
+  r = await api('sa', 'PATCH', '/ai-studio/type-rules/EPIC', { needsQa: true });
+  check(r.status === 422, 'AI Studio stages API: an unknown task type is refused', r);
+  r = await api('sa', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: true });
+  check(r.status === 200 && r.json.data.needsQa === true, 'AI Studio stages API: the Managing Director changes a type rule', r);
+  r = await api('sa', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: false });
+  check(r.status === 200 && r.json.data.needsQa === false, 'AI Studio stages API: and changes it back', r);
+  r = await api(null, 'GET', '/ai-studio/type-rules');
+  check(r.status === 401, 'AI Studio stages API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

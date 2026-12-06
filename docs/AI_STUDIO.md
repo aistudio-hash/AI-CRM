@@ -232,3 +232,40 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.1, §8.2 to
 API: `POST /ai-studio/tasks` (new optional fields and `clientRequestId`; answers `duplicate` and `fieldsSaved`),
 `PATCH /ai-studio/tasks/:id/details`, `GET /ai-studio/tasks/resolve/:ref`, `PATCH /ai-studio/projects/:id/details`.
 Tests: `supabase/tests/ai_studio_task_fields_test.sql`, `ai_studio_task_fields.test.ts`, the "AI Studio Phase 2a" block of `api_integration.test.ts`.
+
+## Development stages, the rules per task type and reassigning (AI Studio developer management, Phase 2b; migration 20270414000300)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.6, §9.1 to §9.4 (owner's decisions D2, D3).
+
+* **Stage beside the status** (`dev_stage`): Assigned, Planning, In development, Code review, Testing, Ready for release, Deployed, Done.
+  The status is kept and follows the stage both ways, in one trigger: a stage move sets the status (Assigned / In progress / Completed), and
+  the earlier *Update progress* form moves the stage (In progress → In development, Completed → Done). Every reader of the status (reports,
+  performance, Home, overview, weekly figures, HR) keeps its answer. Backlog and Cancelled are reserved: nothing sets them yet.
+* **Rules per task type** (`ai_studio_task_type_rules`, the plan's table): whether a type goes through code review, QA and release, and whether
+  an approver completes it. Seeded: Feature, Bug fix, Improvement, UI / UX, Security, Refactoring, Technical debt and Infrastructure go through
+  all three; Maintenance through review and release; Testing through QA; Documentation and Research go straight to the approver. Everyone in
+  AI Studio reads them (*Stages per task type* on the Projects page); only the Managing Director changes them, on the audit trail
+  (`AI_STUDIO_TYPE_RULE_CHANGED`). A changed rule applies to the next move; a task already past a stage keeps it.
+* **Who moves a task** (the database works out the buttons, `private.ai_studio_next_stages`, and checks every move again):
+  the assignee moves it to Planning / In development and hands it on to the next stage its type needs; the **approver** (the people who may edit
+  the task: the Team Lead who gave it or the assignee's own Team Lead, the Department Head, the Managing Director) moves it on from review,
+  testing and release, completes it, sends it back to development from review or testing **with a reason**, and reopens a Done task **with a
+  reason** (`reopen_count`). Until the review, QA and release records of phases 5 and 6 exist, those decisions are the approver's.
+* A typed task whose type needs approval can no longer be completed by its assignee with *Update progress* (it says to move it to its last
+  stage and tell the approver). A task **without a type** keeps today's rule: no stages are offered, *Update progress* works as before.
+* Each move takes a row lock, checks the version the window loaded (`CONFLICT` if someone changed the task), and answers a repeated request
+  key once (a double click makes one move). The history shows each move (`STAGE`, `REOPENED`); the audit trail has
+  `AI_STUDIO_TASK_STAGE_CHANGED` / `AI_STUDIO_TASK_REOPENED`. The assignee hears when the approver moves the task; the approver (and the
+  assignee's Team Lead) hear when it is handed to them (`AI_STUDIO_TASK_STAGE`, *Tasks* category).
+* **Reassign** (task window, the same people as *Edit task*): another person under the rules of giving a task (`ai_studio_task_assign`), with a
+  reason (3 to 500 characters). History `REASSIGNED`, audit `AI_STUDIO_TASK_REASSIGNED`; the new assignee, the earlier one and the new
+  assignee's Team Lead are told. A completed task is not reassigned.
+* Before the migration is run: the task window has no stage block, the list no stage badge, the Projects page no rules card (the task has no
+  `devStage`, the rules call answers null).
+* Not yet: the Cancelled status (with Phase 8, which redefines the readers of the status: every one of them must learn it), the review, QA and release records
+  (phases 5 and 6), the Kanban board (phase 4).
+
+API: `POST /ai-studio/tasks/:id/move` (`stage`, `note`, `expectedVersion`, `clientRequestId`; answers `duplicate`),
+`POST /ai-studio/tasks/:id/reassign` (`assigneeId`, `reason`, `expectedVersion`), `GET /ai-studio/type-rules`, `PATCH /ai-studio/type-rules/:type`.
+The task window (`GET /ai-studio/tasks/:id`) adds `nextStages`, `stagePath`, `canReassign`, and `stageFrom` / `stageTo` on history entries.
+Tests: `supabase/tests/ai_studio_dev_stages_test.sql`, `ai_studio_dev_stages.test.ts`, the "AI Studio Phase 2b" block of `api_integration.test.ts`.
