@@ -12,7 +12,7 @@ import { StageBadge } from './TaskStages';
 import { PRIORITY_LABELS, TaskStatusBadge, dateText, useLoad } from './ui';
 
 /**
- * Phase 2d (20270411000600): the task this one is a subtask of, its subtasks, and the tasks it waits for, blocks, relates to or duplicates.
+ * Phase 2d (20270412000600): the task this one is a subtask of, its subtasks, and the tasks it waits for, blocks, relates to or duplicates.
  * Only the tasks the caller may open are listed; the others are counted. Every button is the database's answer (canLink, canAddSubtask, canEdit),
  * and the database checks each action again, refusing a dependency that would go in a circle.
  * Nothing is shown when the database has not run the migration (the task window has no `links`).

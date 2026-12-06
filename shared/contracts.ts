@@ -7417,7 +7417,7 @@ export interface DevBugAccess { isDeveloper: boolean; isLead: boolean; meId?: st
 export interface DevTeamMember { id: string; name: string; email: string | null; active: boolean; isLead: boolean; department: string | null; addedAt: string }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates (20270411000700).
+// AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates (20270412000700).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type DevBugBusinessImpact = 'BLOCKS_WORK' | 'SLOWS_WORK' | 'MINOR' | 'COSMETIC';
@@ -7447,7 +7447,7 @@ export interface DevBug extends DevBugTicketFields {}
 export interface DevBugRow extends DevBugRowTicketFields {}
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3b (migration 20270411000800): tickets and the tasks that do the work
+// Developer tickets Phase 3b (migration 20270412000800): tickets and the tasks that do the work
 // ---------------------------------------------------------------------------
 /** NONE: no task yet; SCHEDULED: work is planned; DONE: every linked task is completed (the reporter reads only this) */
 export type DevBugWork = 'NONE' | 'SCHEDULED' | 'DONE';
@@ -8998,7 +8998,7 @@ export interface DailyReportView extends WorkReportDetail {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270411000200)
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270412000200)
 // ---------------------------------------------------------------------------
 /** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
 export type AiStudioNextUp = AiStudioTask & { reason: string };
@@ -9017,7 +9017,7 @@ export interface AiStudioHome {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270411000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
 // Every field is optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioTaskType =
@@ -9055,7 +9055,7 @@ export interface AiStudioTaskDetailFields extends AiStudioTaskKeyFields {
   originalDueDate?: string | null;
 }
 /** POST /ai-studio/tasks answers with the task; duplicate = the same request had already made it. fieldsSaved false = the database has not run
- *  20270411000300, so the task was made with the earlier fields only. */
+ *  20270412000300, so the task was made with the earlier fields only. */
 export type AiStudioTaskCreated = AiStudioTask & AiStudioTaskKeyFields & { duplicate?: boolean; fieldsSaved?: boolean };
 export interface AiStudioRepositoryLink { label: string; url: string }
 /** What the project list carries in addition. */
@@ -9080,10 +9080,10 @@ export interface AiStudioTaskDetail extends AiStudioTaskDetailFields {}
 export interface AiStudioProject extends AiStudioProjectDetailFields {}
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270411000400).
+// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270412000400).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
-/** 20270411000400: the history kinds added for the stages (and reserved for later phases). */
+/** 20270412000400: the history kinds added for the stages (and reserved for later phases). */
 export type AiStudioHistoryKind2b = 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'REASSIGNED' | 'CANCELLED' | 'CONTRIBUTION';
 export type AiStudioDevStage = 'BACKLOG' | 'ASSIGNED' | 'PLANNING' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'READY_FOR_RELEASE' | 'DEPLOYED' | 'DONE' | 'CANCELLED';
 /** A stage the caller may move the task to now (worked out by the database). back = sent back to development; reopen = a completed task opened again. */
@@ -9113,7 +9113,7 @@ export interface AiStudioTaskDetail extends AiStudioTaskStageDetail {}
 export interface AiStudioTaskHistoryEntry { stageFrom?: AiStudioDevStage | null; stageTo?: AiStudioDevStage | null }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270411000500).
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270412000500).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioTaskPersonRole = 'CONTRIBUTOR' | 'REVIEWER' | 'QA';
@@ -9147,7 +9147,7 @@ export interface AiStudioTask extends AiStudioTaskWorkFields {}
 export interface AiStudioTaskDetail extends AiStudioTaskWorkDetail {}
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270411000600).
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270412000600).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioLinkKind = 'DEPENDS_ON' | 'RELATES_TO' | 'DUPLICATE_OF';

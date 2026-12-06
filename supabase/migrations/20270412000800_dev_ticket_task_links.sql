@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 3b: tickets and the tasks that do the work
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §13; the owner's decisions D8, D10).
--- Run after 20270411000700_dev_ticket_triage.sql. Safe to run twice; no temporary tables; no ticket, task, event or file is deleted or changed.
+-- Run after 20270412000700_dev_ticket_triage.sql. Safe to run twice; no temporary tables; no ticket, task, event or file is deleted or changed.
 --
 --   * dev_bug_task_links: one ticket, many tasks; one task, many tickets (primary key (bug_id, task_id): no link twice).
 --   * A developer links a ticket to a task they may open in AI Studio (by its ID, CRM-0142, or its id), or creates the task from the ticket:
@@ -17,7 +17,7 @@
 --
 -- Rollback: drop trigger ai_studio_tasks_tickets_done on public.ai_studio_tasks; drop function private.tg_ai_studio_tickets_done(),
 -- public.bug_link_task, public.bug_unlink_task, public.bug_create_task, public.ai_studio_task_tickets, private.dev_bug_work; run again
--- 20270411000700's dev_bug_details_json and dev_bug_row. The table may stay (nothing else reads it).
+-- 20270412000700's dev_bug_details_json and dev_bug_row. The table may stay (nothing else reads it).
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -58,7 +58,7 @@ returns text language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.dev_bug_work(uuid) from public, anon, authenticated;
 
--- 20270411000700's details, with the work: the team reads each linked task (its title only if they may open it), the reporter the state only
+-- 20270412000700's details, with the work: the team reads each linked task (its title only if they may open it), the reporter the state only
 create or replace function private.dev_bug_details_json(b public.dev_bugs, p_dev boolean)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -72,7 +72,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'triagedByName', case when p_dev then (select full_name from public.profiles where id = b.triaged_by) end,
     'duplicates', case when p_dev then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'reference', d.reference, 'title', d.title) order by d.created_at)
                                                    from public.dev_bugs d where d.duplicate_of = b.id), '[]'::jsonb) else '[]'::jsonb end,
-    -- 20270411000800
+    -- 20270412000800
     'work', private.dev_bug_work(b.id),
     'tasks', case when p_dev then coalesce((
                select jsonb_agg(jsonb_build_object(
@@ -92,7 +92,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.dev_bug_details_json(public.dev_bugs, boolean) from public, anon, authenticated;
 
--- 20270411000700's row, with the state of the work (no task details: the reporter's list uses this row too)
+-- 20270412000700's row, with the state of the work (no task details: the reporter's list uses this row too)
 create or replace function private.dev_bug_row(b public.dev_bugs)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object('id', b.id, 'reference', b.reference, 'title', b.title, 'status', b.status, 'progress', b.progress, 'reporterName', b.reporter_name,
@@ -109,11 +109,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'contributors', (select coalesce(jsonb_agg(c ->> 'name'), '[]'::jsonb) from jsonb_array_elements(private.dev_bug_contributors(b.id)) c),
     'lastUpdateAt', b.last_update_at, 'lastUpdateBy', (select full_name from public.profiles where id = b.last_update_by),
     'createdAt', b.created_at, 'updatedAt', b.updated_at, 'resolvedAt', b.resolved_at,
-    -- 20270411000700
+    -- 20270412000700
     'projectName', (select p.name from public.ai_studio_projects p where p.id = b.project_id), 'businessImpact', b.business_impact,
     'environment', b.environment, 'triaged', b.triaged_at is not null, 'reopenCount', b.reopen_count,
     'duplicateOfReference', (select o.reference from public.dev_bugs o where o.id = b.duplicate_of),
-    -- 20270411000800 (an index lookup per row of the page shown)
+    -- 20270412000800 (an index lookup per row of the page shown)
     'work', private.dev_bug_work(b.id))
 $$;
 revoke all on function private.dev_bug_row(public.dev_bugs) from public, anon, authenticated;
@@ -269,7 +269,7 @@ end $$;
 revoke all on function private.tg_ai_studio_tickets_done() from public, anon, authenticated;
 
 drop trigger if exists ai_studio_tasks_tickets_done on public.ai_studio_tasks;
--- not "update of status": a stage move sets the status in the stage trigger (20270411000400), not in the statement's column list
+-- not "update of status": a stage move sets the status in the stage trigger (20270412000400), not in the statement's column list
 create trigger ai_studio_tasks_tickets_done after update on public.ai_studio_tasks
   for each row when (new.status = 'COMPLETED' and old.status is distinct from 'COMPLETED') execute function private.tg_ai_studio_tickets_done();
 

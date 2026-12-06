@@ -56,7 +56,7 @@ export async function deleteAiStudioTaskFromList(id: string): Promise<boolean> {
 
 /** One task in full: its details, the progress history, and (when the database says so) the forms to update it or change it. */
 export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?: () => void }> = ({ id: openedId, onClose, onChanged }) => {
-  // 20270411000600: a linked task or a subtask opens in the same window; "Back" returns to the one before
+  // 20270412000600: a linked task or a subtask opens in the same window; "Back" returns to the one before
   const [trail, setTrail] = useState<string[]>([]);
   const id = trail.length ? trail[trail.length - 1] : openedId;
   const { data: loaded, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
@@ -65,7 +65,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   const openTask = (next: string) => { if (next !== id) { setTrail(t => [...t, next]); setMode('view'); } };
   const back = () => { setTrail(t => t.slice(0, -1)); setMode('view'); };
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
-  // 20270411000500: a checklist tick, a blocker or a note keeps the window as it is
+  // 20270412000500: a checklist tick, a blocker or a note keeps the window as it is
   const workChanged = () => { notifyAiStudioChanged(); onChanged?.(); reload(); };
   // Delete: shown only when the database says so (the Team Lead who gave it, the Department Head); the delete is checked there again
   const remove = async () => {
@@ -103,7 +103,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               <Info label="Employee's team">{task.assigneeTeam ?? '-'}{task.assigneeTeamAtAssignment && task.assigneeTeamAtAssignment !== task.assigneeTeam ? <span className="block text-xs text-slate-500">At assignment: {task.assigneeTeamAtAssignment}</span> : null}</Info>
             </div>
           ) : null}
-          {/* 20270411000400: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
+          {/* 20270412000400: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
           {task.devStage && task.stagePath ? (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="task-stages">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Stage <StageBadge stage={task.devStage} />{task.reopenCount ? <span className="text-amber-700">Reopened {task.reopenCount}×</span> : null}<BlockedBadge blocked={task.blocked} /></div>
@@ -131,7 +131,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
               {task.canReassign && <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>}
-              {/* 20270411000300: only when the database sends the version (an older one has no structured fields) */}
+              {/* 20270412000300: only when the database sends the version (an older one has no structured fields) */}
+              {/* 20270412000300: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
                 <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 sm:ml-auto"
@@ -176,14 +177,14 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   );
 };
 
-// 20270411000500: the history line for a person added to or removed from the task, and for a blocker
+// 20270412000500: the history line for a person added to or removed from the task, and for a blocker
 const personChange = (d: Record<string, unknown> | null | undefined): string | null => {
   const p = d && typeof d.person === 'object' && d.person ? d.person as { action?: string; name?: string; role?: string } : null;
   if (!p || !p.name || !p.role || !(p.role in AI_STUDIO_TASK_PERSON_ROLE_LABELS)) return null;
   const role = AI_STUDIO_TASK_PERSON_ROLE_LABELS[p.role as keyof typeof AI_STUDIO_TASK_PERSON_ROLE_LABELS].toLowerCase();
   return p.action === 'REMOVED' ? `${p.name} is no longer the ${role}` : `${p.name} added as ${role}`;
 };
-// 20270411000600: the history line for a link, a subtask added, or a new parent
+// 20270412000600: the history line for a link, a subtask added, or a new parent
 const taskName = (key: unknown, title: unknown) => (typeof key === 'string' && key ? key : typeof title === 'string' ? title : 'a task');
 const linkChange = (d: Record<string, unknown> | null | undefined): string | null => {
   if (!d) return null;
@@ -312,7 +313,7 @@ export const AssignTaskDialog: React.FC<{ role: AiStudioRole; projects: AiStudio
   const [dueDate, setDueDate] = useState('');
   const [links, setLinks] = useState('');
   const [fields, setFields] = useState<TaskFieldsDraft>(emptyTaskFields);
-  // 20270411000300: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
+  // 20270412000300: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
   const fieldsSupported = projects.some(p => p.code !== undefined);
   // one key for this form until it succeeds: a double click, or a retry after a lost answer, returns the task already made
   const [requestId] = useState(newRequestId);
