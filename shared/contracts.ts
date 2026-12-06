@@ -8939,7 +8939,7 @@ export interface DailyReportView extends WorkReportDetail {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270410000200)
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270411000200)
 // ---------------------------------------------------------------------------
 /** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
 export type AiStudioNextUp = AiStudioTask & { reason: string };

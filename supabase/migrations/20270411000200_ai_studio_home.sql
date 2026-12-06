@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §5.2, §5.3).
--- Run after 20270410000100_ai_studio_dev_audit_fixes.sql. Safe to run twice; no table, column or data is added, changed or deleted: one read-only
+-- Run after 20270411000100_ai_studio_dev_audit_fixes.sql. Safe to run twice; no table, column or data is added, changed or deleted: one read-only
 -- function. The app works before it is run (the Home page then shows the earlier Overview).
 --
 -- public.ai_studio_home(): one call, for the signed-in AI Studio Team Member or Team Lead only (their own work; a Team Lead also their team's

@@ -154,7 +154,7 @@ was never created (both handled by migration `20270407000100`).
 | `GET /pipeline/customers/:id` | 1 + 1 + 5 in parallel + up to 3 in a row (**up to 5 waits**) | 1 + 1 + 8 in parallel (**3 waits**) |
 | Any successful write under `/pipeline/customers/*` | handler + at least 2 dispatch calls and the sends, before the answer | handler only; the dispatch runs after the answer |
 | `POST /users`, any write under `/employee-requests/*`, `/accounts/finance/*` | + the mail dispatch before the answer | after the answer |
-| `GET /pipeline/leads/tag-counts` (when the tag filter is opened) | one list query per tag with every column and joined detail, plus a `teams` lookup per tag | one count-only query per tag, the `teams` lookup once (batch 2). Still one call per tag (API-02) |
+| `GET /pipeline/leads/tag-counts` (when the tag filter is opened) | one list query per tag with every column and joined detail, plus a `teams` lookup per tag | one count-only query per tag, the `teams` lookup once (batch 2). **Batch 8:** one grouped query for all the tags (`public.lead_tag_counts`, as the caller), except with a queue filter. Measured on 101,222 customers, a Department Head who sees 27,606 leads, 7 tags: about 120 ms of database time in 7 queries, against 40 to 100 ms in 1 (three runs each; warm cache; one user) |
 | Payment with invoice | about 15 to 17 | unchanged (API-03) |
 
 Tickets list in the browser (`useTickets`): 4 waits in a row (tickets → history → customers → read markers), now 2 (tickets, history
