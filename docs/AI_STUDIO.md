@@ -476,3 +476,40 @@ API: `GET /ai-studio/tasks/:id/reviews`, `POST /ai-studio/tasks/:id/reviews` (20
 `{ decision, comments?, expectedVersion? }`. Before the migration the reads answer null and the writes say code review is not switched on.
 Tests: `supabase/tests/ai_studio_code_review_test.sql`, `ai_studio_code_review.test.ts`, `ui_ai_studio_review.test.mjs`, the "AI Studio Phase 5a"
 block of `api_integration.test.ts` (and the 2b block, whose feature now goes through the review).
+
+## Test cases, results and templates (AI Studio developer management, Phase 5b; migration 20270414001400)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16; the owner's decision D4 (no QA role: a QA reviewer is a person on the task).
+
+* **A test case** (`ai_studio_test_cases`): a title (3 to 200 characters), steps, the expected result and whether it is required. Where it came from
+  is kept: written by hand, from a template, or from the task's acceptance criteria. At most 100 cases a task; the same title twice is the same case
+  (a double click adds one).
+  * **Who writes the plan:** the assignee, the people who may edit the task, and its QA reviewer, while the task is open.
+  * A case that was run is **not rewritten**: it stays as it was tested; add a new case instead.
+  * **Removing** a case: one never run, by anyone who writes the plan. One that was run, only by the person who gave the task (or anyone who may edit
+    it) or the QA reviewer, with a reason. A removed case stays readable, with who removed it and why. Nothing is deleted.
+* **A result** (`ai_studio_test_runs`, append-only: a trigger refuses any change or delete): of a case or of a run of the whole task.
+  * In progress, Passed, Failed (says what failed), Blocked (says why), or Not applicable (a case only; a required case says why).
+  * The environment, the command and suite, the numbers of tests **as typed** (blank is unknown, never 0; passed and failed never add up to more than
+    the total), an excerpt of the output as pasted, notes and up to 5 links (http(s) only).
+  * **Who records:** the people working on the task (the assignee, the people on it, the QA reviewer).
+  * **Labelled by the database, never by the browser:** *Verified by QA* when the person who records it is the task's QA reviewer and not its
+    assignee; otherwise *Developer-submitted*. Nothing is checked against GitHub or CI.
+  * A case's result is its latest; every earlier result stays in its history. A request key means a retry records once.
+  * Failed or Blocked: a `TEST` row in the task's history, and the assignee is told (`AI_STUDIO_TEST_FAILED` / `AI_STUDIO_TEST_BLOCKED`) when someone
+    else recorded it. Audit `AI_STUDIO_TEST_RESULT_RECORDED`.
+* **Templates** (`ai_studio_test_templates`): the five lists of the brief are seeded (Feature, Bug fix, Database, Security, Infrastructure). Everyone
+  in AI Studio reads the ones in use; the Managing Director adds, changes and switches them off (a version number refuses a change made from a stale
+  screen). A change applies to the next plan; cases already added stay as they are. Audit `AI_STUDIO_TEST_TEMPLATE_SAVED`.
+* **Who reads:** whoever may open the task.
+* **Screens:** the *Tests* section of the task window (where the tests stand, the required cases still open, the cases with their latest result and
+  history, "Add a case", "From a template", "From the acceptance criteria", "Record a result", and the runs of the whole task); the *Test templates*
+  card on Projects. Before the migration nothing is shown.
+* **Not in this phase:** evidence files (5c); the QA decision, the completion approval and the definition of done that uses these results (5d).
+
+API: `GET /ai-studio/tasks/:id/tests`; `POST /ai-studio/tasks/:id/test-cases` (201, or 200 with `duplicate`), `…/test-cases/from-template`
+`{ templateId }`, `…/test-cases/from-criteria`; `PATCH /ai-studio/test-cases/:caseId`; `POST /ai-studio/test-cases/:caseId/remove` `{ reason? }`;
+`POST /ai-studio/tasks/:id/test-runs` (201, or 200 with `duplicate`); `GET` and `POST /ai-studio/test-templates`, `PATCH /ai-studio/test-templates/:templateId`.
+Before the migration the reads answer null and the writes say testing is not switched on.
+Tests: `supabase/tests/ai_studio_test_cases_test.sql`, `ai_studio_test_cases.test.ts`, `ui_ai_studio_tests.test.mjs`, the "AI Studio Phase 5b" block
+of `api_integration.test.ts`.

@@ -79,7 +79,7 @@ const RunForm: React.FC<{ tests: AiStudioTaskTests; testCase: AiStudioTestCase |
         <legend className="mb-1 text-xs font-semibold text-slate-600">{testCase ? `Result of "${testCase.title}"` : 'Result of a run of the whole task'}</legend>
         <div className="flex flex-wrap gap-2">
           {results.map(r => (
-            <label key={r} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${draft.result === r ? RESULT_TONE[r] : 'border-slate-200 bg-white text-slate-600'}`}>
+            <label key={r} className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold focus-within:ring-2 focus-within:ring-blue-500 ${draft.result === r ? RESULT_TONE[r] : 'border-slate-200 bg-white text-slate-600'}`}>
               <input type="radio" name={id('result')} value={r} checked={draft.result === r} onChange={() => set('result', r)} disabled={saving} className="sr-only" />
               {RESULT_LABEL[r]}
             </label>

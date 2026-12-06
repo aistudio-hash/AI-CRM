@@ -126,7 +126,8 @@ const base = `http://127.0.0.1:${srv.address().port}`;
 let passed = 0;
 const check = (cond, name, extra) => { if (!cond) { console.error('not ok -', name, extra ?? ''); process.exitCode = 1; throw new Error(`failed: ${name}`); } passed++; console.log('ok -', name); };
 // a result is chosen by its label, as a person does
-const pick = (form, name) => form.locator('label', { has: form.getByRole('radio', { name }) }).click();
+// the radios are visually hidden inside their labels (the label is the pill): click the label that holds the radio
+const pick = (form, name) => form.getByRole('radio', { name }).locator('xpath=..').click();
 const posts = (pred) => calls.filter(c => c.method === 'POST' && pred(c.url));
 let browser;
 try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); } catch (e) { console.log('SKIPPED - Chromium could not be started:', String(e.message).split('\n')[0]); srv.close(); process.exit(0); }
