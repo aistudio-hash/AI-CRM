@@ -91,7 +91,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               <Info label="Employee's team">{task.assigneeTeam ?? '-'}{task.assigneeTeamAtAssignment && task.assigneeTeamAtAssignment !== task.assigneeTeam ? <span className="block text-xs text-slate-500">At assignment: {task.assigneeTeamAtAssignment}</span> : null}</Info>
             </div>
           ) : null}
-          {/* 20270412000400: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
+          {/* 20270414000300: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
           {task.devStage && task.stagePath ? (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="task-stages">
               <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-500">Stage <StageBadge stage={task.devStage} />{task.reopenCount ? <span className="text-amber-700">Reopened {task.reopenCount}×</span> : null}</div>
@@ -116,7 +116,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
               {task.canReassign && <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>}
-              {/* 20270412000300: only when the database sends the version (an older one has no structured fields) */}
+              {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
                 <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 sm:ml-auto"
@@ -266,7 +266,7 @@ export const AssignTaskDialog: React.FC<{ role: AiStudioRole; projects: AiStudio
   const [dueDate, setDueDate] = useState('');
   const [links, setLinks] = useState('');
   const [fields, setFields] = useState<TaskFieldsDraft>(emptyTaskFields);
-  // 20270412000300: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
+  // 20270414000200: a project list with codes means the database takes the structured fields and the request key; an older one gets the earlier form
   const fieldsSupported = projects.some(p => p.code !== undefined);
   // one key for this form until it succeeds: a double click, or a retry after a lost answer, returns the task already made
   const [requestId] = useState(newRequestId);

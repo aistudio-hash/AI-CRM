@@ -172,7 +172,7 @@ A Team Lead on a project can give its tasks to members of other AI Studio teams 
 a cross-team task, or the Department Head, changes it; the employee's own Team Lead sees it for workload. The rules, the permission matrix, the data, the
 notifications and the rollout are in [AI_STUDIO_CROSS_TEAM.md](AI_STUDIO_CROSS_TEAM.md).
 
-## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270412000200)
+## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270414000100)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
 
@@ -193,14 +193,14 @@ Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
   *Assign task*).
 * **Menu**: Home, My Tasks, Projects, Daily Report (and for a Team Lead Weekly Report and Performance Management), then Raise an Issue, Chat,
   Notification Center. The Department Head's menu is unchanged.
-* **Phone and tablet**: a bottom tab bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports · More
-  (`docs/MOBILE_UI_GUIDELINES.md` "Bottom tabs").
+* **Phone and tablet**: the shell's five-tab phone bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports ·
+  Chat; the hamburger keeps the whole menu (`docs/MOBILE_UI_GUIDELINES.md` "Phone tab bar and workspace tabs").
 * Every page except the landing one is loaded when first opened (`lazyPage`), here and in the Managing Director's workspace.
 
 Tests: `supabase/tests/ai_studio_home_test.sql`, the "AI Studio Phase 1b" block of `api_integration.test.ts`, `ai_studio.test.ts` (addresses),
 `ui_ai_studio_home.test.mjs` (browser), and the updated e2e scripts `e2e/ai-studio.e2e.mjs` and `e2e/ai-studio-cross-team.e2e.mjs`.
 
-## Task IDs, task types and task details (AI Studio developer management, Phase 2a; migration 20270412000300)
+## Task IDs, task types and task details (AI Studio developer management, Phase 2a; migration 20270414000200)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.1, §8.2 to §8.4.
 
@@ -233,7 +233,7 @@ API: `POST /ai-studio/tasks` (new optional fields and `clientRequestId`; answers
 `PATCH /ai-studio/tasks/:id/details`, `GET /ai-studio/tasks/resolve/:ref`, `PATCH /ai-studio/projects/:id/details`.
 Tests: `supabase/tests/ai_studio_task_fields_test.sql`, `ai_studio_task_fields.test.ts`, the "AI Studio Phase 2a" block of `api_integration.test.ts`.
 
-## Development stages, the rules per task type and reassigning (AI Studio developer management, Phase 2b; migration 20270412000400)
+## Development stages, the rules per task type and reassigning (AI Studio developer management, Phase 2b; migration 20270414000300)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.6, §9.1 to §9.4 (owner's decisions D2, D3).
 

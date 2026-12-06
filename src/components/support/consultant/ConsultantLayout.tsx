@@ -1,11 +1,11 @@
 import React from 'react';
-import { Bell, CalendarClock, CalendarPlus, FolderCheck, PackagePlus, UserPlus, Users } from 'lucide-react';
 import { useNotifications } from '../../../context/NotificationContext';
-import { DashboardShell, type ShellNavGroup } from '../../layout/shell';
+import { DashboardShell } from '../../layout/shell';
+import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../../layout/roleNav';
+import { WorkspaceTabs } from '../../layout/WorkspaceTabs';
+import { consultantMenu } from './consultantNav';
 import { LeaveCenter } from '../../leave/LeaveCenter';
-import { CHAT_NAV, useChatNavBadge } from '../../chat/ChatRoute';
-import { ISSUES_NAV } from '../../issues/IssuesRoute';
-import { REPORTS_NAV } from '../../reports/ReportsRoute';
+import { useChatNavBadge } from '../../chat/ChatRoute';
 import { useReportsBadge } from '../../reports/reportEvents';
 
 export const CONSULTANT_PAGES = ['customers', 'addons', 'followups', 'onboarding', 'client-documents', 'client-calendar', 'chat', 'raise-issue', 'work-reports', 'notifications'] as const;
@@ -32,51 +32,29 @@ export const ConsultantLayout: React.FC<{
   const { unreadCount } = useNotifications();
   const chatUnread = useChatNavBadge();
   const reportsBadge = useReportsBadge();
-  const groups: ShellNavGroup[] = [
-    {
-      label: 'Customers',
-      items: [
-        { id: 'customers', label: 'Customers', icon: Users, count: newCount },
-        ...(verifier
-          ? []
-          : [
-              { id: 'addons', label: 'Add-ons Services', icon: PackagePlus, count: addonsCount },
-              { id: 'followups', label: 'Follow-ups', icon: CalendarClock, count: followUpsCount }
-            ]),
-        { id: 'onboarding', label: verifier ? 'Verification Customers' : 'Onboarding Customers', icon: UserPlus, count }
-      ]
-    },
-    {
-      label: 'Client portal',
-      items: [
-        { id: 'client-documents', label: 'Client documents', icon: FolderCheck },
-        { id: 'client-calendar', label: 'Client calendar', icon: CalendarPlus }
-      ]
-    },
-    {
-      label: 'Team',
-      items: [
-        { ...REPORTS_NAV, badge: reportsBadge },
-        { ...ISSUES_NAV },
-        { ...CHAT_NAV, count: chatUnread > 0 ? chatUnread : undefined },
-        { id: 'notifications', label: 'Notification Center', icon: Bell, count: unreadCount > 0 ? unreadCount : undefined }
-      ]
-    }
-  ];
+  // the approved menu (project 4, consultantNav.ts): Customers and Client portal as workspaces with tabs, and five phone tabs
+  const menu = consultantMenu({ verifier, newCount, onboardingCount: count, addonsCount, followUpsCount, reportsBadge, chatUnread, notificationsUnread: unreadCount });
+  const current = workspaceOfPage(menu, page);
   return (
     <DashboardShell
       title="Amuwa"
       subtitle={verifier ? 'Meta Verification' : 'Technical Consulting'}
       ariaLabel={verifier ? 'Meta Verifier navigation' : 'Technical Consultant navigation'}
-      groups={groups}
-      active={page}
-      onSelect={id => onSelectPage(id as ConsultantPage)}
+      groups={toShellGroups(menu)}
+      active={current?.id ?? page}
+      onSelect={id => onSelectPage(pageOfNav(menu, id, 'customers') as ConsultantPage)}
+      mobileTabs={mobileTabItems(menu, page)}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: userName, role: verifier ? 'Meta Verifier' : 'Technical Consultant' }}
       onSignOut={onSignOut}
       topActions={<LeaveCenter />}
       wide
       flush={page === 'chat'}
     >
+      {current && current.tabs.length > 1 && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => onSelectPage(id as ConsultantPage)}
+          tabs={current.tabs.map(t => ({ id: t.page, label: t.label, badge: t.badge }))} />
+      )}
       {children}
     </DashboardShell>
   );

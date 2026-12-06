@@ -311,3 +311,16 @@ select id, name, slug, unified_sales_support from public.departments where name 
 Tests: `supabase/tests/unified_whole_scope_test.sql` (reproduces the report with the earlier definition: International as the home department with
 SALES and Reseller as an older SALES grant list nobody; then, after this migration: dropdown, every employee of both departments, cards, availability
 counts equal to the table, the 10:30 late rule, Wabastore's Support still hidden, an unassigned department still hidden, a Team Lead unchanged).
+
+## Phone tabs (project 4 of the dashboard simplification)
+
+On a phone, International and Reseller get five tabs: Home · Leads · Customers · Tasks · Team. A Team Member has no Team page, so their
+fifth tab is **Me** (Notifications). The tab for the area of the open page is marked: any Sales step marks Leads, any Support page marks
+Customers. The desktop menu is unchanged, as the approved proposal says
+(`docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`).
+
+The General team member (`TeamMemberLayout`) and the General Team Lead (`TeamLeadDashboard` outside Sales) also keep their desktop menus.
+They get Home · Leads · Customers · Tasks · Me.
+
+The tabs are defined in `src/components/layout/phoneTabs.ts`. Tests: `phone_tabs.test.ts`, `ui_role_menus.test.mjs` and
+`ui_unified_dashboard.test.mjs`.
