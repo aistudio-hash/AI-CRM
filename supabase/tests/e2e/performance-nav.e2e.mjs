@@ -62,11 +62,11 @@ await mk('salesLead', sa.id, { email: 'sales.lead@amuwa.com', fullName: 'Sana Sa
 
 // ---------------------------------------------------------------- the work: a task and a daily report waiting for each Team Lead
 const aiTask = await api(people.aiLead.id, 'POST', '/ai-studio/tasks', { projectId: projects['AI CRM'], assigneeId: people.aiMember.id, title: 'Build the login screen', dueDate: today });
-const aiReport = await api(people.aiMember.id, 'POST', '/ai-studio/reports', { projectId: projects['AI CRM'], taskId: aiTask.id, reportDate: today, workCompleted: 'Built the login form layout', pendingWork: 'Error messages', submit: true });
+const aiReport = await api(people.aiMember.id, 'POST', '/ai-studio/reports', { projectId: projects['AI CRM'], taskId: aiTask.id, reportDate: today, workCompleted: 'Built the login form layout with the email field, the password field and the error states', pendingWork: 'Error messages', submit: true });
 for (const tag of ['intl', 'res']) {
   const [task] = await q(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, due_date) values ($1, $2, 'Call the new resellers', $3, $4, current_date + 3) returning id`,
     [people[`${tag}Dept`].id, people[`${tag}Team`].id, people[`${tag}Lead`].id, people[`${tag}Member`].id]);
-  await api(people[`${tag}Member`].id, 'POST', '/task-reports', { taskId: task.id, reportDate: today, workCompleted: 'Called the first five resellers', progress: 40, pendingWork: 'Five more calls' });
+  await api(people[`${tag}Member`].id, 'POST', '/task-reports', { taskId: task.id, reportDate: today, workCompleted: 'Called the first five resellers on the list and noted who wants a demo next week', progress: 40, pendingWork: 'Five more calls' });
 }
 
 // ---------------------------------------------------------------- the browser
@@ -128,12 +128,12 @@ for (const D of DEPTS) {
     await tl.getByTestId('person-ai-reports').getByRole('button', { name: 'Open' }).first().click();
     await tl.getByRole('button', { name: 'Edit report' }).click();
     await wait(tl, '[data-testid="ai-report-lead-edit"]', 'AI Studio Team Lead: Edit report opens the correction form');
-    await tl.locator('#ai-le-workCompleted').fill('Built the login form layout and the password field');
+    await tl.locator('#ai-le-workCompleted').fill('Built the login form layout and the password field with its checks');
     await tl.locator('#ai-le-reason').fill('Added the password field you also finished');
     await tl.getByRole('button', { name: 'Save changes' }).click();
     await waitText(tl, /Edited by the Team Lead/, 'AI Studio Team Lead: the edit is saved and shown in the approval history');
     const [edited] = await q(`select work_completed, status from ai_studio_daily_reports where id = $1`, [aiReport.id]);
-    expect(edited.work_completed === 'Built the login form layout and the password field' && edited.status === 'PENDING_TL_APPROVAL', 'AI Studio Team Lead: the database holds the corrected report, still waiting for the Team Lead', edited);
+    expect(edited.work_completed === 'Built the login form layout and the password field with its checks' && edited.status === 'PENDING_TL_APPROVAL', 'AI Studio Team Lead: the database holds the corrected report, still waiting for the Team Lead', edited);
     await tl.getByRole('button', { name: 'Approve and send to the Department Head' }).click();
     await tl.waitForTimeout(800);
     expect((await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0].status === 'PENDING_DH_APPROVAL', 'AI Studio Team Lead: the report is approved (sent to the Department Head)');

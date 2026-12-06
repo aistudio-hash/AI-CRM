@@ -7,6 +7,9 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
 import { openPage } from './menuMap.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -66,7 +69,7 @@ const hrDept = (await q(`select id from departments where slug = 'hr'`))[0].id;
 const hrTeam = (await q(`select id from teams where department_id = $1 order by created_at limit 1`, [hrDept]))[0].id;
 const HR_MEMBER = `hr.member.${tag}@amuwa.com`;
 PASSWORDS[HR_MEMBER] = secret();
-await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam });
+await api(sa, 'POST', '/users', { email: HR_MEMBER, fullName: 'Harsh Member', password: PASSWORDS[HR_MEMBER], role: 'TEAM_MEMBER', teamId: hrTeam, details: hrDetails('HR Assistant') });
 ok('fixture: an HR Team Member exists');
 
 // ------------------------------------------------------------------ 1. the Team Lead adds team members, with Sales roles

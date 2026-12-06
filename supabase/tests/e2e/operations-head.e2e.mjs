@@ -6,6 +6,9 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
 import { answerAppDialogs } from '../ui/appDialogs.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -79,7 +82,7 @@ const rowNames = async p => (await p.locator('[data-testid="ops-department-row"]
 const sa = await idOf('root@amuwa.com');
 const dep = async slug => (await q(`select id, name from departments where slug = $1`, [slug]))[0];
 const D = { wab: await dep('wabastore'), acc: await dep('accounts'), dig: await dep('digitree'), hr: await dep('hr'), mp: await dep('mpillar'), wbx: await dep('whatsbox') };
-const mkHead = async (slug, email, name) => { PASSWORDS[email] = secret(); await apiOk(sa, 'POST', '/users', { email, fullName: name, password: PASSWORDS[email], role: 'DEPARTMENT_HEAD', departmentId: D[slug].id }); };
+const mkHead = async (slug, email, name) => { PASSWORDS[email] = secret(); await apiOk(sa, 'POST', '/users', { email, fullName: name, password: PASSWORDS[email], role: 'DEPARTMENT_HEAD', departmentId: D[slug].id, ...(slug === 'hr' ? { details: hrDetails('HR Admin Head') } : {}) }); };
 await mkHead('dig', 'dh.digitree@amuwa.com', 'Digi Head');
 await mkHead('hr', 'dh.hr@amuwa.com', 'Hari Head');
 await mkHead('mp', 'dh.mpillar@amuwa.com', 'Mina Head');
@@ -186,7 +189,7 @@ const back = await call(op2.id, 'GET', '/operations/dashboard');
 await expect(back.status === 200 && back.data.departments.length >= 2, 'and gets the same departments back when reactivated');
 
 // ------------------------------------------------------------------ 6. the Department Head rule and the existing Department Heads
-const dup = await call(sa, 'POST', '/users', { email: 'dup.head@amuwa.com', fullName: 'Second head', password: secret(), role: 'DEPARTMENT_HEAD', departmentId: D.hr.id });
+const dup = await call(sa, 'POST', '/users', { email: 'dup.head@amuwa.com', fullName: 'Second head', password: secret(), role: 'DEPARTMENT_HEAD', departmentId: D.hr.id, details: hrDetails('HR Admin Head') });
 await expect(dup.status === 409 && /already has a Department Head/.test(dup.error.message), 'a second Department Head of a department is still refused', dup);
 const dhHr = await signIn('dh.digitree@amuwa.com', 'nav button');
 await expect(/Team tasks/.test(await dhHr.locator('nav').first().innerText()), 'the existing Department Head still signs in to their dashboard (its menu since 4.2: Team tasks, Team, …)');

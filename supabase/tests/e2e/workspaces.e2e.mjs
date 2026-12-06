@@ -7,6 +7,9 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
 import { openPage } from './menuMap.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -80,7 +83,7 @@ const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 const root = await idOf('root@amuwa.com');
 const hrDept = (await api(root, 'GET', '/departments')).find(d => d.slug === 'hr');
 const hrPw = crypto.randomBytes(9).toString('base64url') + '-Aa1';
-await api(root, 'POST', '/users', { email: 'hr.head@amuwa.com', fullName: 'Payal HR', password: hrPw, role: 'DEPARTMENT_HEAD', departmentId: hrDept.id });
+await api(root, 'POST', '/users', { email: 'hr.head@amuwa.com', fullName: 'Payal HR', password: hrPw, role: 'DEPARTMENT_HEAD', departmentId: hrDept.id, details: hrDetails('HR Admin Head') });
 PASSWORDS['hr.head@amuwa.com'] = hrPw;
 const lead = await idOf('lead@amuwa.com'), rahul = await idOf('rahul@amuwa.com'), neha = await idOf('neha@amuwa.com');
 const dept = (await q('select department_id, team_id from profiles where id = $1', [rahul]))[0];
