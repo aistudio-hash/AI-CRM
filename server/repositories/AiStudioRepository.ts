@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../shared/validation.js';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -162,6 +162,12 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_plan', { p_project: projectId });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioPlan;
+  }
+  /** 20270414001000: a project's board; null before that migration is run (the screen then says the board is not switched on). */
+  async board(projectId: string, q: AiStudioBoardQuery): Promise<AiStudioBoard | null> {
+    const { data, error } = await this.db.rpc('ai_studio_board', { p_project: projectId, p: q });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioBoard;
   }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
     return this.rpc<AiStudioMilestone>('ai_studio_milestone_save', { p: { ...i, ...target } });

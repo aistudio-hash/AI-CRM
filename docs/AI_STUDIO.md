@@ -362,3 +362,30 @@ API: `GET /ai-studio/projects/:id/plan`, `POST /ai-studio/projects/:id/milestone
 `POST /ai-studio/sprints/:sprintId/start`, `POST /ai-studio/sprints/:sprintId/close`, `GET` and `PATCH /ai-studio/tasks/:id/plan`. A change
 carries the version the screen loaded (`CONFLICT` otherwise). Tests: `supabase/tests/ai_studio_milestones_sprints_test.sql`,
 `ai_studio_plan.test.ts`, `ui_ai_studio_plan.test.mjs`, the "AI Studio Phase 4a" block of `api_integration.test.ts`.
+
+## The project board (AI Studio developer management, Phase 4b; migration 20270414001000)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
+
+* **Columns** over the task's development stage: Backlog · Assigned · In development (with Planning) · Code review · Testing · Release (Ready
+  for release and Deployed) · Done (the last 14 days). Cancelled tasks are not on the board. A task without a type is on the board in its
+  stage too; it has no moves (it keeps the progress form). The Backlog column stays empty until tasks without an assignee exist (D13, Phase 4c).
+* **Who reads**: whoever sees the project (as the plan); anyone else gets "not found", another department "forbidden". **The cards** are the
+  tasks the reader may open (the task window's rule, so a reviewer on a task sees its card); the others are counted (*2 you cannot open*),
+  never named. The people offered as a filter are the assignees of those cards.
+* **Counts** are exact; a column shows 50 cards, newest change first, and *Show more* asks for 50 more (at most 500).
+* **Filters**: sprint (or *In no sprint*), person, task type, priority, blocked only, overdue only. The database checks them again (a sprint
+  of another project is refused).
+* **Moving a card** is the task window's move (`ai_studio_task_move`): each card carries the moves its reader may make now (`nextStages`); a
+  reviewer or QA person on a task, or a Team Lead at a stage that is the assignee's, has none. *Move to* on the card works on every screen and
+  by keyboard; on a wide screen a card can also be dragged to a column (native drag and drop, no library). A drop the reader may not make
+  changes nothing and says why. A move that needs a reason (sending back) asks for it first. Every move carries the version the board loaded
+  and a request key: a board that is stale gets the database's "someone changed this task" and reads itself again.
+* **Phone**: one column at a time (a column chooser), no sideways scroll; a wide screen shows the columns side by side, scrolling inside
+  the board.
+* **Screens**: *Board* on each project card (Project Management and the Team Lead's / Team Member's Projects), next to *Milestones and sprints*.
+  A card's title opens the task window. Before the migration is run the board says it is not switched on.
+
+API: `GET /ai-studio/projects/:id/board?sprint=&assignee=&type=&priority=&blocked=&overdue=&limits=TESTING:100` (read only; moves are
+`POST /ai-studio/tasks/:id/move`). Tests: `supabase/tests/ai_studio_board_test.sql`, `ai_studio_board.test.ts`, `ui_ai_studio_board.test.mjs`,
+the "AI Studio Phase 4b" block of `api_integration.test.ts`.
