@@ -809,7 +809,7 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 3a | `dev_ticket_triage` (`20270411000700`, done) | ticket columns, categories, `DUPLICATE`, reopening by the lead only, triage, duplicate of |
 | 3b | `dev_ticket_task_links` (`20270411000800`, done) | `dev_bug_task_links`, a task from a ticket, "Work scheduled" for the reporter, the task window's tickets |
 | 3c | `dev_ticket_sla` (`20270411000900`, done) | `dev_bug_sla_targets`, `dev_bug_sla_settings`, `dev_bug_sla_escalations`, `private.dev_bug_sla`, `dev_bug_sla_run`, `bug_sla_settings(_save)` |
-| 4a | `ai_studio_milestones_sprints` (`20270411001000`, done) | `ai_studio_milestones`, `ai_studio_sprints`, `milestone_id` / `sprint_id` / `carried_over_from`, `ai_studio_plan`, `ai_studio_task_plan(_set)` |
+| 4a | `ai_studio_milestones_sprints` (`20270413000100`, done) | `ai_studio_milestones`, `ai_studio_sprints`, `milestone_id` / `sprint_id` / `carried_over_from`, `ai_studio_plan`, `ai_studio_task_plan(_set)` |
 | 4b, 4c | `ai_studio_board`, workload | `ai_studio_board`, workload / capacity, backlog without assignee (D13) |
 | 5 | `ai_studio_reviews_qa` | `ai_studio_task_reviews`, `ai_studio_test_cases`, `ai_studio_test_runs`, `ai_studio_test_templates`, evidence bucket + files table, definition-of-done gate |
 | 6 | `ai_studio_releases` | releases, items, events |

@@ -329,7 +329,7 @@ API: `POST /ai-studio/tasks/:id/links`, `DELETE /ai-studio/links/:linkId`, `POST
 `parentTaskId`. Tests: `supabase/tests/ai_studio_task_links_test.sql`, `ai_studio_task_links.test.ts`, the "AI Studio Phase 2d" block of
 `api_integration.test.ts`.
 
-## Milestones and sprints (AI Studio developer management, Phase 4a; migration 20270411001000)
+## Milestones and sprints (AI Studio developer management, Phase 4a; migration 20270413000100)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.4, §11.2.
 

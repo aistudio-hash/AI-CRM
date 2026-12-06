@@ -4991,7 +4991,7 @@ export const bugSlaSettingsSchema = z.object({
 });
 export type BugSlaSettingsInput = z.infer<typeof bugSlaSettingsSchema>;
 
-// AI Studio Phase 4a (migration 20270411001000): milestones and sprints (the database checks every rule again)
+// AI Studio Phase 4a (migration 20270413000100): milestones and sprints (the database checks every rule again)
 const planText = (max: number, label: string) => z.string().trim().max(max, `The ${label} can have at most ${max} characters.`);
 export const aiStudioMilestoneSchema = z.object({
   version: z.number().int().positive().optional(),

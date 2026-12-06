@@ -90,7 +90,7 @@ export const aiStudioApi = {
   taskTickets: (id: string) => api.get<AiStudioTaskTicket[] | null>(`/ai-studio/tasks/${id}/tickets`),
   createSubtask: (parentId: string, t: Omit<AiStudioTaskForm, 'projectId'>) => api.post<AiStudioTaskCreated>(`/ai-studio/tasks/${parentId}/subtasks`, t),
   setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
-  /** 20270411001000: milestones and sprints (null before the migration). The database decides who may plan. */
+  /** 20270413000100: milestones and sprints (null before the migration). The database decides who may plan. */
   plan: (projectId: string) => api.get<AiStudioPlan | null>(`/ai-studio/projects/${projectId}/plan`),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),

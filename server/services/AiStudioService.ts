@@ -81,7 +81,7 @@ export class AiStudioService {
     return this.repo.createSubtask(parse(uuidSchema, parentId), parse(aiStudioSubtaskCreateSchema, body));
   }
   setTaskParent(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.setTaskParent(parse(uuidSchema, id), parse(aiStudioTaskParentSchema, body).parentId); }
-  // 20270411001000: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
+  // 20270413000100: milestones and sprints (who may plan is the database's: the Managing Director, the Department Head, the project's lead)
   plan(projectId: string): Promise<AiStudioPlan | null> { return this.repo.plan(parse(uuidSchema, projectId)); }
   createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
     const i = parse(aiStudioMilestoneSchema, body);

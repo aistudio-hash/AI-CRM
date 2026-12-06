@@ -117,7 +117,7 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   }
   // (20270411000900) the Managing Director's count of developer tickets past their escalation time: the reply targets on AI Studio's Projects page
   if (n.entityType === 'dev_bug_sla') { openAiStudio({ kind: 'project' }); return true; }
-  // (20270411001000) a milestone someone was made responsible for: AI Studio's Projects page
+  // (20270413000100) a milestone someone was made responsible for: AI Studio's Projects page
   if (n.entityType === 'ai_studio_milestone') { openAiStudio({ kind: 'project' }); return true; }
   if (n.entityType === 'ai_studio_task') { openAiStudio({ kind: 'task', id: n.entityId ?? undefined }); return true; }
   // a report that reached HR (or the access given) opens HR > AI Studio Performance, never the AI Studio dashboard HR has no part in

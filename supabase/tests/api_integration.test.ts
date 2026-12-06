@@ -16862,7 +16862,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 4a (migration 20270411001000): milestones and sprints (the project's lead plans; members read)
+// AI Studio Phase 4a (migration 20270413000100): milestones and sprints (the project's lead plans; members read)
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;

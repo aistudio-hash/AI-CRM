@@ -1,4 +1,4 @@
-// Browser test of AI Studio's milestones and sprints (Phase 4a, 20270411001000): the plan of a project (the planner adds and changes
+// Browser test of AI Studio's milestones and sprints (Phase 4a, 20270413000100): the plan of a project (the planner adds and changes
 // milestones and sprints, starts and closes a sprint; a member reads it; before the migration nothing is offered) and a task's place in
 // the plan, at desktop and phone width. The API is a fake: who may plan, and every rule, are checked by the database
 // (supabase/tests/ai_studio_milestones_sprints_test.sql).

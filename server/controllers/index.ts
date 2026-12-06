@@ -1359,7 +1359,7 @@ export const aiStudioController = {
   createSubtask: (async ctx => ok(await svc(ctx).aiStudio.createSubtask(ctx.params.id, ctx.req.body), 201)) as Handler,
   taskTickets: (async ctx => ok(await svc(ctx).aiStudio.taskTickets(ctx.params.id))) as Handler,
   setTaskParent: (async ctx => ok(await svc(ctx).aiStudio.setTaskParent(ctx.params.id, ctx.req.body))) as Handler,
-  // 20270411001000: milestones and sprints
+  // 20270413000100: milestones and sprints
   plan: (async ctx => ok(await svc(ctx).aiStudio.plan(ctx.params.id))) as Handler,
   createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,
   updateMilestone: (async ctx => ok(await svc(ctx).aiStudio.updateMilestone(ctx.params.milestoneId, ctx.req.body))) as Handler,

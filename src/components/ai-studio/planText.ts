@@ -1,6 +1,6 @@
 import type { AiStudioMilestoneStatus, AiStudioPlanStats, AiStudioSprint, AiStudioSprintStatus, AiStudioSprintSummary } from '../../../shared/contracts';
 
-/** Phase 4a (20270411001000): the words of the plan screens, kept apart so the unit test reads them without a browser. */
+/** Phase 4a (20270413000100): the words of the plan screens, kept apart so the unit test reads them without a browser. */
 export const MILESTONE_STATUS_LABEL: Record<AiStudioMilestoneStatus, string> = { OPEN: 'Open', DONE: 'Done', CANCELLED: 'Cancelled' };
 export const SPRINT_STATUS_LABEL: Record<AiStudioSprintStatus, string> = { PLANNED: 'Planned', ACTIVE: 'Running', CLOSED: 'Closed' };
 export const PLAN_STATUS_CLASS: Record<AiStudioMilestoneStatus | AiStudioSprintStatus, string> = {

@@ -34,7 +34,7 @@ export const ProjectCards: React.FC<{ projects: AiStudioProject[]; onPlan?: (pro
           <span>{p.tasks.total} tasks</span><span>{p.tasks.ongoing} in progress</span><span>{p.tasks.completed} completed</span>
           {p.leads.length > 0 && <span>Lead: {p.leads.map(l => l.name).join(', ')}</span>}
         </div>
-        {/* 20270411001000: the project's milestones and sprints */}
+        {/* 20270413000100: the project's milestones and sprints */}
         {onPlan && <button type="button" className={`${ghostBtn} mt-3`} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
       </Card>
     ))}
@@ -300,7 +300,7 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
               <button type="button" className={ghostBtn} onClick={() => setPeopleFor(p.id)}><UserPlus className="w-4 h-4" aria-hidden="true" /> People</button>
               <button type="button" className={ghostBtn} onClick={() => setEditing(p)}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
               <button type="button" className={ghostBtn} onClick={() => setOpenProject(openProject === p.id ? '' : p.id)}>{openProject === p.id ? 'Hide tasks' : 'View tasks'}</button>
-              {/* 20270411001000: the project's milestones and sprints */}
+              {/* 20270413000100: the project's milestones and sprints */}
               <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => setPlanFor(planFor === p.id ? '' : p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>
             </div>
           </Card>

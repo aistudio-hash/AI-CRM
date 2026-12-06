@@ -157,7 +157,7 @@ export class AiStudioRepository {
   }
   createSubtask(parentId: string, i: AiStudioSubtaskCreateInput) { return this.rpc<AiStudioTaskCreated>('ai_studio_subtask_create', { p_parent: parentId, p: i }); }
   setTaskParent(id: string, parentId: string | null) { return this.rpc<AiStudioTask>('ai_studio_task_set_parent', { p_task: id, p_parent: parentId }); }
-  /** 20270411001000: a project's milestones and sprints; null before that migration is run (the screens then offer no plan). */
+  /** 20270413000100: a project's milestones and sprints; null before that migration is run (the screens then offer no plan). */
   async plan(projectId: string): Promise<AiStudioPlan | null> {
     const { data, error } = await this.db.rpc('ai_studio_plan', { p_project: projectId });
     if (error && isMissingFunction(error)) return null;

@@ -9217,7 +9217,7 @@ export interface AiStudioTaskDetail extends AiStudioTaskLinkDetail {}
 
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 4a (migration 20270411001000): milestones and sprints
+// AI Studio Phase 4a (migration 20270413000100): milestones and sprints
 // ---------------------------------------------------------------------------
 export type AiStudioMilestoneStatus = 'OPEN' | 'DONE' | 'CANCELLED';
 export type AiStudioSprintStatus = 'PLANNED' | 'ACTIVE' | 'CLOSED';
