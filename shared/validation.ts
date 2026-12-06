@@ -5378,3 +5378,32 @@ export const aiStudioTaskRestoreSchema = z
   })
   .strict();
 export type AiStudioTaskRestoreInput = z.infer<typeof aiStudioTaskRestoreSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8b: the draft scorecard policy (20270414002400, D7). Only the Managing Director changes it (the
+// database decides); the preview reads a period of at most 93 days.
+// ---------------------------------------------------------------------------
+const scorecardWeight = z.coerce.number({ invalid_type_error: 'Each weight is a whole number from 0 to 100.' })
+  .int('Each weight is a whole number from 0 to 100.').min(0, 'Each weight is a whole number from 0 to 100.').max(100, 'Each weight is a whole number from 0 to 100.');
+export const aiStudioScorecardDraftSchema = z
+  .object({
+    weights: z.object({ delivery: scorecardWeight, quality: scorecardWeight, testing: scorecardWeight, ownership: scorecardWeight, team: scorecardWeight, documentation: scorecardWeight }).strict(),
+    teamTarget: z.coerce.number().int('The team contribution target is 1 to 100 per 30 days.').min(1, 'The team contribution target is 1 to 100 per 30 days.').max(100, 'The team contribution target is 1 to 100 per 30 days.'),
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The note can have at most 2000 characters.').nullable().optional()),
+    expectedRevision: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(v => Object.values(v.weights).reduce((a, b) => a + b, 0) === 100, { message: 'The weights must add up to 100.', path: ['weights'] });
+export type AiStudioScorecardDraftInput = z.infer<typeof aiStudioScorecardDraftSchema>;
+const scorecardDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');
+export const aiStudioScorecardPreviewQuerySchema = z
+  .object({
+    from: scorecardDate,
+    to: scorecardDate,
+    leadId: z.preprocess(v => (v === '' ? undefined : v), uuidSchema.optional()),
+    version: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(q => q.from <= q.to, { message: 'The period must start on or before its end.', path: ['to'] })
+  .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A preview covers at most 93 days.', path: ['to'] });
+export type AiStudioScorecardPreviewQuery = z.infer<typeof aiStudioScorecardPreviewQuerySchema>;

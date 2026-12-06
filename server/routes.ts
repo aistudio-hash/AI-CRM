@@ -537,6 +537,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/daily-reports/preview', handler: aiStudio.dailyReportPreview },
   // 20270414002200: work summaries for a period
   { method: 'GET', path: '/ai-studio/work-summaries', handler: aiStudio.workSummary },
+  // 20270414002400 (D7): the draft scorecard policy and its side-by-side preview
+  { method: 'GET', path: '/ai-studio/scorecard', handler: aiStudio.scorecardPolicies },
+  { method: 'PATCH', path: '/ai-studio/scorecard/draft', handler: aiStudio.saveScorecardDraft },
+  { method: 'GET', path: '/ai-studio/scorecard/preview', handler: aiStudio.scorecardPreview },
   { method: 'POST', path: '/ai-studio/daily-reports', handler: aiStudio.createDailyReport },
   { method: 'PATCH', path: '/ai-studio/daily-reports/:id', handler: aiStudio.updateDailyReport },
   // Work reports (Team Member -> Team Lead -> Department Head -> Operations Head); the fixed paths come before /work-reports/:id

@@ -1444,6 +1444,10 @@ export const aiStudioController = {
   dailyReportPreview: (async ctx => ok(await svc(ctx).aiStudio.dailyReportPreview(ctx.req.body))) as Handler,
   // 20270414002200: work summaries for a period
   workSummary: (async ctx => ok(await svc(ctx).aiStudio.workSummary(ctx.req.query))) as Handler,
+  // 20270414002400 (D7): the draft scorecard
+  scorecardPolicies: (async ctx => ok(await svc(ctx).aiStudio.scorecardPolicies())) as Handler,
+  saveScorecardDraft: (async ctx => ok(await svc(ctx).aiStudio.saveScorecardDraft(ctx.req.body))) as Handler,
+  scorecardPreview: (async ctx => ok(await svc(ctx).aiStudio.scorecardPreview(ctx.req.query))) as Handler,
   createDailyReport: (async ctx => ok(await svc(ctx).aiStudio.createDailyReport(ctx.req.body), 201)) as Handler,
   updateDailyReport: (async ctx => ok(await svc(ctx).aiStudio.updateDailyReport(ctx.params.id, ctx.req.body))) as Handler,
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler
