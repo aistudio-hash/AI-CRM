@@ -383,9 +383,5 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 | --- | --- |
 | Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, bottom tabs, `20270412000200`), 2a (project codes, task IDs, task fields, `20270412000300`) and 2b (development stages, type rules, move, reassign, `20270412000400`) done; later phases follow as stacked pull requests |
 | Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → `claude/ai-studio-2a-task-fields` → `claude/ai-studio-2b-stages` → … each into `staging`, merged in that order |
-| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`), 1b (Home, My Tasks, bottom tabs, `20270412000200`) and 2a (project codes, task IDs, task fields, `20270412000300`) done; later phases follow as stacked pull requests |
-| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → `claude/ai-studio-2a-task-fields` → … each into `staging`, merged in that order |
-| Phase | 0 (audit and plan), 1a (audit fixes, `20270411000100`) and 1b (Home, My Tasks, bottom tabs, `20270412000200`) done; later phases follow as stacked pull requests |
-| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
 | Exact next step | the `CANCELLED` status (every reader of the status learns it), from `claude/ai-studio-2b-stages`; then Phase 2c (plan §30, §33) |
