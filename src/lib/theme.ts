@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import { flushSync } from 'react-dom';
 
 /**
  * Colour themes (docs/MOBILE_UI_GUIDELINES.md, "Colour themes"). The theme is html[data-theme]: every colour class reads a CSS variable
@@ -76,13 +77,32 @@ function apply(id: ThemeId, animate: boolean) {
   current = id;
   if (typeof document === 'undefined') return;
   const html = document.documentElement;
-  // a short colour fade while switching (not on the first paint, and not for people who ask for less motion)
-  if (animate && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
-    html.classList.add('theme-switching');
-    window.setTimeout(() => html.classList.remove('theme-switching'), 320);
+  const update = () => {
+    paint(id);
+    listeners.forEach(l => l());
+  };
+  // Switching: one smooth crossfade of the whole screen. The browser takes a picture of the screen before and after the switch and
+  // fades one into the other on the graphics card (the View Transitions API), so a big page switches as smoothly as a small one. Fading
+  // every element's own colours instead stuttered on long pages and phones, and shadows and gradients jumped while the rest faded.
+  // Not on the first paint, not for people who ask for less motion, and in a browser without View Transitions the switch is instant.
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!animate || reduced || typeof document.startViewTransition !== 'function') {
+    update();
+    return;
   }
-  paint(id);
-  listeners.forEach(l => l());
+  // while switching, the elements' own colour transitions are off (index.css), so the "after" picture is already in the new colours
+  html.classList.add('theme-switching');
+  const done = () => html.classList.remove('theme-switching');
+  try {
+    // flushSync: the buttons that show the theme (the sun / moon, the tick in the picker) are redrawn before the "after" picture
+    const transition = document.startViewTransition(() => flushSync(update));
+    // skipped (the tab is hidden, another switch started): the theme is still applied, there is only no fade
+    transition.ready.catch(() => undefined);
+    transition.finished.then(done, done);
+  } catch {
+    done();
+    update();
+  }
 }
 
 /** Before the first render: the last theme used in this browser (the default light theme when there is none). */

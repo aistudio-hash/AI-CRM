@@ -415,14 +415,21 @@ html.dark .glass-panel,
 html.dark .glass-panel-hover:hover {
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
-/* while the theme switches, every colour fades over a quarter second instead of jumping (removed again after the switch) */
+/*
+ * Switching the theme (src/lib/theme.ts): the whole screen crossfades from a picture of the old theme to the new one (a View Transition).
+ * While html.theme-switching is on, the elements' own transitions are off, so every colour is final at once in the new picture instead of
+ * fading a second time on its own.
+ */
 html.theme-switching,
 html.theme-switching *,
 html.theme-switching *::before,
 html.theme-switching *::after {
-  transition-property: background-color, color, border-color, fill, stroke, outline-color !important;
-  transition-duration: 250ms !important;
-  transition-timing-function: ease-out !important;
+  transition: none !important;
+}
+html.theme-switching::view-transition-old(root),
+html.theme-switching::view-transition-new(root) {
+  animation-duration: 420ms;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
 }
 
 /*
