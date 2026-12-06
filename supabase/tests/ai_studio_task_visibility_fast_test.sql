@@ -279,7 +279,12 @@ create or replace function test.vlmk(p_name text, p_role text) returns uuid lang
     jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', p_role,
       'provisioned_department_id', case when p_role = 'DEPARTMENT_HEAD' then private.ai_studio_department() end,
       'provisioned_team_id', case when p_role <> 'DEPARTMENT_HEAD' then test.team('ai-studio', 'AI Studio Team') end)) $$;
-select test.vlmk('vl_head', 'DEPARTMENT_HEAD'), test.vlmk('vl_lead1', 'TEAM_HEAD'), test.vlmk('vl_lead2', 'TEAM_HEAD'),
+-- the department's head: a department has only one, so an earlier test's head (the full suite leaves ai_studio_test's) is used when there is one
+insert into test.users (name, id)
+select 'vl_head', p.id from profiles p
+ where p.role = 'DEPARTMENT_HEAD' and p.department_id = private.ai_studio_department() order by p.created_at limit 1;
+select test.vlmk('vl_head', 'DEPARTMENT_HEAD') where not exists (select 1 from test.users where name = 'vl_head');
+select test.vlmk('vl_lead1', 'TEAM_HEAD'), test.vlmk('vl_lead2', 'TEAM_HEAD'),
        test.vlmk('vl_m1', 'TEAM_MEMBER'), test.vlmk('vl_m2', 'TEAM_MEMBER'), test.vlmk('vl_m3', 'TEAM_MEMBER');
 update profiles set manager_id = test.id('vl_lead1') where id = test.id('vl_m1');
 update profiles set manager_id = test.id('vl_lead2') where id = test.id('vl_m2');
