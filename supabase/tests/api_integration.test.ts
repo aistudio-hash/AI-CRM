@@ -16381,9 +16381,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.id === id2a && r.json.data.duplicate === true, 'AI Studio task fields API: the same request again returns the first task', r);
   check(Number((await db.query(`select count(*) from public.ai_studio_tasks where title = 'Phase 2a fields task'`)).rows[0].count) === 1, 'AI Studio task fields API: and makes no second task');
   r = await api('ail1', 'POST', '/ai-studio/tasks', { ...body, clientRequestId: 'api-2a-request-0002', taskType: 'EPIC' });
-  check(r.status === 400, 'AI Studio task fields API: an unknown task type is refused', r);
+  check(r.status === 422, 'AI Studio task fields API: an unknown task type is refused', r);
   r = await api('ail1', 'POST', '/ai-studio/tasks', { ...body, clientRequestId: 'api-2a-request-0003', tech: { secret: 'x' } });
-  check(r.status === 400, 'AI Studio task fields API: an unknown technical section is refused', r);
+  check(r.status === 422, 'AI Studio task fields API: an unknown technical section is refused', r);
   r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 2a earlier form', dueDate: due });
   check(r.status === 201 && typeof r.json.data.taskKey === 'string' && !('duplicate' in r.json.data), 'AI Studio task fields API: the earlier form works as before (and its task gets an ID)', r);
   r = await api('ail1', 'GET', `/ai-studio/tasks/${id2a}`);
@@ -16399,7 +16399,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'GET', `/ai-studio/tasks/resolve/${key2a.toLowerCase()}`);
   check(r.status === 200 && r.json.data.id === id2a, 'AI Studio task fields API: the assignee opens the task by its ID', r);
   r = await api('aim1', 'GET', '/ai-studio/tasks/resolve/not%20an%20id');
-  check(r.status === 400, 'AI Studio task fields API: a malformed ID is refused', r);
+  check(r.status === 422, 'AI Studio task fields API: a malformed ID is refused', r);
   r = await api('aim1', 'GET', '/ai-studio/tasks/resolve/CRM-99999');
   check(r.status === 404, 'AI Studio task fields API: an ID that does not exist is not found', r);
   r = await api('a', 'GET', `/ai-studio/tasks/resolve/${key2a}`);
