@@ -119,3 +119,14 @@ export async function openPage(p, label, map) {
   const esc = tab?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   if (tab) await p.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab', { name: new RegExp(`^${esc}\\s*(\\d+)?$`) }).click();
 }
+
+/** Daily reports: its own side-menu entry ("Daily Reports" or "Daily reports"), or the Daily reports tab of "Reports and income" (the Sales
+ *  Department Head, and the Department Heads since 4.2). The side menu only: the phone tab bar is a second navigation. */
+export async function openDailyReports(p) {
+  const side = p.locator('nav:not([aria-label="Quick navigation"]) button');
+  await side.first().waitFor({ state: 'attached', timeout: 25000 });
+  const entry = side.filter({ hasText: /^\s*(Daily )?Reports?(\s*\d+)?\s*$/i }).first();
+  if (await entry.count()) return entry.click();
+  await side.filter({ hasText: /^\s*Reports and income(\s*\d+)?\s*$/ }).first().click();
+  await p.getByRole('tablist', { name: 'Reports and income sections' }).getByRole('tab', { name: /^Daily reports/ }).click();
+}
