@@ -678,6 +678,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/bugs/team', handler: bugs.team },
   { method: 'POST', path: '/bugs/team', handler: bugs.setTeam, options: S },
   { method: 'GET', path: '/bugs/projects', handler: bugs.projects },
+  { method: 'GET', path: '/bugs/sla', handler: bugs.slaSettings },
+  { method: 'PATCH', path: '/bugs/sla', handler: bugs.saveSlaSettings, options: S },
   { method: 'GET', path: '/bugs/:id', handler: bugs.detail },
   { method: 'POST', path: '/bugs/:id/assign', handler: bugs.assign, options: S },
   { method: 'POST', path: '/bugs/:id/status', handler: bugs.setStatus, options: S },

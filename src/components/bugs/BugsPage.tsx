@@ -7,6 +7,8 @@ import { SideDrawer } from '../common/SideDrawer';
 import { BUG_STATUS_LABEL, BugFiles, BugHistory, BugProgress, BugStatusPill, BugTags, bugWhen, useBugAccess } from './bugUi';
 import { DuplicatePanel, TicketDetailsList, TriagePanel, hasTicketDetails } from './TicketTriage';
 import { TicketTasks } from './TicketTasks';
+import { SlaBadge, TicketSlaPanel } from './TicketSla';
+import { slaReplyBadge } from './ticketSlaText';
 
 /**
  * Bugs (migrations 20270122000300, 20270122000400, 20270312000400): the Developers team's section. Every technical issue an employee reports lands here
@@ -114,13 +116,14 @@ export const BugsPage: React.FC = () => {
                   <td className="px-3 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{b.reference}</td>
                   <td className="px-3 py-2.5">
                     <button type="button" className="text-left font-semibold text-slate-900 hover:text-indigo-700" onClick={e => { e.stopPropagation(); setOpenId(b.id); }} aria-label={`Open ${b.reference}: ${b.title}`}>{b.title}</button>
-                    {b.projectName || b.triaged === false || b.duplicateOfReference || (b.work && b.work !== 'NONE') ? (
+                    {b.projectName || b.triaged === false || b.duplicateOfReference || (b.work && b.work !== 'NONE') || slaReplyBadge(b.sla) ? (
                       <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]" data-testid="bug-row-triage">
                         {b.triaged === false && b.status !== 'DUPLICATE' ? <span className="rounded-full border border-amber-200 bg-amber-50 px-2 font-semibold text-amber-800">To triage</span> : null}
                         {b.projectName ? <span className="text-slate-500">{b.projectName}</span> : null}
                         {b.duplicateOfReference ? <span className="text-slate-500">Duplicate of {b.duplicateOfReference}</span> : null}
                         {b.work === 'SCHEDULED' ? <span className="rounded-full border border-sky-200 bg-sky-50 px-2 font-semibold text-sky-800">Work scheduled</span> : null}
                         {b.work === 'DONE' ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 font-semibold text-emerald-800">Linked work done</span> : null}
+                        <SlaBadge sla={b.sla} />
                       </div>
                     ) : null}
                     {(b.source && b.source !== 'EMPLOYEE') || b.affectedEmployee ? (
@@ -226,6 +229,7 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
               ) : <span className="text-slate-400">Nobody yet</span>}</dd>
             </dl>
             <TicketDetailsList b={b} />
+            <TicketSlaPanel sla={b.sla} />
             <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Description</h3><p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-800">{b.description}</p></section>
             {b.steps && <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Steps to reproduce</h3><p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-800">{b.steps}</p></section>}
             <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Screenshots and files</h3><BugFiles files={b.attachments} /></section>

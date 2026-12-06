@@ -4955,3 +4955,38 @@ export type AiStudioTaskParentInput = z.infer<typeof aiStudioTaskParentSchema>;
 // Developer tickets Phase 3b: a task made from a ticket is a task like any other (AI Studio's create schema, with its request key)
 export const bugTaskCreateSchema = aiStudioTaskCreateFullSchema;
 export type BugTaskCreateInput = z.infer<typeof bugTaskCreateSchema>;
+
+// Developer tickets Phase 3c (migration 20270411000900): the reply targets and working hours (the Managing Director; the database checks again)
+const slaMinutes = (label: string, max: number) =>
+  z.number({ invalid_type_error: `Enter the ${label} in minutes.` }).int(`The ${label} must be a whole number of minutes from 1 to ${max}.`)
+    .min(1, `The ${label} must be a whole number of minutes from 1 to ${max}.`).max(max, `The ${label} must be a whole number of minutes from 1 to ${max}.`);
+const slaHour = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Enter the hours as HH:MM, for example 10:00.');
+export const DEV_BUG_SLA_TARGET_KEYS = ['URGENT', 'HIGH', 'MEDIUM', 'LOW', 'FEATURE_REQUEST'] as const;
+export const bugSlaTargetSchema = z.object({
+  targetKey: z.enum(DEV_BUG_SLA_TARGET_KEYS),
+  responseMinutes: slaMinutes('reply target', 43200),
+  resolutionMinutes: slaMinutes('resolution target', 525600).nullable().optional(),
+  escalateAfterMinutes: slaMinutes('escalation time', 43200).nullable().optional()
+}).strict().superRefine((t, ctx) => {
+  if (t.escalateAfterMinutes != null && t.escalateAfterMinutes < t.responseMinutes) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['escalateAfterMinutes'], message: 'The Managing Director is told after the reply target has passed: the escalation time cannot be shorter than it.' });
+  }
+  if (t.resolutionMinutes != null && t.resolutionMinutes < t.responseMinutes) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['resolutionMinutes'], message: 'The resolution target cannot be shorter than the reply target.' });
+  }
+});
+const slaHourMinutes = (v: string) => Number(v.slice(0, 2)) * 60 + Number(v.slice(3, 5));
+export const bugSlaSettingsSchema = z.object({
+  coverageStart: slaHour.optional(),
+  coverageEnd: slaHour.optional(),
+  urgentAllDays: z.boolean().optional(),
+  enabled: z.boolean().optional(),
+  targets: z.array(bugSlaTargetSchema).max(5).optional()
+}).strict().superRefine((p, ctx) => {
+  if (p.coverageStart && p.coverageEnd && slaHourMinutes(p.coverageEnd) < slaHourMinutes(p.coverageStart) + 60) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['coverageEnd'], message: 'The working hours must end at least an hour after they start.' });
+  }
+  const keys = (p.targets ?? []).map(t => t.targetKey);
+  if (new Set(keys).size !== keys.length) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['targets'], message: 'Choose the priority each target is for, once.' });
+});
+export type BugSlaSettingsInput = z.infer<typeof bugSlaSettingsSchema>;

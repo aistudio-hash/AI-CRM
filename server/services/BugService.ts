@@ -1,6 +1,6 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevTeamMember } from '../../shared/contracts.js';
 import {
-  bugAssignSchema, bugCommentSchema, bugDuplicateSchema, bugTaskCreateSchema, bugTaskLinkSchema, bugTriageSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
+  bugAssignSchema, bugCommentSchema, bugDuplicateSchema, bugSlaSettingsSchema, bugTaskCreateSchema, bugTaskLinkSchema, bugTriageSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { BugRepository } from '../repositories/BugRepository.js';
@@ -42,6 +42,9 @@ export class BugService {
   linkTask(id: string, body: unknown): Promise<DevBug> { return this.repo.linkTask(parse(uuidSchema, id), parse(bugTaskLinkSchema, body)); }
   unlinkTask(id: string, taskId: string): Promise<DevBug> { return this.repo.unlinkTask(parse(uuidSchema, id), parse(uuidSchema, taskId)); }
   createTask(id: string, body: unknown): Promise<DevBug> { return this.repo.createTask(parse(uuidSchema, id), parse(bugTaskCreateSchema, body)); }
+  /** 20270411000900: the reply targets and working hours */
+  slaSettings(): Promise<DevBugSlaSettings | null> { return this.repo.slaSettings(); }
+  saveSlaSettings(body: unknown): Promise<DevBugSlaSettings> { return this.repo.saveSlaSettings(parse(bugSlaSettingsSchema, body)); }
   setTeam(body: unknown): Promise<DevTeamMember[]> {
     const i = parse(devTeamSetSchema, body);
     return this.repo.setTeam(i.profileId, i.member, i.lead);

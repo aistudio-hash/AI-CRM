@@ -1,5 +1,5 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
-import type { BugDuplicateInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../../shared/validation';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevBugStatus, DevTeamMember } from '../../../shared/contracts';
+import type { BugDuplicateInput, BugSlaSettingsInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../../shared/validation';
 import { api } from './client';
 
 /** The optional details of a ticket (20270411000700). */
@@ -23,6 +23,9 @@ export const bugsApi = {
   linkTask: (id: string, l: BugTaskLinkInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks`, l),
   unlinkTask: (id: string, taskId: string) => api.delete<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks/${encodeURIComponent(taskId)}`),
   createTask: (id: string, t: BugTaskCreateInput) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/tasks/new`, t),
+  /** 20270411000900: the reply targets (developers and the Managing Director; null for anyone else and before the migration) */
+  slaSettings: () => api.get<DevBugSlaSettings | null>('/bugs/sla'),
+  saveSlaSettings: (p: BugSlaSettingsInput) => api.patch<DevBugSlaSettings>('/bugs/sla', p),
   mine: (q: { status?: string; search?: string } = {}) => api.get<DevBugRow[]>('/bugs/mine', Object.fromEntries(Object.entries(q).filter(([, v]) => v)) as Record<string, string>),
   followUp: (id: string, message: string, attachmentIds: string[] = []) => api.post<DevBug>(`/bugs/mine/${encodeURIComponent(id)}/follow-up`, { message, attachmentIds }),
   reply: (id: string, message: string, requestInfo = false) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/reply`, { message, requestInfo }),
