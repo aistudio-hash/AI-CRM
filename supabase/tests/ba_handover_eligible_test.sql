@@ -1,5 +1,5 @@
 -- =============================================================================
--- Hand-overs go to Business Associates only (migration 20270411000100; design
+-- Hand-overs go to Business Associates only (migration 20270411000200; design
 -- docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md §5.5).
 -- A Sales Executive (Sales Team Member with no Sales role) is no longer picked, offered, linked or accepted as the person a
 -- Telecaller hand-over goes to; they keep the Business Associate functions on what they already hold, and managers see those
@@ -10,8 +10,8 @@
 \set QUIET 1
 \echo '--- 170. Hand-overs go to Business Associates only'
 reset role;
-\i supabase/migrations/20270411000100_ba_handover_business_associates_only.sql
-\i supabase/migrations/20270411000100_ba_handover_business_associates_only.sql
+\i supabase/migrations/20270411000200_ba_handover_business_associates_only.sql
+\i supabase/migrations/20270411000200_ba_handover_business_associates_only.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('bhe', 'BHE Sales'), ('bhe-s', 'BHE Support') on conflict (slug) do nothing;
