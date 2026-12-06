@@ -7,6 +7,7 @@
 // Against the local stack (Postgres + PostgREST + gateway + the web app). Passwords are made up at run time; nothing is stored.
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 let chromium;
 try { ({ chromium } = await import('playwright')); } catch { ({ chromium } = await import('playwright-core')); }
@@ -77,10 +78,12 @@ const noSideScroll = p => p.evaluate(() => document.documentElement.scrollWidth 
 // ---------------------------------------------------------------- Super Admin: the existing dashboard, plus one entry
 const root = await login('root@amuwa.com');
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'the Super Admin signs in exactly as before and lands on the same overview');
-const EXISTING = ['Overview', 'Departments', 'Team Members', 'Department Income', 'Top Performers & Rankings', 'Reports & Performance', 'Business Reports', 'Security & Audit Logs', 'Lead Welcome WhatsApp', 'Chat', 'Notification Center'];
-const saNav = await navLabels(root);
-expect(EXISTING.every(l => saNav.includes(l)), 'every existing Super Admin entry is still there, with its name', saNav);
-expect(saNav.filter(l => !EXISTING.includes(l) && !['Attendance', 'Meetings'].includes(l)).join('|') === 'AI Studio', 'and the only addition is AI Studio', saNav);
+// the Super Admin's menu since project 4.5: the old entries are tabs of these workspaces
+const EXISTING = ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'];
+// (the side menu only: the phone tab bar is a second navigation)
+const saNav = (await root.locator('aside nav button').allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());
+expect(EXISTING.every(l => saNav.includes(l)), 'every Super Admin workspace is there, with its name', saNav);
+expect(saNav.filter(l => !EXISTING.includes(l) && !['Attendance', 'Meetings', 'Notice Board'].includes(l)).length === 0, 'and nothing else (AI Studio is its own entry)', saNav);
 await root.screenshot({ path: `${OUT}/ai-studio-superadmin-dashboard.png`, fullPage: true });
 await nav(root, 'AI Studio');
 await waitText(root, /AI Studio Overview/, 'AI Studio opens its own management workspace');
@@ -343,8 +346,8 @@ await nav(root, 'Notification Center');
 await waitText(root, /Notification Center/, 'Notifications open');
 await root.getByRole('button', { name: /Back to Super Admin/ }).click();
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Super Admin returns to the unchanged Super Admin dashboard');
-// the hub card opens the same workspace
-await nav(root, 'Departments');
+// the hub card opens the same workspace (Departments is the first tab of Company since 4.5)
+await openPage(root, 'Departments');
 await root.locator('div.cursor-pointer').filter({ hasText: 'AI Studio' }).getByRole('button', { name: /Enter Panel/ }).first().click();
 await waitText(root, /AI Studio Overview/, 'the AI Studio department card opens the same workspace');
 await root.getByRole('button', { name: /Back to Super Admin/ }).click();

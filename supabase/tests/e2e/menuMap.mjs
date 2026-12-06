@@ -96,7 +96,8 @@ export const ACCOUNTS_MENU = {
   'Notification Center': ['Notifications']
 };
 
-const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first();
+// the side menu only (the phone tab bar is a second navigation, hidden on a desktop)
+const navItem = (p, label) => p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }) }).first();
 
 /** Open the page an old menu entry named. `map` overrides the address-based choice. Without either (the Department Head, Super Admin
  *  and Accounts dashboards have no address of their own), an entry not on screen is looked up in their maps: the first whose workspace
@@ -112,5 +113,7 @@ export async function openPage(p, label, map) {
   if (!hit) return navItem(p, label).click();
   const [workspace, tab] = hit;
   await navItem(p, workspace).click();
-  if (tab) await p.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab', { name: tab, exact: true }).click();
+  // a tab's name may end with its count ("Onboarding 2")
+  const esc = tab?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  if (tab) await p.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab', { name: new RegExp(`^${esc}\\s*(\\d+)?$`) }).click();
 }

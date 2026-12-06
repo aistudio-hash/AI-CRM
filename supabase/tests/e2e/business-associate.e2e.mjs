@@ -11,6 +11,7 @@ import { createRequire } from 'node:module';
 import http from 'node:http';
 import pg from 'pg';
 import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -87,9 +88,10 @@ const HEAD_MENU = { 'Team Members & Access': ['Team'], 'Service Prices': ['Sales
 const TC_MENU = { 'Leads': ['My leads'] };
 const MENUS = [[/\/business-associate\/dashboard\//, SALES_MENU], [/\/sales-head\//, HEAD_MENU], [/\/telecaller\/dashboard\//, TC_MENU]];
 const menu = async (p, label) => {
-  await openMenu(p);
   const map = MENUS.find(([re]) => re.test(p.url()))?.[1];
-  if (!map || !map[label]) return navItem(p, label).click();
+  // any other dashboard (the Department Head's has no address of its own): the shared map (it opens the phone menu itself)
+  if (!map || !map[label]) return openPage(p, label);
+  await openMenu(p);
   let [entry, tab] = map[label];
   // a Sales Executive has no Project scope entry: theirs is a tab of Demos
   if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Demos', 'Project scope'];
