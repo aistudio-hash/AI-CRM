@@ -4,7 +4,7 @@ import type { Arrangement } from './workArrangementRules';
 export * from './workArrangementRules';
 
 /**
- * Employee work arrangements (migration 20270413000100; docs/architecture/ATTENDANCE_GEOFENCE_AND_REMOTE_WORK_PLAN.md phase 3).
+ * Employee work arrangements (migration 20270414000100; docs/architecture/ATTENDANCE_GEOFENCE_AND_REMOTE_WORK_PLAN.md phase 3).
  * Company HR staff and the Super Admin read and set them; the database checks every call again. Not used by Punch In / Punch Out yet.
  */
 export interface PolicyOffice { id: string; code: string; name: string; ready: boolean }

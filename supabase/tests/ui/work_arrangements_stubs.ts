@@ -1,4 +1,4 @@
-// A stand-in Supabase client for the Work arrangements browser test: the functions of migration 20270413000100 over an in-page list,
+// A stand-in Supabase client for the Work arrangements browser test: the functions of migration 20270414000100 over an in-page list,
 // with the rules the screen depends on (HR cannot set their own, a dry run writes nothing, a batch is all or nothing and keyed by its id).
 import { arrangementProblems, cleanDraft } from '../../../src/lib/workArrangementRules';
 

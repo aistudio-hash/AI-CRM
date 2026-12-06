@@ -7,7 +7,7 @@ import {
 } from '../../lib/workArrangements';
 
 /**
- * Attendance → Work arrangements (company HR staff and the Super Admin). Migration 20270413000100.
+ * Attendance → Work arrangements (company HR staff and the Super Admin). Migration 20270414000100.
  * Where each employee is meant to work: one office, several offices, hybrid, work from home or field. Not used by Punch In / Punch Out
  * yet. Nobody is mapped automatically; a change starts on a date and never rewrites past days. The database checks every rule again.
  */
@@ -330,7 +330,7 @@ const WorkArrangements: React.FC = () => {
   }, [filter, department, query, page]);
   useEffect(load, [load]);
 
-  if (notInstalled) return <Note>Work arrangements are not available yet: the database update (migration 20270413000100) has not been run.</Note>;
+  if (notInstalled) return <Note>Work arrangements are not available yet: the database update (migration 20270414000100) has not been run.</Note>;
   if (error && !data) return <div className="space-y-2"><Note tone="error">{error}</Note><button type="button" className={plain} onClick={load}>Try again</button></div>;
   if (!data) return <p role="status" className="text-sm text-slate-500">Loading work arrangements…</p>;
 

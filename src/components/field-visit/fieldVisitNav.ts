@@ -5,10 +5,14 @@ import type { NavWorkspace } from '../layout/roleNav';
  * The Field visits workspace every Sales dashboard shares (docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md §5.3):
  * Overview · Assigned · My visits · History. The old All / My / Department Leads, To Accounts and Returned by Accounts pages were the
  * Overview's own filters, so their old ids and addresses open Overview (the dashboard passes the filter: fieldVisitFilterOfPage).
+ * `leadsIAdded`: the people who capture leads with the quick Add Lead (Sales Executives, Business Associates) also get "Leads I added"
+ * (project 2, docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md).
  */
-export function fieldVisitsWorkspace<P extends string>(): NavWorkspace<P | FieldVisitPage> {
+export function fieldVisitsWorkspace<P extends string>(o: { leadsIAdded?: boolean } = {}): NavWorkspace<P | FieldVisitPage> {
   return { id: 'field-visits', tabs: [
-    { page: 'fv-overview', label: 'Overview', segment: '' }, { page: 'fv-assigned', label: 'Assigned', segment: 'assigned' },
+    { page: 'fv-overview', label: 'Overview', segment: '' },
+    ...(o.leadsIAdded ? [{ page: 'fv-added' as const, label: 'Leads I added', segment: 'added' }] : []),
+    { page: 'fv-assigned', label: 'Assigned', segment: 'assigned' },
     { page: 'fv-my-visits', label: 'My visits', segment: 'my-visits' }, { page: 'fv-history', label: 'History', segment: 'history' }
   ] };
 }

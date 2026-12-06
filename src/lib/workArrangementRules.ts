@@ -1,5 +1,5 @@
 /**
- * Work arrangements (migration 20270413000100): the rules the form checks before saving, and how an arrangement is described.
+ * Work arrangements (migration 20270414000100): the rules the form checks before saving, and how an arrangement is described.
  * The database checks every rule again (private.policy_validate) and is the only authority; this file only explains problems early.
  * No imports, so it can be unit-tested in Node.
  */

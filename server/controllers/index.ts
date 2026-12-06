@@ -221,6 +221,8 @@ export const crocodialController = {
   leadImportSet: (async ctx => ok(await svc(ctx).crocodial.leadImportSet(ctx.params.id, ctx.req.body))) as Handler,
   statusMappingSet: (async ctx => ok(await svc(ctx).crocodial.statusMappingSet(ctx.params.id, ctx.req.body))) as Handler,
   reconcileNow: (async ctx => ok(await svc(ctx).crocodial.reconcileNow(ctx.params.id))) as Handler,
+  demoReady: (async ctx => ok(await svc(ctx).crocodial.demoReady(ctx.params.id))) as Handler,
+  demoReadySet: (async ctx => ok(await svc(ctx).crocodial.demoReadySet(ctx.params.id, ctx.req.body))) as Handler,
   leadActivity: (async ctx => ok(await svc(ctx).crocodial.leadActivity(ctx.params.id))) as Handler,
   teamLeads: (async ctx => ok(await svc(ctx).crocodial.teamLeads(ctx.req.query))) as Handler,
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
@@ -1042,7 +1044,14 @@ export const fieldVisitController = {
   trackingTrail: (async ctx => ok(await svc(ctx).fieldVisit.trackingTrail(ctx.params.id))) as Handler,
   leadQueue: (async ctx => ok(await svc(ctx).fieldVisit.leadQueue(ctx.req.query))) as Handler,
   leadTelecallers: (async ctx => ok(await svc(ctx).fieldVisit.leadTelecallers(ctx.params.leadId))) as Handler,
-  leadAssign: (async ctx => ok(await svc(ctx).fieldVisit.leadAssign(ctx.params.leadId, ctx.req.body))) as Handler
+  leadAssign: (async ctx => ok(await svc(ctx).fieldVisit.leadAssign(ctx.params.leadId, ctx.req.body))) as Handler,
+  // quick field lead capture (20270412000100)
+  leadPhotoBegin: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoBegin(ctx.req.body), 201)) as Handler,
+  leadPhotoComplete: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoComplete(ctx.params.id))) as Handler,
+  leadPhotoAbort: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoAbort(ctx.params.id))) as Handler,
+  leadPhotoUrl: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoUrl(ctx.params.leadId))) as Handler,
+  quickLead: (async ctx => ok(await svc(ctx).fieldVisit.quickLead(ctx.req.body), 201)) as Handler,
+  myAddedLeads: (async ctx => ok(await svc(ctx).fieldVisit.myAddedLeads(ctx.req.query))) as Handler
 };
 
 export const salesHeadController = {

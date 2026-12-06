@@ -25,7 +25,7 @@ import { baMenu, type BaSection } from './baNav';
 import { useBaMetrics } from './baMetrics';
 
 // pages are downloaded when first opened (Home and the menu come with the dashboard): the phone-heavy dashboard opens faster
-const AddLeadView = lazyPage(() => import('../team-member/pipeline/LeadForms'), 'AddLeadView');
+const QuickLeadForm = lazyPage(() => import('../field-visit/QuickLeadForm'), 'QuickLeadForm');
 const PipelineWorkspace = lazyPage(() => import('../team-member/pipeline/PipelineWorkspace'), 'PipelineWorkspace');
 const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
 const QuotationPage = lazyPage(() => import('./QuotationPage'), 'QuotationPage');
@@ -192,7 +192,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
               page={page}
               overviewFilter={state.fvFilter}
               onNavigate={next => open(next)}
-              renderAddLead={a => <AddLeadView defaultSource={a.source} onCancel={a.onCancel} onSaved={a.onSaved} />}
+              afterAdd="fv-added"
+              renderAddLead={a => <QuickLeadForm onCancel={a.onCancel} onSaved={a.onSaved} />}
             />
           )}
           {page === 'quotations' && <QuotationsPage key={key} />}

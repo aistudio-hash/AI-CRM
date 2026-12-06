@@ -52,7 +52,9 @@ check(!se.groups.some(g => g.workspaces.some(w => w.id === 'demos')), 'no Demos 
 const tabsOf = (m: typeof ba, id: string) => m.groups.flatMap(g => g.workspaces).find(w => w.id === id)?.tabs.map(t => t.label) ?? [];
 check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board']), 'Demos: To schedule, Scheduled, Done, All handovers, Board', tabsOf(ba, 'demos'));
 check(JSON.stringify(tabsOf(ba, 'pipeline')) === JSON.stringify(['Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'Sales pipeline: Leads, Potential customers, Onboarding, Payment status');
-check(JSON.stringify(tabsOf(se, 'field-visits')) === JSON.stringify(['Overview', 'Assigned', 'My visits', 'History']), 'Field visits: Overview, Assigned, My visits, History', tabsOf(se, 'field-visits'));
+check(JSON.stringify(tabsOf(se, 'field-visits')) === JSON.stringify(['Overview', 'Leads I added', 'Assigned', 'My visits', 'History']), 'Field visits: Overview, Leads I added, Assigned, My visits, History', tabsOf(se, 'field-visits'));
+check(JSON.stringify(tabsOf(ba, 'field-visits')) === JSON.stringify(tabsOf(se, 'field-visits')), 'a Business Associate has the same Field visits tabs');
+check(pathOfPage(se, 'fv-added') === 'field-visits/added' && pageFromPath(se, ['field-visits', 'added'], 'home') === 'fv-added', 'Leads I added has an address (project 2)');
 check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'All I can see']), 'Quotations for a Business Associate: Mine, All I can see');
 check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial: My calls, My leads');
 

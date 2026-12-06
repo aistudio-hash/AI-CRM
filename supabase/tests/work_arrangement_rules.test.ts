@@ -1,4 +1,4 @@
-// Unit test of the work-arrangement form rules (src/lib/workArrangementRules.ts). The database decides (migration 20270413000100,
+// Unit test of the work-arrangement form rules (src/lib/workArrangementRules.ts). The database decides (migration 20270414000100,
 // supabase/tests/attendance_work_arrangements_test.sql); the form must refuse the same drafts with the same words, and send only the
 // fields the chosen arrangement uses.
 import { arrangementProblems, cleanDraft, daysText, type ArrangementDraft } from '../../src/lib/workArrangementRules';

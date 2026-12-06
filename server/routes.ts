@@ -572,6 +572,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileNow, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/lead-import', handler: crocodial.leadImportSet, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/status-mappings', handler: crocodial.statusMappingSet, options: S },
+  // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
+  { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },
@@ -997,6 +1000,13 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/field-visits/lead-queue', handler: fieldVisit.leadQueue },
   { method: 'GET', path: '/field-visits/lead-queue/:leadId/telecallers', handler: fieldVisit.leadTelecallers },
   { method: 'POST', path: '/field-visits/lead-queue/:leadId/assign', handler: fieldVisit.leadAssign, options: S },
+  // quick field lead capture (20270412000100): the photo first, then the lead (the database checks who may, and idempotency)
+  { method: 'POST', path: '/field-visits/lead-photos', handler: fieldVisit.leadPhotoBegin, options: S },
+  { method: 'POST', path: '/field-visits/lead-photos/:id/complete', handler: fieldVisit.leadPhotoComplete },
+  { method: 'POST', path: '/field-visits/lead-photos/:id/abort', handler: fieldVisit.leadPhotoAbort },
+  { method: 'POST', path: '/field-visits/quick-leads', handler: fieldVisit.quickLead, options: S },
+  { method: 'GET', path: '/field-visits/my-added-leads', handler: fieldVisit.myAddedLeads },
+  { method: 'GET', path: '/field-visits/quick-leads/:leadId/photo-url', handler: fieldVisit.leadPhotoUrl },
   { method: 'POST', path: '/field-visits/photos/:id/complete', handler: fieldVisit.photoComplete },
   { method: 'POST', path: '/field-visits/photos/:id/abort', handler: fieldVisit.photoAbort },
   { method: 'GET', path: '/field-visits/photos/:id/url', handler: fieldVisit.photoUrl },

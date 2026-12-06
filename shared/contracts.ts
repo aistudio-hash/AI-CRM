@@ -8944,3 +8944,28 @@ export interface DailyReportView extends WorkReportDetail {
   tasks: DailyReportTask[];
   previous: DailyReportLine[];
 }
+
+// ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
+export interface FieldLeadQuickResult { id: string; existing: boolean }
+export interface FieldLeadMyAddedItem {
+  leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
+  assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+}
+export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
+
+// ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
+export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export interface CrocodialDemoReadyTransition {
+  id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
+  businessAssociate: { id: string; name: string } | null;
+}
+export interface CrocodialDemoReady {
+  connectionId: string; mode: CrocodialDemoReadyMode; statuses: string[]; activatedAt: string | null; updatedAt: string | null; updatedBy: string | null;
+  /** The last 30 days, by outcome. */
+  counts: Partial<Record<CrocodialDemoReadyOutcome, number>>;
+  recent: CrocodialDemoReadyTransition[];
+  /** Statuses seen on the account's leads (lower case), to choose from. */
+  statusesSeen: string[];
+}

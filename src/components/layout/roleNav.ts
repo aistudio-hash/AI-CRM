@@ -11,7 +11,8 @@ import { WORKSPACES, type WorkspaceId } from './workspaces';
  * A page belongs to exactly one workspace tab. A workspace's first tab has the workspace's own address (`demos`); other tabs add a second
  * segment (`demos/scheduled`). Home has no segment.
  */
-export interface NavTab<P extends string> { page: P; label: string; segment: string }
+/** `badge`: a count on the tab itself (the workspace's own badge is usually their sum). */
+export interface NavTab<P extends string> { page: P; label: string; segment: string; badge?: number }
 export interface NavWorkspace<P extends string> { id: WorkspaceId; label?: string; tabs: NavTab<P>[]; badge?: number }
 export interface NavGroup<P extends string> { label?: string; workspaces: NavWorkspace<P>[] }
 /** A phone tab: the workspace it opens, an optional shorter label, and optionally the page to open (default: the workspace's first tab). */

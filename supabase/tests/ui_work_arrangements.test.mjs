@@ -1,4 +1,4 @@
-// Browser test of Attendance > Work arrangements (migration 20270413000100): the totals and the "not configured" list, setting one
+// Browser test of Attendance > Work arrangements (migration 20270414000100): the totals and the "not configured" list, setting one
 // person's arrangement (hybrid weekdays, the office not switched on yet), the form's checks, HR's own row, the Digitree suggestion and a bulk
 // assignment (check first, then the same batch saved; refused people untick), history, removing an arrangement, the "database update not
 // run yet" state, a refusal, and phone width.
@@ -146,7 +146,7 @@ try {
   {
     const { ctx, page } = await open({ installed: false });
     await page.getByText(/Work arrangements are not available yet/).waitFor();
-    check(/migration 20270413000100/.test(await page.locator('#root').innerText()), 'before the database update: a plain message naming the update');
+    check(/migration 20270414000100/.test(await page.locator('#root').innerText()), 'before the database update: a plain message naming the update');
     await ctx.close();
   }
   {
