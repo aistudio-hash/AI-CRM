@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
 import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -87,7 +88,7 @@ ok('fixture: a Meta Verifier, a WhatsApp customer (Meta route) and an AI Calling
 
 // ------------------------------------------------------------------ 1. the Technical Consultant sees both customers from the start
 const tc = await login('consultant@amuwa.com');
-await menuItem(tc, 'Onboarding Customers').click();
+await openPage(tc, 'Onboarding Customers');   // Customers › Onboarding (4.4)
 await wait(tc, `button[aria-label="Open ${META_NAME}"]`, 'the Meta customer is not in the Technical Consultant\'s Onboarding Customers');
 await wait(tc, `button[aria-label="Open ${TECH_NAME}"]`, 'the other customer is not in the list');
 ok('the Technical Consultant sees the Meta customer from the moment Sales sent it (not hidden until the hand-over) and the other customer');
@@ -113,7 +114,7 @@ await tc.screenshot({ path: `${OUT}/workflow-2-consultant-detail.png`, fullPage:
 
 // ------------------------------------------------------------------ 2. the Meta Verifier: their own status, the other one read only
 const mv = await login(MV);
-await menuItem(mv, 'Verification Customers').click();
+await openPage(mv, 'Verification Customers');   // Customers › Verification (4.4)
 await wait(mv, `button[aria-label="Open ${META_NAME}"]`, 'the Meta customer is not in the Meta Verifier\'s list');
 await expect(await mv.locator(`button[aria-label="Open ${TECH_NAME}"]`).count() === 0, 'the Meta Verifier sees the Meta customer only');
 await mv.waitForFunction(n => [...document.querySelectorAll('li')].find(li => li.textContent.includes(n))?.querySelector('[data-testid="meta-chip"]'), META_NAME, { timeout: 15000 }).catch(() => fail('the Meta list shows no Meta status chip'));
@@ -134,7 +135,7 @@ await q(`update customer_onboarding set meta_status = 'COMPLETED', handover_stag
 await tc.evaluate(() => window.dispatchEvent(new Event('focus')));      // the screen reloads when the tab is focused again
 await waitChip(tc, 'tc-status', 'Add-on Services Recommended');
 await expect((await chipText(tc, 'meta-status')) === 'Onboarding Completed', 'Meta onboarding is Completed after the hand-over; the Technical Consultant status is Add-on Services Recommended, not Completed');
-await menuItem(tc, 'Onboarding Customers').click();
+await openPage(tc, 'Onboarding Customers');   // Customers › Onboarding (4.4)
 await wait(tc, `button[aria-label="Open ${META_NAME}"]`, 'after the hand-over the Meta customer left the Technical Consultant\'s dashboard');
 ok('the customer is still in the Technical Consultant\'s dashboard after Meta onboarding is completed');
 const chipAfter = await tc.locator('li', { hasText: META_NAME }).locator('[data-testid="tc-chip"]').innerText();
@@ -157,9 +158,7 @@ await tc.ctx.close();
 
 // ------------------------------------------------------------------ 5. the Technical route and the phone layout
 const tc2 = await login('consultant@amuwa.com', { width: 390, height: 820 }, 'button[aria-label="Toggle menu"]');
-await tc2.getByRole('button', { name: 'Toggle menu' }).click();
-await new Promise(r => setTimeout(r, 400));
-await menuItem(tc2, 'Onboarding Customers').click();
+await openPage(tc2, 'Onboarding Customers');   // opens the phone menu itself   // Customers › Onboarding (4.4)
 await wait(tc2, `button[aria-label="Open ${TECH_NAME}"]`, 'the Technical route customer is not in the list on a phone');
 await openCustomer(tc2, TECH_NAME);
 await expect(/not on the Meta Verifier route/.test(await tc2.getByTestId('meta-status').innerText()), 'a customer on the Technical route has no Meta status');
