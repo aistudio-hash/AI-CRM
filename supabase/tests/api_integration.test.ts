@@ -17396,7 +17396,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/people`, { profileId: m5, role: 'QA' });
   check(r.status === 200 || r.status === 201, 'AI Studio sign-off API: a QA reviewer is put on it', r);
   r = await api('aim1', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
-  check(r.status === 200 && r.json.data.checks.map((c: { key: string }) => c.key).join() === 'CODE_REVIEW,TESTS,QA,CRITERIA,DEPLOYED,SUMMARY,DOCUMENTATION,LIMITATIONS'
+  check(r.status === 200 && r.json.data.checks.map((c: { key: string }) => c.key).join() === 'CODE_REVIEW,TESTS,QA,CRITERIA,DEPLOYED,VERIFIED,SUMMARY,DOCUMENTATION,LIMITATIONS'
     && r.json.data.lastStage === 'DEPLOYED' && r.json.data.canRequest === false, 'AI Studio sign-off API: the assignee reads the definition of done', r);
   r = await api('aim2', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
   check(r.status === 404, 'AI Studio sign-off API: a member not on the task is told it does not exist', r);
