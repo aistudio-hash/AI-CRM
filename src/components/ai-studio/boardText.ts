@@ -1,7 +1,7 @@
 import type { AiStudioBoard, AiStudioBoardCard, AiStudioBoardColumn, AiStudioBoardColumnKey, AiStudioDevStage, AiStudioNextStage } from '../../../shared/contracts';
 import { AI_STUDIO_DEV_STAGE_LABELS } from '../../../shared/validation';
 
-/** Phase 4b (20270413000200): the words and the rules of the board screen, kept apart so the unit test reads them without a browser. */
+/** Phase 4b (20270414001000): the words and the rules of the board screen, kept apart so the unit test reads them without a browser. */
 
 /** the column a stage is shown in (the database folds the same way); a cancelled task is on no column */
 export const BOARD_COLUMN_OF: Record<AiStudioDevStage, AiStudioBoardColumnKey | null> = {

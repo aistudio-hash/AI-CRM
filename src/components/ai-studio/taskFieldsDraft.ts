@@ -1,7 +1,7 @@
 import type { AiStudioComplexity, AiStudioTaskDetail, AiStudioTaskTech, AiStudioTaskType } from '../../../shared/contracts';
 import type { AiStudioTaskFieldsInput } from '../../../shared/validation';
 
-/** Phase 2a (20270412000300): the form state of a task's structured fields and its conversion to the API's shape (no React here: unit-tested). */
+/** Phase 2a (20270414000200): the form state of a task's structured fields and its conversion to the API's shape (no React here: unit-tested). */
 export const TECH_TEXT: { key: 'existingBehaviour' | 'expectedBehaviour' | 'technicalRequirements' | 'references' | 'implementationNotes'; label: string }[] = [
   { key: 'existingBehaviour', label: 'What happens now' },
   { key: 'expectedBehaviour', label: 'What should happen' },

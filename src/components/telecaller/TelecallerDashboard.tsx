@@ -1,15 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarClock, ClipboardList, Headphones, Home, MapPinned, Target } from 'lucide-react';
+import type { FieldVisitFilter } from '../../../shared/contracts';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
-import { DashboardShell, PageTitle, groupNavItems } from '../layout/shell';
+import { DashboardShell, PageTitle } from '../layout/shell';
+import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import type { WorkspaceId } from '../layout/workspaces';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
-import { FIELD_VISIT_GROUP_ID, FIELD_VISIT_NAV, FIELD_VISIT_SEGMENT, FieldVisitWorkspace, fieldVisitPageFromSegment, isFieldVisitPage, type FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
+import { FIELD_VISIT_SEGMENT, FieldVisitWorkspace, fieldVisitFilterOfPage, isFieldVisitPage, type FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
 import { HomePage } from './HomePage';
 import { ConvertLead } from './ConvertLead';
 import { BookDemo } from '../demo-pipeline/BookDemo';
@@ -17,78 +20,68 @@ import { RequestDemo } from './RequestDemo';
 import { useOpenSyncRequest } from '../business-associate/syncEvents';
 import { LeadDialog, LeadsPage, telecallerLeadsApi } from './LeadsPage';
 import { lazyPage } from '../../lib/lazyPage';
+import { tcMenu, type TcSection } from './tcNav';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const OpenWalletInstead = lazyPage(() => import('../wallet/OpenWalletInstead'), 'OpenWalletInstead');
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const MyDemosPage = lazyPage(() => import('../demo-pipeline/MyDemosPage'), 'MyDemosPage');
 const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
 const MyCallPerformance = lazyPage(() => import('../hr/performance/TelecallerProfile'), 'MyCallPerformance');
+const CrocodialWorkspacePage = lazyPage(() => import('../business-associate/CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
 
 export type TelecallerPage = 'home' | 'tasks' | 'leads' | 'demos' | 'income' | 'call-performance' | 'raise-issue' | 'work-reports' | 'notifications' | FieldVisitPage;
 export interface TelecallerNavigate {
   (page: TelecallerPage, options?: { status?: string; addLead?: boolean; leadId?: string }): void;
 }
 
-const NAV: { id: string; label: string; icon: React.ElementType; children?: { id: string; label: string }[] }[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'tasks', label: 'Tasks', icon: ClipboardList },
-  { id: 'leads', label: 'Leads', icon: Target },
-  // the demos booked from leads (20270316000100): the system matches the Business Associate
-  { id: 'demos', label: 'My Demos', icon: CalendarClock },
-  // sales incentives (20270119000100): what the telecaller has earned
-  // weekly calls against the target (docs/hr-dashboard-upgrade.md, Phase 3): the Telecaller's own figures only
-  { id: 'call-performance', label: 'My Call Performance', icon: Headphones },
-  // Field Visit: planning and recording visits to leads, inside this same dashboard
-  { id: FIELD_VISIT_GROUP_ID, label: 'Field Visit', icon: MapPinned, children: FIELD_VISIT_NAV },
-  { ...REPORTS_NAV },
-  { ...ISSUES_NAV }
-];
-
 export const TELECALLER_BASE = (userId: string) => `/telecaller/dashboard/${userId}`;
+const MENU = tcMenu();
 
-export function parseTelecallerPage(path: string): TelecallerPage {
-  const seg = path.replace(/\/+$/, '').split('/')[4];
-  const visit = fieldVisitPageFromSegment(seg);
-  if (visit) return visit;
-  return seg === 'tasks' || seg === 'leads' || seg === 'demos' || seg === 'income' || seg === 'call-performance' || seg === 'notifications' || seg === 'raise-issue' || seg === 'work-reports' ? seg : 'home';
+/** The page an address names, and the lead-list filter an old field-visit address meant (those lists are Overview's filters now). */
+export function parseTelecallerPage(path: string): { page: TcSection; fvFilter?: FieldVisitFilter } {
+  const segs = path.replace(/\/+$/, '').split('/').slice(4).filter(Boolean);
+  const old = (Object.keys(FIELD_VISIT_SEGMENT) as FieldVisitPage[]).find(p => FIELD_VISIT_SEGMENT[p] === segs[0]);
+  return { page: pageFromPath(MENU, segs, 'home'), fvFilter: old ? fieldVisitFilterOfPage(old) : undefined };
 }
 
 /**
- * The Telecaller workspace: Home, Tasks (the contact sheets the Department Head assigned) and Leads. Every page reads and writes the CRM
- * database through the API; the database lets a Telecaller see only their own contacts and leads.
+ * The Telecaller workspace: calling lists, their leads, demos booked, Crocodial, field visits. The menu is tcNav.ts
+ * (docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md). Every page reads and writes the CRM database through the API;
+ * the database lets a Telecaller see only their own contacts and leads.
  */
 export const TelecallerDashboard: React.FC = () => {
   const { user, profile, logout } = useAuth();
   const userId = user?.id || profile?.id || '';
-  const [page, setPage] = useState<TelecallerPage>(() => parseTelecallerPage(window.location.pathname));
+  const [state, setState] = useState<{ page: TcSection; fvFilter?: FieldVisitFilter }>(() => parseTelecallerPage(window.location.pathname));
+  const page = state.page;
   // a filter or "open the Add Lead form" that the page being opened should start with
   const [intent, setIntent] = useState<{ status?: string; addLead?: boolean; leadId?: string; n: number }>({ n: 0 });
 
   useEffect(() => {
-    const onPop = () => setPage(parseTelecallerPage(window.location.pathname));
+    const onPop = () => setState(parseTelecallerPage(window.location.pathname));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const go: TelecallerNavigate = (next, options) => {
+  /** Opens a page by its id (or an old page id): tabs, Home's buttons, notifications. */
+  const open = (id: string, options?: { status?: string; addLead?: boolean; leadId?: string }) => {
+    const next = resolvePage(MENU, id, 'home');
     setIntent(i => ({ ...options, n: i.n + 1 }));
-    setPage(next);
-    navigateTo(next === 'home' ? TELECALLER_BASE(userId) : `${TELECALLER_BASE(userId)}/${isFieldVisitPage(next) ? FIELD_VISIT_SEGMENT[next] : next}`);
+    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
+    const path = pathOfPage(MENU, next);
+    navigateTo(path ? `${TELECALLER_BASE(userId)}/${path}` : TELECALLER_BASE(userId));
   };
+  const go: TelecallerNavigate = (next, options) => open(next, options);
 
-  useOpenIssuesRequest(React.useCallback(() => go('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
-  useOpenReportsRequest(React.useCallback(() => go('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
-  // a notification about one of this Telecaller's demos opens My Demos on that lead (20270327000100)
-  useOpenSyncRequest('telecaller', React.useCallback(d => go('demos', { leadId: d.leadId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
+  // a notification about one of this Telecaller's demos opens Demos on that lead (20270327000100)
+  useOpenSyncRequest('telecaller', React.useCallback(d => open('demos', { leadId: d.leadId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const reportsBadge = useReportsBadge();
   const displayName = profile?.fullName || user?.name || 'Telecaller';
-  // the menu reads in sections, like the Team Member's: Home on top, then Sales, Work and Team
-  const groups = groupNavItems(NAV.map(n => (n.id === REPORTS_NAV.id ? { ...n, badge: reportsBadge } : n)), [
-    { ids: ['home'] },
-    { label: 'Sales', ids: ['leads', 'demos', FIELD_VISIT_GROUP_ID, 'income', 'call-performance'] },
-    { label: 'Work', ids: ['tasks', REPORTS_NAV.id] },
-    { label: 'Team', ids: [ISSUES_NAV.id] }
-  ]);
+  const badges: Partial<Record<WorkspaceId, number>> = { 'daily-reports': reportsBadge };
+  const groups = toShellGroups(MENU).map(g => ({ ...g, items: g.items.map(i => ({ ...i, badge: badges[i.id as WorkspaceId] ?? i.badge })) }));
+  const current = workspaceOfPage(MENU, page);
 
   return (
     <DashboardShell
@@ -96,10 +89,12 @@ export const TelecallerDashboard: React.FC = () => {
       subtitle="Telecaller"
       ariaLabel="Telecaller navigation"
       groups={groups}
-      active={page === 'notifications' ? '' : page}
-      onSelect={id => go(id as TelecallerPage)}
+      active={current?.id ?? (page === 'fv-add' ? 'field-visits' : page)}
+      onSelect={id => open(pageOfNav(MENU, id, 'home'))}
       user={{ name: displayName, role: 'Telecaller' }}
       onSignOut={() => void logout()}
+      mobileTabs={mobileTabItems(MENU, page, badges)}
+      searchExtra={searchTabEntries(MENU)}
       topLeft={
         <div className="hidden lg:block text-sm text-slate-500" title={profile?.email}>
           {profile?.department?.name || 'Sales'}
@@ -115,6 +110,9 @@ export const TelecallerDashboard: React.FC = () => {
       wide
     >
       <div className="mx-auto w-full max-w-[1400px]">
+        {current && current.tabs.length > 1 && (
+          <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => open(id)} tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+        )}
         {page === 'home' && <HomePage go={go} />}
         {page === 'tasks' && <TasksPage key={`tasks-${intent.n}`} initialStatus={intent.status} />}
         {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><RequestDemo lead={lead} onDone={reload} /><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
@@ -124,10 +122,12 @@ export const TelecallerDashboard: React.FC = () => {
         {page === 'notifications' && <NotificationsPage />}
         {page === 'raise-issue' && <IssuesRoute />}
         {page === 'work-reports' && <ReportsRoute />}
+        {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} showDemos={false} />}
         {isFieldVisitPage(page) && (
           <FieldVisitWorkspace
             page={page}
-            onNavigate={next => go(next)}
+            overviewFilter={state.fvFilter}
+            onNavigate={next => open(next)}
             renderAddLead={a => (
               <>
                 <PageTitle title="Add Lead" subtitle="Add a lead you found on a field visit. It joins your leads like any other." />

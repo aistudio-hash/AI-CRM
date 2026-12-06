@@ -1,4 +1,4 @@
-// Browser test of AI Studio's workload card (Phase 4c, 20270413000300): the people the reader may see with their load, open work, capacity and
+// Browser test of AI Studio's workload card (Phase 4c, 20270414001100): the people the reader may see with their load, open work, capacity and
 // next deadlines; the window; the Managing Director's hours of a day; nothing before the migration; an error with a way to try again; at desktop
 // and phone width. The API is a fake: whom the reader sees and every number are the database's (supabase/tests/ai_studio_workload_test.sql).
 import { createRequire } from 'node:module';

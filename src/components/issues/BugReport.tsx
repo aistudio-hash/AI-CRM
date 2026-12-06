@@ -29,7 +29,7 @@ const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in cry
 const PRIORITY_LABEL: Record<(typeof DEV_ISSUE_PRIORITIES)[number], string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
 const LIST_FILTERS: [string, string][] = [['', 'All'], ['OPEN', 'Open'], ['NEEDS_INFO', 'Waiting for my reply'], ['DONE', 'Resolved or closed']];
 
-/** Phase 3a (20270412000700): the optional details, as typed (strings); the device, browser, system and site start from the browser */
+/** Phase 3a (20270414000600): the optional details, as typed (strings); the device, browser, system and site start from the browser */
 type DetailsForm = Record<'projectId' | 'module' | 'affectedUrl' | 'expectedBehaviour' | 'actualBehaviour' | 'businessImpact' | 'device' | 'browser' | 'os' | 'environment' | 'extraNotes', string>;
 const emptyDetails = (): DetailsForm => {
   const g = typeof navigator !== 'undefined' && typeof location !== 'undefined' ? guessTicketSystem(navigator.userAgent, location.hostname) : null;
@@ -46,7 +46,7 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
   const [description, setDescription] = useState('');
   const [steps, setSteps] = useState('');
   const [category, setCategory] = useState<(typeof DEV_TICKET_CATEGORIES)[number]>('BUG');
-  // undefined: loading; null: the database has not run 20270412000700 (the old six categories, no details)
+  // undefined: loading; null: the database has not run 20270414000600 (the old six categories, no details)
   const [projects, setProjects] = useState<DevBugProject[] | null | undefined>(undefined);
   const [details, setDetails] = useState<DetailsForm>(emptyDetails);
   const setDetail = (k: keyof DetailsForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setDetails(d => ({ ...d, [k]: e.target.value }));
@@ -331,7 +331,7 @@ const MyBugDialog: React.FC<{ id: string; onClose: () => void; onChanged: () => 
               <dt className="text-slate-500">Sent</dt><dd>{bugWhen(b.createdAt)}</dd>
             </dl>
             {b.status === 'NEEDS_INFO' && <p className="rounded-lg border border-orange-200 bg-orange-50 p-3 text-orange-900" role="status">The developers asked for more information. Reply below.</p>}
-            {/* 20270412000800: whether work is planned or done, never the task itself */}
+            {/* 20270414000700: whether work is planned or done, never the task itself */}
             {ticketWorkText(b.work) && bugOpen(b.status) && (
               <p className="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sky-900" role="status" data-testid="my-bug-work">{ticketWorkText(b.work)}</p>
             )}

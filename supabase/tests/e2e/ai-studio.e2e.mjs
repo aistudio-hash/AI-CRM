@@ -68,7 +68,7 @@ const login = async (email, viewport) => {
   return p;
 };
 const text = p => p.evaluate(() => document.body.innerText);
-// the side panel's entries (the phone's bottom tab bar, Phase 1b, is a second <nav> and is left out)
+// the side panel's entries (the phone tab bar, `Quick navigation`, is a second <nav> and is left out)
 const nav = async (p, label) => { current = p; await p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first().click(); await p.waitForTimeout(400); };
 const navLabels = p => p.locator('nav:not([aria-label="Quick navigation"]) button').evaluateAll(els => els.map(e => e.innerText.replace(/\s+\d+$/, '').trim()));
 const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };

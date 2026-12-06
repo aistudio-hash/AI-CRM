@@ -1,11 +1,15 @@
-import { Bell, Briefcase, Building2, CalendarCheck, ClipboardCheck, ClipboardList, Clock3, FileSpreadsheet, FileText, FileUp, Handshake, Headphones, IndianRupee, Globe2, LayoutDashboard, LineChart, ListChecks, MapPin, Megaphone, MessageCircle, PhoneCall, PlugZap, ReceiptIndianRupee, SlidersHorizontal, Tag, Target, TrendingUp, Trophy, UserPlus, Users } from 'lucide-react';
-import type { ShellNavGroup, ShellNavItem } from '../layout/shell';
+import type { ShellNavGroup } from '../layout/shell';
+import { toShellGroups, type NavGroup, type NavWorkspace, type RoleMenu } from '../layout/roleNav';
+import type { WorkspaceId } from '../layout/workspaces';
+import type { SalesHeadPage } from './salesHeadPaths';
 
 /**
- * The side menu of the Sales Department Head and the Sales Operations Head (one dashboard, two roles), in sections like the other dashboards:
- * Overview on top, then Leads, My Sales (the head's own leads and income), Work, Income & Reports, Crocodial (only when the person is connected
- * or oversees connected people), Customers, Team and Communication. Attendance and Meetings are added above by the shell.
- * The shared entries (Reports, Raise an Issue, Chat) are passed in so this stays a plain function that can be tested without the app.
+ * The menu of the Sales Department Head and the Sales CEO (Operations Head): one dashboard, two roles
+ * (docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md Appendix A, pull request 1.3). Workspaces with tabs: Home,
+ * Sales pipeline, Lead assignment, Crocodial (only when there is something to show; a CEO always has the Integration), Field visits,
+ * Demos, Quotations, Team tasks, Team, Reports and income, Sales settings, Help. Phone tabs: Home · Leads · Assign · Crocodial · Team
+ * (Team tasks instead of Crocodial when there is no Crocodial). Pure, so it can be tested without the app. Every page keeps its own
+ * address (salesHeadPaths.ts): this dashboard does not use the tab segments below for addresses.
  */
 export interface SalesHeadNavOptions {
   operationsHead: boolean;
@@ -16,106 +20,54 @@ export interface SalesHeadNavOptions {
   pendingUpdates: number;
   reportsBadge?: number;
   chatUnread?: number;
-  reportsNav: Pick<ShellNavItem, 'id' | 'label' | 'icon'>;
-  issuesNav: Pick<ShellNavItem, 'id' | 'label' | 'icon'>;
-  chatNav: Pick<ShellNavItem, 'id' | 'label' | 'icon'>;
 }
 
-export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
-  return [
-      {
-        items: [
-          ...(o.operationsHead ? [{ id: 'operations', label: 'Operations Dashboard', icon: Building2 }] : []),
-          ...(o.operationsHead && o.unifiedDepartments ? [{ id: 'unified-supervision', label: 'International & Reseller', icon: Globe2 }] : []),
-          { id: 'overview', label: 'Overview', icon: LayoutDashboard }
-        ]
-      },
-      {
-        label: 'Leads',
-        items: [
-          { id: 'leads', label: 'Leads', icon: Target, children: [{ id: 'leads-list', label: 'Lead List' }, { id: 'leads-assign', label: 'Lead Assign' }] },
-          // upload a lead sheet (.xlsx / .xls / .csv) to a Sales person of the department, with its history and failed rows (the same page as Lead Assign)
-          { id: 'sheet-upload', label: 'Sheet Upload', icon: FileUp },
-          { id: 'telecaller-sheets', label: 'Telecaller Sheets', icon: FileSpreadsheet },
-          ...(o.operationsHead ? [{ id: 'lead-tags', label: 'Lead tags', icon: Tag }] : []),
-          // Field visits: the Department Head assigns the leads found on visits; both the head and the Sales Operations Head see visits live
-          {
-            id: 'field-visits-group', label: 'Field Visits', icon: MapPin,
-            children: [...(o.operationsHead ? [] : [{ id: 'field-visit-leads', label: 'Field Visit Leads - Pending Assignment' }]), { id: 'field-tracking', label: 'Active Field Visits' }]
-          },
-          ...(o.operationsHead ? [] : [{ id: 'lead-whatsapp', label: 'Lead Welcome WhatsApp', icon: MessageCircle }])
-        ]
-      },
-      {
-        label: 'My Sales',
-        items: [
-          // the head's own leads, worked through the same Leads -> Potential -> Customer onboarding steps as a Sales Team Member's
-          { id: 'my-leads-group', label: 'My Leads', icon: Briefcase, children: [{ id: 'my-leads', label: 'Leads' }, { id: 'my-potential', label: 'Potential' }, { id: 'my-onboarding', label: 'Customer onboarding' }, { id: 'my-part-payments', label: 'Part payments' }] }
-          // (My Income is now part of the Wallet)
-        ]
-      },
-      {
-        label: 'Work',
-        items: [
-          { id: 'assign-task', label: 'Assign Task', icon: ClipboardList },
-          { id: 'tasks', label: 'Daily Tasks', icon: CalendarCheck },
-          { id: 'work-updates', label: 'Work Updates', icon: Clock3, badge: o.pendingUpdates },
-          { id: 'performance', label: 'Performance Management', icon: LineChart },
-          { id: 'top-performers', label: 'Top Performers & Rankings', icon: Trophy }
-        ]
-      },
-      {
-        label: 'Income & Reports',
-        items: [
-          { id: 'income', label: 'Department Income', icon: TrendingUp },
-          // the amounts the head passes to the people below them
-          { id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal },
-          // the department's quotations; the CEO approves their discounts (20270315000100)
-          { id: 'quotations', label: 'Quotations', icon: FileText },
-          { id: 'reports', label: 'Sales Reports', icon: ReceiptIndianRupee },
-          // the demo pipeline: what each Business Associate demos, how long a demo takes (20270316000100)
-          { id: 'demo-setup', label: 'Demo setup', icon: CalendarCheck },
-          // telecaller and BA demo performance; the language gap report for the CEO (20270318000100)
-          { id: 'demo-performance', label: 'Demo performance', icon: LineChart },
-          { ...o.reportsNav, badge: o.reportsBadge }
-        ]
-      },
-      // Crocodial (read-only calling app): the head's own activity and leads when they are connected, and the connected people they cover;
-      // a CEO always has Crocodial Integration (connect the departments they run), so the section is there before anything is connected
-      ...(o.crocodialSelf || o.crocodialTeam || o.operationsHead ? [{
-        label: 'Crocodial',
-        items: [
-          ...(o.crocodialSelf ? [{ id: 'crocodial-me', label: 'My Crocodial Activity', icon: PhoneCall }, { id: 'crocodial-leads', label: 'My Crocodial Leads', icon: ListChecks }] : []),
-          // a CEO's overview covers every Sales department they are assigned (department, team and employee drill-down, refresh, sync status)
-          ...(o.crocodialTeam ? [{ id: 'crocodial', label: o.operationsHead ? 'Crocodial Overview' : 'Department Crocodial Activity', icon: Users }] : []),
-          ...(o.operationsHead ? [{ id: 'crocodial-setup', label: 'Crocodial Integration', icon: PlugZap }] : [])
-        ]
-      }] : []),
-      {
-        label: 'Customers',
-        items: [
-          { id: 'service-prices', label: 'Service Prices', icon: ReceiptIndianRupee },
-          { id: 'notices', label: 'Client Notices', icon: Megaphone }
-        ]
-      },
-      {
-        label: 'Team',
-        items: [
-          { id: 'team', label: 'Team Members & Access', icon: UserPlus },
-          // confirmation / internship reviews assigned to this head or CEO (docs/hr-dashboard-upgrade.md)
-          { id: 'employee-reviews', label: 'Internship Reviews', icon: ClipboardCheck },
-          // role-wise sections (migration 20270117000300): each role's list and one person's full-page dashboard
-          { id: 'telecaller-group', label: 'Telecaller', icon: Headphones, children: [{ id: 'telecallers', label: 'Telecaller List' }, { id: 'telecaller-performance', label: 'Telecaller Performance' }] },
-          { id: 'business-associate-group', label: 'Business Associate', icon: Handshake, children: [{ id: 'business-associates', label: 'Business Associate List' }] }
-        ]
-      },
-      {
-        label: 'Communication',
-        items: [
-          { ...o.issuesNav },
-          { ...o.chatNav, badge: o.chatUnread },
-          { id: 'notifications', label: 'Notification Center', icon: Bell }
-        ]
-      }
-    ];
+type W = NavWorkspace<SalesHeadPage>;
+const tab = (page: SalesHeadPage, label: string) => ({ page, label, segment: '' });
+const one = (id: W['id'], page: SalesHeadPage): W => ({ id, tabs: [tab(page, '')] });
+
+export function salesHeadMenu(o: SalesHeadNavOptions): RoleMenu<SalesHeadPage> {
+  const ceo = o.operationsHead;
+  const crocodialTabs = [
+    ...(o.crocodialTeam ? [tab('crocodial', ceo ? 'Overview' : 'Department activity')] : []),
+    ...(o.crocodialSelf ? [tab('crocodial-me', 'My calls'), tab('crocodial-leads', 'My leads')] : []),
+    ...(ceo ? [tab('crocodial-setup', 'Integration')] : [])
+  ];
+  const top: W[] = [
+    { id: 'home', tabs: [...(ceo ? [tab('operations', 'Operations')] : []), tab('overview', 'Overview'), ...(ceo && o.unifiedDepartments ? [tab('unified-supervision', 'International & Reseller')] : [])] },
+    { id: 'pipeline', tabs: [tab('leads-list', 'Department leads'), tab('my-leads', 'My leads'), tab('my-potential', 'My potential customers'),
+      tab('my-onboarding', 'My onboarding'), tab('my-part-payments', 'My payment status')] },
+    // Lead Assign and Sheet Upload were the same page: one tab. The CEO assigns field leads in the Sales departments they run (project 2).
+    { id: 'lead-assignment', tabs: [tab('sheet-upload', 'Import leads'), tab('field-visit-leads', 'Field leads waiting'), tab('telecaller-sheets', 'Calling lists')] },
+    ...(crocodialTabs.length ? [{ id: 'crocodial' as const, tabs: crocodialTabs }] : []),
+    { id: 'field-visits', tabs: [tab('field-tracking', 'Active visits')] },
+    { id: 'demos', tabs: [tab('demo-performance', 'Performance'), tab('demo-setup', 'Setup')] },
+    one('quotations', 'quotations')
+  ];
+  const groups: NavGroup<SalesHeadPage>[] = [
+    { workspaces: top },
+    { label: 'Team', workspaces: [
+      { id: 'team-tasks', badge: o.pendingUpdates || undefined, tabs: [tab('assign-task', 'Assign'), tab('tasks', 'Daily tasks'), tab('work-updates', 'Work updates')] },
+      { id: 'team', tabs: [tab('team', 'Members and access'), tab('telecallers', 'Telecallers'), tab('telecaller-performance', 'Telecaller performance'),
+        tab('business-associates', 'Business Associates'), tab('performance', 'Team performance'), tab('top-performers', 'Rankings'), tab('employee-reviews', 'Internship reviews')] }
+    ] },
+    { label: 'Reports', workspaces: [{ id: 'reports', label: 'Reports and income', badge: o.reportsBadge || undefined,
+      tabs: [tab('reports', 'Sales reports'), tab('work-reports', 'Daily reports'), tab('income', 'Department income'), tab('incentive-setup', 'Incentive setup')] }] },
+    { label: 'Settings', workspaces: [{ id: 'sales-settings', tabs: [...(ceo ? [tab('lead-tags', 'Lead tags')] : []), ...(ceo ? [] : [tab('lead-whatsapp', 'Welcome WhatsApp')]),
+      tab('service-prices', 'Service prices'), tab('notices', 'Client notices')] }] },
+    { label: 'Help', workspaces: [{ ...one('chat', 'chat'), badge: o.chatUnread || undefined }, one('notifications', 'notifications'), one('raise-issue', 'raise-issue')] }
+  ];
+  return {
+    groups,
+    mobileTabs: [{ workspace: 'home' }, { workspace: 'pipeline', label: 'Leads' }, { workspace: 'lead-assignment', label: 'Assign' },
+      crocodialTabs.length ? { workspace: 'crocodial' } : { workspace: 'team-tasks', label: 'Tasks' }, { workspace: 'team' }],
+    aliases: { 'leads-assign': 'sheet-upload' },
+    extraPages: [{ page: 'my-income', segment: 'my-income' }]
+  };
 }
+
+/** The desktop menu of the Sales Head dashboard (one entry per workspace) with the badges on their workspaces. */
+export function salesHeadNavGroups(o: SalesHeadNavOptions): ShellNavGroup[] {
+  return toShellGroups(salesHeadMenu(o));
+}
+export type { WorkspaceId };

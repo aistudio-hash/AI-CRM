@@ -14,7 +14,7 @@ import {
 } from './workloadText';
 
 /**
- * Phase 4c (20270413000300): workload and capacity. Whom the reader sees is the database's: a Team Member themselves, a Team Lead their
+ * Phase 4c (20270414001100): workload and capacity. Whom the reader sees is the database's: a Team Member themselves, a Team Lead their
  * team, the Managing Director and the Department Head everyone of AI Studio. Each person: their open work, the next deadlines the reader
  * may open, the effort due in the window against the hours they have left (working days, minus approved leave). The load is judged only
  * when enough of the work is estimated. Before the migration the API answers null and the card is not shown.
