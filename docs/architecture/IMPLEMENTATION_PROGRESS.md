@@ -351,3 +351,16 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 | In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
 | Waiting on the owner | run `20270411000100_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
 | Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
+
+## AI Studio developer management initiative (separate from the batches above)
+
+A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
+Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, audit findings (AS-01 to AS-13) and its own progress log are in
+[`AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md`](AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md) (§1 decisions, §33 current state).
+
+| | |
+| --- | --- |
+| Phase | 0 (read-only audit and plan) done, 6 December 2026; documentation only, no code, no migration, no test run |
+| Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
+| Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
+| Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
