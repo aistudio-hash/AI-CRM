@@ -1,4 +1,4 @@
-// Browser test of the "Hand-overs held by Sales Executives" panel (migration 20270411000100): a manager sees the open hand-overs a Sales
+// Browser test of the "Hand-overs held by Sales Executives" panel (migration 20270411000200): a manager sees the open hand-overs a Sales
 // Executive still holds and moves each one to a Business Associate with the Reassign dialog; the panel stays out of the way when there is
 // nothing to show or the server cannot answer (the migration not run yet); a Team Lead whose team has no Business Associate is told what to do.
 // The panel is the real component; the API is a fake.

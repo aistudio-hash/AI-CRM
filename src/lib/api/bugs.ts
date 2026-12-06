@@ -14,7 +14,8 @@ export const bugsApi = {
   list: (q: { status?: string; assignee?: string; search?: string; page?: number; pageSize?: number }) => api.get<DevBugList>('/bugs', q),
   detail: (id: string) => api.get<DevBug>(`/bugs/${encodeURIComponent(id)}`),
   assign: (id: string, developerId: string | null) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/assign`, { developerId }),
-  setStatus: (id: string, status: DevBugStatus, note?: string | null) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/status`, { status, note: note || null }),
+  setStatus: (id: string, status: DevBugStatus, note?: string | null, expectedVersion?: number) =>
+    api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/status`, { status, note: note || null, ...(expectedVersion ? { expectedVersion } : {}) }),
   addUpdate: (id: string, b: { work: string; status?: DevBugStatus; progress?: number; notes?: string | null; expectedVersion?: number; clientRequestId?: string }) =>
     api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/updates`, b),
   comment: (id: string, note: string) => api.post<DevBug>(`/bugs/${encodeURIComponent(id)}/comment`, { note }),
