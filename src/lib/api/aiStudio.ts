@@ -40,7 +40,7 @@ export interface AiStudioTasksFilter { scope: 'mine' | 'ongoing' | 'team'; proje
 /** AI Studio: every call is checked again by the database for who is asking. */
 export const aiStudioApi = {
   overview: () => api.get<AiStudioOverview>('/ai-studio/overview'),
-  /** null on a database without migration 20270411000200 (show the Overview instead) */
+  /** null on a database without migration 20270412000200 (show the Overview instead) */
   home: () => api.get<AiStudioHome | null>('/ai-studio/home'),
   people: () => api.get<AiStudioPerson[]>('/ai-studio/people'),
   assignLead: (memberIds: string[], leadId: string) => api.post<{ leadId: string; assigned: number; alreadyAssigned: number }>('/ai-studio/people/assign-lead', { memberIds, leadId }),
@@ -54,13 +54,13 @@ export const aiStudioApi = {
   /** Who a task of this project can go to, grouped by team with their workload (cross-team for a Team Lead on the project). */
   assignees: (projectId: string) => api.get<AiStudioAssignees>(`/ai-studio/projects/${projectId}/assignees`),
   task: (id: string) => api.get<AiStudioTaskDetail>(`/ai-studio/tasks/${id}`),
-  /** With the structured fields and a request key (20270411000300): the same key again returns the first task (duplicate: true). */
+  /** With the structured fields and a request key (20270412000300): the same key again returns the first task (duplicate: true). */
   assignTask: (t: AiStudioTaskForm) => api.post<AiStudioTaskCreated>('/ai-studio/tasks', t),
-  /** 20270411000300: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
+  /** 20270412000300: the structured fields, with the version the window loaded (a stale window is told: CONFLICT). */
   saveTaskDetails: (id: string, d: AiStudioTaskDetailsInput) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/details`, d),
-  /** 20270411000300: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
+  /** 20270412000300: a task ID (CRM-0142) or uuid -> the task; null on an older database. */
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
-  /** 20270411000300: the project's code and details (the Managing Director / a Department Head). */
+  /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),
   /** The Team Lead who gave it or the Department Head (the database decides). */

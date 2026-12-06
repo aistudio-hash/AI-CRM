@@ -16342,7 +16342,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 1b (migration 20270411000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
+// AI Studio Phase 1b (migration 20270412000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
 // ---------------------------------------------------------------------------
 {
   let r = await api('aim1', 'GET', '/ai-studio/home');
@@ -16360,7 +16360,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2a (migration 20270411000300): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
+// AI Studio Phase 2a (migration 20270412000300): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
 // the project's code and details
 // ---------------------------------------------------------------------------
 {

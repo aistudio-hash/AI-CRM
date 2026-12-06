@@ -4730,7 +4730,7 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270411000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
 // The database function checks every value again (private.ai_studio_task_fields).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',

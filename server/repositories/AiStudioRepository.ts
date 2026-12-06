@@ -21,7 +21,7 @@ export class AiStudioRepository {
   }
 
   overview() { return this.rpc<AiStudioOverview>('ai_studio_overview'); }
-  /** The Home page (20270411000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
+  /** The Home page (20270412000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
   async home(): Promise<AiStudioHome | null> {
     const { data, error } = await this.db.rpc('ai_studio_home');
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
@@ -81,25 +81,25 @@ export class AiStudioRepository {
       p_links: i.attachments ?? null
     });
   }
-  /** The assign form with the structured fields, once per clientRequestId (20270411000300). Before that migration is run: the earlier function, with
+  /** The assign form with the structured fields, once per clientRequestId (20270412000300). Before that migration is run: the earlier function, with
    *  the earlier fields only (fieldsSaved false, so the screen can say so). */
   async createTask(i: AiStudioTaskCreateFullInput): Promise<AiStudioTaskCreated> {
     const { data, error } = await this.db.rpc('ai_studio_task_create', { p: i });
     if (error && isMissingFunction(error)) return { ...(await this.assignTask(i)), fieldsSaved: false };
     return { ...(unwrap({ data, error }) as AiStudioTaskCreated), fieldsSaved: true };
   }
-  /** 20270411000300: the structured fields of a task, with the version the screen loaded. */
+  /** 20270412000300: the structured fields of a task, with the version the screen loaded. */
   saveTaskDetails(id: string, i: AiStudioTaskDetailsInput) {
     const { expectedVersion, ...fields } = i;
     return this.rpc<AiStudioTask>('ai_studio_task_details_save', { p_task: id, p: fields, p_expected_version: expectedVersion ?? null });
   }
-  /** 20270411000300: a task ID (CRM-0142) or uuid -> the task's uuid, only for a task the caller may see. null before that migration is run. */
+  /** 20270412000300: a task ID (CRM-0142) or uuid -> the task's uuid, only for a task the caller may see. null before that migration is run. */
   async resolveTask(ref: string): Promise<{ id: string } | null> {
     const { data, error } = await this.db.rpc('ai_studio_task_resolve', { p_ref: ref });
     if (error && isMissingFunction(error)) return null;
     return { id: unwrap({ data, error }) as string };
   }
-  /** 20270411000300: the project's code and details (the Managing Director / a Department Head). */
+  /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails(id: string, i: AiStudioProjectDetailsInput) {
     return this.rpc<AiStudioProjectDetailsSaved>('ai_studio_project_details_save', { p_project: id, p: i });
   }
