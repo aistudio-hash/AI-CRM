@@ -49,7 +49,7 @@ values ((select id from ld where k = 'c1'), 371, 'Someone Else', test.id('cr_s2'
 insert into ld select 'm371', id from crocodial_employee_mappings where connection_id = (select id from ld where k = 'c1') and external_employee_id = 371;
 insert into crocodial_ext_leads (connection_id, external_id, name, phone_number, company, email, status, assigned_to_ext, assigned_to_name, created_by_ext, called,
                                  import_batch_ext, products, deal_value, latest_remark, external_created_at, last_interaction_at) values
-  ((select id from ld where k = 'c1'), 1, 'Asha Kulkarni', '+91 98000 10001', 'Asha Foods', 'asha@x.in', 'New', 340, 'Owner', 340, false, null, 'CRM, Website', 5000, null, now() - interval '1 hour', null),
+  ((select id from ld where k = 'c1'), 1, 'Asha Kulkarni', '+91 98000 10001', 'Asha Foods', 'asha@x.in', 'New', 340, 'Owner', 340, false, null, 'CRM, Website', 5000, null, now(), null),  -- now, not an hour ago: "Today" is India's day, and at 00:30 IST an hour ago is yesterday
   ((select id from ld where k = 'c1'), 2, 'Bharat Joshi', '+919800010002', 'Joshi Steel', null, 'Interested', 340, 'Owner', 340, true, 'B-17', 'CRM', 20000, 'Call back Monday', now() - interval '3 days', now() - interval '1 day'),
   ((select id from ld where k = 'c1'), 3, 'Chitra Nair', '+919800010003', null, null, 'Interested', 340, 'Owner', 340, true, 'B-17', 'Website', null, null, now() - interval '40 days', now() - interval '2 days'),
   ((select id from ld where k = 'c1'), 4, 'Someone Lead', '+919800010004', null, null, 'New', 371, 'Someone Else', 371, false, null, null, null, null, now() - interval '2 days', null),
