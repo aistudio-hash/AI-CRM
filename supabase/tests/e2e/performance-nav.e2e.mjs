@@ -62,11 +62,11 @@ await mk('salesLead', sa.id, { email: 'sales.lead@amuwa.com', fullName: 'Sana Sa
 
 // ---------------------------------------------------------------- the work: a task and a daily report waiting for each Team Lead
 const aiTask = await api(people.aiLead.id, 'POST', '/ai-studio/tasks', { projectId: projects['AI CRM'], assigneeId: people.aiMember.id, title: 'Build the login screen', dueDate: today });
-const aiReport = await api(people.aiMember.id, 'POST', '/ai-studio/reports', { projectId: projects['AI CRM'], taskId: aiTask.id, reportDate: today, workCompleted: 'Built the login form layout', pendingWork: 'Error messages', submit: true });
+const aiReport = await api(people.aiMember.id, 'POST', '/ai-studio/reports', { projectId: projects['AI CRM'], taskId: aiTask.id, reportDate: today, workCompleted: 'Built the login form layout with the email field, the password field and the error states', pendingWork: 'Error messages', submit: true });
 for (const tag of ['intl', 'res']) {
   const [task] = await q(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, due_date) values ($1, $2, 'Call the new resellers', $3, $4, current_date + 3) returning id`,
     [people[`${tag}Dept`].id, people[`${tag}Team`].id, people[`${tag}Lead`].id, people[`${tag}Member`].id]);
-  await api(people[`${tag}Member`].id, 'POST', '/task-reports', { taskId: task.id, reportDate: today, workCompleted: 'Called the first five resellers', progress: 40, pendingWork: 'Five more calls' });
+  await api(people[`${tag}Member`].id, 'POST', '/task-reports', { taskId: task.id, reportDate: today, workCompleted: 'Called the first five resellers on the list and noted who wants a demo next week', progress: 40, pendingWork: 'Five more calls' });
 }
 
 // ---------------------------------------------------------------- the browser
@@ -128,15 +128,18 @@ for (const D of DEPTS) {
     await tl.getByTestId('person-ai-reports').getByRole('button', { name: 'Open' }).first().click();
     await tl.getByRole('button', { name: 'Edit report' }).click();
     await wait(tl, '[data-testid="ai-report-lead-edit"]', 'AI Studio Team Lead: Edit report opens the correction form');
-    await tl.locator('#ai-le-workCompleted').fill('Built the login form layout and the password field');
+    await tl.locator('#ai-le-workCompleted').fill('Built the login form layout and the password field with its checks');
     await tl.locator('#ai-le-reason').fill('Added the password field you also finished');
     await tl.getByRole('button', { name: 'Save changes' }).click();
     await waitText(tl, /Edited by the Team Lead/, 'AI Studio Team Lead: the edit is saved and shown in the approval history');
     const [edited] = await q(`select work_completed, status from ai_studio_daily_reports where id = $1`, [aiReport.id]);
-    expect(edited.work_completed === 'Built the login form layout and the password field' && edited.status === 'PENDING_TL_APPROVAL', 'AI Studio Team Lead: the database holds the corrected report, still waiting for the Team Lead', edited);
-    await tl.getByRole('button', { name: 'Approve and send to the Department Head' }).click();
+    expect(edited.work_completed === 'Built the login form layout and the password field with its checks' && edited.status === 'PENDING_TL_APPROVAL', 'AI Studio Team Lead: the database holds the corrected report, still waiting for the Team Lead', edited);
+    // "Approve (sent to HR and the Department Head)" since the HR step was added: the button by its test id
+    await tl.getByTestId('ai-report-approve').click();
     await tl.waitForTimeout(800);
-    expect((await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0].status === 'PENDING_DH_APPROVAL', 'AI Studio Team Lead: the report is approved (sent to the Department Head)');
+    // since 20270308000100_report_hierarchy.sql the Team Lead's approval is the member report's approval (APPROVED, sent to HR)
+    const approved = (await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0];
+    expect(approved.status === 'APPROVED', 'AI Studio Team Lead: the report is approved (sent to HR and the Department Head)', approved);
     await tl.keyboard.press('Escape');
     await tl.getByRole('button', { name: 'Close' }).last().click().catch(() => undefined);
   } else {
@@ -206,10 +209,11 @@ for (const D of DEPTS) {
   await tm.context().close();
 }
 
-// the general (Sales) Team Lead dashboard keeps its entry
+// the Sales Team Lead (pull request 1.3): Performance Management is the Team performance tab of Team
 const sl = await login(people.salesLead.email);
-expect((await navLabels(sl)).includes('Performance Management'), 'Sales Team Lead: Performance Management is in the side panel');
-await nav(sl, 'Performance Management');
+expect((await navLabels(sl)).includes('Team'), 'Sales Team Lead: Team is in the side panel', await navLabels(sl));
+await nav(sl, 'Team');
+await sl.getByRole('tablist', { name: 'Team sections' }).getByRole('tab', { name: 'Team performance', exact: true }).click();
 await wait(sl, '[data-testid="performance-approvals"]', 'Sales Team Lead: it opens the page');
 await sl.context().close();
 
