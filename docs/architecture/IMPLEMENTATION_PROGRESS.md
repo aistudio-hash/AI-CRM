@@ -297,3 +297,16 @@ Until it runs, the calls list keeps the bug; the leads list is fixed by the code
 
 Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
 to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.
+
+## AI Studio developer management initiative (separate from the batches above)
+
+A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
+Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, audit findings (AS-01 to AS-13) and its own progress log are in
+[`AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md`](AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md) (§1 decisions, §33 current state).
+
+| | |
+| --- | --- |
+| Phase | 0 (read-only audit and plan) done, 6 December 2026; documentation only, no code, no migration, no test run |
+| Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
+| Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
+| Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
