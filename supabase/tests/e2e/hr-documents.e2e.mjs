@@ -2,7 +2,7 @@
 //   an HR Admin Head picks an employee, sees the HR record's details, edits what may be edited, sees the server's PDF, generates it, downloads
 //   it and finds it again; the NDA works the same way; an employee who has not left is blocked; the Offer Letter is filled from the record, its
 //   wording can be edited for one letter, and a new master template version changes new letters but never one already issued; the sidebar's
-//   Employee Letters section opens each letter.
+//   Letters section opens each letter.
 // See supabase/tests/e2e/README.md. Passwords come from E2E_PASSWORDS (made up by the runner); nothing is stored.
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
@@ -295,9 +295,9 @@ await off2.getByLabel('Reporting to *').fill('Team Leader');
 await waitPreview(p, x => x.text.includes('Regards,AmuwaCorporation,') && x.text.includes('AnitaWorking'), 'a new letter with version 2');
 await expect(/Master template v2/.test(await off2.innerText()), 'a new letter starts from version 2');
 
-// ---- the sidebar: Employee Letters
+// ---- the sidebar: Letters (the HR menu's sections since project 4.6: People, Recruitment, Letters, Reports, Help)
 const side = p.locator('#app-sidebar');
-await expect(/Employee Letters/i.test(await side.innerText()), 'the HR menu has an Employee Letters section');
+await expect(await side.getByRole('button', { name: /^Letters$/ }).count() === 1, 'the HR menu has a Letters section');
 await side.getByRole('button', { name: 'Experience Letter', exact: true }).click();
 await p.locator('[data-testid="hr-doc-studio-EXPERIENCE"]').waitFor({ timeout: 20000 }).catch(() => fail('Experience Letter in the menu did not open the letter'));
 await side.getByRole('button', { name: 'NDA Letter', exact: true }).click();
