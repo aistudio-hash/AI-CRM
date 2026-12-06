@@ -10,7 +10,7 @@ import { MILESTONE_STATUS_LABEL, SPRINT_STATUS_LABEL } from './planText';
 import { dateText } from './ui';
 
 /**
- * Phase 4a (20270413000100): the task's milestone and sprint in the task window. Everyone who opens the task reads them; the planners
+ * Phase 4a (20270414000900): the task's milestone and sprint in the task window. Everyone who opens the task reads them; the planners
  * (the Managing Director, the Department Head, the project's lead) choose them here. The database answers null before the migration:
  * then nothing is shown. An unexpected answer shows nothing rather than breaking the window.
  */

@@ -11,17 +11,17 @@
 --    the backlog's unassigned items.
 --  * Assigning (ai_studio_backlog_assign) takes it out of Backlog to Assigned with the rules of ai_studio_task_assign, unchanged (who may
 --    give whom a task, cross-team, on the project), the same history, audit and notices.
---  * ai_studio_task_reassign (20270412000400) refuses an item nobody has: it is given from the backlog instead (else it would stay in Backlog).
+--  * ai_studio_task_reassign (20270414000300) refuses an item nobody has: it is given from the backlog instead (else it would stay in Backlog).
 --  * private.ai_studio_task_row reads an empty assignee (a left join): every list built on it shows the item as "Not assigned". Readers
 --    that join the assignee themselves (global search, performance, weekly statistics) leave it out: it is nobody's work yet.
---  * The board (20270413000200) says who may add to the backlog, and its person filter can ask for "not assigned".
+--  * The board (20270414001000) says who may add to the backlog, and its person filter can ask for "not assigned".
 -- No data is changed or deleted. The code works before this migration runs (the API answers that the backlog is not switched on) and the
 -- migration with the old code (the old code never makes a task without an assignee). Safe to run twice.
 --
 -- Rollback (only while no task is without an assignee): drop function if exists public.ai_studio_backlog_add(jsonb),
 --   public.ai_studio_backlog_assign(uuid, uuid, integer); drop trigger if exists ai_studio_tasks_backlog_assignee on public.ai_studio_tasks;
 --   alter table public.ai_studio_tasks drop constraint if exists ai_studio_tasks_assignee_backlog, alter column assignee_id set not null;
---   then run the earlier definitions of the helpers again (20270105000100, 20270221000100, 20270412000400, 20270412000600, 20270413000200).
+--   then run the earlier definitions of the helpers again (20270105000100, 20270221000100, 20270414000300, 20270414000500, 20270414001000).
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -94,7 +94,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.ai_studio_can_edit_task(public.ai_studio_tasks) from public, anon, authenticated;
 
--- 20270412000400, the same change of `<>` (an item nobody has has no moves: private.ai_studio_next_stages gives none in Backlog)
+-- 20270414000300, the same change of `<>` (an item nobody has has no moves: private.ai_studio_next_stages gives none in Backlog)
 create or replace function private.ai_studio_is_approver(t public.ai_studio_tasks)
 returns boolean language sql stable security definer set search_path = '' as $$
   select coalesce(case private.ai_studio_role()
@@ -106,7 +106,7 @@ returns boolean language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function private.ai_studio_is_approver(public.ai_studio_tasks) from public, anon, authenticated;
 
--- 20270412000600's row, the assignee read with a left join (an item nobody has: assigneeId and assigneeName null)
+-- 20270414000500's row, the assignee read with a left join (an item nobody has: assigneeId and assigneeName null)
 create or replace function private.ai_studio_task_row(t public.ai_studio_tasks)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -282,7 +282,7 @@ end $$;
 revoke all on function public.ai_studio_backlog_assign(uuid, uuid, integer) from public, anon;
 grant execute on function public.ai_studio_backlog_assign(uuid, uuid, integer) to authenticated;
 
--- 20270412000400's reassign, unchanged but for an item nobody has (it would stay in Backlog with an assignee, and be told as a reassignment)
+-- 20270414000300's reassign, unchanged but for an item nobody has (it would stay in Backlog with an assignee, and be told as a reassignment)
 create or replace function public.ai_studio_task_reassign(p_task uuid, p_assignee uuid, p_reason text, p_expected_version integer default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -303,7 +303,7 @@ begin
     raise exception 'NOT_FOUND: Task not found.' using errcode = 'P0001';
   end if;
   if t.status = 'COMPLETED' then raise exception 'CONFLICT: A completed task cannot be reassigned.' using errcode = 'P0001'; end if;
-  -- 20270413000400: an item nobody has is given from the backlog (ai_studio_backlog_assign: it leaves Backlog, the person is told of a new task)
+  -- 20270414001200: an item nobody has is given from the backlog (ai_studio_backlog_assign: it leaves Backlog, the person is told of a new task)
   if t.assignee_id is null then
     raise exception 'CONFLICT: Nobody has this task yet. Give it from the backlog.' using errcode = 'P0001';
   end if;
@@ -361,7 +361,7 @@ revoke all on function public.ai_studio_task_reassign(uuid, uuid, text, integer)
 grant execute on function public.ai_studio_task_reassign(uuid, uuid, text, integer) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 4. The board (20270413000200): an item nobody has on its card, who may add to the backlog, "not assigned" as a person filter
+-- 4. The board (20270414001000): an item nobody has on its card, who may add to the backlog, "not assigned" as a person filter
 -- ---------------------------------------------------------------------------
 create or replace function private.ai_studio_board_card(t public.ai_studio_tasks)
 returns jsonb language sql stable security definer set search_path = '' as $$
@@ -376,7 +376,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'blocked', exists (select 1 from public.ai_studio_task_blockers b where b.task_id = t.id and b.resolved_at is null),
     -- the moves are the task window's: only for the people who may move it (a helper on the task reads the card, moves nothing)
     'nextStages', case when private.ai_studio_can_see_task(t) then private.ai_studio_next_stages(t) else '[]'::jsonb end,
-    -- 20270413000400: an item nobody has is assigned, not moved
+    -- 20270414001200: an item nobody has is assigned, not moved
     'canAssign', t.assignee_id is null and private.ai_studio_can_edit_task(t))
 $$;
 revoke all on function private.ai_studio_board_card(public.ai_studio_tasks) from public, anon;
@@ -453,7 +453,7 @@ begin
     )
     select jsonb_build_object(
       'projectId', pr.id, 'projectName', pr.name, 'projectStatus', pr.status,
-      -- 20270413000400: who may add to this project's backlog (ai_studio_backlog_add checks it again)
+      -- 20270414001200: who may add to this project's backlog (ai_studio_backlog_add checks it again)
       'canAddBacklog', pr.status = 'ACTIVE' and (v_role in ('ADMIN', 'HEAD') or private.ai_studio_backlog_lead(pr.id)),
       'columns', (select jsonb_agg(jsonb_build_object(
                     'key', c.col, 'label', c.label,

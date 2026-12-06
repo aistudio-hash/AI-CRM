@@ -1,7 +1,7 @@
 import type { AiStudioCapacity, AiStudioCapacityPerson, AiStudioLoad } from '../../../shared/contracts';
 
 /**
- * Phase 4c (20270413000300): the words of the workload card. The numbers are the database's (ai_studio_capacity); this only says them.
+ * Phase 4c (20270414001100): the words of the workload card. The numbers are the database's (ai_studio_capacity); this only says them.
  * The load is never judged from task counts: with fewer than 70% of the tasks due estimated it says so instead.
  */
 export const WORKLOAD_WINDOWS = [

@@ -18,7 +18,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { PRIORITY_LABELS, PriorityBadge, dateText, useLoad } from './ui';
 
 /**
- * Phase 4b (20270413000200): a project's board. Seven columns over the task's stage; the cards are the tasks the reader may open (the
+ * Phase 4b (20270414001000): a project's board. Seven columns over the task's stage; the cards are the tasks the reader may open (the
  * others are counted). A card moves with "Move to" (phone, keyboard) or by dragging it on a wide screen; both make the task window's
  * move (ai_studio_task_move), which the database checks again: the version the board loaded, who may make that move, a reason where
  * one is needed. A drop the reader may not make changes nothing and says why. Before the migration the board says it is not switched on.
@@ -68,7 +68,7 @@ const BoardCard: React.FC<{
           </select>
         </label>
       )}
-      {/* 20270413000400: an item nobody has is given to a person, not moved */}
+      {/* 20270414001200: an item nobody has is given to a person, not moved */}
       {card.canAssign && (
         <button type="button" className={`${ghostBtn} mt-2 w-full !py-1 text-xs`} disabled={busy} onClick={onAssign} data-testid="board-assign">Give to…</button>
       )}

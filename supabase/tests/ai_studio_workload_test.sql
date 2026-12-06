@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 4c (migration 20270413000300): workload and capacity.
+-- AI Studio developer management, Phase 4c (migration 20270414001100): workload and capacity.
 --  - who sees whom: a member themselves, a Team Lead their team, the Managing Director everyone of AI Studio;
 --  - the counts of open work (by stage, overdue, blocked, on hold), never completed or cancelled tasks;
 --  - remaining effort = estimate × (1 − progress) of the tasks due in the window; tasks without an estimate counted, never guessed;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 4c: workload and capacity'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000300_ai_studio_workload.sql
-\i supabase/migrations/20270413000300_ai_studio_workload.sql
+\i supabase/migrations/20270414001100_ai_studio_workload.sql
+\i supabase/migrations/20270414001100_ai_studio_workload.sql
 
 delete from ai_studio_tasks where title like 'WL %';
 delete from leave_requests where employee_id in (select id from test.users where name like 'wl\_%');

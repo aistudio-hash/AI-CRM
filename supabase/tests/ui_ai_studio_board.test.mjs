@@ -1,4 +1,4 @@
-// Browser test of AI Studio's project board (Phase 4b, 20270413000200): the columns and their counts, the filters sent as the query,
+// Browser test of AI Studio's project board (Phase 4b, 20270414001000): the columns and their counts, the filters sent as the query,
 // moving a card with "Move to" (and the reason a move back needs), dragging on a wide screen (a drop the reader may not make changes
 // nothing), one column at a time on a phone, "Show more", a move refused because the board was stale, and the board before the migration.
 // The API is a fake: the cards, the moves each reader may make and every rule are the database's (supabase/tests/ai_studio_board_test.sql).

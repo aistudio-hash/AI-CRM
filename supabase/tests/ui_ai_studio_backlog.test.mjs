@@ -1,4 +1,4 @@
-// Browser test of AI Studio's backlog on the project board (Phase 4d, 20270413000400, D13): an item nobody has ("Not assigned", no "Move to"),
+// Browser test of AI Studio's backlog on the project board (Phase 4d, 20270414001200, D13): an item nobody has ("Not assigned", no "Move to"),
 // adding one (no person asked for, a request key, the same key on a retry), giving it to a person (only the people the database offers, with
 // the version the board loaded, a stale board refused), the "Not assigned" filter, and a reader who may do neither. The API is a fake: who may
 // add, give and see is the database's (supabase/tests/ai_studio_backlog_test.sql).

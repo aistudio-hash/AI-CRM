@@ -124,13 +124,15 @@ export const AiStudioDashboard: React.FC = () => {
   ]);
   const displayName = profile?.fullName || user?.name || 'AI Studio';
   const key = `${page}-${nonce}`;
-  // (Phase 1b) phones and tablets: four pages and More (docs/MOBILE_UI_GUIDELINES.md "Bottom tabs"); the Department Head keeps the menu only
-  const bottomTabs = who === 'HEAD' ? undefined : [
+  // (Phase 1b) phones and tablets: staging's five-tab phone bar (docs/MOBILE_UI_GUIDELINES.md "Phone tab bar"); the hamburger keeps the whole
+  // menu. The Department Head keeps the menu only.
+  const mobileTabs = who === 'HEAD' ? undefined : [
     { id: 'overview', label: 'Home', icon: Home },
     { id: 'my-tasks', label: 'Tasks', icon: ListTodo },
     who === 'LEAD' ? { id: 'projects', label: 'Projects', icon: ClipboardList } : { id: 'raise-issue', label: 'Issues', icon: ISSUES_NAV.icon },
-    { id: 'daily-report', label: 'Reports', icon: FileText, badge: who === 'LEAD' ? waiting : 0 }
-  ];
+    { id: 'daily-report', label: 'Reports', icon: FileText, badge: who === 'LEAD' ? waiting : 0 },
+    { id: CHAT_NAV.id, label: 'Chat', icon: CHAT_NAV.icon, badge: chatUnread }
+  ].map(t => ({ ...t, active: page === t.id }));
   const homeGo = (p: 'my-tasks' | 'daily-report' | 'raise-issue' | 'weekly-report' | 'projects', status?: string) => go(p === 'weekly-report' && who !== 'LEAD' ? 'daily-report' : p, { status });
 
   return (
@@ -158,7 +160,7 @@ export const AiStudioDashboard: React.FC = () => {
       }
       wide
       flush={page === 'chat'}
-      bottomTabs={bottomTabs}
+      mobileTabs={mobileTabs}
     >
       {page === 'overview' && (who === 'HEAD'
         ? <AiStudioOverviewPage go={p => go(p === 'reports' ? 'daily-report' : p)} />

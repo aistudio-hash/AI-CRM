@@ -3,7 +3,7 @@ import type { DevBugSla, DevBugSlaBrief } from '../../../shared/contracts';
 import { bugWhen } from './bugUi';
 import { SLA_TARGET_LABEL, SLA_TONE_CLASS, slaMinutes, slaReplyBadge } from './ticketSlaText';
 
-/** The reply clock on a row of the team's list (20270412000900); nothing before the migration or for old tickets */
+/** The reply clock on a row of the team's list (20270414000800); nothing before the migration or for old tickets */
 export const SlaBadge: React.FC<{ sla?: DevBugSlaBrief | null }> = ({ sla }) => {
   const b = slaReplyBadge(sla);
   if (!b) return null;

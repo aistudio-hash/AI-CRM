@@ -815,6 +815,8 @@ const MainAppContent: React.FC = () => {
               </div>
             )
           ) : null}
+          {/* room under the page for HR's phone tab bar (--tabbar-h is 0 on a desktop or while the bar is hidden) */}
+          {currentDeptId === 'hr' && showSidebar && <div aria-hidden="true" className="lg:hidden" style={{ height: 'var(--tabbar-h, 0px)' }} />}
         </main>
       </div>
 
