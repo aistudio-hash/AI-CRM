@@ -17892,9 +17892,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === count && r.json.data.items.some((i: { id: string }) => i.id === task),
     'AI Studio command centre API: the list is as long as its count and holds the overdue Urgent task', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=TICKETS');
-  check(r.status === 400, 'AI Studio command centre API: no ticket list (D8)', r);
+  check(r.status === 422, 'AI Studio command centre API: no ticket list (D8)', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=BLOCKED&limit=51');
-  check(r.status === 400, 'AI Studio command centre API: at most 50 at a time', r);
+  check(r.status === 422, 'AI Studio command centre API: at most 50 at a time', r);
   r = await api('ail1', 'GET', '/ai-studio/command-centre');
   check(r.status === 403, 'AI Studio command centre API: not a Team Lead', r);
   r = await api('aim1', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH');
