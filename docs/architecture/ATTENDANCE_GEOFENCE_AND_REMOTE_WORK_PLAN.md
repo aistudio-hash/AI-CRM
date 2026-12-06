@@ -1,7 +1,7 @@
 # Attendance: office geofence, work from home, hybrid and field duty — audit and plan
 
-Status: **PLAN, nothing implemented.** Written 6 December 2026 from a read-only audit of `staging` at `2ceb773`. No migration, setting,
-deployment or production record was touched. Every statement below is marked:
+Status: **PLAN; phase 2 (office register, mode OFF) built on branch `claude/attendance-offices`, see §27.** Written 6 December 2026 from a
+read-only audit of `staging` at `2ceb773`. No migration, setting, deployment or production record was touched. Every statement below is marked:
 
 * **[verified]** read in the code or the latest migration (file and line given);
 * **[decision]** proposed here, to be confirmed by the owner (§24 lists the questions);
@@ -350,11 +350,13 @@ radius, max_uncertainty), `enforcement`, `remote_location_verification` and `sco
 Let `d` = distance to the **nearest** allowed office, `a` = reported accuracy, `R` = `radius_m` (100) and `U` = `max_uncertainty_m`
 (50).
 
+The conditions are tested **in this order** (built in `private.geofence_verdict`, migration 20270411000100, and `src/lib/officeGeo.ts`):
+
 | Verdict | Condition | Meaning |
 | --- | --- | --- |
-| `WITHIN` | `a ≤ U` **and** `d + a ≤ R` | Even at the edge of the uncertainty circle you are inside. The exact boundary (`d + a = R`) passes. |
-| `OUTSIDE` | `d − a > R` | Even giving you the full uncertainty, you are outside. |
+| `OUTSIDE` | `d − a > R` | Even giving you the full uncertainty, you are outside. Checked first, so a reading that is far away **and** imprecise (d = 300, a = 80) is `OUTSIDE`, not `LOW_ACCURACY`. |
 | `LOW_ACCURACY` | `a > U` | Too imprecise to decide (for example a laptop on Wi-Fi at 80 m). |
+| `WITHIN` | `d + a ≤ R` (and `a ≤ U`, from the row above) | Even at the edge of the uncertainty circle you are inside. The exact boundary (`d + a = R`) passes. |
 | `UNCERTAIN` | Otherwise | The uncertainty circle crosses the boundary (for example `d` = 70, `a` = 40: anywhere from 30 m to 110 m). |
 
 Examples with R = 100 and U = 50:
@@ -366,6 +368,7 @@ Examples with R = 100 and U = 50:
 | 60 | 45 | UNCERTAIN |
 | 160 | 30 | OUTSIDE |
 | 10 | 65 | LOW_ACCURACY |
+| 300 | 80 | OUTSIDE |
 
 * The 100 m boundary **never stretches** to absorb poor GPS.
 * Only `WITHIN` is accepted automatically.
@@ -791,6 +794,10 @@ optional. The existing `attendance_today` gains `mode`, `offices` (code, name, r
 `shared/validation.ts` → repository → RPC), the codebase convention for HR screens. Punches stay as direct RPCs, as now. Types are in
 one block in `shared/contracts.ts` under an "Attendance geofence" heading.
 
+**Changed in phase 2 [decision]:** the Offices tab calls its functions **directly** (`src/lib/officeLocations.ts`), like the rest of the
+attendance module, not through Hono routes. Its calls have few fields, every check is in the database function, and the API layer would
+only have duplicated the shapes. Revisit for the policy screens (phase 3), which have many fields.
+
 ---
 
 ## 21. Role and permission matrix [decision]
@@ -854,6 +861,17 @@ An out-of-scope id returns `NOT_FOUND`.
 ---
 
 ## 24. Questions for the owner (answers change the build)
+
+**Answered 6 December 2026 (owner):**
+
+* **Q1:** "you can put the co-ordinates". Ulwe and Pune are seeded from public map listings that agree with each other (within about 30 m
+  and 15 m), **waiting for confirmation and switched off**. A second person must confirm each pin, on site or on the map, before an office
+  can be switched on. Who captures or confirms on site is still open.
+* **Q2:** "go with 100 m and 50 m". Radius 100 m, maximum uncertainty 50 m; preferred accuracy 30 m.
+* **Q3:** "we have a finger scan biometric setup in the office and idk about its connectivity". Device make, model and connection remain
+  **[unknown]**; phase 11 waits for them.
+
+Q4 to Q11 below are still open.
 
 1. **Offices:** confirm that ULWE and PUNE are the only offices now, and **who will capture the pins on site** at each office. (No
    coordinates are entered until then.)
@@ -946,14 +964,17 @@ An out-of-scope id returns `NOT_FOUND`.
 | Phase | State | Pull request | Notes |
 | --- | --- | --- | --- |
 | 1. Audit and plan | **Done** (this document) | — | Read-only. Nothing executed against any database |
-| 2–12 | Not started | — | Waiting for the owner's answers to §24 |
+| 2. Office register (mode OFF) | **Built, in review** | branch `claude/attendance-offices` | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
+| 3–12 | Not started | — | Phase 3 (policies) waits for §24 Q4 |
 
 **Validated facts a later agent can rely on** (re-check the latest migration before changing anything):
 * The punch write path is direct RPC. The only write functions are `attendance_punch_in`, `attendance_punch_out` (also used by
   `attendance_punch_out_confirmed`), `attendance_correction_decide`, `record_biometric_punch` (biometric time only) and
   `hr_record_punch` (RM / biometric time only).
-* No office, distance or work-arrangement data exists before this plan.
+* Before phase 2, no office, distance or work-arrangement data existed. Phase 2 adds `office_locations`, `office_location_history` and
+  `attendance_settings.geofence_mode` (`OFF`); nothing reads them in the punch path yet.
 * No payroll reads attendance.
 * `hr_attendance_register` already reserves a `geofence` field (null).
 
-**Exact next step:** get the answers to §24 Q1–Q3. Then build Phase 2 (offices, mode OFF) on a new branch from `staging`.
+**Exact next step:** after phase 2 is merged and its migration run, someone confirms the Ulwe and Pune pins (Attendance → Offices). Get
+§24 Q4 (who sets policies) and build phase 3 (employee policies) on a new branch from `staging`.
