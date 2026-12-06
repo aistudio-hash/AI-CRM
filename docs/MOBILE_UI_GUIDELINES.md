@@ -197,22 +197,22 @@ colour, sidebar and accent, plus for a dark theme its page, card and solid-fill 
 * **Adding a theme.** Add it to both `THEMES` lists, check every dashboard in it (light: text readable on white; dark: no white
   surfaces), and keep the status colours (green, amber, red, sky for Cold leads) readable.
 
-## Bottom tabs (2026-12, AI Studio Phase 1b)
+## Phone tab bar and workspace tabs (December 2026)
 
-A staff dashboard may add a bottom tab bar for phones and tablets. It is **opt-in**: `DashboardShell` shows it only when the dashboard passes
-`bottomTabs`; every other dashboard is unchanged. First used by the AI Studio Team Member and Team Lead dashboards.
+Staff dashboards are moving to one menu model (`src/components/layout/roleNav.ts`, design
+`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md`). A dashboard that adopts it gets:
 
-* **Five items, always.** Up to four of the dashboard's own pages, chosen for daily use, plus **More** as the fifth, which opens the usual menu
-  (everything else stays there). Never put a rarely used page in the bar, and never make a sixth item.
-* **Below 1024 px only** (`lg:hidden`). On a desktop the side panel is the navigation.
-* **The current page is marked** (`aria-current="page"`, blue text on a light blue background). A badge shows a number waiting (99+ above 99).
-* **Touch targets:** every item at least 52 px tall (the general 44 px rule, with room for the label); labels are one short word.
-* **Safe area:** the bar pads the bottom by `env(safe-area-inset-bottom)`, and the page gets extra bottom padding (`max-lg:!pb-24`) so its last
-  card is never under the bar.
-* **Hidden while typing:** the bar disappears while a text field, text area or select has the focus, and while the on-screen keyboard is open
-  (`html[data-kbd='1']`), so it never covers the field being filled.
-* **Not on full-screen pages** (`flush`, the Chat page), which manage their own bottom edge.
-* The bar is a second `<nav aria-label="Quick navigation">`. Tests that read the side panel's entries select
-  `nav:not([aria-label="Quick navigation"]) button`.
+* **A five-tab bar** at the bottom of the screen below 1024 px: pass `mobileTabs` (exactly five: id, label, icon, active, optional badge) to
+  `DashboardShell`. The shell draws `MobileTabBar` (icon and short label, 44 px targets, `env(safe-area-inset-bottom)`), leaves room
+  under the last row of every page, and hides the bar while the on-screen keyboard is open (`useKeyboardOpen`, the chat's rule) or any
+  element with `aria-modal="true"` is open, so a form's or a dialog's buttons are never covered. Full-height pages (the chat) measure the
+  bar themselves. The bar sets `--tabbar-h` on the page; other fixed things at the bottom (the test-site banner) sit above it.
+* **Tabs inside a workspace**: `WorkspaceTabs` (role `tablist`, arrow keys, scrolls inside itself on a phone, never the page). Each tab is
+  a page with its own address (`/…/demos/scheduled`), so Back, links and notifications open the right tab.
+* The hamburger drawer stays and shows the whole menu.
 
-Checked by `supabase/tests/ui_ai_studio_home.test.mjs` at 390 and 320 px (and its absence at 1280 px and in a dashboard that does not ask for it).
+Checked by `supabase/tests/ui_mobile_tab_bar.test.mjs` (360, 320 and 1280 px; keyboard; dialog; last row) and, per dashboard, its own
+navigation test (`ui_ba_navigation.test.mjs`).
+
+The AI Studio Team Member and Team Lead dashboards (Phase 1b) use this bar: Home, Tasks, Projects (a Team Lead) or Raise an Issue (a Team
+Member), Reports and Chat. Checked by `supabase/tests/ui_ai_studio_home.test.mjs` at 390 and 320 px.

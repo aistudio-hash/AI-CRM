@@ -30,8 +30,8 @@ export function EnvironmentBanner() {
   if (!text) return null;
   return (
     <div role="status" aria-label="Test environment"
-      className="pointer-events-none fixed bottom-2 left-1/2 z-[9999] max-w-[95vw] -translate-x-1/2 truncate rounded-full border border-amber-300 bg-amber-100/95 px-3 py-1 text-[11px] font-semibold text-amber-900 shadow-sm"
-      style={{ paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}>
+      className="pointer-events-none fixed left-1/2 z-[9999] max-w-[95vw] -translate-x-1/2 truncate rounded-full border border-amber-300 bg-amber-100/95 px-3 py-1 text-[11px] font-semibold text-amber-900 shadow-sm"
+      style={{ bottom: 'calc(var(--tabbar-h, 0px) + 0.5rem)', paddingBottom: 'max(0.25rem, env(safe-area-inset-bottom))' }}>
       <span className="sm:hidden">TEST ENVIRONMENT</span>
       <span className="hidden sm:inline">{text}</span>
     </div>

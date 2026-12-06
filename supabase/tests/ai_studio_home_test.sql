@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 1b (migration 20270412000200): the Home page of a Team Member and a Team Lead (ai_studio_home).
+-- AI Studio developer management, Phase 1b (migration 20270414000100): the Home page of a Team Member and a Team Lead (ai_studio_home).
 --  - the counts and the five-item lists are the caller's own tasks only;
 --  - "Next up" follows the stated rule (overdue, due today, priority, in progress, progress, deadline, age) and says why; on-hold work is never next;
 --  - the daily report and own-ticket figures;
@@ -11,8 +11,8 @@
 \echo '--- AI Studio Phase 1b: Home'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000200_ai_studio_home.sql
-\i supabase/migrations/20270412000200_ai_studio_home.sql
+\i supabase/migrations/20270414000100_ai_studio_home.sql
+\i supabase/migrations/20270414000100_ai_studio_home.sql
 
 delete from dev_bugs where title like 'AHM %';
 delete from ai_studio_tasks where title like 'AHM %';

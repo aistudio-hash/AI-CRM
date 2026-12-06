@@ -21,6 +21,7 @@ import { Pipeline } from './Pipeline';
 import { Reports } from './Reports';
 import { Vacancies } from './Vacancies';
 import { useLoad } from './ui';
+import { RECRUITER_PHONE_TABS } from './recruiterNav';
 
 export type RecruiterPage = 'dashboard' | 'vacancies' | 'applications' | 'pipeline' | 'calls' | 'interviews' | 'assessments' | 'decisions' | 'reports' | 'settings' | 'chat' | 'notifications';
 export interface RecruiterTarget { applicationId?: string; vacancyId?: string; stage?: RecruiterQuery['stage'] }
@@ -106,6 +107,7 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
       groups={groups}
       active={route.page}
       onSelect={id => go(id as RecruiterPage)}
+      mobileTabs={RECRUITER_PHONE_TABS.map(t => ({ ...t, active: route.page === t.id, badge: badgeOf(t.id) }))}
       user={{ name: displayName, role: c?.isLeadership ? 'HR leadership' : c?.isAssistant ? 'HR Assistant' : 'HR Recruiter' }}
       onSignOut={() => void logout()}
       topLeft={<div className="hidden lg:block text-sm text-slate-500" title={profile?.email}>{profile?.department?.name || 'HR'} · Recruitment</div>}

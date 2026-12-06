@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 2c (migration 20270412000500): the people on a task, its checklist, blockers and notes.
+-- AI Studio developer management, Phase 2c (migration 20270414000400): the people on a task, its checklist, blockers and notes.
 --  - the Team Lead who gave the task adds a contributor, a code reviewer and a QA reviewer, under the rules of giving a task; nobody reviews or
 --    tests their own task, the QA reviewer is not a contributor (D4); the assignee and other members cannot add people;
 --  - a person on a task opens it (by its address too) and finds it under "Tasks I help on"; the task lists are unchanged for them;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 2c: people on a task, checklist, blockers, notes'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000500_ai_studio_task_work.sql
-\i supabase/migrations/20270412000500_ai_studio_task_work.sql
+\i supabase/migrations/20270414000400_ai_studio_task_work.sql
+\i supabase/migrations/20270414000400_ai_studio_task_work.sql
 
 delete from ai_studio_tasks where title like 'TW %';
 delete from ai_studio_project_members where project_id in (select id from ai_studio_projects where name like 'TW %');

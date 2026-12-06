@@ -194,3 +194,9 @@ in its menu. It opens the same HR Recruiter workspace at `/hr-recruiter/dashboar
 recruit. The Candidate Portal and its APIs are untouched.
 
 Tests: `supabase/tests/hr_assistant_recruitment_test.sql`.
+
+## Phone tabs (project 4 of the dashboard simplification)
+
+On a phone the Recruiter has five tabs: Home · Calls · Candidates · Interviews · Reports (`src/components/hr-recruiter/recruiterNav.ts`).
+Each opens its own address. The desktop menu is unchanged, as the approved proposal says
+(`docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`). Tests: `consultant_nav.test.ts` and `ui_role_menus.test.mjs`.
