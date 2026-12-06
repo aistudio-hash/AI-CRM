@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft
 } from 'lucide-react';
 
 /**
@@ -20,7 +20,9 @@ export type WorkspaceId =
   // Telecaller (pull request 1.2)
   | 'calling-lists' | 'my-leads' | 'my-performance'
   // managers (pull requests 1.3, 1.4)
-  | 'lead-assignment' | 'team-tasks' | 'team' | 'reports' | 'sales-settings';
+  | 'lead-assignment' | 'team-tasks' | 'team' | 'reports' | 'sales-settings'
+  // Support (pull request 1.4)
+  | 'support-desk' | 'billing' | 'client-handover';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -54,5 +56,8 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   'team-tasks': { label: 'Team tasks', segment: 'team-tasks', icon: ClipboardCheck },
   team: { label: 'Team', segment: 'team', icon: UsersRound },
   reports: { label: 'Reports', segment: 'reports', icon: TrendingUp },
-  'sales-settings': { label: 'Sales settings', segment: 'sales-settings', icon: SlidersHorizontal }
+  'sales-settings': { label: 'Sales settings', segment: 'sales-settings', icon: SlidersHorizontal },
+  'support-desk': { label: 'Support desk', segment: 'support-desk', icon: Headset },
+  billing: { label: 'Billing and renewals', segment: 'billing', icon: Wallet },
+  'client-handover': { label: 'Client handover', segment: 'client-handover', icon: ArrowRightLeft }
 };
