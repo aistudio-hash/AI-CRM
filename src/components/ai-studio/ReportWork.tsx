@@ -3,6 +3,7 @@ import { ExternalLink, GitBranch } from 'lucide-react';
 import type { AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioReportWorkTask } from '../../../shared/contracts';
 import { TaskStatusBadge, dateText, dateTimeText } from './ui';
 import { Paged } from '../common/Paged';
+import { entryHeading, kindsText } from './reportEntryText';
 
 /**
  * The work of a consolidated daily report (20270219000100), read straight from the tasks' history: nothing here is typed again or copied.
@@ -42,7 +43,7 @@ export const WorkEntries: React.FC<{ entries: AiStudioReportWorkEntry[]; showDat
     {rows.map(e => (
       <li key={e.id} className="border-l-2 border-slate-200 pl-3">
         <div className="text-xs text-slate-500">
-          {showDate ? dateTimeText(e.at) : timeText(e.at)} · {e.status === 'COMPLETED' ? 'Completed' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'} · {e.progress}%
+          {showDate ? dateTimeText(e.at) : timeText(e.at)} · <span data-testid="work-entry-kind">{entryHeading(e)}</span>
         </div>
         {e.note ? <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{e.note}</p> : <p className="text-sm text-slate-400">No note</p>}
       </li>
@@ -126,14 +127,18 @@ export const ReportWorkView: React.FC<{ work: AiStudioReportWorkTask[]; frozen?:
 
 export const WorkSummary: React.FC<{ s: AiStudioReportWorkSummary }> = ({ s }) => {
   const items: [string, number][] = [['Projects', s.projects], ['Tasks', s.tasks], ['Completed', s.completed], ['In progress', s.inProgress], ['Cross-team', s.crossTeam], ['Work updates', s.updates], ['Linked resources', s.links]];
+  const kinds = kindsText(s);
   return (
-    <dl className="grid grid-cols-3 sm:grid-cols-7 gap-2" data-testid="report-summary">
-      {items.map(([k, v]) => (
-        <div key={k} className="rounded-lg border border-slate-200 px-2.5 py-2">
-          <dt className="text-[11px] text-slate-500">{k}</dt>
-          <dd className="text-base font-extrabold text-slate-900">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-1.5">
+      <dl className="grid grid-cols-3 sm:grid-cols-7 gap-2" data-testid="report-summary">
+        {items.map(([k, v]) => (
+          <div key={k} className="rounded-lg border border-slate-200 px-2.5 py-2">
+            <dt className="text-[11px] text-slate-500">{k}</dt>
+            <dd className="text-base font-extrabold text-slate-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {kinds && <p className="text-xs text-slate-600" data-testid="report-summary-kinds">Work updates: {kinds}</p>}
+    </div>
   );
 };
