@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 export const OPEN_AI_STUDIO_EVENT = 'crm:open-ai-studio';
 /**
  * A task or a report (a notification, a search result) opens it; a project (a search result) opens the Projects page; 'releases' (the
- * command centre, 20270414002600) opens the Projects page on that project's releases (id: the project).
+ * command centre, 20270415002600) opens the Projects page on that project's releases (id: the project).
  */
 export interface OpenAiStudioDetail { kind: 'task' | 'report' | 'project' | 'weekly' | 'releases'; id?: string }
 let pending: OpenAiStudioDetail | null = null;

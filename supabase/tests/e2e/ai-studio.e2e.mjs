@@ -88,7 +88,7 @@ expect(EXISTING.every(l => saNav.includes(l)), 'every Super Admin workspace is t
 expect(saNav.filter(l => l === 'AI Studio').length === 1, 'AI Studio is one entry of the Super Admin menu', saNav);
 await root.screenshot({ path: `${OUT}/ai-studio-superadmin-dashboard.png`, fullPage: true });
 await nav(root, 'AI Studio');
-// 20270414002600: the workspace opens on the Engineering Command Centre; the Overview is the next entry
+// 20270415002600: the workspace opens on the Engineering Command Centre; the Overview is the next entry
 await waitText(root, /Engineering Command Centre/, 'AI Studio opens its own management workspace, on the command centre');
 const wsNav = await navLabels(root);
 expect(['Command Centre', 'Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
@@ -255,7 +255,7 @@ await waitText(l1, /Nikita NoLead/, 'the Team Lead sees it in Team Member Report
 const mem = await login('ai.m1@amuwa.com');
 const memNav = await navLabels(mem);
 expect(memNav.slice(0, 2).join('|') === 'Attendance|Meeting Request' && aiPart(memNav).startsWith('Home|My Tasks|Projects|Daily Report|My Performance|Raise an Issue'),
-  'the Team Member menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report, My Performance (20270414002500, D12)', memNav);
+  'the Team Member menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report, My Performance (20270415002500, D12)', memNav);
 expect(!memNav.includes('Weekly Report') && !memNav.includes('Performance Management'), 'the Team Member has no Weekly Report or Performance Management (the Team Lead\'s)', memNav);
 expect(!memNav.some(l => SALES_ONLY.includes(l)), 'and neither has Sales-specific entries');
 expect(!memNav.includes('Team Member Reports'), 'Team Member Reports is not a sidebar entry: it is a tab inside Daily Report');

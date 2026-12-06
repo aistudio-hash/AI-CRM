@@ -126,7 +126,7 @@ export class AiStudioRepository {
       p_task: id, p_stage: i.stage, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
     });
   }
-  /** 20270414002300 (D14): cancel with a reason (the task's editors; the database decides), with the version and a request key. */
+  /** 20270415002300 (D14): cancel with a reason (the task's editors; the database decides), with the version and a request key. */
   async cancelTask(id: string, i: AiStudioTaskCancelInput): Promise<AiStudioTask & { duplicate?: boolean }> {
     const { data, error } = await this.db.rpc('ai_studio_task_cancel', {
       p_task: id, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
@@ -134,7 +134,7 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
     return unwrap({ data, error }) as AiStudioTask & { duplicate?: boolean };
   }
-  /** 20270414002300: back to the stage it had before it was cancelled. */
+  /** 20270415002300: back to the stage it had before it was cancelled. */
   async restoreTask(id: string, i: AiStudioTaskRestoreInput): Promise<AiStudioTask> {
     const { data, error } = await this.db.rpc('ai_studio_task_restore', { p_task: id, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
@@ -168,7 +168,7 @@ export class AiStudioRepository {
   addTaskNote(id: string, i: AiStudioTaskNoteInput) {
     return this.rpc<AiStudioTaskNoteSaved>('ai_studio_task_note', { p_task: id, p_note: i.note, p_client_request_id: i.clientRequestId ?? null });
   }
-  /** 20270414002800: the handover at the end of a work session. */
+  /** 20270415002800: the handover at the end of a work session. */
   async addHandover(id: string, i: AiStudioHandoverInput): Promise<AiStudioHandoverSaved> {
     const { clientRequestId, ...handover } = i;
     const { data, error } = await this.db.rpc('ai_studio_task_handover', { p_task: id, p_handover: handover, p_client_request_id: clientRequestId ?? null });
@@ -260,7 +260,7 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
     return unwrap({ data, error }) as AiStudioTaskSignoff;
   }
-  /** 20270414001700: a project's releases; null before the migration (the screen says releases are not switched on). */
+  /** 20270415001700: a project's releases; null before the migration (the screen says releases are not switched on). */
   async releases(projectId: string): Promise<AiStudioProjectReleases | null> {
     const { data, error } = await this.db.rpc('ai_studio_releases', { p_project: projectId });
     if (error && isMissingFunction(error)) return null;
@@ -349,14 +349,13 @@ export class AiStudioRepository {
   // ---- the consolidated daily report (20270219000100): the database builds it from the task history and checks every id ----
   dailyReportOptions(date: string) { return this.rpc<AiStudioDailyReportOptions>('ai_studio_daily_report_options', { p_date: date }); }
   dailyReportPreview(date: string, taskIds: string[]) { return this.rpc<AiStudioDailyReportPreview>('ai_studio_daily_report_preview', { p_date: date, p_tasks: taskIds }); }
-  /** 20270414002200: a work summary for a period; null before that migration is run (the screen says so). */
-  /** 20270414002400 (D7): the scorecard policies; null before that migration is run. */
+  /** 20270415002400 (D7): the scorecard policies; null before that migration is run. */
   async scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> {
     const { data, error } = await this.db.rpc('ai_studio_scorecard_policies');
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioScorecardPolicies;
   }
-  /** 20270414002400: the Managing Director changes the draft (the database decides). */
+  /** 20270415002400: the Managing Director changes the draft (the database decides). */
   async saveScorecardDraft(i: AiStudioScorecardDraftInput): Promise<AiStudioScorecardPolicy> {
     const { data, error } = await this.db.rpc('ai_studio_scorecard_policy_save', {
       p_weights: i.weights, p_team_target: i.teamTarget, p_note: i.note ?? null, p_expected_revision: i.expectedRevision ?? null
@@ -364,37 +363,37 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The scorecard is not switched on yet. Ask the administrator to run the AI Studio scorecard migration.');
     return unwrap({ data, error }) as AiStudioScorecardPolicy;
   }
-  /** 20270414002400: the current score next to the draft's, per member in the reader's scope; null before that migration is run. */
+  /** 20270415002400: the current score next to the draft's, per member in the reader's scope; null before that migration is run. */
   async scorecardPreview(q: AiStudioScorecardPreviewQuery): Promise<AiStudioScorecardPreview | null> {
     const { data, error } = await this.db.rpc('ai_studio_scorecard_preview', { p_from: q.from, p_to: q.to, p_lead: q.leadId ?? null, p_version: q.version ?? null });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioScorecardPreview;
   }
-  /** 20270414002500 (D12): an AI Studio Team Member's own approved performance records; null before that migration is run. */
+  /** 20270415002500 (D12): an AI Studio Team Member's own approved performance records; null before that migration is run. */
   async myPerformance(): Promise<AiStudioMyPerformance | null> {
     const { data, error } = await this.db.rpc('ai_studio_my_performance');
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioMyPerformance;
   }
-  /** 20270414002500: acknowledge one, or ask for a correction (the database checks it is the caller's own approved record). */
+  /** 20270415002500: acknowledge one, or ask for a correction (the database checks it is the caller's own approved record). */
   async answerPerformance(id: string, i: AiStudioPerformanceAnswerInput): Promise<AiStudioPerformanceAnswered> {
     const { data, error } = await this.db.rpc('ai_studio_performance_acknowledge', { p_record: id, p_decision: i.decision, p_remarks: i.remarks ?? null, p_version: i.version ?? null });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'My Performance is not switched on yet. Ask the administrator to run the AI Studio My Performance migration.');
     return unwrap({ data, error }) as AiStudioPerformanceAnswered;
   }
-  /** 20270414002600 (plan §24, D8): the Managing Director's command centre; null before that migration is run. */
+  /** 20270415002600 (plan §24, D8): the Managing Director's command centre; null before that migration is run. */
   async commandCentre(): Promise<AiStudioCommandCentre | null> {
     const { data, error } = await this.db.rpc('ai_studio_command_centre');
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioCommandCentre;
   }
-  /** 20270414002600: one attention list, a page at a time; null before that migration is run. */
+  /** 20270415002600: one attention list, a page at a time; null before that migration is run. */
   async attention(q: AiStudioAttentionQuery): Promise<AiStudioAttentionPage | null> {
     const { data, error } = await this.db.rpc('ai_studio_attention', { p_kind: q.kind, p_offset: q.offset, p_limit: q.limit });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioAttentionPage;
   }
-  /** 20270414002700 (9b): a project's view and a person's view; null before that migration is run. */
+  /** 20270415002700 (9b): a project's view and a person's view; null before that migration is run. */
   async projectView(id: string): Promise<AiStudioProjectView | null> {
     const { data, error } = await this.db.rpc('ai_studio_project_view', { p_project: id });
     if (error && isMissingFunction(error)) return null;
@@ -405,6 +404,7 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioPersonView;
   }
+  /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
     const { data, error } = await this.db.rpc('ai_studio_work_summary_period', { p_scope: q.scope, p_id: q.id ?? null, p_from: q.from, p_to: q.to });
     if (error && isMissingFunction(error)) return null;

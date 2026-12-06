@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 8a (migration 20270414002300): cancelled tasks (plan §9.1, §9.2; D14).
+-- AI Studio developer management, Phase 8a (migration 20270415002300): cancelled tasks (plan §9.1, §9.2; D14).
 --  - who cancels (the person who gave the task, the assignee's Team Lead, the Department Head, the Managing Director; never the assignee,
 --    another Team Lead or a member) and restores; a reason; not a completed task, one with open subtasks or one in an undeployed release;
 --  - what it does: the status and stage, the history line, the audit entry, who is told (the assignee, the giver, the dependants);
@@ -14,8 +14,8 @@
 \echo '--- AI Studio Phase 8a: cancelled tasks'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002300_ai_studio_cancelled_tasks.sql
-\i supabase/migrations/20270414002300_ai_studio_cancelled_tasks.sql
+\i supabase/migrations/20270415002300_ai_studio_cancelled_tasks.sql
+\i supabase/migrations/20270415002300_ai_studio_cancelled_tasks.sql
 
 delete from ai_studio_releases where project_id in (select id from ai_studio_projects where name like 'CX %');
 delete from ai_studio_tasks where title like 'CX %' and parent_task_id is not null;

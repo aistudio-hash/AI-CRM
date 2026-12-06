@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 9b (migration 20270414002700): the project view and the person view of the command centre
+-- AI Studio developer management, Phase 9b (migration 20270415002700): the project view and the person view of the command centre
 -- (plan §24; D8).
 --  - the Managing Director reads a project: its people, open tasks by stage, overdue and blocked ones, tasks waiting on others,
 --    milestones, releases, and its tickets as numbers only (D8); cancelled tasks counted apart and listed nowhere;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 9b: project and person views'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002700_ai_studio_views.sql
-\i supabase/migrations/20270414002700_ai_studio_views.sql
+\i supabase/migrations/20270415002700_ai_studio_views.sql
+\i supabase/migrations/20270415002700_ai_studio_views.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from performance_records where subject_id in (select id from profiles where email like 'vw.%@example.com');

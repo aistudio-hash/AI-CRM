@@ -1,4 +1,4 @@
-// Browser test of the daily report in AI Studio, Phase 7b (20270414002000): the form offers a task of someone else the person recorded work on
+// Browser test of the daily report in AI Studio, Phase 7b (20270415002000): the form offers a task of someone else the person recorded work on
 // that day, marked "Helping" with whose task it is; a report's work shows it the same way and its summary says how many tasks the person helped
 // on; an answer from before the migration (no "helping") is drawn as before. The API is a fake: what may be picked, and which entries are the
 // person's, is decided by the database (supabase/tests/ai_studio_report_helping_test.sql).

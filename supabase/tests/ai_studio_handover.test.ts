@@ -1,4 +1,4 @@
-// AI Studio Phase 10a (20270414002800, plan §25), without a database: the handover's checks (the same as the server's), what the form sends,
+// AI Studio Phase 10a (20270415002800, plan §25), without a database: the handover's checks (the same as the server's), what the form sends,
 // how a handover reads in the history, and the AI prompt made from a task. Who may leave one is the database's (ai_studio_handover_test.sql).
 import { aiStudioHandoverSchema } from '../../shared/validation.js';
 import type { AiStudioTaskDetail } from '../../shared/contracts.js';

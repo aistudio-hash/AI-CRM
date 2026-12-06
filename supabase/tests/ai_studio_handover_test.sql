@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 10a (migration 20270414002800): the session handover on a task (plan §25).
+-- AI Studio developer management, Phase 10a (migration 20270415002800): the session handover on a task (plan §25).
 --  - the assignee (or a contributor on the task) leaves a handover: a HANDOVER entry of the history with its structured fields;
 --  - a summary and the next step are required; unknown fields, too long text and links that are not http(s) are refused;
 --  - the same request key again is done once; the assignee is told when someone else leaves one;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 10a: session handover'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002800_ai_studio_handover.sql
-\i supabase/migrations/20270414002800_ai_studio_handover.sql
+\i supabase/migrations/20270415002800_ai_studio_handover.sql
+\i supabase/migrations/20270415002800_ai_studio_handover.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from ai_studio_tasks where title like 'HO %';

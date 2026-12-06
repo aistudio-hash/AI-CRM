@@ -1386,7 +1386,7 @@ export const aiStudioController = {
   submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
   // 20270414001600: the QA decision, the completion and the definition of done
-  // 20270414001700: release records
+  // 20270415001700: release records
   releases: (async ctx => ok(await svc(ctx).aiStudio.releases(ctx.params.id))) as Handler,
   createRelease: (async ctx => { const r = await svc(ctx).aiStudio.createRelease(ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   updateRelease: (async ctx => ok(await svc(ctx).aiStudio.updateRelease(ctx.params.id, ctx.req.body))) as Handler,
@@ -1443,16 +1443,16 @@ export const aiStudioController = {
   assignees: (async ctx => ok(await svc(ctx).aiStudio.assignees(ctx.params.id))) as Handler,
   dailyReportOptions: (async ctx => ok(await svc(ctx).aiStudio.dailyReportOptions(ctx.req.query))) as Handler,
   dailyReportPreview: (async ctx => ok(await svc(ctx).aiStudio.dailyReportPreview(ctx.req.body))) as Handler,
-  // 20270414002200: work summaries for a period
+  // 20270415002200: work summaries for a period
   workSummary: (async ctx => ok(await svc(ctx).aiStudio.workSummary(ctx.req.query))) as Handler,
-  // 20270414002400 (D7): the draft scorecard
+  // 20270415002400 (D7): the draft scorecard
   scorecardPolicies: (async ctx => ok(await svc(ctx).aiStudio.scorecardPolicies())) as Handler,
   saveScorecardDraft: (async ctx => ok(await svc(ctx).aiStudio.saveScorecardDraft(ctx.req.body))) as Handler,
   scorecardPreview: (async ctx => ok(await svc(ctx).aiStudio.scorecardPreview(ctx.req.query))) as Handler,
-  // 20270414002500 (D12): My Performance
+  // 20270415002500 (D12): My Performance
   myPerformance: (async ctx => ok(await svc(ctx).aiStudio.myPerformance())) as Handler,
   answerPerformance: (async ctx => ok(await svc(ctx).aiStudio.answerPerformance(ctx.params.id, ctx.req.body))) as Handler,
-  // 20270414002600: the Managing Director's command centre
+  // 20270415002600: the Managing Director's command centre
   commandCentre: (async ctx => ok(await svc(ctx).aiStudio.commandCentre())) as Handler,
   attention: (async ctx => ok(await svc(ctx).aiStudio.attention(ctx.req.query))) as Handler,
   projectView: (async ctx => ok(await svc(ctx).aiStudio.projectView(ctx.params.id))) as Handler,

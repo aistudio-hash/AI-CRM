@@ -5307,7 +5307,7 @@ export const aiStudioCompletionDecisionSchema = z.object({
 export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (the database checks everything again)
+// AI Studio Phase 6a (migration 20270415001700): release records (the database checks everything again)
 // ---------------------------------------------------------------------------
 /** POST /ai-studio/releases (create: projectId) and PATCH /ai-studio/releases/:id (change: expectedVersion) */
 export const aiStudioReleaseSchema = z.object({
@@ -5345,7 +5345,7 @@ export const aiStudioReleaseEventSchema = z.object({
 });
 export type AiStudioReleaseEventInput = z.infer<typeof aiStudioReleaseEventSchema>;
 
-// AI Studio Phase 7d (migration 20270414002200): work summaries for a period (read-only; the database decides who may read whose)
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (read-only; the database decides who may read whose)
 /** GET /ai-studio/work-summaries?scope=PERSON|TEAM|PROJECT&id=&from=&to= : a person, a Team Lead's team or a project, at most 93 days */
 export const AI_STUDIO_SUMMARY_SCOPES = ['PERSON', 'TEAM', 'PROJECT'] as const;
 const summaryDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');
@@ -5361,7 +5361,7 @@ export const aiStudioWorkSummaryQuerySchema = z.object({
 export type AiStudioWorkSummaryQuery = z.infer<typeof aiStudioWorkSummaryQuerySchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 8a: cancelling a task with a reason, and restoring it (20270414002300, D14). The database decides who may.
+// AI Studio developer management, Phase 8a: cancelling a task with a reason, and restoring it (20270415002300, D14). The database decides who may.
 // ---------------------------------------------------------------------------
 export const aiStudioTaskCancelSchema = z
   .object({
@@ -5380,7 +5380,7 @@ export const aiStudioTaskRestoreSchema = z
 export type AiStudioTaskRestoreInput = z.infer<typeof aiStudioTaskRestoreSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 8b: the draft scorecard policy (20270414002400, D7). Only the Managing Director changes it (the
+// AI Studio developer management, Phase 8b: the draft scorecard policy (20270415002400, D7). Only the Managing Director changes it (the
 // database decides); the preview reads a period of at most 93 days.
 // ---------------------------------------------------------------------------
 const scorecardWeight = z.coerce.number({ invalid_type_error: 'Each weight is a whole number from 0 to 100.' })
@@ -5409,7 +5409,7 @@ export const aiStudioScorecardPreviewQuerySchema = z
 export type AiStudioScorecardPreviewQuery = z.infer<typeof aiStudioScorecardPreviewQuerySchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 8c: a Team Member's answer to their own approved performance record (20270414002500, D12).
+// AI Studio developer management, Phase 8c: a Team Member's answer to their own approved performance record (20270415002500, D12).
 // ---------------------------------------------------------------------------
 export const aiStudioPerformanceAnswerSchema = z
   .object({
@@ -5423,7 +5423,7 @@ export const aiStudioPerformanceAnswerSchema = z
 export type AiStudioPerformanceAnswerInput = z.infer<typeof aiStudioPerformanceAnswerSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 9a: one attention list of the command centre, a page at a time (20270414002600).
+// AI Studio developer management, Phase 9a: one attention list of the command centre, a page at a time (20270415002600).
 // ---------------------------------------------------------------------------
 export const aiStudioAttentionQuerySchema = z
   .object({
@@ -5436,7 +5436,7 @@ export const aiStudioAttentionQuerySchema = z
 export type AiStudioAttentionQuery = z.infer<typeof aiStudioAttentionQuerySchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 10a: the handover at the end of a work session on a task (20270414002800, plan §25).
+// AI Studio developer management, Phase 10a: the handover at the end of a work session on a task (20270415002800, plan §25).
 // What was done and what is next, never a private reasoning transcript: only these fields are accepted (here and in the database).
 // ---------------------------------------------------------------------------
 const aiStudioHandoverText = (max: number, label: string) =>
