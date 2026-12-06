@@ -142,7 +142,7 @@ select test.check(test.tebegin(test.terun('TE Feature', 'te_qa')) is not null, '
 
 \echo '   a finished task'
 reset role;
-update ai_studio_tasks set dev_stage = 'CANCELLED' where title = 'TE Closed';
+update ai_studio_tasks set status = 'CANCELLED', dev_stage = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Not needed any more' where title = 'TE Closed';
 set role authenticated;
 select test.login('te_mem');
 select test.must_fail(format($$select test.tebegin(%L)$$, test.terun('TE Closed', 'te_mem')), 'no file is added to a result of a finished task', 'CONFLICT');
