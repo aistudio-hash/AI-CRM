@@ -35,7 +35,7 @@ interfaces 1.1 creates and change code 1.1 touches.
   `staging` after 1.0 is merged, or from 1.0's branch if it is not yet). Pull requests into `staging`, never `main` (`AGENTS.md` §1).
 - `git fetch origin staging && git merge origin/staging` right before every push (`AGENTS.md` §2).
 - Migration name: a timestamp later than every file in `origin/staging` and `origin/main` `supabase/migrations/` at push time (today the
-  latest is `20270409000100`): `20270410000100_ba_handover_business_associates_only.sql` unless a later one has landed.
+  latest is `20270409000100`): `20270411000100_ba_handover_business_associates_only.sql` unless a later one has landed.
 - Migration rules (`AGENTS.md` §3): idempotent, runs pasted as one script, no temporary tables, `security definer` + `set search_path = ''`,
   errors as `FORBIDDEN:` / `NOT_FOUND:` / `VALIDATION_ERROR:`, `revoke all … from public, anon` + `grant execute … to authenticated` after
   each public function. Copy the **latest** definition of every function you change and change only what the task says.
@@ -68,7 +68,7 @@ interfaces 1.1 creates and change code 1.1 touches.
 ### Task 1: Migration and SQL tests
 
 **Files:**
-- Create: `supabase/migrations/20270410000100_ba_handover_business_associates_only.sql`
+- Create: `supabase/migrations/20270411000100_ba_handover_business_associates_only.sql`
 - Create: `supabase/tests/ba_handover_eligible_test.sql`
 - Modify: `supabase/tests/run.sh` (one line for the new test, before the `staging_migrations.sh` line)
 - Modify: `supabase/tests/business_associate_test.sql` (the section `a Sales member works as a Business Associate (migration 20261127000100)`, lines ~283–315)
@@ -152,7 +152,7 @@ Run: `npm run test:db` (or, with the test database up, the single `psql` line ab
 Keep its structure and every refusal. Change: the Telecaller's hand-over to `tm_a` must now **fail** (`'Business Associate'`); insert the
 'Member Handover' contact for `tm_a` directly as `reset role` (an existing hand-over from before the rule) and keep every following check
 that the Sales member works it and others cannot; the Department Head's reassign to `tm_s2` must now **fail**, and a reassign to `ba_b`
-succeeds. Section heading becomes `a Sales member keeps the hand-overs they already hold, and receives no new ones (20270410000100)`.
+succeeds. Section heading becomes `a Sales member keeps the hand-overs they already hold, and receives no new ones (20270411000100)`.
 
 - [ ] **Step 5: Run the SQL tests**
 
@@ -163,14 +163,14 @@ name it in the pull request.
 - [ ] **Step 6: Commit**
 
 ```bash
-git add supabase/migrations/20270410000100_ba_handover_business_associates_only.sql supabase/tests/ba_handover_eligible_test.sql supabase/tests/run.sh supabase/tests/business_associate_test.sql
+git add supabase/migrations/20270411000100_ba_handover_business_associates_only.sql supabase/tests/ba_handover_eligible_test.sql supabase/tests/run.sh supabase/tests/business_associate_test.sql
 git commit   # "Hand-overs go to Business Associates only" + what/why + attribution lines
 ```
 
 ### Task 2: API for held hand-overs
 
 **Files:**
-- Modify: `shared/contracts.ts` (one block "Hand-overs held by Sales Executives (20270410000100)" after `BaAssignee`, line ~4430)
+- Modify: `shared/contracts.ts` (one block "Hand-overs held by Sales Executives (20270411000100)" after `BaAssignee`, line ~4430)
 - Modify: `server/repositories/BusinessAssociateRepository.ts`, `server/services/BusinessAssociateService.ts`, `server/controllers/index.ts` (next to `ba.reassign`, line ~1087), `server/routes.ts` (next to `/ba/contacts/:id/reassign`, line ~1053)
 - Modify: `src/lib/api/endpoints.ts` (`businessAssociateApi`, line ~854)
 - Test: `supabase/tests/api_integration.test.ts` (one `{ … }` block before the final `console.log`)
@@ -211,7 +211,7 @@ git commit   # "Hand-overs go to Business Associates only" + what/why + attribut
 
 - [ ] **Step 1:** Write the sections; mark the two spec corrections (top of this plan) in the plan doc.
 - [ ] **Step 2:** Run all checks (Global Constraints). Expected: all pass; record counts.
-- [ ] **Step 3:** Merge `origin/staging`, push `claude/nav-1-0-ba-handover`, open the pull request into `staging` with: what and why, **migration to run: `20270410000100_ba_handover_business_associates_only.sql`** (testing database first), that nothing changes until it is run, the checks with results, what was not tested (a real Sales Executive account on the test site).
+- [ ] **Step 3:** Merge `origin/staging`, push `claude/nav-1-0-ba-handover`, open the pull request into `staging` with: what and why, **migration to run: `20270411000100_ba_handover_business_associates_only.sql`** (testing database first), that nothing changes until it is run, the checks with results, what was not tested (a real Sales Executive account on the test site).
 
 ---
 
