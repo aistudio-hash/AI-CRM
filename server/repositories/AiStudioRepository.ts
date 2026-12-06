@@ -13,13 +13,16 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
-  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery } from '../../shared/validation.js';
+  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery,
+  AiStudioTaskCancelInput, AiStudioTaskRestoreInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
 const isMissingFunction = (error: { code?: string; message?: string }) => error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '');
 
 const RELEASES_OFF = 'Releases are not switched on yet. Ask the administrator to run the AI Studio releases migration.';
+
+const CANCEL_OFF = 'Cancelling tasks is not switched on yet. Ask the administrator to run the AI Studio cancelled tasks migration.';
 
 type ProjectSaved = Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>;
 
@@ -119,6 +122,20 @@ export class AiStudioRepository {
     return this.rpc<AiStudioTask & { duplicate?: boolean }>('ai_studio_task_move', {
       p_task: id, p_stage: i.stage, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
     });
+  }
+  /** 20270414002300 (D14): cancel with a reason (the task's editors; the database decides), with the version and a request key. */
+  async cancelTask(id: string, i: AiStudioTaskCancelInput): Promise<AiStudioTask & { duplicate?: boolean }> {
+    const { data, error } = await this.db.rpc('ai_studio_task_cancel', {
+      p_task: id, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
+    return unwrap({ data, error }) as AiStudioTask & { duplicate?: boolean };
+  }
+  /** 20270414002300: back to the stage it had before it was cancelled. */
+  async restoreTask(id: string, i: AiStudioTaskRestoreInput): Promise<AiStudioTask> {
+    const { data, error } = await this.db.rpc('ai_studio_task_restore', { p_task: id, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
+    return unwrap({ data, error }) as AiStudioTask;
   }
   /** 20270414000300: to another person, with a reason (the rules of giving a task). */
   reassignTask(id: string, i: AiStudioTaskReassignInput) {

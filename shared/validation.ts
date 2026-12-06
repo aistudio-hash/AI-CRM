@@ -5359,3 +5359,22 @@ export const aiStudioWorkSummaryQuerySchema = z.object({
   .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A summary covers at most 93 days.', path: ['to'] })
   .refine(q => q.scope !== 'PROJECT' || !!q.id, { message: 'Choose the project.', path: ['id'] });
 export type AiStudioWorkSummaryQuery = z.infer<typeof aiStudioWorkSummaryQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8a: cancelling a task with a reason, and restoring it (20270414002300, D14). The database decides who may.
+// ---------------------------------------------------------------------------
+export const aiStudioTaskCancelSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Say why the task is cancelled (3 to 1000 characters).').max(1000, 'Say why the task is cancelled (3 to 1000 characters).'),
+    expectedVersion: z.coerce.number().int().min(1).optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioTaskCancelInput = z.infer<typeof aiStudioTaskCancelSchema>;
+export const aiStudioTaskRestoreSchema = z
+  .object({
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(1000, 'The note can have at most 1000 characters.').nullable().optional()),
+    expectedVersion: z.coerce.number().int().min(1).optional()
+  })
+  .strict();
+export type AiStudioTaskRestoreInput = z.infer<typeof aiStudioTaskRestoreSchema>;

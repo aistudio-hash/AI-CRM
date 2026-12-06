@@ -10,7 +10,7 @@ import type {
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
-  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
+  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTaskCancelSchema, aiStudioTaskRestoreSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
   aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
@@ -60,6 +60,9 @@ export class AiStudioService {
   /** null: the database has not run 20270414000200 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
   moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
+  // 20270414002300 (D14)
+  cancelTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.cancelTask(parse(uuidSchema, id), parse(aiStudioTaskCancelSchema, body)); }
+  restoreTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.restoreTask(parse(uuidSchema, id), parse(aiStudioTaskRestoreSchema, body ?? {})); }
   reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
   typeRules(): Promise<AiStudioTypeRule[] | null> { return this.repo.typeRules(); }
   saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {

@@ -28,6 +28,8 @@ import { TaskTickets } from './TaskTickets';
 import { TaskPlan } from './TaskPlan';
 import { TaskReview } from './TaskReview';
 import { TaskSignoff } from './TaskSignoff';
+import { CancelTaskForm, CancelledBanner } from './TaskCancel';
+import { cancelHistoryLabel } from './taskCancelText';
 import { TaskTests } from './TaskTests';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
@@ -67,7 +69,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   const id = trail.length ? trail[trail.length - 1] : openedId;
   const { data: loaded, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
   const task = loaded && loaded.id === id ? loaded : null;
-  const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
+  const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign' | 'cancel'>('view');
   const [giving, setGiving] = useState(false);
   const openTask = (next: string) => { if (next !== id) { setTrail(t => [...t, next]); setMode('view'); } };
   const back = () => { setTrail(t => t.slice(0, -1)); setMode('view'); };
@@ -110,6 +112,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               <Info label="Employee's team">{task.assigneeTeam ?? '-'}{task.assigneeTeamAtAssignment && task.assigneeTeamAtAssignment !== task.assigneeTeam ? <span className="block text-xs text-slate-500">At assignment: {task.assigneeTeamAtAssignment}</span> : null}</Info>
             </div>
           ) : null}
+          {/* 20270414002300: a cancelled task says why, and who may restores it */}
+          {task.cancelled && mode === 'view' && <CancelledBanner task={task} onDone={changed} />}
           {/* 20270414000300: a typed task goes through its type's stages; the buttons are the moves the database allows this person now */}
           {task.devStage && task.stagePath ? (
             <div className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="task-stages">
@@ -140,7 +144,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'view' && <TaskTickets taskId={task.id} />}
           {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
-          {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
+          {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign || task.canCancel) && (
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
@@ -150,6 +154,8 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
                 : <button type="button" className={primaryBtn} onClick={() => setGiving(true)} data-testid="ai-task-give">Give to…</button>)}
               {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
+              {/* 20270414002300 (D14): a task that will not be done is cancelled with a reason; Delete stays for a task made by mistake */}
+              {task.canCancel && <button type="button" className={ghostBtn} onClick={() => setMode('cancel')} data-testid="ai-task-cancel">Cancel task</button>}
               {task.canDelete && (
                 <button type="button" className="inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-white px-3 py-2 text-sm font-semibold text-rose-700 hover:bg-rose-50 sm:ml-auto"
                   onClick={() => void remove()} data-testid="ai-task-delete">
@@ -162,6 +168,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'edit' && <EditForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'details' && <TaskDetailsForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'reassign' && <ReassignForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
+          {mode === 'cancel' && <CancelTaskForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {giving && <AssignBacklogDialog projectId={task.projectId} card={{ id: task.id, version: task.version ?? null, title: task.title, taskKey: task.taskKey ?? null }} onClose={() => setGiving(false)} onAssigned={() => { setGiving(false); workChanged(); }} />}
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">History</h3>
@@ -175,6 +182,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
                       : h.kind === 'CONTRIBUTION' ? 'Note'
                       : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
                       : h.kind === 'REOPENED' ? `Reopened · ${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`
+                      : h.kind === 'CANCELLED' ? cancelHistoryLabel(h.details, h.stageFrom, h.stageTo)
                       : h.kind === 'REASSIGNED' ? `Reassigned${h.details && typeof h.details.from === 'string' && typeof h.details.to === 'string' ? ` · ${h.details.from} → ${h.details.to}` : ''}`
                       : `${TASK_STATUS_LABELS[h.status]} · ${h.progress}%`}
                     <span className="font-normal text-slate-500"> · {h.authorName ?? 'Someone'} · {dateTimeText(h.createdAt)}</span>
@@ -419,7 +427,8 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
   { value: 'ASSIGNED', label: 'Assigned' },
   { value: 'IN_PROGRESS', label: 'In progress' },
   { value: 'ON_HOLD', label: 'On hold' },
-  { value: 'COMPLETED', label: 'Completed' }
+  { value: 'COMPLETED', label: 'Completed' },
+  { value: 'CANCELLED', label: 'Cancelled' }   // 20270414002300: left out of the other choices
 ];
 
 /**

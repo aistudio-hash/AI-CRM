@@ -15,12 +15,13 @@ import { errorMessage } from '../../lib/api/client';
 
 const chip = 'inline-flex px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap';
 
-export const TASK_STATUS_LABELS: Record<AiStudioTaskStatus, string> = { ASSIGNED: 'Assigned', IN_PROGRESS: 'In progress', ON_HOLD: 'On hold', COMPLETED: 'Completed' };
+export const TASK_STATUS_LABELS: Record<AiStudioTaskStatus, string> = { ASSIGNED: 'Assigned', IN_PROGRESS: 'In progress', ON_HOLD: 'On hold', COMPLETED: 'Completed', CANCELLED: 'Cancelled' };
 const TASK_STATUS_STYLE: Record<AiStudioTaskStatus, string> = {
   ASSIGNED: 'bg-slate-100 text-slate-700',
   IN_PROGRESS: 'bg-blue-50 text-blue-700',
   ON_HOLD: 'bg-amber-50 text-amber-700',
-  COMPLETED: 'bg-emerald-50 text-emerald-700'
+  COMPLETED: 'bg-emerald-50 text-emerald-700',
+  CANCELLED: 'bg-slate-200 text-slate-600 line-through'
 };
 export const TaskStatusBadge: React.FC<{ status: AiStudioTaskStatus }> = ({ status }) => <span className={`${chip} ${TASK_STATUS_STYLE[status]}`}>{TASK_STATUS_LABELS[status]}</span>;
 
