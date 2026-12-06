@@ -10,7 +10,7 @@ import { dateText, useLoad } from './ui';
 import { answerError, answerText, periodText, ratingWords } from './myPerformanceText';
 
 /**
- * Phase 8c (20270414002500, D12): an AI Studio Team Member's own approved performance records. They acknowledge each one, or ask for a
+ * Phase 8c (20270415002500, D12): an AI Studio Team Member's own approved performance records. They acknowledge each one, or ask for a
  * correction with remarks (their reviewer is told). The database shows only the caller's own approved records; other departments unchanged.
  */
 export const MyPerformance: React.FC = () => {

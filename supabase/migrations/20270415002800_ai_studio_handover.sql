@@ -3,10 +3,10 @@
 -- When a developer (or the AI agent they work with) stops part-way, they leave a handover on the task: a HANDOVER entry of the task's
 -- history (the kind exists since 20270414000300; nothing wrote it until now) with structured fields: the agent used, the plan, a summary,
 -- what is done, what is pending, the files, the decisions, the tests run and their results, the blockers, the next step and links.
--- It shows in the task's history and, as a "Handover", in the person's daily report (20270414001900 already reads that kind).
+-- It shows in the task's history and, as a "Handover", in the person's daily report (20270415001900 already reads that kind).
 --   * public.ai_studio_task_handover(task, handover, request key): by someone working on the task (private.ai_studio_can_work_on: the
 --     assignee, a contributor, reviewer or QA on it, or someone who may change it); not on a completed task (nor a cancelled one: the
---     guard of 20270414002300). A summary (10 to 2000 characters) and the next step (3 to 1000) are required; every other field is
+--     guard of 20270415002300). A summary (10 to 2000 characters) and the next step (3 to 1000) are required; every other field is
 --     optional and at most 2000 characters (the agent 100); at most 10 links (http or https). Nothing else is accepted. The same request
 --     key again returns the first one. The assignee is told when someone else leaves it.
 -- The prompt generator of §25 needs nothing from the database (it is filled in the browser from the task the reader already sees).

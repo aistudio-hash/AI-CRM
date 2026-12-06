@@ -32,7 +32,7 @@ export const KIND: Record<Kind, { label: string; one: string; icon: React.Elemen
   ai_studio_task: { label: 'AI Studio tasks', one: 'Task', icon: ClipboardList },
   ai_studio_project: { label: 'AI Studio projects', one: 'Project', icon: FolderKanban },
   ai_studio_report: { label: 'AI Studio daily reports', one: 'Daily report', icon: FileText },
-  // 20270414003000: the knowledge base, opened on its page (a document's address is never taken from search)
+  // 20270415003000: the knowledge base, opened on its page (a document's address is never taken from search)
   ai_studio_doc: { label: 'Knowledge base documents', one: 'Document', icon: BookOpen },
   ai_studio_learning: { label: 'Knowledge base learnings', one: 'Learning', icon: Lightbulb }
 };

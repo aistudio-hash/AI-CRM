@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 9a (migration 20270414002600): the Managing Director's command centre (plan §24; D8).
+-- AI Studio developer management, Phase 9a (migration 20270415002600): the Managing Director's command centre (plan §24; D8).
 --  - the Managing Director reads the department in numbers and the attention lists; tickets as counts only (D8);
 --  - every attention count is the size of its list, page by page;
 --  - each list holds what its rule says and nothing else (overdue High / Urgent, blocked > 2 working days, reviews and completions
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 9a: command centre'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002600_ai_studio_command_centre.sql
-\i supabase/migrations/20270414002600_ai_studio_command_centre.sql
+\i supabase/migrations/20270415002600_ai_studio_command_centre.sql
+\i supabase/migrations/20270415002600_ai_studio_command_centre.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'cc.%@example.com');

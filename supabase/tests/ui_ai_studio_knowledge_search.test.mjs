@@ -1,4 +1,4 @@
-// Browser test of the AI Studio knowledge base in the CRM's search, Phase 10c (20270414003000, plan §26): a document found by search opens the
+// Browser test of the AI Studio knowledge base in the CRM's search, Phase 10c (20270415003000, plan §26): a document found by search opens the
 // Knowledge Base on that one document (read again from the server by its id), with "Show all documents"; a learning opens on the Learnings tab
 // with its window open; a document that is gone says so; the page opened normally is as before. The API is a fake: what search finds, and for
 // whom, is the database's (ai_studio_knowledge_search_test.sql).

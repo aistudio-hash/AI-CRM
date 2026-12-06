@@ -2,13 +2,13 @@
 --
 --   * private.search_ai_studio_knowledge(query, words, limit): the knowledge base's documents and learnings that match every word of the search
 --     (title, description, path or address of a document; title, problem, solution, lessons of a learning), with the knowledge base's own
---     rules (20270414002900): only for AI Studio's people; an entry of a project only for the people who see that project; nothing archived.
+--     rules (20270415002900): only for AI Studio's people; an entry of a project only for the people who see that project; nothing archived.
 --     Anyone else gets nothing (not an error: global search is used by every department).
 --   * public.global_search: its latest definition (20270221000100_ai_studio_cross_team.sql) copied unchanged, with two groups added at the end:
 --     ai_studio_doc and ai_studio_learning. Every other group, its order and its checks are as before.
 -- Results carry a kind and an id only; the browser opens them on the Knowledge Base page (a document's address is never taken from search).
 --
--- Needs 20270414002900 (the two tables). Added: the helper. Redefined: global_search. Safe to run twice. No data is changed.
+-- Needs 20270415002900 (the two tables). Added: the helper. Redefined: global_search. Safe to run twice. No data is changed.
 -- Rollback: run global_search again from 20270221000100_ai_studio_cross_team.sql, then drop the helper.
 
 create or replace function private.search_ai_studio_knowledge(p_q text, p_tokens text[], p_limit integer)
@@ -170,7 +170,7 @@ begin
   v_not := private.search_notices(v_q, v_tokens, v_lim + 1);
   -- AI Studio tasks, projects and daily reports, with the AI Studio pages' own checks
   v_ai := private.search_ai_studio(v_q, v_tokens, v_lim + 1);
-  -- (20270414003000) the AI Studio knowledge base: documents and learnings, with the knowledge base's own checks
+  -- (20270415003000) the AI Studio knowledge base: documents and learnings, with the knowledge base's own checks
   v_kb := private.search_ai_studio_knowledge(v_q, v_tokens, v_lim + 1);
 
   return jsonb_build_object('query', v_q, 'groups', (

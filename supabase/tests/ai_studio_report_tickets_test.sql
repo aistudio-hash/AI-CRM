@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 7c (migration 20270414002100): the daily report includes the person's ticket work of the day
+-- AI Studio developer management, Phase 7c (migration 20270415002100): the daily report includes the person's ticket work of the day
 -- (plan §19; D1: the approval chain is unchanged; D8: the Managing Director reads counts only).
 --  - the person's own ticket progress updates of the day join the report: not other people's, not comments, not another day;
 --  - a reader on the Developers team reads the reference, the status and the person's note; any other reader only the counts;
@@ -13,9 +13,9 @@
 \echo '--- AI Studio Phase 7c: ticket work in the daily report'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002000_ai_studio_report_helping.sql
-\i supabase/migrations/20270414002100_ai_studio_report_tickets.sql
-\i supabase/migrations/20270414002100_ai_studio_report_tickets.sql
+\i supabase/migrations/20270415002000_ai_studio_report_helping.sql
+\i supabase/migrations/20270415002100_ai_studio_report_tickets.sql
+\i supabase/migrations/20270415002100_ai_studio_report_tickets.sql
 
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'rt.%@example.com');
 delete from dev_bugs where title like 'RT %';

@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 10b (migration 20270414002900): the knowledge base and learnings (plan §26).
+-- AI Studio developer management, Phase 10b (migration 20270415002900): the knowledge base and learnings (plan §26).
 --  - the seeded links to the repository's documents; a link is a web address or a repository path, never both, never neither;
 --  - anyone in AI Studio adds; the author changes or archives their own, a Team Lead or the Managing Director any; nothing is deleted;
 --  - an entry with a project only for the people who see that project; search and category filters; pages;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 10b: knowledge base and learnings'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002900_ai_studio_knowledge.sql
-\i supabase/migrations/20270414002900_ai_studio_knowledge.sql
+\i supabase/migrations/20270415002900_ai_studio_knowledge.sql
+\i supabase/migrations/20270415002900_ai_studio_knowledge.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from ai_studio_learnings where title like 'KN %';

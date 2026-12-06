@@ -17,7 +17,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { dateText, useLoad } from './ui';
 
 /**
- * Phase 10b (20270414002900, plan §26): the knowledge base (links to documents, not copies) and the learnings of AI Studio. Everyone in AI
+ * Phase 10b (20270415002900, plan §26): the knowledge base (links to documents, not copies) and the learnings of AI Studio. Everyone in AI
  * Studio reads it (an entry of a project only the people who see the project) and adds to it; the author changes or removes their own, a
  * Team Lead or the Managing Director any. Every button is the database's answer (canChange) and every change is checked there again.
  */
@@ -26,7 +26,7 @@ const smallBtn = 'inline-flex items-center gap-1 rounded-md border border-slate-
 const tabCls = (on: boolean) => `px-3 py-1.5 rounded-lg text-sm font-semibold ${on ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`;
 
 export const KnowledgeBase: React.FC = () => {
-  // (20270414003000) a learning found by the CRM's search opens on the Learnings tab
+  // (20270415003000) a learning found by the CRM's search opens on the Learnings tab
   const [tab, setTab] = useState<'links' | 'learnings'>(() => (peekPendingAiStudio('kb-learning') ? 'learnings' : 'links'));
   return (
     <div className="space-y-4" data-testid="knowledge-base">
@@ -90,7 +90,7 @@ const SearchBar: React.FC<{ label: string; onSearch: (q: string) => void; childr
 const LinksTab: React.FC = () => {
   const [q, setQ] = useState('');
   const [category, setCategory] = useState('');
-  // (20270414003000) a document found by the CRM's search: that one only (read again from the server, which checks it), until "Show all"
+  // (20270415003000) a document found by the CRM's search: that one only (read again from the server, which checks it), until "Show all"
   const found = usePendingAiStudio('kb-link');
   const [only, setOnly] = useState<string | null>(found);
   const list = usePaged<AiStudioKbLink>(offset => aiStudioApi.kbLinks({ q, category, offset, ...(only ? { id: only } : {}) }), [q, category, only]);
@@ -228,7 +228,7 @@ const LinkDialog: React.FC<{ link: AiStudioKbLink | null; onClose: () => void; o
 const LearningsTab: React.FC = () => {
   const [q, setQ] = useState('');
   const list = usePaged<AiStudioLearningSummary>(offset => aiStudioApi.learnings({ q, offset }), [q]);
-  // (20270414003000) a learning found by the CRM's search opens at once (its dialog reads it from the server, which checks it)
+  // (20270415003000) a learning found by the CRM's search opens at once (its dialog reads it from the server, which checks it)
   const found = usePendingAiStudio('kb-learning');
   const [open, setOpen] = useState<string | null>(found);
   const [writing, setWriting] = useState(false);

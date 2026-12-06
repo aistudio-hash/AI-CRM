@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 10c (migration 20270414003000): the knowledge base in the CRM's global search (plan §26).
+-- AI Studio developer management, Phase 10c (migration 20270415003000): the knowledge base in the CRM's global search (plan §26).
 --  - an AI Studio person finds the knowledge base's documents (title, description, path) and learnings (title, problem, solution, task key);
 --  - every word must match; a "%" or "_" in a word is taken literally;
 --  - an entry of a project only for the people who see that project; nothing archived;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 10c: the knowledge base in global search'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414003000_ai_studio_knowledge_search.sql
-\i supabase/migrations/20270414003000_ai_studio_knowledge_search.sql
+\i supabase/migrations/20270415003000_ai_studio_knowledge_search.sql
+\i supabase/migrations/20270415003000_ai_studio_knowledge_search.sql
 
 select set_config('ai_studio.task_cancel', 'on', false);
 delete from ai_studio_learnings where title like 'KS %';
