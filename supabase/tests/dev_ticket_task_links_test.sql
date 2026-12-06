@@ -1,5 +1,5 @@
 -- =============================================================================
--- Developer tickets and the AI Studio tasks that do the work (Phase 3b, migration 20270412000800, docs/BUG_SHARED_TRACKING.md).
+-- Developer tickets and the AI Studio tasks that do the work (Phase 3b, migration 20270414000700, docs/BUG_SHARED_TRACKING.md).
 --  - a developer links a ticket to a task they may open (by its ID), or creates the task from the ticket (AI Studio's own rules of giving
 --    a task); a task they may not open is "not found"; a duplicate, closed or rejected ticket takes no work;
 --  - the reporter reads "Work scheduled" / "done" only, never the task; the team reads each task (its title only if they may open it);
@@ -12,8 +12,8 @@
 \echo '--- Developer tickets and their tasks (Phase 3b)'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000800_dev_ticket_task_links.sql
-\i supabase/migrations/20270412000800_dev_ticket_task_links.sql
+\i supabase/migrations/20270414000700_dev_ticket_task_links.sql
+\i supabase/migrations/20270414000700_dev_ticket_task_links.sql
 -- own people, projects, tasks and tickets (removed first, so the file can be run again on the same database)
 delete from dev_bugs where title like 'TK %';
 delete from ai_studio_tasks where title like 'TK %';

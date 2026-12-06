@@ -1,4 +1,4 @@
-// Browser test of the developer tickets' reply targets (Phase 3c, 20270412000900): the clock on a row, every measure on the ticket, and the
+// Browser test of the developer tickets' reply targets (Phase 3c, 20270414000800): the clock on a row, every measure on the ticket, and the
 // settings card (the Managing Director edits it, a developer reads it, anyone else sees nothing), at desktop and phone width. The API is a fake:
 // who may read or change the targets, and every value, are checked by the database (supabase/tests/dev_ticket_sla_test.sql).
 import { createRequire } from 'node:module';

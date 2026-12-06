@@ -15,19 +15,19 @@ export class BugRepository {
   // an issue to the Developer Team with its category, priority and the affected department / employee (20270128000200)
   submit(i: { title: string; description: string; steps?: string | null; attachmentIds: string[]; clientRequestId: string; category: string; priority: string;
     affectedDepartmentId?: string | null; affectedEmployeeId?: string | null } & Partial<Record<(typeof TICKET_DETAILS)[number], string | null>>) {
-    // 20270412000700: the optional details, sent only when given (a database without that migration ignores keys it does not read)
+    // 20270414000600: the optional details, sent only when given (a database without that migration ignores keys it does not read)
     const details = Object.fromEntries(TICKET_DETAILS.filter(k => i[k] != null).map(k => [k, i[k]]));
     return this.rpc<DevBug>('bug_report', { p: {
       title: i.title, description: i.description, steps: i.steps ?? null, attachmentIds: i.attachmentIds, clientRequestId: i.clientRequestId, category: i.category,
       priority: i.priority, affectedDepartmentId: i.affectedDepartmentId ?? null, affectedEmployeeId: i.affectedEmployeeId ?? null, ...details } });
   }
-  /** 20270412000700: the applications a ticket may be about; null before that migration is run (the form then hides the details) */
+  /** 20270414000600: the applications a ticket may be about; null before that migration is run (the form then hides the details) */
   async projects(): Promise<DevBugProject[] | null> {
     const { data, error } = await this.db.rpc('bug_projects');
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
     return unwrap({ data, error }) as DevBugProject[];
   }
-  /** 20270412000700: triage and duplicates (the developer team's lead) */
+  /** 20270414000600: triage and duplicates (the developer team's lead) */
   triage(id: string, i: BugTriageInput) {
     const { expectedVersion, ...p } = i;
     return this.rpc<DevBug>('bug_triage', { p_id: id, p, p_expected_version: expectedVersion ?? null });
@@ -35,11 +35,11 @@ export class BugRepository {
   markDuplicate(id: string, i: BugDuplicateInput) {
     return this.rpc<DevBug>('bug_mark_duplicate', { p_id: id, p_original: i.original, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
   }
-  /** 20270412000800: the tasks that do the work */
+  /** 20270414000700: the tasks that do the work */
   linkTask(id: string, i: BugTaskLinkInput) { return this.rpc<DevBug>('bug_link_task', { p_bug: id, p_task: i.task, p_note: i.note ?? null }); }
   unlinkTask(id: string, taskId: string) { return this.rpc<DevBug>('bug_unlink_task', { p_bug: id, p_task: taskId }); }
   createTask(id: string, i: BugTaskCreateInput) { return this.rpc<DevBug>('bug_create_task', { p_bug: id, p: i }); }
-  /** 20270412000900: the reply targets (developers and the Managing Director read; the Managing Director saves). null before the migration. */
+  /** 20270414000800: the reply targets (developers and the Managing Director read; the Managing Director saves). null before the migration. */
   async slaSettings(): Promise<DevBugSlaSettings | null> {
     const { data, error } = await this.db.rpc('bug_sla_settings');
     if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;

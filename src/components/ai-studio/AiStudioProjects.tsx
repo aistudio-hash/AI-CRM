@@ -81,7 +81,7 @@ const detailsDraftOf = (p?: AiStudioProject): DetailsDraft => ({
   priority: p?.priority ?? '', links: (p?.repositoryLinks ?? []).map(l => (l.label && l.label !== 'Repository' ? `${l.label} ${l.url}` : l.url)).join('\n')
 });
 /**
- * Add or change a project. Phase 2a (20270412000300): the code (CRM: its tasks get IDs CRM-0001...; it can no longer change once they have),
+ * Add or change a project. Phase 2a (20270414000200): the code (CRM: its tasks get IDs CRM-0001...; it can no longer change once they have),
  * the objective, owner, lead, start date, priority and repository links, shown when the database has them (detailsSupported).
  */
 export const ProjectDialog: React.FC<{ project?: AiStudioProject; people?: AiStudioPerson[]; detailsSupported?: boolean; onClose: () => void; onSaved: (p: { id: string; name: string }) => void }> = ({ project, people = [], detailsSupported = false, onClose, onSaved }) => {
@@ -304,9 +304,9 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <TaskList key={openProject} scope="team" projects={list.filter(p => p.id === openProject)} emptyText="No task in this project yet." />
         </div>
       )}
-      {/* 20270412000400: the stages each task type goes through (the Managing Director changes them) */}
+      {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
-      {/* 20270412000900: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
+      {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
       <TicketSlaCard />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}

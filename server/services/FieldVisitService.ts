@@ -1,12 +1,12 @@
 import type {
-  ClientDocumentUrl, FieldVisitAssignedList, FieldVisitLeadList, FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitOverview, FieldVisitTelecaller, LeadVisit, LeadVisitList, LeadVisitPhotoTicket,
+  ClientDocumentUrl, FieldLeadMyAddedList, FieldLeadQuickResult, FieldVisitAssignedList, FieldVisitLeadList, FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitOverview, FieldVisitTelecaller, LeadVisit, LeadVisitList, LeadVisitPhotoTicket,
   SalesVisitAssignee, TrackingBoard, TrackingTrail, VisitTrackingState
 } from '../../shared/contracts.js';
 import {
   clientFileQuerySchema, fieldVisitAssignedQuerySchema, fieldVisitCancelSchema, fieldVisitLocationSchema, fieldVisitPhotoSchema, fieldVisitCompleteSchema, fieldVisitLeadsQuerySchema, fieldVisitListQuerySchema, fieldVisitScheduleSchema,
   fieldVisitStartSchema, fieldVisitUpdateSchema, salesVisitAssignSchema, uuidSchema,
   fieldVisitLeadAssignSchema, fieldVisitLeadQueueQuerySchema, fieldVisitTrackingBoardQuerySchema, fieldVisitTrackingIssueSchema,
-  fieldVisitTrackingPointsSchema, fieldVisitTrackingStartSchema
+  fieldVisitTrackingPointsSchema, fieldVisitTrackingStartSchema, fieldLeadQuickSchema, fieldLeadMyAddedQuerySchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
@@ -16,6 +16,7 @@ import type { StorageRepository } from '../repositories/StorageRepository.js';
 /** A visit photo is opened through a link that works for 2 minutes. */
 const PHOTO_URL_TTL_SECONDS = 120;
 const PHOTO_TABLE = 'lead_visit_photos';
+const LEAD_PHOTO_TABLE = 'field_lead_photos';
 
 export class FieldVisitService {
   constructor(
@@ -113,4 +114,66 @@ export class FieldVisitService {
   leadQueue(query: unknown): Promise<FieldVisitLeadQueue> { return this.repo.leadQueue(parse(fieldVisitLeadQueueQuerySchema, query)); }
   leadTelecallers(leadId: string): Promise<FieldVisitTelecaller[]> { return this.repo.leadTelecallers(parse(uuidSchema, leadId)); }
   leadAssign(leadId: string, body: unknown): Promise<FieldVisitLeadRoute> { return this.repo.leadAssign(parse(uuidSchema, leadId), parse(fieldVisitLeadAssignSchema, body)); }
+
+  // ---- quick field lead capture (20270412000100): the photo of the card or banner, the lead, the creator's own list
+
+  /** A single-use upload for the photo of a quick lead (the same private bucket and checks as visit photos). */
+  async leadPhotoBegin(body: unknown): Promise<LeadVisitPhotoTicket> {
+    const i = parse(fieldVisitPhotoSchema, body);
+    const row = await this.repo.leadPhotoBegin(i.fileName, i.mimeType, i.sizeBytes);
+    try {
+      const target = await this.storage.createUploadTarget(row.id, row.storage_bucket, row.storage_path, row.mime_type, LEAD_PHOTO_TABLE);
+      return {
+        photo: { id: row.id, name: row.file_name, mime: row.mime_type, size: Number(row.size_bytes) },
+        bucket: row.storage_bucket,
+        path: row.storage_path,
+        provider: target.provider,
+        token: target.token ?? '',
+        ...(target.url ? { upload: { url: target.url, headers: target.headers ?? {} } } : {})
+      };
+    } catch (err) {
+      await this.repo.leadPhotoAbort(row.id).catch(() => undefined);
+      throw err;
+    }
+  }
+
+  /** The browser says the photo is stored: the stored object must exist and its content match its type. */
+  async leadPhotoComplete(id: string) {
+    const photoId = parse(uuidSchema, id);
+    const row = await this.repo.leadPhotoPending(photoId);
+    const object = await this.storage.inspectFile(row.storage_provider, row.storage_bucket, row.storage_path, row.mime_type);
+    if (!object.exists || !object.matches) {
+      await this.leadPhotoDiscard(row);
+      throw new AppError('VALIDATION_ERROR', object.exists ? 'The file content does not match its type. Please take the photo again.' : 'The photo did not finish uploading. Please try again.');
+    }
+    try {
+      const done = await this.repo.leadPhotoComplete(photoId, object.size, object.etag);
+      await this.storage.recordStored(photoId, row.storage_provider, { reference: object.reference, etag: object.etag }, LEAD_PHOTO_TABLE);
+      return done;
+    } catch (err) {
+      await this.leadPhotoDiscard(row);
+      throw err;
+    }
+  }
+
+  async leadPhotoAbort(id: string): Promise<null> {
+    const row = await this.repo.leadPhotoPending(parse(uuidSchema, id)).catch(() => null);
+    if (row) await this.leadPhotoDiscard(row);
+    return null;
+  }
+
+  private async leadPhotoDiscard(row: VisitPhotoRow) {
+    await this.repo.leadPhotoAbort(row.id).catch(() => undefined);
+    await this.storage.remove(row.storage_bucket, [row.storage_path], row.storage_provider).catch(() => undefined);
+  }
+
+  /** A short-lived link to a quick lead's photo, if the database says this caller may see it (it audits every look). */
+  async leadPhotoUrl(leadId: string): Promise<ClientDocumentUrl> {
+    const row = await this.repo.leadPhotoFile(parse(uuidSchema, leadId));
+    const url = await this.storage.signedDownloadUrl(row.storage_bucket, row.storage_path, PHOTO_URL_TTL_SECONDS, undefined, row.storage_provider);
+    return { url, expiresInSeconds: PHOTO_URL_TTL_SECONDS, fileName: row.file_name };
+  }
+
+  quickLead(body: unknown): Promise<FieldLeadQuickResult> { return this.repo.quickLead(parse(fieldLeadQuickSchema, body)); }
+  myAddedLeads(query: unknown): Promise<FieldLeadMyAddedList> { return this.repo.myAddedLeads(parse(fieldLeadMyAddedQuerySchema, query ?? {})); }
 }

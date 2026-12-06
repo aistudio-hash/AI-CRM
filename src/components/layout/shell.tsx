@@ -13,6 +13,7 @@ import { useOpenBugsRequest } from '../bugs/bugEvents';
 import { noticeRequested, useOpenNoticeRequest } from '../notices/noticeEvents';
 import { useNoticeUnread } from '../notices/useNoticeUnread';
 import { useOpenWalletRequest } from '../wallet/walletEvents';
+import { MOBILE_TAB_BAR_PX, MobileTabBar, type MobileTabItem } from './MobileTabBar';
 import { GlobalSearchTrigger, useSearchPages } from '../search/GlobalSearch';
 import type { SearchPage } from '../../lib/search/searchEngine';
 
@@ -540,46 +541,12 @@ interface DashboardShellProps {
   ceoAvailability?: boolean;
   /** The Wallet entry (every employee dashboard); off for the Super Admin, who has no wallet. */
   wallet?: boolean;
-  /**
-   * Opt-in bottom tab bar for phones and tablets (< 1024px), docs/MOBILE_UI_GUIDELINES.md "Bottom tabs": up to four of this dashboard's pages; the
-   * shell adds "More" as the fifth, which opens the menu (everything else stays there). Not shown on a full-screen page (`flush`, the Chat page).
-   */
-  bottomTabs?: ShellBottomTab[];
+  /** The five phone tabs (below 1024 px). Leave it out and the dashboard has no tab bar, as before. Selecting one calls onSelect. */
+  mobileTabs?: MobileTabItem[];
+  /** More pages for global search than the menu shows (the tabs inside workspaces); choosing one calls onSelect with its navId. */
+  searchExtra?: SearchPage[];
   children: React.ReactNode;
 }
-
-export interface ShellBottomTab { id: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number }
-
-/** Phones and tablets: the bottom tab bar (hidden on desktop, while typing in a field, and while the on-screen keyboard is open). */
-const BottomTabs: React.FC<{ tabs: ShellBottomTab[]; active: string; onSelect: (id: string) => void }> = ({ tabs, active, onSelect }) => {
-  const { open } = useMenu();
-  // while someone types, the on-screen keyboard would push the bar over the field: hide it until they leave the field
-  const [typing, setTyping] = useState(false);
-  useEffect(() => {
-    const isField = (t: EventTarget | null) => t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
-      && !(t instanceof HTMLInputElement && /^(checkbox|radio|button|submit|range|color|file)$/.test(t.type));
-    const onIn = (e: FocusEvent) => setTyping(isField(e.target));
-    const onOut = () => setTyping(false);
-    document.addEventListener('focusin', onIn);
-    document.addEventListener('focusout', onOut);
-    return () => { document.removeEventListener('focusin', onIn); document.removeEventListener('focusout', onOut); };
-  }, []);
-  if (typing) return null;
-  const item = (id: string, label: string, Icon: React.ComponentType<{ className?: string }>, current: boolean, onClick: () => void, badge?: number) => (
-    <button key={id} type="button" onClick={onClick} aria-current={current ? 'page' : undefined} data-testid={`bottom-tab-${id}`}
-      className={`relative flex flex-col items-center justify-center gap-0.5 min-h-[52px] rounded-xl text-[11px] leading-tight ${current ? 'font-extrabold text-blue-700 bg-blue-50' : 'font-semibold text-slate-500'}`}>
-      <Icon className="w-5 h-5" aria-hidden="true" />
-      <span className="max-w-full truncate px-0.5">{label}</span>
-      {badge ? <span className="absolute top-1 left-[calc(50%+6px)] min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-extrabold grid place-items-center" aria-label={`${badge} waiting`}>{badge > 99 ? '99+' : badge}</span> : null}
-    </button>
-  );
-  return (
-    <nav aria-label="Quick navigation" className="shell-tabbar lg:hidden fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 gap-1 bg-white border-t border-slate-200 px-1.5 pt-1.5 pb-[calc(6px+env(safe-area-inset-bottom))]">
-      {tabs.slice(0, 4).map(t => item(t.id, t.label, t.icon, active === t.id, () => onSelect(t.id), t.badge))}
-      {item('more', 'More', Menu, open, toggleMenu)}
-    </nav>
-  );
-};
 
 export const DashboardShell: React.FC<DashboardShellProps> = ({
   title,
@@ -600,7 +567,8 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   reminders = true,
   ceoAvailability = false,
   wallet = true,
-  bottomTabs,
+  mobileTabs,
+  searchExtra,
   children
 }) => {
   // only sections marked collapsible use this; the others are always open as before
@@ -616,7 +584,6 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
   // the HR page is only for a dashboard that asks for it (a remembered value from elsewhere is ignored)
   const shownOverlay = (overlay === CEO_AVAILABILITY_NAV_ID && !ceoAvailability) || (overlay === WALLET_NAV_ID && !wallet) ? null : overlay;
   const shownActive = shownOverlay ?? active;
-  const tabsShown = !!bottomTabs?.length && !flush;
   // opening another section starts it at the top (the page used to stay scrolled where the previous section was)
   useEffect(() => { window.scrollTo({ top: 0, left: 0 }); }, [shownActive]);
   // the dashboard opened a page by itself (a notification, a link): it takes the content area back
@@ -652,9 +619,9 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
     ? [{ ...groups[0], items: [...shared, ...groups[0].items] }, ...groups.slice(1)]
     : [{ items: shared }, ...groups];
   // global search finds this dashboard's own pages (only what this person's menu has) and opens them through select()
-  const searchPages: SearchPage[] = navGroups.flatMap(g => g.items.flatMap(it => it.children?.length
+  const searchPages: SearchPage[] = [...navGroups.flatMap(g => g.items.flatMap((it): SearchPage[] => it.children?.length
     ? it.children.map(c => ({ navId: c.id, label: c.label, group: g.label, parent: it.label }))
-    : [{ navId: it.id, label: it.label, group: g.label }]));
+    : [{ navId: it.id, label: it.label, group: g.label }])), ...(searchExtra ?? [])];
   useSearchPages(searchPages, id => { select(id); closeMenu(); });
   const toggleGroup = (label: string) => setClosedGroups(prev => {
     const next = new Set(prev);
@@ -716,8 +683,11 @@ export const DashboardShell: React.FC<DashboardShellProps> = ({
       <div className="flex-1 min-w-0 flex flex-col">
         <TopBar left={topLeft} actions={topActions} user={user} onSignOut={onSignOut} />
         <ScopeBar />
-        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`} ${tabsShown ? 'max-lg:!pb-24' : ''}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}</main>
-        {tabsShown && <BottomTabs tabs={bottomTabs!} active={shownActive} onSelect={id => { select(id); closeMenu(); }} />}
+        <main className={`flex-1 min-w-0 w-full ${flush ? '' : `px-4 sm:px-6 lg:px-8 py-5 sm:py-7 ${wide ? '' : 'max-w-[1304px]'}`}`}><StaffReminderBanner hidden={!reminders || flush} purpose={reminders === 'meetings' ? 'meetings' : 'attendance'} />{/* the overlays (Attendance, Meetings, ...) are not workspaces: no tab is marked while one is open */}{shownOverlay ? <React.Suspense fallback={<div role="status" className="p-8 text-sm text-slate-500">Loading</div>}>{shownOverlay === MEETINGS_NAV_ID ? <MeetingsPage /> : shownOverlay === BUGS_NAV_ID ? <BugsPage /> : shownOverlay === NOTICES_NAV_ID ? <NoticeBoard /> : shownOverlay === WALLET_NAV_ID ? <WalletPage /> : shownOverlay === CEO_AVAILABILITY_NAV_ID ? <CeoAvailabilityPage /> : attendanceView ?? <AttendancePage />}</React.Suspense> : children}
+          {/* room for the phone tab bar under the last row (a full-height page such as the chat measures the bar itself) */}
+          {mobileTabs && !flush && <div aria-hidden="true" className="lg:hidden" style={{ height: `calc(${MOBILE_TAB_BAR_PX}px + env(safe-area-inset-bottom))` }} />}
+        </main>
+        {mobileTabs && <MobileTabBar tabs={shownOverlay ? mobileTabs.map(t => ({ ...t, active: false })) : mobileTabs} onSelect={id => select(id)} />}
       </div>
     </div>
   );

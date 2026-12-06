@@ -97,3 +97,34 @@ A Sales-side head does not get the button (the database would refuse a Sales own
 
 **Tests.** `support_head_add_customer_test.sql`: the head adds a customer for a Support member (owner, activity, notification, visible to the head); refused with nobody
 chosen, for a Sales member, for another department's Support member and for a duplicate; a refused customer leaves nothing; another department does not see it.
+
+## Menus by variant (project 4 of the dashboard simplification)
+
+The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. Every Department Head variant now
+has a menu made of workspaces with tabs, plus five phone tabs. Each variant keeps **exactly** the pages it had before:
+`supabase/tests/head_nav.test.ts` compares them with the old menu's rules.
+
+| Variant | Built by | Phone tabs |
+| --- | --- | --- |
+| Support Department Head | `supportHeadMenu` (`support-member/supportNav.ts`) | Home · Customers · Support · Crocodial (Tasks without Crocodial) · Team |
+| Accounts Department Head | `departmentHeadMenu` (`tasks/head/headNav.ts`) | Home · Payments · Customers · Tasks · Team |
+| Head with no side, Sales or Support CEO | `departmentHeadMenu` | Home · Customers · Tasks · Team · Reports |
+
+**Accounts Department Head** workspaces (it still opens on Payments › Confirmations):
+* Payments: Confirmations, Monthly plans
+* Customers: Customers, Client handover, Import, Support desk, Client notices
+* Team tasks
+* Team
+* Daily reports
+
+**Other heads** workspaces:
+* Home, with Operations for a CEO
+* Customers: Customers, Client handover, Import, Leads, Quotations (Sales side or CEO), Client notices
+* Support desk
+* Billing and renewals: Invoices, Recharges (Support side)
+* Team tasks
+* Team
+* Reports and income: Daily reports, Department income, Incentive setup (Support side or CEO), Demo performance (CEO)
+* Sales settings, with no Support side: Telecaller sheets, Service prices
+
+The page is still remembered in the browser rather than given an address of its own.
