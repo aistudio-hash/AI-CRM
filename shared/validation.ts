@@ -5407,3 +5407,17 @@ export const aiStudioScorecardPreviewQuerySchema = z
   .refine(q => q.from <= q.to, { message: 'The period must start on or before its end.', path: ['to'] })
   .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A preview covers at most 93 days.', path: ['to'] });
 export type AiStudioScorecardPreviewQuery = z.infer<typeof aiStudioScorecardPreviewQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8c: a Team Member's answer to their own approved performance record (20270414002500, D12).
+// ---------------------------------------------------------------------------
+export const aiStudioPerformanceAnswerSchema = z
+  .object({
+    decision: z.enum(['ACKNOWLEDGED', 'CORRECTION_REQUESTED'], { errorMap: () => ({ message: 'Acknowledge the record or ask for a correction.' }) }),
+    remarks: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The remarks can have at most 2000 characters.').nullable().optional()),
+    version: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(v => v.decision !== 'CORRECTION_REQUESTED' || (v.remarks ?? '').length >= 10,
+    { message: 'Say what should be corrected (10 to 2000 characters).', path: ['remarks'] });
+export type AiStudioPerformanceAnswerInput = z.infer<typeof aiStudioPerformanceAnswerSchema>;

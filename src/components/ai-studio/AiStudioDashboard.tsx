@@ -23,6 +23,8 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
 // 20270414002400 (D7): the draft scorecard next to the performance records
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
+// 20270414002500 (D12): a Team Member's own approved performance records
+const MyPerformance = lazyPage(() => import('./MyPerformance'), 'MyPerformance');
 const AiStudioMyTasks = lazyPage(() => import('./AiStudioMyTasks'), 'AiStudioMyTasks');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const MemberProjects = lazyPage(() => import('./AiStudioProjects'), 'MemberProjects');
@@ -72,7 +74,7 @@ export const AiStudioDashboard: React.FC = () => {
   // (the database refuses them too)
   // the Weekly Report is the Team Lead's (20270308000100: Team Lead -> the Super Admin); anyone else who opens its address gets the Overview
   // My Tasks is the Team Member's and Team Lead's (the Department Head has the department's Tasks)
-  const page: AiStudioPage = (rawPage === 'performance' && who === 'MEMBER') || (rawPage === 'weekly-report' && who !== 'LEAD') || (rawPage === 'my-tasks' && who === 'HEAD') ? 'overview' : rawPage;
+  const page: AiStudioPage = (rawPage === 'performance' && who === 'MEMBER') || (rawPage === 'my-performance' && who !== 'MEMBER') || (rawPage === 'weekly-report' && who !== 'LEAD') || (rawPage === 'my-tasks' && who === 'HEAD') ? 'overview' : rawPage;
   // a notification opens the item again even when its page is already on screen
   const [nonce, setNonce] = useState(0);
 
@@ -113,7 +115,8 @@ export const AiStudioDashboard: React.FC = () => {
           // its own side-panel entry for the Team Lead (not a tab of Daily Report); the Team Member has none
           // (20270308000100) the Team Lead's weekly team report for the Super Admin
           ...(who === 'LEAD' ? [{ id: 'weekly-report', label: 'Weekly Report', icon: CalendarRange }] : []),
-          ...(who === 'LEAD' ? [{ id: 'performance', label: 'Performance Management', icon: LineChart }] : [])
+          ...(who === 'LEAD' ? [{ id: 'performance', label: 'Performance Management', icon: LineChart }] : []),
+          ...(who === 'MEMBER' ? [{ id: 'my-performance', label: 'My Performance', icon: LineChart }] : [])
         ]),
     { ...ISSUES_NAV },
     { ...CHAT_NAV, badge: chatUnread },
@@ -121,7 +124,7 @@ export const AiStudioDashboard: React.FC = () => {
   ];
   // Attendance and Meeting Request come first (the shell adds them); then the AI Studio work; then the shared sections, as in the other dashboards
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance'] : ['overview', 'my-tasks', 'projects', 'daily-report'] },
+    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance'] : ['overview', 'my-tasks', 'projects', 'daily-report', 'my-performance'] },
     { label: 'Team', ids: ['raise-issue', 'chat', 'notifications'] }
   ]);
   const displayName = profile?.fullName || user?.name || 'AI Studio';
@@ -179,6 +182,7 @@ export const AiStudioDashboard: React.FC = () => {
             ? 'Your team members: their tasks and daily reports, your review of each report, and your evaluation of their performance.'
             : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} /></PerformanceWithScorecard>
       )}
+      {page === 'my-performance' && who === 'MEMBER' && <MyPerformance key={key} />}
       {page === 'raise-issue' && <IssuesRoute />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage onOpenItem={n => void openFromNotification(n)} />}

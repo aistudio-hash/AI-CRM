@@ -17835,6 +17835,46 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200, 'AI Studio scorecard API: the draft is put back', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 8c (migration 20270414002500, D12): My Performance for AI Studio's Team Members
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id, department_id, team_id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0];
+  const m2 = (await db.query(`select id, department_id, team_id from public.profiles where email = 'ai.m2@amuwa.com'`)).rows[0];
+  const tl1 = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const mk = async (who: { id: string; department_id: string; team_id: string | null }, status: string, start: string) => (await db.query(
+    `insert into public.performance_records (subject_id, subject_role, department_id, team_id, period_start, period_end, metrics, score, status, version, reviewed_by, reviewed_by_name, reviewed_at, rating)
+     values ($1, 'TEAM_MEMBER', $2, $3, $4::date, ($4::date + 29), '{"parts": []}'::jsonb, 75, $5, 1, $6, 'AI Lead One', now(), 4) returning id`,
+    [who.id, who.department_id, who.team_id, start, status, tl1])).rows[0].id as string;
+  const mine = await mk(m1, 'APPROVED', '2025-01-01');
+  const pending = await mk(m1, 'PENDING', '2025-02-01');
+  const theirs = await mk(m2, 'APPROVED', '2025-01-01');
+  let r = await api('aim1', 'GET', '/ai-studio/my-performance');
+  check(r.status === 200 && r.json.data.records.some((x: { id: string }) => x.id === mine) && !r.json.data.records.some((x: { id: string }) => x.id === pending || x.id === theirs),
+    'AI Studio My Performance API: a member reads their own approved records only', r);
+  r = await api('ail1', 'GET', '/ai-studio/my-performance');
+  check(r.status === 403, 'AI Studio My Performance API: not a Team Lead', r);
+  r = await api('a', 'GET', '/ai-studio/my-performance');
+  check(r.status === 403, 'AI Studio My Performance API: not another department', r);
+  r = await api(null, 'GET', '/ai-studio/my-performance');
+  check(r.status === 401, 'AI Studio My Performance API: not for visitors', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'short' });
+  check(r.status === 400, 'AI Studio My Performance API: a correction says what', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${theirs}/answer`, { decision: 'ACKNOWLEDGED' });
+  check(r.status === 404, 'AI Studio My Performance API: not someone else\'s record', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${pending}/answer`, { decision: 'ACKNOWLEDGED' });
+  check(r.status === 404, 'AI Studio My Performance API: not a record still pending', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'The January tasks are counted twice.', version: 1 });
+  check(r.status === 200 && r.json.data.decision === 'CORRECTION_REQUESTED' && r.json.data.duplicate === false, 'AI Studio My Performance API: a correction asked for', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'ACKNOWLEDGED', version: 1 });
+  check(r.status === 409, 'AI Studio My Performance API: one answer per version', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'REPORT_PERFORMANCE_CORRECTION_ASKED'`, [mine, tl1])).rows[0].n === 1,
+    'AI Studio My Performance API: the reviewer is told');
+  r = await api('ail1', 'GET', `/performance-approval/records/${mine}/history`);
+  check(r.status === 200 && JSON.stringify(r.json.data).includes('CORRECTION_REQUESTED'), 'AI Studio My Performance API: the request is in the record\'s history', r);
+  await db.query(`delete from public.performance_records where id = any($1::uuid[])`, [[mine, pending, theirs]]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
