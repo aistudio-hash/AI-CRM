@@ -1,5 +1,5 @@
 -- =============================================================================
--- Developer tickets: reply targets and their escalation (Phase 3c, migration 20270411000900, docs/BUG_SHARED_TRACKING.md).
+-- Developer tickets: reply targets and their escalation (Phase 3c, migration 20270412000900, docs/BUG_SHARED_TRACKING.md).
 --  - the clock counts 10:00 to 19:00 India time on working days only (holidays and Sundays not), Urgent every day when chosen;
 --  - a reply to the reporter or a status change stops the reply clock; an internal note acknowledges only; the reporter's own
 --    follow-up stops nothing; time in Needs information is waiting for the reporter, not counted against the resolution target;
@@ -14,8 +14,8 @@
 \echo '--- Developer ticket reply targets (Phase 3c)'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270411000900_dev_ticket_sla.sql
-\i supabase/migrations/20270411000900_dev_ticket_sla.sql
+\i supabase/migrations/20270412000900_dev_ticket_sla.sql
+\i supabase/migrations/20270412000900_dev_ticket_sla.sql
 -- own people and tickets (removed first, so the file can be run again on the same database); the settings back to the start
 delete from dev_bugs where title like 'SL %';
 delete from dev_team_members where profile_id in (select id from profiles where email like 'sl.%@example.com');

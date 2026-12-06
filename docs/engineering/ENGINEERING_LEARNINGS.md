@@ -214,7 +214,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** stop a watch only on `PERMISSION_DENIED` or at your own deadline; remember the last other error and report it only if no
   reading arrived (`captureReadings` in `src/lib/officeLocations.ts`). `getCurrentPosition` (the punch card) is not affected.
 
-### L-29 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
+### L-30 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
 
 - **What:** SQL tests re-apply their own migration so they test its definitions even when a later migration redefined them. A migration
   that writes `drop constraint if exists ...; add constraint ... check (kind in (...))` puts back its own, shorter list. Once rows hold a
@@ -222,7 +222,20 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   ... is violated by some row". Run in date order once, as the owner does, it never shows.
 - **Rule:** replace a check list only while it lacks the newest value this migration adds:
   `if not exists (select 1 from pg_constraint where conrelid = '<table>'::regclass and conname = '<name>' and pg_get_constraintdef(oid) like '%NEWEST%') then drop ...; add ...; end if;`
-  in a `do $$ ... $$` block (`20270411000700_dev_ticket_triage.sql`, `20270411000800_dev_ticket_task_links.sql`). A test that needs a later
+  in a `do $$ ... $$` block (`20270412000700_dev_ticket_triage.sql`, `20270412000800_dev_ticket_task_links.sql`). A test that needs a later
   migration's definitions re-applies that later file, not the older one.
 - **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
   newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.
+### L-29 Measuring a security-definer function: three ways to get a wrong number
+
+- **Finding (6 Dec 2026, batch 9, `chat_unread_summary`):** the first profile of the chat access check said 6 s for 2,000 chats, then 1 ms.
+  Both were wrong.
+  - Run `set role authenticated` and then select from a table to feed the function, and **row security on that table** runs its own
+    policy per row (here `chat_access` again). The function itself is security definer and reads without it. Profile the inner calls as the
+    owner, with only `request.jwt.claims` set.
+  - `select count(*) from (select f(x) ...)` **does not call `f`**: the planner drops an output column nobody reads. Use `count(f(x))`.
+  - A fixed cost per call hides on small data: the first set-based version asked `direct_lead_of` for every Team Member on every call, so
+    on the 570-person test database it was slower than the old body (60 ms against 20 ms) while over 100 times faster at scale. Time both
+    sizes.
+- **Also:** the cost of the old body in an equivalence test is people × chats × 3 ms; a test that compares every person on a few hundred
+  chats took 13 minutes. Choose the people whose answer can differ (here: the departments that have chats, one head each) and say why.

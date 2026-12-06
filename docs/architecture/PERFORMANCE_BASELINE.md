@@ -171,6 +171,32 @@ download twice (it gets both a focus and a visibility event); it now runs once.
 | Idle run, per account | at least 6 Crocodial calls (1.2 s apart) and about 17 database calls | same per account |
 | Full re-read (rewrites every row of an account) | Super Admin's Sync now **and any employee's Refresh**, when a week has passed | Sync now only |
 
+### 3.6 The chat badge, `chat_unread_summary` (measured, scratch database)
+
+Data: the 101,222 customers of `seed-customers.sql` plus `scripts/perf/seed-chat.sql`: 13,500 client chats (12,000 with the Relationship
+Manager, 1,500 Meta verification), 20 messages each, read in part by two thirds of each department's people; 300 internal chats of 30
+messages. 28 people. Called as each person through `set role authenticated`, milliseconds per call. "After": three warm runs, nothing
+else running. "Before": one run each while other tests used the machine (4 cores); the Department Head alone, three runs: 72,194 to
+75,582 ms.
+
+| Who | Client chats in reach | Before | After (migration `20270412000100`) |
+| --- | --- | ---: | ---: |
+| Department Head (Wabastore) | 12,000 of the department, reviewed | 95,235 | 530 to 561 |
+| Super Admin | all 13,500, reviewed | 36,440 | 493 to 567 |
+| Team Head, Support | about 12,000 through the shared Support desk | 61,281 | 302 to 333 |
+| Team Member, Support | about 12,000 through the shared Support desk | 66,448 | 380 to 414 |
+| Team Head, Sales | none (only internal chats count) | 36,739 | 84 to 105 |
+| Team Member, Sales | none | 38,189 | 64 to 84 |
+
+Why: before, every client chat of the department went through `private.chat_access`, which worked out again who the caller is (role,
+department and scopes, the Support desk) and who the customer's Support member and lead are, and often the whole onboarding state:
+about 3 ms a chat, so even a Sales Team Member, who sees none of them, paid for all 12,000. A request signed in through PostgREST would
+normally have been cancelled long before (Supabase's usual limit for a signed-in request is 8 seconds; not verified on this server).
+After, the caller's facts are read once and the rule is worked out for all chats in one query; what remains is mostly counting the unread
+messages (`private.chat_unread`, about 30 µs a chat). All 28 people get the same answers from both versions on this data; the suite
+compares the two in `supabase/tests/chat_unread_summary_test.sql`. Live chat volume is unknown: the numbers show how the cost grows,
+not what people see today.
+
 ## 4. Performance budgets (proposed)
 
 Targets to hold new work to. They are proposals until the live baseline of section 5 exists.

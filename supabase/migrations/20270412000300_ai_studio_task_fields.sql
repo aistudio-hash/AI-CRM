@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 2a: project codes, task IDs (CRM-0142), task types and the structured task fields
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §7.1, §8.2, §8.3, §8.4; audit finding AS-06).
--- Run after 20270411000200_ai_studio_home.sql. Safe to run twice; no temporary tables; nothing is deleted; every new column is nullable or has
+-- Run after 20270412000200_ai_studio_home.sql. Safe to run twice; no temporary tables; nothing is deleted; every new column is nullable or has
 -- a default, so the app deployed before this runs keeps working, and this runs under the older app.
 --
 -- Projects  + code (2-10 capitals / digits, unique, can change only while none of the project's tasks has an ID), business objective, owner,
@@ -265,7 +265,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
                       then private.ai_studio_team_label(coalesce(t.owner_lead_id, case when b.role = 'TEAM_HEAD' then b.id end)) end,
     'assigneeTeam', case when a.role = 'TEAM_MEMBER' then private.ai_studio_team_label(private.direct_lead_of(a.id)) end,
     'assigneeTeamAtAssignment', case when t.assignee_lead_id is not null then private.ai_studio_team_label(t.assignee_lead_id) end,
-    -- 20270411000300
+    -- 20270412000300
     'taskKey', t.task_key, 'taskType', t.task_type, 'complexity', t.complexity, 'estimateHours', t.estimate_hours, 'version', t.version)
     from public.ai_studio_projects pr
     join public.profiles a on a.id = t.assignee_id
@@ -323,7 +323,7 @@ begin
                          'completed', count(*) filter (where t.status = 'COMPLETED'),
                          'progress', coalesce(round(avg(t.progress)), 0))
                   from public.ai_studio_tasks t where t.project_id = pr.id and private.ai_studio_can_see_task(t)),
-      -- 20270411000300
+      -- 20270412000300
       'code', pr.code, 'businessObjective', pr.business_objective, 'startDate', pr.start_date, 'priority', pr.priority,
       'repositoryLinks', pr.repository_links,
       'owner', (select jsonb_build_object('id', o.id, 'name', o.full_name) from public.profiles o where o.id = pr.owner_id),

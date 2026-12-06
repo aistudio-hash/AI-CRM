@@ -9,7 +9,7 @@ import { bugWhen } from './bugUi';
 import { ticketTaskDraft } from './ticketTaskDraft';
 
 /**
- * Phase 3b (20270411000800): the AI Studio tasks that do a ticket's work. Developers link a task they may open, or create one from the ticket
+ * Phase 3b (20270412000800): the AI Studio tasks that do a ticket's work. Developers link a task they may open, or create one from the ticket
  * (only those who may give AI Studio tasks: `canCreateTask`; ai_studio_task_create checks it again). A task they may not open shows its ID and
  * stage only. Nothing is shown before the migration (the ticket has no `tasks`).
  */
