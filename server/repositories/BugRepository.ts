@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
-import type { BugDuplicateInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../shared/validation.js';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevTeamMember } from '../../shared/contracts.js';
+import type { BugDuplicateInput, BugSlaSettingsInput, BugTaskCreateInput, BugTaskLinkInput, BugTriageInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
 
 const TICKET_DETAILS = ['projectId', 'module', 'affectedUrl', 'expectedBehaviour', 'actualBehaviour', 'businessImpact', 'device', 'browser', 'os', 'environment', 'extraNotes'] as const;
@@ -39,6 +39,13 @@ export class BugRepository {
   linkTask(id: string, i: BugTaskLinkInput) { return this.rpc<DevBug>('bug_link_task', { p_bug: id, p_task: i.task, p_note: i.note ?? null }); }
   unlinkTask(id: string, taskId: string) { return this.rpc<DevBug>('bug_unlink_task', { p_bug: id, p_task: taskId }); }
   createTask(id: string, i: BugTaskCreateInput) { return this.rpc<DevBug>('bug_create_task', { p_bug: id, p: i }); }
+  /** 20270414000800: the reply targets (developers and the Managing Director read; the Managing Director saves). null before the migration. */
+  async slaSettings(): Promise<DevBugSlaSettings | null> {
+    const { data, error } = await this.db.rpc('bug_sla_settings');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as DevBugSlaSettings | null;
+  }
+  saveSlaSettings(i: BugSlaSettingsInput) { return this.rpc<DevBugSlaSettings>('bug_sla_settings_save', { p: i }); }
   mine(q: { status?: string; search?: string } = {}) { return this.rpc<DevBugRow[]>('bug_my_list', { p_status: q.status ?? null, p_search: q.search || null }); }
   followUp(id: string, message: string, attachmentIds: string[]) { return this.rpc<DevBug>('bug_my_follow_up', { p_id: id, p_message: message, p_attachments: attachmentIds }); }
   reply(id: string, message: string, requestInfo: boolean) { return this.rpc<DevBug>('bug_dev_reply', { p_id: id, p_message: message, p_request_info: requestInfo }); }

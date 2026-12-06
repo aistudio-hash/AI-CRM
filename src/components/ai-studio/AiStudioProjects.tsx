@@ -12,6 +12,7 @@ import { AssignTaskButton, AssignTaskDialog, TaskList } from './AiStudioTasks';
 import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
 import { TypeRulesCard } from './TaskStages';
+import { TicketSlaCard } from './TicketSlaCard';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
@@ -305,6 +306,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
       )}
       {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
+      {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
+      <TicketSlaCard />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
       {peopleProject && <PeopleDialog project={peopleProject} people={people.data ?? []} onClose={() => setPeopleFor(null)} onChanged={refresh} />}

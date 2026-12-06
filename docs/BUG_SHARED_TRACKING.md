@@ -132,3 +132,33 @@ From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVEL
 * Before the migration runs the functions are missing: the Bugs page and the task window show nothing new.
 
 Tests: `supabase/tests/dev_ticket_task_links_test.sql`, `supabase/tests/dev_ticket_task_links.test.ts`, the API block "Developer tickets Phase 3b".
+
+## Reply targets and escalation (Phase 3c, migration 20270414000800)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12.4; owner's decisions D6 and D8).
+
+* **Targets** (`dev_bug_sla_targets`), in working minutes: Urgent (the brief's "Critical") 15, High 60, Medium 240, Low 540 (one working day),
+  feature requests 1080 (two working days, whatever their priority). Each has an escalation time (twice the target to start with) and an optional
+  resolution target, empty for now (D6: until three months of data exist). They are targets, not promises.
+* **The hours that count** (`dev_bug_sla_settings`): 10:00 to 19:00 India time on working days (`private.office_working_day`: the attendance
+  days and the holiday calendar); the Managing Director may let Urgent tickets count on every day. Only tickets raised after the targets were
+  switched on are measured, so the first run does not escalate every old open ticket; switching escalation off and on again starts afresh.
+* **Measured from the history** (`private.dev_bug_sla`, no clock table): *acknowledged* (the first thing the team did after the ticket was
+  raised), *first reply* (a reply to the reporter or a status change: asking for information counts), *investigation* (the first progress
+  update), *resolved*. The reporter's own follow-ups never stop the clock, and what happened with the submission itself (the automatic routing) is
+  not a reply. Time in Needs information is time waiting for the reporter and is not counted against a resolution target. Computed only for
+  the tickets on the page shown.
+* **The team** sees the reply clock on each row of the Bugs page ("Reply due in 40 min", "No reply: 35 min past the target", "Replied in
+  40 min") and every measure on the ticket. The reporter never sees it.
+* **Escalation** (`dev_bug_sla_run`, a step of the reminders' 5-minute run, service role only): a ticket past its reply target with no reply is
+  sent, once, to the developer-team lead(s) and the ticket's primary contact (urgent for an Urgent ticket), audited as `DEV_BUG_SLA_ESCALATED`.
+  Past its escalation time the Managing Director is told **how many** tickets, once per ticket, never a title or a reference (D8); the
+  notice opens AI Studio's Projects page.
+* **Settings** (`GET` / `PATCH /bugs/sla`, `bug_sla_settings`, `bug_sla_settings_save`): on AI Studio's Projects page, next to the stages per
+  task type. The Managing Director changes the targets, the hours, the Urgent rule and whether escalation runs (each value checked; audited as
+  `DEV_BUG_SLA_SETTINGS` with before and after) and reads the counts (open, urgent, to triage, past the reply target, escalated). Developers
+  read them; anyone else gets nothing. The Super Admin still opens no ticket.
+* Before the migration runs the functions are missing: the Bugs page and AI Studio show nothing new and the 5-minute run skips the step.
+
+Tests: `supabase/tests/dev_ticket_sla_test.sql`, `supabase/tests/dev_ticket_sla.test.ts`, `supabase/tests/ui_ticket_sla.test.mjs`, the API block
+"Developer tickets Phase 3c".

@@ -7482,6 +7482,46 @@ export interface AiStudioTaskTicket {
 }
 
 // ---------------------------------------------------------------------------
+// Developer tickets Phase 3c (migration 20270414000800): reply targets in working time and their escalation (D6)
+// ---------------------------------------------------------------------------
+/** Urgent is the brief's "Critical"; a feature request has its own target whatever its priority */
+export type DevBugSlaTargetKey = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW' | 'FEATURE_REQUEST';
+/** DUE / DUE_SOON (three quarters gone) / OVERDUE while the clock runs; MET / MISSED once it stopped; NONE: nothing measured */
+export type DevBugSlaState = 'DUE' | 'DUE_SOON' | 'OVERDUE' | 'MET' | 'MISSED' | 'NONE';
+/** The reply clock, in working minutes (the team's lists) */
+export interface DevBugSlaBrief {
+  targetKey: DevBugSlaTargetKey; responseTargetMinutes: number; responseMinutes: number; responseState: DevBugSlaState;
+}
+/** Every measure (the team's ticket) */
+export interface DevBugSla extends DevBugSlaBrief {
+  resolutionTargetMinutes: number | null; resolutionMinutes: number | null; resolutionState: DevBugSlaState;
+  acknowledgedAt: string | null; acknowledgeMinutes: number | null; firstResponseAt: string | null;
+  investigationAt: string | null; investigationMinutes: number | null; resolvedAt: string | null;
+  /** working minutes in Needs information: waiting for the reporter, not counted against the resolution target */
+  waitingMinutes: number;
+  /** the reply target passed and the lead was told */
+  escalated: boolean;
+  coverage: { start: string; end: string; allDays: boolean };
+}
+/** null for a ticket raised before the targets were switched on; absent before the migration and for the reporter */
+export interface DevBugSlaFields { sla?: DevBugSla | null }
+export interface DevBugRowSlaFields { sla?: DevBugSlaBrief | null }
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBug extends DevBugSlaFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface DevBugRow extends DevBugRowSlaFields {}
+export interface DevBugSlaTarget {
+  targetKey: DevBugSlaTargetKey; responseMinutes: number; resolutionMinutes: number | null; escalateAfterMinutes: number | null;
+}
+/** Numbers only (the Managing Director reads no ticket, D8) */
+export interface DevBugSlaSummary { open: number; urgent: number; untriaged: number; pastReplyTarget: number; escalated: number }
+/** GET /bugs/sla: developers and the Managing Director; null for anyone else */
+export interface DevBugSlaSettings {
+  coverageStart: string; coverageEnd: string; urgentAllDays: boolean; enabled: boolean; startedAt: string;
+  updatedAt: string; updatedByName: string | null; canEdit: boolean; targets: DevBugSlaTarget[]; summary: DevBugSlaSummary;
+}
+
+// ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200)
 // ---------------------------------------------------------------------------
 export type MeetingSummaryStatus = 'PENDING' | 'DRAFT' | 'SUBMITTED' | 'REVISION_REQUESTED' | 'REVISED';

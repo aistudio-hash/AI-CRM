@@ -16907,6 +16907,67 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[ailId, m1]]);
 }
 
+// ---------------------------------------------------------------------------
+// Developer tickets Phase 3c (migration 20270414000800): reply targets in working time (D6), the Managing Director's settings and counts (D8)
+// ---------------------------------------------------------------------------
+{
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, true), ($2, false)
+                  on conflict (profile_id) do update set is_lead = excluded.is_lead`, [ailId, m1]);
+  let r = await api('a', 'POST', '/bugs', { title: 'T3C Nobody can sign in', description: 'The sign-in page says the password is wrong for everyone.',
+    priority: 'URGENT', clientRequestId: `t3c-${crypto.randomUUID().slice(0, 18)}` });
+  check(r.status === 201, 'tickets 3c API: an urgent ticket', r);
+  const bugId = r.json.data.id as string;
+
+  r = await api('aim1', 'GET', '/bugs/sla');
+  check(r.status === 200 && r.json.data.canEdit === false && r.json.data.targets.length === 5 && r.json.data.targets[0].targetKey === 'URGENT'
+        && r.json.data.coverageStart && typeof r.json.data.summary.open === 'number', 'tickets 3c API: a developer reads the reply targets and the counts', r);
+  r = await api('sa', 'GET', '/bugs/sla');
+  check(r.status === 200 && r.json.data.canEdit === true && !JSON.stringify(r.json.data).includes('T3C') && !JSON.stringify(r.json.data).includes('BUG-'),
+    'tickets 3c API: the Managing Director reads them with numbers only (D8)', r);
+  const original = r.json.data as { targets: { targetKey: string; responseMinutes: number; resolutionMinutes: number | null; escalateAfterMinutes: number | null }[]; coverageStart: string };
+  r = await api('a', 'GET', '/bugs/sla');
+  check(r.status === 200 && r.json.data === null, 'tickets 3c API: anyone else reads nothing', r);
+  r = await api(null, 'GET', '/bugs/sla');
+  check(r.status === 401, 'tickets 3c API: nor a visitor', r);
+
+  r = await api('aim1', 'PATCH', '/bugs/sla', { enabled: false });
+  check(r.status === 403, 'tickets 3c API: a developer cannot change them', r);
+  r = await api('ail1', 'PATCH', '/bugs/sla', { enabled: false });
+  check(r.status === 403, 'tickets 3c API: nor the developer-team lead', r);
+  r = await api('sa', 'PATCH', '/bugs/sla', { targets: [{ targetKey: 'HIGH', responseMinutes: 60, escalateAfterMinutes: 30 }] });
+  check(r.status === 422, 'tickets 3c API: the escalation time is not before the reply target', r);
+  r = await api('sa', 'PATCH', '/bugs/sla', { startedAt: '2026-01-01' });
+  check(r.status === 422, 'tickets 3c API: when measuring started is not sent', r);
+  r = await api('sa', 'PATCH', '/bugs/sla', { coverageStart: '09:30', targets: [{ targetKey: 'HIGH', responseMinutes: 45, escalateAfterMinutes: 90, resolutionMinutes: null }] });
+  check(r.status === 200 && r.json.data.coverageStart === '09:30' && r.json.data.targets.find((t: any) => t.targetKey === 'HIGH').responseMinutes === 45
+        && r.json.data.targets.find((t: any) => t.targetKey === 'URGENT').responseMinutes === original.targets.find(t => t.targetKey === 'URGENT')!.responseMinutes,
+    'tickets 3c API: the Managing Director changes the hours and one target; the others stay', r);
+  const audit = await db.query(`select metadata from public.audit_logs where action = 'DEV_BUG_SLA_SETTINGS' order by created_at desc limit 1`);
+  check(audit.rows[0]?.metadata?.after?.coverageStart === '09:30', 'tickets 3c API: the change is audited', audit.rows);
+  r = await api('sa', 'PATCH', '/bugs/sla', { coverageStart: original.coverageStart, targets: original.targets.filter(t => t.targetKey === 'HIGH') });
+  check(r.status === 200 && r.json.data.coverageStart === original.coverageStart, 'tickets 3c API: and back', r);
+
+  r = await api('aim1', 'GET', '/bugs?search=T3C%20Nobody');
+  const row = r.json?.data?.items?.find((b: any) => b.id === bugId);
+  check(r.status === 200 && row?.sla?.targetKey === 'URGENT' && row.sla.responseTargetMinutes === original.targets.find(t => t.targetKey === 'URGENT')!.responseMinutes
+        && ['DUE', 'DUE_SOON', 'OVERDUE'].includes(row.sla.responseState), 'tickets 3c API: the team\'s list shows the reply clock', r);
+  r = await api('aim1', 'GET', `/bugs/${bugId}`);
+  check(r.status === 200 && r.json.data.sla?.firstResponseAt === null && typeof r.json.data.sla?.waitingMinutes === 'number', 'tickets 3c API: and the ticket every measure', r);
+  r = await api('aim1', 'POST', `/bugs/${bugId}/reply`, { message: 'We are looking at the sign-in now.' });
+  check(r.status === 200 || r.status === 201, 'tickets 3c API: a developer replies', r);
+  r = await api('aim1', 'GET', `/bugs/${bugId}`);
+  check(r.status === 200 && r.json.data.sla?.firstResponseAt && ['MET', 'MISSED'].includes(r.json.data.sla.responseState), 'tickets 3c API: the reply stops the clock', r);
+  r = await api('a', 'GET', `/bugs/mine/${bugId}`);
+  check(r.status === 200 && r.json.data.sla == null, 'tickets 3c API: the reporter never sees the clock', r);
+  r = await api('sa', 'GET', `/bugs/${bugId}`);
+  check(r.status === 403, 'tickets 3c API: the Managing Director still opens no ticket', r);
+
+  await db.query(`delete from public.dev_bugs where title like 'T3C %'`);
+  await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[ailId, m1]]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
