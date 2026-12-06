@@ -230,6 +230,23 @@ for the Team Lead: `private.search_ai_studio` (tasks, projects, reports; `202702
 fix is the set rewrite of §6 (same answers, compared with the old bodies in a test); register entry AS-14 in `ARCHITECTURE_AUDIT.md` §5.
 Not measured: the live system (the department has three developers today, so none of this is felt yet).
 
+**After AS-14** (`20270414003100`, Phase 11b). The visibility rule is worked out once per call. Measured on a fresh scratch database (every
+migration in date order, then the same seed: the database above had older bodies of some functions left by re-run SQL tests, L-30), before
+and after the migration, best of three, milliseconds:
+
+| Screen (function) | Team Member | Team Lead | Managing Director |
+| --- | ---: | ---: | ---: |
+| My Tasks, page 1 | 288 → 18 | 304 → 12 | – |
+| Team tasks, page 1 | – | 15,187 → 40 | 4,052 → 89 |
+| Projects | 1,266 → 72 | 938 → 80 | 2,225 → 81 |
+| Overview | – | 6,827 → 71 | 70 → 77 |
+| Global search "invoice" / "load guide deploy" | 5,065 / 4,722 → 111 / 104 | 8,274 / 7,652 → 163 / 144 | 2,021 / 2,139 → 75 / 75 |
+| Command Centre (not changed) | – | – | 2,432 / 2,908 (two runs) |
+
+The old and new bodies gave the same answers there: 55 calls compared for two members, two Team Leads and the Managing Director,
+including task lists of about 20,000 and 48,500 tasks. Everything is now within §27's budget. The Command Centre is closest to it (under 3 s);
+it does its own counts and was not part of this change.
+
 ## 4. Performance budgets (proposed)
 
 Targets to hold new work to. They are proposals until the live baseline of section 5 exists.

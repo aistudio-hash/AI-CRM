@@ -1,6 +1,8 @@
 -- Load test data for AI Studio's developer management (plan §27): 30 people of AI Studio (4 Team Leads, 26 members), 20 projects of 8
 -- people each, 50,000 tasks (about 30 people x 50 tasks a month for almost three years) with 10 history rows each (500,000), 2,000
 -- knowledge base links and 5,000 learnings. Most tasks are done; the open ones are spread over the stages, as a working department's are.
+-- Use a FRESH scratch database (every migration in date order, then supabase/tests/rls_test.sql): a database the SQL suite has run on can
+-- hold older bodies of some functions, re-applied by the tests (ENGINEERING_LEARNINGS.md L-30), and its timings are not the code's.
 -- Run AFTER supabase/tests/rls_test.sql (it uses the test schema's people helpers) on a scratch database only; see
 -- docs/architecture/PERFORMANCE_BASELINE.md §3.7. Usage: psql -d <scratch db> -f scripts/perf/seed-ai-studio.sql (it removes its own earlier
 -- rows first). The measurements are scripts/perf/measure-ai-studio.sql.
