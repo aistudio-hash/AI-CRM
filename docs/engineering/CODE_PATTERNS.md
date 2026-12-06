@@ -186,3 +186,14 @@ naming and comment density of the surrounding file. Comments say **why**. Remove
 | `supabase/tests/notification_category.test.ts` | a notification type written by a migration with no category |
 | `supabase/tests/schema_security_guard_test.sql` | a table without row-level security, an open policy, a `security definer` function without `search_path` |
 | `supabase/tests/security_test.sql` | a function or table that signed-out visitors can reach |
+
+## Role menus (December 2026)
+
+A dashboard's menu is one pure definition, `RoleMenu<P>` from `src/components/layout/roleNav.ts`: groups of workspaces (names, icons and
+address segments from the catalogue `src/components/layout/workspaces.ts`), each with one or more tabs (pages), five phone tabs, `aliases`
+for old page ids and addresses, and `extraPages` reachable only by link. The dashboard derives the desktop menu (`toShellGroups`), the
+address of a page (`pathOfPage`), the page of an address (`pageFromPath`), what an old id now opens (`resolvePage`, never a page the role
+lacks) and the search entries (`searchEntries`). Keep the definition in its own file next to the dashboard and test it like
+`supabase/tests/ba_nav.test.ts` (five phone tabs; every old page reachable). Two traps: a workspace and a page may share a name ("demos"),
+so the menu's choice (`openNav`: a workspace opens its first tab) and a page's own id (`open`) are opened differently; and a workspace's
+tab row needs its own accessible name ("Demos sections") because pages may have tab lists of their own.
