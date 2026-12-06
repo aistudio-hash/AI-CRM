@@ -18035,7 +18035,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && !((r.json.data.groups ?? []) as G[]).some(g => g.type === 'ai_studio_doc' || g.type === 'ai_studio_learning'),
     'AI Studio knowledge search API: another department finds none of it', r);
   r = await api('a', 'GET', `/search/records/ai_studio_doc/${linkId}`);
-  check(r.status === 400, 'AI Studio knowledge search API: not opened through the record panel', r);
+  check(r.status === 422, 'AI Studio knowledge search API: not opened through the record panel', r);
   await db.query(`delete from public.ai_studio_learnings where title like 'API KBS%'`);
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
 }
