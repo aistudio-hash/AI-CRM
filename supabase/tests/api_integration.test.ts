@@ -17924,7 +17924,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('sa', 'GET', `/ai-studio/command-centre/people/${other}`);
   check(r.status === 404, 'AI Studio views API: not someone of another department', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/projects/not-an-id');
-  check(r.status === 400, 'AI Studio views API: an id that is not one', r);
+  check(r.status === 422, 'AI Studio views API: an id that is not one', r);
   r = await api('ail1', 'GET', `/ai-studio/command-centre/people/${m1}`);
   check(r.status === 403, 'AI Studio views API: not a Team Lead', r);
   r = await api('aim1', 'GET', `/ai-studio/command-centre/projects/${proj}`);
