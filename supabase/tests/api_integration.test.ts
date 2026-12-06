@@ -17716,13 +17716,13 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('sa', 'GET', ws(`scope=TEAM&id=${tl1}`));
   check(r.status === 200 && r.json.data.title === 'AI Lead One', 'AI Studio work summaries API: the Managing Director reads any team', r);
   r = await api('aim1', 'GET', `/ai-studio/work-summaries?scope=PERSON&from=${today}&to=${from}`);
-  check(r.status === 400, 'AI Studio work summaries API: a period that ends before it starts is refused', r);
+  check(r.status === 422, 'AI Studio work summaries API: a period that ends before it starts is refused', r);
   r = await api('aim1', 'GET', '/ai-studio/work-summaries?scope=PERSON&from=2026-01-01&to=2026-06-30');
-  check(r.status === 400, 'AI Studio work summaries API: more than 93 days is refused', r);
+  check(r.status === 422, 'AI Studio work summaries API: more than 93 days is refused', r);
   r = await api('ail1', 'GET', ws('scope=PROJECT'));
-  check(r.status === 400, 'AI Studio work summaries API: a project summary needs the project', r);
+  check(r.status === 422, 'AI Studio work summaries API: a project summary needs the project', r);
   r = await api('aim1', 'GET', ws('scope=EVERYONE'));
-  check(r.status === 400, 'AI Studio work summaries API: an unknown scope is refused', r);
+  check(r.status === 422, 'AI Studio work summaries API: an unknown scope is refused', r);
 }
 
 // ---------------------------------------------------------------------------
