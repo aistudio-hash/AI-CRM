@@ -16342,7 +16342,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 1b (migration 20270412000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
+// AI Studio Phase 1b (migration 20270414000100): the Team Member's and Team Lead's Home, one call; refused for everyone else
 // ---------------------------------------------------------------------------
 {
   let r = await api('aim1', 'GET', '/ai-studio/home');
@@ -16360,7 +16360,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2a (migration 20270412000300): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
+// AI Studio Phase 2a (migration 20270414000200): task IDs, the structured fields, one task per request key, the version check, a task by its ID,
 // the project's code and details
 // ---------------------------------------------------------------------------
 {
@@ -16419,7 +16419,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2b (migration 20270412000400): development stages, sending back and reopening with a note, the approver, one move per request
+// AI Studio Phase 2b (migration 20270414000300): development stages, sending back and reopening with a note, the approver, one move per request
 // key, the version check, reassigning with a reason, the rules per task type
 // ---------------------------------------------------------------------------
 {
@@ -16506,7 +16506,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 2c (migration 20270412000500): the people on a task, its checklist, blockers and notes
+// AI Studio Phase 2c (migration 20270414000400): the people on a task, its checklist, blockers and notes
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;

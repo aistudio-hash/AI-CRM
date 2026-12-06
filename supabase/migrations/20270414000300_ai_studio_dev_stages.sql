@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 2b: the development stage beside the status, the rules per task type, moving a task through its
 -- stages, and reassigning it (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §8.6, §9.1 to §9.4; owner's decisions D2, D3).
--- Run after 20270412000300_ai_studio_task_fields.sql. Safe to run twice; no temporary tables; nothing is deleted. Every new column has a
+-- Run after 20270414000200_ai_studio_task_fields.sql. Safe to run twice; no temporary tables; nothing is deleted. Every new column has a
 -- default, so the app deployed before this runs keeps working, and this runs under the older app.
 --
 -- Stage     ai_studio_tasks.dev_stage: ASSIGNED, PLANNING, IN_DEVELOPMENT, CODE_REVIEW, TESTING, READY_FOR_RELEASE, DEPLOYED, DONE
@@ -25,7 +25,7 @@
 --     public.ai_studio_type_rules(), public.ai_studio_type_rule_save(text, jsonb), private.ai_studio_next_stages(public.ai_studio_tasks),
 --     private.ai_studio_stage_path(text), private.ai_studio_is_approver(public.ai_studio_tasks);
 --   drop trigger if exists ai_studio_tasks_stage on public.ai_studio_tasks;
---   then run again private.ai_studio_task_row and public.ai_studio_task_get from 20270412000300. The new columns and the table can stay.
+--   then run again private.ai_studio_task_row and public.ai_studio_task_get from 20270414000200. The new columns and the table can stay.
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -196,7 +196,7 @@ revoke all on function private.ai_studio_next_stages(public.ai_studio_tasks) fro
 -- ---------------------------------------------------------------------------
 -- 5. What a task row and the task window show
 -- ---------------------------------------------------------------------------
--- 20270412000300's row + the stage
+-- 20270414000200's row + the stage
 create or replace function private.ai_studio_task_row(t public.ai_studio_tasks)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -213,7 +213,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'assigneeTeam', case when a.role = 'TEAM_MEMBER' then private.ai_studio_team_label(private.direct_lead_of(a.id)) end,
     'assigneeTeamAtAssignment', case when t.assignee_lead_id is not null then private.ai_studio_team_label(t.assignee_lead_id) end,
     'taskKey', t.task_key, 'taskType', t.task_type, 'complexity', t.complexity, 'estimateHours', t.estimate_hours, 'version', t.version,
-    -- 20270412000400
+    -- 20270414000300
     'devStage', t.dev_stage, 'stageChangedAt', t.stage_changed_at, 'reopenCount', t.reopen_count)
     from public.ai_studio_projects pr
     join public.profiles a on a.id = t.assignee_id
@@ -223,7 +223,7 @@ $$;
 revoke all on function private.ai_studio_task_row(public.ai_studio_tasks) from public, anon;
 grant execute on function private.ai_studio_task_row(public.ai_studio_tasks) to authenticated, service_role;
 
--- 20270412000300's task window + where it may go next, its type's stages, and the stage of each history entry
+-- 20270414000200's task window + where it may go next, its type's stages, and the stage of each history entry
 create or replace function public.ai_studio_task_get(p_task uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -239,7 +239,7 @@ begin
     'reportCount', (select count(distinct x.report_id) from public.ai_studio_report_tasks x where x.task_id = t.id),
     'businessObjective', t.business_objective, 'acceptanceCriteria', coalesce(t.acceptance_criteria, '[]'::jsonb), 'tech', coalesce(t.tech, '{}'::jsonb),
     'startDate', t.start_date, 'originalDueDate', t.original_due_date,
-    -- 20270412000400
+    -- 20270414000300
     'nextStages', private.ai_studio_next_stages(t),
     'stagePath', case when t.task_type is not null then to_jsonb(private.ai_studio_stage_path(t.task_type)) end,
     'canReassign', private.ai_studio_can_edit_task(t),

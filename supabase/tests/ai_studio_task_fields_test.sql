@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 2a (migration 20270412000300): project codes, task IDs, task types and the structured fields.
+-- AI Studio developer management, Phase 2a (migration 20270414000200): project codes, task IDs, task types and the structured fields.
 --  - a project's code: format, unique, who may set it, and locked once its tasks have IDs; the existing tasks get IDs in creation order;
 --  - a new task gets the next ID of its project (also through the earlier ai_studio_task_assign), and keeps it;
 --  - ai_studio_task_create: the new fields are checked again in the database, and a repeated request returns the first task (no duplicate);
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 2a: project codes, task IDs and the task fields'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000300_ai_studio_task_fields.sql
-\i supabase/migrations/20270412000300_ai_studio_task_fields.sql
+\i supabase/migrations/20270414000200_ai_studio_task_fields.sql
+\i supabase/migrations/20270414000200_ai_studio_task_fields.sql
 
 delete from ai_studio_tasks where title like 'TF %';
 delete from ai_studio_projects where name like 'TF %';

@@ -4730,7 +4730,7 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
 // The database function checks every value again (private.ai_studio_task_fields).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
@@ -4799,7 +4799,7 @@ export const aiStudioProjectDetailsSchema = z
 export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270412000400).
+// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270414000300).
 // The database decides who may do which move (private.ai_studio_next_stages).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_DEV_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED', 'DONE', 'CANCELLED'] as const;
@@ -4832,7 +4832,7 @@ export const aiStudioTypeRuleSchema = z
 export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270412000500).
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
 // The database decides who may do each of them and checks every value again.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_PERSON_ROLES = ['CONTRIBUTOR', 'REVIEWER', 'QA'] as const;
