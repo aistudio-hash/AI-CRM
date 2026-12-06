@@ -52,7 +52,7 @@ begin
     new.stage_changed_at := now();
     new.status := case when new.dev_stage in ('BACKLOG', 'ASSIGNED') then 'ASSIGNED'
                        when new.dev_stage = 'DONE' then 'COMPLETED'
-                       when new.dev_stage = 'CANCELLED' then 'CANCELLED'   -- 20270414002300
+                       when new.dev_stage = 'CANCELLED' then 'CANCELLED'   -- 20270415002300
                        else 'IN_PROGRESS' end;
   elsif new.status is distinct from old.status then
     -- the earlier progress form (ai_studio_task_update): a typed task is completed through its sign-off (20270414001600)
@@ -61,7 +61,7 @@ begin
         using errcode = 'P0001';
     end if;
     new.dev_stage := case when new.status = 'COMPLETED' then 'DONE'
-                          when new.status = 'CANCELLED' then 'CANCELLED'   -- 20270414002300
+                          when new.status = 'CANCELLED' then 'CANCELLED'   -- 20270415002300
                           when new.status = 'ASSIGNED' then case when old.dev_stage in ('BACKLOG', 'ASSIGNED') then old.dev_stage else 'ASSIGNED' end
                           when old.dev_stage in ('BACKLOG', 'ASSIGNED', 'DONE') then 'IN_DEVELOPMENT'
                           else old.dev_stage end;
@@ -77,7 +77,7 @@ begin
   if new.assignee_id is null and old.assignee_id is not null then
     raise exception 'VALIDATION_ERROR: A task cannot be left without an assignee. Reassign it instead.' using errcode = 'P0001';
   end if;
-  if new.assignee_id is null and new.dev_stage not in ('BACKLOG', 'CANCELLED') then   -- 20270414002300: CANCELLED
+  if new.assignee_id is null and new.dev_stage not in ('BACKLOG', 'CANCELLED') then   -- 20270415002300: CANCELLED
     raise exception 'VALIDATION_ERROR: Assign the task before it leaves the backlog.' using errcode = 'P0001';
   end if;
   return new;

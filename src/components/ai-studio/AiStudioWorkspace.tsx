@@ -17,7 +17,7 @@ import { lazyPage } from '../../lib/lazyPage';
 // (Phase 1b, AS-11) every page but the Overview is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
-// 20270414002400 (D7): the draft scorecard next to the performance records
+// 20270415002400 (D7): the draft scorecard next to the performance records
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');

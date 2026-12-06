@@ -16585,7 +16585,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.devStage === 'READY_FOR_RELEASE', 'AI Studio stages API: the approver records the QA decision (no QA reviewer named); on to release', r);
   r = await move('ail1', 'DEPLOYED');
   check(r.status === 200 && r.json.data.devStage === 'DEPLOYED', 'AI Studio stages API: the approver moves it to DEPLOYED', r);
-  // 20270414001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // 20270415001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
   // through the API: the Phase 6a and 6b blocks)
   await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
                      select project_id, 'api-2b-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
@@ -17428,7 +17428,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio sign-off API: the same decision again is recorded once', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/move`, { stage: 'DEPLOYED' });
   check(r.status === 200, 'AI Studio sign-off API: deployed', r);
-  // 20270414001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // 20270415001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
   // through the API: the Phase 6a and 6b blocks)
   await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
                      select project_id, 'api-5d-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
@@ -17460,7 +17460,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (who creates, who approves, who records; no task moves in this phase)
+// AI Studio Phase 6a (migration 20270415001700): release records (who creates, who approves, who records; no task moves in this phase)
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -17519,7 +17519,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
     check(r.status === 200 && r.json.data.status === 'VERIFIED' && r.json.data.events.length >= 6, 'AI Studio releases API: verified, every step in its history', r);
     check((await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6a])).rows[0].dev_stage === 'DEPLOYED',
-      'AI Studio releases API: a deployed Production release marks its task Deployed (20270414001800)');
+      'AI Studio releases API: a deployed Production release marks its task Deployed (20270415001800)');
     check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action like 'AI_STUDIO_RELEASE_%'`, [rel])).rows[0].count) >= 6,
       'AI Studio releases API: each step is audited');
   } finally {
@@ -17528,7 +17528,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6b (migration 20270414001800): a Production release moves its tasks; "Release verified" in the definition of done
+// AI Studio Phase 6b (migration 20270415001800): a Production release moves its tasks; "Release verified" in the definition of done
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -17586,7 +17586,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 7a (migration 20270414001900): the daily report shows every kind of work the person recorded, each with its kind
+// AI Studio Phase 7a (migration 20270415001900): the daily report shows every kind of work the person recorded, each with its kind
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -17613,7 +17613,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 7b (migration 20270414002000): the daily report includes the work the person recorded on other people's tasks that day
+// AI Studio Phase 7b (migration 20270415002000): the daily report includes the work the person recorded on other people's tasks that day
 // ---------------------------------------------------------------------------
 {
   const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -17647,7 +17647,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 7c (migration 20270414002100): the person's ticket work of the day joins their daily report
+// AI Studio Phase 7c (migration 20270415002100): the person's ticket work of the day joins their daily report
 // ---------------------------------------------------------------------------
 {
   const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
@@ -17680,7 +17680,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 7d (migration 20270414002200): work summaries for a period (a person, a Team Lead's team, a project)
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (a person, a Team Lead's team, a project)
 // ---------------------------------------------------------------------------
 {
   const pid = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0].id as string;
@@ -17726,7 +17726,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 8a (migration 20270414002300, D14): cancelling a task with a reason, and restoring it
+// AI Studio Phase 8a (migration 20270415002300, D14): cancelling a task with a reason, and restoring it
 // ---------------------------------------------------------------------------
 {
   const crm = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
@@ -17785,7 +17785,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 8b (migration 20270414002400, D7): the draft scorecard policy and its side-by-side preview
+// AI Studio Phase 8b (migration 20270415002400, D7): the draft scorecard policy and its side-by-side preview
 // ---------------------------------------------------------------------------
 {
   const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
@@ -17836,7 +17836,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 8c (migration 20270414002500, D12): My Performance for AI Studio's Team Members
+// AI Studio Phase 8c (migration 20270415002500, D12): My Performance for AI Studio's Team Members
 // ---------------------------------------------------------------------------
 {
   const m1 = (await db.query(`select id, department_id, team_id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0];

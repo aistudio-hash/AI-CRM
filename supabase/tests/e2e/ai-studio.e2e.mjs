@@ -252,7 +252,7 @@ await waitText(l1, /Nikita NoLead/, 'the Team Lead sees it in Team Member Report
 const mem = await login('ai.m1@amuwa.com');
 const memNav = await navLabels(mem);
 expect(memNav.slice(0, 2).join('|') === 'Attendance|Meeting Request' && aiPart(memNav).startsWith('Home|My Tasks|Projects|Daily Report|My Performance|Raise an Issue'),
-  'the Team Member menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report, My Performance (20270414002500, D12)', memNav);
+  'the Team Member menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report, My Performance (20270415002500, D12)', memNav);
 expect(!memNav.includes('Weekly Report') && !memNav.includes('Performance Management'), 'the Team Member has no Weekly Report or Performance Management (the Team Lead\'s)', memNav);
 expect(!memNav.some(l => SALES_ONLY.includes(l)), 'and neither has Sales-specific entries');
 expect(!memNav.includes('Team Member Reports'), 'Team Member Reports is not a sidebar entry: it is a tab inside Daily Report');

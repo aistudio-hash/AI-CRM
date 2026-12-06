@@ -60,7 +60,7 @@ export class AiStudioService {
   /** null: the database has not run 20270414000200 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
   moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
-  // 20270414002300 (D14)
+  // 20270415002300 (D14)
   cancelTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.cancelTask(parse(uuidSchema, id), parse(aiStudioTaskCancelSchema, body)); }
   restoreTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.restoreTask(parse(uuidSchema, id), parse(aiStudioTaskRestoreSchema, body ?? {})); }
   reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
@@ -105,7 +105,7 @@ export class AiStudioService {
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
   // Phase 5d (20270414001600): the QA decision, the completion and the definition of done (who decides and whether it is done: the database)
-  // 20270414001700: release records (who may do what is the database's)
+  // 20270415001700: release records (who may do what is the database's)
   releases(projectId: string): Promise<AiStudioProjectReleases | null> { return this.repo.releases(parse(uuidSchema, projectId)); }
   createRelease(body: unknown): Promise<AiStudioRelease> {
     const i = parse(aiStudioReleaseSchema, body);
@@ -214,12 +214,12 @@ export class AiStudioService {
     const { reportDate, taskIds } = parse(aiStudioDailyReportPreviewSchema, body);
     return this.repo.dailyReportPreview(reportDate, taskIds);
   }
-  // 20270414002200: a work summary for a period (whose the caller may read is the database's); null before the migration
+  // 20270415002200: a work summary for a period (whose the caller may read is the database's); null before the migration
   workSummary(query: unknown): Promise<AiStudioWorkSummaryPeriod | null> { return this.repo.workSummary(parse(aiStudioWorkSummaryQuerySchema, query)); }
-  // 20270414002400 (D7): the draft scorecard
+  // 20270415002400 (D7): the draft scorecard
   scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> { return this.repo.scorecardPolicies(); }
   saveScorecardDraft(body: unknown): Promise<AiStudioScorecardPolicy> { return this.repo.saveScorecardDraft(parse(aiStudioScorecardDraftSchema, body)); }
-  // 20270414002500 (D12): My Performance
+  // 20270415002500 (D12): My Performance
   myPerformance(): Promise<AiStudioMyPerformance | null> { return this.repo.myPerformance(); }
   answerPerformance(id: string, body: unknown): Promise<AiStudioPerformanceAnswered> { return this.repo.answerPerformance(parse(uuidSchema, id), parse(aiStudioPerformanceAnswerSchema, body)); }
   scorecardPreview(query: unknown): Promise<AiStudioScorecardPreview | null> { return this.repo.scorecardPreview(parse(aiStudioScorecardPreviewQuerySchema, query)); }

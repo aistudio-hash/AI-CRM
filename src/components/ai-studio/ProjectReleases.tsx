@@ -15,7 +15,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { dateText, dateTimeText, useLoad } from './ui';
 
 /**
- * Phase 6a (20270414001700): a project's releases. Whoever sees the project reads them; the Managing Director, the Department Head and the
+ * Phase 6a (20270415001700): a project's releases. Whoever sees the project reads them; the Managing Director, the Department Head and the
  * project's lead create them; the person responsible records their tasks and their deployment; the project's lead or the Managing Director
  * approves (D5). The database decides each of these (`canCreate`, `canEdit`, `canChangeItems`, `canApprove`, `canRecord`). Everything is typed
  * in by people: nothing is read from a deployment system. A task a reader may not open is counted, never named. Before the migration the panel

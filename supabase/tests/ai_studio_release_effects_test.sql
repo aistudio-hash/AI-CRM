@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 6b (migration 20270414001800): what a Production release does to its tasks, and "Release verified"
+-- AI Studio developer management, Phase 6b (migration 20270415001800): what a Production release does to its tasks, and "Release verified"
 -- in the definition of done (plan §17, D5).
 --  - a Production release recorded as deployed marks its tasks waiting in Ready for release as Deployed (history with the release, audit,
 --    the assignee told); a failure, an attempt, another environment move nothing; a task already deployed is left as it is;
@@ -14,8 +14,8 @@
 \echo '--- AI Studio Phase 6b: release effects'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414001800_ai_studio_release_effects.sql
-\i supabase/migrations/20270414001800_ai_studio_release_effects.sql
+\i supabase/migrations/20270415001800_ai_studio_release_effects.sql
+\i supabase/migrations/20270415001800_ai_studio_release_effects.sql
 
 delete from ai_studio_releases where project_id in (select id from ai_studio_projects where name like 'RX %');
 delete from ai_studio_tasks where title like 'RX %';
