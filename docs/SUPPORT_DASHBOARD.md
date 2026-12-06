@@ -46,3 +46,26 @@ every page; every old one-segment address still opens its page).
 Crocodial for Support shows call activity and Crocodial leads only; Support lead tags from Crocodial are a later decision (project 4).
 The panels explain themselves to a person not connected yet. The Support Department Head keeps the shared Department Head dashboard,
 whose other users (Accounts, heads without a side, Support CEO) move together in project 4.
+
+## Support Department Head: the new menu (project 4 of the dashboard simplification)
+
+The Support Department Head is the `DepartmentHeadDashboard` with the Support side, not Accounts and not a CEO. It now has the menu from
+the approved design (`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md` Appendix A), built by
+`supportHeadMenu` in `src/components/support-member/supportNav.ts`.
+
+* **Workspaces** (each page of the old menu is a tab):
+  * Home
+  * Customers: Customers, Client handover (with a badge), Import, Leads, Client notices
+  * Support desk
+  * Billing and renewals: Invoices, Recharges
+  * Crocodial: Team calls, only when the department uses Crocodial
+  * Team tasks: Assign, Work updates, Task reports, Daily tasks, Team activity
+  * Team: Members and access, Team performance, Rankings, Team attendance, Internship reviews
+  * Reports and income: Daily reports, Department income, Incentive setup
+  * Help
+* **Phone tabs:** Home, Customers, Support, Crocodial, Team. Tasks replaces Crocodial when the department has no Crocodial.
+* **Other heads are unchanged:** Accounts, a head with no side, and the CEOs keep their menu. A proposal for them is in
+  `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`, waiting for the owner.
+* **Crocodial for Support** shows calls only. Lead tags from Crocodial stay Sales-only (decision D7, not changed).
+* **Known limit:** the page is still remembered in the browser and has no address of its own, as before.
+* **Tests:** `support_nav.test.ts` (Support Department Head block) and `ui_department_head_dashboard.test.mjs` (Support-side head).

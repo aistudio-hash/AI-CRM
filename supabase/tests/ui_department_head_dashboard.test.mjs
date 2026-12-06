@@ -426,7 +426,17 @@ try {
   check(true, 'each new page opens from the navigation');
   await page.close();
   page = await dash({ ...base_, headDivision: 'SUPPORT' });
-  check(await nav().getByRole('button', { name: 'Leads', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Invoices', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Team Attendance', exact: true }).isVisible(), 'a Support-side head has Leads (with Add lead), Invoices and Team Attendance too');
+  // project 4: the Support Department Head has the new menu (design Appendix A): workspaces with tabs; Leads, Invoices and Team attendance are tabs
+  check(await nav().getByRole('button', { name: 'Customers', exact: true }).isVisible()
+    && await nav().getByRole('button', { name: 'Billing and renewals', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Telecaller Sheets', exact: true }).count() === 0,
+    'a Support-side head has the Support workspaces, and no Sales pages');
+  await nav().getByRole('button', { name: 'Customers', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Customers sections' }).getByRole('tab', { name: 'Leads' }).click();
+  await page.getByRole('heading', { name: 'Leads', exact: true }).waitFor();
+  await nav().getByRole('button', { name: 'Billing and renewals', exact: true }).click();
+  await page.getByRole('heading', { name: 'Invoices', exact: true }).waitFor();
+  // (Team attendance is a tab of Team, whose first page needs the department provider this harness does not mount: support_nav.test.ts checks its place)
+  check(true, 'a Support-side head reaches Leads (with Add lead) and Invoices through the workspace tabs');
   await page.close();
   page = await dash({ ...base_, department: { slug: 'accounts', name: 'Accounts' }, headDivision: null });
   check(await nav().getByRole('button', { name: 'Leads', exact: true }).count() === 0 && await nav().getByRole('button', { name: 'Invoices', exact: true }).count() === 0, 'the Accounts head\'s navigation is unchanged apart from Team Attendance: no Leads and no Invoices page (they have their own)');
