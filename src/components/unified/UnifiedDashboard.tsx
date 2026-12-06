@@ -26,6 +26,7 @@ import {
   UNIFIED_BASE, UNIFIED_PATHS, UNIFIED_WHO_LABEL, canOpen, parseUnifiedPage, unifiedMenu, type UnifiedPage, type UnifiedWho
 } from './unifiedNav';
 import { lazyPage } from '../../lib/lazyPage';
+import { unifiedPhoneTabs } from '../layout/phoneTabs';
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceHub = lazyPage(() => import('../performance/PerformanceHub'), 'PerformanceHub');
 const ReportsRoute = lazyPage(() => import('../reports/ReportsRoute'), 'ReportsRoute');
@@ -169,6 +170,7 @@ export const UnifiedDashboard: React.FC = () => {
       ariaLabel={`${deptName} navigation`}
       groups={groups}
       active={page}
+      mobileTabs={unifiedPhoneTabs(who, page)}
       meetingsLabel="Meeting Request"
       onSelect={id => go(id as UnifiedPage)}
       user={{ name: displayName, role: UNIFIED_WHO_LABEL[who] }}

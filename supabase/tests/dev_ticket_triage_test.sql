@@ -1,5 +1,5 @@
 -- =============================================================================
--- Developer tickets: the details, triage, duplicates and reopening (Phase 3a, migration 20270412000700, docs/AI_STUDIO.md).
+-- Developer tickets: the details, triage, duplicates and reopening (Phase 3a, migration 20270414000600, docs/AI_STUDIO.md).
 --  - Raise an Issue takes the new categories and optional details (application, module, page, expected / actual, effect on work, device,
 --    browser, system, where, extra notes); the old form (no details) still works;
 --  - only the Team Lead of the Developers team triages a ticket and marks it a duplicate (D10), on the version the screen loaded;
@@ -14,8 +14,8 @@
 \echo '--- Developer tickets: details, triage, duplicates, reopening (Phase 3a)'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270412000700_dev_ticket_triage.sql
-\i supabase/migrations/20270412000700_dev_ticket_triage.sql
+\i supabase/migrations/20270414000600_dev_ticket_triage.sql
+\i supabase/migrations/20270414000600_dev_ticket_triage.sql
 -- own people, projects and tickets (removed first, so the file can be run again on the same database)
 delete from dev_bugs where title like 'TT %';
 delete from ai_studio_projects where name like 'TT %';

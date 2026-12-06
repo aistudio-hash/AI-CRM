@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 2c: the people on a task (contributors, a code reviewer, a QA reviewer), a checklist, blockers and
 -- notes from the people on a task (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §8.5, §9.5, §10.2, §10.3; owner's decision D4).
--- Run after 20270412000400_ai_studio_dev_stages.sql. Safe to run twice; no temporary tables; nothing is deleted. New tables only, and the task
+-- Run after 20270414000300_ai_studio_dev_stages.sql. Safe to run twice; no temporary tables; nothing is deleted. New tables only, and the task
 -- window and its row gain keys, so the app deployed before this runs keeps working, and this runs under the older app.
 --
 -- People     ai_studio_task_people (task, person, role CONTRIBUTOR / REVIEWER / QA). Added and removed by the people who may edit the task,
@@ -22,8 +22,8 @@
 --     public.ai_studio_blocker_raise(uuid, jsonb), public.ai_studio_blocker_resolve(uuid, text), public.ai_studio_task_note(uuid, text, text),
 --     public.ai_studio_tasks_helping(), private.ai_studio_task_roles(public.ai_studio_tasks), private.ai_studio_on_task(public.ai_studio_tasks),
 --     private.ai_studio_can_work_on(public.ai_studio_tasks);
---   then run again private.ai_studio_task_row, public.ai_studio_task_get from 20270412000400 and public.ai_studio_task_resolve from
---   20270412000300. The tables can stay.
+--   then run again private.ai_studio_task_row, public.ai_studio_task_get from 20270414000300 and public.ai_studio_task_resolve from
+--   20270414000200. The tables can stay.
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -158,7 +158,7 @@ begin
   if (select count(*) from public.ai_studio_task_people x where x.task_id = t.id) >= 12 then
     raise exception 'VALIDATION_ERROR: A task can have at most 12 people besides its assignee.' using errcode = 'P0001';
   end if;
-  -- the rules of giving a task (ai_studio_task_assign, 20270221000100), as for reassigning (20270412000400)
+  -- the rules of giving a task (ai_studio_task_assign, 20270221000100), as for reassigning (20270414000300)
   select * into a from public.profiles where id = p_profile;
   if a.id is null or a.status <> 'ACTIVE' or a.department_id is distinct from private.ai_studio_department() or a.role not in ('TEAM_HEAD', 'TEAM_MEMBER') then
     raise exception 'VALIDATION_ERROR: Choose an active Team Lead or Team Member of AI Studio.' using errcode = 'P0001';
@@ -458,7 +458,7 @@ grant execute on function public.ai_studio_task_note(uuid, text, text) to authen
 -- ---------------------------------------------------------------------------
 -- 7. What a task row and the task window show; a task by its ID; the tasks the caller helps on
 -- ---------------------------------------------------------------------------
--- 20270412000400's row + whether it has an open blocker (one index probe per row of a page)
+-- 20270414000300's row + whether it has an open blocker (one index probe per row of a page)
 create or replace function private.ai_studio_task_row(t public.ai_studio_tasks)
 returns jsonb language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
@@ -476,7 +476,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'assigneeTeamAtAssignment', case when t.assignee_lead_id is not null then private.ai_studio_team_label(t.assignee_lead_id) end,
     'taskKey', t.task_key, 'taskType', t.task_type, 'complexity', t.complexity, 'estimateHours', t.estimate_hours, 'version', t.version,
     'devStage', t.dev_stage, 'stageChangedAt', t.stage_changed_at, 'reopenCount', t.reopen_count,
-    -- 20270412000500
+    -- 20270414000400
     'blocked', exists (select 1 from public.ai_studio_task_blockers x where x.task_id = t.id and x.resolved_at is null))
     from public.ai_studio_projects pr
     join public.profiles a on a.id = t.assignee_id
@@ -486,7 +486,7 @@ $$;
 revoke all on function private.ai_studio_task_row(public.ai_studio_tasks) from public, anon;
 grant execute on function private.ai_studio_task_row(public.ai_studio_tasks) to authenticated, service_role;
 
--- 20270412000400's task window, open to the people on the task, + the people, the checklist, the blockers and what the caller may do
+-- 20270414000300's task window, open to the people on the task, + the people, the checklist, the blockers and what the caller may do
 create or replace function public.ai_studio_task_get(p_task uuid)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -511,7 +511,7 @@ begin
                                                                'authorName', u.author_name, 'createdAt', u.created_at, 'details', u.details,
                                                                'stageFrom', u.stage_from, 'stageTo', u.stage_to) order by u.seq desc)
                            from public.ai_studio_task_updates u where u.task_id = t.id), '[]'::jsonb),
-    -- 20270412000500
+    -- 20270414000400
     'people', coalesce((select jsonb_agg(jsonb_build_object('profileId', x.profile_id, 'name', pp.full_name, 'role', x.role, 'addedAt', x.added_at)
                                          order by case x.role when 'REVIEWER' then 1 when 'QA' then 2 else 3 end, pp.full_name)
                           from public.ai_studio_task_people x join public.profiles pp on pp.id = x.profile_id where x.task_id = t.id), '[]'::jsonb),
@@ -531,7 +531,7 @@ end $$;
 revoke all on function public.ai_studio_task_get(uuid) from public, anon;
 grant execute on function public.ai_studio_task_get(uuid) to authenticated;
 
--- 20270412000300's task by its ID, for the people on the task too
+-- 20270414000200's task by its ID, for the people on the task too
 create or replace function public.ai_studio_task_resolve(p_ref text)
 returns uuid language plpgsql stable security definer set search_path = '' as $$
 declare

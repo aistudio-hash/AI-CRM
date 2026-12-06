@@ -37,3 +37,47 @@ Super Admin / the people allowed to manage staff: *Staff Management* → the emp
 
 `supabase/tests/sales_dashboard_routing.test.ts` (27 checks: both roles open the same dashboard, the labels, "Sales Executive is not a stored role"), `ui_designstudio_roles.test.mjs`
 (the dropdown and its definitions).
+
+## Hand-overs go to Business Associates only (migration 20270411000200, December 2026)
+
+The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
+
+* A Telecaller hand-over (Convert, the automatic hand-over through a Telecaller link, "Demo required", a reassignment) can only be given
+  to a **Business Associate** (`private.ba_handover_eligible`). Sales Executives (Sales Team Members with no Sales role) are no longer
+  picked, offered, linked or accepted. Members of the unified departments (International, Reseller) keep the earlier rule.
+* A Sales Executive keeps every hand-over they already hold and keeps working it (contact, notes, quotations, scope documents, demos):
+  `private.ba_eligible` and `private.is_business_associate` are unchanged.
+* Managers move those hand-overs: the Sales Department Head's Business Associate list and the Sales Team Lead's Team Members page show
+  "Hand-overs held by Sales Executives" with a Reassign button (`GET /ba/held-by-sales-executives`,
+  `public.ba_contacts_held_by_sales_executives()`; Super Admin: all, Department Head: their department, Team Lead: their team).
+  A Team Lead can move one only to a Business Associate of their own team, as before.
+* An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
+  Associate when one is asked for. Nothing in the data was changed or deleted.
+
+## The Sales dashboard's new menu (pull request 1.1, December 2026)
+
+The dashboard shared by Sales Executives and Business Associates is built from `src/components/business-associate/baNav.ts`:
+
+| | Business Associate | Sales Executive |
+| --- | --- | --- |
+| Phone tabs | Home · Leads · Demos · Crocodial · Tasks | Home · Visits · Add lead · Crocodial · Tasks |
+| Main menu | Home, Sales pipeline, Demos, Crocodial, My tasks; Selling: Quotations (Mine · All I can see), Project scope, Customers, Customer follow-ups, Field visits, Calendar; Billing and delivery; Me: Daily reports, Demo languages; Help | Home, Field visits, Sales pipeline, Crocodial, My tasks; Customers: Customers, Customer follow-ups, Quotations, Calendar; Billing and delivery; Me: Daily reports; Help |
+
+* **Demos** (To schedule · Scheduled · Done · All handovers · Board) replaces Demo Management, Demo Schedule, Assigned Leads and the Lead
+  Pipeline board, which are the same records shown differently. A Sales Executive sees Demos (with Project scope and Quotations › Mine)
+  only once they have held a Telecaller hand-over (`/ba/metrics` `totalAssignedLeads > 0`), so what they still hold stays reachable.
+* **Sales pipeline** (Leads · Potential customers · Onboarding · Payment status) is the old Leads group.
+* **Field visits** (Overview · Assigned · My visits · History): the old All / My / Department Leads, To Accounts and Returned by Accounts
+  pages were the Overview's own filters; their old addresses open Overview with that filter.
+* **Crocodial** (My calls · My leads) holds the panels that were on Home.
+* Every old address and page id still opens its page (`aliases` in `baNav.ts`); an address of a page the person does not have opens Home.
+* Opening Home makes 8 requests instead of 11 (the Crocodial panels moved off it); pages are downloaded when first opened.
+
+## Home: "Today" (pull request 1.5, December 2026)
+
+The top of the Sales dashboard's Home shows what needs the person today, each card opening its workspace (`TodayPanel.tsx`):
+
+* Sales Executive: a large **Add a lead** button, **Today's visits** (from the field-visit overview; one request, Sales Executives only), **My tasks**.
+* Business Associate: **Waiting for a demo slot** (`/ba/metrics` pendingDemos; opens Demos › To schedule), **Today's demos**, **My tasks**.
+
+The rest of Home is unchanged. "Leads I added" (with waiting / assigned) joins in project 2 with the quick field-lead capture.

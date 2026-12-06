@@ -49,3 +49,24 @@ run, the two new bands show "could not be loaded" with a retry button; the rest 
   HR register, Department Income / Income / Expenses equal to Accounts' functions, onboarding and recharges counts, who may read it.
 * `supabase/tests/api_integration.test.ts`: the route's sign-in, Super Admin only, date validation and totals.
 * `supabase/tests/e2e/dashboards.e2e.mjs`: the bands come first and the Outstanding balance card is gone.
+
+## The menu (project 4 of the dashboard simplification)
+
+The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. It is built by `superAdminMenu` in
+`src/components/superadmin/superAdminNav.ts`. The pages are the same as before:
+
+* **Home**
+* **Company:** Departments · Team members · Wallet · Performance · Rankings
+* **Money and reports:** Department income · Incentives · Quotations · Business reports · Reports and performance. The proposal's "Money"
+  also takes Reports & Performance, which the proposal did not place.
+* **Demos:** Setup · Performance
+* **AI Studio:** opens AI Studio's own workspace, as before
+* **Automations:** Lead WhatsApp · Lead tags · Crocodial · Crocodial activity
+* **Governance:** Audit logs · Dashboard explorer
+* **Communication:** Notifications · Chat · Notification health · E-mail. Notifications comes first because the Chat page hides the tab row.
+
+Phone tabs: Home · Company · Reports · Automations · Help (Communication).
+
+Tests: `super_admin_nav.test.ts` and `ui_role_menus.test.mjs`.
+
+**Not updated:** `supabase/tests/e2e/dashboards.e2e.mjs` and `ai-studio.e2e.mjs` may still click the old entries. The e2e scripts are not in CI.
