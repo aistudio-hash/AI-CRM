@@ -176,3 +176,14 @@ the employee's own Team Lead may not (also refused through the API), and Ctrl+K 
 ```
 PGHOST=... PGPORT=... PGUSER=postgres POSTGREST_BIN=/path/to/postgrest supabase/tests/e2e/run-ai-studio-cross-team.sh ./cross-team-screenshots
 ```
+
+## Menus: open a page through `menuMap.mjs`
+
+Since the dashboard simplification (pull requests 1.1–1.5 and project 4), a page is a **tab of a workspace**. Most old single-entry menu
+items are gone. `menuMap.mjs` maps an old entry to `[workspace, tab]` for each dashboard:
+* by address: Sales Executive / Business Associate, Telecaller, Sales Department Head, Team Lead, Support, consultant;
+* by what is on screen: the Department Head, Super Admin and Accounts dashboards, which have no address of their own.
+
+`openPage(page, 'Team Members & Access')` opens the page the old name meant. It opens the phone menu itself and reads only the side
+menu, never the phone tab bar. `openDailyReports(page)` opens Daily reports, which is its own entry for staff and the Daily reports tab
+of "Reports and income" for heads. When a menu changes, change the map, not every script.
