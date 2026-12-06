@@ -269,3 +269,35 @@ API: `POST /ai-studio/tasks/:id/move` (`stage`, `note`, `expectedVersion`, `clie
 `POST /ai-studio/tasks/:id/reassign` (`assigneeId`, `reason`, `expectedVersion`), `GET /ai-studio/type-rules`, `PATCH /ai-studio/type-rules/:type`.
 The task window (`GET /ai-studio/tasks/:id`) adds `nextStages`, `stagePath`, `canReassign`, and `stageFrom` / `stageTo` on history entries.
 Tests: `supabase/tests/ai_studio_dev_stages_test.sql`, `ai_studio_dev_stages.test.ts`, the "AI Studio Phase 2b" block of `api_integration.test.ts`.
+
+## People on a task, checklist, blockers and notes (AI Studio developer management, Phase 2c; migration 20270411000500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §8.5, §9.5, §10.2, §10.3 (owner's decision D4).
+
+* **People on a task** (`ai_studio_task_people`): contributors, a code reviewer and a QA reviewer, besides the one assignee. The people who may
+  edit the task (the Team Lead who gave it or the assignee's Team Lead, the Department Head, the Managing Director) add and remove them under
+  the rules of giving a task: a Team Lead adds Team Members of the project (another team's member only on a project the Team Lead is on); the
+  Department Head may add a Team Lead. Nobody reviews or tests their own task, and the QA reviewer is not a contributor (D4). At most 12 people.
+  The person added is told (`AI_STUDIO_TASK_PEOPLE`); history `EDITED` with the person; audit `AI_STUDIO_TASK_PERSON_ADDED` / `_REMOVED`.
+* **Who sees it**: a person on a task opens its window, opens it by its address or ID, and finds it under *My Tasks → Helping on*. The task
+  lists, reports, counts and performance still read the earlier rule (`ai_studio_can_see_task`); a person who only helps does not see the
+  task's daily reports, delete it or change its progress.
+* **Checklist** (`ai_studio_task_checklist`): small steps without an owner, at most 50, 1 to 300 characters each. The assignee and the people
+  who may edit add and remove steps; they and the people on the task tick them (who and when are kept). A full checklist moves nothing.
+* **Blockers** (`ai_studio_task_blockers`): a kind (missing requirements, waiting for approval, external API, infrastructure, test environment
+  unavailable, another task, access, AI tool limit, other), what blocks, the person or team it needs, the next action. Raised by the people
+  working on the task (assignee, people on it, editors), at most 10 open; the same open blocker raised again is one blocker. Resolved by the
+  person who raised it, the assignee or the editors, with an optional resolution. History `BLOCKER`, audit `AI_STUDIO_TASK_BLOCKER_RAISED` /
+  `_RESOLVED` (with how long it was open); the assignee, the person who gave the task, the assignee's Team Lead and the person it waits for are
+  told (`AI_STUDIO_TASK_BLOCKER`). A task with an open blocker shows *Blocked* in the lists and the window.
+* **Notes**: the people working on the task add a note to the history (`CONTRIBUTION`), once per request key. Only the assignee changes the
+  progress, with *Update progress*, as before.
+* A completed task: nothing is added or ticked; an open blocker can still be closed.
+* Before the migration is run: the task window has none of these sections (no `people`), My Tasks has no *Helping on* tab.
+* Not yet (Phase 2d): dependencies between tasks and subtasks; blocked time in performance (Phase 8).
+
+API: `POST /ai-studio/tasks/:id/people`, `DELETE /ai-studio/tasks/:id/people/:profileId/:role`, `POST /ai-studio/tasks/:id/checklist`,
+`PATCH /ai-studio/checklist/:itemId`, `DELETE /ai-studio/checklist/:itemId`, `POST /ai-studio/tasks/:id/blockers`,
+`POST /ai-studio/blockers/:blockerId/resolve`, `POST /ai-studio/tasks/:id/notes`, `GET /ai-studio/tasks-helping`. The task window adds `people`,
+`myTaskRoles`, `checklist`, `blockers`, `canManagePeople`, `canKeepChecklist`, `canWorkOn`, `helperOnly`; a task row adds `blocked`.
+Tests: `supabase/tests/ai_studio_task_work_test.sql`, `ai_studio_task_work.test.ts`, the "AI Studio Phase 2c" block of `api_integration.test.ts`.
