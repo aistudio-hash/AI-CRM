@@ -16455,7 +16455,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await move('ail1', 'IN_DEVELOPMENT', { note: 'Handle the empty list' });
   check(r.status === 200 && r.json.data.devStage === 'IN_DEVELOPMENT', 'AI Studio stages API: the approver sends it back with a note', r);
   r = await move('ail1', 'SHIPPED');
-  check(r.status === 400, 'AI Studio stages API: an unknown stage is refused', r);
+  check(r.status === 422, 'AI Studio stages API: an unknown stage is refused', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/update`, { status: 'COMPLETED', progress: 100, note: 'All done by me' });
   check(r.status === 422, 'AI Studio stages API: the assignee cannot complete a task that needs approval with Update progress', r);
   r = await move('aim1', 'CODE_REVIEW');
@@ -16480,7 +16480,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'I am on leave' });
   check(r.status === 403, 'AI Studio stages API: the assignee cannot reassign their own task', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'x' });
-  check(r.status === 400, 'AI Studio stages API: reassigning needs a reason', r);
+  check(r.status === 422, 'AI Studio stages API: reassigning needs a reason', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id2b}/reassign`, { assigneeId: m5, reason: 'Member One is on leave this week' });
   check(r.status === 200 && r.json.data.assigneeId === m5, 'AI Studio stages API: the Team Lead who gave it reassigns it with a reason', r);
   r = await api('aim1', 'GET', `/ai-studio/tasks/${id2b}`);
@@ -16495,7 +16495,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ail1', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: true });
   check(r.status === 403, 'AI Studio stages API: a Team Lead cannot change a type rule', r);
   r = await api('sa', 'PATCH', '/ai-studio/type-rules/EPIC', { needsQa: true });
-  check(r.status === 400, 'AI Studio stages API: an unknown task type is refused', r);
+  check(r.status === 422, 'AI Studio stages API: an unknown task type is refused', r);
   r = await api('sa', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: true });
   check(r.status === 200 && r.json.data.needsQa === true, 'AI Studio stages API: the Managing Director changes a type rule', r);
   r = await api('sa', 'PATCH', '/ai-studio/type-rules/MAINTENANCE', { needsQa: false });
