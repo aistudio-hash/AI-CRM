@@ -4,7 +4,7 @@ import type { AiStudioKbLink, AiStudioLearning, AiStudioLearningSummary, AiStudi
 import { AI_STUDIO_KB_CATEGORIES, AI_STUDIO_KB_CATEGORY_LABELS, aiStudioKbLinkSchema, aiStudioLearningSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
-import { toast } from '../../lib/feedback/feedbackStore';
+import { confirmAction, toast } from '../../lib/feedback/feedbackStore';
 import { PageTitle } from '../layout/shell';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -91,7 +91,7 @@ const LinksTab: React.FC = () => {
   const list = usePaged<AiStudioKbLink>(offset => aiStudioApi.kbLinks({ q, category, offset }), [q, category]);
   const [editing, setEditing] = useState<AiStudioKbLink | 'new' | null>(null);
   const archive = async (l: AiStudioKbLink) => {
-    if (!window.confirm(`Remove "${l.title}" from the knowledge base? It is kept, but no longer listed.`)) return;
+    if (!await confirmAction({ title: `Remove "${l.title}"?`, description: 'It is kept, but no longer listed in the knowledge base.', confirmLabel: 'Remove', variant: 'destructive' })) return;
     try { await aiStudioApi.kbArchive(l.id); toast.success('Link removed'); list.reload(); } catch (e) { toast.error(errorMessage(e)); }
   };
   if (list.page === null) return <p className="text-sm text-slate-500" data-testid="kb-off">The knowledge base is not switched on yet.</p>;
@@ -257,7 +257,7 @@ const LearningDialog: React.FC<{ id: string; onClose: () => void; onChanged: () 
   const [editing, setEditing] = useState(false);
   const l = load.data;
   const archive = async () => {
-    if (!l || !window.confirm(`Remove "${l.title}"? It is kept, but no longer listed.`)) return;
+    if (!l || !await confirmAction({ title: `Remove "${l.title}"?`, description: 'It is kept, but no longer listed.', confirmLabel: 'Remove', variant: 'destructive' })) return;
     try { await aiStudioApi.learningArchive(l.id); toast.success('Learning removed'); onChanged(); } catch (e) { toast.error(errorMessage(e)); }
   };
   if (editing && l) return <LearningFormDialog learning={l} onClose={() => setEditing(false)} onSaved={onChanged} />;
