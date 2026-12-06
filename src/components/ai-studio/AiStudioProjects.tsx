@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { FolderKanban, Pencil, Plus, UserMinus, UserPlus } from 'lucide-react';
-import { AI_STUDIO_PROJECT_STATUSES, type AiStudioPerson, type AiStudioProject, type AiStudioRole } from '../../../shared/contracts';
-import { aiStudioProjectSchema } from '../../../shared/validation';
+import { AI_STUDIO_PRIORITIES, AI_STUDIO_PROJECT_STATUSES, type AiStudioPerson, type AiStudioProject, type AiStudioRole } from '../../../shared/contracts';
+import { aiStudioProjectDetailsSchema, aiStudioProjectSchema, type AiStudioProjectDetailsInput } from '../../../shared/validation';
 import { isoToIstInput, istInputToIso } from '../../lib/aiStudioDeadline';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
@@ -10,8 +10,9 @@ import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/sha
 import { Card, CardHead, Tabs, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
 import { AssignTaskButton, AssignTaskDialog, TaskList } from './AiStudioTasks';
 import { DeadlineChip } from './DeadlineClock';
+import { repositoryLinksOf } from './taskFieldsDraft';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
-import { PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
+import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
 /** The projects the person works on, as cards: the people on each and how many tasks are done. */
 export const ProjectCards: React.FC<{ projects: AiStudioProject[] }> = ({ projects }) => (
@@ -19,7 +20,7 @@ export const ProjectCards: React.FC<{ projects: AiStudioProject[] }> = ({ projec
     {projects.map(p => (
       <Card key={p.id} className="p-5">
         <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0"><FolderKanban className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" /><h3 className="font-extrabold text-slate-900 truncate">{p.name}</h3></div>
+          <div className="flex items-center gap-2 min-w-0"><FolderKanban className="w-5 h-5 text-blue-600 shrink-0" aria-hidden="true" /><h3 className="font-extrabold text-slate-900 truncate">{p.code ? <span className="mr-1.5 font-mono text-xs font-semibold text-slate-500">{p.code}</span> : null}{p.name}</h3></div>
           <ProjectStatusBadge status={p.status} />
         </div>
         {p.viaTask ? <p className="mt-2 text-xs text-slate-500"><span className="inline-flex items-center rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 mr-1">Cross-team</span>You have a task here; you are not on this project.</p> : null}
@@ -72,7 +73,16 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
 };
 
 /** Add or edit a project (Department Head / Super Admin). */
-export const ProjectDialog: React.FC<{ project?: AiStudioProject; onClose: () => void; onSaved: (p: { id: string; name: string }) => void }> = ({ project, onClose, onSaved }) => {
+type DetailsDraft = { code: string; businessObjective: string; ownerId: string; leadId: string; startDate: string; priority: string; links: string };
+const detailsDraftOf = (p?: AiStudioProject): DetailsDraft => ({
+  code: p?.code ?? '', businessObjective: p?.businessObjective ?? '', ownerId: p?.owner?.id ?? '', leadId: p?.lead?.id ?? '', startDate: p?.startDate ?? '',
+  priority: p?.priority ?? '', links: (p?.repositoryLinks ?? []).map(l => (l.label && l.label !== 'Repository' ? `${l.label} ${l.url}` : l.url)).join('\n')
+});
+/**
+ * Add or change a project. Phase 2a (20270414000200): the code (CRM: its tasks get IDs CRM-0001...; it can no longer change once they have),
+ * the objective, owner, lead, start date, priority and repository links, shown when the database has them (detailsSupported).
+ */
+export const ProjectDialog: React.FC<{ project?: AiStudioProject; people?: AiStudioPerson[]; detailsSupported?: boolean; onClose: () => void; onSaved: (p: { id: string; name: string }) => void }> = ({ project, people = [], detailsSupported = false, onClose, onSaved }) => {
   const [name, setName] = useState(project?.name ?? '');
   const [description, setDescription] = useState(project?.description ?? '');
   const [status, setStatus] = useState<string>(project?.status ?? 'ACTIVE');
@@ -81,8 +91,32 @@ export const ProjectDialog: React.FC<{ project?: AiStudioProject; onClose: () =>
   const [deadline, setDeadline] = useState(initialDeadline);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const initialDetails = useMemo(() => detailsDraftOf(project), [project]);
+  const [details, setDetails] = useState<DetailsDraft>(initialDetails);
+  const setD = (k: keyof DetailsDraft, v: string) => setDetails(d => ({ ...d, [k]: v }));
+  // a new project that was saved but whose details then failed: the retry changes that project instead of adding a second one
+  const [savedId, setSavedId] = useState<string | null>(project?.id ?? null);
+  const leads = people.filter(p => p.role === 'TEAM_HEAD' && p.status === 'ACTIVE');
+  const owners = people.filter(p => p.status === 'ACTIVE');
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    // only what changed is sent (an absent key stays as it is in the database)
+    let detailsBody: AiStudioProjectDetailsInput | null = null;
+    if (detailsSupported) {
+      const changed: Record<string, unknown> = {};
+      if (details.code.trim().toUpperCase() !== initialDetails.code) changed.code = details.code;
+      if (details.businessObjective !== initialDetails.businessObjective) changed.businessObjective = details.businessObjective;
+      if (details.ownerId !== initialDetails.ownerId) changed.ownerId = details.ownerId;
+      if (details.leadId !== initialDetails.leadId) changed.leadId = details.leadId;
+      if (details.startDate !== initialDetails.startDate) changed.startDate = details.startDate;
+      if (details.priority !== initialDetails.priority) changed.priority = details.priority;
+      if (details.links.trim() !== initialDetails.links.trim()) changed.repositoryLinks = repositoryLinksOf(details.links);
+      if (Object.keys(changed).length) {
+        const parsedDetails = aiStudioProjectDetailsSchema.safeParse(changed);
+        if (!parsedDetails.success) { setError(parsedDetails.error.issues[0]?.message ?? 'Please check the form.'); return; }
+        detailsBody = parsedDetails.data;
+      }
+    }
     // left alone when it was not touched (the project can still be renamed after its deadline has passed); cleared when emptied
     const deadlineAt = deadline === initialDeadline ? undefined : deadline ? istInputToIso(deadline) : null;
     if (deadline && deadlineAt === null) { setError('Enter the deadline as a date and time.'); return; }
@@ -92,7 +126,9 @@ export const ProjectDialog: React.FC<{ project?: AiStudioProject; onClose: () =>
     setError('');
     try {
       const body = { name: parsed.data.name, description: parsed.data.description ?? undefined, status: parsed.data.status, deadlineAt: parsed.data.deadlineAt };
-      const saved = project ? await aiStudioApi.updateProject(project.id, body) : await aiStudioApi.createProject(body);
+      const saved = savedId ? await aiStudioApi.updateProject(savedId, body) : await aiStudioApi.createProject(body);
+      setSavedId(saved.id);
+      if (detailsBody) await aiStudioApi.saveProjectDetails(saved.id, detailsBody);
       notifyAiStudioChanged();
       onSaved(saved);
     } catch (err) { setError(errorMessage(err)); setSaving(false); }
@@ -109,6 +145,45 @@ export const ProjectDialog: React.FC<{ project?: AiStudioProject; onClose: () =>
           </div>
           <p className="mt-1 text-xs text-slate-500">The Team Leads and Team Members on the project see a clock counting down to this time, and are told when it is set or changed.</p>
         </Field>
+        {detailsSupported && (
+          <fieldset className="space-y-3 rounded-lg border border-slate-200 p-3" data-testid="project-details">
+            <legend className="px-1 text-xs font-semibold text-slate-600">Project details</legend>
+            <Field label="Project code (2 to 10 capitals or digits)" htmlFor="ai-pr-code">
+              <input id="ai-pr-code" className={`${fieldCls} uppercase`} value={details.code} maxLength={10} disabled={!!project?.codeLocked} placeholder="CRM"
+                onChange={e => setD('code', e.target.value.toUpperCase())} autoComplete="off" />
+              <p className="mt-1 text-xs text-slate-500">
+                {project?.codeLocked ? 'The code cannot change: this project\'s tasks already have IDs.' : 'Its tasks get IDs from it (CRM-0001, CRM-0002…). Once they have, the code cannot change.'}
+              </p>
+            </Field>
+            <Field label="Business objective (optional)" htmlFor="ai-pr-objective"><textarea id="ai-pr-objective" className={textareaCls} rows={2} maxLength={2000} value={details.businessObjective} onChange={e => setD('businessObjective', e.target.value)} /></Field>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <Field label="Owner (optional)" htmlFor="ai-pr-owner">
+                <select id="ai-pr-owner" className={fieldCls} value={details.ownerId} onChange={e => setD('ownerId', e.target.value)}>
+                  <option value="">Not set</option>
+                  {project?.owner && !owners.some(o => o.id === project.owner?.id) && <option value={project.owner.id}>{project.owner.name}</option>}
+                  {owners.map(o => <option key={o.id} value={o.id}>{o.fullName}</option>)}
+                </select>
+              </Field>
+              <Field label="Project lead (optional)" htmlFor="ai-pr-lead">
+                <select id="ai-pr-lead" className={fieldCls} value={details.leadId} onChange={e => setD('leadId', e.target.value)}>
+                  <option value="">Not set</option>
+                  {project?.lead && !leads.some(o => o.id === project.lead?.id) && <option value={project.lead.id}>{project.lead.name}</option>}
+                  {leads.map(o => <option key={o.id} value={o.id}>{o.fullName}</option>)}
+                </select>
+              </Field>
+              <Field label="Start date (optional)" htmlFor="ai-pr-start"><input id="ai-pr-start" type="date" className={fieldCls} value={details.startDate} onChange={e => setD('startDate', e.target.value)} /></Field>
+              <Field label="Priority (optional)" htmlFor="ai-pr-priority">
+                <select id="ai-pr-priority" className={fieldCls} value={details.priority} onChange={e => setD('priority', e.target.value)}>
+                  <option value="">Not set</option>
+                  {AI_STUDIO_PRIORITIES.map(p => <option key={p} value={p}>{PRIORITY_LABELS[p]}</option>)}
+                </select>
+              </Field>
+            </div>
+            <Field label="Repository links (one per line, up to 5; a label before the link is optional)" htmlFor="ai-pr-links">
+              <textarea id="ai-pr-links" className={textareaCls} rows={2} value={details.links} placeholder={'Frontend https://...\nhttps://...'} onChange={e => setD('links', e.target.value)} />
+            </Field>
+          </fieldset>
+        )}
         {project && (
           <Field label="Status" htmlFor="ai-pr-status">
             <select id="ai-pr-status" className={fieldCls} value={status} onChange={e => setStatus(e.target.value)}>
@@ -198,8 +273,9 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <Card key={p.id} className="p-5">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <h3 className="font-extrabold text-slate-900 truncate">{p.name}</h3>
+                <h3 className="font-extrabold text-slate-900 truncate">{p.code ? <span className="mr-1.5 font-mono text-xs font-semibold text-slate-500" data-testid="project-code">{p.code}</span> : null}{p.name}</h3>
                 {p.description && <p className="text-sm text-slate-600 mt-1 line-clamp-2">{p.description}</p>}
+                {p.lead || p.owner ? <p className="text-xs text-slate-500 mt-1">{p.owner ? `Owner: ${p.owner.name}` : ''}{p.owner && p.lead ? ' · ' : ''}{p.lead ? `Lead: ${p.lead.name}` : ''}</p> : null}
               </div>
               <ProjectStatusBadge status={p.status} />
             </div>
@@ -226,7 +302,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <TaskList key={openProject} scope="team" projects={list.filter(p => p.id === openProject)} emptyText="No task in this project yet." />
         </div>
       )}
-      {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
+      {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}
+        onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}
       {peopleProject && <PeopleDialog project={peopleProject} people={people.data ?? []} onClose={() => setPeopleFor(null)} onChanged={refresh} />}
       {assigning && <AssignTaskDialog role={role === 'LEAD' ? 'LEAD' : 'HEAD'} projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); refresh(); }} />}
     </div>

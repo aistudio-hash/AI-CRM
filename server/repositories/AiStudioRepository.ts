@@ -1,12 +1,14 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioProjectDetailsSaved,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput } from '../../shared/validation.js';
+import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
+
+const isMissingFunction = (error: { code?: string; message?: string }) => error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '');
 
 type ProjectSaved = Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>;
 
@@ -78,6 +80,28 @@ export class AiStudioRepository {
       p_project: i.projectId, p_assignee: i.assigneeId, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null,
       p_links: i.attachments ?? null
     });
+  }
+  /** The assign form with the structured fields, once per clientRequestId (20270414000200). Before that migration is run: the earlier function, with
+   *  the earlier fields only (fieldsSaved false, so the screen can say so). */
+  async createTask(i: AiStudioTaskCreateFullInput): Promise<AiStudioTaskCreated> {
+    const { data, error } = await this.db.rpc('ai_studio_task_create', { p: i });
+    if (error && isMissingFunction(error)) return { ...(await this.assignTask(i)), fieldsSaved: false };
+    return { ...(unwrap({ data, error }) as AiStudioTaskCreated), fieldsSaved: true };
+  }
+  /** 20270414000200: the structured fields of a task, with the version the screen loaded. */
+  saveTaskDetails(id: string, i: AiStudioTaskDetailsInput) {
+    const { expectedVersion, ...fields } = i;
+    return this.rpc<AiStudioTask>('ai_studio_task_details_save', { p_task: id, p: fields, p_expected_version: expectedVersion ?? null });
+  }
+  /** 20270414000200: a task ID (CRM-0142) or uuid -> the task's uuid, only for a task the caller may see. null before that migration is run. */
+  async resolveTask(ref: string): Promise<{ id: string } | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_resolve', { p_ref: ref });
+    if (error && isMissingFunction(error)) return null;
+    return { id: unwrap({ data, error }) as string };
+  }
+  /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
+  saveProjectDetails(id: string, i: AiStudioProjectDetailsInput) {
+    return this.rpc<AiStudioProjectDetailsSaved>('ai_studio_project_details_save', { p_project: id, p: i });
   }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {
     return this.rpc<AiStudioTask>('ai_studio_task_edit', { p_task: id, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null });

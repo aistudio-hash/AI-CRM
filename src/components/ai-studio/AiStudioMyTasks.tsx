@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { AiStudioPerson, AiStudioProject } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
+import { errorMessage } from '../../lib/api/client';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner } from '../team-member/pipeline/shared';
 import { Tabs } from '../tasks/head/headParts';
@@ -9,6 +10,7 @@ import { useAiStudioChanged } from './aiStudioEvents';
 import { useLoad } from './ui';
 
 type TaskTab = 'assigned' | 'ongoing' | 'team';
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * My Tasks (Phase 1b): the person's own work in one place, moved here from the Projects page (Assigned Tasks, Ongoing Tasks, and for a Team Lead
@@ -16,6 +18,19 @@ type TaskTab = 'assigned' | 'ongoing' | 'team';
  */
 export const AiStudioMyTasks: React.FC<{ role: 'LEAD' | 'MEMBER'; initialStatus?: string; openTaskId?: string | null; onCloseTask?: () => void }> = ({ role, initialStatus, openTaskId, onCloseTask }) => {
   const [tab, setTab] = useState<TaskTab>('assigned');
+  // Phase 2a: the address may carry the task's ID (/my-tasks/CRM-0142) instead of its uuid; the database finds it (only a task the person may see)
+  const byKey = !!openTaskId && !UUID.test(openTaskId);
+  const [resolved, setResolved] = useState<{ ref: string; id: string | null; error?: string } | null>(null);
+  useEffect(() => {
+    if (!byKey || !openTaskId) return;
+    let live = true;
+    aiStudioApi.resolveTask(openTaskId).then(
+      r => { if (live) setResolved({ ref: openTaskId, id: r?.id ?? null, error: r ? undefined : `Task ${openTaskId} was not found.` }); },
+      e => { if (live) setResolved({ ref: openTaskId, id: null, error: errorMessage(e) }); }
+    );
+    return () => { live = false; };
+  }, [byKey, openTaskId]);
+  const openId = byKey ? (resolved?.ref === openTaskId ? resolved.id : undefined) : openTaskId;
   const [assigning, setAssigning] = useState(false);
   const [version, setVersion] = useState(0);
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), [version]);
@@ -32,7 +47,10 @@ export const AiStudioMyTasks: React.FC<{ role: 'LEAD' | 'MEMBER'; initialStatus?
       />
       {projects.error && <ErrorBanner message={projects.error} onRetry={projects.reload} />}
       <Tabs<TaskTab> label="My task views" value={tab} options={tabs} onChange={setTab} />
-      {tab === 'assigned' && <TaskList scope="mine" projects={list} emptyText="No task has been assigned to you yet." initialStatus={initialStatus} initialOpenId={openTaskId} onCloseTask={onCloseTask} />}
+      {byKey && resolved?.ref === openTaskId && resolved.error && <ErrorBanner message={resolved.error} />}
+      {tab === 'assigned' && openId !== undefined && (
+        <TaskList key={openId ?? 'list'} scope="mine" projects={list} emptyText="No task has been assigned to you yet." initialStatus={initialStatus} initialOpenId={openId} onCloseTask={onCloseTask} />
+      )}
       {tab === 'ongoing' && <TaskList scope="ongoing" projects={list} emptyText="You have no ongoing task. Start one from Assigned Tasks." />}
       {tab === 'team' && <TaskList scope="team" projects={list} emptyText="Your team has no task yet. Assign one to a Team Member." />}
       {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setVersion(v => v + 1); setTab('team'); }} />}

@@ -8964,6 +8964,69 @@ export interface AiStudioHome {
   team?: { members: number; overdue: number; onHold: number; reportsToReview: number; lastWeekStart: string; lastWeekStatus: AiStudioWeeklyStatus | null };
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
+// Every field is optional: a database that has not run the migration does not send them.
+// ---------------------------------------------------------------------------
+export type AiStudioTaskType =
+  | 'FEATURE' | 'BUG_FIX' | 'IMPROVEMENT' | 'UI_UX' | 'RESEARCH' | 'TESTING' | 'SECURITY' | 'INFRASTRUCTURE' | 'REFACTORING' | 'DOCUMENTATION'
+  | 'MAINTENANCE' | 'TECH_DEBT';
+export type AiStudioComplexity = 'SMALL' | 'MEDIUM' | 'LARGE' | 'COMPLEX';
+/** The optional technical sections of a task (the database accepts only these keys). */
+export interface AiStudioTaskTech {
+  existingBehaviour?: string;
+  expectedBehaviour?: string;
+  technicalRequirements?: string;
+  references?: string;
+  implementationNotes?: string;
+  repositoryUrl?: string;
+  branch?: string;
+  pullRequestLinks?: string[];
+  documentationLinks?: string[];
+}
+/** What a task row carries in addition (lists, Home, the task window). */
+export interface AiStudioTaskKeyFields {
+  /** CRM-0142: given once, from the project's code; null while the project has no code. */
+  taskKey?: string | null;
+  taskType?: AiStudioTaskType | null;
+  complexity?: AiStudioComplexity | null;
+  estimateHours?: number | null;
+  /** Bumped by every change of the task: sent back with an edit so a stale screen is told. */
+  version?: number;
+}
+/** What the task window carries in addition. */
+export interface AiStudioTaskDetailFields extends AiStudioTaskKeyFields {
+  businessObjective?: string | null;
+  acceptanceCriteria?: { text: string }[];
+  tech?: AiStudioTaskTech;
+  startDate?: string | null;
+  originalDueDate?: string | null;
+}
+/** POST /ai-studio/tasks answers with the task; duplicate = the same request had already made it. fieldsSaved false = the database has not run
+ *  20270414000200, so the task was made with the earlier fields only. */
+export type AiStudioTaskCreated = AiStudioTask & AiStudioTaskKeyFields & { duplicate?: boolean; fieldsSaved?: boolean };
+export interface AiStudioRepositoryLink { label: string; url: string }
+/** What the project list carries in addition. */
+export interface AiStudioProjectDetailFields {
+  code?: string | null;
+  businessObjective?: string | null;
+  startDate?: string | null;
+  priority?: AiStudioPriority | null;
+  repositoryLinks?: AiStudioRepositoryLink[];
+  owner?: { id: string; name: string } | null;
+  lead?: { id: string; name: string } | null;
+  /** The code can no longer change: the project's tasks have IDs. */
+  codeLocked?: boolean;
+}
+export interface AiStudioProjectDetailsSaved { id: string; code: string | null; nextTaskNumber: number; tasksWithIds: number }
+// the existing shapes gain the fields above (interface merging keeps their declarations untouched)
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTask extends AiStudioTaskKeyFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskDetailFields {}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioProject extends AiStudioProjectDetailFields {}
+
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
