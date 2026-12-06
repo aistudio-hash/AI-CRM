@@ -81,3 +81,29 @@ From the AI Studio developer management audit (`docs/architecture/AI_STUDIO_DEVE
 * The first bug form's function `bug_submit` is no longer callable by signed-in users (`bug_report` replaced it).
 
 Tests: `supabase/tests/ai_studio_dev_audit_fixes_test.sql`.
+
+## Ticket details, triage and duplicates (Phase 3a, migration 20270411000700)
+
+From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12; owner's decisions D9, D10, D11).
+
+* **Raise an Issue** offers five more categories: Security, Server / infrastructure, Screen / design (UI / UX), Technical help, Integration.
+  HR's escalation of an employee's issue keeps its six categories. `SECURITY` tickets are seen by every developer, like any other (D9).
+* An optional **More details** section: the application (an AI Studio project that is active, on hold or completed: `GET /bugs/projects`),
+  module, page address, what was expected, what happened, the effect on work (`BLOCKS_WORK`, `SLOWS_WORK`, `MINOR`, `COSMETIC`), where
+  (`PRODUCTION`, `TESTING`, `OTHER`), device, browser, system and extra notes. Device, browser, system and where start from the browser
+  (`src/components/issues/ticketSystem.ts`: the kind of device and the names and major versions only, never the whole browser string) and can be
+  changed. The section and the new categories appear only when `GET /bugs/projects` answers (the migration has run); before that the form is as it was.
+* **Triage** (`POST /bugs/:id/triage`, `bug_triage`): the Team Lead of the Developers team (`dev_team_members.is_lead`, D10) confirms the
+  category and priority and sets the application, module and effect on work, on the version the screen loaded (`CONFLICT` otherwise). The
+  same triage again changes nothing. An internal `TRIAGED` history entry lists what changed; audited as `DEV_BUG_TRIAGED`. Developers get a
+  **To triage** list (new and under-review tickets never triaged, oldest first) with its count.
+* **Duplicate of** (`POST /bugs/:id/duplicate`, `bug_mark_duplicate`): the lead names the original by its reference (`BUG-2026-00031`, any letter
+  case) or id. A duplicate of a duplicate points at the original; a ticket is never its own duplicate; a closed ticket and a ticket others
+  duplicate are refused. The ticket becomes **Duplicate**, the reporter is told and reads "Duplicate of BUG-… (its status)" (never its id or the
+  team's triage). Audited as `DEV_BUG_DUPLICATE`. A **Duplicates** list for the team and the reporter.
+* **Reopening:** a Closed, Rejected or Duplicate ticket is reopened by the lead only, through every path (a progress update, the status button,
+  asking the reporter for information); other developers can still add notes and reply. Every reopening (also of a Resolved ticket, by the
+  developers or by the reporter's follow-up) adds one to `reopen_count`, and the status entry says `reopened`. Leaving Duplicate clears `duplicate_of`.
+* The Super Admin still has no Bugs section (D8): triage and duplicates are refused like every other bug function.
+
+Tests: `supabase/tests/dev_ticket_triage_test.sql`, `supabase/tests/dev_ticket_triage.test.ts`, the API block "Developer tickets Phase 3a".
