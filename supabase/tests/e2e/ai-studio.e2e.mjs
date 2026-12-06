@@ -69,8 +69,9 @@ const login = async (email, viewport) => {
   return p;
 };
 const text = p => p.evaluate(() => document.body.innerText);
-const nav = async (p, label) => { current = p; await p.locator('nav button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first().click(); await p.waitForTimeout(400); };
-const navLabels = p => p.locator('nav button').evaluateAll(els => els.map(e => e.innerText.replace(/\s+\d+$/, '').trim()));
+// the side panel's entries (the phone tab bar, `Quick navigation`, is a second <nav> and is left out)
+const nav = async (p, label) => { current = p; await p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first().click(); await p.waitForTimeout(400); };
+const navLabels = p => p.locator('nav:not([aria-label="Quick navigation"]) button').evaluateAll(els => els.map(e => e.innerText.replace(/\s+\d+$/, '').trim()));
 const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
 const waitText = async (p, re, m, t = 20000) => { current = p; await p.waitForFunction(r => new RegExp(r, 'i').test(document.body.innerText), re.source, { timeout: t }).catch(() => fail(`${m} (not on screen: ${re})`)); };
 const noSideScroll = p => p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
@@ -83,14 +84,15 @@ const EXISTING = ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 
 // (the side menu only: the phone tab bar is a second navigation)
 const saNav = (await root.locator('aside nav button').allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());
 expect(EXISTING.every(l => saNav.includes(l)), 'every Super Admin workspace is there, with its name', saNav);
-expect(saNav.filter(l => !EXISTING.includes(l) && !['Attendance', 'Meetings', 'Notice Board'].includes(l)).length === 0, 'and nothing else (AI Studio is its own entry)', saNav);
+// the menu grows (Notice Board, Wallet, Crocodial ...): only AI Studio's own entry is checked beyond the workspaces
+expect(saNav.filter(l => l === 'AI Studio').length === 1, 'AI Studio is one entry of the Super Admin menu', saNav);
 await root.screenshot({ path: `${OUT}/ai-studio-superadmin-dashboard.png`, fullPage: true });
 await nav(root, 'AI Studio');
 await waitText(root, /AI Studio Overview/, 'AI Studio opens its own management workspace');
 const wsNav = await navLabels(root);
 expect(['Attendance', 'Meeting Requests', 'Overview', 'Projects', 'Team Leads', 'Team Members', 'Tasks', 'Daily Reports', 'Chat', 'Notification Center'].every(l => wsNav.includes(l)), 'the workspace menu: Overview, Projects, Team Leads, Team Members, Tasks, Daily Reports, Attendance, Meeting Requests, Chat, Notifications', wsNav);
 expect(!wsNav.includes('Departments') && !wsNav.includes('Security & Audit Logs'), 'it is a workspace of its own, not the Super Admin menu', wsNav);
-expect(await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).count() === 1, 'with a way back to the Super Admin dashboard');
+expect(await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).count() === 1, 'with a way back to the Managing Director (Super Admin) dashboard');
 const overview = await text(root);
 expect(/AI Studio employees/.test(overview) && /Project-wise progress/.test(overview), 'the overview shows the department counts and project-wise progress');
 expect((await q(`select count(*)::int n from profiles where department_id = $1 and status = 'ACTIVE'`, [ai.id]))[0].n === 5, 'five people in AI Studio (two Team Leads, three Team Members) and no Department Head');
@@ -208,8 +210,12 @@ expect((await q(`select status from ai_studio_daily_reports where author_id = $1
 const l1 = await login('ai.tl1@amuwa.com');
 await waitText(l1, /Good (morning|afternoon|evening)/, 'the Team Lead lands on their own overview');
 const leadNav = await navLabels(l1);
-expect(leadNav.slice(0, 5).join('|') === 'Attendance|Meeting Request|Overview|Projects|Daily Report', 'the Team Lead menu: Attendance, Meeting Request, Overview, Projects, Daily Report', leadNav);
-const SALES_ONLY = ['My Leads', 'Team Customers', 'Field Visits', 'Performance Management', 'Team Members & Access', 'Daily Reports', 'Assign Task', 'Customers', 'Tickets'];
+// (Phase 1b) the shell's entries first (Attendance, Meeting Request, Notice Board, Wallet...), then AI Studio's: Home, My Tasks, Projects, Daily Report
+const aiPart = nav => nav.slice(nav.indexOf('Home'), nav.indexOf('Home') + 6).join('|');
+expect(leadNav.slice(0, 2).join('|') === 'Attendance|Meeting Request' && aiPart(leadNav) === 'Home|My Tasks|Projects|Daily Report|Weekly Report|Performance Management',
+  'the Team Lead menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report, Weekly Report, Performance Management', leadNav);
+// Performance Management is the AI Studio Team Lead's own (20270213000100), so it is not in this list
+const SALES_ONLY = ['My Leads', 'Team Customers', 'Field Visits', 'Team Members & Access', 'Daily Reports', 'Assign Task', 'Customers', 'Tickets'];
 expect(!leadNav.some(l => SALES_ONLY.includes(l)), 'the AI Studio Team Lead gets none of the Sales / Support entries (My Leads, Team Customers, Field Visits, Performance Management ...)', leadNav);
 await nav(l1, 'Projects');
 await waitText(l1, /AI CRM/, 'the Team Lead sees their projects');
@@ -219,7 +225,9 @@ await l1.getByLabel('Task title').fill('Build the login screen');
 await l1.getByLabel('Description').fill('With validation');
 await l1.getByLabel(/^Team Member/).selectOption({ label: 'Mohan Member' }).catch(() => undefined);
 await l1.getByRole('dialog').getByRole('button', { name: 'Assign task' }).click();
-await waitText(l1, /Team Tasks/, 'the task was assigned');
+await waitText(l1, /The task was assigned/, 'the task was assigned');
+// (Phase 1b) the tasks moved from Projects to My Tasks
+await nav(l1, 'My Tasks');
 await l1.getByRole('tab', { name: /Team Tasks/ }).click();
 await waitText(l1, /Build the login screen/, 'the Team Lead sees the task in Team Tasks');
 expect((await q(`select count(*)::int n from ai_studio_tasks where title = 'Build the login screen' and assignee_id = $1`, [m1.id]))[0].n === 1, 'the task is stored for the Team Member');
@@ -243,14 +251,15 @@ await waitText(l1, /Nikita NoLead/, 'the Team Lead sees it in Team Member Report
 // ---------------------------------------------------------------- Team Member
 const mem = await login('ai.m1@amuwa.com');
 const memNav = await navLabels(mem);
-expect(memNav.slice(0, 5).join('|') === 'Attendance|Meeting Request|Overview|Projects|Daily Report', 'the Team Member menu: Attendance, Meeting Request, Overview, Projects, Daily Report', memNav);
-expect(JSON.stringify(memNav) === JSON.stringify(leadNav), 'the AI Studio Team Lead and Team Member have exactly the same sidebar', { leadNav, memNav });
+expect(memNav.slice(0, 2).join('|') === 'Attendance|Meeting Request' && aiPart(memNav).startsWith('Home|My Tasks|Projects|Daily Report|Raise an Issue'),
+  'the Team Member menu: Attendance, Meeting Request ..., then Home, My Tasks, Projects, Daily Report', memNav);
+expect(!memNav.includes('Weekly Report') && !memNav.includes('Performance Management'), 'the Team Member has no Weekly Report or Performance Management (the Team Lead\'s)', memNav);
 expect(!memNav.some(l => SALES_ONLY.includes(l)), 'and neither has Sales-specific entries');
 expect(!memNav.includes('Team Member Reports'), 'Team Member Reports is not a sidebar entry: it is a tab inside Daily Report');
-await waitText(mem, /Assigned tasks[\s\S]*Ongoing tasks[\s\S]*Completed tasks[\s\S]*Pending tasks/i, 'the overview shows the task numbers');
+await waitText(mem, /Next up[\s\S]*Overdue[\s\S]*Due today[\s\S]*In progress[\s\S]*Not started/i, 'the Home shows what is next and the task numbers (Phase 1b)');
 await mem.screenshot({ path: `${OUT}/ai-studio-member-overview.png`, fullPage: true });
-await nav(mem, 'Projects');
-await waitText(mem, /Build the login screen/, 'the Team Member sees the assigned task');
+await nav(mem, 'My Tasks');
+await waitText(mem, /Build the login screen/, 'the Team Member sees the assigned task in My Tasks');
 expect(!(await text(mem)).includes('AIQR') && !(await text(mem)).includes('AI Website'), 'and only their own project');
 await mem.getByRole('button', { name: 'Build the login screen' }).first().click();
 await mem.getByRole('button', { name: 'Update progress' }).click();
@@ -345,7 +354,7 @@ await wait(root, 'main', 'Chat opens');
 await nav(root, 'Notification Center');
 await waitText(root, /Notification Center/, 'Notifications open');
 await root.getByRole('button', { name: /Back to (Super Admin|Managing Director)/ }).click();
-await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Super Admin returns to the unchanged Super Admin dashboard');
+await waitText(root, /Good (morning|afternoon|evening), Root/, 'Back to Managing Director returns to the unchanged Super Admin dashboard');
 // the hub card opens the same workspace (Departments is the first tab of Company since 4.5)
 await openPage(root, 'Departments');
 await root.locator('div.cursor-pointer').filter({ hasText: 'AI Studio' }).getByRole('button', { name: /Enter Panel/ }).first().click();

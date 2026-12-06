@@ -328,13 +328,18 @@ const STATUS_FILTERS: { value: string; label: string }[] = [
  * A page of tasks: 'mine' (Assigned Tasks), 'ongoing' (started, not completed) or 'team' (a Team Lead's team, the Department Head's department).
  * Filtered and paged by the database. A notification can open one task straight away.
  */
-export const TaskList: React.FC<{ scope: AiStudioTasksFilter['scope']; projects: AiStudioProject[]; emptyText: string }> = ({ scope, projects, emptyText }) => {
+export const TaskList: React.FC<{
+  scope: AiStudioTasksFilter['scope']; projects: AiStudioProject[]; emptyText: string;
+  /** (Phase 1b) the status filter to start with (a Home card), and a task to open at once (its address, /my-tasks/<id>) */
+  initialStatus?: string; initialOpenId?: string | null; onCloseTask?: () => void;
+}> = ({ scope, projects, emptyText, initialStatus = '', initialOpenId = null, onCloseTask }) => {
   const [projectId, setProjectId] = useState('');
-  const [status, setStatus] = useState('');
+  const [status, setStatus] = useState(initialStatus);
   const [kind, setKind] = useState<'' | 'STANDARD' | 'CROSS_TEAM'>('');
   const [page, setPage] = useState(1);
   const pendingTask = usePendingAiStudio('task');
-  const [openId, setOpenId] = useState<string | null>(pendingTask);
+  const [openId, setOpenIdState] = useState<string | null>(pendingTask ?? initialOpenId);
+  const setOpenId = (id: string | null) => { setOpenIdState(id); if (!id) onCloseTask?.(); };
   const { data, error, loading, reload } = useLoad<AiStudioTaskPage>(
     () => aiStudioApi.tasks({ scope, projectId: projectId || undefined, status: status || undefined, kind: kind || undefined, page, pageSize: 10 }),
     [scope, projectId, status, kind, page]

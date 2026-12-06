@@ -110,7 +110,7 @@ The method used for every rewrite here; follow it for the next one.
 6. Measure before and after on scale data and put the numbers in the migration header and `docs/architecture/PERFORMANCE_BASELINE.md`.
 
 Examples: `supabase/tests/customers_rls_equivalence_test.sql`, `head_leads_speed_test.sql`, `crocodial_calls_fast_path_test.sql`,
-`crocodial_sync_status_fast_test.sql`, `dashboard_scope_overview_fast_test.sql`.
+`crocodial_sync_status_fast_test.sql`, `dashboard_scope_overview_fast_test.sql`, `chat_unread_summary_test.sql`.
 
 ## 7. Indexes
 

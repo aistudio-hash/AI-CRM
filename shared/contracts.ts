@@ -8945,6 +8945,25 @@ export interface DailyReportView extends WorkReportDetail {
   previous: DailyReportLine[];
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270414000100)
+// ---------------------------------------------------------------------------
+/** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
+export type AiStudioNextUp = AiStudioTask & { reason: string };
+export interface AiStudioHome {
+  role: 'LEAD' | 'MEMBER';
+  today: string;
+  nextUp: AiStudioNextUp | null;
+  counts: { dueToday: number; overdue: number; onHold: number; inProgress: number; notStarted: number; completedThisWeek: number };
+  /** up to five tasks each */
+  lists: { overdue: AiStudioTask[]; dueToday: AiStudioTask[]; onHold: AiStudioTask[] };
+  dailyReport: { todayStatus: AiStudioReportStatus | null; returned: number; lastSubmittedDate: string | null };
+  /** the person's own bug reports (Raise an Issue) */
+  tickets: { open: number; needsMyAnswer: number };
+  /** a Team Lead only: their own team's waiting work */
+  team?: { members: number; overdue: number; onHold: number; reportsToReview: number; lastWeekStart: string; lastWeekStatus: AiStudioWeeklyStatus | null };
+}
+
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
