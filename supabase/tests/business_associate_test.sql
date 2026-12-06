@@ -47,8 +47,10 @@ select test.must_fail($$insert into ba_quotations (quotation_no, contact_id) val
 
 \echo '   converting a qualified lead'
 select test.login('tc_a');
-select test.check((select count(*) = 4 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('ba_a'), test.id('ba_b'), test.id('tm_a'), test.id('tm_s2'))),
-  'a Telecaller sees who can take a contact in their own department: the Business Associates and the Sales members');
+select test.check((select count(*) = 2 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('ba_a'), test.id('ba_b'))),
+  'a Telecaller sees who can take a contact in their own department: the Business Associates');
+select test.check((select count(*) = 0 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('tm_a'), test.id('tm_s2'))),
+  'and not the Sales members: only Business Associates give demos (20270410000100)');
 select test.check((select count(*) = 0 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('tc_a'), test.id('tc_b'), test.id('ba_x'), test.id('tm_c'), test.id('sup_plain'))),
   'but no Telecaller, nobody from another department and nobody from Support');
 select test.must_fail($$select telecaller_lead_convert(test.lead('Warm Customer'), null, null)$$, 'a lead that is not Interested is not qualified', 'Interested');
@@ -280,10 +282,16 @@ select test.must_fail($$select ba_contact_get(test.bac('Hot Customer'))$$, 'BA A
 reset role;
 select test.check((select count(*) >= 3 from audit_logs where action in ('BA_CONTACT_CREATED', 'BA_QUOTATION_FINALIZED', 'BA_SCOPE_FINALIZED', 'BA_CONTACT_REASSIGNED')), 'conversions, finalisations and reassignment are audited');
 
-\echo '   a Sales member works as a Business Associate (migration 20261127000100)'
+\echo '   a Sales member keeps the hand-overs they already hold, and receives no new ones (20261127000100, then 20270410000100)'
 select test.login('tc_a');
 select telecaller_lead_save(null, jsonb_build_object('name','Member Handover','company','MH Co','phone','9811234580','leadSource','Referral'), test.svcs(2), 'HOT', 'INTERESTED');
-select test.check((telecaller_lead_convert(test.lead('Member Handover'), test.id('tm_a'), 'Please call today') ->> 'assigneeName') = 'Member A', 'a Telecaller hands a contact to a Sales member of the department');
+select test.must_fail($$select telecaller_lead_convert(test.lead('Member Handover'), test.id('tm_a'), 'Please call today')$$, 'a Telecaller can no longer hand a contact to a Sales member', 'Business Associate');
+-- a hand-over the Sales member received before 20270410000100
+reset role;
+insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by, handover_note)
+  select test.lead('Member Handover'), p.department_id, p.team_id, test.id('tc_a'), p.id, test.id('tc_a'), 'Please call today' from profiles p where p.id = test.id('tm_a');
+set role authenticated;
+select test.login('tc_a');
 select telecaller_lead_save(null, jsonb_build_object('name','Member Auto','company','MA Co','phone','9811234581','leadSource','Referral'), test.svcs(1), 'HOT', 'INTERESTED');
 select test.check((telecaller_lead_convert(test.lead('Member Auto'), null, null) ->> 'assigneeName') in ('BA Alpha', 'BA Beta'), 'without a choice a dedicated Business Associate is still preferred, however busy');
 select telecaller_lead_save(null, jsonb_build_object('name','Other Dept','company','OD Co','phone','9811234582','leadSource','Referral'), test.svcs(1), 'HOT', 'INTERESTED');
@@ -300,7 +308,8 @@ select test.must_fail($$select ba_contact_update(test.bac('Member Handover'), '{
 select test.login('ba_a');
 select test.must_fail($$select ba_contact_get(test.bac('Member Handover'))$$, 'a Business Associate does not see a Sales member''s contacts either', 'not found');
 select test.login('dh_wab');
-select test.check((ba_contact_reassign(test.bac('Member Handover'), test.id('tm_s2')) ->> 'assignedTo') = test.id('tm_s2')::text, 'the Department Head can reassign a contact to a Sales member');
+select test.must_fail($$select ba_contact_reassign(test.bac('Member Handover'), test.id('tm_s2'))$$, 'the Department Head cannot reassign a contact to a Sales member', 'Business Associate of the department');
+select test.check((ba_contact_reassign(test.bac('Member Handover'), test.id('ba_b')) ->> 'assignedTo') = test.id('ba_b')::text, 'but moves the Sales member''s hand-over to a Business Associate');
 select test.must_fail($$select ba_contact_reassign(test.bac('Member Handover'), test.id('tc_a'))$$, 'but not to a Telecaller', 'Business Associate of the department');
 select test.login('tm_a');
 select test.must_fail($$select ba_contact_get(test.bac('Member Handover'))$$, 'the first member no longer has it', 'not found');
