@@ -16735,7 +16735,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rd1', 'POST', `/bugs/${dup}/updates`, { work: 'Looks different to me', status: 'IN_PROGRESS', progress: 10 });
   check(r.status === 403, 'tickets 3a API: a developer cannot reopen a duplicate', r);
   r = await api('tl2', 'POST', `/bugs/${dup}/updates`, { work: 'A different cause after all', status: 'IN_PROGRESS', progress: 10 });
-  check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1 && r.json.data.duplicateOf == null, 'tickets 3a API: the lead can, and it is counted', r);
+  check(r.status === 201 && r.json.data.status === 'IN_PROGRESS' && r.json.data.reopenCount === 1 && r.json.data.duplicateOf == null, 'tickets 3a API: the lead can, and it is counted', r);
 
   const audits = (await db.query(`select count(*)::int n from public.audit_logs where action in ('DEV_BUG_TRIAGED', 'DEV_BUG_DUPLICATE') and entity_id = any($1::uuid[])`, [[original, dup]])).rows[0].n;
   check(audits === 2, 'tickets 3a API: the triage and the duplicate are audited');
