@@ -6765,8 +6765,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const leadId = (await db.query(`select id from customers where name = 'Hot Customer'`)).rows[0].id as string;
   const warmId = (await db.query(`select id from customers where name = 'Warm Customer'`)).rows[0].id as string;
   r = await api('tca', 'GET', '/telecaller/ba-assignees');
-  check(r.status === 200 && [baOne, baTwo, memberA].every(id => r.json.data.some((x: any) => x.id === id)) && !r.json.data.some((x: any) => x.name === 'Tele Alpha'),
-    'business associate API: a Telecaller lists who can take a contact: the Business Associates and the Sales members, not Telecallers', r);
+  check(r.status === 200 && [baOne, baTwo].every(id => r.json.data.some((x: any) => x.id === id)) && !r.json.data.some((x: any) => x.id === memberA) && !r.json.data.some((x: any) => x.name === 'Tele Alpha'),
+    'business associate API: a Telecaller lists who can take a contact: the Business Associates only, not Sales members (20270411000200) nor Telecallers', r);
   r = await api('tca', 'POST', `/telecaller/leads/${warmId}/convert`, {});
   check(r.status === 422 && /Interested/.test(r.json.error.message), 'business associate API: a lead that is not qualified cannot be converted', r);
   r = await api('tcb', 'POST', `/telecaller/leads/${leadId}/convert`, {});
@@ -16304,6 +16304,17 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200, 'tag counts: a queue filter is counted tag by tag, without it', r);
   } finally {
     await db.query(`grant execute on function public.lead_tag_counts(uuid[], jsonb) to authenticated`);
+  }
+}
+
+// ---------------------------------------------------------------------------- hand-overs held by Sales Executives (20270411000200)
+{
+  console.log('--- hand-overs held by Sales Executives: who may list them');
+  let r = await api('dh', 'GET', '/ba/held-by-sales-executives');
+  check(r.status === 200 && Array.isArray(r.json.data), 'held hand-overs: the Department Head gets the list', r);
+  for (const who of ['tca', 'a', 'ba1']) {
+    r = await api(who, 'GET', '/ba/held-by-sales-executives');
+    check(r.status === 403, `held hand-overs: ${who} may not list them`, r);
   }
 }
 

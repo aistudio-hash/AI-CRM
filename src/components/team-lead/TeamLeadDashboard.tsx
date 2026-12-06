@@ -19,6 +19,7 @@ import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 import { lazyPage } from '../../lib/lazyPage';
+import { HeldHandoversPanel } from '../business-associate/HeldHandoversPanel';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
@@ -164,6 +165,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
           <FieldVisitTrackerView viewerRole="team-lead" userName={userName} />
         </div>
       )}
+      {nav === 'team-members' && sales && <HeldHandoversPanel teamLead />}
       {nav === 'team-members' && (
         <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} subDept={profile?.team?.division === 'SALES' ? 'sales' : profile?.team?.division === 'SUPPORT' ? 'support' : null} />
       )}

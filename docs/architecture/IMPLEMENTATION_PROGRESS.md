@@ -373,6 +373,17 @@ get the same answers from both. The test takes about 2 to 3 minutes of `test:db`
 Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
 to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.
 
+## Dashboard simplification and Crocodial automation (started 6 December 2026)
+
+A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SIMPLIFICATION_PLAN.md`, the design of its first project in
+`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md`, the build plan in `docs/superpowers/plans/2026-12-06-navigation-and-mobile-shell.md`.
+
+| | |
+| --- | --- |
+| Done | Phase 0 and Phase 1 (audit). Pull request 1.0 (hand-overs go to Business Associates only), branch `claude/awesome-goldberg-gtg9n5` |
+| In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
+| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
+| Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
 ## AI Studio developer management initiative (separate from the batches above)
 
 A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
