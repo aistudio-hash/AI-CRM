@@ -7,6 +7,7 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
 import { prepareSendToAccounts } from './payment_proof_fixture.mjs';
+import { openPage, SUPER_ADMIN_MENU } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -67,11 +68,9 @@ const login = async (email, viewport, ready) => {
   await p.waitForSelector(ready, { timeout: 25000 }).catch(() => fail(`${email} did not reach the expected dashboard (${ready})`));
   return p;
 };
-const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await navItem(p, label).click();
-};
+// the new menus: a page is a tab of a workspace (supabase/tests/e2e/menuMap.mjs); the Super Admin's dashboard has no address of its own
+const SA_PAGES = new Set();
+const menu = (p, label) => openPage(p, label, SA_PAGES.has(p) ? SUPER_ADMIN_MENU : undefined);
 const text = p => p.locator('main').innerText();
 const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 
@@ -98,7 +97,8 @@ await api(accHead, 'POST', '/accounts/finance/expenses', { date: today, descript
 await call(sign({ sub: rahul, role: 'authenticated' }), 'GET', '/dashboard/company-overview');
 
 // ------------------------------------------------------------------ 1. Super Admin: the new dashboard
-let sa = await login('root@amuwa.com', undefined, 'nav button:has-text("Security & Audit Logs")');
+let sa = await login('root@amuwa.com', undefined, 'nav button:has-text("Governance")');
+SA_PAGES.add(sa);
 await expect(await sa.locator('h1').first().innerText().then(t => /Good (morning|afternoon|evening), Root/.test(t)), 'the Super Admin lands on the new dashboard, greeted by name');
 await sa.waitForSelector('section[aria-label="Company summary"]', { timeout: 15000 }).catch(() => fail('the company summary did not load'));
 await sa.waitForSelector('section[aria-label="Income vs expense trend"]');
@@ -198,6 +198,7 @@ await sa.context().close();
 
 // ------------------------------------------------------------------ 2. Super Admin on a phone
 const phone = await login('root@amuwa.com', { width: 390, height: 844 }, 'section[aria-label="Company summary"]');
+SA_PAGES.add(phone);
 const overflow = await phone.evaluate(() => document.scrollingElement.scrollWidth - window.innerWidth);
 await expect(overflow <= 1, `no sideways scrolling on a phone (${overflow}px)`);
 await menu(phone, 'Team Members');
@@ -210,7 +211,7 @@ await phone.screenshot({ path: `${OUT}/superadmin-phone.png`, fullPage: true });
 await phone.context().close();
 
 // ------------------------------------------------------------------ 3. Department Head: own department only
-const dh = await login('dh@amuwa.com', undefined, 'nav button:has-text("Team Members & Access")');
+const dh = await login('dh@amuwa.com', undefined, 'nav button:has-text("Lead assignment")');
 await dh.waitForSelector('section[aria-label="Customers and teams"]', { timeout: 15000 }).catch(() => fail('the Department Head overview has no customers section'));
 const dht = await text(dh);
 await expect(!/Income vs Expense Trend|Security & Audit Logs|Department Performance/.test(dht), 'a Department Head does not get the company view');
@@ -233,7 +234,7 @@ await dh.screenshot({ path: `${OUT}/team-members-department-head.png`, fullPage:
 await dh.context().close();
 
 // ------------------------------------------------------------------ 4. Team Lead: own team, real data
-const tl = await login('lead@amuwa.com', undefined, 'nav button:has-text("Team Customers")');
+const tl = await login('lead@amuwa.com', undefined, 'nav button:has-text("Team customers")');
 await tl.waitForSelector('section[aria-label="Your team"]', { timeout: 15000 }).catch(() => fail('the Team Lead overview did not load'));
 const tlt = await text(tl);
 await expect(!/Pod Command Center|Royal Jewels|Vikram|Pod Alpha|Team Reps \(5\)/.test(tlt + (await tl.locator('nav').innerText())), 'the demo data of the old Team Lead dashboard is gone');
@@ -278,7 +279,7 @@ await tl.screenshot({ path: `${OUT}/team-members-team-lead.png`, fullPage: true 
 await tl.context().close();
 
 // ------------------------------------------------------------------ 5. a Team Member cannot reach any of it
-const tm = await login('rahul@amuwa.com', undefined, 'nav button:has-text("My Leads")');
+const tm = await login('rahul@amuwa.com', undefined, 'nav button:has-text("Sales pipeline")');
 await tm.goto(BASE + '/department-hub');
 await tm.waitForTimeout(1500);
 await expect(!(await tm.locator('section[aria-label="Company summary"]').count()), 'a Team Member is sent to their own dashboard from /department-hub');
