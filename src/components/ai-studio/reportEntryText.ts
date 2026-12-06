@@ -33,6 +33,15 @@ export function entryHeading(e: Pick<AiStudioReportWorkEntry, 'kind' | 'status' 
   return `${KIND_LABEL[kind] ?? kind}${move}`;
 }
 
+/**
+ * Phase 7b (20270414002000): a task of someone else the person recorded work on that day. It is shown as "Helping" with whose task it is,
+ * and never counted as the person's own completion.
+ */
+export const helpingText = (assigneeName: string | null | undefined): string => (assigneeName ? `Helping · ${assigneeName}'s task` : 'Helping on someone else\'s task');
+/** "Helped on 2 tasks of other people" (null: none, or an answer from before the migration) */
+export const helpingSummaryText = (n: number | undefined): string | null =>
+  n && n > 0 ? `Helped on ${n} task${n === 1 ? '' : 's'} of other people (not counted as completed or in progress)` : null;
+
 /** "3 progress updates · 1 stage move · 1 test result" (null: only progress updates, or an answer from before the migration) */
 export function kindsText(s: Pick<AiStudioReportWorkSummary, 'byKind'>): string | null {
   const by = s.byKind;
