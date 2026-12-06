@@ -17769,7 +17769,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     && r.json.data.history.some((h: { kind: string; details?: { action?: string } }) => h.kind === 'CANCELLED' && h.details?.action === 'CANCELLED'),
     'AI Studio cancel API: the assignee reads why, and can change nothing', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/move`, { stage: 'PLANNING' });
-  check(r.status === 409 || r.status === 403, 'AI Studio cancel API: a cancelled task is not moved', r);
+  check(r.status === 422 && /Cancelled/.test(r.json?.error?.message ?? ''), 'AI Studio cancel API: a cancelled task is not moved', r);
   r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&pageSize=100');
   check(r.status === 200 && !r.json.data.items.some((t: { id: string }) => t.id === t8a), 'AI Studio cancel API: left out of the task list', r);
   r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&status=CANCELLED&pageSize=100');
