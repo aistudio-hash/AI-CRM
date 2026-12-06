@@ -9,15 +9,19 @@ import { useOpenChatRequest } from '../chat/chatEvents';
 import { openFromNotification } from '../issues/issueEvents';
 import { DashboardShell, groupNavItems, navStyles, type ShellNavGroup } from '../layout/shell';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { PerformanceApprovals } from '../performance/PerformanceApprovals';
 import { AiStudioOverviewPage } from './AiStudioOverview';
-import { AiStudioPeoplePage } from './AiStudioPeople';
-import { DepartmentTasks, ProjectManagement } from './AiStudioProjects';
-import { DepartmentReports } from './AiStudioReports';
-import { AdminWeeklyReports } from './AiStudioWeekly';
 import { AI_STUDIO_CHANGED_EVENT, useOpenAiStudioRequest } from './aiStudioEvents';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
+import { lazyPage } from '../../lib/lazyPage';
+
+// (Phase 1b, AS-11) every page but the Overview is downloaded when it is first opened
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
+const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
+const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
+const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
+const DepartmentReports = lazyPage(() => import('./AiStudioReports'), 'DepartmentReports');
+const AdminWeeklyReports = lazyPage(() => import('./AiStudioWeekly'), 'AdminWeeklyReports');
 
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
 

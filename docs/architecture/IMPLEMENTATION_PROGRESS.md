@@ -323,7 +323,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 
 | | |
 | --- | --- |
-| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270410000100`) done; later phases follow as stacked pull requests |
-| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Phase | 0 (audit and plan), 1a (audit fixes, `20270410000100`) and 1b (Home, My Tasks, bottom tabs, `20270410000200`) done; later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → `claude/ai-studio-1b-workspace` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
-| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |
+| Exact next step | Phase 2a (project codes, task keys, task fields), from `claude/ai-studio-1b-workspace` (plan §30, §33) |

@@ -1,6 +1,6 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees,
-  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
+  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
 import {
@@ -18,6 +18,8 @@ export class AiStudioService {
   constructor(private readonly repo: AiStudioRepository) {}
 
   overview(): Promise<AiStudioOverview> { return this.repo.overview(); }
+  /** The Team Member's and Team Lead's Home (null before migration 20270410000200 is run). */
+  home(): Promise<AiStudioHome | null> { return this.repo.home(); }
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
   projects(): Promise<AiStudioProject[]> { return this.repo.projects(); }

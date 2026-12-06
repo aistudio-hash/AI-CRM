@@ -6,6 +6,7 @@ import {
 } from '../../shared/validation.js';
 import { defaultDashboardLabel, toAuthUser } from '../../src/lib/auth/roleMapping.js';
 import { getRedirectForRole, parseCurrentRoute, validateRouteAccess, type ParsedRoute } from '../../src/utils/router.js';
+import { parseAiStudioPage, parseAiStudioRecord } from '../../src/components/ai-studio/aiStudioPages.js';
 
 let passed = 0;
 const check = (ok: boolean, name: string, extra?: unknown) => {
@@ -33,7 +34,13 @@ for (const [role, label] of [['TEAM_MEMBER', 'Team Member'], ['TEAM_HEAD', 'Team
 check(toAuthUser(profile({ role: 'SUPER_ADMIN', department: null, team: null })).role === 'superadmin', 'the Super Admin is not an AI Studio employee');
 const parsed = (path: string) => { (globalThis as any).window = { location: { pathname: path } }; return parseCurrentRoute(); };
 check(parsed('/ai-studio/dashboard/u1').type === 'ai-studio' && parsed('/ai-studio/dashboard/u1/daily-report').paramId === 'u1', 'the AI Studio addresses are recognised, with their pages');
-check(parsed('/ai-studio/dashboard/u1/a/b').type === 'unknown', 'a longer address is not');
+check(parsed('/ai-studio/dashboard/u1/my-tasks/0b6f5c9e-1d2a-4c55-9a77-2f3e4d5c6b7a').type === 'ai-studio' && parsed('/ai-studio/dashboard/u1/my-tasks/x').paramId === 'u1', 'a page with a record (Phase 1b: /my-tasks/<task>) is recognised');
+check(parsed('/ai-studio/dashboard/u1/a/b/c').type === 'unknown', 'a longer address is not');
+// (Phase 1b) the dashboard's own reading of the address: the page, and the record (a task) in My Tasks
+check(parseAiStudioPage('/ai-studio/dashboard/u1') === 'overview' && parseAiStudioPage('/ai-studio/dashboard/u1/my-tasks') === 'my-tasks', 'Home is the dashboard address; My Tasks has its own');
+check(parseAiStudioPage('/ai-studio/dashboard/u1/my-tasks/abc-123') === 'my-tasks' && parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks/abc-123') === 'abc-123', 'a task address opens My Tasks on that task');
+check(parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks') === null && parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks/a%20b') === null, 'no record, or a malformed one, opens none');
+check(parseAiStudioPage('/ai-studio/dashboard/u1/nowhere') === 'overview', 'an unknown page opens Home');
 
 // ... other departments keep theirs
 const sales = toAuthUser(profile({ department: { id: 'w', name: 'Wabastore', slug: 'wabastore' }, team: { id: 't', name: 'Sales', division: 'SALES' } }));

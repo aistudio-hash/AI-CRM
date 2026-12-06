@@ -91,8 +91,8 @@ export const parseCurrentRoute = (): ParsedRoute => {
     };
   }
 
-  // 1a2b4. /ai-studio/dashboard/:id[/:page] - AI Studio employees only
-  const aiMatch = path.match(/^\/ai-studio\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  // 1a2b4. /ai-studio/dashboard/:id[/:page[/:record]] - AI Studio employees only (the record, e.g. a task: Phase 1b)
+  const aiMatch = path.match(/^\/ai-studio\/dashboard\/([^/]+)(?:\/[^/]+){0,2}$/);
   if (aiMatch) {
     return { path, type: 'ai-studio', paramId: aiMatch[1] };
   }

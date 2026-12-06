@@ -35,38 +35,38 @@ export const ProjectCards: React.FC<{ projects: AiStudioProject[] }> = ({ projec
   </div>
 );
 
-type ProjectTab = 'assigned' | 'ongoing' | 'team';
-
 /**
- * Team Member / Team Lead "Projects": the projects they were given and two branches of their own work, Assigned Tasks and Ongoing Tasks.
- * A Team Lead also sees the tasks of their team and gives tasks to their Team Members.
+ * Team Member / Team Lead "Projects": the projects they were given, as cards. Their tasks are on My Tasks (Phase 1b: the Assigned / Ongoing / Team
+ * Tasks views moved there). A Team Lead still gives a task from here; it then shows in My Tasks > Team Tasks.
  */
-export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }) => {
-  const [tab, setTab] = useState<ProjectTab>('assigned');
+export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: () => void }> = ({ role, onOpenTasks }) => {
   const [assigning, setAssigning] = useState(false);
+  const [assigned, setAssigned] = useState(false);
   const [version, setVersion] = useState(0);
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), [version]);
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role, version]);
   useAiStudioChanged(projects.reload);
   const list = projects.data ?? [];
-  const tabs: { id: ProjectTab; label: string }[] = [{ id: 'assigned', label: 'Assigned Tasks' }, { id: 'ongoing', label: 'Ongoing Tasks' }, ...(role === 'LEAD' ? [{ id: 'team' as const, label: 'Team Tasks' }] : [])];
   return (
     <div className="space-y-6">
       <PageTitle
         title="Projects"
-        subtitle={role === 'LEAD' ? 'Your projects, your own tasks and the tasks of your team.' : 'The projects you work on and the tasks assigned to you.'}
+        subtitle={role === 'LEAD' ? 'Your projects. Your own tasks and your team\'s are in My Tasks.' : 'The projects you work on. Your tasks are in My Tasks.'}
         actions={role === 'LEAD' ? <AssignTaskButton onClick={() => setAssigning(true)} /> : undefined}
       />
       {projects.error && <ErrorBanner message={projects.error} onRetry={projects.reload} />}
       {projects.loading && !projects.data && <Spinner label="Loading your projects…" />}
+      {assigned && (
+        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex flex-wrap items-center gap-3">
+          The task was assigned. It is in My Tasks, Team Tasks.
+          {onOpenTasks && <button type="button" className={ghostBtn} onClick={onOpenTasks}>Open My Tasks</button>}
+        </div>
+      )}
       {projects.data && (list.length === 0
         ? <Card className="p-8 text-center text-sm text-slate-500">You are not on a project yet. Your {role === 'LEAD' ? 'Department Head' : 'Team Lead'} adds you to one.</Card>
         : <ProjectCards projects={list} />)}
-      <Tabs<ProjectTab> label="Project work" value={tab} options={tabs} onChange={setTab} />
-      {tab === 'assigned' && <TaskList scope="mine" projects={list} emptyText="No task has been assigned to you yet." />}
-      {tab === 'ongoing' && <TaskList scope="ongoing" projects={list} emptyText="You have no ongoing task. Start one from Assigned Tasks." />}
-      {tab === 'team' && <TaskList scope="team" projects={list} emptyText="Your team has no task yet. Assign one to a Team Member." />}
-      {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setVersion(v => v + 1); }} />}
+      {onOpenTasks && list.length > 0 && <button type="button" className={primaryBtn} onClick={onOpenTasks}>Open My Tasks</button>}
+      {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setAssigned(true); setVersion(v => v + 1); }} />}
     </div>
   );
 };

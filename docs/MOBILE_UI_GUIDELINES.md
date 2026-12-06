@@ -196,3 +196,23 @@ colour, sidebar and accent, plus for a dark theme its page, card and solid-fill 
   light theme with a light sidebar. `:root` keeps the Cream & Orange values for pages outside the theme switch.
 * **Adding a theme.** Add it to both `THEMES` lists, check every dashboard in it (light: text readable on white; dark: no white
   surfaces), and keep the status colours (green, amber, red, sky for Cold leads) readable.
+
+## Bottom tabs (2026-12, AI Studio Phase 1b)
+
+A staff dashboard may add a bottom tab bar for phones and tablets. It is **opt-in**: `DashboardShell` shows it only when the dashboard passes
+`bottomTabs`; every other dashboard is unchanged. First used by the AI Studio Team Member and Team Lead dashboards.
+
+* **Five items, always.** Up to four of the dashboard's own pages, chosen for daily use, plus **More** as the fifth, which opens the usual menu
+  (everything else stays there). Never put a rarely used page in the bar, and never make a sixth item.
+* **Below 1024 px only** (`lg:hidden`). On a desktop the side panel is the navigation.
+* **The current page is marked** (`aria-current="page"`, blue text on a light blue background). A badge shows a number waiting (99+ above 99).
+* **Touch targets:** every item at least 52 px tall (the general 44 px rule, with room for the label); labels are one short word.
+* **Safe area:** the bar pads the bottom by `env(safe-area-inset-bottom)`, and the page gets extra bottom padding (`max-lg:!pb-24`) so its last
+  card is never under the bar.
+* **Hidden while typing:** the bar disappears while a text field, text area or select has the focus, and while the on-screen keyboard is open
+  (`html[data-kbd='1']`), so it never covers the field being filled.
+* **Not on full-screen pages** (`flush`, the Chat page), which manage their own bottom edge.
+* The bar is a second `<nav aria-label="Quick navigation">`. Tests that read the side panel's entries select
+  `nav:not([aria-label="Quick navigation"]) button`.
+
+Checked by `supabase/tests/ui_ai_studio_home.test.mjs` at 390 and 320 px (and its absence at 1280 px and in a dashboard that does not ask for it).

@@ -171,3 +171,31 @@ that has text in them still shows it, in the report and in the form when it is e
 A Team Lead on a project can give its tasks to members of other AI Studio teams (a task-level permission: nobody changes team). Only the Team Lead who gave
 a cross-team task, or the Department Head, changes it; the employee's own Team Lead sees it for workload. The rules, the permission matrix, the data, the
 notifications and the rollout are in [AI_STUDIO_CROSS_TEAM.md](AI_STUDIO_CROSS_TEAM.md).
+
+## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270410000200)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
+
+* **Home** (the Team Member's and Team Lead's landing page, the former Overview): one call, `GET /ai-studio/home` → `ai_studio_home()`, for the
+  signed-in person only.
+  * **Next up**: the one task to work on next, with the reason shown. The rule is in the database: not on hold and not completed; overdue first,
+    then due today, then priority (Urgent, High, Medium, Low), then in progress before not started, then the most advanced, the nearest
+    deadline, the oldest.
+  * Counts that open their list: Overdue, Due today, On hold (top five shown in place), In progress, Not started, Done this week (open My Tasks
+    on that status).
+  * Daily report today (and how many were returned), the person's own open tickets from Raise an Issue (and those waiting for their answer).
+  * A Team Lead also sees **My team**: their own Team Members' overdue and on-hold tasks, the daily reports waiting for them, and last week's
+    weekly report. Another Team Lead's team is never counted.
+  * The Managing Director and any other department get `FORBIDDEN`; the Managing Director keeps the department Overview.
+  * Before the migration is run the route answers `null` and the screen shows the earlier Overview.
+* **My Tasks** (`/ai-studio/dashboard/<id>/my-tasks`): the Assigned Tasks, Ongoing Tasks and (Team Lead) Team Tasks views, moved here from
+  Projects. A task has its own address, `/my-tasks/<task id>`, which opens it. **Projects** keeps the project cards (and the Team Lead's
+  *Assign task*).
+* **Menu**: Home, My Tasks, Projects, Daily Report (and for a Team Lead Weekly Report and Performance Management), then Raise an Issue, Chat,
+  Notification Center. The Department Head's menu is unchanged.
+* **Phone and tablet**: a bottom tab bar, Home · Tasks · Projects (Team Lead) or Issues (Team Member) · Reports · More
+  (`docs/MOBILE_UI_GUIDELINES.md` "Bottom tabs").
+* Every page except the landing one is loaded when first opened (`lazyPage`), here and in the Managing Director's workspace.
+
+Tests: `supabase/tests/ai_studio_home_test.sql`, the "AI Studio Phase 1b" block of `api_integration.test.ts`, `ai_studio.test.ts` (addresses),
+`ui_ai_studio_home.test.mjs` (browser), and the updated e2e scripts `e2e/ai-studio.e2e.mjs` and `e2e/ai-studio-cross-team.e2e.mjs`.

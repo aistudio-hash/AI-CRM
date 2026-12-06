@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees,
-  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
+  AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput } from '../../shared/validation.js';
@@ -19,6 +19,12 @@ export class AiStudioRepository {
   }
 
   overview() { return this.rpc<AiStudioOverview>('ai_studio_overview'); }
+  /** The Home page (20270410000200). null on a database that has not run that migration yet: the screen then shows the earlier Overview. */
+  async home(): Promise<AiStudioHome | null> {
+    const { data, error } = await this.db.rpc('ai_studio_home');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as AiStudioHome;
+  }
   people() { return this.rpc<AiStudioPerson[]>('ai_studio_people'); }
 
   projects() { return this.rpc<AiStudioProject[]>('ai_studio_projects_list'); }

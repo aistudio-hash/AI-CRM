@@ -16281,6 +16281,24 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 1b (migration 20270410000200): the Team Member's and Team Lead's Home, one call; refused for everyone else
+// ---------------------------------------------------------------------------
+{
+  let r = await api('aim1', 'GET', '/ai-studio/home');
+  check(r.status === 200 && r.json.data.role === 'MEMBER' && typeof r.json.data.counts.overdue === 'number' && Array.isArray(r.json.data.lists.overdue) && !('team' in r.json.data),
+    'AI Studio home API: a Team Member gets their Home, without a team section', r);
+  check(r.json.data.nextUp === null || typeof r.json.data.nextUp.reason === 'string', 'AI Studio home API: next up comes with its reason', r);
+  r = await api('ail1', 'GET', '/ai-studio/home');
+  check(r.status === 200 && r.json.data.role === 'LEAD' && typeof r.json.data.team.reportsToReview === 'number', 'AI Studio home API: a Team Lead also gets their team', r);
+  r = await api('sa', 'GET', '/ai-studio/home');
+  check(r.status === 403, 'AI Studio home API: the Managing Director keeps the department Overview', r);
+  r = await api('a', 'GET', '/ai-studio/home');
+  check(r.status === 403, 'AI Studio home API: another department is refused', r);
+  r = await api(null, 'GET', '/ai-studio/home');
+  check(r.status === 401, 'AI Studio home API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
