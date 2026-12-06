@@ -99,9 +99,9 @@ ok('fixture: an Operations Head who manages Wabastore');
 
 // ------------------------------------------------------------------ 1. the Department Head
 const dh = await login('dh@amuwa.com');
-const labels = await navLabels(dh);
-await expect(labels.some(l => l === NAV), `the Department Head's sidebar has "${NAV}"`);
+// the Sales Department Head's menu (pull request 1.3): Rankings is a tab of Team
 await openToppers(dh);
+await expect(await dh.getByRole('tablist', { name: 'Team sections' }).getByRole('tab', { name: 'Rankings', selected: true }).isVisible(), `the Department Head opens "${NAV}" as Team › Rankings`);
 await dh.getByTestId('month-picker').fill(pmMonth);
 await wait(dh, '[data-testid="top-cards"]', 'the top performers did not load for last month');
 await dh.screenshot({ path: `${OUT}/toppers-1-department.png`, fullPage: true });

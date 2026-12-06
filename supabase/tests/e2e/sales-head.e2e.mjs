@@ -334,6 +334,9 @@ const taskOptions = await (async () => { await sh.getByRole('button', { name: /N
 await expect(!taskOptions.some(o => /Dina Delivery/.test(o)), 'Daily Tasks: Support Team Leads cannot be chosen', taskOptions);
 
 // ------------------------------------------------------------------ 6. Performance
+// (close the New task form opened just above: it would sit over the menu)
+await sh.keyboard.press('Escape');
+await sh.getByRole('dialog').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
 await page(sh, 'Performance Management');
 await sh.getByRole('button', { name: 'Open Rahul Mehta' }).waitFor({ timeout: 20000 });
 await expect(!/Mohan Member|Rina Rao|Dina Delivery|Tara Consultant/.test(await text(sh)), 'Performance: only Sales people have a card');

@@ -103,6 +103,8 @@ const navItem = (p, label) => p.locator('nav:not([aria-label="Quick navigation"]
  *  and Accounts dashboards have no address of their own), an entry not on screen is looked up in their maps: the first whose workspace
  *  is in the menu wins. */
 export async function openPage(p, label, map) {
+  // the menu must be there before it is read (count() does not wait)
+  await p.locator('nav:not([aria-label="Quick navigation"]) button').first().waitFor({ state: 'attached', timeout: 25000 });
   if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
   let hit = (map ?? MENU_MAP.find(([re]) => re.test(p.url()))?.[1])?.[label];
   if (!hit && !map && !(await navItem(p, label).count())) {
