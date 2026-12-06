@@ -1,40 +1,15 @@
 import React, { useMemo, useState } from 'react';
-import {
-  BarChart3,
-  Building2,
-  Bell,
-  Activity,
-  CalendarCheck,
-  ClipboardList,
-  FileSpreadsheet,
-  Headset,
-  LayoutDashboard,
-  LineChart,
-  Megaphone,
-  Receipt,
-  ReceiptIndianRupee,
-  TrendingUp,
-  Trophy,
-  Sparkles,
-  UserCheck,
-  UserPlus,
-  Users,
-  Clock3,
-  ClipboardCheck,
-  SlidersHorizontal,
-  FileText
-} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useWorkTasks } from '../../lib/workTasks';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
-import { DashboardShell, type ShellNavGroup } from '../layout/shell';
+import { DashboardShell } from '../layout/shell';
 import { HEAD_PAGES, HeadOverview, useWaitingForLead, type HeadPage } from './head/HeadOverview';
 import { HeadSearch } from './head/HeadSearch';
 import { WorkUpdatesPanel, useWorkUpdateCounts } from './WorkUpdates';
@@ -48,6 +23,7 @@ import { lazyPage } from '../../lib/lazyPage';
 import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { supportHeadMenu } from '../support-member/supportNav';
+import { departmentHeadMenu } from './head/headNav';
 import { CrocodialTeamPanel, useCrocodialNav } from '../crocodial/CrocodialTeamPanel';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
@@ -106,84 +82,18 @@ export const DepartmentHeadDashboard: React.FC = () => {
   useOpenWorkUpdateRequest(React.useCallback(() => setNav('work-updates'), []));
   const updateCounts = useWorkUpdateCounts();
 
-  const groups: ShellNavGroup[] = useMemo(() => {
-    const work = [
-      { id: 'assign', label: 'Assign Task', icon: ClipboardList },
-      { id: 'work-updates', label: 'Work Updates', icon: Clock3, badge: updateCounts?.pending || 0 },
-      { id: 'reports', label: 'Task Reports', icon: BarChart3 },
-      { id: REPORTS_NAV.id, label: REPORTS_NAV.label, icon: REPORTS_NAV.icon, badge: reportsBadge },
-      { id: 'performance', label: 'Performance Management', icon: LineChart },
-      { id: 'top-performers', label: 'Top Performers & Rankings', icon: Trophy },
-      { id: 'daily', label: 'Daily Tasks', icon: CalendarCheck },
-      { id: 'activity', label: 'Team Activity', icon: Activity }
-    ];
-    // The Accounts Department Head also confirms the amount of customers Sales sends, and configures the monthly plans.
-    if (isAccounts) {
-      work.unshift({ id: 'payments', label: 'Payment confirmations', icon: ReceiptIndianRupee });
-      work.push({ id: 'plans', label: 'Monthly Plans', icon: Sparkles });
-    } else {
-      // The income of their own department (the database refuses any other department)
-      work.push({ id: 'income', label: 'Department Income', icon: TrendingUp });
-      // Telecaller Sheets and Service Prices are Sales pages: a Support Department Head does not get them (the Sales Department Head dashboard has them, and
-      // the database refuses a Support head either way). A head of a whole department with no side set keeps them, as before.
-      // Support incentives (20270314000100): the Support head passes amounts down; a CEO also decides custom claims (Sales and Support)
-      if (supportSide || operationsHead) work.push({ id: 'incentive-setup', label: 'Incentive setup', icon: SlidersHorizontal });
-      if (!supportSide) {
-        work.push({ id: 'telecaller-sheets', label: 'Telecaller Sheets', icon: FileSpreadsheet });
-        work.push({ id: 'service-prices', label: 'Service Prices', icon: ReceiptIndianRupee });
-      }
-    }
-    return [
-      {
-        items: [
-          { id: 'overview', label: 'Overview', icon: LayoutDashboard },
-          // an Operations Head also sees the departments they oversee side by side
-          ...(operationsHead ? [{ id: 'operations', label: 'Operations Dashboard', icon: Building2 }] : []),
-          // the CEO: demo performance of the departments they run and the language gap report (20270318000100)
-          ...(operationsHead ? [{ id: 'demo-performance', label: 'Demo performance', icon: LineChart }] : [])
-        ]
-      },
-      { label: 'Work', items: work },
-      {
-        label: 'Customers',
-        items: [
-          { id: 'clients', label: 'Client Hand-overs', icon: UserCheck, badge: waiting || 0 },
-          // not for the Accounts head (Accounts has its own invoice pages)
-          ...(!isAccounts ? [{ id: 'leads', label: 'Leads', icon: UserPlus }] : []),
-          { id: 'customers', label: 'Customers', icon: Users },
-          ...(!isAccounts ? [{ id: 'invoices', label: 'Invoices', icon: FileText }] : []),
-          // standard quotations (20270315000100): a Sales head sees the department's; the CEO sees all of their departments' and approves discounts
-          ...(!isAccounts && (!supportSide || operationsHead) ? [{ id: 'quotations', label: 'Quotations', icon: FileText }] : []),
-          // Panel / Message recharges of the Support side (the database decides which records a head sees)
-          ...(supportSide && !isAccounts ? [{ id: 'recharges', label: 'Recharges', icon: Receipt }] : []),
-          { id: 'import', label: 'Import Customers', icon: FileSpreadsheet },
-          { id: 'support', label: 'Support Desk', icon: Headset },
-          { id: 'notices', label: 'Client Notices', icon: Megaphone }
-        ]
-      },
-      {
-        label: 'Team',
-        items: [
-          { id: 'team-attendance', label: 'Team Attendance', icon: CalendarCheck },
-          // confirmation / internship reviews assigned to this head or CEO (docs/hr-dashboard-upgrade.md)
-          { id: 'employee-reviews', label: 'Internship Reviews', icon: ClipboardCheck },
-          { id: 'team', label: 'Team Members & Access', icon: UserPlus },
-          { ...ISSUES_NAV },
-          { ...CHAT_NAV, badge: chatUnread },
-          { id: 'notifications', label: 'Notification Center', icon: Bell }
-        ]
-      }
-    ];
-  }, [isAccounts, supportSide, operationsHead, waiting, chatUnread, reportsBadge, updateCounts?.pending]);
-
-  // The Support Department Head has the new menu (project 4; design Appendix A): workspaces with tabs and five phone tabs. Accounts, a head
-  // with no side and the CEOs keep the menu above until their own menus are agreed.
+  // Every Department Head variant has a menu of workspaces with tabs and five phone tabs (project 4): the Support Department Head its own
+  // (design Appendix A), the Accounts head, a head with no side and the CEOs the approved proposal's
+  // (docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md). Each keeps exactly the pages it had before.
   const supportHead = supportSide && !isAccounts && !operationsHead;
   const crocodial = useCrocodialNav(null, supportHead);
-  const supportMenu = useMemo(() => (supportHead ? supportHeadMenu({ crocodialTeam: crocodial.team, handoversWaiting: waiting || 0, pendingUpdates: updateCounts?.pending || 0,
-    reportsBadge, chatUnread }) : null), [supportHead, crocodial.team, waiting, updateCounts?.pending, reportsBadge, chatUnread]);
-  const shellGroups = useMemo(() => (supportMenu ? toShellGroups(supportMenu) : groups), [supportMenu, groups]);
-  const current = supportMenu ? workspaceOfPage(supportMenu, nav) : undefined;
+  const menu = useMemo(() => {
+    const badges = { handoversWaiting: waiting || 0, pendingUpdates: updateCounts?.pending || 0, reportsBadge, chatUnread };
+    return supportHead ? supportHeadMenu({ crocodialTeam: crocodial.team, ...badges })
+      : departmentHeadMenu({ accounts: isAccounts, supportSide, ceo: operationsHead, ...badges });
+  }, [supportHead, crocodial.team, isAccounts, supportSide, operationsHead, waiting, updateCounts?.pending, reportsBadge, chatUnread]);
+  const shellGroups = useMemo(() => toShellGroups(menu), [menu]);
+  const current = workspaceOfPage(menu, nav);
 
     // A Support Department Head may add a customer by hand (not only by sheet); it goes to an active Support team member of the department they work in.
   const supportPeople = useMemo(
@@ -191,8 +101,7 @@ export const DepartmentHeadDashboard: React.FC = () => {
     [supportSide, data.people, data.teams, profile?.departmentId]
   );
 
-  const pages = useMemo(() => (supportMenu ? supportMenu.groups.flatMap(g => g.workspaces.flatMap(w => w.tabs.map(t => ({ id: t.page, label: t.label || workspaceLabel(w) }))))
-    : groups.flatMap(g => g.items.map(i => ({ id: i.id as HeadPage, label: i.label })))), [supportMenu, groups]);
+  const pages = useMemo(() => menu.groups.flatMap(g => g.workspaces.flatMap(w => w.tabs.map(t => ({ id: t.page, label: t.label || workspaceLabel(w) })))), [menu]);
   const go = (p: HeadPage) => {
     lastHeadPage = p;
     // leaving the Leads page ends the Overview's "open the lead form" request, so the next visit starts on the list
@@ -212,9 +121,9 @@ export const DepartmentHeadDashboard: React.FC = () => {
       ariaLabel={operationsHead ? 'CEO navigation' : 'Department Head navigation'}
       groups={shellGroups}
       active={current?.id ?? nav}
-      onSelect={id => go((supportMenu ? pageOfNav(supportMenu, id, 'overview') : id) as HeadPage)}
-      mobileTabs={supportMenu ? mobileTabItems(supportMenu, nav) : undefined}
-      searchExtra={supportMenu ? searchTabEntries(supportMenu) : undefined}
+      onSelect={id => go(pageOfNav(menu, id, isAccounts ? 'payments' : 'overview') as HeadPage)}
+      mobileTabs={mobileTabItems(menu, nav)}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: user?.name || (operationsHead ? 'CEO' : 'Department Head'), role: operationsHead ? 'CEO' : 'Department Head' }}
       onSignOut={() => void logout()}
       flush={nav === 'chat'}
