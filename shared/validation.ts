@@ -5498,6 +5498,8 @@ export const aiStudioKbQuerySchema = z
     q: z.string().trim().max(100, 'Search with at most 100 characters.').optional(),
     category: z.enum(AI_STUDIO_KB_CATEGORIES, { errorMap: () => ({ message: 'Choose one of the categories.' }) }).optional(),
     projectId: uuidSchema.optional(),
+    /** one link (a search result opens it) */
+    id: uuidSchema.optional(),
     offset: z.coerce.number().int().min(0).max(10000).default(0),
     limit: z.coerce.number().int().min(1).max(100).default(30)
   })

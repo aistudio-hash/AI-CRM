@@ -31,6 +31,7 @@ check(AI_STUDIO_KB_CATEGORIES.length === 13 && AI_STUDIO_KB_CATEGORIES.every(c =
 const kq = aiStudioKbQuerySchema.safeParse({ q: 'db', offset: '30' });
 check(kq.success && kq.data.offset === 30 && kq.data.limit === 30 && !aiStudioKbQuerySchema.safeParse({ limit: 101 }).success
   && !aiStudioKbQuerySchema.safeParse({ q: 'x'.repeat(101) }).success, 'the list: 1 to 100 at a time, a search of at most 100 characters');
+check(aiStudioKbQuerySchema.safeParse({ id: P }).success && !aiStudioKbQuerySchema.safeParse({ id: 'x' }).success, 'one link by its id');
 
 const sentLink = kbLinkPayload({ ...emptyKbLink(), title: ' Guide ', category: 'GUIDES', target: 'path', repoPath: './docs/x.md', url: 'https://ignored.example' });
 check(JSON.stringify(sentLink) === JSON.stringify({ title: 'Guide', category: 'GUIDES', repoPath: 'docs/x.md' }) && link(sentLink).success,

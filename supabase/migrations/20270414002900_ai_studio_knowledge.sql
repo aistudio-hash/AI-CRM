@@ -8,7 +8,7 @@
 --     project (private.ai_studio_sees_project: the Managing Director, the Department Head, its members, its lead, its assignees).
 --   * Writing: anyone in AI Studio adds (on a project they see; a learning on a task they are on); the author changes or archives their own,
 --     a Team Lead, the Department Head and the Managing Director any. Nothing is deleted: an entry is archived.
---   * public.ai_studio_kb_list(query, category, project, offset, limit), public.ai_studio_kb_save(id, link), public.ai_studio_kb_archive(id);
+--   * public.ai_studio_kb_list(query, category, project, offset, limit, id), public.ai_studio_kb_save(id, link), public.ai_studio_kb_archive(id);
 --     public.ai_studio_learnings_list(query, project, task, offset, limit), public.ai_studio_learning_get(id),
 --     public.ai_studio_learning_save(id, learning, request key), public.ai_studio_learning_archive(id).
 -- The global search section of §26 is left for a later step (global_search is shared by every page).
@@ -132,8 +132,10 @@ grant execute on function private.ai_studio_kb_pattern(text) to authenticated;
 -- ---------------------------------------------------------------------------
 -- links
 -- ---------------------------------------------------------------------------
+-- (an earlier draft of this migration had no p_id; dropping it keeps one function)
+drop function if exists public.ai_studio_kb_list(text, text, uuid, integer, integer);
 create or replace function public.ai_studio_kb_list(p_query text default null, p_category text default null, p_project uuid default null,
-                                                    p_offset integer default 0, p_limit integer default 30)
+                                                    p_offset integer default 0, p_limit integer default 30, p_id uuid default null)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
   v_role text := private.ai_studio_require(array['ADMIN', 'HEAD', 'LEAD', 'MEMBER']);
@@ -155,6 +157,7 @@ begin
        and (k.project_id is null or v_seen is null or k.project_id = any (v_seen))
        and (p_category is null or k.category = p_category)
        and (p_project is null or k.project_id = p_project)
+       and (p_id is null or k.id = p_id)
        and (v_pat is null or k.title ilike v_pat or k.description ilike v_pat or k.repo_path ilike v_pat or k.url ilike v_pat)
   )
   select (select count(*) from f),
@@ -170,8 +173,8 @@ begin
   return jsonb_build_object('total', v_total, 'offset', v_off, 'items', v_items,
                             'nextOffset', case when v_off + v_lim < v_total then v_off + v_lim end);
 end $$;
-revoke all on function public.ai_studio_kb_list(text, text, uuid, integer, integer) from public, anon;
-grant execute on function public.ai_studio_kb_list(text, text, uuid, integer, integer) to authenticated;
+revoke all on function public.ai_studio_kb_list(text, text, uuid, integer, integer, uuid) from public, anon;
+grant execute on function public.ai_studio_kb_list(text, text, uuid, integer, integer, uuid) to authenticated;
 
 create or replace function public.ai_studio_kb_save(p_id uuid, p_link jsonb)
 returns jsonb language plpgsql security definer set search_path = '' as $$

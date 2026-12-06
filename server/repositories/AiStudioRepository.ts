@@ -392,7 +392,7 @@ export class AiStudioRepository {
   /** 20270414002900 (10b): the knowledge base's links and the learnings; a list is null before that migration is run, a change is refused. */
   async kbList(q: AiStudioKbQuery): Promise<AiStudioPage<AiStudioKbLink> | null> {
     const { data, error } = await this.db.rpc('ai_studio_kb_list', {
-      p_query: q.q ?? null, p_category: q.category ?? null, p_project: q.projectId ?? null, p_offset: q.offset, p_limit: q.limit
+      p_query: q.q ?? null, p_category: q.category ?? null, p_project: q.projectId ?? null, p_offset: q.offset, p_limit: q.limit, p_id: q.id ?? null
     });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioPage<AiStudioKbLink>;

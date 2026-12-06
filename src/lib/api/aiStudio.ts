@@ -195,9 +195,9 @@ export const aiStudioApi = {
   attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
     api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
   // 20270414002900 (plan §26): the knowledge base's links and the learnings (a list is null before its migration)
-  kbLinks: (q: { q?: string; category?: string; projectId?: string; offset?: number; limit?: number } = {}) =>
+  kbLinks: (q: { q?: string; category?: string; projectId?: string; id?: string; offset?: number; limit?: number } = {}) =>
     api.get<AiStudioPage<AiStudioKbLink> | null>('/ai-studio/knowledge/links', {
-      ...(q.q ? { q: q.q } : {}), ...(q.category ? { category: q.category } : {}), ...(q.projectId ? { projectId: q.projectId } : {}),
+      ...(q.q ? { q: q.q } : {}), ...(q.id ? { id: q.id } : {}), ...(q.category ? { category: q.category } : {}), ...(q.projectId ? { projectId: q.projectId } : {}),
       offset: String(q.offset ?? 0), limit: String(q.limit ?? 30)
     }),
   kbAdd: (l: AiStudioKbLinkInput) => api.post<AiStudioKbSaved>('/ai-studio/knowledge/links', l),

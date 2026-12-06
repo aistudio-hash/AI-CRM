@@ -51,6 +51,7 @@ select test.check((ai_studio_kb_list('database') -> 'items') @> '[{"repoPath": "
 select test.check((ai_studio_kb_list(null, null, null, 0, 5) ->> 'total')::int >= 21 and jsonb_array_length(ai_studio_kb_list(null, null, null, 0, 5) -> 'items') = 5
                   and (ai_studio_kb_list(null, null, null, 0, 5) ->> 'nextOffset')::int = 5, 'read a page at a time');
 select test.must_fail('select ai_studio_kb_list(null, ''POEMS'')', 'one of the categories', 'categories');
+select test.check((ai_studio_kb_list(p_id => ((ai_studio_kb_list('database') -> 'items' -> 0 ->> 'id')::uuid)) ->> 'total')::int = 1, 'one link by its id');
 
 \echo '   links: added, changed, archived'
 select test.login('kb_mem');
