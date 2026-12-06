@@ -43,7 +43,8 @@ await page.locator('form button[type="submit"]').click();
 await page.waitForSelector('nav button', { timeout: 25000, state: 'attached' }).catch(() => fail('the member did not reach the dashboard'));
 await openPage(page, 'Import Customers');   // Customers › Import since 1.4 (supabase/tests/e2e/menuMap.mjs)
 await page.waitForSelector('[data-testid="sheet-sync"]', { timeout: 20000 }).catch(() => fail('the Google Sheet sync panel is not on Import Customers'));
-expect(await page.getByText('Not connected').count() > 0, 'Import Customers shows the Google Sheet sync panel, not connected');
+// the status loads after the panel appears: wait for it (count() does not wait)
+expect(await page.getByText('Not connected').first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'Import Customers shows the Google Sheet sync panel, not connected');
 
 await page.getByTestId('sheet-sync-connect').click();
 await page.waitForSelector('[data-testid="sheet-sync-script"]', { timeout: 15000 }).catch(() => fail('the script was not shown'));
