@@ -338,6 +338,8 @@ await expect(!taskOptions.some(o => /Dina Delivery/.test(o)), 'Daily Tasks: Supp
 await sh.keyboard.press('Escape');
 await sh.getByRole('dialog').first().waitFor({ state: 'detached', timeout: 5000 }).catch(() => undefined);
 await page(sh, 'Performance Management');
+// the performance page opens on Scores & Approvals; the people cards are its Sales Performance tab
+await sh.getByRole('tab', { name: 'Sales Performance' }).click();
 await sh.getByRole('button', { name: 'Open Rahul Mehta' }).waitFor({ timeout: 20000 });
 await expect(!/Mohan Member|Rina Rao|Dina Delivery|Tara Consultant/.test(await text(sh)), 'Performance: only Sales people have a card');
 await sh.screenshot({ path: `${OUT}/sh-4-performance.png`, fullPage: true });
