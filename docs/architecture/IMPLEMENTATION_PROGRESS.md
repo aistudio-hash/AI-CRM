@@ -349,7 +349,7 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 | --- | --- |
 | Done | Phase 0 and Phase 1 (audit). Pull request 1.0 (hand-overs go to Business Associates only), branch `claude/awesome-goldberg-gtg9n5` |
 | In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
-| Waiting on the owner | run `20270411000100_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
+| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
 | Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
 
 | Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
