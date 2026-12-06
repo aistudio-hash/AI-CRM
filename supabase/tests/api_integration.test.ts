@@ -16263,7 +16263,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     const v0 = r.json.data.version as number;
     check(r.status === 200 && Number.isInteger(v0), 'audit fixes API: the developer opens it with its version', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/comment`, { note: 'Probably the list state is not kept.' });
-    check(r.status === 200 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
+    check(r.status === 201 && r.json.data.version === v0 + 1, 'audit fixes API: a comment bumps the version', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 });
     check(r.status === 409, 'audit fixes API: a status change from the screen loaded before the comment is refused', r);
     r = await api('adfd1', 'POST', `/bugs/${bugId}/status`, { status: 'IN_PROGRESS', expectedVersion: v0 + 1 });
