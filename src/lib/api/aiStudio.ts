@@ -68,7 +68,6 @@ export const aiStudioApi = {
   typeRules: () => api.get<AiStudioTypeRule[] | null>('/ai-studio/type-rules'),
   saveTypeRule: (type: string, r: AiStudioTypeRuleInput) => api.patch<AiStudioTypeRule>(`/ai-studio/type-rules/${type}`, r),
   /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
-  /** 20270412000300: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),
   /** The Team Lead who gave it or the Department Head (the database decides). */
