@@ -100,7 +100,7 @@ export class AiStudioService {
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
   // Phase 5d (20270414001600): the QA decision, the completion and the definition of done (who decides and whether it is done: the database)
-  // 20270414001700: release records (who may do what is the database's)
+  // 20270415001700: release records (who may do what is the database's)
   releases(projectId: string): Promise<AiStudioProjectReleases | null> { return this.repo.releases(parse(uuidSchema, projectId)); }
   createRelease(body: unknown): Promise<AiStudioRelease> {
     const i = parse(aiStudioReleaseSchema, body);

@@ -1,4 +1,4 @@
-// Browser test of the daily report in AI Studio, Phase 7c (20270414002100): the person's ticket updates of the day join the report by
+// Browser test of the daily report in AI Studio, Phase 7c (20270415002100): the person's ticket updates of the day join the report by
 // themselves. With no task picked the form still fetches them, shows them, lists them in the confirmation and sends their identifiers
 // as the entries shown; a developer reads each update's reference, status and note; any other reader only the counts; an answer from
 // before the migration (no "ticketUpdatesOnDate", no "tickets") is drawn as before. The API is a fake: what a reader gets is decided by the

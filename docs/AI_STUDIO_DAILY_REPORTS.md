@@ -122,7 +122,7 @@ not work done that day.
 * Links are http(s) only: the database checks them when they are saved, and the screen checks again before a link becomes clickable. They
   open in a new tab with `rel="noopener noreferrer nofollow"`. Nothing is fetched from them.
 
-## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270414001900)
+## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270415001900)
 
 Since the development stages, code review, tests, QA and blockers (Phases 2 to 6), much of a developer's work is recorded as history entries
 other than progress updates. A daily report now shows them as it shows the progress updates (plan §19; the approval chain is unchanged, D1):
@@ -144,7 +144,7 @@ migration the API answers as before and the screen shows every entry as a progre
 `ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
 The work on other people's tasks followed in Phase 7b and ticket work in Phase 7c (below); still to come (plan §19): summaries for a period.
 
-## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270414002000)
+## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270415002000)
 
 People record work on tasks that are not theirs: a contributor's note, a code review decision, a test result, a QA decision, a completion
 approval. The daily report now includes it, so a reviewer's or a Team Lead's day of reviews can be reported (plan §19; D1 unchanged):
@@ -172,7 +172,7 @@ of every kind; the older index covers progress entries only). Before the migrati
 Tests: `supabase/tests/ai_studio_report_helping_test.sql`, `ai_studio_report_helping.test.ts`, `ui_ai_studio_report_helping.test.mjs`, the
 "AI Studio Phase 7b" block of `api_integration.test.ts`.
 
-## Ticket work (AI Studio developer management, Phase 7c; migration 20270414002100)
+## Ticket work (AI Studio developer management, Phase 7c; migration 20270415002100)
 
 A developer records the work on a ticket of the Developers team as a progress update (the Bugs section, "Add update"). That work now reaches
 their daily report (plan §19; D1 unchanged; D8: the Managing Director reads counts only):

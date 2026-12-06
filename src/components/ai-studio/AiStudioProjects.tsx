@@ -47,7 +47,7 @@ export const ProjectCards: React.FC<{
             {/* 20270414001000: the project's board */}
             {onBoard && <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => onBoard(p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>}
             {onPlan && <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
-            {/* 20270414001700: the project's releases */}
+            {/* 20270415001700: the project's releases */}
             {onReleases && <button type="button" className={ghostBtn} aria-expanded={releasesFor === p.id} onClick={() => onReleases(p.id)}>{releasesFor === p.id ? 'Hide the releases' : 'Releases'}</button>}
           </div>
         )}
@@ -328,7 +328,7 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
               <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => setBoardFor(boardFor === p.id ? '' : p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>
               {/* 20270414000900: the project's milestones and sprints */}
               <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => setPlanFor(planFor === p.id ? '' : p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>
-              {/* 20270414001700: the project's releases */}
+              {/* 20270415001700: the project's releases */}
               <button type="button" className={ghostBtn} aria-expanded={releasesFor === p.id} onClick={() => setReleasesFor(releasesFor === p.id ? '' : p.id)}>{releasesFor === p.id ? 'Hide the releases' : 'Releases'}</button>
             </div>
           </Card>

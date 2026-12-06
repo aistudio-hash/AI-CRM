@@ -5307,7 +5307,7 @@ export const aiStudioCompletionDecisionSchema = z.object({
 export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (the database checks everything again)
+// AI Studio Phase 6a (migration 20270415001700): release records (the database checks everything again)
 // ---------------------------------------------------------------------------
 /** POST /ai-studio/releases (create: projectId) and PATCH /ai-studio/releases/:id (change: expectedVersion) */
 export const aiStudioReleaseSchema = z.object({

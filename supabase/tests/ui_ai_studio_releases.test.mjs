@@ -1,4 +1,4 @@
-// Browser test of a project's releases in AI Studio (Phase 6a, 20270414001700): the list with what each reader may do; creating a release
+// Browser test of a project's releases in AI Studio (Phase 6a, 20270415001700): the list with what each reader may do; creating a release
 // (the version and environment needed, a request key, the person responsible); adding and removing a task with the version loaded; the
 // approval offered only to the approver; recording a deployment (a failure needs its note, the time typed in India time); the history; a
 // hidden task counted, never named; a refusal from the database shown; nothing before the migration. The API is a fake: who may do what is
@@ -178,7 +178,7 @@ try {
     await page.getByTestId('release-event-form').getByText('Say what happened (at least 5 characters).').waitFor();
     await page.getByTestId('release-event-form').getByRole('button', { name: 'Cancel' }).click();
     await card.getByRole('button', { name: 'Deployed' }).click();
-    // 20270414001800: a Production release says what it does to its tasks before it is recorded
+    // 20270415001800: a Production release says what it does to its tasks before it is recorded
     check((await page.getByTestId('release-event-effect').textContent()) === 'Its tasks waiting in Ready for release are marked Deployed.',
       `${label}: deployed to Production: its tasks are marked Deployed, said first`);
     await page.getByTestId('release-event-form').getByLabel('Deployed at (India time; blank: now)').fill('2026-12-06T10:30');
