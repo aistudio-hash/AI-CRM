@@ -34,7 +34,7 @@ check(nextEvents(release({ status: 'VERIFIED', canRecord: true })).join() === 'R
 check(nextEvents(release({ status: 'ROLLED_BACK', canRecord: true, canApprove: true })).length === 0, 'rolled back: finished');
 check(nextEvents(release({ status: 'DEPLOYED' })).length === 0, 'a reader who may not record is offered nothing');
 check(eventNeedsNote('FAILED') && eventNeedsNote('ROLLED_BACK') && !eventNeedsNote('VERIFIED'), 'a failure and a rollback say what happened');
-// 20270414001800: what a Production release does to its tasks, said before the button is pressed
+// 20270415001800: what a Production release does to its tasks, said before the button is pressed
 check(eventEffect(release(), 'SUCCEEDED')?.includes('marked Deployed') && eventEffect(release(), 'ROLLED_BACK')?.includes('back to Ready for release')
   && eventEffect(release(), 'VERIFIED')?.includes('definition of done'), 'a Production release says what it does to its tasks');
 check(eventEffect(release(), 'ATTEMPTED') === null && eventEffect(release(), 'FAILED') === null && eventEffect(release(), 'APPROVED') === null,

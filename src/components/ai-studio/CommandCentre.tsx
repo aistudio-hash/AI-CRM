@@ -13,13 +13,13 @@ import {
 } from './commandCentreText';
 import { lazyPage } from '../../lib/lazyPage';
 
-// 20270414002700 (9b): the project and person views, downloaded when one is first opened
+// 20270415002700 (9b): the project and person views, downloaded when one is first opened
 const ProjectView = lazyPage(() => import('./CommandCentreViews'), 'ProjectView');
 const PersonView = lazyPage(() => import('./CommandCentreViews'), 'PersonView');
 type Viewing = { kind: 'project' | 'person'; id: string } | null;
 
 /**
- * Phase 9a (20270414002600, plan §24): the Managing Director's Engineering Command Centre, the landing page of the AI Studio workspace.
+ * Phase 9a (20270415002600, plan §24): the Managing Director's Engineering Command Centre, the landing page of the AI Studio workspace.
  * Two reads: the department in numbers (one call) and an attention list when it is opened (a page at a time). Tickets are numbers only
  * (D8). Every attention count is the size of its list: the database counts and lists with the same function.
  */
@@ -178,7 +178,7 @@ const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number; onPer
 
 const AttentionItemRow: React.FC<{ item: AiStudioAttentionItem; onPerson: (id: string) => void }> = ({ item, onPerson }) => {
   const target = attentionTarget(item);
-  // 20270414002700: a person opens the person view (on this page)
+  // 20270415002700: a person opens the person view (on this page)
   const open = target ? () => openAiStudio(target) : item.entity === 'person' ? () => onPerson(item.id) : null;
   const body = (
     <>
@@ -195,7 +195,7 @@ const AttentionItemRow: React.FC<{ item: AiStudioAttentionItem; onPerson: (id: s
   );
 };
 
-/** 20270414002700: open any project's or AI Studio person's view (the lists are read when the card is first used). */
+/** 20270415002700: open any project's or AI Studio person's view (the lists are read when the card is first used). */
 const LookUp: React.FC<{ onOpen: (v: Viewing) => void }> = ({ onOpen }) => {
   const [lists, setLists] = useState<{ projects: AiStudioProject[]; people: AiStudioPerson[] } | null>(null);
   const [error, setError] = useState('');

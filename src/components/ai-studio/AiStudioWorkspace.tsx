@@ -17,9 +17,9 @@ import { lazyPage } from '../../lib/lazyPage';
 // (Phase 1b, AS-11) every page but the Overview is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
-// 20270414002400 (D7): the draft scorecard next to the performance records
+// 20270415002400 (D7): the draft scorecard next to the performance records
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
-// 20270414002600 (plan §24): the Managing Director's Engineering Command Centre, the workspace's landing page
+// 20270415002600 (plan §24): the Managing Director's Engineering Command Centre, the workspace's landing page
 const CommandCentre = lazyPage(() => import('./CommandCentre'), 'CommandCentre');
 const KnowledgeBase = lazyPage(() => import('./KnowledgeBase'), 'KnowledgeBase');
 const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
@@ -78,7 +78,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'weekly', label: 'Weekly Reports', icon: CalendarRange },
     // (20270411000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
     { id: 'performance', label: 'Performance', icon: Gauge },
-    // (20270414002900) links to the documents and the learnings
+    // (20270415002900) links to the documents and the learnings
     { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen },
     { ...CHAT_NAV, badge: chatUnread },
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }

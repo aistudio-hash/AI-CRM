@@ -2,7 +2,7 @@ import type { AiStudioKbLink, AiStudioLearning, AiStudioTaskDetail } from '../..
 import { AI_STUDIO_LEARNING_TEXT_FIELDS, type AiStudioKbLinkInput, type AiStudioLearningInput } from '../../../shared/validation';
 
 /**
- * Phase 10b (20270414002900, plan §26): the words and links of the knowledge base. A repository path opens the document on GitHub as a plain
+ * Phase 10b (20270415002900, plan §26): the words and links of the knowledge base. A repository path opens the document on GitHub as a plain
  * link (no GitHub API is called): the documents stay in the repository; the knowledge base only points at them.
  */
 

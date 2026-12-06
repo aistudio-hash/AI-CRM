@@ -16,7 +16,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { dateText, useLoad } from './ui';
 
 /**
- * Phase 10b (20270414002900, plan §26): the knowledge base (links to documents, not copies) and the learnings of AI Studio. Everyone in AI
+ * Phase 10b (20270415002900, plan §26): the knowledge base (links to documents, not copies) and the learnings of AI Studio. Everyone in AI
  * Studio reads it (an entry of a project only the people who see the project) and adds to it; the author changes or removes their own, a
  * Team Lead or the Managing Director any. Every button is the database's answer (canChange) and every change is checked there again.
  */

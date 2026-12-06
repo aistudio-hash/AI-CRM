@@ -9,7 +9,7 @@ import { dateText, useLoad } from './ui';
 import { capacityLine, reportsLine, ROLE_WORDS, stageLine } from './commandCentreText';
 
 /**
- * Phase 9b (20270414002700, plan §24, D8): the project view and the person view of the command centre, each read when it is opened.
+ * Phase 9b (20270415002700, plan §24, D8): the project view and the person view of the command centre, each read when it is opened.
  * Tickets are numbers only. A task opens itself (the workspace's Tasks page).
  */
 

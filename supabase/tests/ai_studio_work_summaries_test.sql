@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 7d (migration 20270414002200): work summaries for a period (plan §19; D1 unchanged; D8 counts only).
+-- AI Studio developer management, Phase 7d (migration 20270415002200): work summaries for a period (plan §19; D1 unchanged; D8 counts only).
 --  - a person's summary: their reports by state, their work entries by kind, tasks worked on and helped on, tasks completed, ticket updates;
 --  - a team's: its Team Lead and the members they lead, with totals; a project's: work on its tasks only, no reports, no tickets;
 --  - who may read: the person, their Team Lead, the Department Head, the Managing Director; a team's own Team Lead; a project's Team Leads;
@@ -12,8 +12,8 @@
 \echo '--- AI Studio Phase 7d: work summaries for a period'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414002200_ai_studio_work_summaries.sql
-\i supabase/migrations/20270414002200_ai_studio_work_summaries.sql
+\i supabase/migrations/20270415002200_ai_studio_work_summaries.sql
+\i supabase/migrations/20270415002200_ai_studio_work_summaries.sql
 
 delete from ai_studio_daily_reports where author_id in (select id from profiles where email like 'ws.%@example.com');
 delete from dev_bugs where title like 'WS %';
