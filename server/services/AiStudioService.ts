@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -13,6 +13,7 @@ import {
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema,
+  aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -95,6 +96,23 @@ export class AiStudioService {
   taskReviews(id: string): Promise<AiStudioTaskReviews | null> { return this.repo.taskReviews(parse(uuidSchema, id)); }
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
+  // Phase 5b (20270413000600): test cases, test runs and test templates
+  taskTests(id: string): Promise<AiStudioTaskTests | null> { return this.repo.taskTests(parse(uuidSchema, id)); }
+  addTestCase(id: string, body: unknown): Promise<AiStudioTaskTests> { return this.repo.addTestCase(parse(uuidSchema, id), parse(aiStudioTestCaseAddSchema, body)); }
+  updateTestCase(caseId: string, body: unknown): Promise<AiStudioTaskTests> { return this.repo.updateTestCase(parse(uuidSchema, caseId), parse(aiStudioTestCaseUpdateSchema, body)); }
+  removeTestCase(caseId: string, body: unknown): Promise<AiStudioTaskTests> {
+    return this.repo.removeTestCase(parse(uuidSchema, caseId), parse(aiStudioTestCaseRemoveSchema, body ?? {}).reason || null);
+  }
+  testCasesFromTemplate(id: string, body: unknown): Promise<AiStudioTaskTests> {
+    return this.repo.testCasesFromTemplate(parse(uuidSchema, id), parse(aiStudioTestCasesFromTemplateSchema, body).templateId);
+  }
+  testCasesFromCriteria(id: string): Promise<AiStudioTaskTests> { return this.repo.testCasesFromCriteria(parse(uuidSchema, id)); }
+  recordTestRun(id: string, body: unknown): Promise<AiStudioTaskTests> { return this.repo.recordTestRun(parse(uuidSchema, id), parse(aiStudioTestRunSchema, body)); }
+  testTemplates(): Promise<AiStudioTestTemplates | null> { return this.repo.testTemplates(); }
+  createTestTemplate(body: unknown): Promise<AiStudioTestTemplate> { return this.repo.saveTestTemplate(null, parse(aiStudioTestTemplateSchema, body)); }
+  updateTestTemplate(templateId: string, body: unknown): Promise<AiStudioTestTemplate> {
+    return this.repo.saveTestTemplate(parse(uuidSchema, templateId), parse(aiStudioTestTemplateSchema, body));
+  }
   saveWorkloadSettings(body: unknown): Promise<{ hoursPerDay: number }> { return this.repo.saveWorkloadSettings(parse(aiStudioWorkloadSettingsSchema, body).hoursPerDay); }
   createMilestone(projectId: string, body: unknown): Promise<AiStudioMilestone> {
     const i = parse(aiStudioMilestoneSchema, body);

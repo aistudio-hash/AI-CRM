@@ -9433,3 +9433,105 @@ export interface AiStudioTaskReviews {
   rounds: AiStudioReviewRound[];
   duplicate?: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5b (migration 20270413000600): test cases, test runs and test templates (the database decides who plans, runs and keeps)
+// ---------------------------------------------------------------------------
+/** a recorded result; "Not tested" is a case without a run */
+export type AiStudioTestRunResult = 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'BLOCKED' | 'NOT_APPLICABLE';
+export type AiStudioTestResult = AiStudioTestRunResult | 'NOT_TESTED';
+/** set by the database: "Verified by QA" only when the QA reviewer on the task recorded it */
+export type AiStudioTestEvidenceSource = 'DEVELOPER_SUBMITTED' | 'QA_VERIFIED';
+export interface AiStudioTestCase {
+  id: string;
+  position: number;
+  title: string;
+  steps: string | null;
+  expectedResult: string | null;
+  required: boolean;
+  source: 'MANUAL' | 'TEMPLATE' | 'ACCEPTANCE';
+  templateName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** the latest run's result */
+  result: AiStudioTestResult;
+  latestRunId: string | null;
+  latestSource: AiStudioTestEvidenceSource | null;
+  latestRunAt: string | null;
+  latestTesterName: string | null;
+  runCount: number;
+  /** a case that was run keeps its words */
+  canEdit: boolean;
+  canRemove: boolean;
+}
+export interface AiStudioTestRun {
+  id: string;
+  /** null: a run of the whole task (a suite from a terminal) */
+  caseId: string | null;
+  caseTitle: string | null;
+  result: AiStudioTestRunResult;
+  actualResult: string | null;
+  environment: string | null;
+  failureDetails: string | null;
+  reason: string | null;
+  notes: string | null;
+  evidenceSource: AiStudioTestEvidenceSource;
+  command: string | null;
+  suite: string | null;
+  /** as typed by the person, when they knew them; never computed */
+  testsTotal: number | null;
+  testsPassed: number | null;
+  testsFailed: number | null;
+  outputExcerpt: string | null;
+  links: string[];
+  testerId: string | null;
+  testerName: string | null;
+  runAt: string;
+}
+export interface AiStudioTestSummary {
+  total: number;
+  required: number;
+  passed: number;
+  failed: number;
+  blocked: number;
+  notApplicable: number;
+  inProgress: number;
+  notTested: number;
+  /** required cases neither passed nor not applicable */
+  requiredOpen: number;
+}
+export interface AiStudioTaskTests {
+  taskId: string;
+  devStage: AiStudioDevStage;
+  taskType: AiStudioTaskType | null;
+  open: boolean;
+  canPlan: boolean;
+  canRun: boolean;
+  qaPeople: { id: string; name: string }[];
+  iAmQa: boolean;
+  hasCriteria: boolean;
+  summary: AiStudioTestSummary;
+  cases: AiStudioTestCase[];
+  removedCases: { id: string; title: string; removedAt: string; reason: string | null; removedByName: string | null }[];
+  /** all the runs of the task; `runs` holds the latest 200 */
+  runCount: number;
+  runs: AiStudioTestRun[];
+  caseId?: string;
+  runId?: string;
+  added?: number;
+  duplicate?: boolean;
+}
+export interface AiStudioTestTemplateItem { title: string; required: boolean }
+export interface AiStudioTestTemplate {
+  id: string;
+  name: string;
+  taskTypes: AiStudioTaskType[];
+  items: AiStudioTestTemplateItem[];
+  active: boolean;
+  version: number;
+  /** one of the brief's five lists */
+  seeded: boolean;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+export interface AiStudioTestTemplates { canEdit: boolean; templates: AiStudioTestTemplate[] }

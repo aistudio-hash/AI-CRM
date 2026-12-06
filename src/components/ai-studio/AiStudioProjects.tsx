@@ -12,6 +12,7 @@ import { AssignTaskButton, AssignTaskDialog, TaskList } from './AiStudioTasks';
 import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
 import { TypeRulesCard } from './TaskStages';
+import { TestTemplatesCard } from './TestTemplates';
 import { TicketSlaCard } from './TicketSlaCard';
 import { WorkloadCard } from './WorkloadCard';
 import { ProjectPlan } from './ProjectPlan';
@@ -333,6 +334,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {/* 20270412000400: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
+      {/* 20270413000600: the test templates a test plan is filled from (the Managing Director keeps them) */}
+      <TestTemplatesCard />
       {/* 20270413000300: workload and capacity of the people the reader may see (the Managing Director sets the hours of a day) */}
       <WorkloadCard />
       {/* 20270412000900: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
