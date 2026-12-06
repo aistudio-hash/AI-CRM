@@ -876,12 +876,14 @@ An out-of-scope id returns `NOT_FOUND`.
 * **Q4:** "Company HR only". Policies are set by company HR (HR staff, with HR leadership as in §17), not by a department's own HR.
 * **Q5:** "Manager (CEO) then HR". Two steps: the employee's CEO (the Operations Head over their department), then HR. HR staff's own
   requests go to the Super Admin instead of HR, as before. Open detail: whether a Team Lead or Department Head is ever the first step
-  (the answer reads as no).
+  (the answer reads as no). **Confirmed by the owner: no**, every request goes to the CEO first.
 * **Q6:** "both should approve". A one-off hybrid swap needs the manager **and** HR.
 * **Q7:** field duty is granted by the Team Lead or the Sales Department Head alone, for the same day, with HR informed (no HR approval).
 * **Q8:** yes, a standing field Punch Out (`field_punch_out_allowed`) may be given to named field executives.
 * **Q9:** no. Remote location verification stays off.
-* **Q10 and Q11:** explained to the owner; answers pending.
+* **Q10:** "request only". A refused punch is fixed only through a regularisation request; no emergency "accept and flag" for anyone.
+* **Q11:** option (a). The Super Admin switches ENFORCE on and a second person (for example the HR Department Head) must confirm it.
+  Switching back to SHADOW or OFF stays one person, immediate, and deletes nothing.
 * **Q3 (again):** the owner does not know the biometric devices' software or connection. Phase 11 (biometric v2) stays blocked until
   someone checks a device's model and its connection settings.
 
@@ -977,7 +979,7 @@ An out-of-scope id returns `NOT_FOUND`.
 | --- | --- | --- | --- |
 | 1. Audit and plan | **Done** (this document) | — | Read-only. Nothing executed against any database |
 | 2. Office register (mode OFF) | **Built, in review** | branch `claude/attendance-offices` | Migration `20270411000100_attendance_office_locations.sql` (to run by hand). Offices, pins, second-person confirmation, history, audit, the Attendance → Offices tab for HR. Punch functions unchanged. Tests: SQL 80 checks, `office_geo` unit, `ui_office_locations` browser 36 checks |
-| 3–12 | Not started | — | Q4–Q9 answered (§24); phase 3 (policies) can start. Q10 and Q11 are needed before ENFORCE (phases 11–12) |
+| 3–12 | Not started | — | Q4–Q11 answered (§24); phase 3 (policies) in progress. Biometric (§24 Q3) still unknown |
 
 **Validated facts a later agent can rely on** (re-check the latest migration before changing anything):
 * The punch write path is direct RPC. The only write functions are `attendance_punch_in`, `attendance_punch_out` (also used by
