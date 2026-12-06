@@ -137,7 +137,9 @@ for (const D of DEPTS) {
     // "Approve (sent to HR and the Department Head)" since the HR step was added: the button by its test id
     await tl.getByTestId('ai-report-approve').click();
     await tl.waitForTimeout(800);
-    expect((await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0].status === 'PENDING_DH_APPROVAL', 'AI Studio Team Lead: the report is approved (sent to the Department Head)');
+    // since 20270308000100_report_hierarchy.sql the Team Lead's approval is the member report's approval (APPROVED, sent to HR)
+    const approved = (await q(`select status from ai_studio_daily_reports where id = $1`, [aiReport.id]))[0];
+    expect(approved.status === 'APPROVED', 'AI Studio Team Lead: the report is approved (sent to HR and the Department Head)', approved);
     await tl.keyboard.press('Escape');
     await tl.getByRole('button', { name: 'Close' }).last().click().catch(() => undefined);
   } else {
