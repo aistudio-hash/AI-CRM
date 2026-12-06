@@ -80,7 +80,7 @@ export const DepartmentSalesOS: React.FC<DepartmentSalesOSProps> = ({
       case 'warm':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-700">WARM</span>;
       case 'cold':
-        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-blue-100 text-blue-700">COLD</span>;
+        return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-sky-100 text-sky-700">COLD</span>;
       case 'converted':
         return <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-100 text-emerald-700">WON</span>;
     }
@@ -502,7 +502,7 @@ export const DepartmentSalesOS: React.FC<DepartmentSalesOSProps> = ({
                 >
                   <option value="all">All Stages</option>
                   <option value="hot">Hot</option>
-                  <option value="warm">Warm</option>
+                  <option value="warm">Mediocre</option>
                   <option value="cold">Cold</option>
                   <option value="converted">Won</option>
                 </select>

@@ -35,6 +35,12 @@ const CALL = /(?:^|[^.\w$])(alert|confirm|prompt)\s*\(/g;                       
 const MEMBER = /\b(window|globalThis|self|top|parent)\s*(?:\.\s*|\[\s*['"`])(alert|confirm|prompt)\b/g; // window.confirm  window['alert']
 const DESTRUCTURE = /\{[^}]*\b(alert|confirm|prompt)\b[^}]*\}\s*=\s*(window|globalThis|self)\b/g; // const { confirm } = window
 
+/** A class method declaration (`  confirm(key: string, notes: string | null) {`): the name starts the line and its typed parameters are
+ * followed by a body, or a return type and a body. A real call (`confirm('Delete?')`, `if (confirm(text)) {`) is neither. */
+const isMethodDeclaration = (name: string, line: string) =>
+  new RegExp(`^\\s*(?:(?:public|private|protected|static|async)\\s+)*${name}\\s*\\([^()]*:[^()]*\\)\\s*(?::[^={]+)?\\{\\s*(?:return\\b|$|\\S)`).test(line)
+  && !new RegExp(`${name}\\s*\\(\\s*['"\`]`).test(line);
+
 const problems: string[] = [];
 for (const f of files) {
   const raw = readFileSync(f, 'utf8');
@@ -49,6 +55,8 @@ for (const f of files) {
     // a method declaration or call on an object (event.prompt(), interface { prompt(): ... }) is not the global
     if (/\.\s*$/.test(line.slice(0, line.indexOf(name + '(')))) continue;
     if (name === 'prompt' && /prompt\(\)\s*:\s*Promise/.test(line)) continue; // the PWA install event's own method (typed)
+    // a class method declaration of that name (`  confirm(key: string, notes: string | null) {`), not a call
+    if (isMethodDeclaration(name, line)) continue;
     // the file's own function of that name
     if (new RegExp(`\\b(const|let|function)\\s+${name}\\b`).test(src)) continue;
     problems.push(`${f}:${at} ${name}(`);
@@ -73,5 +81,12 @@ for (const s of clean) {
   const hit = [...s.matchAll(MEMBER)].length + [...s.matchAll(CALL)].filter(m => !/\.\s*$/.test(s.slice(0, m.index! + m[0].indexOf(m[1])))).length;
   if (hit) { console.error(`FAILED: the scanner flags ${s}`); process.exit(1); }
 }
+// a method of a class that happens to be called confirm / prompt is not the browser's dialog; a call on its own line still is
+const declarations = ['  confirm(key: string, notes: string | null) { return this.rpc(\'x\'); }', '  confirm(key: string, body: unknown): Promise<Row> {',
+  '  async prompt(id: string): Promise<void> {', '  private alert(level: Level) {'];
+const calls = ["  confirm('Delete this record?');", '  if (confirm(text)) {', "  alert('Error: try again');", '  const ok = confirm(`Remove ${name}: sure?`);', "  confirm('a: b') {"];
+for (const d of declarations) if (!isMethodDeclaration(/confirm|prompt|alert/.exec(d)![0], d)) { console.error(`FAILED: the scanner flags the method declaration ${d}`); process.exit(1); }
+for (const c of calls) if (isMethodDeclaration(/confirm|prompt|alert/.exec(c)![0], c)) { console.error(`FAILED: the scanner lets the call ${c} through`); process.exit(1); }
 console.log(`ok - the scanner finds ${samples.length} spellings and leaves ${clean.length} allowed ones alone`);
+console.log(`ok - ${declarations.length} class method declarations are not dialogs; ${calls.length} real calls are still caught`);
 console.log('\n=== NO NATIVE DIALOGS: PASSED ===');

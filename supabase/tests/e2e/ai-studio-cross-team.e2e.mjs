@@ -73,7 +73,7 @@ const login = async (email, viewport = { width: 1440, height: 900 }) => {
 };
 const nav = async (p, label) => {
   current = p;
-  const btn = p.locator('nav button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first();
+  const btn = p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first();
   if (!(await btn.isVisible())) await p.getByLabel('Toggle menu').first().click().catch(() => undefined);   // phones: open the menu first
   await btn.click();
   await p.waitForTimeout(600);
@@ -124,7 +124,7 @@ await lbPhone.context().close();
 
 // ============================ Employee A: the task, the filter, the details (desktop)
 const ea = await login(P.memA.email);
-await nav(ea, 'Projects');
+await nav(ea, 'My Tasks');   // (Phase 1b) the task lists moved from Projects to My Tasks
 await wait(ea, '[data-testid="ai-task-row"]', 'Arun\'s tasks are listed');
 const rowText = await ea.getByTestId('ai-task-row').filter({ hasText: 'Campaign follow-up logic' }).innerText();
 expect(/Cross-team/.test(rowText) && /Sales Automation/.test(rowText) && /Bharat Sales Lead's team/.test(rowText), 'the cross-team task shows its label, project and owning team', rowText);
@@ -143,7 +143,7 @@ await ea.context().close();
 
 // ============================ who may change it: Team Lead B (who gave it) yes, Team Lead A (Arun's own) no
 const lb2 = await login(P.leadB.email);
-await nav(lb2, 'Projects');
+await nav(lb2, 'My Tasks');
 await lb2.getByRole('tab', { name: 'Team Tasks' }).click().catch(() => undefined);
 await wait(lb2, '[data-testid="ai-task-row"]', 'Team Lead B sees the task they gave under Team Tasks');
 await lb2.getByTestId('ai-task-row').filter({ hasText: 'Campaign follow-up logic' }).first().click();
@@ -151,7 +151,7 @@ await waitText(lb2, /Edit task \/ deadline/, 'Team Lead B may change the cross-t
 expect((await lb2.getByTestId('ai-task-delete').count()) === 1, 'Team Lead B may delete it too (20270220000100)');
 await lb2.context().close();
 const la = await login(P.leadA.email);
-await nav(la, 'Projects');
+await nav(la, 'My Tasks');
 await la.getByRole('tab', { name: 'Team Tasks' }).click().catch(() => undefined);
 await wait(la, '[data-testid="ai-task-row"]', 'Team Lead A sees Arun\'s workload under Team Tasks');
 const laRow = await la.getByTestId('ai-task-row').filter({ hasText: 'Campaign follow-up logic' }).first().innerText();

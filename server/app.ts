@@ -148,11 +148,13 @@ app.get('/health/database', async c => {
 });
 
 // Onboarding emails / WhatsApp: a change made in the Technical Consultant's (or
-// Accounts') work queues messages in the database; send them right away, within
-// the same request, so they go out in seconds. Never fails the request itself.
+// Accounts') work queues messages in the database; send them right away so they
+// go out in seconds. Never fails the request itself. On the Worker they are sent
+// after the answer (waitUntil): the person who saved does not wait for the mail
+// and WhatsApp providers (up to 14 s of sending budget) before their screen updates.
 app.use('/pipeline/customers/*', async (c, next) => {
   await next();
-  if (c.req.method !== 'GET' && c.res.status < 300) await dispatchQuietly();
+  if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, dispatchQuietly());
 });
 
 // Chat push notifications (20270111000100): a message that was sent is pushed to the other people's phones and laptops right after the
@@ -168,21 +170,22 @@ app.use('/chat/conversations/:id/secure-messages', chatPushAfterSend);
 app.use('/client/chat/messages', chatPushAfterSend);
 
 // New employees: the database queues the welcome e-mail when an account becomes active (a request approved, or an active account created);
-// it is sent right away, within the same request, so the employee has the e-mail in seconds. Never fails the request itself. The scheduler
-// below retries anything that could not be sent, so no Email Automation page has to be open.
+// it is sent right away (on the Worker: right after the answer), so the employee has the e-mail in seconds. Never fails the request itself.
+// The scheduler below retries anything that could not be sent, so no Email Automation page has to be open.
 app.use('/employee-requests/*', async (c, next) => {
   await next();
-  if (c.req.method !== 'GET' && c.res.status < 300) await welcomeEmailQuietly();
+  if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, welcomeEmailQuietly());
 });
 app.use('/users', async (c, next) => {
   await next();
-  if (c.req.method === 'POST' && c.res.status < 300) await welcomeEmailQuietly();
+  if (c.req.method === 'POST' && c.res.status < 300) await afterResponse(c, welcomeEmailQuietly());
 });
 
-// An expense (or a retry of a Department Head e-mail) in Accounts' finance pages: its e-mails go out right away.
+// An expense in Accounts' finance pages: its e-mails go out right away (on the Worker: right after the answer). A retry of a Department
+// Head e-mail (below) still waits for the send, because the person who pressed Retry is looking for its result.
 app.use('/accounts/finance/*', async (c, next) => {
   await next();
-  if (c.req.method !== 'GET' && c.res.status < 300) await financeMailQuietly();
+  if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, financeMailQuietly());
 });
 app.use('/accounts/finance-mail/*', async (c, next) => {
   await next();
@@ -436,10 +439,11 @@ app.post('/integrations/customer-sheet/sync', async c => {
   return c.json(ok(await runSheetSync(c.req.header('authorization'), await readJson(c))));
 });
 
-// Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee). Redirects back.
+// Meetings: Google's return from an employee's "Connect Google Calendar" (no CRM login: the signed state names the employee, and the cookie
+// set when the link was made proves it is the same browser). Redirects back.
 app.get('/integrations/google/callback', async c => {
   await enforce([{ key: `google-callback:${clientIp(c)}`, limit: 20, window: 900 }], 'memory');
-  return c.redirect(await finishGoogleConnect(c.req.query()), 302);
+  return c.redirect(await finishGoogleConnect(c.req.query(), c.req.header('cookie')), 302);
 });
 
 // Meetings: public booking links ("/book/<slug>") for customers, leads and candidates. No login. Bookings and a guest's changes are counted in
@@ -720,6 +724,7 @@ function adapt(route: RouteDef) {
     // a lead may have just got its first sales person: send its welcome WhatsApp now (the scheduled dispatch is the safety net)
     if (assignsLeads(request.method, request.path)) await afterResponse(c, leadWhatsAppQuietly());
     if (result.after) await afterResponse(c, result.after());
+    if (result.setCookie) c.header('Set-Cookie', result.setCookie);
     return c.json(ok(result.data), (result.status ?? 200) as 200);
   };
 }

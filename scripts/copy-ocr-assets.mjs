@@ -7,9 +7,10 @@
 import { copyFileSync, existsSync, mkdirSync, statSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkgDir = name => path.dirname(require.resolve(`${name}/package.json`, { paths: [root] }));
 const out = path.join(root, 'public', 'ocr');
 mkdirSync(path.join(out, 'lang'), { recursive: true });

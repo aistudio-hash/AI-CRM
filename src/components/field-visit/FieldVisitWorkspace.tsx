@@ -17,11 +17,12 @@ import { visitTracker } from '../../services/fieldVisitTracking';
 import { PageTitle } from '../layout/shell';
 import { WorkflowBadge } from '../payments/PaymentBits';
 import { Card, ErrorBanner, Pager, Pill, Spinner, btn, inputCls, selectCls, useDebounced, type Tone } from '../team-member/pipeline/shared';
-import { EmptyState, StatCard, dateText } from '../telecaller/ui';
+import { EmptyState, StatCard, dateText, dateTimeText } from '../telecaller/ui';
 import {
   CancelVisitDialog,
   CompleteVisitDialog,
   LocationLine,
+  VisitPhotos,
   ScheduleVisitDialog,
   StartVisitDialog,
   VisitHistoryDialog,
@@ -37,6 +38,7 @@ import { VisitTrackingPanel } from './VisitTrackingPanel';
  *   fv-overview   six numbers + the lead table with all ten filters
  *   fv-assigned   the leads the Department Head assigned to me, with their instructions (read-only for me)
  *   fv-add        the dashboard's own Add Lead form (the host passes it in, so there is one form and one record)
+ *   fv-added      the leads I captured with the quick Add Lead, and whether they are assigned yet (project 2)
  *   fv-all / fv-mine / fv-department / fv-accounts / fv-returned   the lead table with one filter fixed
  *   fv-my-visits  my scheduled and running visits, with Start / Outcome / Cancel
  *   fv-history    my finished and cancelled visits
@@ -44,12 +46,13 @@ import { VisitTrackingPanel } from './VisitTrackingPanel';
  * Every number and row comes from the database through /field-visits (lead_visits, lead_visit_assignments). The screens only ask; the database
  * decides which leads a person may see and plan a visit for, so nothing here widens access.
  */
-export type FieldVisitPage = 'fv-overview' | 'fv-assigned' | 'fv-add' | 'fv-all' | 'fv-mine' | 'fv-department' | 'fv-accounts' | 'fv-returned' | 'fv-my-visits' | 'fv-history';
+export type FieldVisitPage = 'fv-overview' | 'fv-assigned' | 'fv-add' | 'fv-added' | 'fv-all' | 'fv-mine' | 'fv-department' | 'fv-accounts' | 'fv-returned' | 'fv-my-visits' | 'fv-history';
 
 export const FIELD_VISIT_NAV: { id: FieldVisitPage; label: string }[] = [
   { id: 'fv-overview', label: 'Field Visit Overview' },
   { id: 'fv-assigned', label: 'Department Head Assigned Leads' },
   { id: 'fv-add', label: 'Add Lead' },
+  { id: 'fv-added', label: 'Leads I added' },
   { id: 'fv-all', label: 'All Leads' },
   { id: 'fv-mine', label: 'My Leads' },
   { id: 'fv-department', label: 'Department Leads' },
@@ -59,11 +62,14 @@ export const FIELD_VISIT_NAV: { id: FieldVisitPage; label: string }[] = [
   { id: 'fv-history', label: 'Visit History' }
 ];
 /** The sidebar group the three dashboards share (the Sales Team Member's own menu draws the same ten pages). */
+/** The lead-list filter an old field-visit page showed (All / My / Department / To Accounts / Returned), for menus that fold them into Overview. */
+export const fieldVisitFilterOfPage = (page: string): FieldVisitFilter | undefined => PAGE_FILTER[page as FieldVisitPage];
 export const FIELD_VISIT_GROUP_ID = 'field-visit-group';
 export const FIELD_VISIT_SEGMENT: Record<FieldVisitPage, string> = {
   'fv-overview': 'field-visit',
   'fv-assigned': 'field-visit-assigned-leads',
   'fv-add': 'field-visit-add-lead',
+  'fv-added': 'field-visit-leads-i-added',
   'fv-all': 'field-visit-all-leads',
   'fv-mine': 'field-visit-my-leads',
   'fv-department': 'field-visit-department-leads',
@@ -208,7 +214,7 @@ function useVisitDialogs() {
       {dialog?.kind === 'schedule' && <ScheduleVisitDialog lead={dialog.lead} onClose={() => setDialog(null)} onSaved={saved('The visit was scheduled.')} />}
       {dialog?.kind === 'edit' && <ScheduleVisitDialog lead={dialog.lead} visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit plan was updated.')} />}
       {dialog?.kind === 'start' && <StartVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit has started.')} />}
-      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
+      {dialog?.kind === 'complete' && <CompleteVisitDialog visit={dialog.visit} onClose={() => { setDialog(null); notifyChanged(); }} onSaved={endTracking(dialog.visit.id, saved('The visit outcome was saved.'))} />}
       {dialog?.kind === 'cancel' && <CancelVisitDialog visit={dialog.visit} onClose={() => setDialog(null)} onSaved={endTracking(dialog.visit.id, saved('The visit was cancelled.'))} />}
       {dialog?.kind === 'history' && <VisitHistoryDialog lead={dialog.lead} onClose={() => setDialog(null)} />}
     </>
@@ -386,13 +392,15 @@ const LeadTable: React.FC<{ filter: FieldVisitFilter; onFilter?: (f: FieldVisitF
 // ---------------------------------------------------------------------------
 // Pages
 // ---------------------------------------------------------------------------
-const Overview: React.FC<{ tick: number; dialogs: Dialogs }> = ({ tick, dialogs }) => {
-  const [filter, setFilter] = useState<FieldVisitFilter>('ALL');
+const Overview: React.FC<{ tick: number; dialogs: Dialogs; initialFilter?: FieldVisitFilter; onAdd: () => void }> = ({ tick, dialogs, initialFilter, onAdd }) => {
+  const [filter, setFilter] = useState<FieldVisitFilter>(initialFilter ?? 'ALL');
   const { data, error, reload } = useLoad(() => fieldVisitApi.overview(), [], tick);
   const n = (v: number | undefined) => (data ? v ?? 0 : '…');
   return (
     <div className="space-y-5" data-testid="fv-overview">
-      <PageTitle title="Field Visit Overview" subtitle="Plan visits to your leads, record how they went and follow up." />
+      {/* Add lead is a button here (the design, §5.3): the menus have no separate Add Lead entry any more */}
+      <PageTitle title="Field Visit Overview" subtitle="Plan visits to your leads, record how they went and follow up."
+        actions={<button type="button" className={`${btn.primary} min-h-[44px]`} onClick={onAdd} data-testid="fv-add-lead">Add lead</button>} />
       {error && <ErrorBanner message={error} onRetry={reload} />}
       <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 [&>button]:h-full [&>button>div]:h-full">
         <StatCard label="Total Assigned Leads" value={n(data?.totalAssigned)} tone="blue" hint="From your Department Head" onClick={() => setFilter('DH_ASSIGNED')} />
@@ -403,6 +411,84 @@ const Overview: React.FC<{ tick: number; dialogs: Dialogs }> = ({ tick, dialogs 
         <StatCard label="Follow-ups Required" value={n(data?.followUps)} tone="amber" onClick={() => setFilter('FOLLOW_UP')} />
       </div>
       <LeadTable filter={filter} onFilter={setFilter} counts={data?.filters} tick={tick} dialogs={dialogs} />
+    </div>
+  );
+};
+
+/** Leads I added (project 2): the leads this person captured with the quick Add Lead, waiting for assignment or already assigned. */
+const ADDED_FILTERS: { id: 'PENDING' | 'ASSIGNED' | 'ALL'; label: string }[] = [
+  { id: 'PENDING', label: 'Waiting' }, { id: 'ASSIGNED', label: 'Assigned' }, { id: 'ALL', label: 'All' }
+];
+const LeadsIAdded: React.FC<{ tick: number; onAdd: () => void }> = ({ tick, onAdd }) => {
+  const [status, setStatus] = useState<'PENDING' | 'ASSIGNED' | 'ALL'>('ALL');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [photoError, setPhotoError] = useState<string | null>(null);
+  useEffect(() => setPage(1), [status, pageSize]);
+  const { data, loading, error, reload } = useLoad(() => fieldVisitApi.myAddedLeads({ status, page, pageSize }), [status, page, pageSize], tick);
+  const openPhoto = async (leadId: string) => {
+    setPhotoError(null);
+    // open the tab first (a browser blocks a window opened after an await), then point it at the short-lived link
+    const tab = window.open('', '_blank');
+    if (tab) tab.opener = null;
+    try {
+      const { url } = await fieldVisitApi.leadPhotoUrl(leadId);
+      if (tab) tab.location.href = url; else window.location.assign(url);
+    } catch (err) {
+      tab?.close();
+      setPhotoError(errorMessage(err));
+    }
+  };
+  return (
+    <div className="space-y-5" data-testid="fv-added">
+      <PageTitle title="Leads I added" subtitle="The leads you captured in the field. Your Department Head assigns each one to a Telecaller." />
+      <Card className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 p-3 border-b border-slate-100">
+          <div role="group" aria-label="Show" className="inline-flex rounded-xl border border-slate-200 p-0.5">
+            {ADDED_FILTERS.map(f => (
+              <button key={f.id} type="button" aria-pressed={status === f.id} onClick={() => setStatus(f.id)}
+                className={`min-h-[40px] rounded-lg px-3 text-xs font-semibold ${status === f.id ? 'bg-indigo-600 text-white' : 'text-slate-700'}`}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+          <button type="button" className={`${btn.primary} min-h-[44px]`} onClick={onAdd}>Add a lead</button>
+        </div>
+        {error && <div className="p-4"><ErrorBanner message={error} onRetry={reload} /></div>}
+        {photoError && <div className="p-4"><ErrorBanner message={photoError} /></div>}
+        {loading && !data ? (
+          <Spinner />
+        ) : data && data.items.length === 0 ? (
+          <EmptyState title={status === 'ASSIGNED' ? 'None of your leads is assigned yet' : status === 'PENDING' ? 'Nothing is waiting' : 'You have not added a field lead yet'}>
+            Leads you add with Add a lead appear here.
+          </EmptyState>
+        ) : data ? (
+          <>
+            <ul className="divide-y divide-slate-100">
+              {data.items.map(r => (
+                <li key={r.leadId} className="p-4 flex flex-wrap items-start justify-between gap-3" data-testid="fv-added-row">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-bold text-slate-900 break-words">{r.name}</span>
+                      <Pill tone={r.status === 'ASSIGNED' ? 'green' : 'orange'}>{r.status === 'ASSIGNED' ? `Assigned${r.assignedTo ? ` to ${r.assignedTo}` : ''}` : 'Waiting for assignment'}</Pill>
+                    </div>
+                    <div className="text-xs text-slate-500 mt-0.5 break-words">{[r.company, r.phone].filter(Boolean).join(' · ') || '-'}</div>
+                    <div className="text-[11px] text-slate-500 mt-0.5">
+                      Added {dateTimeText(r.createdAt)}{r.location === 'UNAVAILABLE' ? ' · location not available' : r.location === 'CAPTURED' ? ' · location captured' : ''}
+                    </div>
+                  </div>
+                  {r.hasPhoto && (
+                    <button type="button" className={`${btn.secondary} min-h-[44px]`} onClick={() => void openPhoto(r.leadId)} aria-label={`View the photo of ${r.name}`}>
+                      View photo
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <Pager page={page} pageSize={pageSize} total={data.total} noun="leads" onPage={setPage} onPageSize={setPageSize} />
+          </>
+        ) : null}
+      </Card>
     </div>
   );
 };
@@ -604,7 +690,7 @@ const VisitList: React.FC<{ mode: 'OPEN' | 'HISTORY'; tick: number; dialogs: Dia
                           </div>
                         ))}
                       <div className="sm:col-span-2 text-slate-500" data-testid="fv-location">
-                        <LocationLine visit={v} />
+                        <LocationLine visit={v} /> <VisitPhotos visit={v} />
                       </div>
                     </dl>
                   </li>
@@ -639,13 +725,17 @@ export const FieldVisitWorkspace: React.FC<{
   onNavigate: (page: FieldVisitPage) => void;
   /** The dashboard's own Add Lead form, so a lead is added in one place only. `source` is the lead source to start with. */
   renderAddLead: (a: { onCancel: () => void; onSaved: () => void; source: string }) => React.ReactNode;
-}> = ({ page, onNavigate, renderAddLead }) => {
+  /** Overview opens with this filter (a dashboard whose menu folds the separate lead lists into Overview). */
+  overviewFilter?: FieldVisitFilter;
+  /** Where a saved lead takes the person (the quick Add Lead's dashboards open Leads I added). */
+  afterAdd?: FieldVisitPage;
+}> = ({ page, onNavigate, renderAddLead, overviewFilter, afterAdd = 'fv-mine' }) => {
   const tick = useRefreshTick();
   const dialogs = useVisitDialogs();
   return (
     <div className="space-y-5" data-testid="field-visit-workspace">
       {dialogs.element}
-      {page === 'fv-overview' && <Overview tick={tick} dialogs={dialogs} />}
+      {page === 'fv-overview' && <Overview key={overviewFilter ?? 'ALL'} tick={tick} dialogs={dialogs} initialFilter={overviewFilter} onAdd={() => onNavigate('fv-add')} />}
       {page === 'fv-assigned' && <Assigned tick={tick} dialogs={dialogs} />}
       {page === 'fv-add' &&
         renderAddLead({
@@ -653,9 +743,10 @@ export const FieldVisitWorkspace: React.FC<{
           onCancel: () => onNavigate('fv-overview'),
           onSaved: () => {
             notifyChanged();
-            onNavigate('fv-mine');
+            onNavigate(afterAdd);
           }
         })}
+      {page === 'fv-added' && <LeadsIAdded tick={tick} onAdd={() => onNavigate('fv-add')} />}
       {PAGE_FILTER[page] && <FilterPage page={page} tick={tick} dialogs={dialogs} />}
       {page === 'fv-my-visits' && <VisitList mode="OPEN" tick={tick} dialogs={dialogs} />}
       {page === 'fv-history' && <VisitList mode="HISTORY" tick={tick} dialogs={dialogs} />}

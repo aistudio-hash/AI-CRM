@@ -124,3 +124,9 @@ GST is chosen once per order by Accounts and a payment is only the money receive
 
 Manual income (with Other), the finance e-mail address inside Finance e-mails, Sales / Support expenses, GST and Customers for the accountant
 listed in `accounts_desk_members` only. See [ACCOUNTS_DESK.md](ACCOUNTS_DESK.md).
+
+
+## Payment proof, return with a reason, onboarding on confirmation (UAT SALES-004 / 005 / 011)
+
+See *Payment workflow* in `LEADS_ONBOARDING.md`. For Accounts: the payment request shows **Payment proof** (Sales' files and yours; *Upload proof* adds yours),
+**Confirm Payment & Start Onboarding** (needs a verified payment, as before) and **Return to Sales** (a reason is required; not possible once a payment is verified).

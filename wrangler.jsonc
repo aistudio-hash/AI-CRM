@@ -58,6 +58,14 @@
   "env": {
     "staging": {
       "name": "ai-crm-staging",
+      // Smart Placement, on the testing Worker only for now (docs/architecture/SELF_HOSTED_SUPABASE_OPERATIONS.md §5). By default a Worker runs
+      // in the Cloudflare location nearest the PERSON, and every database call then travels from there to the database server; one API
+      // request makes two or more such calls. With Smart Placement Cloudflare measures where the Worker's own calls go and runs it near
+      // them instead, so the long distance is crossed once per request, not once per database call. It only matters when the database
+      // server is far from the staff; it needs some traffic before it takes effect, and Cloudflare falls back to the default when it
+      // finds no gain. Compare the "ms" of the API access log lines before and after; remove this block to go back. Production gets it
+      // only after that comparison and the owner's approval.
+      "placement": { "mode": "smart" },
       "vars": {
         "CRM_PLATFORM": "cloudflare",
         "CRM_ENVIRONMENT": "staging",

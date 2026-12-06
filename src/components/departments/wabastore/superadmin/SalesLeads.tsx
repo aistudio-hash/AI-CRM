@@ -46,7 +46,6 @@ export const SalesPotential: React.FC<{ departmentId: string | undefined; initia
     <PotentialView
       key={initialOwnerId || 'all'}
       counts={data?.potential ? { potential: data.potential } : null}
-      onStarted={() => undefined}
       scope={{
         departmentId,
         division: 'SALES',

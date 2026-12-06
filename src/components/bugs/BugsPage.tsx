@@ -5,6 +5,10 @@ import { errorMessage } from '../../lib/api/client';
 import { bugsApi } from '../../lib/api/bugs';
 import { SideDrawer } from '../common/SideDrawer';
 import { BUG_STATUS_LABEL, BugFiles, BugHistory, BugProgress, BugStatusPill, BugTags, bugWhen, useBugAccess } from './bugUi';
+import { DuplicatePanel, TicketDetailsList, TriagePanel, hasTicketDetails } from './TicketTriage';
+import { TicketTasks } from './TicketTasks';
+import { SlaBadge, TicketSlaPanel } from './TicketSla';
+import { slaReplyBadge } from './ticketSlaText';
 
 /**
  * Bugs (migrations 20270122000300, 20270122000400, 20270312000400): the Developers team's section. Every technical issue an employee reports lands here
@@ -16,9 +20,11 @@ import { BUG_STATUS_LABEL, BugFiles, BugHistory, BugProgress, BugStatusPill, Bug
  * Issue routing (20270128000200): each issue carries its category, priority and source (an employee, an HR report, or an employee issue HR
  * escalated, with its files); the team replies to the reporter or asks for information (Pending Information), and the reporter answers.
  */
-interface Filter { id: string; label: string; q: { status?: string; assignee?: string }; count?: (c: DevBugList['counts']) => number }
+interface Filter { id: string; label: string; q: { status?: string; assignee?: string }; count?: (c: DevBugList['counts']) => number;
+  /** 20270414000600: shown only when the database counts it (an older one refuses the filter) */ needs?: 'UNTRIAGED' | 'DUPLICATE' }
 const FILTERS: Filter[] = [
   { id: 'open', label: 'Open', q: { status: 'OPEN' }, count: c => c.OPEN ?? c.PENDING + c.IN_PROGRESS },
+  { id: 'UNTRIAGED', label: 'To triage', q: { status: 'UNTRIAGED' }, count: c => c.UNTRIAGED ?? 0, needs: 'UNTRIAGED' },
   { id: 'contributed', label: 'I worked on', q: { assignee: 'CONTRIBUTED' } },
   { id: 'PENDING', label: 'Pending', q: { status: 'PENDING' }, count: c => c.PENDING },
   { id: 'UNDER_REVIEW', label: 'Under Review', q: { status: 'UNDER_REVIEW' }, count: c => c.UNDER_REVIEW ?? 0 },
@@ -28,6 +34,7 @@ const FILTERS: Filter[] = [
   { id: 'RESOLVED', label: 'Resolved', q: { status: 'RESOLVED' }, count: c => c.RESOLVED },
   { id: 'REJECTED', label: 'Rejected', q: { status: 'REJECTED' }, count: c => c.REJECTED },
   { id: 'CLOSED', label: 'Closed', q: { status: 'CLOSED' }, count: c => c.CLOSED ?? 0 },
+  { id: 'DUPLICATE', label: 'Duplicates', q: { status: 'DUPLICATE' }, count: c => c.DUPLICATE ?? 0, needs: 'DUPLICATE' },
   { id: 'all', label: 'All', q: {} }
 ];
 const PAGE = 50;
@@ -48,7 +55,7 @@ export const BugsPage: React.FC = () => {
   useEffect(() => { const t = setTimeout(() => { setTerm(search.trim()); setPage(1); }, 300); return () => clearTimeout(t); }, [search]);
   const latest = useRef(0);
   const lead = !!access?.isLead;
-  const filters: Filter[] = FILTERS;
+  const filters: Filter[] = FILTERS.filter(f => !f.needs || (list && list.counts[f.needs] !== undefined) || filter === f.id);
   const load = useCallback(() => {
     const mine = ++latest.current;
     const f = filters.find(x => x.id === filter) ?? FILTERS[0];
@@ -109,6 +116,16 @@ export const BugsPage: React.FC = () => {
                   <td className="px-3 py-2.5 font-mono text-xs text-slate-500 whitespace-nowrap">{b.reference}</td>
                   <td className="px-3 py-2.5">
                     <button type="button" className="text-left font-semibold text-slate-900 hover:text-indigo-700" onClick={e => { e.stopPropagation(); setOpenId(b.id); }} aria-label={`Open ${b.reference}: ${b.title}`}>{b.title}</button>
+                    {b.projectName || b.triaged === false || b.duplicateOfReference || (b.work && b.work !== 'NONE') || slaReplyBadge(b.sla) ? (
+                      <div className="mt-0.5 flex flex-wrap gap-1.5 text-[11px]" data-testid="bug-row-triage">
+                        {b.triaged === false && b.status !== 'DUPLICATE' ? <span className="rounded-full border border-amber-200 bg-amber-50 px-2 font-semibold text-amber-800">To triage</span> : null}
+                        {b.projectName ? <span className="text-slate-500">{b.projectName}</span> : null}
+                        {b.duplicateOfReference ? <span className="text-slate-500">Duplicate of {b.duplicateOfReference}</span> : null}
+                        {b.work === 'SCHEDULED' ? <span className="rounded-full border border-sky-200 bg-sky-50 px-2 font-semibold text-sky-800">Work scheduled</span> : null}
+                        {b.work === 'DONE' ? <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 font-semibold text-emerald-800">Linked work done</span> : null}
+                        <SlaBadge sla={b.sla} />
+                      </div>
+                    ) : null}
                     {(b.source && b.source !== 'EMPLOYEE') || b.affectedEmployee ? (
                       <div className="mt-0.5 text-[11px] text-slate-500">{b.source && b.source !== 'EMPLOYEE' ? <BugTags b={{ source: b.source, sourceIssueReference: b.sourceIssueReference }} /> : null}{b.affectedEmployee ? ` Affects ${b.affectedEmployee}` : ''}</div>
                     ) : null}
@@ -211,6 +228,8 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
                 <ul className="flex flex-wrap gap-1.5">{b.contributors.map(c => <li key={c.id} className="rounded-full border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] font-semibold text-slate-700">{c.name} · {c.updates} {c.updates === 1 ? 'update' : 'updates'}</li>)}</ul>
               ) : <span className="text-slate-400">Nobody yet</span>}</dd>
             </dl>
+            <TicketDetailsList b={b} />
+            <TicketSlaPanel sla={b.sla} />
             <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Description</h3><p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-800">{b.description}</p></section>
             {b.steps && <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Steps to reproduce</h3><p className="whitespace-pre-wrap rounded-lg bg-slate-50 p-3 text-slate-800">{b.steps}</p></section>}
             <section><h3 className="text-xs font-bold uppercase text-slate-500 mb-1">Screenshots and files</h3><BugFiles files={b.attachments} /></section>
@@ -224,7 +243,8 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
                 <div>
                   <label className="block text-xs font-semibold text-slate-600" htmlFor="bug-status">Status</label>
                   <select id="bug-status" className={inputCls} value={status} disabled={busy} onChange={e => setStatus(e.target.value as DevBugStatus)}>
-                    {(Object.keys(BUG_STATUS_LABEL) as DevBugStatus[]).map(s => <option key={s} value={s}>{BUG_STATUS_LABEL[s]}</option>)}
+                    {/* Duplicate is set with "Mark as a duplicate" (it needs the original): offered only as the current status */}
+                    {(Object.keys(BUG_STATUS_LABEL) as DevBugStatus[]).filter(s => s !== 'DUPLICATE' || b.status === 'DUPLICATE').map(s => <option key={s} value={s}>{BUG_STATUS_LABEL[s]}</option>)}
                   </select>
                 </div>
                 <div>
@@ -237,11 +257,16 @@ const BugDrawer: React.FC<{ id: string; lead: boolean; developers: { id: string;
               <textarea id="bug-notes" rows={2} maxLength={3000} className={inputCls} value={notes} onChange={e => setNotes(e.target.value)} />
               <p className="text-[11px] text-slate-500">Saved with your name and the time. It is added to the history: nobody’s earlier update is replaced.{changed ? '' : ' (The status and progress stay as they are.)'}</p>
               <button type="button" className={btnPrimary} disabled={!canSave} data-testid="bug-save-update"
-                onClick={() => void run(() => bugsApi.addUpdate(b.id, { work: work.trim(), status: status as DevBugStatus, progress, notes: notes.trim() || null, expectedVersion: b.version, clientRequestId: requestId.current }),
+                onClick={() => void run(() => bugsApi.addUpdate(b.id, { work: work.trim(), status: status === 'DUPLICATE' ? undefined : status as DevBugStatus, progress, notes: notes.trim() || null, expectedVersion: b.version, clientRequestId: requestId.current }),
                   'Progress update saved.').then(ok => { if (ok) { setWork(''); setNotes(''); requestId.current = newRequestId(); } })}>
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : null} Save progress update
               </button>
             </section>
+            {/* 20270414000700: the AI Studio tasks that do the work (every developer) */}
+            <TicketTasks b={b} busy={busy} run={run} />
+            {/* 20270414000600: triage and duplicates are the Team Lead's (D10) */}
+            {lead && hasTicketDetails(b) && <TriagePanel b={b} busy={busy} run={run} />}
+            {lead && hasTicketDetails(b) && <DuplicatePanel b={b} busy={busy} run={run} />}
             {lead && (
               <section className="space-y-2 rounded-xl border border-slate-200 p-3" data-testid="bug-assignment">
                 <label className="block text-xs font-bold text-slate-600" htmlFor="bug-assignee">Primary contact (optional)</label>

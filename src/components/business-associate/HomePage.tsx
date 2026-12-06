@@ -11,13 +11,13 @@ import { MemberRightSidebar } from '../team-member/MemberRightSidebar';
 import type { MemberWorkspaceData } from '../team-member/MemberSections';
 import { Avatar, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead } from '../tasks/head/headParts';
-import { EmptyState, StatCard, dateText, dateTimeText, tcBtn } from '../telecaller/ui';
+import { EmptyState, StatCard, TemperatureBadge, dateText, dateTimeText, tcBtn } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { BA_CHANGED } from './ui';
-import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
-import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { Paged } from '../common/Paged';
 import { useLiveReload } from '../../lib/useLiveReload';
+import { loadBaMetrics } from './baMetrics';
+import { TodayPanel } from './TodayPanel';
 import { BaMetricCards } from './SyncParts';
 
 const greeting = () => {
@@ -32,7 +32,7 @@ interface HomeProps {
   /** The lead pipeline's counts: accounts created (customers in onboarding) and payments still being collected. */
   pipelineCounts: { onboarding: { all: number }; partPayments?: number } | null;
   /** Open another page of this dashboard. */
-  open: (page: 'customers' | 'subscriptions' | 'onboarding' | 'part-payments' | 'follow-ups') => void;
+  open: (page: 'customers' | 'subscriptions' | 'onboarding' | 'part-payments' | 'follow-ups' | 'fv-add' | 'fv-my-visits' | 'work-tasks' | 'demo-management' | 'demos') => void;
   userName: string;
   roleLabel: string;
 }
@@ -49,14 +49,17 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const [metrics, setMetrics] = useState<BaDashboardMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
+  const firstLoad = useRef(true);
   const load = useCallback(() => {
     setError(null);
     businessAssociateApi.home().then(d => alive.current && setData(d), err => alive.current && setError(errorMessage(err)));
-    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list
-    businessAssociateApi.metrics().then(m => alive.current && setMetrics(m), () => undefined);
+    // the assigned-lead and demo cards: one database function counting the same rows the Assigned Leads / Demo Management tables list.
+    // The first load reuses the answer the dashboard's menu just asked for (baMetrics.ts); later reloads ask again.
+    loadBaMetrics(profile?.id || '', firstLoad.current ? 10_000 : 0).then(m => { if (alive.current && m) setMetrics(m); });
+    firstLoad.current = false;
     // the subscription counts are an extra: if they cannot be read the tiles show a dash, the rest of Home still works
     pipelineApi.subscriptionsList({ pageSize: 1 }).then(d => alive.current && setSubs(d), () => undefined);
-  }, []);
+  }, [profile?.id]);
   useEffect(() => {
     alive.current = true;
     load();
@@ -78,13 +81,15 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
       <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and project scopes." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
-      {/* Crocodial call activity next to the CRM's own demos (demo counts come from the CRM demo schedule, never from Crocodial) */}
-      <CrocodialActivityPanel showDemos />
-      <CrocodialLeadsPanel />
-      <section aria-label="Assigned leads and demos" className="space-y-2">
-        <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
-        <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
-      </section>
+      <TodayPanel businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} metrics={metrics} onOpen={open} />
+      {/* (Crocodial activity and leads moved to the Crocodial workspace of the menu) */}
+      {/* only Business Associates give demos: a Sales Executive sees these only while they still hold hand-overs (20270410000100) */}
+      {(profile?.salesSubRole === 'BUSINESS_ASSOCIATE' || (metrics?.totalAssignedLeads ?? 0) > 0) && (
+        <section aria-label="Assigned leads and demos" className="space-y-2">
+          <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
+          <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+        </section>
+      )}
       {data && (
         <>
           <section aria-label="Sales summary" className="grid grid-cols-2 xl:grid-cols-4 gap-4">
@@ -95,14 +100,54 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
             <StatCard label="Accounts Created" value={pipelineCounts?.onboarding.all ?? '-'} tone="neutral" hint="Customers in onboarding" onClick={() => open('onboarding')} />
             <StatCard label="Active Subscriptions" value={subs ? subs.counts.active : '-'} tone="green" hint={subs ? `${subs.counts.notStarted} waiting for the panel` : undefined} onClick={() => open('subscriptions')} />
             <StatCard label="Pending Payments" value={pipelineCounts?.partPayments ?? '-'} tone="amber" hint="Part payments still to collect" onClick={() => open('part-payments')} />
-            <StatCard label="Assigned Contacts" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} new` : undefined} onClick={() => go('tasks')} />
+            <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('assigned-leads')} />
             <StatCard label="Upcoming Demos" value={data.upcomingDemos} tone="blue" onClick={() => go('demos')} />
             <StatCard label="Quotations" value={data.quotationsDrafted} tone="amber" hint={`${data.quotationsAwaitingReview} AI drafts you have not reviewed`} onClick={() => go('quotation')} />
             <StatCard label="Scope Documents Generated" value={data.scopeDocumentsGenerated} tone="green" onClick={() => go('scope')} />
           </section>
 
+          {/* the sales pipeline numbers (20270403000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
+          {data.filterCounts && (
+            <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+              <StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} />
+              <StatCard label="Mediocre Leads" value={data.filterCounts.MEDIOCRE ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'MEDIOCRE' })} />
+              <StatCard label="Cold Leads" value={data.filterCounts.COLD ?? 0} tone="blue" onClick={() => go('tasks', { filter: 'COLD' })} />
+              <StatCard label="Uncontacted" value={data.filterCounts.CONTACT_PENDING ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'CONTACT_PENDING' })} />
+              <StatCard label="Research Pending" value={data.filterCounts.RESEARCH_PENDING ?? 0} tone="neutral" onClick={() => go('tasks', { filter: 'RESEARCH_PENDING' })} />
+              <StatCard label="Research Completed" value={data.filterCounts.RESEARCH_DONE ?? 0} tone="green" onClick={() => go('tasks', { filter: 'RESEARCH_DONE' })} />
+              <StatCard label="Today's Demos" value={data.todaysDemos ?? 0} tone="blue" onClick={() => go('demos')} />
+              <StatCard label="Completed Demos" value={data.completedDemos ?? 0} tone="green" onClick={() => go('demos')} />
+              <StatCard label="Quotations Sent" value={data.quotationsSent ?? 0} tone="blue" onClick={() => go('quotation')} />
+              <StatCard label="Converted" value={data.convertedContacts ?? 0} tone="green" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
+              <StatCard label="Conversion Rate" value={data.conversionRate == null ? '-' : `${data.conversionRate}%`} tone="green" hint="Converted of all assigned leads" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
+              <StatCard label="Follow-ups Due" value={data.filterCounts.FOLLOW_UP ?? 0} tone="red" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })} />
+            </section>
+          )}
+
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
             <div className="xl:col-span-2 space-y-4">
+              {data.priority && (
+                <Card label="Needs attention">
+                  <CardHead title="Needs attention" hint="Your leads with the most urgent next step, and why." />
+                  {data.priority.length === 0 ? (
+                    <EmptyState title="Nothing urgent">No hot lead is waiting, no follow-up is overdue and no demo is due today or tomorrow.</EmptyState>
+                  ) : (
+                    <ul className="divide-y divide-slate-100 border-t border-slate-100">
+                      {data.priority.map(p => (
+                        <li key={p.contactId} className="flex items-center gap-3 px-5 py-3">
+                          <Avatar name={p.company || p.client} />
+                          <div className="min-w-0 flex-1">
+                            <div className="text-sm font-semibold text-slate-900 truncate">{p.company || p.client}{p.company ? ` · ${p.client}` : ''}</div>
+                            <div className="text-xs text-slate-600 flex flex-wrap items-center gap-2"><TemperatureBadge value={p.temperature} /><span>{p.reason}</span></div>
+                          </div>
+                          <button type="button" className={tcBtn.row} onClick={() => go('tasks', { contactId: p.contactId })} aria-label={`Open ${p.client}`}>Open</button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              )}
+
               <Card label="Upcoming demos">
                 <CardHead title="Upcoming demos" />
                 {data.upcoming.length === 0 ? (
@@ -150,7 +195,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
               <Card label="Quick actions">
                 <CardHead title="Quick actions" />
                 <div className="px-5 pb-5 space-y-2.5">
-                  <button type="button" className={`${tcBtn.primary} w-full`} onClick={() => go('tasks')}><ClipboardList className="w-4 h-4" aria-hidden="true" /> Open BA Tasks</button>
+                  <button type="button" className={`${tcBtn.primary} w-full`} onClick={() => go('tasks')}><ClipboardList className="w-4 h-4" aria-hidden="true" /> Open Lead Pipeline</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('leads', { addLead: true })}><PlusCircle className="w-4 h-4" aria-hidden="true" /> Add Lead</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('quotation')}><FileText className="w-4 h-4" aria-hidden="true" /> Generate Quotation</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('demos', { newDemo: true })}><CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule Demo</button>

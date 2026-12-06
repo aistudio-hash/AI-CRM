@@ -1,5 +1,5 @@
 -- =============================================================================
--- "Assign to Myself" (20270403000200): the Sales Department Head, the Sales CEO and the head of a combined Sales + Support department can give a
+-- "Assign to Myself" (20270416000200): the Sales Department Head, the Sales CEO and the head of a combined Sales + Support department can give a
 -- sheet's leads (bulk) or an unassigned enquiry to themselves; the Sales Team Lead takes a lead of their team (sales_team_lead_assign_lead). The owner is always the
 -- signed-in user, the lead lands where their own leads are kept, it is in their own leads, recorded in the activity history and audited. Nobody
 -- else's options change. Runs at the end (uses sa, sh_head, sc_ceo, dh_wab, tm_a, th_wab, sup_b, th_wbx, i_head of the earlier suites).
@@ -10,8 +10,8 @@
 reset role;
 -- earlier suites re-run older migrations that redefine these functions; this one is safe to run twice
 \i supabase/migrations/20270303000100_sales_ceo_lead_assignment.sql
-\i supabase/migrations/20270403000200_sales_lead_self_assignment.sql
-\i supabase/migrations/20270403000200_sales_lead_self_assignment.sql
+\i supabase/migrations/20270416000200_sales_lead_self_assignment.sql
+\i supabase/migrations/20270416000200_sales_lead_self_assignment.sql
 select set_config('request.jwt.claims', '', false);
 delete from crm_leads where id like 'self-inb-%';
 delete from customers where phone like '+9198112%';

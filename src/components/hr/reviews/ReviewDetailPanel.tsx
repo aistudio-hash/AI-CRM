@@ -59,7 +59,7 @@ const EvaluationView: React.FC<{ e: ReviewEvaluation; type: 'PROBATION' | 'INTER
 /** HR's evaluation and the final decision. */
 const DecisionForm: React.FC<{ d: ReviewDetail; onDone: (d: ReviewDetail) => void }> = ({ d, onDone }) => {
   const type = d.cycleType;
-  // HR's decision alone: confirmations (20270321000100) and internship reviews (20270403000100) need no management report
+  // HR's decision alone: confirmations (20270321000100) and internship reviews (20270416000100) need no management report
   const hrPrev = d.evaluations.find(e => e.role === 'HR' && e.round === d.round);
   const [answers, setAnswers] = useState<Record<string, string>>(hrPrev?.answers ?? {});
   const [ratings, setRatings] = useState<Record<string, number | null>>(hrPrev?.ratings ?? {});
@@ -202,7 +202,7 @@ export const ReviewDetailPanel: React.FC<{ id: string; onChanged?: () => void }>
       </Section>
 
       <Section title="HR approval" icon={UserCog} testId="review-reports">
-        {/* HR only: confirmations (20270321000100) and internship reviews (20270403000100); a report written before that stays below as history */}
+        {/* HR only: confirmations (20270321000100) and internship reviews (20270416000100); a report written before that stays below as history */}
         <p className="text-xs text-slate-500">{d.cycleType === 'PROBATION' ? 'Employee confirmations are approved by HR only. No Department Head or CEO report is needed.'
           : 'Internship reviews are handled by HR only. No Department Head or CEO report is needed.'}</p>
         <div className="grid sm:grid-cols-3 gap-2">

@@ -1,4 +1,4 @@
-// Browser test of the Sales Team Lead's Assign Lead (20270403000200), at desktop and phone width: Team Customers > Leads has an Assign
+// Browser test of the Sales Team Lead's Assign Lead (20270416000200), at desktop and phone width: Team Customers > Leads has an Assign
 // button; its dropdown starts with "Assign to Myself" and then the Team Lead's own members (the database's list); choosing Myself sends only
 // the lead and the signed-in Team Lead's id, says so in a success message and reloads the list; a refusal is shown in the dialog in plain
 // words; Potential has no Assign column, and without the database list (an older database) there is none either. The page is the real

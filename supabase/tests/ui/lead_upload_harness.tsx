@@ -34,6 +34,8 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === '/lead-scope/counts') return json({ all: 0, mine: 0, department: 0, toAccounts: 0, returned: 0 });
   if (p.startsWith('/pipeline/inbound')) return json({ items: [], total: 0, page: 1, pageSize: 10 });
   if (p === '/telecaller/leads' || p === '/lead-scope') return json({ items: [], total: 0, page: 1, pageSize: 20, sources: [], statusCounts: {} });
+  // the Crocodial account / branch filter of the Leads list (CrocodialFilterOption[], 20270402000100): a list, never a page
+  if (p === '/crocodial/filter-options') return json([]);
   return json({ items: [], total: 0, page: 1, pageSize: 10 });
 };
 

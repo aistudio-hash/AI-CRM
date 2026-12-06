@@ -1,6 +1,6 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevBugSlaSettings, DevTeamMember } from '../../shared/contracts.js';
 import {
-  bugAssignSchema, bugCommentSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
+  bugAssignSchema, bugCommentSchema, bugDuplicateSchema, bugSlaSettingsSchema, bugTaskCreateSchema, bugTaskLinkSchema, bugTriageSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { BugRepository } from '../repositories/BugRepository.js';
@@ -29,11 +29,22 @@ export class BugService {
   assign(id: string, body: unknown): Promise<DevBug> { return this.repo.assign(parse(uuidSchema, id), parse(bugAssignSchema, body).developerId); }
   setStatus(id: string, body: unknown): Promise<DevBug> {
     const i = parse(bugStatusSchema, body);
-    return this.repo.setStatus(parse(uuidSchema, id), i.status, i.note);
+    return this.repo.setStatus(parse(uuidSchema, id), i.status, i.note, i.expectedVersion);
   }
   addUpdate(id: string, body: unknown): Promise<DevBug> { return this.repo.addUpdate(parse(uuidSchema, id), parse(bugProgressUpdateSchema, body)); }
   comment(id: string, body: unknown): Promise<DevBug> { return this.repo.comment(parse(uuidSchema, id), parse(bugCommentSchema, body).note); }
   team(): Promise<DevTeamMember[]> { return this.repo.team(); }
+  /** 20270414000600 */
+  projects(): Promise<DevBugProject[] | null> { return this.repo.projects(); }
+  triage(id: string, body: unknown): Promise<DevBug> { return this.repo.triage(parse(uuidSchema, id), parse(bugTriageSchema, body)); }
+  markDuplicate(id: string, body: unknown): Promise<DevBug> { return this.repo.markDuplicate(parse(uuidSchema, id), parse(bugDuplicateSchema, body)); }
+  /** 20270414000700 */
+  linkTask(id: string, body: unknown): Promise<DevBug> { return this.repo.linkTask(parse(uuidSchema, id), parse(bugTaskLinkSchema, body)); }
+  unlinkTask(id: string, taskId: string): Promise<DevBug> { return this.repo.unlinkTask(parse(uuidSchema, id), parse(uuidSchema, taskId)); }
+  createTask(id: string, body: unknown): Promise<DevBug> { return this.repo.createTask(parse(uuidSchema, id), parse(bugTaskCreateSchema, body)); }
+  /** 20270414000800: the reply targets and working hours */
+  slaSettings(): Promise<DevBugSlaSettings | null> { return this.repo.slaSettings(); }
+  saveSlaSettings(body: unknown): Promise<DevBugSlaSettings> { return this.repo.saveSlaSettings(parse(bugSlaSettingsSchema, body)); }
   setTeam(body: unknown): Promise<DevTeamMember[]> {
     const i = parse(devTeamSetSchema, body);
     return this.repo.setTeam(i.profileId, i.member, i.lead);

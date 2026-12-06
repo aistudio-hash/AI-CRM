@@ -1,16 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { CrocodialConnectionHealth } from './CrocodialConnectionHealth';
 import { CrocodialLeadPipeline } from './CrocodialLeadPipeline';
+import { CrocodialDemoReadyPanel } from './CrocodialDemoReadyPanel';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
 import { CrocodialAccountOverview } from './CrocodialAccountOverview';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
-import { CheckCircle2, PlugZap, RefreshCw, ShieldCheck, UserCheck, XCircle } from 'lucide-react';
+import { AlertTriangle, Building2, CheckCircle2, Database, GitBranch, History, Info, Link2, Pencil, PlugZap, Power, RefreshCw, ShieldCheck, UserCheck, Users, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 import { btn, Card, ErrorBanner, Field, inputCls, selectCls, Spinner } from '../team-member/pipeline/shared';
 import { confirmAction, promptInput } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { Badge, FormField, Hint, Step, Stat, initials, ui, type Tone } from './ui';
 
 /**
  * Super Admin > Crocodial Integration. The read-only connector to Crocodial (a calling CRM), switched on step by step:
@@ -27,19 +29,18 @@ import { Paged } from '../common/Paged';
 const MD_OFF = 'Switched off by the Managing Director. Ask the Managing Director to switch it back on.';
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const HEALTH: Record<string, [string, string]> = {
-  UNKNOWN: ['Not tested yet', 'bg-slate-100 text-slate-700'],
-  OK: ['Connected', 'bg-emerald-50 text-emerald-800'],
-  NO_CREDENTIAL: ['Token missing (at the last check)', 'bg-amber-50 text-amber-800'],
-  AUTH_FAILED: ['Token refused by Crocodial', 'bg-rose-50 text-rose-800'],
-  DISABLED_AT_SOURCE: ['Token turned off in Crocodial', 'bg-rose-50 text-rose-800'],
-  RATE_LIMITED: ['Crocodial rate limit reached', 'bg-amber-50 text-amber-800'],
-  ERROR: ['Error', 'bg-rose-50 text-rose-800'],
-  KEY_UNREADABLE: ['Key needs to be entered again', 'bg-amber-50 text-amber-800']
+const HEALTH: Record<string, [string, Tone]> = {
+  UNKNOWN: ['Not tested yet', 'neutral'],
+  OK: ['Connected', 'success'],
+  NO_CREDENTIAL: ['Token missing (at the last check)', 'warning'],
+  AUTH_FAILED: ['Token refused by Crocodial', 'danger'],
+  DISABLED_AT_SOURCE: ['Token turned off in Crocodial', 'danger'],
+  RATE_LIMITED: ['Crocodial rate limit reached', 'warning'],
+  ERROR: ['Error', 'danger'],
+  KEY_UNREADABLE: ['Key needs to be entered again', 'warning']
 };
-const Pill: React.FC<{ tone: string; children: React.ReactNode }> = ({ tone, children }) => (
-  <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold ${tone}`}>{children}</span>
-);
+const linkBadge = (l: { enabled: boolean; stage: string }) =>
+  <Badge tone={l.enabled ? 'success' : 'neutral'}>{l.enabled ? `On · ${l.stage === 'PILOT' ? 'pilot' : 'production'}` : 'Linked, off'}</Badge>;
 
 /**
  * Add / edit a connection. The MD names the server setting that holds the token; a CEO never does (their key is stored by the CRM, see
@@ -89,7 +90,7 @@ const ConnectionForm: React.FC<{ initial?: CrocodialConnection; isMd: boolean; d
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               {departments.map(d => (
                 <label key={d.id} className="flex items-center gap-1.5 text-sm text-slate-800">
-                  <input type="checkbox" className="accent-[#2F5BEA]" checked={depts.includes(d.id)}
+                  <input type="checkbox" className="accent-blue-600" checked={depts.includes(d.id)}
                     onChange={e => setDepts(x => (e.target.checked ? [...x, d.id] : x.filter(y => y !== d.id)))} />
                   {d.name}
                 </label>
@@ -151,41 +152,56 @@ const MappingForm: React.FC<{ data: CrocodialAdminOverview; connectionId: string
     } catch (e) { setError(errText(e)); } finally { setBusy(false); }
   };
   const p = check?.profile;
+  const clean = !!p && p.eligible && !check?.externalAlreadyMapped && !check?.profileAlreadyMapped;
+  const tick = (ok: boolean, yes: string, no: string) => (
+    <li className={ok ? 'text-emerald-700' : 'text-rose-700'}>{ok ? `✓ ${yes}` : `✗ ${no}`}</li>
+  );
   return (
     <div className="space-y-3" data-testid="croc-mapping-form" data-division={division}>
-      <div className="grid gap-3 md:grid-cols-2">
-        <Field label={linkBranch === null ? 'Crocodial user' : 'Crocodial user (of the selected branch)'} htmlFor={`croc-ext-${connectionId}`}>
-          <select id={`croc-ext-${connectionId}`} className={`${selectCls} w-full`} value={ext} onChange={e => setExt(e.target.value)}>
-            <option value="">Choose a Crocodial user…</option>
+      <div className="grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end">
+        <FormField label={linkBranch === null ? 'Crocodial user' : 'Crocodial user (of the selected branch)'} htmlFor={`croc-ext-${connectionId}`}>
+          <select id={`croc-ext-${connectionId}`} className={ui.select} value={ext} onChange={e => setExt(e.target.value)}>
+            <option value="">{unmapped.length ? 'Choose a Crocodial user…' : 'No unmapped Crocodial users'}</option>
             {unmapped.map(e => <option key={e.externalId} value={e.externalId}>{e.name || 'No name'} · Crocodial id {e.externalId}{e.isActive === false ? ' · inactive' : ''}</option>)}
           </select>
-        </Field>
-        <Field label={`CRM employee (${departmentName} ${fn})`} htmlFor={`croc-profile-${connectionId}`}>
-          <select id={`croc-profile-${connectionId}`} className={`${selectCls} w-full`} value={profile} onChange={e => setProfile(e.target.value)} disabled={loadingPeople} aria-busy={loadingPeople}>
+        </FormField>
+        <FormField label={`CRM employee (${departmentName} ${fn})`} htmlFor={`croc-profile-${connectionId}`}>
+          <select id={`croc-profile-${connectionId}`} className={ui.select} value={profile} onChange={e => setProfile(e.target.value)} disabled={loadingPeople} aria-busy={loadingPeople}>
             <option value="">{loadingPeople ? 'Loading employees…' : 'Choose the CRM employee…'}</option>
             {people.map(x => <option key={x.id} value={x.id}>{x.fullName}{x.email ? ` · ${x.email}` : ''}</option>)}
           </select>
-        </Field>
+        </FormField>
+        <button type="button" className={ui.btn.primary} disabled={busy || !ext || !profile || !p?.eligible || !!check?.externalAlreadyMapped || !!check?.profileAlreadyMapped} onClick={propose}>
+          <UserCheck className="w-4 h-4" aria-hidden /> Propose mapping
+        </button>
       </div>
-      {!unmapped.length ? <p className="text-xs text-slate-500">{linkBranch === null ? 'No unmapped Crocodial users.' : 'No unmapped Crocodial users in this branch.'} Test the connection to refresh the account’s user list.</p> : null}
-      {!loadingPeople && !people.length && !error ? <p className="text-xs text-slate-500" data-testid="croc-no-employees">No eligible {fn} employees in {departmentName}.</p> : null}
-      {p ? (
-        <div className={`rounded-xl border p-3 text-xs ${p.eligible && !check?.externalAlreadyMapped && !check?.profileAlreadyMapped ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/60'}`} data-testid="croc-mapping-check">
-          <p className="font-semibold text-slate-800">Check before proposing</p>
-          <ul className="mt-1 space-y-0.5 text-slate-700">
-            <li>CRM employee: <b>{p.name}</b> · {p.role}{p.salesSubRole ? ` · ${p.salesSubRole}` : ''} · {p.departmentName ?? 'no department'} · {p.teamName ?? 'no team'} ({p.teamDivision ?? '—'})</li>
-            <li>Crocodial user: <b>{check?.externalEmployee?.name || '—'}</b> (id {check?.externalEmployee?.externalId})</li>
-            <li>{p.active ? '✓ Active' : '✗ Not active'} · {p.inDepartment ? '✓ In this department' : '✗ Not in this department'} · {p.inFunction ? `✓ ${fn}` : `✗ Not ${fn}`}</li>
-            {check?.externalAlreadyMapped ? <li>✗ This Crocodial user is already mapped.</li> : null}
-            {check?.profileAlreadyMapped ? <li>✗ This employee already has a mapping on this connection.</li> : null}
-          </ul>
-          <p className="mt-1 text-slate-500">Names are not proof of identity: confirm in Crocodial that this user is this person before approving.</p>
+      {!unmapped.length ? (
+        <div className="flex items-center gap-3 rounded-lg border border-dashed border-slate-300 bg-white px-4 py-3">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Users className="h-4 w-4" aria-hidden /></span>
+          <p className="min-w-0 text-[13px] text-slate-500"><span className="block font-medium text-slate-900">{linkBranch === null ? 'No unmapped Crocodial users.' : 'No unmapped Crocodial users in this branch.'}</span> Test the connection to refresh the account’s user list.</p>
         </div>
       ) : null}
-      {error ? <p className="text-xs text-rose-700" role="alert">{error}</p> : null}
-      <button type="button" className={btn.primary} disabled={busy || !ext || !profile || !p?.eligible || !!check?.externalAlreadyMapped || !!check?.profileAlreadyMapped} onClick={propose}>
-        <UserCheck className="w-3.5 h-3.5" aria-hidden /> Propose mapping
-      </button>
+      {!loadingPeople && !people.length && !error ? <Hint testId="croc-no-employees">No eligible {fn} employees in {departmentName}.</Hint> : null}
+      {p ? (
+        <div className={`rounded-lg border p-4 text-[13px] ${clean ? 'border-emerald-200 bg-emerald-50/60' : 'border-amber-200 bg-amber-50/60'}`} data-testid="croc-mapping-check">
+          <p className="font-semibold text-slate-900">Check before proposing</p>
+          <dl className="mt-2 grid gap-x-6 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)] text-slate-700">
+            <dt className="text-slate-500">CRM employee</dt>
+            <dd className="min-w-0"><b className="font-medium text-slate-900">{p.name}</b> · {p.role}{p.salesSubRole ? ` · ${p.salesSubRole}` : ''} · {p.departmentName ?? 'no department'} · {p.teamName ?? 'no team'} ({p.teamDivision ?? '—'})</dd>
+            <dt className="text-slate-500">Crocodial user</dt>
+            <dd className="min-w-0"><b className="font-medium text-slate-900">{check?.externalEmployee?.name || '—'}</b> (id {check?.externalEmployee?.externalId})</dd>
+          </dl>
+          <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 font-medium">
+            {tick(p.active, 'Active', 'Not active')}
+            {tick(p.inDepartment, 'In this department', 'Not in this department')}
+            {tick(p.inFunction, fn, `Not ${fn}`)}
+            {check?.externalAlreadyMapped ? tick(false, '', 'This Crocodial user is already mapped.') : null}
+            {check?.profileAlreadyMapped ? tick(false, '', 'This employee already has a mapping on this connection.') : null}
+          </ul>
+          <p className="mt-3 text-slate-500">Names are not proof of identity: confirm in Crocodial that this user is this person before approving.</p>
+        </div>
+      ) : null}
+      {error ? <p className="text-[13px] text-rose-700" role="alert">{error}</p> : null}
     </div>
   );
 };
@@ -196,47 +212,60 @@ const SyncPanel: React.FC<{ status: CrocodialSyncStatus | undefined; busy: boole
   if (!status) return null;
   const lastOk = status.resources.map(r => r.lastOkAt).filter(Boolean).sort()[0] ?? null;
   const stale = !lastOk || Date.now() - new Date(lastOk).getTime() > 24 * 3600_000;
+  const state = (r: CrocodialSyncStatus['resources'][number]): [string, Tone] =>
+    r.lastError ? ['Failed', 'danger'] : r.running ? ['Running', 'info'] : r.inProgress ? ['First read in progress', 'warning'] : ['Up to date', 'success'];
+  const th = 'px-4 py-2.5 text-xs font-medium text-slate-500 whitespace-nowrap';
   return (
-    <div className="space-y-2" data-testid="croc-sync">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold text-slate-700">5. Sync (read-only)</p>
-        <button type="button" className={btn.secondary} disabled={busy || !status.syncable} onClick={onSync} title={status.syncable ? undefined : 'Switch the connection and its department on first'}>
-          <RefreshCw className={`w-3.5 h-3.5 ${busy ? 'animate-spin' : ''}`} aria-hidden /> {busy ? 'Syncing…' : 'Sync now'}
-        </button>
-      </div>
-      {!status.syncable ? <p className="text-xs text-slate-500">Not synced: the connection or its department is switched off. Crocodial is not contacted.</p> : null}
-      {status.resources.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="text-[11px] uppercase text-slate-500"><tr><th className="py-1 pr-3">Data</th><th className="py-1 pr-3">Last complete read</th><th className="py-1 pr-3">Rows</th><th className="py-1">State</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {status.resources.map(r => (
-                <tr key={r.resource}>
-                  <td className="py-1.5 pr-3 font-semibold">{RESOURCE_LABEL[r.resource] ?? r.resource}</td>
-                  <td className="py-1.5 pr-3 whitespace-nowrap">{when(r.lastOkAt)}</td>
-                  <td className="py-1.5 pr-3">{r.rowsLastRun ?? '—'}{r.skippedLastRun ? <span className="text-amber-700"> · {r.skippedLastRun} unreadable</span> : null}</td>
-                  <td className="py-1.5">{r.lastError ? <span className="text-rose-700">{r.lastError}</span> : r.running ? 'Running' : r.inProgress ? 'First read in progress (continues on the next run)' : 'Up to date'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    <Step n={5} title="Synchronization" testId="croc-sync"
+      hint="Read-only. Sync now reads the whole account and counts only people with an approved mapping."
+      action={<button type="button" className={ui.btn.secondary} disabled={busy || !status.syncable} onClick={onSync} title={status.syncable ? undefined : 'Switch the connection and its department on first'}>
+        <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} aria-hidden /> {busy ? 'Syncing…' : 'Sync now'}
+      </button>}>
+      <div className="space-y-4">
+        {!status.syncable ? <div className="flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-[13px] text-slate-600"><Power className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden /><span>Not synced: the connection or its department is switched off. Crocodial is not contacted.</span></div> : null}
+        {lastOk && stale ? <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800" role="status"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span>The last complete read is more than 24 hours old: the activity shown is not current.</span></div> : null}
+        {status.resources.length ? (
+          <div className="overflow-x-auto rounded-lg border border-slate-200">
+            <table className="w-full min-w-[520px] text-left text-sm">
+              <thead className="bg-slate-50 border-b border-slate-200"><tr><th className={`${th} w-[30%]`}>Dataset</th><th className={th}>Last complete read</th><th className={`${th} text-right w-24`}>Rows</th><th className={`${th} w-48`}>State</th></tr></thead>
+              <tbody className="divide-y divide-slate-200">
+                {status.resources.map(r => {
+                  const [label, tone] = state(r);
+                  return (
+                    <tr key={r.resource} className="hover:bg-slate-50/60">
+                      <td className="px-4 py-3 font-medium text-slate-900">{RESOURCE_LABEL[r.resource] ?? r.resource}</td>
+                      <td className="px-4 py-3 whitespace-nowrap text-slate-500">{when(r.lastOkAt)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-slate-900">{r.rowsLastRun ?? '—'}{r.skippedLastRun ? <span className="block text-xs text-amber-700">{r.skippedLastRun} unreadable</span> : null}</td>
+                      <td className="px-4 py-3">
+                        <Badge tone={tone}>{label}</Badge>
+                        {r.lastError ? <span className="mt-1 block text-xs text-rose-700">{r.lastError}</span> : r.inProgress && !r.running ? <span className="mt-1 block text-xs text-slate-500">Continues on the next run</span> : null}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : <Hint>Not synced yet.</Hint>}
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="rounded-lg border border-slate-200 px-4 py-3 text-[13px] text-slate-600">
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500"><Database className="h-3.5 w-3.5" aria-hidden /> Stored from Crocodial</p>
+            <p className="tabular-nums">Stored: {status.counts.leads} leads · {status.counts.calls} calls · {status.counts.followups} follow-ups · {status.counts.remarks} remarks
+              {status.counts.missing ? ` · ${status.counts.missing} no longer in Crocodial (kept, marked missing)` : ''}</p>
+          </div>
+          <div className="rounded-lg border border-slate-200 px-4 py-3 text-[13px] text-slate-600" data-testid="croc-unmatched">
+            <p className="mb-1 flex items-center gap-1.5 text-xs font-medium text-slate-500"><Users className="h-3.5 w-3.5" aria-hidden /> Not attributed to anyone</p>
+            <p className="tabular-nums">No approved mapping: {status.unmatched.calls} calls · {status.unmatched.followups} follow-ups · {status.unmatched.leads} leads.
+              These are kept and never counted for any employee.</p>
+            {status.unmatchedByUser.length ? (
+              <ul className="mt-2 space-y-0.5 border-t border-slate-200 pt-2 text-xs">
+                {status.unmatchedByUser.slice(0, 10).map(u => <li key={u.externalId}>Crocodial user {u.name ? `“${u.name}” ` : ''}(id {u.externalId}{u.name ? '' : ', not in the account’s user list'}): {u.calls} calls</li>)}
+              </ul>
+            ) : null}
+          </div>
         </div>
-      ) : <p className="text-xs text-slate-500">Not synced yet.</p>}
-      <p className="text-xs text-slate-600">
-        Stored: {status.counts.leads} leads · {status.counts.calls} calls · {status.counts.followups} follow-ups · {status.counts.remarks} remarks
-        {status.counts.missing ? ` · ${status.counts.missing} no longer in Crocodial (kept, marked missing)` : ''}
-      </p>
-      {lastOk && stale ? <p className="text-xs text-amber-800" role="status">The last complete read is more than 24 hours old: the activity shown is not current.</p> : null}
-      <div className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-slate-700" data-testid="croc-unmatched">
-        <p><b>Not attributed to anyone</b> (no approved mapping): {status.unmatched.calls} calls · {status.unmatched.followups} follow-ups · {status.unmatched.leads} leads.
-          These are kept and never counted for any employee.</p>
-        {status.unmatchedByUser.length ? (
-          <ul className="mt-1 list-disc pl-4">
-            {status.unmatchedByUser.slice(0, 10).map(u => <li key={u.externalId}>Crocodial user {u.name ? `“${u.name}” ` : ''}(id {u.externalId}{u.name ? '' : ', not in the account’s user list'}): {u.calls} calls</li>)}
-          </ul>
-        ) : null}
       </div>
-    </div>
+    </Step>
   );
 };
 
@@ -249,9 +278,10 @@ const CountFrom: React.FC<{ mapping: CrocodialMapping; disabled: boolean; onSet:
   const [day, setDay] = useState('');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   return (
-    <span className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-600" data-testid="croc-count-from">
-      <span>Counting activity from <b>{mapping.effectiveFrom ? new Date(mapping.effectiveFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—'}</b>.</span>
-      <button type="button" className="font-semibold text-indigo-700 hover:underline disabled:opacity-50" disabled={disabled}
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[13px] text-slate-600" data-testid="croc-count-from">
+      <span>Counting activity from <b className="font-semibold text-slate-900">{mapping.effectiveFrom ? new Date(mapping.effectiveFrom).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' }) : '—'}</b></span>
+      <span className="text-slate-300" aria-hidden>|</span>
+      <button type="button" className={ui.btn.link} disabled={disabled}
         onClick={async () => { if (await confirmAction({
           title: `Count all past activity for ${mapping.profileName}?`,
           description: `All stored activity of Crocodial user “${mapping.externalName}” (from their first record) is counted as ${mapping.profileName}'s. Only do this if nobody else used this Crocodial login.`,
@@ -259,15 +289,61 @@ const CountFrom: React.FC<{ mapping: CrocodialMapping; disabled: boolean; onSet:
         })) onSet(null); }}>
         Count all past activity
       </button>
-      <span aria-hidden>·</span>
-      <label className="flex items-center gap-1">or from
-        <input type="date" className="border border-slate-200 rounded-md px-1.5 py-0.5 text-xs" value={day} max={today} onChange={e => setDay(e.target.value)} aria-label={`Count ${mapping.profileName}'s activity from`} />
-      </label>
-      <button type="button" className="font-semibold text-indigo-700 hover:underline disabled:opacity-50" disabled={disabled || !day}
+      <span className="text-slate-400">or from</span>
+      <input type="date" className="h-8 rounded-lg border border-slate-300 bg-white px-2 text-[13px] text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600/30" value={day} max={today} onChange={e => setDay(e.target.value)} aria-label={`Count ${mapping.profileName}'s activity from`} />
+      <button type="button" className={ui.btn.link} disabled={disabled || !day}
         onClick={async () => { if (await confirmAction({ title: `Count ${mapping.profileName}'s activity from ${day}?`, description: 'Crocodial activity from the start of that day is counted as theirs.', confirmLabel: 'Use this date' })) onSet(day); }}>
         Use this date
       </button>
-    </span>
+    </div>
+  );
+};
+
+/**
+ * One person's mapping: the CRM employee and the Crocodial user side by side, its status, and its actions. An approved mapping also shows when
+ * its activity starts counting and its last successful sync. `withDivision` adds the department + division to the approval's details (MD page).
+ */
+const MappingCard: React.FC<{
+  m: CrocodialMapping; busy: string | null; withDivision?: boolean; onCountFrom: (from: string | null) => void;
+  run: (key: string, fn: () => Promise<unknown>, text?: string, at?: string) => Promise<void>;
+}> = ({ m, busy, withDivision, onCountFrom, run }) => {
+  const approved = m.status === 'APPROVED';
+  return (
+    <div className="min-w-0 rounded-lg border border-slate-200 bg-white" data-testid="croc-mapping">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3.5">
+        <div className="flex min-w-0 flex-[1_1_14rem] items-center gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-blue-50 text-xs font-semibold text-blue-600" aria-hidden>{initials(m.profileName)}</span>
+          <div className="min-w-0">
+            <p className="break-words font-medium text-slate-900">{m.profileName}</p>
+            <p className="text-xs text-slate-500">{m.departmentName} {divisionLabel(m.division)}{m.roleSnapshot.salesSubRole ? ` · ${m.roleSnapshot.salesSubRole}` : ''}</p>
+          </div>
+        </div>
+        <Link2 className="hidden h-4 w-4 shrink-0 text-slate-300 md:block" aria-label="mapped to" />
+        <div className="min-w-0 flex-[1_1_14rem]">
+          <p className="break-words font-medium text-slate-900">Crocodial “{m.externalName || '—'}”</p>
+          <p className="text-xs text-slate-500">id {m.externalEmployeeId}{m.branchExternalId ? ` · branch ${m.branchName ?? ''} (id ${m.branchExternalId})` : ''}</p>
+        </div>
+        <div className="min-w-0 flex-[1_1_12rem]">
+          {approved ? <Badge tone={m.live ? 'success' : 'warning'} title={m.live ? undefined : 'Not in effect: the connection or department is switched off'}>{m.live ? 'Approved · In effect' : 'Approved · Not in effect'}</Badge>
+            : <Badge tone="warning">Pending</Badge>}
+          <p className="mt-1 text-xs text-slate-500">{approved ? `Approved by ${m.approvedByName ?? '—'} on ${when(m.approvedAt)}` : 'Waiting for approval'}</p>
+        </div>
+        <div className="ml-auto flex shrink-0 gap-2">
+          {m.status === 'PENDING' ? <button type="button" className={ui.btn.successSm} disabled={busy !== null}
+            onClick={async () => { if (await confirmAction({ title: `Approve this Crocodial mapping?`, description: `${m.profileName}'s Crocodial activity will come from this Crocodial user. Confirm in Crocodial that it really is them.`, details: [`CRM employee: ${m.profileName}`, `Crocodial user: ${m.externalName} (id ${m.externalEmployeeId})`, ...(withDivision ? [`${m.departmentName} ${divisionLabel(m.division)}`] : [])], confirmLabel: 'Approve mapping' })) void run(`a-${m.id}`, () => crocodialApi.approveMapping(m.id), `${m.profileName} approved.`); }}>Approve</button> : null}
+          <button type="button" className={ui.btn.dangerSm} disabled={busy !== null}
+            onClick={async () => { const reason = await promptInput({ title: m.status === 'PENDING' ? `Withdraw ${m.profileName}'s proposed mapping?` : `End ${m.profileName}'s Crocodial mapping?`, description: 'Activity before now stays theirs. Nothing new is counted for them after this.', label: 'Reason', multiline: true, maxLength: 500, confirmLabel: m.status === 'PENDING' ? 'Withdraw mapping' : 'End mapping', cancelLabel: 'Keep mapping', variant: 'destructive' }); if (reason !== null) void run(`r-${m.id}`, () => crocodialApi.revokeMapping(m.id, reason), 'Mapping ended.'); }}>
+            {m.status === 'PENDING' ? 'Withdraw' : 'Revoke'}
+          </button>
+        </div>
+      </div>
+      {approved ? (
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 rounded-b-lg border-t border-slate-200 bg-slate-50/70 px-4 py-2.5">
+          <CountFrom mapping={m} disabled={busy !== null} onSet={onCountFrom} />
+          <span className="text-xs text-slate-500" data-testid="croc-mapping-sync">Last successful sync: {m.lastSyncAt ? when(m.lastSyncAt) : 'not yet'}</span>
+        </div>
+      ) : null}
+    </div>
   );
 };
 
@@ -318,69 +394,90 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
 
   if (error && !data) return <ErrorBanner message={error} onRetry={load} />;
   if (!data) return <Spinner />;
+  const card = 'rounded-xl border border-slate-200 bg-white shadow-[0_1px_2px_rgba(16,24,40,.04)] min-w-0';
+  const mappingProps = { busy, run };
   return (
-    <div className="space-y-5" data-testid="crocodial-admin">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-slate-900">Crocodial Integration</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{isMd ? 'Read-only calling activity from Crocodial. Only the departments you allow, and only the employees you approve here, are used.'
+    <div className="space-y-6 text-slate-900" data-testid="crocodial-admin">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="text-[22px] font-semibold leading-7 tracking-tight text-slate-900">Crocodial Integration</h1>
+          <p className="mt-1.5 max-w-2xl text-sm text-slate-500">{isMd ? 'Read-only calling activity from Crocodial. Only the departments you allow, and only the employees you approve here, are used.'
             : 'Read-only calling activity from Crocodial for the Sales departments you run. Only the employees you approve here are counted.'}</p>
         </div>
-        <button type="button" className={btn.secondary} onClick={load}><RefreshCw className="w-3.5 h-3.5" aria-hidden /> Refresh</button>
+        <button type="button" className={ui.btn.secondary} onClick={load}><RefreshCw className="w-4 h-4" aria-hidden /> Refresh</button>
       </div>
-      {flash ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-800" role="status">{flash}</p> : null}
+      {flash ? <p className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-[13px] text-emerald-800" role="status"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /><span className="min-w-0">{flash}</span></p> : null}
       {error ? <ErrorBanner message={error} onRetry={load} /> : null}
 
       {isMd ? <CrocodialConnectionHealth reloadKey={reloads} /> : null}
 
-      {isMd ? <Card className="p-4 space-y-3">
-        <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><ShieldCheck className="w-4 h-4" aria-hidden /> 1. Rollout</h2>
-        <p className="text-xs text-slate-500">Only these departments and divisions may use Crocodial. Every other one is <b>not configured</b> and is never contacted. Allowing one only gives permission: nothing is linked or switched on by it.</p>
-        <ul className="divide-y divide-slate-100 text-sm" data-testid="croc-rollout">
-          {data.rollout.map(r => (
-            <li key={`${r.departmentId}-${r.division}`} className="py-2 flex flex-wrap items-center justify-between gap-2">
-              <span>{r.departmentName} · {divisionLabel(r.division)} {r.note ? <span className="text-xs text-slate-500">({r.note})</span> : null}</span>
-              <span className="flex items-center gap-2">
-                <Pill tone={r.allowed ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{r.allowed ? 'Allowed' : 'Paused'}</Pill>
-                <button type="button" className={r.allowed ? btn.danger : btn.secondary} disabled={busy !== null}
-                  onClick={async () => { if (!r.allowed || await confirmAction({ title: `Pause Crocodial for ${r.departmentName} ${divisionLabel(r.division)}?`, description: `Its ${divisionLabel(r.division)} link is switched off and nobody's Crocodial data is shown or synced for it. Other divisions and branches are not touched. Nothing is deleted; you can allow it again.`, confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) void run(`ro-${r.departmentId}-${r.division}`, () => crocodialApi.setRollout({ departmentId: r.departmentId, division: r.division, allowed: !r.allowed })); }}>
-                  {r.allowed ? 'Pause' : 'Allow again'}
-                </button>
-              </span>
-            </li>
-          ))}
-          {!data.rollout.length ? <li className="py-2 text-xs text-slate-500">Nothing is allowed yet.</li> : null}
-        </ul>
-        <div className="grid gap-2 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end rounded-lg bg-slate-50 p-2" data-testid="croc-rollout-form">
-          <Field label="CRM department" htmlFor="croc-ro-dept">
-            <select id="croc-ro-dept" className={`${selectCls} w-full`} value={roDept} onChange={e => setRoDept(e.target.value)}>
-              <option value="">Choose the department…</option>
-              {(data.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          </Field>
-          <Field label="Division" htmlFor="croc-ro-div">
-            <select id="croc-ro-div" className={`${selectCls} w-full`} value={roDiv} onChange={e => setRoDiv(e.target.value as CrocodialDivision)}>
-              {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
-            </select>
-          </Field>
-          {(() => {
-            const row = data.rollout.find(r => r.departmentId === roDept && r.division === roDiv);
-            return <button type="button" className={btn.primary} disabled={busy !== null || !roDept || !!row?.allowed}
-              onClick={() => void run(`ro-add`, () => crocodialApi.setRollout({ departmentId: roDept, division: roDiv, allowed: true }), `${(data.departments ?? []).find(d => d.id === roDept)?.name ?? 'The department'} ${divisionLabel(roDiv)} is allowed. Link a branch to it below; nothing is switched on yet.`)}>
-              {row?.allowed ? 'Already allowed' : row ? 'Allow again' : 'Allow Crocodial'}
-            </button>;
-          })()}
-        </div>
-      </Card> : null}
+      {isMd ? (
+        <section className={card}>
+          <div className="flex flex-wrap items-start justify-between gap-3 px-4 pt-5 pb-4 sm:px-6">
+            <div className="flex min-w-0 gap-3">
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600"><ShieldCheck className="h-[18px] w-[18px]" aria-hidden /></span>
+              <div className="min-w-0">
+                <h2 className="text-base font-semibold leading-6">1. Rollout</h2>
+                <p className="mt-0.5 text-[13px] text-slate-500">Only these departments and divisions may use Crocodial. Every other one is <b className="font-medium text-slate-700">not configured</b> and is never contacted. Allowing one only gives permission: nothing is linked or switched on by it.</p>
+              </div>
+            </div>
+          </div>
+          <div className="space-y-4 px-4 pb-6 sm:px-6">
+            <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200 text-sm" data-testid="croc-rollout">
+              {data.rollout.map(r => (
+                <li key={`${r.departmentId}-${r.division}`} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <span className="min-w-0 font-medium">{r.departmentName} · {divisionLabel(r.division)} {r.note ? <span className="text-[13px] font-normal text-slate-500">({r.note})</span> : null}</span>
+                  <span className="flex items-center gap-3">
+                    <Badge tone={r.allowed ? 'success' : 'neutral'}>{r.allowed ? 'Allowed' : 'Paused'}</Badge>
+                    <button type="button" className={r.allowed ? ui.btn.dangerSm : ui.btn.secondarySm} disabled={busy !== null}
+                      onClick={async () => { if (!r.allowed || await confirmAction({ title: `Pause Crocodial for ${r.departmentName} ${divisionLabel(r.division)}?`, description: `Its ${divisionLabel(r.division)} link is switched off and nobody's Crocodial data is shown or synced for it. Other divisions and branches are not touched. Nothing is deleted; you can allow it again.`, confirmLabel: 'Pause Crocodial', cancelLabel: 'Keep running', variant: 'destructive' })) void run(`ro-${r.departmentId}-${r.division}`, () => crocodialApi.setRollout({ departmentId: r.departmentId, division: r.division, allowed: !r.allowed })); }}>
+                      {r.allowed ? 'Pause' : 'Allow again'}
+                    </button>
+                  </span>
+                </li>
+              ))}
+              {!data.rollout.length ? <li className="px-4 py-3 text-[13px] text-slate-500">Nothing is allowed yet.</li> : null}
+            </ul>
+            <div className={`${ui.panel} grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_auto] items-end`} data-testid="croc-rollout-form">
+              <FormField label="CRM department" htmlFor="croc-ro-dept">
+                <select id="croc-ro-dept" className={ui.select} value={roDept} onChange={e => setRoDept(e.target.value)}>
+                  <option value="">Choose the department…</option>
+                  {(data.departments ?? []).map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </FormField>
+              <FormField label="Division" htmlFor="croc-ro-div">
+                <select id="croc-ro-div" className={ui.select} value={roDiv} onChange={e => setRoDiv(e.target.value as CrocodialDivision)}>
+                  {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}</option>)}
+                </select>
+              </FormField>
+              {(() => {
+                const row = data.rollout.find(r => r.departmentId === roDept && r.division === roDiv);
+                return <button type="button" className={ui.btn.primary} disabled={busy !== null || !roDept || !!row?.allowed}
+                  onClick={() => void run(`ro-add`, () => crocodialApi.setRollout({ departmentId: roDept, division: roDiv, allowed: true }), `${(data.departments ?? []).find(d => d.id === roDept)?.name ?? 'The department'} ${divisionLabel(roDiv)} is allowed. Link a branch to it below; nothing is switched on yet.`)}>
+                  {row?.allowed ? 'Already allowed' : row ? 'Allow again' : 'Allow Crocodial'}
+                </button>;
+              })()}
+            </div>
+          </div>
+        </section>
+      ) : null}
 
-      <Card className="p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2"><PlugZap className="w-4 h-4" aria-hidden /> {isMd ? '2. Connections' : 'Connections'}</h2>
-          {!adding ? <button type="button" className={btn.secondary} onClick={() => setAdding(true)}>{isMd ? 'Add connection' : 'Connect Crocodial'}</button> : null}
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="flex items-center gap-2 text-base font-semibold leading-6"><PlugZap className="h-[18px] w-[18px] text-slate-500" aria-hidden /> {isMd ? '2. Connections' : 'Connections'}</h2>
+            <p className="mt-0.5 text-[13px] text-slate-500">{isMd ? 'Each Crocodial account, the departments it serves, its people and its sync.' : 'Your Crocodial accounts, the departments they serve and their people.'}</p>
+          </div>
+          {!adding ? <button type="button" className={ui.btn.secondary} onClick={() => setAdding(true)}>{isMd ? 'Add connection' : 'Connect Crocodial'}</button> : null}
         </div>
-        {adding ? <ConnectionForm isMd={isMd} departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
-          onSaved={() => { setAdding(false); setFlash(isMd ? 'Connection added (switched off). Test it next.' : 'Connection added (switched off). Save its Crocodial key next.'); load(); }} onCancel={() => setAdding(false)} /> : null}
-        {!data.connections.length && !adding ? <p className="text-xs text-slate-500">{isMd ? 'No connection yet.' : 'No connection yet. Use “Connect Crocodial” to connect a department you run.'}</p> : null}
+        {adding ? <div className={`${card} p-4 sm:p-6`}><ConnectionForm isMd={isMd} departments={(data.departments ?? []).map(d => ({ id: d.id, name: d.name }))}
+          onSaved={() => { setAdding(false); setFlash(isMd ? 'Connection added (switched off). Test it next.' : 'Connection added (switched off). Save its Crocodial key next.'); load(); }} onCancel={() => setAdding(false)} /></div> : null}
+        {!data.connections.length && !adding ? (
+          <div className={`${card} flex flex-col items-center gap-2 px-6 py-10 text-center`}>
+            <span className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-600"><PlugZap className="h-5 w-5" aria-hidden /></span>
+            <p className="text-[13px] text-slate-500">{isMd ? 'No connection yet.' : 'No connection yet. Use “Connect Crocodial” to connect a department you run.'}</p>
+          </div>
+        ) : null}
         {data.connections.map(c => {
           const [hl, tone] = HEALTH[c.health] ?? HEALTH.ERROR;
           const t = tests[c.id];
@@ -410,123 +507,153 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
           const hiddenMappings = connMappings.length - connMappings.filter(inBranch).length;
           const branchUsers = sel && sel !== NO_BRANCH ? data.externalEmployees.filter(e => e.connectionId === c.id && !e.missingSince && e.branchIds.includes(Number(sel))) : [];
           const branchSync = connMappings.filter(m => m.status === 'APPROVED' && m.lastSyncAt && inBranch(m)).map(m => m.lastSyncAt as string).sort().pop() ?? null;
+          const accountUsers = data.externalEmployees.filter(e => e.connectionId === c.id && !e.missingSince);
+          const notLive = shownMappings.some(m => m.status === 'APPROVED' && !m.live);
+          const setFrom = (m: CrocodialMapping) => (from: string | null) => void run(`f-${m.id}`, () => crocodialApi.countMappingFrom(m.id, from),
+            from ? `${m.profileName}'s activity now counts from ${from}.` : `${m.profileName}'s past activity now counts.`);
+          const notLiveCallout = notLive ? (
+            <div className="mb-4 flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
+              <span><b className="font-semibold">Approved mappings are not in effect yet.</b> The connection or its department link is switched off, so nothing is counted for them until both are on.</span>
+            </div>
+          ) : null;
           return (
-            <div key={c.id} className="rounded-xl border border-slate-200 p-3 space-y-3 min-w-0" data-testid="croc-connection">
-              {editing === c.id ? <ConnectionForm initial={c} isMd={isMd} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} /> : (
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="text-sm min-w-0 break-words">
-                    <p className="font-semibold text-slate-900">{c.name} {c.externalAccountLabel ? <span className="text-slate-500 font-normal">· {c.externalAccountLabel}</span> : null}</p>
-                    {isMd && c.credentialRef ? <p className="text-xs text-slate-500 font-mono break-all">{c.credentialRef} {c.credentialConfigured ? <span className="text-emerald-700">(set on this server)</span> : <span className="text-amber-700">(not set on this server: see Connection health)</span>}</p> : null}
+            <article key={c.id} className={`${card} overflow-hidden`} data-testid="croc-connection">
+              {editing === c.id ? <div className="p-4 sm:p-6"><ConnectionForm initial={c} isMd={isMd} onSaved={() => { setEditing(null); load(); }} onCancel={() => setEditing(null)} /></div> : (
+                <div className="flex flex-wrap items-start gap-4 px-4 py-5 sm:px-6">
+                  <span className="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-blue-600 sm:grid"><PlugZap className="h-5 w-5" aria-hidden /></span>
+                  <div className="min-w-0 flex-1 basis-64 break-words">
+                    <h3 className="text-base font-semibold leading-6 text-slate-900">{c.name} {c.externalAccountLabel ? <span className="font-normal text-slate-500">· {c.externalAccountLabel}</span> : null}</h3>
+                    {isMd && c.credentialRef ? <p className="mt-1 text-xs text-slate-500"><span className="font-mono break-all">{c.credentialRef}</span> {c.credentialConfigured ? <span className="text-emerald-700">(set on this server)</span> : <span className="text-amber-700">(not set on this server: see Connection health)</span>}</p> : null}
                     {isMd ? (
-                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-slate-600">
+                      <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5 text-[13px] text-slate-500">
                         <p data-testid="croc-managed-by">Managed by: {c.managedBy?.length ? c.managedBy.map(m => m.name).join(', ') : 'Managing Director only'}</p>
                         <p data-testid="croc-key-source">Key: {c.keySource === 'DATABASE' ? `Stored (•••• ${c.keyLast4 ?? '????'})` : (c.keySource === 'SERVER_SETTING' || (!c.keySource && c.credentialRef)) ? 'Server setting' : 'No key'}</p>
                       </div>
                     ) : null}
-                    {mdOff && !isMd ? <p className="text-xs text-amber-800" role="status">{MD_OFF}</p> : null}
-                    {mdOff && isMd && !c.enabled ? <p className="text-xs text-slate-500">Switched off by you. A CEO cannot switch it back on.</p> : null}
-                    <p className="text-xs text-slate-500">Last test / sync: {when(c.lastAttemptAt)} · last success: {when(c.lastSuccessAt)}{c.timezone ? ` · ${c.timezone}` : ''}</p>
-                    {c.lastError ? <p className="text-xs text-rose-700">{c.health === 'NO_CREDENTIAL' && c.credentialConfigured ? `Recorded ${when(c.lastAttemptAt)} (this server has the token now; Test connection clears it): ` : ''}{c.lastError}</p> : null}
+                    {mdOff && !isMd ? <p className="mt-1 text-[13px] text-amber-800" role="status">{MD_OFF}</p> : null}
+                    {mdOff && isMd && !c.enabled ? <p className="mt-1 text-[13px] text-slate-500">Switched off by you. A CEO cannot switch it back on.</p> : null}
+                    <p className="mt-1 text-xs text-slate-500">Last test / sync: {when(c.lastAttemptAt)} · last success: {when(c.lastSuccessAt)}{c.timezone ? ` · ${c.timezone}` : ''}</p>
+                    {c.lastError ? <p className="mt-1 text-[13px] text-rose-700">{c.health === 'NO_CREDENTIAL' && c.credentialConfigured ? `Recorded ${when(c.lastAttemptAt)} (this server has the token now; Test connection clears it): ` : ''}{c.lastError}</p> : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <Pill tone={tone}>{hl}</Pill>
-                    <Pill tone={c.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{c.enabled ? 'On' : 'Off'}</Pill>
-                    <button type="button" className={btn.secondary} disabled={busy !== null} data-testid="croc-test"
+                    <Badge tone={tone}>{hl}</Badge>
+                    <Badge tone={c.enabled ? 'success' : 'neutral'}>{c.enabled ? 'On' : 'Off'}</Badge>
+                    <span className="mx-1 hidden h-5 w-px bg-slate-200 sm:block" aria-hidden />
+                    <button type="button" className={ui.btn.secondarySm} disabled={busy !== null} data-testid="croc-test"
                       onClick={() => void run(`t-${c.id}`, async () => { const r = await crocodialApi.testConnection(c.id); setTests(x => ({ ...x, [c.id]: r })); })}>
                       {busy === `t-${c.id}` ? 'Testing…' : 'Test connection'}
                     </button>
-                    {isMd || c.enabled || !mdOff ? <button type="button" className={btn.secondary} disabled={busy !== null}
+                    {isMd || c.enabled || !mdOff ? <button type="button" className={ui.btn.secondarySm} disabled={busy !== null}
                       onClick={() => void run(`e-${c.id}`, () => crocodialApi.saveConnection(isMd
                         ? { id: c.id, name: c.name, externalAccountLabel: c.externalAccountLabel, credentialRef: c.credentialRef ?? undefined, enabled: !c.enabled }
                         : { id: c.id, name: c.name, externalAccountLabel: c.externalAccountLabel, enabled: !c.enabled }), undefined, c.id)}>
-                      {c.enabled ? 'Switch off' : 'Switch on'}
+                      <Power className="h-3.5 w-3.5" aria-hidden />{c.enabled ? 'Switch off' : 'Switch on'}
                     </button> : null}
-                    <button type="button" className={btn.secondary} onClick={() => setEditing(c.id)}>Edit</button>
+                    <button type="button" className={ui.btn.ghostSm} onClick={() => setEditing(c.id)}><Pencil className="h-3.5 w-3.5" aria-hidden />Edit</button>
                   </div>
                 </div>
               )}
-              {cardError?.id === c.id ? <p className="text-xs text-rose-700" role="alert">{cardError.text}</p> : null}
-              <CrocodialKeyForm connectionId={c.id} keySource={c.keySource ?? (c.credentialRef ? 'SERVER_SETTING' : 'NONE')} keyLast4={c.keyLast4} health={c.health}
-                onSaved={text => { if (text) setFlash(text); load(); }} />
-              {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
-              {isMd ? <BranchPicker connectionId={c.id} branches={branchOpts} links={links} value={sel}
-                onChange={v => setBranchSel(x => ({ ...x, [c.id]: v }))} /> : null}
-              {t ? <p className={`text-xs ${t.ok ? 'text-emerald-800' : 'text-rose-700'}`} role="status" data-testid="croc-test-result">{t.ok ? <CheckCircle2 className="inline w-3.5 h-3.5" aria-hidden /> : <XCircle className="inline w-3.5 h-3.5" aria-hidden />} {t.message}</p> : null}
-
-              {isMd ? (<>
-              <BranchLinks data={data} connection={c} sel={sel} busy={busy} mdOffText={MD_OFF} run={run} />
-
-              <div className="space-y-2" data-testid="croc-people" data-branch={sel}>
-                <p className="text-xs font-bold text-slate-700">4. People{branchLabel ? <span className="font-normal text-slate-500"> · branch {branchLabel}</span> : null}</p>
-                {shownMappings.map(m => (
-                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm rounded-lg bg-slate-50 px-3 py-2" data-testid="croc-mapping">
-                    <span>
-                      <b>{m.profileName}</b> ↔ Crocodial “{m.externalName || '—'}” (id {m.externalEmployeeId}) · {m.departmentName} {divisionLabel(m.division)}
-                      {m.roleSnapshot.salesSubRole ? ` · ${m.roleSnapshot.salesSubRole}` : ''}
-                      {m.branchExternalId ? <span className="text-slate-500"> · branch {m.branchName ?? ''} (id {m.branchExternalId})</span> : null}
-                      {m.status === 'APPROVED' ? <span className="block text-xs text-slate-500" data-testid="croc-mapping-sync">Last successful sync: {m.lastSyncAt ? when(m.lastSyncAt) : 'not yet'}</span> : null}
-                      <span className="block text-xs text-slate-500">{m.status === 'APPROVED' ? `Approved by ${m.approvedByName ?? '—'} on ${when(m.approvedAt)} · ${m.live ? 'in effect' : 'not in effect (connection or department off)'}` : 'Waiting for approval'}</span>
-                      {m.status === 'APPROVED' ? (
-                        <CountFrom mapping={m} disabled={busy !== null}
-                          onSet={from => void run(`f-${m.id}`, () => crocodialApi.countMappingFrom(m.id, from),
-                            from ? `${m.profileName}'s activity now counts from ${from}.` : `${m.profileName}'s past activity now counts.`)} />
-                      ) : null}
-                    </span>
-                    <span className="flex gap-2">
-                      {m.status === 'PENDING' ? <button type="button" className={btn.green} disabled={busy !== null}
-                        onClick={async () => { if (await confirmAction({ title: `Approve this Crocodial mapping?`, description: `${m.profileName}'s Crocodial activity will come from this Crocodial user. Confirm in Crocodial that it really is them.`, details: [`CRM employee: ${m.profileName}`, `Crocodial user: ${m.externalName} (id ${m.externalEmployeeId})`, `${m.departmentName} ${divisionLabel(m.division)}`], confirmLabel: 'Approve mapping' })) void run(`a-${m.id}`, () => crocodialApi.approveMapping(m.id), `${m.profileName} approved.`); }}>Approve</button> : null}
-                      <button type="button" className={btn.danger} disabled={busy !== null}
-                        onClick={async () => { const reason = await promptInput({ title: m.status === 'PENDING' ? `Withdraw ${m.profileName}'s proposed mapping?` : `End ${m.profileName}'s Crocodial mapping?`, description: 'Activity before now stays theirs. Nothing new is counted for them after this.', label: 'Reason', multiline: true, maxLength: 500, confirmLabel: m.status === 'PENDING' ? 'Withdraw mapping' : 'End mapping', cancelLabel: 'Keep mapping', variant: 'destructive' }); if (reason !== null) void run(`r-${m.id}`, () => crocodialApi.revokeMapping(m.id, reason), 'Mapping ended.'); }}>
-                        {m.status === 'PENDING' ? 'Withdraw' : 'Revoke'}
-                      </button>
-                    </span>
-                  </div>
-                ))}
-                {!shownMappings.length ? <p className="text-xs text-slate-500">No people are mapped {branchLabel && !everyBranch ? 'in this branch' : 'on this connection'} yet.</p> : null}
-                {sel !== '' && hiddenMappings > 0 ? (
-                  <label className="flex items-center gap-1.5 text-xs text-slate-600">
-                    <input type="checkbox" className="accent-[#2F5BEA]" checked={everyBranch} onChange={e => setAllBranches(x => ({ ...x, [c.id]: e.target.checked }))} />
-                    Show people of every branch ({hiddenMappings} in other branches are hidden)
-                  </label>
-                ) : null}
-                {branchLinks.length ? (
-                  <div className="grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-2">
-                    {mapDepts.length > 1 ? (
-                      <Field label="Map people of" htmlFor={`croc-map-dept-${c.id}`}>
-                        <select id={`croc-map-dept-${c.id}`} className={`${selectCls} w-full`} value={mapDeptId} onChange={e => setMapSel(x => ({ ...x, [mapKey]: { dept: e.target.value } }))}>
-                          {mapDepts.map(d => <option key={d.departmentId} value={d.departmentId}>{d.departmentName}</option>)}
-                        </select>
-                      </Field>
-                    ) : null}
-                    <Field label="Division" htmlFor={`croc-map-div-${c.id}`}>
-                      <select id={`croc-map-div-${c.id}`} className={`${selectCls} w-full`} value={mapDivision} data-testid="croc-map-division"
-                        onChange={e => setMapSel(x => ({ ...x, [mapKey]: { dept: mapDeptId, division: e.target.value as CrocodialDivision } }))}>
-                        {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}{deptLinks.some(l => l.division === d.value) ? '' : ' (not linked to this branch)'}</option>)}
-                      </select>
-                    </Field>
-                  </div>
-                ) : null}
-                {mapLinkMd ? <MappingForm key={`${c.id}|${sel}|${mapLinkMd.id}`} data={data} connectionId={c.id} departmentId={mapLinkMd.departmentId} departmentName={mapLinkMd.departmentName} division={mapLinkMd.division}
-                    onSaved={text => { setFlash(text); load(); }} />
-                  : <p className="text-xs text-slate-500" data-testid="croc-map-blocked">{branchLinks.length
-                    ? `${divisionLabel(mapDivision)} is not linked to this branch for ${mapDepts.find(d => d.departmentId === mapDeptId)?.departmentName ?? 'this department'}. Link it in section 3 first.`
-                    : 'No CRM department is mapped to this branch. Map the branch to a department and division in section 3 first; people are mapped within it.'}</p>}
+              {isMd ? (
+                <div className="grid grid-cols-2 gap-px border-t border-slate-200 bg-slate-200 lg:grid-cols-4 [&>*]:bg-white">
+                  <Stat label="Crocodial users" value={accountUsers.length} sub={`· ${accountUsers.filter(e => e.mappingStatus === 'APPROVED').length} mapped`} />
+                  <Stat label="Branches" value={branches.length} />
+                  <Stat label="Departments linked" value={links.length} sub={`· ${links.filter(l => l.enabled).length} on`} />
+                  <Stat label="Last success" icon={c.lastSuccessAt ? <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" aria-hidden /> : null}
+                    value={<span className="text-[15px]">{c.lastSuccessAt ? new Date(c.lastSuccessAt).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : 'Not yet'}</span>} />
+                </div>
+              ) : null}
+              {cardError?.id === c.id || t ? (
+                <div className="space-y-2 px-4 pb-4 sm:px-6">
+                  {cardError?.id === c.id ? <p className="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-[13px] text-rose-700" role="alert"><XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />{cardError.text}</p> : null}
+                  {t ? <p className={`flex items-start gap-2 rounded-lg border px-4 py-3 text-[13px] ${t.ok ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-rose-200 bg-rose-50 text-rose-700'}`} role="status" data-testid="croc-test-result">{t.ok ? <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" aria-hidden /> : <XCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />} {t.message}</p> : null}
+                </div>
+              ) : null}
+              <div className="space-y-5 border-t border-slate-200 px-4 py-5 sm:px-6">
+                <CrocodialKeyForm connectionId={c.id} keySource={c.keySource ?? (c.credentialRef ? 'SERVER_SETTING' : 'NONE')} keyLast4={c.keyLast4} health={c.health}
+                  onSaved={text => { if (text) setFlash(text); load(); }} />
+                {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
               </div>
 
+              {isMd ? (<>
+              <div className="space-y-3 border-t border-slate-200 bg-slate-50/70 px-4 py-5 sm:px-6">
+                <p className="flex items-center gap-2 text-[13px] font-medium text-slate-700"><GitBranch className="h-4 w-4 text-slate-500" aria-hidden /> Working on a Crocodial branch</p>
+                <BranchPicker connectionId={c.id} branches={branchOpts} links={links} value={sel}
+                  onChange={v => setBranchSel(x => ({ ...x, [c.id]: v }))} />
+                {sel ? (
+                  <p className="text-[13px] text-slate-600" data-testid="croc-branch-sync">
+                    {sel === NO_BRANCH ? 'Links not tied to a branch' : <>Branch <b className="font-semibold text-slate-900">{branchLabel}</b>: {branchUsers.length} users · {branchUsers.filter(e => e.mappingStatus === 'APPROVED').length} mapped · {branchUsers.filter(e => e.mappingStatus === 'PENDING').length} waiting for approval</>}
+                    {branchLinks.length ? ` · ${branchLinks.map(l => `${linkName(l)} ${l.enabled ? 'on' : 'off'}`).join(', ')}` : ' · no department mapped'}.
+                    {' '}Last successful sync of its mapped people: {branchSync ? when(branchSync) : 'not yet'}.
+                    {!c.enabled ? ' This connection is switched off: nothing is synced until you switch it on.' : ''}
+                    <span className="mt-1 block text-xs text-slate-500">Choosing a branch never starts a sync and changes nothing; it only selects what steps 3 to 5 show.</span>
+                  </p>
+                ) : null}
+              </div>
+
+              <BranchLinks data={data} connection={c} sel={sel} busy={busy} mdOffText={MD_OFF} run={run} />
+
+              <Step n={4} title="Employee mapping" testId="croc-people" branch={sel}
+                hint={<>Each Crocodial user is mapped to one CRM employee and approved here.{branchLabel ? <> Branch {branchLabel}.</> : null}</>}
+                action={sel !== '' && hiddenMappings > 0 ? (
+                  <label className="flex items-center gap-2 text-[13px] text-slate-600">
+                    <input type="checkbox" className="h-4 w-4 rounded accent-blue-600" checked={everyBranch} onChange={e => setAllBranches(x => ({ ...x, [c.id]: e.target.checked }))} />
+                    Show people of every branch ({hiddenMappings} in other branches are hidden)
+                  </label>
+                ) : null}>
+                {notLiveCallout}
+                <div className="space-y-3">
+                  {shownMappings.map(m => <MappingCard key={m.id} m={m} {...mappingProps} withDivision onCountFrom={setFrom(m)} />)}
+                  {!shownMappings.length ? (
+                    <div className="flex items-center gap-3 rounded-lg border border-dashed border-slate-300 px-4 py-4 text-[13px] text-slate-500">
+                      <Users className="h-4 w-4 shrink-0" aria-hidden />No people are mapped {branchLabel && !everyBranch ? 'in this branch' : 'on this connection'} yet.
+                    </div>
+                  ) : null}
+                </div>
+                <div className={`${ui.panel} mt-5 space-y-3`}>
+                  <p className="text-[13px] font-semibold text-slate-900">Propose a new mapping</p>
+                  {branchLinks.length ? (
+                    <div className="grid gap-3 grid-cols-[minmax(0,1fr)] md:grid-cols-3">
+                      {mapDepts.length > 1 ? (
+                        <FormField label="Map people of" htmlFor={`croc-map-dept-${c.id}`}>
+                          <select id={`croc-map-dept-${c.id}`} className={ui.select} value={mapDeptId} onChange={e => setMapSel(x => ({ ...x, [mapKey]: { dept: e.target.value } }))}>
+                            {mapDepts.map(d => <option key={d.departmentId} value={d.departmentId}>{d.departmentName}</option>)}
+                          </select>
+                        </FormField>
+                      ) : null}
+                      <FormField label="Division" htmlFor={`croc-map-div-${c.id}`}>
+                        <select id={`croc-map-div-${c.id}`} className={ui.select} value={mapDivision} data-testid="croc-map-division"
+                          onChange={e => setMapSel(x => ({ ...x, [mapKey]: { dept: mapDeptId, division: e.target.value as CrocodialDivision } }))}>
+                          {DIVISION_OPTIONS.map(d => <option key={d.value} value={d.value}>{d.label}{deptLinks.some(l => l.division === d.value) ? '' : ' (not linked to this branch)'}</option>)}
+                        </select>
+                      </FormField>
+                    </div>
+                  ) : null}
+                  {mapLinkMd ? <MappingForm key={`${c.id}|${sel}|${mapLinkMd.id}`} data={data} connectionId={c.id} departmentId={mapLinkMd.departmentId} departmentName={mapLinkMd.departmentName} division={mapLinkMd.division}
+                      onSaved={text => { setFlash(text); load(); }} />
+                    : <Hint testId="croc-map-blocked" icon={<Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />}>{branchLinks.length
+                      ? `${divisionLabel(mapDivision)} is not linked to this branch for ${mapDepts.find(d => d.departmentId === mapDeptId)?.departmentName ?? 'this department'}. Link it in section 3 first.`
+                      : 'No CRM department is mapped to this branch. Map the branch to a department and division in section 3 first; people are mapped within it.'}</Hint>}
+                </div>
+              </Step>
+
               </>) : (<>
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-700">{isMd ? '3. ' : ''}Departments this connection serves</p>
+              <Step title="Departments this connection serves" hint="Each Sales department you run, linked to this Crocodial account and switched on separately.">
+                <div className="space-y-2">
                 {allowed.map(r => {
                   const l = links.find(x => x.departmentId === r.departmentId && x.division === 'SALES');
                   const linkMdOff = !!l?.mdDisabledAt;
                   return (
-                    <div key={r.departmentId} className="flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="croc-link">
-                      <span className="min-w-0">{r.departmentName} · Sales {l ? <Pill tone={l.enabled ? 'bg-emerald-50 text-emerald-800' : 'bg-slate-100 text-slate-700'}>{l.enabled ? `On · ${l.stage === 'PILOT' ? 'pilot' : 'production'}` : 'Linked, off'}</Pill> : <Pill tone="bg-slate-100 text-slate-700">Not linked</Pill>}
-                        {linkMdOff && !l?.enabled && !isMd ? <span className="block text-xs text-amber-800">{MD_OFF}</span> : null}
-                        {linkMdOff && !l?.enabled && isMd ? <span className="block text-xs text-slate-500">Switched off by you</span> : null}</span>
+                    <div key={r.departmentId} className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 px-4 py-3 text-sm" data-testid="croc-link">
+                      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-500"><Building2 className="h-4 w-4" aria-hidden /></span>
+                      <span className="min-w-0 flex-1 basis-48">
+                        <span className="flex flex-wrap items-center gap-2 font-medium">{r.departmentName} · Sales {l ? linkBadge(l) : <Badge tone="neutral">Not linked</Badge>}</span>
+                        {linkMdOff && !l?.enabled && !isMd ? <span className="mt-0.5 block text-[13px] text-amber-800">{MD_OFF}</span> : null}
+                        {linkMdOff && !l?.enabled && isMd ? <span className="mt-0.5 block text-[13px] text-slate-500">Switched off by you</span> : null}
+                      </span>
                       {l && branches.length > 0 ? (
-                        <label className="text-xs text-slate-600 flex items-center gap-1.5">Crocodial branch
-                          <select className={selectCls} aria-label={`Crocodial branch of ${r.departmentName} Sales`} value={l.branchExternalId ?? ''} disabled={busy !== null}
+                        <label className="flex items-center gap-2 text-[13px] text-slate-600">Crocodial branch
+                          <select className={`${ui.select} w-auto`} aria-label={`Crocodial branch of ${r.departmentName} Sales`} value={l.branchExternalId ?? ''} disabled={busy !== null}
                             onChange={e => { const v = e.target.value ? Number(e.target.value) : null; void run(`b-${l.id}`, async () => {
                               const res = await crocodialApi.setDepartmentLinkBranch(l.id, v);
                               const outside = res.mappedOutsideBranch.length ? ` Check ${res.mappedOutsideBranch.map(x => x.externalName ?? 'a mapping').join(', ')}: mapped from another branch.` : '';
@@ -537,85 +664,65 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                           </select>
                         </label>
                       ) : null}
-                      {isMd || !linkMdOff || l?.enabled ? <button type="button" className={btn.secondary} disabled={busy !== null}
+                      {isMd || !linkMdOff || l?.enabled ? <button type="button" className={l ? ui.btn.secondarySm : ui.btn.primary.replace('h-9 px-3.5 text-[13px]', 'h-8 px-3 text-xs')} disabled={busy !== null}
                         onClick={() => void run(`l-${c.id}-${r.departmentId}`, () => crocodialApi.saveDepartmentLink({ connectionId: c.id, departmentId: r.departmentId, division: 'SALES', enabled: l ? !l.enabled : false, stage: l?.stage ?? 'PILOT' }), undefined, c.id)}>
                         {!l ? 'Link (stays off)' : l.enabled ? 'Switch off' : 'Switch on'}
                       </button> : null}
                     </div>
                   );
                 })}
-              </div>
+                </div>
+              </Step>
 
-              <div className="space-y-2">
-                <p className="text-xs font-bold text-slate-700">{isMd ? '4. ' : ''}People</p>
-                {data.mappings.filter(m => m.connectionId === c.id && m.status !== 'REVOKED').map(m => (
-                  <div key={m.id} className="flex flex-wrap items-center justify-between gap-2 text-sm rounded-lg bg-slate-50 px-3 py-2" data-testid="croc-mapping">
-                    <span>
-                      <b>{m.profileName}</b> ↔ Crocodial “{m.externalName || '—'}” (id {m.externalEmployeeId}) · {m.departmentName} {divisionLabel(m.division)}
-                      {m.roleSnapshot.salesSubRole ? ` · ${m.roleSnapshot.salesSubRole}` : ''}
-                      {m.branchExternalId ? <span className="text-slate-500"> · branch {m.branchName ?? ''} (id {m.branchExternalId})</span> : null}
-                      {m.status === 'APPROVED' ? <span className="block text-xs text-slate-500" data-testid="croc-mapping-sync">Last successful sync: {m.lastSyncAt ? when(m.lastSyncAt) : 'not yet'}</span> : null}
-                      <span className="block text-xs text-slate-500">{m.status === 'APPROVED' ? `Approved by ${m.approvedByName ?? '—'} on ${when(m.approvedAt)} · ${m.live ? 'in effect' : 'not in effect (connection or department off)'}` : 'Waiting for approval'}</span>
-                      {m.status === 'APPROVED' ? (
-                        <CountFrom mapping={m} disabled={busy !== null}
-                          onSet={from => void run(`f-${m.id}`, () => crocodialApi.countMappingFrom(m.id, from),
-                            from ? `${m.profileName}'s activity now counts from ${from}.` : `${m.profileName}'s past activity now counts.`)} />
-                      ) : null}
-                    </span>
-                    <span className="flex gap-2">
-                      {m.status === 'PENDING' ? <button type="button" className={btn.green} disabled={busy !== null}
-                        onClick={async () => { if (await confirmAction({ title: `Approve this Crocodial mapping?`, description: `${m.profileName}'s Crocodial activity will come from this Crocodial user. Confirm in Crocodial that it really is them.`, details: [`CRM employee: ${m.profileName}`, `Crocodial user: ${m.externalName} (id ${m.externalEmployeeId})`], confirmLabel: 'Approve mapping' })) void run(`a-${m.id}`, () => crocodialApi.approveMapping(m.id), `${m.profileName} approved.`); }}>Approve</button> : null}
-                      <button type="button" className={btn.danger} disabled={busy !== null}
-                        onClick={async () => { const reason = await promptInput({ title: m.status === 'PENDING' ? `Withdraw ${m.profileName}'s proposed mapping?` : `End ${m.profileName}'s Crocodial mapping?`, description: 'Activity before now stays theirs. Nothing new is counted for them after this.', label: 'Reason', multiline: true, maxLength: 500, confirmLabel: m.status === 'PENDING' ? 'Withdraw mapping' : 'End mapping', cancelLabel: 'Keep mapping', variant: 'destructive' }); if (reason !== null) void run(`r-${m.id}`, () => crocodialApi.revokeMapping(m.id, reason), 'Mapping ended.'); }}>
-                        {m.status === 'PENDING' ? 'Withdraw' : 'Revoke'}
-                      </button>
-                    </span>
-                  </div>
-                ))}
-                {salesLinks.length > 1 ? (
-                  <Field label="Map people of" htmlFor={`croc-map-dept-${c.id}`}>
-                    <select id={`croc-map-dept-${c.id}`} className={`${selectCls} w-full`} value={mapLink.departmentId} onChange={e => setMapDept(x => ({ ...x, [c.id]: e.target.value }))}>
-                      {salesLinks.map(l => <option key={l.departmentId} value={l.departmentId}>{l.departmentName} Sales</option>)}
-                    </select>
-                  </Field>
-                ) : null}
-                {mapLink ? <MappingForm key={mapLink.departmentId} data={data} connectionId={c.id} departmentId={mapLink.departmentId} departmentName={mapLink.departmentName} division="SALES" onSaved={text => { setFlash(text); load(); }} />
-                  : <p className="text-xs text-slate-500">Link a department first; people are mapped within it.</p>}
-              </div>
+              <Step title="People" hint="Each Crocodial user is mapped to one CRM employee and approved here. Only approved mappings are counted.">
+                {notLiveCallout}
+                <div className="space-y-3">
+                  {connMappings.map(m => <MappingCard key={m.id} m={m} {...mappingProps} onCountFrom={setFrom(m)} />)}
+                </div>
+                <div className={`${ui.panel} mt-5 space-y-3`}>
+                  <p className="text-[13px] font-semibold text-slate-900">Propose a new mapping</p>
+                  {salesLinks.length > 1 ? (
+                    <FormField label="Map people of" htmlFor={`croc-map-dept-${c.id}`} className="md:max-w-sm">
+                      <select id={`croc-map-dept-${c.id}`} className={ui.select} value={mapLink.departmentId} onChange={e => setMapDept(x => ({ ...x, [c.id]: e.target.value }))}>
+                        {salesLinks.map(l => <option key={l.departmentId} value={l.departmentId}>{l.departmentName} Sales</option>)}
+                      </select>
+                    </FormField>
+                  ) : null}
+                  {mapLink ? <MappingForm key={mapLink.departmentId} data={data} connectionId={c.id} departmentId={mapLink.departmentId} departmentName={mapLink.departmentName} division="SALES" onSaved={text => { setFlash(text); load(); }} />
+                    : <Hint icon={<Info className="mt-0.5 h-4 w-4 shrink-0 text-slate-400" aria-hidden />}>Link a department first; people are mapped within it.</Hint>}
+                </div>
+              </Step>
 
               </>)}
 
-              {isMd && sel ? (
-                <p className="text-xs text-slate-600 rounded-lg bg-slate-50 px-3 py-2" data-testid="croc-branch-sync">
-                  {sel === NO_BRANCH ? 'Links not tied to a branch' : <>Branch <b>{branchLabel}</b>: {branchUsers.length} users · {branchUsers.filter(e => e.mappingStatus === 'APPROVED').length} mapped · {branchUsers.filter(e => e.mappingStatus === 'PENDING').length} waiting for approval</>}
-                  {branchLinks.length ? ` · ${branchLinks.map(l => `${linkName(l)} ${l.enabled ? 'on' : 'off'}`).join(', ')}` : ' · no department mapped'}.
-                  {' '}Last successful sync of its mapped people: {branchSync ? when(branchSync) : 'not yet'}.
-                  {!c.enabled ? ' This connection is switched off: nothing is synced until you switch it on.' : ''}
-                  {' '}Choosing a branch never starts a sync. Sync now reads the whole account (read-only) and counts only people with an approved mapping; everyone else stays unattributed.
-                </p>
-              ) : null}
               <SyncPanel status={sync.find(s => s.connectionId === c.id)} busy={busy === `s-${c.id}`}
                 onSync={() => void run(`s-${c.id}`, async () => {
                   const r = await crocodialApi.syncNow(c.id);
                   const rs = r.connections[0]?.resources ?? [];
                   setFlash(rs.length ? `Sync: ${rs.map(x => `${RESOURCE_LABEL[x.resource]} ${x.outcome === 'DONE' ? `${x.rows} rows` : x.outcome === 'PARTIAL' ? 'continues on the next run' : x.outcome.toLowerCase()}`).join(' · ')}.` : (r.connections[0]?.error ?? r.note ?? 'Nothing to sync.'));
                 })} />
-              <CrocodialLeadPipeline connectionId={c.id} />
-            </div>
+              <div className="border-t border-slate-200 px-4 py-5 sm:px-6 empty:hidden"><CrocodialLeadPipeline connectionId={c.id} /></div>
+              <div className="border-t border-slate-200 px-4 py-5 sm:px-6"><CrocodialDemoReadyPanel connectionId={c.id} /></div>
+            </article>
           );
         })}
-      </Card>
+      </div>
 
-      <Card className="p-4 space-y-2">
-        <h2 className="text-sm font-bold text-slate-900">History</h2>
-        {!data.audit.length ? <p className="text-xs text-slate-500">No changes yet.</p> : (
-          <Paged items={data.audit} noun="changes">{rows => (
-          <ul className="text-xs divide-y divide-slate-100" data-testid="croc-audit">
-            {rows.map((a, i) => <li key={i} className="py-1.5"><span className="text-slate-500">{when(a.at)}</span> · {a.action === 'CROCODIAL_MAPPING_COUNT_FROM_SET' ? 'activity start date changed' : a.action.replace(/^CROCODIAL_/, '').replace(/_/g, ' ').toLowerCase()} · {a.actorName ?? 'system'}</li>)}
-          </ul>
-          )}</Paged>
-        )}
-      </Card>
+      <section className={card}>
+        <div className="flex items-center gap-2 px-4 pt-5 pb-3 sm:px-6">
+          <History className="h-[18px] w-[18px] text-slate-500" aria-hidden />
+          <h2 className="text-base font-semibold leading-6">History</h2>
+        </div>
+        <div className="px-4 pb-5 sm:px-6">
+          {!data.audit.length ? <p className="text-[13px] text-slate-500">No changes yet.</p> : (
+            <Paged items={data.audit} noun="changes">{rows => (
+            <ul className="divide-y divide-slate-200 text-[13px]" data-testid="croc-audit">
+              {rows.map((a, i) => <li key={i} className="flex flex-wrap gap-x-2 py-2.5"><span className="w-40 shrink-0 tabular-nums text-slate-500">{when(a.at)}</span><span className="min-w-0">{a.action === 'CROCODIAL_MAPPING_COUNT_FROM_SET' ? 'activity start date changed' : a.action.replace(/^CROCODIAL_/, '').replace(/_/g, ' ').toLowerCase()} · {a.actorName ?? 'system'}</span></li>)}
+            </ul>
+            )}</Paged>
+          )}
+        </div>
+      </section>
     </div>
   );
 };

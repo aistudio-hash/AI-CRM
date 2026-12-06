@@ -36,3 +36,5 @@ public/ocr/
 .dev.vars
 .dev.vars.*
 .perf-api.tmp
+
+research-worker/src/generated/

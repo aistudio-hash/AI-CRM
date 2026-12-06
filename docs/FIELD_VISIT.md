@@ -125,3 +125,68 @@ Tests: `supabase/tests/field_visit_tracking_test.sql` (database: tracking, every
 `supabase/tests/field_visit_tracking.test.ts` (unit: throttling, Live/Stale/Offline, photo fill rules),
 `supabase/tests/ui_field_visit.test.mjs` (browser: real OCR, corrections, review, one save, geolocation granted/moving/offline/stopped/
 refused, the board, the dropdowns), and the matching API block in `api_integration.test.ts`.
+
+## One visit in progress, and the proof of a visit (SALES-009, SALES-006; migration 20270404000100)
+
+**One active visit per employee.** An employee can have only one visit `IN_PROGRESS`. `field_visit_start` takes a per-employee lock and refuses a second
+start with `CONFLICT: You already have a visit in progress (<lead>). Complete or cancel it before starting another.` (HTTP 409); two requests arriving
+together are handled one after the other, so exactly one starts. A partial unique index `lead_visits_one_in_progress (employee_id) where status = 'IN_PROGRESS'`
+backs it up in the database. The index is created only when no employee already has two visits in progress (the script prints a notice instead and the
+function still refuses a second start; fix the extra visits and run the script again). Starting the visit that is already in progress (refresh, double
+click) returns it. Scheduled, completed, follow-up and cancelled visits never block a start; cancelling the visit in progress frees the employee.
+
+**Proof before completing.** `field_visit_complete` refuses to close a visit unless it has (1) its location and (2) at least one stored photo. A visit
+without them stays `IN_PROGRESS` (the draft). The existing location mechanism is kept: the device position taken when the visit starts (`gps_captured`,
+`checkin_*`, the same data the live tracking builds on), still stored as "captured by the device", never "verified". A visit started without a position
+can get one later with `field_visit_record_location` (`POST /field-visits/:id/location {latitude, longitude, accuracyMeters?}`). That position is kept in
+its own columns (`proof_lat`, `proof_lng`, `proof_accuracy_m`, `proof_at`, shown as `locationAddedAt` / `locationAddedLat` / `locationAddedLng`) and is shown as
+"Location added during the visit (not at check-in)". It is **not** a check-in position: `gps_captured` stays false, so the Sales incentive for a completed visit,
+which pays only when `gps_captured` is true (`private.lead_visits_incentives`), is unchanged. The first position is never overwritten and the change is audited
+(`FIELD_VISIT_LOCATION_ADDED`). Visits completed before this change are not touched.
+
+**The photo.** `lead_visit_photos` (private bucket `field-visit-photos`, PNG / JPEG / WebP, up to 5 MB, up to 5 per visit, only while the visit is in
+progress, only the employee of the visit). Same steps as the other private files: `POST /field-visits/:id/photos {fileName, mimeType, sizeBytes}` books it
+and returns a signed upload; the browser uploads; `POST /field-visits/photos/:id/complete` checks the stored object (exists, size, real image content);
+`POST /field-visits/photos/:id/abort`. `GET /field-visits/photos/:id/url` returns a link that works for 2 minutes, for the employee and the people who may
+see that employee's work (`private.can_view_owner`); every opening is audited (`FIELD_VISIT_PHOTO_VIEWED`). The visit JSON has `photos: [{id, name, size, createdAt}]`.
+An upload that never finished is not counted.
+
+Screen: **Record the visit outcome** has a "Proof of the visit (required)" block: *Add my location* (when it is missing) and *Upload a photo*. Save is refused
+with a plain message until both are there; the database checks again.
+
+To roll back: re-create `field_visit_start`, `field_visit_complete` and `private.lead_visit_json` from migrations 20261203000100 / 20261228000100 and drop the index.
+Tests: `supabase/tests/field_visit_proof_test.sql`, the updated `field_visit_test.sql`, `field_visit_tracking_test.sql`, the field visit block of `api_integration.test.ts`
+(including two parallel starts) and `supabase/tests/e2e/field-visit.e2e.mjs`.
+
+Rollout: run the migration, then deploy the screen. The screen asks for the proof only when the visit comes with a `photos` list (that is, after the migration), so a
+screen deployed first behaves as before. Once the migration has run, visits already in progress need a photo (and a location) before they can be completed, so run it
+when people are not mid-visit, or tell them. `supabase/run_this_sales_field_visits.sql` is an old stand-alone copy of the first Field Visit migration: running it again
+would put back the old `field_visit_start` / `field_visit_complete`; do not run it after this migration.
+
+## Quick field lead capture and CEO assignment (migration `20270412000100`, project 2 of the dashboard simplification)
+
+Design: `docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md`.
+
+* **Who:** a Sales Executive or Business Associate (Field visits › Add lead, and the phone tab "Add lead"). Telecallers keep their own Add
+  Lead dialog. The full Add Lead form stays in Sales pipeline.
+* **What it needs:** customer name, business name, mobile number, and a photo of the visiting card or the shop banner (camera or
+  gallery, PNG / JPEG / WebP, at most 5 MB, stored in the private `field-visit-photos` bucket under `leads/<uploader>/`, opened only with a
+  short-lived signed link; every look is audited as `FIELD_LEAD_PHOTO_VIEWED`). The location is read when the form opens; if the phone
+  refuses or has no fix the lead still saves, marked "location not available" with the reason. "More details" (closed): WhatsApp,
+  interested service, business category, address, e-mail, notes. "Fill from photo" reads the photo on the phone (as Scan shop board)
+  and fills only empty fields.
+* **What it does:** `public.field_lead_quick_create` makes the lead with source "Field visit" (the browser cannot choose it), creator,
+  department and team from the signed-in person, and puts it in the Pending Assignment queue. One request id per open form: a retry or
+  a double tap returns the same lead (`existing: true`). A quick lead may have no service: `move_customer_to_potential` now asks for one
+  before Potential (every lead had one before, so nothing that worked stops working).
+* **Leads I added** (Field visits tab, Sales Executives and Business Associates): `public.field_lead_my_added`, with Waiting / Assigned /
+  All, who it was assigned to, and the photo.
+* **Sales CEO:** Lead assignment › Field leads waiting, the same queue as the Department Head, for the Sales departments they run
+  (`private.field_lead_covers`); they assign to an active Telecaller of the lead's department. Field-lead notifications still go to
+  Department Heads only.
+* **API:** `POST /field-visits/lead-photos`, `POST /field-visits/lead-photos/:id/complete`, `POST /field-visits/lead-photos/:id/abort`,
+  `POST /field-visits/quick-leads`, `GET /field-visits/my-added-leads`, `GET /field-visits/quick-leads/:leadId/photo-url`.
+* **Before the migration is run:** the quick form's photo step answers with an error (the form says so and nothing is saved); Leads I
+  added shows its error banner; the CEO's queue says "Not available". Run the migration before this reaches people.
+* **Tests:** `supabase/tests/field_lead_quick_test.sql`, the "quick field lead" block of `api_integration.test.ts`,
+  `ui_quick_lead.test.mjs`, `ba_nav.test.ts`, `sales_head_nav.test.ts`.

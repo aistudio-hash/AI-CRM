@@ -10,6 +10,7 @@ import { teamLeadApi, type SalesTlAssignee } from '../../lib/teamLead';
 import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../feedback/AppFeedback';
 import { Dialog, ErrorBanner } from '../team-member/pipeline/shared';
+import { useLatestRequest } from '../../lib/latestRequest';
 
 const PAGE_SIZE = 20;
 type Tab = PipelineStage | 'WITH_ACCOUNTS';
@@ -35,7 +36,7 @@ export const TeamCustomers: React.FC = () => {
   const [rows, setRows] = useState<PipelineCustomer[] | null>(null);
   const [total, setTotal] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  // Assign Lead (20270403000200): the database's list for a Sales Team Lead (Myself first). Without it (an older database) there is no Assign column.
+  // Assign Lead (20270416000200): the database's list for a Sales Team Lead (Myself first). Without it (an older database) there is no Assign column.
   const [assignees, setAssignees] = useState<SalesTlAssignee[] | null>(null);
   const [assigning, setAssigning] = useState<PipelineCustomer | null>(null);
   const loadAssignees = useCallback(() => {
@@ -51,20 +52,25 @@ export const TeamCustomers: React.FC = () => {
     return () => clearTimeout(t);
   }, [typed]);
 
+  const latest = useLatestRequest();
   const load = useCallback(() => {
+    // only the newest request may fill the list: an older answer that arrives late is dropped
+    const isCurrent = latest();
     setRows(null);
     pipelineApi.list({ stage: stage === 'WITH_ACCOUNTS' ? 'LEAD' : stage, accounts: stage === 'WITH_ACCOUNTS' ? 'WITH_ACCOUNTS' : undefined, page, pageSize: PAGE_SIZE, search: search || undefined }).then(
       r => {
+        if (!isCurrent()) return;
         setRows(r.items);
         setTotal(r.total);
         setError(null);
       },
       e => {
+        if (!isCurrent()) return;
         setError(errorMessage(e));
         setRows([]);
       }
     );
-  }, [stage, page, search]);
+  }, [stage, page, search, latest]);
   useEffect(load, [load]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

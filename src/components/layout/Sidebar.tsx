@@ -7,9 +7,11 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { SalesLeadsSubNav } from '../departments/wabastore/superadmin/SalesLeadsSubNav';
 import { closeMenu, useMenu } from './menuState';
-import { CollapsibleGroupLabel, DocumentationLink, SidebarToggle, groupNavItems } from './shell';
+import { CollapsibleGroupLabel, DocumentationLink, SidebarToggle, groupNavItems, navStyles } from './shell';
 import { useCollapsedSections } from './sidebarSections';
 import { CHAT_NAV, useChatNavBadge } from '../chat/ChatRoute';
+import { HR_SECTIONS, hrPhoneTabs } from './hrNav';
+import { MobileTabBar } from './MobileTabBar';
 
 /** HR > Employee Letters: one entry per letter, each opening the letters page on that letter. */
 const HR_LETTER_NAV = [
@@ -425,7 +427,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
-  const navSections = groupNavItems(navItems, [
+  // HR (project 4, the approved proposal): People, Recruitment, Letters, Reports and Help (hrNav.ts); other departments as before
+  const navSections = key === 'hr' ? groupNavItems(navItems, HR_SECTIONS) : groupNavItems(navItems, [
     { ids: navItems.slice(0, topCount).map(i => i.id) },
     { label: 'Work', ids: navItems.slice(topCount).map(i => i.id).filter(id => !TEAM_IDS.includes(id) && !LETTER_IDS.includes(id) && !REPORT_IDS.includes(id)) },
     ...(REPORT_IDS.length ? [{ label: 'Reports', ids: REPORT_IDS }] : []),
@@ -439,7 +442,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   return (
     <>
-    {open && <div className="fixed inset-0 top-16 bg-slate-900/35 z-30 lg:hidden" onClick={closeMenu} aria-hidden="true" />}
+    {open && <div className="fixed inset-0 top-16 bg-navy-950/45 z-30 lg:hidden" onClick={closeMenu} aria-hidden="true" />}
     <aside
       id="app-sidebar"
       // a drawer under the header on small screens (any button inside closes it, except ones that only expand a group)
@@ -447,7 +450,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         const b = (e.target as HTMLElement).closest('button');
         if (b && !b.hasAttribute('aria-expanded')) closeMenu();
       }}
-      className={`fixed lg:sticky top-16 left-0 z-40 w-[264px] max-w-[85vw] bg-white border-r border-slate-200 flex flex-col justify-between h-[calc(100vh-4rem)] shrink-0 transition-transform ${
+      className={`fixed lg:sticky top-16 left-0 z-40 w-[264px] max-w-[85vw] ${navStyles.panel} flex flex-col justify-between h-[calc(100vh-4rem)] shrink-0 transition-transform ${
         open ? 'translate-x-0 shadow-xl' : '-translate-x-full'
       } ${collapsed ? 'lg:hidden' : 'lg:translate-x-0'}`}
       aria-label="Department navigation"
@@ -457,7 +460,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       {/* the menu fills the column and scrolls on its own, so the last entries are never hidden behind the documentation link */}
       <div className="flex-1 min-h-0 p-3.5 space-y-4 overflow-y-auto overscroll-contain">
         <div className="flex items-center justify-between gap-2 pl-1">
-          <span className="text-sm font-extrabold text-slate-900 truncate">{deptTitle}</span>
+          <span className="text-sm font-extrabold text-white tracking-tight truncate">{deptTitle}</span>
           <SidebarToggle />
         </div>
 
@@ -465,13 +468,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {onNavigateHome && (
           <button
             onClick={onNavigateHome}
-            className="w-full py-2.5 px-3 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-900 text-sm font-semibold flex items-center justify-between transition-colors group"
+            className="w-full py-2.5 px-3 rounded-xl bg-white/[0.06] hover:bg-white/[0.1] border border-white/10 text-white text-sm font-semibold flex items-center justify-between transition-colors group"
           >
             <span className="flex items-center gap-2">
-              <ArrowLeft className="w-4 h-4 text-blue-600 group-hover:-translate-x-0.5 transition-transform" />
+              <ArrowLeft className="w-4 h-4 text-cyan-300 group-hover:-translate-x-0.5 transition-transform" />
               <span>Department Hub</span>
             </span>
-            <span className="text-[11px] text-slate-500 font-bold">10 Units</span>
+            <span className="text-[11px] text-navy-300 font-bold">10 Units</span>
           </button>
         )}
 
@@ -479,20 +482,22 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <div className="space-y-0.5">
           {/* the department's name is already the sidebar's title; only a sub-department is named again */}
           {subDept && (
-            <div className="px-2.5 pb-1.5 text-[11px] text-slate-500 uppercase tracking-[0.08em] font-bold">
+            <div className={navStyles.label}>
               {`${deptTitle} (${subDept})`}
             </div>
           )}
 
           {navSections.map(section => {
-          const sectionId = `nav-section-${(section.label || 'top').toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
+          // an unlabelled section is named by its first entry: HR has two (the shared top entries, then the Dashboard)
+          const sectionKey = section.label || `top-${section.items[0]?.id ?? ''}`;
+          const sectionId = `nav-section-${sectionKey.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`;
           const holdsActive = section.items.some(i => i.id === activeTab);
           const sectionOpen = !sections.enabled || !section.label || holdsActive || !sections.isCollapsed(section.label);
           return (
-          <div key={section.label || 'top'} className="space-y-0.5">
+          <div key={sectionKey} className="space-y-0.5">
           {section.label && (sections.enabled
             ? <div className="pt-4 flex flex-col"><CollapsibleGroupLabel label={section.label} open={sectionOpen} onToggle={() => sections.toggle(section.label!)} controls={sectionId} /></div>
-            : <div className="px-2.5 pt-4 pb-1.5 text-[11px] text-slate-500 uppercase tracking-[0.08em] font-bold">{section.label}</div>)}
+            : <div className={`pt-4 ${navStyles.label}`}>{section.label}</div>)}
           {sectionOpen && <div id={sectionId} className="space-y-0.5">
           {section.items.map(item => {
             const Icon = item.icon;
@@ -506,20 +511,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <button
                 onClick={() => onSelectTab(item.id)}
                 aria-current={highlighted ? 'page' : undefined}
-                className={`w-full min-h-[40px] px-2.5 py-2 rounded-[9px] flex items-center justify-between gap-2 text-left text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300 ${
-                  highlighted ? 'bg-blue-50 text-blue-700 font-semibold shadow-[inset_3px_0_0_0_#2563eb]' : 'text-slate-700 font-medium hover:text-slate-900 hover:bg-slate-100/70'
-                }`}
+                className={`${navStyles.item(highlighted)} min-h-[40px] !py-2 justify-between gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-300`}
               >
                 <div className="flex items-center gap-[11px] min-w-0">
-                  <Icon className={`w-[18px] h-[18px] shrink-0 ${highlighted ? 'text-blue-600' : 'text-slate-500'}`} strokeWidth={1.9} />
+                  <Icon className={navStyles.icon(highlighted)} strokeWidth={1.9} />
                   <span className="truncate">{item.label}</span>
                 </div>
 
                 {item.id === 'chat' && chatUnread > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold">{chatUnread}</span>
+                  <span className={navStyles.badge}>{chatUnread}</span>
                 )}
                 {isNotif && unreadCount > 0 && (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 text-[11px] font-bold">
+                  <span className={navStyles.badge}>
                     {unreadCount}
                   </span>
                 )}
@@ -536,11 +539,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       </div>
 
-      <div className="p-3.5 pt-2 border-t border-slate-100">
+      <div className={`p-3.5 pt-2 border-t ${navStyles.divider}`}>
         <DocumentationLink />
       </div>
 
     </aside>
+    {/* HR's five phone tabs (outside the aside: its transform would carry a fixed bar with it) */}
+    {key === 'hr' && <MobileTabBar tabs={hrPhoneTabs(activeTab, navItems.map(i => i.id))} onSelect={id => onSelectTab(id as ActiveTab)} />}
     </>
   );
 };

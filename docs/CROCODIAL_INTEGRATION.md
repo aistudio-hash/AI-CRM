@@ -917,3 +917,92 @@ Account → Branch → Division are dependent: each level offers only what fits 
 - **Pause.** Rollout → **Pause**. This switches the department link off. Nobody's data is shown or synced, and nothing is deleted.
 - **Stop calling Crocodial.** Switch the connection off, or remove the server setting. The connection then reports "token setting missing".
 - **Database.** The migration only adds tables and functions. No existing table, function or data is changed.
+
+## Admin page layout (no migration)
+
+The Super Admin > Crocodial Integration page was redesigned for readability. Nothing it does, reads or writes changed: every action, check,
+confirmation, permission and database call is the same, and the CEO's page keeps the same reduced set of sections. What moved:
+
+- **Each connection is one card.** Its header holds the name, account, managed-by and key lines, the health and On/Off badges and the
+  *Test connection*, *Switch on/off* and *Edit* actions. On the Managing Director's page a row of figures follows: Crocodial users (and how
+  many are mapped), branches, departments linked (and how many are on) and the last success.
+- **Working on a Crocodial branch** is a band above the steps: the branch search and picker, and the branch's own figures. Choosing a branch
+  still only selects what steps 3 to 5 show.
+- **3. Department mapping** (was *3. Departments this connection serves*): one row per linked department with its status badge and switch,
+  and a separate *Link a department to this branch* panel (*Link (stays off)*).
+- **4. Employee mapping** (was *4. People*): one card per person with the CRM employee and the Crocodial user side by side, a status badge
+  (*Approved · In effect*, *Approved · Not in effect* or *Pending*) and *Approve* / *Withdraw* / *Revoke*. An approved mapping's footer holds
+  *Counting activity from*, *Count all past activity*, the date choice and the last successful sync. When approved mappings are not in effect,
+  one notice above the list says why. *Propose a new mapping* is its own panel, with an empty state when every user of the branch is mapped.
+- **5. Synchronization** (was *5. Sync (read-only)*): *Sync now* in the step's header, a table with right-aligned row counts and a state
+  badge per dataset (*Up to date*, *Running*, *First read in progress*, *Failed* with the error), then *Stored* and *Not attributed* side by side.
+
+The styles are local to the Crocodial pages (`src/components/crocodial/ui.tsx`); the app's shared buttons and inputs are unchanged.
+
+## Sync schedule, account order and the calls list (migrations `20270407000100`, `20270407000200`)
+
+From the December 2026 architecture audit (`docs/architecture/ARCHITECTURE_AUDIT.md`, CROC-01 to CROC-03, DB-01, DB-02).
+
+- **The hourly sync is hourly.** `croc_sync_due` skips a connection synced within the interval it is given. The server passed the whole
+  setting (60 minutes), but a run stamps its connection a few seconds *after* its tick, so at the next tick the stamp was a few seconds
+  younger than an hour and the connection was "not due yet": every second tick was skipped. The server now passes the setting less half a
+  5-minute tick (`dueInterval` in `server/crocodial/sync.ts`: 3,450 seconds for the default). To see the real gaps on a database: block 17
+  of `supabase/maintenance/performance_diagnostics.sql`.
+- **Two accounts at a time, oldest sync first.** A scheduled run read the accounts one after another, in the order they were created,
+  inside one time budget; with five accounts the last ones were the ones cut off. Each account has its own token and its own rows, so a
+  run now reads two side by side (`CONNECTION_CONCURRENCY`), and `croc_sync_due` returns never-synced accounts first, then the one whose
+  last run is oldest. One account failing still never stops the others.
+- **A Refresh never starts the full re-read.** The weekly full re-read rewrites every stored row of an account. It was started by any
+  read of a single connection, which included an employee's *Sync My Data* / *Sync My Team*; it is now started only by the Super Admin's
+  **Sync now**, as this document always said.
+- **A lead's calls have their index.** Two earlier migrations meant to replace `crocodial_ext_calls_lead` with (connection, lead, call
+  time newest first) but reused the existing index's name with `create index if not exists`, so nothing changed. The index now exists as
+  `crocodial_ext_calls_lead_recent`; the old one is dropped.
+- **The calls list is faster and answers exactly as before.** When a request does not filter or sort by the lead (tag, stage, Crocodial
+  status, linked / unlinked), `croc_calls_search` reads the calls per person through the existing index, counts and sorts them on their
+  own, and looks up the lead, link, customer and tag for the rows of the page only. On 2,000,000 calls (scratch database): a Team
+  Member's list 459 → 54 ms, the Super Admin's 30-day list 1,502 → 414 ms (`docs/architecture/PERFORMANCE_BASELINE.md` §3.1). The total
+  stays exact. `supabase/tests/crocodial_calls_fast_path_test.sql` compares the new function with the previous one for 1,232 requests.
+
+Both migrations are safe to run twice and touch no data. The code works before they are run (the order of accounts is then the old
+one, and the calls list the old speed). To go back: re-run `croc_sync_due` from `20270307000100` and `croc_calls_search` from
+`20270402000100`.
+
+## Sync status no longer slows down with the number of calls (migration `20270408000100`)
+
+`croc_sync_status` (the Super Admin's *Synchronization* step: *Stored* and *Not attributed*) asked for every stored call, follow-up and lead
+whether its Crocodial user had a mapping in effect at that time, with one small query per record. On 2,000,000 calls (scratch database)
+the page took 102 seconds; a signed-in request is cancelled after 8, so the page would have stopped opening at roughly 150,000 calls. The
+same rule is now applied to all records at once: 2.2 seconds on the same data, the same JSON
+(`supabase/tests/crocodial_sync_status_fast_test.sql` compares it with the previous function). Safe to run twice, no data touched. To
+go back: re-run `croc_sync_status` from `20270115000200`.
+
+## Demo Ready → Business Associate hand-over (migration `20270413000100`, project 3 of the dashboard simplification)
+
+Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.md`. **Built switched off.**
+
+* **Where:** Crocodial Integration › an account › "Demo Ready → Business Associate". It is visible to the Managing Director and to a CEO
+  who runs every department of the account (`private.croc_can_manage`, the same rule as the status mapping).
+* **Off** is the default: nothing is recorded. **Preview** records each change into a Demo Ready status, with what would happen.
+  **On** hands over the changes seen after it was switched on. Changing the mode to Preview or On sets a new switch-on time. Every
+  change is audited as `CROCODIAL_DEMO_READY_SET`.
+* **What counts as a change:** a trigger on `crocodial_ext_leads` records a row in `crocodial_status_transitions` when the status
+  changes **into** one of the chosen statuses. Matching is trimmed and case-insensitive. A lead first seen already in Demo Ready counts
+  only when Crocodial changed it after the switch-on time.
+* **What does not count:** the backlog, re-mapping a status, switching lead import, the weekly full re-read, a change of letter case.
+* **Acting on it:** after each sync's reconciliation, the sync calls `croc_demo_ready_process` (service role) for the account:
+  * The CRM lead is found through the LINKED Crocodial link. Without a link, the change waits and is retried every 15 minutes; after 3
+    days it is closed as "No CRM lead".
+  * The lead must still be a lead, and its owner must be a Telecaller.
+  * Preview records which Business Associate would get it.
+  * On calls the existing `private.ba_sync_lead(lead, temperature, true)`. This gives one hand-over per lead, marked Demo required,
+    with a notification; it is audited as `CROCODIAL_DEMO_READY_HANDOVER`.
+  * A change seen in Preview is never acted on later. A change still waiting when the hand-over is switched Off is closed as "Switched off".
+* **Not changed:** the Business Associate books the demo with their own Schedule Demo, as today. A lead that Crocodial later moves
+  out of Demo Ready keeps its hand-over.
+* **Before the migration is run:** the sync's call fails quietly (`demoReady.error` in the run summary) and the panel cannot load.
+* **Tests:**
+  * `supabase/tests/croc_demo_ready_test.sql` (39 checks)
+  * the "Demo Ready" block in `crocodial_sync.test.ts`
+  * the "Crocodial Demo Ready" block of `api_integration.test.ts`
+  * `ui_demo_ready.test.mjs`

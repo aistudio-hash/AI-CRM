@@ -13,7 +13,15 @@ export const STAGE_STYLE: Record<BaStage, string> = {
   QUOTATION_PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
   DEMO_SCHEDULED: 'bg-violet-50 text-violet-700 ring-violet-200',
   SCOPE_PENDING: 'bg-orange-50 text-orange-800 ring-orange-200',
-  COMPLETED: 'bg-emerald-50 text-emerald-700 ring-emerald-200'
+  COMPLETED: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  CONTACTED: 'bg-blue-50 text-blue-700 ring-blue-200',
+  DEMO_PROPOSED: 'bg-violet-50 text-violet-700 ring-violet-200',
+  DEMO_COMPLETED: 'bg-teal-50 text-teal-700 ring-teal-200',
+  FOLLOW_UP_PENDING: 'bg-amber-50 text-amber-800 ring-amber-200',
+  QUOTATION_SENT: 'bg-cyan-50 text-cyan-800 ring-cyan-200',
+  NEGOTIATION: 'bg-orange-50 text-orange-800 ring-orange-200',
+  CONVERSION_SUBMITTED: 'bg-lime-50 text-lime-800 ring-lime-200',
+  LOST: 'bg-slate-100 text-slate-600 ring-slate-200'
 };
 export const StageBadge: React.FC<{ stage: BaStage }> = ({ stage }) => (
   <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset ${STAGE_STYLE[stage]}`}>{BA_STAGE_LABELS[stage]}</span>

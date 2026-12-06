@@ -26,7 +26,7 @@ const built = await build({
 const bundle = built.outputFiles[0].text;
 
 const PEOPLE = [
-  // Assign to Myself (20270403000200): the database lists the signed-in head first as "Myself"
+  // Assign to Myself (20270416000200): the database lists the signed-in head first as "Myself"
   { id: 'me', name: 'Kiran Self', team: null, teamId: null, role: 'Myself', kind: 'SELF', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 5, departmentId: 'd1', department: 'M Pillar' },
   { id: 'h1', name: 'Asha Head', team: null, teamId: null, role: 'Department Head', kind: 'DEPARTMENT_HEAD', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 4, departmentId: 'd1', department: 'M Pillar' },
   { id: 'h2', name: 'Bala Head', team: null, teamId: null, role: 'Department Head', kind: 'DEPARTMENT_HEAD', subRole: null, mode: 'LEADS', openContacts: 0, openLeads: 0, departmentId: 'd2', department: 'Whatsbox' },

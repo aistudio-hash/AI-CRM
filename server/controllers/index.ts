@@ -221,6 +221,8 @@ export const crocodialController = {
   leadImportSet: (async ctx => ok(await svc(ctx).crocodial.leadImportSet(ctx.params.id, ctx.req.body))) as Handler,
   statusMappingSet: (async ctx => ok(await svc(ctx).crocodial.statusMappingSet(ctx.params.id, ctx.req.body))) as Handler,
   reconcileNow: (async ctx => ok(await svc(ctx).crocodial.reconcileNow(ctx.params.id))) as Handler,
+  demoReady: (async ctx => ok(await svc(ctx).crocodial.demoReady(ctx.params.id))) as Handler,
+  demoReadySet: (async ctx => ok(await svc(ctx).crocodial.demoReadySet(ctx.params.id, ctx.req.body))) as Handler,
   leadActivity: (async ctx => ok(await svc(ctx).crocodial.leadActivity(ctx.params.id))) as Handler,
   teamLeads: (async ctx => ok(await svc(ctx).crocodial.teamLeads(ctx.req.query))) as Handler,
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
@@ -277,7 +279,7 @@ export const meetingsController = {
   saveBookingLink: (async ctx => ok(await svc(ctx).meetings.saveBookingLink(ctx.req.body))) as Handler,
   setDelegates: (async ctx => ok(await svc(ctx).meetings.setDelegates(ctx.req.body))) as Handler,
   googleStatus: (async ctx => ok(await svc(ctx).meetings.googleStatus())) as Handler,
-  googleConnect: (async ctx => ok(svc(ctx).meetings.googleConnect(ctx.actor))) as Handler,
+  googleConnect: (async ctx => { const { url, cookie } = svc(ctx).meetings.googleConnect(ctx.actor); return { ...ok({ url }), setCookie: cookie }; }) as Handler,
   googleDisconnect: (async ctx => ok(await svc(ctx).meetings.googleDisconnect(ctx.actor))) as Handler,
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200)
   summary: (async ctx => ok(await svc(ctx).meetings.summary(ctx.params.id))) as Handler,
@@ -321,7 +323,17 @@ export const bugsController = {
   addUpdate: (async ctx => ok(await svc(ctx).bugs.addUpdate(ctx.params.id, ctx.req.body), 201)) as Handler,
   comment: (async ctx => ok(await svc(ctx).bugs.comment(ctx.params.id, ctx.req.body), 201)) as Handler,
   team: (async ctx => ok(await svc(ctx).bugs.team())) as Handler,
-  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler
+  setTeam: (async ctx => ok(await svc(ctx).bugs.setTeam(ctx.req.body))) as Handler,
+  // 20270414000600: the applications for the form; triage and duplicates (the lead)
+  projects: (async ctx => ok(await svc(ctx).bugs.projects())) as Handler,
+  triage: (async ctx => ok(await svc(ctx).bugs.triage(ctx.params.id, ctx.req.body))) as Handler,
+  markDuplicate: (async ctx => ok(await svc(ctx).bugs.markDuplicate(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000700: the tasks that do the work
+  linkTask: (async ctx => ok(await svc(ctx).bugs.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  unlinkTask: (async ctx => ok(await svc(ctx).bugs.unlinkTask(ctx.params.id, ctx.params.taskId))) as Handler,
+  createTask: (async ctx => ok(await svc(ctx).bugs.createTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  slaSettings: (async ctx => ok(await svc(ctx).bugs.slaSettings())) as Handler,
+  saveSlaSettings: (async ctx => ok(await svc(ctx).bugs.saveSlaSettings(ctx.req.body))) as Handler
 };
 
 // Company Notice Board (20270131000200): everyone reads; the database decides who publishes, edits and archives
@@ -385,6 +397,14 @@ export const ticketFilesController = {
 };
 
 /** Support Recharges (20270228000200): Panel and Message recharges with a payment screenshot; the database decides who sees and changes what. */
+export const paymentProofsController = {
+  list: (async ctx => ok(await svc(ctx).paymentProofs.list(ctx.params.id))) as Handler,
+  beginUpload: (async ctx => ok(await svc(ctx).paymentProofs.beginUpload(ctx.params.id, ctx.req.body), 201)) as Handler,
+  completeUpload: (async ctx => ok(await svc(ctx).paymentProofs.completeUpload(ctx.params.id))) as Handler,
+  abortUpload: (async ctx => ok(await svc(ctx).paymentProofs.abortUpload(ctx.params.id))) as Handler,
+  fileUrl: (async ctx => ok(await svc(ctx).paymentProofs.fileUrl(ctx.params.id, ctx.req.query))) as Handler
+};
+
 export const supportRechargesController = {
   list: (async ctx => ok(await svc(ctx).supportRecharges.list(ctx.req.query))) as Handler,
   get: (async ctx => ok(await svc(ctx).supportRecharges.get(ctx.params.id))) as Handler,
@@ -761,7 +781,6 @@ export const pipelineController = {
     return ok(null);
   }) as Handler,
   backOut: (async ctx => ok(await svc(ctx).pipeline.backOut(ctx.params.id, ctx.req.body))) as Handler,
-  startOnboarding: (async ctx => ok(await svc(ctx).pipeline.startOnboarding(ctx.params.id, ctx.req.body))) as Handler,
   updateOnboarding: (async ctx => ok(await svc(ctx).pipeline.updateOnboarding(ctx.params.id, ctx.req.body))) as Handler,
   accountsConfirmations: (async ctx => ok(await svc(ctx).pipeline.accountsConfirmations(ctx.req.query))) as Handler,
   conversations: (async ctx => ok(await svc(ctx).pipeline.conversations(ctx.params.id))) as Handler,
@@ -952,6 +971,7 @@ export const generatedInvoiceController = {
   deliver: (async ctx => ok(await svc(ctx).generatedInvoices.deliver(ctx.params.id, ctx.req.body))) as Handler,
   /** "Generate invoice" on a verified payment (also the retry when the automatic one could not be made). Failures are answered as errors. */
   invoiceForPayment: (async ctx => ok(await svc(ctx).generatedInvoices.invoiceForPayment(ctx.params.paymentId, ctx.req.body))) as Handler,
+  invoiceForPayments: (async ctx => ok(await svc(ctx).generatedInvoices.invoiceForPayments(ctx.req.body))) as Handler,
   paymentInvoiceBilling: (async ctx => ok(await svc(ctx).generatedInvoices.paymentInvoiceBilling(ctx.params.paymentId))) as Handler,
   cancel: (async ctx => ok(await svc(ctx).generatedInvoices.cancelInvoice(ctx.params.id, ctx.req.body))) as Handler,
   file: (async ctx => ok(await svc(ctx).generatedInvoices.fileUrl(ctx.params.id, ctx.req.query))) as Handler,
@@ -1017,6 +1037,11 @@ export const fieldVisitController = {
   update: (async ctx => ok(await svc(ctx).fieldVisit.update(ctx.params.id, ctx.req.body))) as Handler,
   start: (async ctx => ok(await svc(ctx).fieldVisit.start(ctx.params.id, ctx.req.body))) as Handler,
   complete: (async ctx => ok(await svc(ctx).fieldVisit.complete(ctx.params.id, ctx.req.body))) as Handler,
+  recordLocation: (async ctx => ok(await svc(ctx).fieldVisit.recordLocation(ctx.params.id, ctx.req.body))) as Handler,
+  photoBegin: (async ctx => ok(await svc(ctx).fieldVisit.photoBegin(ctx.params.id, ctx.req.body), 201)) as Handler,
+  photoComplete: (async ctx => ok(await svc(ctx).fieldVisit.photoComplete(ctx.params.id))) as Handler,
+  photoAbort: (async ctx => ok(await svc(ctx).fieldVisit.photoAbort(ctx.params.id))) as Handler,
+  photoUrl: (async ctx => ok(await svc(ctx).fieldVisit.photoUrl(ctx.params.id, ctx.req.query))) as Handler,
   cancel: (async ctx => ok(await svc(ctx).fieldVisit.cancel(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).fieldVisit.assignees())) as Handler,
   assign: (async ctx => ok(await svc(ctx).fieldVisit.assign(ctx.req.body), 201)) as Handler,
@@ -1029,7 +1054,14 @@ export const fieldVisitController = {
   trackingTrail: (async ctx => ok(await svc(ctx).fieldVisit.trackingTrail(ctx.params.id))) as Handler,
   leadQueue: (async ctx => ok(await svc(ctx).fieldVisit.leadQueue(ctx.req.query))) as Handler,
   leadTelecallers: (async ctx => ok(await svc(ctx).fieldVisit.leadTelecallers(ctx.params.leadId))) as Handler,
-  leadAssign: (async ctx => ok(await svc(ctx).fieldVisit.leadAssign(ctx.params.leadId, ctx.req.body))) as Handler
+  leadAssign: (async ctx => ok(await svc(ctx).fieldVisit.leadAssign(ctx.params.leadId, ctx.req.body))) as Handler,
+  // quick field lead capture (20270412000100)
+  leadPhotoBegin: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoBegin(ctx.req.body), 201)) as Handler,
+  leadPhotoComplete: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoComplete(ctx.params.id))) as Handler,
+  leadPhotoAbort: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoAbort(ctx.params.id))) as Handler,
+  leadPhotoUrl: (async ctx => ok(await svc(ctx).fieldVisit.leadPhotoUrl(ctx.params.leadId))) as Handler,
+  quickLead: (async ctx => ok(await svc(ctx).fieldVisit.quickLead(ctx.req.body), 201)) as Handler,
+  myAddedLeads: (async ctx => ok(await svc(ctx).fieldVisit.myAddedLeads(ctx.req.query))) as Handler
 };
 
 export const salesHeadController = {
@@ -1072,10 +1104,12 @@ export const businessAssociateController = {
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
+  heldBySalesExecutives: (async ctx => ok(await svc(ctx).ba.heldBySalesExecutives())) as Handler,
   contacts: (async ctx => ok(await svc(ctx).ba.contacts(ctx.req.query))) as Handler,
   contact: (async ctx => ok(await svc(ctx).ba.contact(ctx.params.id))) as Handler,
   updateContact: (async ctx => ok(await svc(ctx).ba.updateContact(ctx.params.id, ctx.req.body))) as Handler,
   addNote: (async ctx => ok(await svc(ctx).ba.addNote(ctx.params.id, ctx.req.body), 201)) as Handler,
+  logContact: (async ctx => ok(await svc(ctx).ba.logContact(ctx.params.id, ctx.req.body))) as Handler,
   prices: (async ctx => ok(await svc(ctx).ba.prices())) as Handler,
   savePrice: (async ctx => ok(await svc(ctx).ba.savePrice(ctx.params.code, ctx.req.body))) as Handler,
   quotations: (async ctx => ok(await svc(ctx).ba.quotations(ctx.req.query))) as Handler,
@@ -1098,6 +1132,14 @@ export const businessAssociateController = {
   aiScope: (async ctx => ok(await svc(ctx).ba.aiScope(ctx.params.id, ctx.req.body))) as Handler,
   research: (async ctx => ok(await svc(ctx).ba.research(ctx.params.id))) as Handler,
   runResearch: (async ctx => ok(await svc(ctx).ba.runResearch(ctx.params.id, ctx.req.body))) as Handler,
+  digitalProfile: (async ctx => ok(await svc(ctx).ba.digitalProfile(ctx.params.id))) as Handler,
+  runDigitalProfile: (async ctx => ok(await svc(ctx).ba.runDigitalProfile(ctx.params.id, ctx.req.body))) as Handler,
+  researchStatus: (async ctx => ok(await svc(ctx).ba.researchStatus(ctx.params.id))) as Handler,
+  requestResearch: (async ctx => ok(await svc(ctx).ba.requestResearch(ctx.params.id))) as Handler,
+  retryResearch: (async ctx => ok(await svc(ctx).ba.retryResearch(ctx.params.id))) as Handler,
+  cancelResearch: (async ctx => ok(await svc(ctx).ba.cancelResearch(ctx.params.id))) as Handler,
+  researchPitch: (async ctx => ok(await svc(ctx).ba.researchPitch(ctx.params.id))) as Handler,
+  saveResearchPitch: (async ctx => ok(await svc(ctx).ba.saveResearchPitch(ctx.params.id, ctx.req.body))) as Handler,
   reviewScope: (async ctx => ok(await svc(ctx).ba.reviewScope(ctx.params.id))) as Handler,
   finalizeScope: (async ctx => ok(await svc(ctx).ba.finalizeScope(ctx.params.id))) as Handler,
   scopeFile: (async ctx => ok(await svc(ctx).ba.scopeFileUrl(ctx.params.id, ctx.req.query))) as Handler,
@@ -1290,6 +1332,7 @@ export const aiDesignStudioController = {
 // ---- AI Studio ----
 export const aiStudioController = {
   overview: (async ctx => ok(await svc(ctx).aiStudio.overview())) as Handler,
+  home: (async ctx => ok(await svc(ctx).aiStudio.home())) as Handler,
   people: (async ctx => ok(await svc(ctx).aiStudio.people())) as Handler,
   assignLead: (async ctx => ok(await svc(ctx).aiStudio.assignLead(ctx.req.body))) as Handler,
   setLead: (async ctx => ok(await svc(ctx).aiStudio.setLead(ctx.params.id, ctx.req.body))) as Handler,
@@ -1302,6 +1345,73 @@ export const aiStudioController = {
   task: (async ctx => ok(await svc(ctx).aiStudio.task(ctx.params.id))) as Handler,
   assignTask: (async ctx => ok(await svc(ctx).aiStudio.assignTask(ctx.req.body), 201)) as Handler,
   editTask: (async ctx => ok(await svc(ctx).aiStudio.editTask(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000200: the structured fields, a task by its ID, the project's code and details
+  saveTaskDetails: (async ctx => ok(await svc(ctx).aiStudio.saveTaskDetails(ctx.params.id, ctx.req.body))) as Handler,
+  resolveTask: (async ctx => ok(await svc(ctx).aiStudio.resolveTask(ctx.params.ref))) as Handler,
+  saveProjectDetails: (async ctx => ok(await svc(ctx).aiStudio.saveProjectDetails(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000300: stages, reassigning, the rules per task type
+  moveTask: (async ctx => ok(await svc(ctx).aiStudio.moveTask(ctx.params.id, ctx.req.body))) as Handler,
+  reassignTask: (async ctx => ok(await svc(ctx).aiStudio.reassignTask(ctx.params.id, ctx.req.body))) as Handler,
+  typeRules: (async ctx => ok(await svc(ctx).aiStudio.typeRules())) as Handler,
+  saveTypeRule: (async ctx => ok(await svc(ctx).aiStudio.saveTypeRule(ctx.params.type, ctx.req.body))) as Handler,
+  addTaskPerson: (async ctx => ok(await svc(ctx).aiStudio.addTaskPerson(ctx.params.id, ctx.req.body))) as Handler,
+  removeTaskPerson: (async ctx => ok(await svc(ctx).aiStudio.removeTaskPerson(ctx.params.id, ctx.params.profileId, ctx.params.role))) as Handler,
+  addChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.addChecklistItem(ctx.params.id, ctx.req.body), 201)) as Handler,
+  setChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.setChecklistItem(ctx.params.itemId, ctx.req.body))) as Handler,
+  removeChecklistItem: (async ctx => ok(await svc(ctx).aiStudio.removeChecklistItem(ctx.params.itemId))) as Handler,
+  raiseBlocker: (async ctx => ok(await svc(ctx).aiStudio.raiseBlocker(ctx.params.id, ctx.req.body))) as Handler,
+  resolveBlocker: (async ctx => ok(await svc(ctx).aiStudio.resolveBlocker(ctx.params.blockerId, ctx.req.body))) as Handler,
+  addTaskNote: (async ctx => ok(await svc(ctx).aiStudio.addTaskNote(ctx.params.id, ctx.req.body))) as Handler,
+  tasksHelping: (async ctx => ok(await svc(ctx).aiStudio.tasksHelping())) as Handler,
+  // 20270414000500: dependencies and subtasks
+  linkTask: (async ctx => ok(await svc(ctx).aiStudio.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  unlinkTask: (async ctx => ok(await svc(ctx).aiStudio.unlinkTask(ctx.params.linkId))) as Handler,
+  createSubtask: (async ctx => ok(await svc(ctx).aiStudio.createSubtask(ctx.params.id, ctx.req.body), 201)) as Handler,
+  taskTickets: (async ctx => ok(await svc(ctx).aiStudio.taskTickets(ctx.params.id))) as Handler,
+  setTaskParent: (async ctx => ok(await svc(ctx).aiStudio.setTaskParent(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270414000900: milestones and sprints
+  plan: (async ctx => ok(await svc(ctx).aiStudio.plan(ctx.params.id))) as Handler,
+  // 20270414001000: the project board
+  board: (async ctx => ok(await svc(ctx).aiStudio.board(ctx.params.id, ctx.req.query))) as Handler,
+  // 20270414001100: workload and capacity
+  workload: (async ctx => ok(await svc(ctx).aiStudio.workload(ctx.req.query))) as Handler,
+  saveWorkloadSettings: (async ctx => ok(await svc(ctx).aiStudio.saveWorkloadSettings(ctx.req.body))) as Handler,
+  // 20270414001200: the backlog without an assignee
+  addBacklog: (async ctx => { const r = await svc(ctx).aiStudio.addBacklog(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  assignBacklog: (async ctx => ok(await svc(ctx).aiStudio.assignBacklog(ctx.params.id, ctx.req.body))) as Handler,
+  taskReviews: (async ctx => ok(await svc(ctx).aiStudio.taskReviews(ctx.params.id))) as Handler,
+  submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
+  // 20270414001600: the QA decision, the completion and the definition of done
+  taskSignoff: (async ctx => ok(await svc(ctx).aiStudio.taskSignoff(ctx.params.id))) as Handler,
+  decideQa: (async ctx => { const r = await svc(ctx).aiStudio.decideQa(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  requestCompletion: (async ctx => { const r = await svc(ctx).aiStudio.requestCompletion(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  decideCompletion: (async ctx => ok(await svc(ctx).aiStudio.decideCompletion(ctx.params.reviewId, ctx.req.body))) as Handler,
+  taskTests: (async ctx => ok(await svc(ctx).aiStudio.taskTests(ctx.params.id))) as Handler,
+  addTestCase: (async ctx => { const r = await svc(ctx).aiStudio.addTestCase(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  updateTestCase: (async ctx => ok(await svc(ctx).aiStudio.updateTestCase(ctx.params.caseId, ctx.req.body))) as Handler,
+  removeTestCase: (async ctx => ok(await svc(ctx).aiStudio.removeTestCase(ctx.params.caseId, ctx.req.body))) as Handler,
+  testCasesFromTemplate: (async ctx => ok(await svc(ctx).aiStudio.testCasesFromTemplate(ctx.params.id, ctx.req.body))) as Handler,
+  testCasesFromCriteria: (async ctx => ok(await svc(ctx).aiStudio.testCasesFromCriteria(ctx.params.id))) as Handler,
+  recordTestRun: (async ctx => { const r = await svc(ctx).aiStudio.recordTestRun(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  testTemplates: (async ctx => ok(await svc(ctx).aiStudio.testTemplates())) as Handler,
+  // 20270414001500: evidence files of a test result
+  testEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.list(ctx.params.id))) as Handler,
+  beginEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.beginUpload(ctx.params.runId, ctx.req.body), 201)) as Handler,
+  completeEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.completeUpload(ctx.params.fileId))) as Handler,
+  abortEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.abortUpload(ctx.params.fileId))) as Handler,
+  evidenceUrl: (async ctx => ok(await svc(ctx).aiStudioEvidence.fileUrl(ctx.params.fileId, ctx.req.query))) as Handler,
+  createTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.createTestTemplate(ctx.req.body), 201)) as Handler,
+  updateTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.updateTestTemplate(ctx.params.templateId, ctx.req.body))) as Handler,
+  createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,
+  updateMilestone: (async ctx => ok(await svc(ctx).aiStudio.updateMilestone(ctx.params.milestoneId, ctx.req.body))) as Handler,
+  setMilestoneStatus: (async ctx => ok(await svc(ctx).aiStudio.setMilestoneStatus(ctx.params.milestoneId, ctx.req.body))) as Handler,
+  createSprint: (async ctx => ok(await svc(ctx).aiStudio.createSprint(ctx.params.id, ctx.req.body), 201)) as Handler,
+  updateSprint: (async ctx => ok(await svc(ctx).aiStudio.updateSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  startSprint: (async ctx => ok(await svc(ctx).aiStudio.startSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  closeSprint: (async ctx => ok(await svc(ctx).aiStudio.closeSprint(ctx.params.sprintId, ctx.req.body))) as Handler,
+  taskPlan: (async ctx => ok(await svc(ctx).aiStudio.taskPlan(ctx.params.id))) as Handler,
+  setTaskPlan: (async ctx => ok(await svc(ctx).aiStudio.setTaskPlan(ctx.params.id, ctx.req.body))) as Handler,
   deleteTask: (async ctx => ok(await svc(ctx).aiStudio.deleteTask(ctx.params.id))) as Handler,
   updateTask: (async ctx => ok(await svc(ctx).aiStudio.updateTask(ctx.params.id, ctx.req.body))) as Handler,
   reportContext: (async ctx => ok(await svc(ctx).aiStudio.reportContext())) as Handler,

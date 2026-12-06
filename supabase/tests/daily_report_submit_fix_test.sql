@@ -94,9 +94,12 @@ insert into sfx select 'team', test.team('wabastore', 'SFX Two Leads') on confli
 select test.create_auth_user('sfx_l1', 'sfx.l1@amuwa.com', '{"full_name":"SFX Lead One"}', '{}');
 select test.create_auth_user('sfx_l2', 'sfx.l2@amuwa.com', '{"full_name":"SFX Lead Two"}', '{}');
 select test.create_auth_user('sfx_m2', 'sfx.m2@amuwa.com', '{"full_name":"SFX Member Two"}', '{}');
-update public.profiles set department_id = test.dept('wabastore'), team_id = test.sfx('team'), status = 'ACTIVE',
-       role = (case when id = test.id('sfx_m2') then 'TEAM_MEMBER' else 'TEAM_HEAD' end)::public.app_role, manager_id = null
- where id in (test.id('sfx_l1'), test.id('sfx_l2'), test.id('sfx_m2'));
+-- the two leads first, then the member: in one UPDATE the order of the rows decided the result (a trigger gives a member joining a team
+-- its SOLE Team Lead, so the member got a lead whenever its row came after exactly one of the two), and the check below failed at random
+update public.profiles set department_id = test.dept('wabastore'), team_id = test.sfx('team'), status = 'ACTIVE', role = 'TEAM_HEAD', manager_id = null
+ where id in (test.id('sfx_l1'), test.id('sfx_l2'));
+update public.profiles set department_id = test.dept('wabastore'), team_id = test.sfx('team'), status = 'ACTIVE', role = 'TEAM_MEMBER', manager_id = null
+ where id = test.id('sfx_m2');
 set role authenticated;
 select set_config('request.jwt.claims', json_build_object('sub', test.id('sfx_m2'), 'role', 'authenticated')::text, false);
 select test.check((select jsonb_array_length(work_reports_context() -> 'reportsTo') = 0),

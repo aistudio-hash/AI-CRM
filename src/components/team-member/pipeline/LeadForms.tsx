@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Building2, Check, Clock, MapPin, MessageCircle, Phone, Send } from 'lucide-react';
 import type { Conversation, LeadStatus, LeadTag, PaymentOverview, PipelineCustomerDetail, ServiceCatalogItem, ServiceRequirement } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
@@ -8,9 +8,11 @@ import { ApiError, errorMessage } from '../../../lib/api/client';
 import { pipelineApi } from '../../../lib/api/endpoints';
 import { leadTagsApi } from '../../../lib/api/leadTags';
 import { toast } from '../../../lib/feedback/feedbackStore';
+import { focusFirstInvalid } from '../../../lib/focusFirstInvalid';
 import { TagChip } from '../../leadTags/TagChip';
 import { useLeadTags } from '../../leadTags/useLeadTags';
 import { fmtDate, PaymentHistory, rupees, WorkflowBadge } from '../../payments/PaymentBits';
+import { SendToAccountsDialog } from './SendToAccountsDialog';
 import { ConversationSection } from './LeadConversations';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
@@ -172,7 +174,7 @@ const ServicePicker: React.FC<{
             </button>
           );
         })}
-        {error && <p className="w-full text-[11px] text-rose-600">{error}</p>}
+        {error && <p className="w-full text-[11px] text-rose-600" data-field-error>{error}</p>}
         <RequirementsPreview services={services} value={value} />
       </div>
     );
@@ -342,6 +344,7 @@ export const AddLeadView: React.FC<{
   const [terms, setTerms] = useState<Record<string, TermsDraft>>({});
   const [termErrors, setTermErrors] = useState<Record<string, TermsErrors>>({});
   const [errors, setErrors] = useState<Errors>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // AI Website: the client onboarding section appears while the service is ticked; what is typed in it is kept if it is unticked and ticked again
@@ -402,6 +405,7 @@ export const AddLeadView: React.FC<{
     if (form.leadSource === 'Other' && !otherSource.trim()) {
       setErrors({ leadSource: 'Type the lead source.' });
       setError('Please fix the highlighted fields.');
+      focusFirstInvalid(formRef.current);
       return;
     }
     const payload = {
@@ -438,6 +442,7 @@ export const AddLeadView: React.FC<{
             ? 'Fill in the AI Website client onboarding details.'
             : 'Please fix the highlighted fields.'
       );
+      focusFirstInvalid(formRef.current);
       return;
     }
     setErrors({});
@@ -461,6 +466,7 @@ export const AddLeadView: React.FC<{
     } catch (err) {
       setErrors(apiFieldErrors(err));
       setError(errorMessage(err));
+      focusFirstInvalid(formRef.current);
     } finally {
       setSaving(false);
     }
@@ -479,7 +485,7 @@ export const AddLeadView: React.FC<{
   );
 
   return (
-    <form onSubmit={submit} className="space-y-4 max-w-5xl" noValidate>
+    <form ref={formRef} onSubmit={submit} className="space-y-4 max-w-5xl" noValidate>
       <div>
         <Breadcrumb items={[{ label: 'Leads', onClick: onCancel }, { label: 'New lead' }]} />
         <h1 className="text-2xl font-bold text-slate-900 mt-1">Add a new lead</h1>
@@ -892,6 +898,7 @@ export const EditLeadView: React.FC<{
       if (!c.ok) {
         setAiwErrors(c.errors);
         setError('Fill in the AI Website client onboarding details.');
+        focusFirstInvalid(document.querySelector('main') ?? document);
         return false;
       }
       body.aiWebsiteOnboarding = c.body;
@@ -900,6 +907,7 @@ export const EditLeadView: React.FC<{
     if (Object.keys(body).length === 0 && !tagChange) return true;
     if (Array.isArray(body.services) && (body.services as string[]).length === 0) {
       setErrors({ services: 'Select at least one service.' });
+      focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     }
     setSaving(true);
@@ -917,6 +925,7 @@ export const EditLeadView: React.FC<{
     } catch (err) {
       setErrors(apiFieldErrors(err));
       setError(errorMessage(err));
+      focusFirstInvalid(document.querySelector('main') ?? document);
       return false;
     } finally {
       setSaving(false);
@@ -1066,7 +1075,7 @@ export const EditLeadView: React.FC<{
             <div className="mt-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-4 rounded-xl bg-emerald-800 text-white">
               <div>
                 <div className="text-sm font-bold">{firstName} is ready to buy</div>
-                <div className="text-xs text-emerald-100">Send them to Accounts to confirm the payment. Accounts then returns them to Customer onboarding.</div>
+                <div className="text-xs text-emerald-100">Upload the payment proof and send them to Accounts. When Accounts confirms the payment, they move to Customer onboarding by themselves.</div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <button
@@ -1086,13 +1095,6 @@ export const EditLeadView: React.FC<{
                   Save &amp; move to Potential <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
-            </div>
-          )}
-          {status !== 'READY_TO_BUY' && !locked && (
-            <div className="mt-4 flex justify-end">
-              <button type="button" className={btn.secondary} onClick={() => setSendOpen(true)} disabled={saving}>
-                <Send className="w-3.5 h-3.5" aria-hidden="true" /> Send to Accounts
-              </button>
             </div>
           )}
         </div>
@@ -1206,6 +1208,7 @@ export const EditLeadView: React.FC<{
       )}
       {sendOpen && (
         <SendToAccountsDialog
+          customerId={id}
           leadName={lead.company || lead.name}
           defaultAmount={lead.dealAmount ?? lead.expectedBudget}
           hasServices={selected.length > 0}
@@ -1240,13 +1243,13 @@ const AccountsStateCard: React.FC<{ workflow: 'PENDING_PAYMENT_CONFIRMATION' | '
       {pending ? (
         <p className="mt-1 text-xs">
           {req ? `Sent by ${req.requestedBy ?? 'Sales'} on ${fmtDate(req.requestedAt)} · agreed ${rupees(req.agreedAmount)}. ` : ''}
-          Accounts will confirm the payment and return this customer to Customer onboarding, or send them back here if they back off. The lead is locked until then.
+          Accounts will check the payment and the proof. When they confirm it, this customer moves to Customer onboarding by itself; if something is wrong they send it back here with the reason. The lead is locked until then.
         </p>
       ) : (
         <p className="mt-1 text-xs">
           {req?.resolutionNote ? <>“{req.resolutionNote}” - </> : ''}
           {req ? `returned by ${req.resolvedBy ?? 'Accounts'} on ${fmtDate(req.resolvedAt)}. ` : ''}
-          Follow up with the customer, then send to Accounts again when they are ready.
+          Fix what Accounts asked for (upload a new proof if needed), then send to Accounts again.
         </p>
       )}
       {overview && overview.payments.length > 0 && (
@@ -1258,55 +1261,6 @@ const AccountsStateCard: React.FC<{ workflow: 'PENDING_PAYMENT_CONFIRMATION' | '
         </div>
       )}
     </section>
-  );
-};
-
-const SendToAccountsDialog: React.FC<{
-  leadName: string;
-  defaultAmount: number | null;
-  hasServices: boolean;
-  onClose: () => void;
-  onConfirm: (amount: number, note: string | null) => Promise<boolean>;
-}> = ({ leadName, defaultAmount, hasServices, onClose, onConfirm }) => {
-  const [amount, setAmount] = useState(defaultAmount ? String(defaultAmount) : '');
-  const [note, setNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = Number(amount);
-    if (!hasServices) return setError('Select at least one service first.');
-    if (!(n > 0)) return setError('Enter the agreed amount.');
-    if (!Number.isInteger(n)) return setError('Enter whole rupees only (no paise), e.g. 15000.');
-    setBusy(true);
-    setError(null);
-    try {
-      if (!(await onConfirm(n, note.trim() || null))) setBusy(false);
-    } catch (err) {
-      setError(errorMessage(err));
-      setBusy(false);
-    }
-  };
-  return (
-    <Dialog title="Send to Accounts" description={`${leadName} goes to Accounts to confirm the payment. They return the customer to Customer onboarding once the payment is verified, or back here if the customer backs off.`} onClose={() => !busy && onClose()}>
-      <form onSubmit={submit} className="space-y-3" noValidate>
-        <Field label="Agreed amount (₹)" required htmlFor="accounts-amount">
-          <input id="accounts-amount" type="number" min={1} step={1} inputMode="numeric" className={inputCls} value={amount} onChange={e => setAmount(e.target.value)} onKeyDown={blockDecimals} />
-        </Field>
-        <Field label="Note for Accounts (optional)" htmlFor="accounts-note">
-          <textarea id="accounts-note" rows={2} maxLength={1000} className={inputCls} value={note} onChange={e => setNote(e.target.value)} placeholder="e.g. Customer will pay half today by UPI" />
-        </Field>
-        {error && <ErrorBanner message={error} />}
-        <div className="flex justify-end gap-2 pt-1">
-          <button type="button" className={btn.secondary} onClick={onClose} disabled={busy}>
-            Cancel
-          </button>
-          <button type="submit" className={btn.green} disabled={busy}>
-            {busy ? 'Sending…' : 'Send to Accounts'}
-          </button>
-        </div>
-      </form>
-    </Dialog>
   );
 };
 

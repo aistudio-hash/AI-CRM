@@ -273,7 +273,7 @@ export const LeadsView: React.FC<{
         <div>
           <p className="text-xs text-slate-500">Pipeline / Leads</p>
           <h1 className="text-2xl font-bold text-slate-900 mt-1">{scope?.title || 'Leads'}</h1>
-          <p className="text-sm text-slate-500 mt-0.5">{scope?.subtitle || (leadFilters ? 'Customers interested in our services: your own leads, and your department\'s leads to view.' : 'Customers interested in our services. You see only the leads assigned to you.')}</p>
+          <p className="text-sm text-slate-500 mt-0.5">{scope?.subtitle || (leadFilters && scopeCounts?.departmentView !== false ? 'Customers interested in our services: your own leads, and your department\'s leads to view.' : leadFilters ? 'Customers interested in our services. You see only your own leads.' :'Customers interested in our services. You see only the leads assigned to you.')}</p>
         </div>
         {!scope && (
           <div className="flex flex-wrap items-center gap-2">

@@ -1,0 +1,297 @@
+{
+ "query": "category \"Saree shop\", city \"Pune\", open map data (OpenStreetMap), fetched 2026-12-04; phone numbers removed",
+ "items": [
+  {
+   "name": "Fabindia",
+   "website": "https://www.fabindia.com/",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3385751213",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "women",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Manyavar",
+   "website": "https://www.manyavar.com/",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/4265099883",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "men"
+   }
+  },
+  {
+   "name": "Globus",
+   "website": "https://www.globusfashion.com/",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/5773606800",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "women;men",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "The Raymond Shop",
+   "website": "https://myraymond.com/",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/9402214069",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Style Union",
+   "website": "https://stores.styleunion.in/style-union/clothing-stores-in-pune/clothing-stores-in-pashan/style-union-in-pashan-pune--1XUFSM/home",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/9800595417",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Cocoons",
+   "website": "https://cocoons-shopping-center.business.site",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/10314677946",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "children",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Just Casuals",
+   "website": "https://justcasuals.in",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11061383060",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Cotton King",
+   "website": "https://www.cottonking.com",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11097589650",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "men",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Jaihind",
+   "website": "https://www.jaihindretail.com",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11110362400",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Siyaram's",
+   "website": "https://www.siyaram.com",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11561312663",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "men;suits",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Planet Fashion",
+   "website": "https://www.planetfashion.in",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11561501965",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Zudio",
+   "website": "https://www.zudio.com",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/11622288511",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "West Elm",
+   "website": "https://kopapune.com/",
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/12246275637",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Wills Lifestyle",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/833395996",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Westside",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/1242067083",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Raju Pardeshi Tailor",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/1839836674",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Raymond",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2192111451",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "men"
+   }
+  },
+  {
+   "name": "Champion",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2273735907",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "sports"
+   }
+  },
+  {
+   "name": "Jaihind Collections",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2274995532",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "United Colors of Benetton",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2787018959",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Poonam Textiles",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2787019789",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Priyanka",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2787019790",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Blackberrys",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/2859985519",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Pantaloons",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3022118148",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "women;men;children"
+   }
+  },
+  {
+   "name": "Radynee",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3594809413",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Ramesh Dyeing",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3610702763",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Om Sai Collection",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3768567965",
+   "tags": {
+    "shop": "clothes",
+    "addr:city": "Pune"
+   }
+  },
+  {
+   "name": "Allen Solly",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3837531761",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Louis Philippe",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3837531770",
+   "tags": {
+    "shop": "clothes"
+   }
+  },
+  {
+   "name": "Peter England",
+   "website": null,
+   "phone": null,
+   "sourceUrl": "https://www.openstreetmap.org/node/3837531775",
+   "tags": {
+    "shop": "clothes",
+    "clothes": "men"
+   }
+  }
+ ]
+}

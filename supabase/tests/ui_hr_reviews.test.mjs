@@ -1,6 +1,6 @@
 // Browser test of the confirmation / internship review screens (docs/hr-dashboard-upgrade.md), at desktop and phone width: HR's Employee
 // Confirmations (HR-only since 20270321000100: no Department Head / CEO columns, a Confirm column whose button confirms in the database), a review
-// page with HR's approval and decision, and the Internship Reviews list and review (HR only since 20270403000100: no Department Head / CEO
+// page with HR's approval and decision, and the Internship Reviews list and review (HR only since 20270416000100: no Department Head / CEO
 // reports). The components are the real ones; the API is a fake.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -38,6 +38,7 @@ const baseRow = () => ({
 const internRow = () => ({ ...baseRow(), cycleType: 'INTERNSHIP', periodMonths: 3, overall: 'IN_REVIEW', dh: { reviewer: person('h1', 'Ravi Head'), status: 'NOT_STARTED' },
   ceo: { reviewer: person('c1', 'Kiran CEO'), status: 'NOT_STARTED' } });
 let mode = 'hr';
+let canConfirmFlag = true;
 let calls = [];
 let row;
 let evals;
@@ -61,9 +62,13 @@ function api(req, res, body) {
   calls.push({ method: req.method, path: p, query: Object.fromEntries(u.searchParams), body });
   if (p === '/hr/reviews' && req.method === 'GET') {
     const q = Object.fromEntries(u.searchParams);
-    const rows = q.pendingRole === 'DH' || (q.window === 'UPCOMING' && row.status === 'PENDING') ? [] : [row];
-    return ok(res, { today: '2027-03-10', canManage: true, canConfirm: true, departments: [{ id: 'd1', name: 'Wabastore' }], rows,
-      cards: { upcoming: 3, due10: 2, due4: 1, pendingDh: 0, pendingCeo: 1, pendingHr: 0, overdue: 0, confirmed: 5, extended: 1, internshipsUpcoming: 0, configIssues: 0 } });
+    const open = row.status === 'PENDING' || row.status === 'ON_HOLD';
+    const rows = q.pendingRole === 'DH' || (q.window === 'UPCOMING' && row.status === 'PENDING') || (q.window === 'OVERDUE' && row.overall !== 'OVERDUE')
+      || (q.pendingRole === 'HR' && !open) ? [] : [row];
+    // the cards are computed from the row like the database does: a confirmed row leaves Overdue / Pending and joins Confirmed
+    const isOverdue = row.overall === 'OVERDUE', isConfirmed = row.status === 'CONFIRMING' || row.status === 'APPROVED';
+    return ok(res, { today: '2027-03-10', canManage: true, canConfirm: canConfirmFlag, departments: [{ id: 'd1', name: 'Wabastore' }], rows,
+      cards: { upcoming: 3, due10: 2, due4: 1, pendingDh: 0, pendingCeo: 1, pendingHr: isOverdue ? 1 : 0, overdue: isOverdue ? 1 : 0, confirmed: 5 + (isConfirmed ? 1 : 0), extended: 1, internshipsUpcoming: 0, configIssues: 0 } });
   }
   if (p === '/hr/reviews/mine') return ok(res, { today: '2027-03-10', rows: [{ ...row, myRole: 'DH', myStatus: evals.find(e => e.role === 'DH')?.status ?? 'NOT_STARTED', attendance: detail().attendance }] });
   if (p === `/hr/reviews/${ID}` && req.method === 'GET') return ok(res, detail());
@@ -114,7 +119,7 @@ try {
     page.on('dialog', d => { errors.push('native dialog: ' + d.message()); d.dismiss(); });
 
     // ---- HR: Employee Confirmations (HR only)
-    mode = 'hr'; calls = []; row = { ...baseRow(), daysLeft: -4 }; evals = [];
+    mode = 'hr'; canConfirmFlag = true; calls = []; row = { ...baseRow(), daysLeft: -4 }; evals = [];
     await page.goto(base);
     await page.evaluate(() => window.mountHr('PROBATION'));
     await page.getByTestId('review-cards').waitFor();
@@ -129,28 +134,63 @@ try {
     if (label === 'desktop') {
       await page.getByTestId('review-table').waitFor();
       const heads = await page.getByTestId('review-table').locator('thead th').allInnerTexts();
-      check(JSON.stringify(heads.map(h => h.trim())) === JSON.stringify(['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Confirmation', 'Remaining', 'HR', 'Status', 'Confirm']),
-        `${label}: the columns are Employee ... Remaining, HR, Status, Confirm (no Department Head / CEO)`, heads);
+      check(JSON.stringify(heads.map(h => h.trim())) === JSON.stringify(['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Confirm']),
+        `${label}: the columns are Employee ... Remaining, Status, Confirm (no HR, Department Head or CEO column)`, heads);
       check(/4 days overdue/.test(await page.getByTestId('review-table').innerText()), `${label}: the overdue row says how late it is`);
     } else {
       await page.getByTestId('review-list-mobile').waitFor();
       const m = await page.getByTestId('review-list-mobile').innerText();
-      check(!/DH|CEO/.test(m) && /HR/.test(m), `${label}: the phone card shows HR approval only`, m);
+      check(!/DH|CEO|\bHR\b/.test(m) && /Overdue/.test(m), `${label}: the phone card has no HR / Department Head / CEO line, only the status`, m);
     }
     // Confirm: the in-app confirmation, then the request; the row turns Confirmed
     const list = page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile');
+    check(/Overdue\s*1/.test(await page.getByTestId('review-cards').innerText()) && /Pending HR decisions\s*1/.test(await page.getByTestId('review-cards').innerText()),
+      `${label}: before confirming, the Overdue and Pending cards count the employee`);
     await list.getByTestId('confirm-employee').click();
-    const dlg = page.getByRole('dialog').filter({ hasText: 'Confirm Asha Verma?' });
-    check(/4 days overdue/.test(await dlg.innerText()) && /joining date and the confirmation due date stay as they are/.test(await dlg.innerText()),
-      `${label}: the Confirm dialog shows the due date, how overdue, and that the dates do not change`);
-    await dlg.getByRole('button', { name: 'Confirm employee' }).click();
+    const dlg = page.getByRole('dialog').filter({ hasText: 'Are you sure you want to confirm this employee?' });
+    check(/4 days overdue/.test(await dlg.innerText()) && /joining date and the confirmation due date stay as they are/.test(await dlg.innerText()) && /Asha Verma/.test(await dlg.innerText()),
+      `${label}: the Confirm dialog asks "Are you sure...", names the employee, shows how overdue, and says the dates do not change`);
+    // Cancel sends nothing
+    await dlg.getByRole('button', { name: 'Cancel' }).click();
+    await dlg.waitFor({ state: 'detached' });
+    check(calls.filter(c => c.path === `/hr/reviews/${ID}/confirm`).length === 0 && await list.getByTestId('confirm-employee').count() === 1, `${label}: Cancel sends no request and keeps the Confirm button`);
+    await list.getByTestId('confirm-employee').click();
+    await dlg.getByRole('button', { name: 'Confirm Employee' }).click();
     await page.getByText('Asha Verma is confirmed.').first().waitFor();
     check(calls.filter(c => c.path === `/hr/reviews/${ID}/confirm` && c.method === 'POST').length === 1, `${label}: one confirm request is sent`);
     await list.getByTestId('confirmed-label').waitFor();
     const after = await list.innerText();
-    check(/Confirmed/.test(after) && /4 days late/.test(after) && !/4 days overdue/.test(after) && await page.getByTestId('confirm-employee').count() === 0,
-      `${label}: after a refresh from the server the row shows Confirmed (and when / how late), and no Confirm button`, after);
+    check(/Confirmed/.test(after) && /Completed/.test(after) && /4 days late/.test(after) && /Payal HR/.test(after) && !/overdue/i.test(after) && await page.getByTestId('confirm-employee').count() === 0,
+      `${label}: the row shows Confirmed, Remaining "Completed" (with who / when / how late), no overdue days and no Confirm button`, after);
+    check(await list.getByTestId('confirmed-label').isDisabled() && /Confirmed ✓/.test(await list.getByTestId('confirmed-label').innerText()), `${label}: the Confirm button is replaced by a disabled "Confirmed ✓"`);
+    const cardsAfter = await page.getByTestId('review-cards').innerText();
+    check(/Overdue\s*0/.test(cardsAfter) && /Pending HR decisions\s*0/.test(cardsAfter) && /Confirmed\s*6/.test(cardsAfter), `${label}: the Overdue and Pending cards drop and Confirmed rises, without a page refresh`, cardsAfter);
     check(calls.filter(c => c.path === '/hr/reviews').length >= 3, `${label}: the list was reloaded from the server after confirming`);
+    await page.getByRole('button', { name: /^Overdue/ }).click();
+    await page.getByText('No confirmations match these filters.').waitFor();
+    check(true, `${label}: the confirmed employee is gone from the Overdue filter`);
+    await page.getByRole('button', { name: /^Overdue/ }).click();
+    await page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile').waitFor();
+
+    // an employee who is not due yet: no Confirm button, "Not yet due"
+    row = { ...baseRow(), daysLeft: 19, overall: 'UPCOMING', reviewStarted: false, hr: { reviewer: null, status: 'NOT_STARTED' } };
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile').waitFor();
+    check(await list.getByTestId('confirm-employee').count() === 0 && /Not yet due/.test(await list.getByTestId('not-yet-due').innerText()), `${label}: an upcoming employee (19 days) shows "Not yet due", no Confirm button`);
+    // five days left: Pending, with a Confirm button
+    row = { ...baseRow(), daysLeft: 5, overall: 'AWAITING_HR_DECISION' };
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await list.getByTestId('confirm-employee').waitFor();
+    check(/Pending/.test(await page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile').innerText()), `${label}: a pending employee (5 days) shows Pending and a Confirm button`);
+    // a viewer who may not confirm gets no button
+    canConfirmFlag = false;
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile').waitFor();
+    check(await page.getByTestId('confirm-employee').count() === 0, `${label}: someone who is not authorized to confirm sees no Confirm button`);
+    canConfirmFlag = true;
 
     // the review page: HR's approval only, and HR's decision
     row = { ...baseRow(), daysLeft: 4, overall: 'AWAITING_HR_DECISION' };
@@ -177,7 +217,7 @@ try {
     const wideHr = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wideHr <= 1, `${label}: no sideways scrolling (HR)`, wideHr);
 
-    // ---- HR: Internship Reviews are HR only (20270403000100): no Department Head / CEO cards, columns or reports; HR decides
+    // ---- HR: Internship Reviews are HR only (20270416000100): no Department Head / CEO cards, columns or reports; HR decides
     mode = 'hr'; calls = []; row = { ...internRow(), dh: { reviewer: null, status: 'NOT_STARTED' }, ceo: { reviewer: null, status: 'NOT_STARTED' } }; evals = [];
     await page.goto(base);
     await page.evaluate(() => window.mountHr('INTERNSHIP'));

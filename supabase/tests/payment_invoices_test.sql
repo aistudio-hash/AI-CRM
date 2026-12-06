@@ -7,6 +7,7 @@
 reset role;
 -- the suites above re-apply older migrations: put the newest ones back on top of them
 \i supabase/migrations/20261112000200_paid_only_invoices.sql
+\i supabase/migrations/20270406000200_send_to_accounts_proof_workflow.sql
 \i supabase/migrations/20261201000100_order_level_gst.sql
 \i supabase/migrations/20261202000100_payment_invoices.sql
 create temp table pc (name text primary key, id uuid);
@@ -18,7 +19,7 @@ set role authenticated;
 select test.login('tm_a');
 insert into pc select 'P', create_lead('{"name":"Each Payment","company":"Each Payment Traders","email":"eachpay@example.com","phone":"9820000777","address":"Nanded City, Pune 411068, Maharashtra","leadSource":"Walk-in"}', array['AI_CALLING']);
 -- agreed 14 before GST; Accounts chooses 18% -> payable 16.52 -> whole rupees 17
-select send_lead_to_accounts((select id from pc where name = 'P'), 14000, null, 'EXCLUSIVE');
+select test.send_accounts((select id from pc where name = 'P'), 14000, null, 'EXCLUSIVE');
 select test.login('acc_m');
 select accounts_set_order_gst((select id from pc where name = 'P'), 18);
 select test.must_fail($$select accounts_issue_payment_invoice((select id from pc where name = 'P'))$$, 'there is no payment with the id of a customer', 'Payment not found');
@@ -71,7 +72,7 @@ select test.check((select count(*) = 0 from jsonb_array_elements(customer_paymen
 -- money that is already covered by a manual invoice is not invoiced twice
 select test.login('tm_a');
 insert into pc select 'Q', create_lead('{"name":"Manual First","company":"Manual First Traders","email":"manualfirst@example.com","phone":"9820000778","address":"Nanded City, Pune 411068, Maharashtra","leadSource":"Walk-in"}', array['AI_CALLING']);
-select send_lead_to_accounts((select id from pc where name = 'Q'), 14000, null, 'EXCLUSIVE');
+select test.send_accounts((select id from pc where name = 'Q'), 14000, null, 'EXCLUSIVE');
 select test.login('acc_m');
 select accounts_set_order_gst((select id from pc where name = 'Q'), 18);
 insert into pr select 'manual', accounts_issue_invoice(gen_random_uuid(), test.inv_payload((select id from pc where name = 'Q'), 14000));

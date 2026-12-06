@@ -52,6 +52,7 @@ begin
   execute p_sql; get diagnostics v = row_count; return v;
 end $$;
 
+\i supabase/tests/payment_flow_helpers.sql
 grant execute on all functions in schema test to anon, authenticated;
 
 -- Simulates GoTrue / auth.admin.createUser (runs as the privileged auth role).
@@ -482,7 +483,7 @@ select test.must_fail($$select update_lead((select id from pipeline where name =
 select test.must_fail($$select record_customer_payment((select id from pipeline where name = 'A'), 50000)$$, 'payment cannot exceed deal amount', 'exceed');
 select test.must_fail($$select record_customer_payment((select id from pipeline where name = 'A'), 100.50, 'UPI')$$, 'payments must be whole rupees', 'whole rupees');
 select test.must_fail($$select record_customer_payment((select id from pipeline where name = 'A'), 15000, null)$$, 'first payment needs a payment method', 'how the customer paid');
-select record_customer_payment((select id from pipeline where name = 'A'), 15000, 'UPI');
+select test.start_onboarding((select id from pipeline where name = 'A'), 15000, 'UPI');
 select test.check((select lifecycle_stage = 'ONBOARDING' and amount_received = 15000 and not fully_paid from customers where id = (select id from pipeline where name = 'A')),
   'the first (part) payment starts onboarding');
 select test.check((select amount_verified = 0 and payment_status = 'PENDING_VERIFICATION' from customers where id = (select id from pipeline where name = 'A')),
@@ -496,14 +497,14 @@ select test.check((select lifecycle_stage = 'ONBOARDING' and amount_received = 4
   'POTENTIAL → ONBOARDING with full payment');
 select test.check((select stage = 'COLLECT_REQUIREMENTS' and payment_method = 'UPI' from customer_onboarding where customer_id = (select id from pipeline where name = 'A')),
   'onboarding record created');
-select test.must_fail($$select start_customer_onboarding((select id from pipeline where name = 'A'), 1, 'UPI')$$, 'cannot start onboarding twice', 'CONFLICT');
+select test.must_fail($$select test.start_onboarding((select id from pipeline where name = 'A'), 1, 'UPI')$$, 'cannot start onboarding twice', 'CONFLICT');
 
 -- Whole rupees, and backing out of Potential returns the customer to Leads.
 insert into pipeline select 'C', create_lead('{"name":"Ravi Kumar","company":"Kumar Traders","phone":"+91 90000 33333","leadStatus":"READY_TO_BUY"}', array['AI_CALLING']);
 select test.must_fail($$select move_customer_to_potential((select id from pipeline where name = 'C'), 15000.99, current_date + 7)$$, 'deal amount must be whole rupees', 'whole rupees');
 select move_customer_to_potential((select id from pipeline where name = 'C'), 15000, current_date + 7);
-select test.must_fail($$select start_customer_onboarding((select id from pipeline where name = 'C'), 5000.5, 'UPI')$$, 'onboarding amount must be whole rupees', 'whole rupees');
-select test.must_fail($$select start_customer_onboarding((select id from pipeline where name = 'C'), 0, null)$$, 'onboarding needs a payment method', 'how the customer paid');
+select test.must_fail($$select test.start_onboarding((select id from pipeline where name = 'C'), 5000.5, 'UPI')$$, 'onboarding amount must be whole rupees', 'whole rupees');
+select test.must_fail($$select test.start_onboarding((select id from pipeline where name = 'C'), 0, null)$$, 'onboarding needs a payment method', 'how the customer paid');
 select test.must_fail($$select back_out_customer((select id from pipeline where name = 'A'), null)$$, 'only potential customers can back out', 'CONFLICT');
 select back_out_customer((select id from pipeline where name = 'C'), 'Found a cheaper option');
 select test.check((select lifecycle_stage = 'LEAD' and lead_status = 'INTERESTED' and deal_amount is null and payment_due_date is null and expected_budget = 15000
@@ -518,7 +519,7 @@ select test.login('tm_a');
 -- A second customer of the same salesperson (isolation of documents per customer)
 insert into pipeline select 'B', create_lead('{"name":"Sneha Pillai","company":"Pillai Skin Clinic","phone":"+91 90000 22222"}', array['AI_CALLING']);
 select move_customer_to_potential((select id from pipeline where name = 'B'), 60000, current_date + 3);
-select start_customer_onboarding((select id from pipeline where name = 'B'), 30000, 'BANK_TRANSFER');
+select test.start_onboarding((select id from pipeline where name = 'B'), 30000, 'BANK_TRANSFER');
 reset role;
 select test.check((select count(*) = 2 from audit_logs where action = 'CUSTOMER_STAGE_CHANGED' and entity_id = (select id from pipeline where name = 'A')),
   'both stage changes audited');
@@ -1205,7 +1206,7 @@ select test.login('tm_a');
 select test.check((select fully_paid from customers where id = (select id from pipeline where name = 'W')), 'full payment marks the customer paid in full');
 select test.check((select (customer_pipeline_counts() -> 'potential' ->> 'PAID')::int = 1
                       and (customer_pipeline_counts() -> 'potential' ->> 'PART_PAID')::int = 0), 'paid in full is not counted as part paid');
-select start_customer_onboarding((select id from pipeline where name = 'W'), 0, 'UPI', null);
+select test.start_onboarding((select id from pipeline where name = 'W'), 0, 'UPI', null);
 select test.check((select lifecycle_stage = 'ONBOARDING' from customers where id = (select id from pipeline where name = 'W')),
   'fully paid customer starts onboarding with nothing more to receive');
 select test.check((select not exists (select 1 from jsonb_array_elements(customer_onboarding_checklist((select id from pipeline where name = 'W'))) e

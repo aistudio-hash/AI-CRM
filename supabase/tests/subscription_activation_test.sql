@@ -71,7 +71,7 @@ select test.check((select count(*) = 1 from subscription_history where customer_
 \echo '--- 92. Subscription: payment, login, documents, then the team activates the panel'
 set role authenticated;
 select test.login('tm_a');
-select send_lead_to_accounts((select id from sb where name = 'S'), 12000, null);
+select test.send_accounts((select id from sb where name = 'S'), 12000, null);
 select test.login('acc_m');
 select accounts_set_order_gst((select id from sb where name = 'S'), 0);
 select accounts_record_payment((select id from sb where name = 'S'), 'FULL', 12000, 'CASH', null, null, null, true);

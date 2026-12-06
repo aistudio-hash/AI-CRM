@@ -107,7 +107,8 @@ try {
   await page.getByRole('button', { name: 'Edit nomination of Employee D' }).click();
   await dialog.getByLabel('Reason for nomination').fill('Edited reason for D');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
-  await page.getByText('Edited reason for D').waitFor();
+  // the reason is shown twice (the table, and the phone layout's card, hidden at this width): wait for the visible one
+  await page.getByText('Edited reason for D').locator('visible=true').first().waitFor();
   check(true, 'HR edits a nomination');
   await page.getByRole('button', { name: 'Remove Employee D' }).click();
   check(await dialog.getByText('Remove Employee D?').isVisible(), 'removing asks for confirmation');

@@ -114,3 +114,39 @@ Environment Variables), plus the existing `ANTHROPIC_API_KEY`. Optional: `BA_RES
 **Tests:** `supabase/tests/ba_client_research_test.sql` (access, what is searched, 30-day reuse, daily limit, Tavily pause),
 `supabase/tests/ba_research.test.ts` (Tavily calls and credits, fallbacks, answer cleaning) and the "client research API" checks in
 `api_integration.test.ts`.
+
+## Sales pipeline and Lead Pipeline (migration 20270403000100)
+
+Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Progress: `docs/BA_SALES_PIPELINE_PROGRESS.md`.
+
+* **BA Tasks is now Lead Pipeline** (same address; *Assigned Leads* and *Demo Management* are the Telecaller / BA sync pages, `docs/TELECALLER_BA_SYNC.md`, `/business-associate/dashboard/:id/tasks`). Filters with counts: All, Hot, Mediocre, Cold, Newly assigned,
+  Contact pending, Research pending, Research completed, Demo scheduled, Follow-up required, Converted. A count is always the number of rows its filter shows
+  (`private.ba_filter_ok` is used for both). Table and Kanban views. Row actions: Open, Log contact, Demo, Research, Quotation.
+* **Mediocre** is the on-screen name of the stored temperature `WARM`; nothing stored changed.
+* **Stages** added: Contacted, Demo proposed, Demo completed, Follow-up pending, Quotation sent, Negotiation, Conversion submitted, Lost. The old six keep their meaning.
+  *Converted* is not a stage: a contact is converted when Accounts confirms the payment and its lead leaves LEAD. Stages that state a fact need it
+  (Demo scheduled: an upcoming demo; Demo completed: a completed demo; Quotation sent: a final quotation; Conversion submitted: the lead sent to Accounts), and a converted
+  client's stage no longer changes. The automatic moves treat Contacted, Demo proposed and Follow-up pending like In progress.
+* **Log contact** (`POST /ba/contacts/:id/contact-log` `{ channel: CALL|WHATSAPP|EMAIL|MEETING|OTHER, note? }`) sets the last-contacted date and moves a new lead to Contacted.
+* **Home**: Hot / Mediocre / Cold, uncontacted, research pending / completed, today's and completed demos, quotations sent, converted, conversion rate, follow-ups due
+  (each opens the matching filter), and **Needs attention**: one row per lead with its most urgent reason (demo today or tomorrow, hot and not contacted, follow-up overdue,
+  demo done but no quotation, not contacted, no research for a hot or mediocre lead), at most ten.
+* **Reassignment**: the Team Lead may now reassign a contact of their own team to a BA of their team; Super Admin and Department Head as before. An optional reason
+  (500 characters) goes into the history and the audit log.
+* Tests: `supabase/tests/ba_sales_pipeline_test.sql`.
+
+## Hand-overs go to Business Associates only (migration 20270411000200, December 2026)
+
+The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
+
+* A Telecaller hand-over (Convert, the automatic hand-over through a Telecaller link, "Demo required", a reassignment) can only be given
+  to a **Business Associate** (`private.ba_handover_eligible`). Sales Executives (Sales Team Members with no Sales role) are no longer
+  picked, offered, linked or accepted. Members of the unified departments (International, Reseller) keep the earlier rule.
+* A Sales Executive keeps every hand-over they already hold and keeps working it (contact, notes, quotations, scope documents, demos):
+  `private.ba_eligible` and `private.is_business_associate` are unchanged.
+* Managers move those hand-overs: the Sales Department Head's Business Associate list and the Sales Team Lead's Team Members page show
+  "Hand-overs held by Sales Executives" with a Reassign button (`GET /ba/held-by-sales-executives`,
+  `public.ba_contacts_held_by_sales_executives()`; Super Admin: all, Department Head: their department, Team Lead: their team).
+  A Team Lead can move one only to a Business Associate of their own team, as before.
+* An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
+  Associate when one is asked for. Nothing in the data was changed or deleted.

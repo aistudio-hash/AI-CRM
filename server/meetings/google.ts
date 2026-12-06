@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { decryptSecret, encryptSecret } from '../automations/secrets.js';
 import { isStaging } from '../security/stagingGuard.js';
 
@@ -63,8 +63,25 @@ export class GoogleApiError extends Error {
 // ---------------------------------------------------------------------------
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
-export function signState(profileId: string, key: string, now = Date.now()): string {
-  const body = b64url(JSON.stringify({ p: profileId, e: now + STATE_TTL_MS }));
+/** A random value for the browser that starts a sign-in; only its hash travels in the state (see browserNonceCookie). */
+export const newBrowserNonce = (): string => randomBytes(24).toString('base64url');
+const nonceHash = (nonce: string) => createHash('sha256').update(nonce).digest('base64url');
+/** The name and path of the cookie that holds the nonce: sent back only to Google's return address. */
+export const GOOGLE_NONCE_COOKIE = 'crm_gcal';
+export function browserNonceCookie(nonce: string, cfg: GoogleConfig): string {
+  const path = new URL(cfg.redirectUri).pathname.replace(/\/callback$/, '') || '/';
+  const secure = cfg.redirectUri.startsWith('https://') ? '; Secure' : '';
+  return `${GOOGLE_NONCE_COOKIE}=${nonce}; Path=${path}; Max-Age=${Math.floor(STATE_TTL_MS / 1000)}; HttpOnly${secure}; SameSite=Lax`;
+}
+
+/**
+ * `nonce`: binds the sign-in to the browser that started it. Without it, the state named only the employee, and Google's return carries
+ * no CRM login, so an employee could send their own consent link to a colleague and receive the colleague's calendar on their profile.
+ * The browser that asks for the link gets the nonce in a cookie; the state carries its hash; the return is accepted only from a browser
+ * that still holds the cookie.
+ */
+export function signState(profileId: string, key: string, now = Date.now(), nonce?: string): string {
+  const body = b64url(JSON.stringify({ p: profileId, e: now + STATE_TTL_MS, ...(nonce ? { n: nonceHash(nonce) } : {}) }));
   const sig = createHmac('sha256', `state:${key}`).update(body).digest('base64url');
   return `${body}.${sig}`;
 }
@@ -86,7 +103,25 @@ export function verifyState(state: string | null | undefined, key: string, now =
   }
 }
 
-export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null): string {
+/**
+ * As verifyState, and the request must come from the browser that started the sign-in: the state must carry a nonce hash and `nonce`
+ * (from that browser's cookie) must match it. A state made without a nonce, or presented by another browser, is refused.
+ */
+export function verifyBoundState(state: string | null | undefined, key: string, nonce: string | null | undefined, now = Date.now()): string | null {
+  const profileId = verifyState(state, key, now);
+  if (!profileId || !nonce || nonce.length > 200) return null;
+  try {
+    const v = JSON.parse(Buffer.from(state!.split('.')[0], 'base64url').toString('utf8')) as { n?: unknown };
+    if (typeof v.n !== 'string') return null;
+    const want = Buffer.from(v.n);
+    const got = Buffer.from(nonceHash(nonce));
+    return want.length === got.length && timingSafeEqual(want, got) ? profileId : null;
+  } catch {
+    return null;
+  }
+}
+
+export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: string | null, nonce?: string): string {
   const q = new URLSearchParams({
     client_id: cfg.clientId,
     redirect_uri: cfg.redirectUri,
@@ -95,7 +130,7 @@ export function authorizeUrl(cfg: GoogleConfig, profileId: string, loginHint?: s
     access_type: 'offline',
     prompt: 'consent', // always hands out a refresh token, also when the person connected before
     include_granted_scopes: 'true',
-    state: signState(profileId, cfg.tokenKey)
+    state: signState(profileId, cfg.tokenKey, Date.now(), nonce)
   });
   if (loginHint) q.set('login_hint', loginHint);
   return `${AUTH_URL}?${q.toString()}`;

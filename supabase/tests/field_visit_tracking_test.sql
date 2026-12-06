@@ -120,6 +120,7 @@ select test.check((select field_visit_tracking_stop((select v from fvt where k =
 select test.must_fail($$select field_visit_tracking_points((select v from fvt where k = 'visit'), jsonb_build_array(jsonb_build_object('latitude', 18.53, 'longitude', 73.86, 'accuracyMeters', 20, 'recordedAt', now() - interval '420 seconds')))$$,
   'after stopping no position is accepted', 'has ended');
 select test.check((select field_visit_tracking_start((select v from fvt where k = 'visit'), 18.524, 73.854, 15, now() - interval '450 seconds') ->> 'trackingStatus') = 'ACTIVE', 'sharing can be started again while the visit is in progress');
+select field_visit_photo_complete((field_visit_photo_begin((select v from fvt where k = 'visit'), 'proof.jpg', 'image/jpeg', 90000)).id, 90000);
 select field_visit_complete((select v from fvt where k = 'visit'), 'COMPLETED', 'Met the owner', null, null, null, null);
 reset role;
 select test.check((select tracking_status = 'STOPPED' and tracking_stop_reason = 'VISIT_ENDED' from lead_visits where id = (select v from fvt where k = 'visit')), 'finishing the visit ends tracking');

@@ -3,7 +3,9 @@
  * dashboards, no entry of the old flat menu is lost or doubled, the Operations Head differs where it always did, Crocodial shows only when there
  * is something to show, and every entry opens a page that exists.
  */
-import { salesHeadNavGroups, type SalesHeadNavOptions } from '../../src/components/sales-head/salesHeadNav.js';
+import { salesHeadMenu, salesHeadNavGroups, type SalesHeadNavOptions } from '../../src/components/sales-head/salesHeadNav.js';
+import { allPages, resolvePage, validateMenu } from '../../src/components/layout/roleNav.js';
+import { WORKSPACES } from '../../src/components/layout/workspaces.js';
 import { PATHS } from '../../src/components/sales-head/salesHeadPaths.js';
 
 let passed = 0;
@@ -18,8 +20,7 @@ function check(ok: unknown, label: string, extra?: unknown) {
 
 const icon = (() => null) as never;
 const base: SalesHeadNavOptions = {
-  operationsHead: false, crocodialSelf: false, crocodialTeam: false, pendingUpdates: 0,
-  reportsNav: { id: 'work-reports', label: 'Reports', icon }, issuesNav: { id: 'raise-issue', label: 'Raise an Issue', icon }, chatNav: { id: 'chat', label: 'Chat', icon }
+  operationsHead: false, crocodialSelf: false, crocodialTeam: false, pendingUpdates: 0
 };
 const ids = (o: Partial<SalesHeadNavOptions>) => {
   const groups = salesHeadNavGroups({ ...base, ...o });
@@ -30,7 +31,7 @@ const ids = (o: Partial<SalesHeadNavOptions>) => {
 const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-visits-group', 'assign-task', 'tasks', 'work-updates', 'performance', 'telecaller-group', 'business-associate-group', 'top-performers',
   // My Income is part of the Wallet (in every dashboard's shell), so it is no longer a menu entry here
   'income', 'incentive-setup', 'reports', 'work-reports', 'telecaller-sheets', 'service-prices', 'lead-whatsapp', 'notices', 'team', 'raise-issue', 'chat', 'notifications',
-  // Internship Reviews were here (docs/hr-dashboard-upgrade.md) until they became HR only (20270403000100)
+  // Internship Reviews were here (docs/hr-dashboard-upgrade.md) until they became HR only (20270416000100)
   // the demo pipeline (20270316000100): BA products and capacity, demo lengths
   'demo-setup',
   // standard quotations (20270315000100): the department's quotations, the CEO's approvals
@@ -39,55 +40,54 @@ const OLD_TOP = ['overview', 'leads', 'sheet-upload', 'my-leads-group', 'field-v
   'demo-performance'];
 const sorted = (a: string[]) => [...a].sort();
 
+// ---- pull request 1.3: the menu is one definition (salesHeadMenu) of workspaces with tabs and five phone tabs
+const menuOf = (o: Partial<SalesHeadNavOptions>) => salesHeadMenu({ ...base, ...o });
+const wsIds = (o: Partial<SalesHeadNavOptions>) => menuOf(o).groups.flatMap(g => g.workspaces.map(w => w.id));
+const tabsOf = (o: Partial<SalesHeadNavOptions>, id: string) => menuOf(o).groups.flatMap(g => g.workspaces).find(w => w.id === id)?.tabs.map(t => t.page) ?? [];
+const pagesOf = (o: Partial<SalesHeadNavOptions>) => allPages(menuOf(o)) as string[];
+for (const o of [{}, { operationsHead: true }, { crocodialSelf: true }, { crocodialTeam: true }, { operationsHead: true, crocodialTeam: true, unifiedDepartments: true }]) validateMenu(menuOf(o));
+check(true, 'every variant passes the model\'s checks (five phone tabs, no workspace or page twice)');
+
 let m = ids({});
-check(JSON.stringify(m.labels) === JSON.stringify([undefined, 'Leads', 'My Sales', 'Work', 'Income & Reports', 'Customers', 'Team', 'Communication']), 'the Department Head\'s menu reads in sections: Overview on top, then Leads, My Sales, Work, Income & Reports, Customers, Team, Communication', m.labels);
-check(JSON.stringify(sorted(m.top)) === JSON.stringify(sorted(OLD_TOP)), 'no entry of the old flat menu is lost (My Income moved into the Wallet); the only ones added are Assign Task and Employee Confirmation Reviews', m.top);
-check(new Set(m.all).size === m.all.length, 'no entry is listed twice (parents and their pages)');
-check(m.groups.every(g => g.items.length > 0), 'no section is empty');
-check(m.groups[0].items.map(i => i.id).join() === 'overview', 'Overview is alone on top (the shell adds Attendance and Meetings above it)');
-const section = (label: string) => m.groups.find(g => g.label === label)!.items.map(i => i.id);
-check(section('Leads').join() === 'leads,sheet-upload,telecaller-sheets,field-visits-group,lead-whatsapp', 'Leads holds the lead flow: Lead list / assign, Sheet Upload, Telecaller Sheets, Field Visits, Lead Welcome WhatsApp', section('Leads'));
-check(section('My Sales').join() === 'my-leads-group', 'My Sales holds the head\'s own leads (My Income is part of the Wallet)');
-check(section('Team').join() === 'team,telecaller-group,business-associate-group', 'Team holds Team Members & Access and the role lists (Internship Reviews are HR only)');
-check(!m.all.includes('employee-reviews') && !('employee-reviews' in PATHS), 'no Internship Reviews entry or address for a Sales head / CEO (HR only, 20270403000100)');
-check(section('Communication').join() === 'raise-issue,chat,notifications', 'Communication holds Raise an Issue, Chat and the Notification Center');
+const dh = pagesOf({});
+const PARENT_IDS = new Set(['leads', 'my-leads-group', 'field-visits-group', 'telecaller-group', 'business-associate-group']);
+const OLD_PAGES = [...OLD_TOP.filter(id => !PARENT_IDS.has(id)), 'leads-list', 'leads-assign', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments',
+  'field-visit-leads', 'field-tracking', 'telecallers', 'telecaller-performance', 'business-associates'];
+const lostDh = OLD_PAGES.filter(id => id !== 'overview' && resolvePage(menuOf({}), id, 'overview') === 'overview');
+check(lostDh.length === 0, 'Department Head: no page of the old menu is lost', lostDh);
+check(resolvePage(menuOf({}), 'leads-assign', 'overview') === 'sheet-upload', 'Lead Assign and Sheet Upload were one page: it is Lead assignment › Import leads');
+check(JSON.stringify(wsIds({})) === JSON.stringify(['home', 'pipeline', 'lead-assignment', 'field-visits', 'demos', 'quotations', 'team-tasks', 'team', 'reports', 'sales-settings', 'chat', 'notifications', 'raise-issue']),
+  'Department Head (not connected to Crocodial): the workspaces in order', wsIds({}));
+const tabLabels = (o: Partial<SalesHeadNavOptions>) => menuOf(o).mobileTabs.map(t => t.label ?? WORKSPACES[t.workspace].label);
+check(JSON.stringify(tabLabels({ crocodialTeam: true })) === JSON.stringify(['Home', 'Leads', 'Assign', 'Crocodial', 'Team']), 'phone tabs: Home, Leads, Assign, Crocodial, Team', tabLabels({ crocodialTeam: true }));
+check(JSON.stringify(tabLabels({})) === JSON.stringify(['Home', 'Leads', 'Assign', 'Tasks', 'Team']), 'without Crocodial the fourth phone tab is Team tasks', tabLabels({}));
+check(dh.every(id => (Object.keys(PATHS) as string[]).includes(id)), 'every page of the menu is a page of the dashboard with its own address', dh.filter(id => !(Object.keys(PATHS) as string[]).includes(id)));
+check(JSON.stringify(tabsOf({}, 'pipeline')) === JSON.stringify(['leads-list', 'my-leads', 'my-potential', 'my-onboarding', 'my-part-payments']), 'Sales pipeline: the department\'s leads, then the head\'s own steps');
+check(JSON.stringify(tabsOf({}, 'team')) === JSON.stringify(['team', 'telecallers', 'telecaller-performance', 'business-associates', 'performance', 'top-performers']), 'Team: members, the role lists, performance, rankings (Internship Reviews are HR only)');
+check(!dh.includes('employee-reviews' as any) && !pagesOf({ operationsHead: true }).includes('employee-reviews') && !('employee-reviews' in PATHS), 'no Internship Reviews entry or address for a Sales head / CEO (HR only, 20270416000100)');
+check(tabsOf({}, 'lead-assignment').includes('field-visit-leads') && tabsOf({}, 'sales-settings').includes('lead-whatsapp') && !tabsOf({}, 'sales-settings').includes('lead-tags'), 'Department Head: field leads waiting and Welcome WhatsApp, no Lead tags');
 
-// every entry opens a page that exists (a parent only opens its list)
-const PARENTS = new Set(['leads', 'my-leads-group', 'field-visits-group', 'telecaller-group', 'business-associate-group']);
-const pages = Object.keys(PATHS);
-check(m.all.filter(id => !PARENTS.has(id)).every(id => pages.includes(id)), 'every entry is a page of the dashboard', m.all.filter(id => !PARENTS.has(id) && !pages.includes(id)));
+// the CEO
+check(JSON.stringify(tabsOf({ operationsHead: true }, 'home').slice(0, 2)) === JSON.stringify(['operations', 'overview']), 'CEO: Home opens on the Operations Dashboard, then the Overview');
+check(tabsOf({ operationsHead: true, unifiedDepartments: true }, 'home').includes('unified-supervision') && !tabsOf({ operationsHead: true }, 'home').includes('unified-supervision'), 'CEO supervising a unified department: International & Reseller');
+check(tabsOf({ operationsHead: true }, 'lead-assignment').includes('field-visit-leads') && !tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-whatsapp')
+  && tabsOf({ operationsHead: true }, 'sales-settings').includes('lead-tags'), 'CEO: field leads waiting (project 2), no Welcome WhatsApp; Lead tags');
 
-// the Operations Head: its own dashboard first; no assignment queue of field visits, no Lead Welcome WhatsApp
-m = ids({ operationsHead: true });
-check(m.top[0] === 'operations' && m.groups[0].items.map(i => i.id).join() === 'operations,overview', 'the Operations Head sees the Operations Dashboard first');
-check(!m.all.includes('lead-whatsapp') && !m.all.includes('field-visit-leads') && m.all.includes('field-tracking'), 'and has no Lead Welcome WhatsApp or field-visit assignment queue, but sees active field visits');
-check(m.all.filter(id => !PARENTS.has(id)).every(id => pages.includes(id)), 'all of its entries are pages too');
-
-// Crocodial: nothing unless the person is connected or oversees connected people
-check(!ids({}).labels.includes('Crocodial'), 'no Crocodial section when there is nothing to show');
-m = ids({ crocodialSelf: true });
-check(m.labels.indexOf('Crocodial') === m.labels.indexOf('Customers') - 1 && m.all.includes('crocodial-me') && m.all.includes('crocodial-leads') && !m.all.includes('crocodial'), 'a connected head sees My Crocodial Activity and My Crocodial Leads, before Customers');
-m = ids({ crocodialTeam: true });
-check(m.all.includes('crocodial') && !m.all.includes('crocodial-me'), 'a head who only oversees connected people sees Team Crocodial Activity');
+// Crocodial: only when there is something to show; a CEO always has the Integration
+check(!wsIds({}).includes('crocodial'), 'no Crocodial when there is nothing to show');
+check(JSON.stringify(tabsOf({ crocodialSelf: true }, 'crocodial')) === JSON.stringify(['crocodial-me', 'crocodial-leads']), 'a connected head: My calls, My leads');
+check(JSON.stringify(tabsOf({ crocodialTeam: true }, 'crocodial')) === JSON.stringify(['crocodial']), 'a head overseeing connected people: their department\'s activity');
+check(JSON.stringify(tabsOf({ operationsHead: true }, 'crocodial')) === JSON.stringify(['crocodial-setup']), 'a CEO sees the Integration before anything is connected');
+check(JSON.stringify(tabsOf({ operationsHead: true, crocodialTeam: true }, 'crocodial')) === JSON.stringify(['crocodial', 'crocodial-setup']), 'next to their Crocodial Overview');
 {
-  // (20270303000100) the CEO's entry is the Crocodial Overview of all their Sales departments; a Department Head's is their department's
-  const label = (o: Partial<SalesHeadNavOptions>) => salesHeadNavGroups({ ...base, ...o }).flatMap(g => g.items).find(i => i.id === 'crocodial')?.label;
-  check(label({ crocodialTeam: true, operationsHead: true }) === 'Crocodial Overview' && label({ crocodialTeam: true }) === 'Department Crocodial Activity', 'the CEO sees Crocodial Overview, a Department Head Department Crocodial Activity');
+  const label = (o: Partial<SalesHeadNavOptions>) => menuOf(o).groups.flatMap(g => g.workspaces).find(w => w.id === 'crocodial')?.tabs.find(t => t.page === 'crocodial')?.label;
+  check(label({ crocodialTeam: true, operationsHead: true }) === 'Overview' && label({ crocodialTeam: true }) === 'Department activity', 'the CEO\'s tab is the Overview of their Sales departments, a Department Head\'s their department\'s activity');
 }
-{
-  // (20270307000100) a CEO always has Crocodial Integration (their own connections), next to the Crocodial Overview; a Department Head never does
-  const ceo = ids({ operationsHead: true });
-  check(ceo.labels.includes('Crocodial') && ceo.all.includes('crocodial-setup') && !ceo.all.includes('crocodial'), 'a CEO sees Crocodial Integration even before anything is connected', ceo.all);
-  const both = salesHeadNavGroups({ ...base, operationsHead: true, crocodialTeam: true }).find(g => g.label === 'Crocodial')!.items;
-  check(both.map(i => i.id).join() === 'crocodial,crocodial-setup' && both[1].label === 'Crocodial Integration', 'next to their Crocodial Overview', both.map(i => i.id));
-  check(!ids({ crocodialTeam: true }).all.includes('crocodial-setup') && PATHS['crocodial-setup'] === 'crocodial/setup', 'a Department Head has no Crocodial Integration; the page has its own address');
-}
-m = ids({ crocodialSelf: true, crocodialTeam: true });
-check(['crocodial-me', 'crocodial-leads', 'crocodial'].every(id => m.all.includes(id)) && m.all.filter(id => !PARENTS.has(id)).every(id => pages.includes(id)), 'both: all three, and each is a real page');
 
 // badges
 m = ids({ pendingUpdates: 3, reportsBadge: 2, chatUnread: 5 });
 const item = (id: string) => m.groups.flatMap(g => g.items).find(i => i.id === id)!;
-check(item('work-updates').badge === 3 && item('work-reports').badge === 2 && item('chat').badge === 5, 'the badges (work updates, reports, chat) are still shown');
+check(item('team-tasks').badge === 3 && item('reports').badge === 2 && item('chat').badge === 5, 'the badges (work updates, reports, chat) are on their workspaces');
+check(menuOf({ pendingUpdates: 3 }).groups.flatMap(g => g.workspaces).find(w => w.id === 'team-tasks')?.tabs.find(t => t.page === 'work-updates') !== undefined, 'Work updates is a tab of Team tasks');
 
 console.log(`=== ${passed} SALES HEAD MENU CHECKS PASSED ===`);

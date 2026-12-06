@@ -93,6 +93,8 @@ export interface ClientOptions {
   /** how many times a network error or 5xx is retried (default 2), and the first back-off (default 2 s, doubled each time) */
   maxErrorRetries?: number;
   retryDelayMs?: number;
+  /** epoch ms the caller must be done by (the sync's time budget): a 429 is not waited out when the minute's wait would end after it */
+  deadline?: number;
 }
 
 const realSleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -106,6 +108,7 @@ export class CrocodialClient {
   private readonly maxRateWaits: number;
   private readonly maxErrorRetries: number;
   private readonly retryDelayMs: number;
+  private readonly deadline: number | undefined;
   private last = 0;
   requests = 0;
 
@@ -118,6 +121,7 @@ export class CrocodialClient {
     this.maxRateWaits = opts.maxRateWaits ?? 2;
     this.maxErrorRetries = opts.maxErrorRetries ?? 2;
     this.retryDelayMs = opts.retryDelayMs ?? 2_000;
+    this.deadline = opts.deadline;
   }
 
   url(resource: CrocodialResource, params: Record<string, string | number | undefined> = {}): string {
@@ -148,7 +152,10 @@ export class CrocodialClient {
       }
       clearTimeout(timer);
       if (res.status === 429) {
-        if (++rateWaits > this.maxRateWaits) throw new CrocodialError('RATE_LIMITED', 'Crocodial\'s limit of 60 requests a minute was reached. Try again in a minute.', 429);
+        // waiting a minute past the caller's deadline would hold a scheduled run (and its waitUntil) long after its budget: stop instead
+        if (++rateWaits > this.maxRateWaits || (this.deadline !== undefined && Date.now() + 60_000 > this.deadline)) {
+          throw new CrocodialError('RATE_LIMITED', 'Crocodial\'s limit of 60 requests a minute was reached. Try again in a minute.', 429);
+        }
         await this.sleep(60_000);
         continue;
       }

@@ -27,10 +27,12 @@ export const CardHead: React.FC<{ title: string; hint?: string; right?: React.Re
   </div>
 );
 
-export type StatTone = 'neutral' | 'blue' | 'green' | 'amber' | 'red';
+export type StatTone = 'neutral' | 'blue' | 'sky' | 'green' | 'amber' | 'red';
 const STAT_TONE: Record<StatTone, string> = {
   neutral: 'text-slate-900',
   blue: 'text-blue-700',
+  // Cold leads: a real blue, apart from the orange brand colour (blue-*) and the amber of Mediocre
+  sky: 'text-sky-700',
   green: 'text-emerald-700',
   amber: 'text-amber-700',
   red: 'text-rose-700'

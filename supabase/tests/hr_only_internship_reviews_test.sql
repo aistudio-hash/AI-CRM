@@ -1,5 +1,5 @@
 -- =============================================================================
--- Internship Reviews: HR only (20270403000100). A Department Head / CEO (also one who was assigned as a reviewer before the change) cannot list,
+-- Internship Reviews: HR only (20270416000100). A Department Head / CEO (also one who was assigned as a reviewer before the change) cannot list,
 -- open, write, reassign or decide an internship review, gets no reminder for it; HR keeps every action and decides without management reports.
 -- Employee confirmations (PROBATION) are unchanged. Runs after hr_review_cycles_test.sql (its people: dh_wbx, rv_ceo, rv_hrtm, hr_head).
 -- =============================================================================
@@ -7,8 +7,8 @@
 \set QUIET 1
 \echo '--- Internship Reviews: HR only'
 reset role;
-\i supabase/migrations/20270403000100_hr_only_internship_reviews.sql
-\i supabase/migrations/20270403000100_hr_only_internship_reviews.sql
+\i supabase/migrations/20270416000100_hr_only_internship_reviews.sql
+\i supabase/migrations/20270416000100_hr_only_internship_reviews.sql
 
 do $$
 begin

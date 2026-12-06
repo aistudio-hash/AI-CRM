@@ -10,7 +10,7 @@ import { EmptyState, tcBtn, tcSelect } from '../telecaller/ui';
 import { PeriodBar, lastDays, type Range } from './periodBar';
 
 const COLS_COMMON: { key: keyof SalesReportRow; label: string }[] = [
-  { key: 'leadsAssigned', label: 'Leads assigned' }, { key: 'leadsContacted', label: 'Leads contacted' }, { key: 'hot', label: 'Hot' }, { key: 'warm', label: 'Warm' }, { key: 'cold', label: 'Cold' },
+  { key: 'leadsAssigned', label: 'Leads assigned' }, { key: 'leadsContacted', label: 'Leads contacted' }, { key: 'hot', label: 'Hot' }, { key: 'warm', label: 'Mediocre' }, { key: 'cold', label: 'Cold' },
   { key: 'followUps', label: 'Follow-ups' }, { key: 'conversions', label: 'Conversions' }, { key: 'tasksAssigned', label: 'Tasks assigned' }, { key: 'tasksCompleted', label: 'Tasks completed' },
   { key: 'tasksPending', label: 'Tasks pending' }, { key: 'tasksOverdue', label: 'Overdue' }
 ];

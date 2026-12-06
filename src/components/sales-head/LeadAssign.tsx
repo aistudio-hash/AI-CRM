@@ -192,7 +192,7 @@ export const LeadAssign: React.FC<{ title?: string }> = ({ title = 'Lead Assign'
   const departments = people ? [...new Map(people.filter(p => p.departmentId).map(p => [p.departmentId as string, p.department ?? 'Department'])).entries()] : [];
   const shown = people ? people.filter(p => !deptFilter || p.departmentId === deptFilter) : [];
   const groupsOfPeople = ROLE_GROUPS.map(r => ({ role: r, list: shown.filter(p => p.kind !== 'SELF' && roleOf(p) === r) })).filter(g => g.list.length);
-  // Assign to Myself (20270403000200): offered by the database for the signed-in head only, always first; the server sets the owner to them
+  // Assign to Myself (20270416000200): offered by the database for the signed-in head only, always first; the server sets the owner to them
   const self = shown.find(p => p.kind === 'SELF') ?? null;
   const multiDept = departments.length > 1;
   const sheetDepts = new Set(sheets.map(s => s.department).filter(Boolean));

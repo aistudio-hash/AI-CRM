@@ -1,6 +1,7 @@
 import React, { Suspense, lazy, useState } from 'react';
 import { isUnifiedDepartment } from './lib/auth/departmentRoles';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { ThemeProvider } from './context/ThemeContext';
 import { DepartmentProvider, useDepartments } from './context/DepartmentContext';
 import { LeadStoreProvider } from './context/LeadStoreContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -814,6 +815,8 @@ const MainAppContent: React.FC = () => {
               </div>
             )
           ) : null}
+          {/* room under the page for HR's phone tab bar (--tabbar-h is 0 on a desktop or while the bar is hidden) */}
+          {currentDeptId === 'hr' && showSidebar && <div aria-hidden="true" className="lg:hidden" style={{ height: 'var(--tabbar-h, 0px)' }} />}
         </main>
       </div>
 
@@ -839,6 +842,7 @@ export function App() {
   return (
     <DepartmentProvider>
       <AuthProvider>
+        <ThemeProvider>
         <TabProvider>
           <LeadStoreProvider>
             <NotificationProvider>
@@ -854,6 +858,7 @@ export function App() {
             </NotificationProvider>
           </LeadStoreProvider>
         </TabProvider>
+        </ThemeProvider>
       </AuthProvider>
     </DepartmentProvider>
   );

@@ -94,11 +94,11 @@ export const AccountsInvoices: React.FC = () => {
       <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">Invoices</h1>
-          <p className="text-sm text-slate-500 mt-1">Prepare an invoice for a customer (only the paid invoice reaches them, e-mailed and shown on their dashboard once you confirm the payment), or upload an existing invoice PDF. Only Accounts issues and manages invoices; every employee who may see the customer can view and download them.</p>
+          <p className="text-sm text-slate-500 mt-1">Invoices of the services a customer bought are created from the customer's recorded payments (open the customer under Payment confirmation, then Create Invoice). Here you can prepare an add-on or an additional invoice (only the paid invoice reaches the customer, e-mailed and shown on their dashboard once you confirm the payment), or upload an existing invoice PDF. Only Accounts issues and manages invoices; every employee who may see the customer can view and download them.</p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
           <button type="button" className={btn.primary} onClick={() => setBuilding(true)}>
-            <FilePlus2 className="w-4 h-4" aria-hidden="true" /> Create Invoice
+            <FilePlus2 className="w-4 h-4" aria-hidden="true" /> Add-on / additional invoice
           </button>
           <button type="button" className={btn.secondary} onClick={() => setUploading(true)}>
             <UploadCloud className="w-4 h-4" aria-hidden="true" /> Upload Invoice PDF
@@ -241,6 +241,7 @@ export const AccountsInvoices: React.FC = () => {
       )}
       {building && (
         <InvoiceBuilder
+          purposes={['ADDITIONAL']}
           onClose={() => setBuilding(false)}
           onDone={r => {
             setBuilding(false);
