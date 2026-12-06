@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 5b (migration 20270413000600): test cases, test runs and test templates (plan §16.1 to §16.3, D4).
+-- AI Studio developer management, Phase 5b (migration 20270414001400): test cases, test runs and test templates (plan §16.1 to §16.3, D4).
 --  - who reads the tests of a task (whoever may open it, the people on it included) and who writes the plan (the assignee, the people who
 --    may edit the task, the QA reviewer on it); cases by hand, from a template, from the acceptance criteria, each title once;
 --  - a case that was run keeps its words; removing it needs the Team Lead or the QA reviewer and a reason; a removed case stays readable;
@@ -14,8 +14,8 @@
 \echo '--- AI Studio Phase 5b: test cases, runs and templates'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000600_ai_studio_test_cases.sql
-\i supabase/migrations/20270413000600_ai_studio_test_cases.sql
+\i supabase/migrations/20270414001400_ai_studio_test_cases.sql
+\i supabase/migrations/20270414001400_ai_studio_test_cases.sql
 
 delete from ai_studio_tasks where title like 'TC %';
 delete from ai_studio_project_members where project_id in (select id from ai_studio_projects where name like 'TC %');
@@ -297,7 +297,7 @@ select test.login('sa');
 select test.check((ai_studio_test_template_save(test.tctemplate('Bug fix'), '{"name": "Bug fix (edited)"}') ->> 'seeded')::boolean, 'a seeded list is renamed');
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000600_ai_studio_test_cases.sql
+\i supabase/migrations/20270414001400_ai_studio_test_cases.sql
 select test.check((select count(*) from ai_studio_test_templates where seed_key is not null) = 5
               and exists (select 1 from ai_studio_test_templates where seed_key = 'BUG_FIX' and name = 'Bug fix (edited)'),
   'and running the migration again keeps it and adds nothing');

@@ -5,7 +5,7 @@ import { aiStudioApi } from '../../lib/api/aiStudio';
 import { BUG_STATUS_LABEL, bugWhen } from '../bugs/bugUi';
 
 /**
- * Phase 3b (20270412000800): the tickets this task works on, for the Developers team only. The database answers null to anyone else
+ * Phase 3b (20270414000700): the tickets this task works on, for the Developers team only. The database answers null to anyone else
  * (the Managing Director opens every task but reads no ticket, D8) and before the migration; then nothing is shown. Search the Bugs page
  * by the reference to open a ticket.
  */

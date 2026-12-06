@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 4b (migration 20270413000200): the project board.
+-- AI Studio developer management, Phase 4b (migration 20270414001000): the project board.
 --  - the columns over the task's stage, with exact counts; Planning in "In development", Ready for release and Deployed in "Release",
 --    Done only for 14 days, Cancelled never;
 --  - the cards are the tasks the caller may open (the others are counted, never named); a helper on a task reads its card and moves nothing;
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 4b: the project board'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000200_ai_studio_board.sql
-\i supabase/migrations/20270413000200_ai_studio_board.sql
+\i supabase/migrations/20270414001000_ai_studio_board.sql
+\i supabase/migrations/20270414001000_ai_studio_board.sql
 
 delete from ai_studio_tasks where title like 'KB %';
 delete from ai_studio_sprints where project_id in (select id from ai_studio_projects where name like 'KB %');

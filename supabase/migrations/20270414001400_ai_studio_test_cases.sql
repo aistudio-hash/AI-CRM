@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio: test cases, test runs and test templates (Phase 5b of docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §16.1 to §16.3;
 -- the brief's "Testing and QA workspace", "QA checklist templates" and "Manual test evidence"; owner's decision D4: no new QA role, the QA
--- reviewer is the person named QA on the task, 20270412000500).
+-- reviewer is the person named QA on the task, 20270414000400).
 --
 --  * ai_studio_test_cases: the test plan of a task. A title, the steps, the expected result, whether it is required. Written by the assignee,
 --    the people who may edit the task and the QA reviewer on it, by hand, from a template or from the task's acceptance criteria. A case that

@@ -1,4 +1,4 @@
-// Browser test of the test section of AI Studio's task window and the test templates card (Phase 5b, 20270413000600): writing the plan (a
+// Browser test of the test section of AI Studio's task window and the test templates card (Phase 5b, 20270414001400): writing the plan (a
 // case by hand, from a template offered for the task's type first, from the acceptance criteria), recording a result (what each result
 // asks for, the counts sent only as typed, the output as pasted, a request key that a retry keeps, never the source), every record labelled
 // developer-submitted or verified by QA, removing a case (a reason for one that was run), what a contributor, the QA reviewer and a reader

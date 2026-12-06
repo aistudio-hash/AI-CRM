@@ -151,7 +151,7 @@ end $$;
 revoke all on function private.dev_bug_sla(public.dev_bugs, timestamptz, boolean) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- 3. What the ticket shows (20270412000800's details and row, plus the clock)
+-- 3. What the ticket shows (20270414000700's details and row, plus the clock)
 -- ---------------------------------------------------------------------------
 create or replace function private.dev_bug_details_json(b public.dev_bugs, p_dev boolean)
 returns jsonb language sql stable security definer set search_path = '' as $$
@@ -166,7 +166,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'triagedByName', case when p_dev then (select full_name from public.profiles where id = b.triaged_by) end,
     'duplicates', case when p_dev then coalesce((select jsonb_agg(jsonb_build_object('id', d.id, 'reference', d.reference, 'title', d.title) order by d.created_at)
                                                    from public.dev_bugs d where d.duplicate_of = b.id), '[]'::jsonb) else '[]'::jsonb end,
-    -- 20270412000800
+    -- 20270414000700
     'work', private.dev_bug_work(b.id),
     'tasks', case when p_dev then coalesce((
                select jsonb_agg(jsonb_build_object(
@@ -183,7 +183,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     -- giving a task is AI Studio's rule (ai_studio_task_create checks it again)
     'canCreateTask', case when p_dev then b.status not in ('CLOSED', 'REJECTED', 'DUPLICATE')
                                           and coalesce(private.ai_studio_role(auth.uid()), '') in ('ADMIN', 'HEAD', 'LEAD') end,
-    -- 20270412000900: the response clock and the other measures, for the team only
+    -- 20270414000800: the response clock and the other measures, for the team only
     'sla', case when p_dev then private.dev_bug_sla(b, now(), true) end)
 $$;
 revoke all on function private.dev_bug_details_json(public.dev_bugs, boolean) from public, anon, authenticated;
@@ -203,13 +203,13 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'contributors', (select coalesce(jsonb_agg(c ->> 'name'), '[]'::jsonb) from jsonb_array_elements(private.dev_bug_contributors(b.id)) c),
     'lastUpdateAt', b.last_update_at, 'lastUpdateBy', (select full_name from public.profiles where id = b.last_update_by),
     'createdAt', b.created_at, 'updatedAt', b.updated_at, 'resolvedAt', b.resolved_at,
-    -- 20270412000700
+    -- 20270414000600
     'projectName', (select p.name from public.ai_studio_projects p where p.id = b.project_id), 'businessImpact', b.business_impact,
     'environment', b.environment, 'triaged', b.triaged_at is not null, 'reopenCount', b.reopen_count,
     'duplicateOfReference', (select o.reference from public.dev_bugs o where o.id = b.duplicate_of),
-    -- 20270412000800 (an index lookup per row of the page shown)
+    -- 20270414000700 (an index lookup per row of the page shown)
     'work', private.dev_bug_work(b.id),
-    -- 20270412000900: the response clock, for developers only (the reporter's list uses this row too); computed for the page shown
+    -- 20270414000800: the response clock, for developers only (the reporter's list uses this row too); computed for the page shown
     'sla', case when private.is_developer(auth.uid()) then private.dev_bug_sla(b, now(), false) end)
 $$;
 revoke all on function private.dev_bug_row(public.dev_bugs) from public, anon, authenticated;

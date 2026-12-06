@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 4a (migration 20270413000100): milestones and sprints.
+-- AI Studio developer management, Phase 4a (migration 20270414000900): milestones and sprints.
 --  - the Managing Director, the Department Head and the project's lead plan; another Team Lead, a member, another department cannot;
 --  - milestones: limits, the person responsible (told once), waiting for another milestone never in a circle, the loaded version;
 --    done only with every task finished or cancelled, otherwise a written reason (an audited override);
@@ -13,8 +13,8 @@
 \echo '--- AI Studio Phase 4a: milestones and sprints'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270413000100_ai_studio_milestones_sprints.sql
-\i supabase/migrations/20270413000100_ai_studio_milestones_sprints.sql
+\i supabase/migrations/20270414000900_ai_studio_milestones_sprints.sql
+\i supabase/migrations/20270414000900_ai_studio_milestones_sprints.sql
 
 delete from ai_studio_tasks where title like 'PN %';
 delete from ai_studio_sprints where project_id in (select id from ai_studio_projects where name like 'PN %');

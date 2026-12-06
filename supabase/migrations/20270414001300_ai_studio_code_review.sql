@@ -8,7 +8,7 @@
 --    development or Code review. A new round supersedes the earlier ones (they stay readable); from In development the task moves to Code
 --    review. A request key against double clicks. The reviewers on the task are told; with none, the person who gave the task and the
 --    assignee's Team Lead (as the move told them before).
---  * Deciding (ai_studio_review_decide): a reviewer on the task (20270412000500) or the task's approver (who may decide its stages today),
+--  * Deciding (ai_studio_review_decide): a reviewer on the task (20270414000400) or the task's approver (who may decide its stages today),
 --    never the assignee nor the person who submitted the round. Approved: the task goes on to its next stage (Testing, Ready for release),
 --    or, when the next stage is Done, waits for its approver to complete it. Changes requested or Rejected: back to development, with
 --    comments. A decided round cannot change (a trigger); a round that is not the latest cannot be decided.
@@ -23,7 +23,7 @@
 --
 -- Rollback: drop function if exists public.ai_studio_review_submit(uuid, jsonb), public.ai_studio_review_decide(uuid, text, text, integer),
 --   public.ai_studio_task_reviews(uuid), private.ai_studio_reviews_json(public.ai_studio_tasks), private.ai_studio_code_reviewer(public.ai_studio_tasks, uuid),
---   private.ai_studio_review_url_ok(text); then run private.ai_studio_next_stages from 20270412000400 again. The table can stay.
+--   private.ai_studio_review_url_ok(text); then run private.ai_studio_next_stages from 20270414000300 again. The table can stay.
 -- =============================================================================
 
 -- ---------------------------------------------------------------------------
@@ -363,10 +363,10 @@ revoke all on function public.ai_studio_review_decide(uuid, text, text, integer)
 grant execute on function public.ai_studio_review_decide(uuid, text, text, integer) to authenticated;
 
 -- ---------------------------------------------------------------------------
--- 6. The moves (20270412000400): into and out of Code review through the review
+-- 6. The moves (20270414000300): into and out of Code review through the review
 -- ---------------------------------------------------------------------------
 -- where the caller may move this task now: [{ stage, back, needsNote }]. Nothing for a task without a type (the earlier progress form).
--- Changed from 20270412000400 only where the type needs code review: In development no longer offers "Code review" (the work is submitted
+-- Changed from 20270414000300 only where the type needs code review: In development no longer offers "Code review" (the work is submitted
 -- with ai_studio_review_submit), and Code review offers the approver "send back" and, once the latest round is approved and the task waits
 -- there (its next stage is Done), the next stage.
 create or replace function private.ai_studio_next_stages(t public.ai_studio_tasks)
@@ -398,14 +398,14 @@ begin
     if v_owner then v_out := jsonb_build_array(jsonb_build_object('stage', 'IN_DEVELOPMENT', 'back', false, 'needsNote', false)); end if;
   elsif t.dev_stage = 'IN_DEVELOPMENT' then
     -- the assignee hands it on; when the next stage is Done, the approver completes it (or the assignee, for a type that needs no approver);
-    -- (20270413000500) code review is reached by submitting the work, not by a move
+    -- (20270414001300) code review is reached by submitting the work, not by a move
     if v_next = 'DONE' then
       if v_approver or (v_owner and not v_needs_approval) then v_out := jsonb_build_array(jsonb_build_object('stage', 'DONE', 'back', false, 'needsNote', false)); end if;
     elsif v_owner and v_next <> 'CODE_REVIEW' then
       v_out := jsonb_build_array(jsonb_build_object('stage', v_next, 'back', false, 'needsNote', false));
     end if;
   elsif t.dev_stage = 'CODE_REVIEW' and 'CODE_REVIEW' = any (v_path) then
-    -- (20270413000500) the review decides; the approver may still send the work back, and moves it on once its latest round is approved
+    -- (20270414001300) the review decides; the approver may still send the work back, and moves it on once its latest round is approved
     if v_approver then
       select exists (select 1 from public.ai_studio_task_reviews r where r.task_id = t.id and r.kind = 'CODE' and r.superseded_at is null and r.decision = 'APPROVED')
         into v_reviewed;

@@ -426,7 +426,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-design-studio/issues/:id/escalate', handler: ads.issueEscalate, options: S },
   // AI Studio: projects, tasks and daily reports (Team Member -> Team Lead -> Department Head); the database decides who may do what
   { method: 'GET', path: '/ai-studio/overview', handler: aiStudio.overview },
-  // (20270412000200) the Team Member's and Team Lead's Home: null before the migration is run
+  // (20270414000100) the Team Member's and Team Lead's Home: null before the migration is run
   { method: 'GET', path: '/ai-studio/home', handler: aiStudio.home },
   { method: 'GET', path: '/ai-studio/people', handler: aiStudio.people },
   { method: 'POST', path: '/ai-studio/people/assign-lead', handler: aiStudio.assignLead, options: S },
@@ -462,7 +462,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/subtasks', handler: aiStudio.createSubtask },
   { method: 'GET', path: '/ai-studio/tasks/:id/tickets', handler: aiStudio.taskTickets },
   { method: 'PATCH', path: '/ai-studio/tasks/:id/parent', handler: aiStudio.setTaskParent },
-  // 20270413000100: milestones and sprints
+  // 20270414000900: milestones and sprints
   { method: 'GET', path: '/ai-studio/projects/:id/plan', handler: aiStudio.plan },
   { method: 'GET', path: '/ai-studio/projects/:id/board', handler: aiStudio.board },
   { method: 'GET', path: '/ai-studio/workload', handler: aiStudio.workload },
@@ -624,6 +624,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileNow, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/lead-import', handler: crocodial.leadImportSet, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/status-mappings', handler: crocodial.statusMappingSet, options: S },
+  // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
+  { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },
@@ -1057,6 +1060,13 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/field-visits/lead-queue', handler: fieldVisit.leadQueue },
   { method: 'GET', path: '/field-visits/lead-queue/:leadId/telecallers', handler: fieldVisit.leadTelecallers },
   { method: 'POST', path: '/field-visits/lead-queue/:leadId/assign', handler: fieldVisit.leadAssign, options: S },
+  // quick field lead capture (20270412000100): the photo first, then the lead (the database checks who may, and idempotency)
+  { method: 'POST', path: '/field-visits/lead-photos', handler: fieldVisit.leadPhotoBegin, options: S },
+  { method: 'POST', path: '/field-visits/lead-photos/:id/complete', handler: fieldVisit.leadPhotoComplete },
+  { method: 'POST', path: '/field-visits/lead-photos/:id/abort', handler: fieldVisit.leadPhotoAbort },
+  { method: 'POST', path: '/field-visits/quick-leads', handler: fieldVisit.quickLead, options: S },
+  { method: 'GET', path: '/field-visits/my-added-leads', handler: fieldVisit.myAddedLeads },
+  { method: 'GET', path: '/field-visits/quick-leads/:leadId/photo-url', handler: fieldVisit.leadPhotoUrl },
   { method: 'POST', path: '/field-visits/photos/:id/complete', handler: fieldVisit.photoComplete },
   { method: 'POST', path: '/field-visits/photos/:id/abort', handler: fieldVisit.photoAbort },
   { method: 'GET', path: '/field-visits/photos/:id/url', handler: fieldVisit.photoUrl },
@@ -1111,6 +1121,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ba/contacts/:id/notes', handler: ba.addNote },
   { method: 'POST', path: '/ba/contacts/:id/contact-log', handler: ba.logContact },
   { method: 'POST', path: '/ba/contacts/:id/reassign', handler: ba.reassign, options: S },
+  { method: 'GET', path: '/ba/held-by-sales-executives', handler: ba.heldBySalesExecutives },
   { method: 'GET', path: '/ba/contacts/:id/scope', handler: ba.scopes },
   { method: 'GET', path: '/ba/prices', handler: ba.prices },
   { method: 'POST', path: '/ba/prices/:code', handler: ba.savePrice, options: S },

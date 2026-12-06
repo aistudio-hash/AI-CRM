@@ -3,7 +3,7 @@ import type { AiStudioTaskTests, AiStudioTaskType, AiStudioTestEvidenceSource, A
 import { prLinks } from './reviewText';
 
 /**
- * Phase 5b (20270413000600): the words of the test section and the bodies it sends (blank fields left out; the server's schema and the
+ * Phase 5b (20270414001400): the words of the test section and the bodies it sends (blank fields left out; the server's schema and the
  * database check them again). Kept apart from the components so they are tested without a browser.
  */
 export const RESULT_LABEL: Record<AiStudioTestResult, string> = {

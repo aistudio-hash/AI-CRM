@@ -13,7 +13,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { dateTimeText } from './ui';
 
 /**
- * Phase 5b (20270413000600): the test plan and its results in the task window. The assignee, the Team Lead who gave the task and its QA
+ * Phase 5b (20270414001400): the test plan and its results in the task window. The assignee, the Team Lead who gave the task and its QA
  * reviewer write the cases (by hand, from a template, from the acceptance criteria); the people working on the task record results. Every
  * result says who recorded it and whether it is developer-submitted or verified by QA (the database decides which, never the browser);
  * counts are shown exactly as typed. A case that was run keeps its words. Before the migration the API answers null: nothing is shown.

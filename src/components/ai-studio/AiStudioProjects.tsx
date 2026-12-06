@@ -39,10 +39,10 @@ export const ProjectCards: React.FC<{
           <span>{p.tasks.total} tasks</span><span>{p.tasks.ongoing} in progress</span><span>{p.tasks.completed} completed</span>
           {p.leads.length > 0 && <span>Lead: {p.leads.map(l => l.name).join(', ')}</span>}
         </div>
-        {/* 20270413000100: the project's milestones and sprints */}
+        {/* 20270414000900: the project's milestones and sprints */}
         {(onPlan || onBoard) && (
           <div className="mt-3 flex flex-wrap gap-2">
-            {/* 20270413000200: the project's board */}
+            {/* 20270414001000: the project's board */}
             {onBoard && <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => onBoard(p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>}
             {onPlan && <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
           </div>
@@ -101,7 +101,7 @@ const detailsDraftOf = (p?: AiStudioProject): DetailsDraft => ({
   priority: p?.priority ?? '', links: (p?.repositoryLinks ?? []).map(l => (l.label && l.label !== 'Repository' ? `${l.label} ${l.url}` : l.url)).join('\n')
 });
 /**
- * Add or change a project. Phase 2a (20270412000300): the code (CRM: its tasks get IDs CRM-0001...; it can no longer change once they have),
+ * Add or change a project. Phase 2a (20270414000200): the code (CRM: its tasks get IDs CRM-0001...; it can no longer change once they have),
  * the objective, owner, lead, start date, priority and repository links, shown when the database has them (detailsSupported).
  */
 export const ProjectDialog: React.FC<{ project?: AiStudioProject; people?: AiStudioPerson[]; detailsSupported?: boolean; onClose: () => void; onSaved: (p: { id: string; name: string }) => void }> = ({ project, people = [], detailsSupported = false, onClose, onSaved }) => {
@@ -316,9 +316,9 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
               <button type="button" className={ghostBtn} onClick={() => setPeopleFor(p.id)}><UserPlus className="w-4 h-4" aria-hidden="true" /> People</button>
               <button type="button" className={ghostBtn} onClick={() => setEditing(p)}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
               <button type="button" className={ghostBtn} onClick={() => setOpenProject(openProject === p.id ? '' : p.id)}>{openProject === p.id ? 'Hide tasks' : 'View tasks'}</button>
-              {/* 20270413000200: the project's board */}
+              {/* 20270414001000: the project's board */}
               <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => setBoardFor(boardFor === p.id ? '' : p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>
-              {/* 20270413000100: the project's milestones and sprints */}
+              {/* 20270414000900: the project's milestones and sprints */}
               <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => setPlanFor(planFor === p.id ? '' : p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>
             </div>
           </Card>
@@ -332,13 +332,13 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
       )}
       {boardFor && list.some(p => p.id === boardFor) && <ProjectBoard key={boardFor} projectId={boardFor} onClose={() => setBoardFor('')} />}
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
-      {/* 20270412000400: the stages each task type goes through (the Managing Director changes them) */}
+      {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
-      {/* 20270413000600: the test templates a test plan is filled from (the Managing Director keeps them) */}
+      {/* 20270414001400: the test templates a test plan is filled from (the Managing Director keeps them) */}
       <TestTemplatesCard />
-      {/* 20270413000300: workload and capacity of the people the reader may see (the Managing Director sets the hours of a day) */}
+      {/* 20270414001100: workload and capacity of the people the reader may see (the Managing Director sets the hours of a day) */}
       <WorkloadCard />
-      {/* 20270412000900: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
+      {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
       <TicketSlaCard />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}
         onClose={() => setEditing(null)} onSaved={() => { setEditing(null); refresh(); }} />}

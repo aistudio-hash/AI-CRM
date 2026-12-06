@@ -26,11 +26,11 @@ const expect: [string, string | null, string][] = [
   ['DAILY_REPORT_SUBMITTED', 'work_report', 'Reports'], ['DAILY_REPORT_UPDATED', 'work_report', 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
   // HR dashboard upgrade, Phase 3: the review meeting invitation is a meeting; a review waiting for a time is HR's
   ['PERFORMANCE_REVIEW_MEETING', 'meeting', 'Meetings'], ['PERFORMANCE_REVIEW_MEETING', null, 'Meetings'], ['PERFORMANCE_REVIEW_PENDING', 'telecaller_performance', 'HR'],
-  // AI Studio Phase 4a (20270413000100): a milestone someone is made responsible for is project work
+  // AI Studio Phase 4a (20270414000900): a milestone someone is made responsible for is project work
   ['AI_STUDIO_MILESTONE', 'ai_studio_milestone', 'Tasks'],
-  // AI Studio Phase 5a (20270413000500): a code review asked for, and decided
+  // AI Studio Phase 5a (20270414001300): a code review asked for, and decided
   ['AI_STUDIO_REVIEW_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_REVIEW_DECIDED', 'ai_studio_task', 'Tasks'],
-  // AI Studio Phase 5b (20270413000600): a test failed or blocked, recorded by someone else
+  // AI Studio Phase 5b (20270414001400): a test failed or blocked, recorded by someone else
   ['AI_STUDIO_TEST_FAILED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_TEST_BLOCKED', 'ai_studio_task', 'Tasks']
 ];
 for (const [type, entity, want] of expect) check(categoryOf(type, entity) === want, `${type} is "${want}"`, categoryOf(type, entity));

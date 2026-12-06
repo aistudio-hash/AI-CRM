@@ -12,7 +12,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { PRIORITY_LABELS, useLoad } from './ui';
 
 /**
- * Phase 4d (20270413000400, D13): an item in a project's backlog that nobody has yet, and giving it to a person. The database decides who may
+ * Phase 4d (20270414001200, D13): an item in a project's backlog that nobody has yet, and giving it to a person. The database decides who may
  * add (the Managing Director, the Department Head, a Team Lead on the project) and whom it may be given to (the rules of a new task); these
  * dialogs only collect the words. One request key per dialog: a double click or a retry adds one item.
  */

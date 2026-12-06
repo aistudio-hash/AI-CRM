@@ -27,3 +27,45 @@ Everything is enforced in the database (RLS + functions), not only in the UI:
 - Support staff only read **post-sale** (`CUSTOMER` stage) customers of their own department, never leads or other departments.
 
 Migrations (idempotent; run each whole file, in order): `20261009000100_support_member_dashboard.sql`, `20261009000200_support_customer_services_invoice_requests.sql`.
+
+## The new Support menus (pull request 1.4, December 2026)
+
+`src/components/support-member/supportNav.ts` defines both menus on the shared model (workspaces with tabs, five phone tabs, an address for
+every page; every old one-segment address still opens its page).
+
+| | Support Team Member | Support Team Lead |
+| --- | --- | --- |
+| Phone tabs | Home · Customers · Tickets · Crocodial · Tasks | Home · Customers · Support · Crocodial · Team |
+| Customers | My clients, Add customer, Import, Documents, Calendar | Customers, Client handover, Import, Documents, Calendar, Team's sales leads (was "Team Leads") |
+| Support desk | Tickets, Service delivery (was Delivery Queue) | the same |
+| Billing and renewals | Invoices, Recharges | the same |
+| Sales leads | My leads, Potential customers, Onboarding, Payment status (own records only, as before) | — |
+| Crocodial | My calls, Follow-ups | Team calls, My calls |
+| Tasks / Team | My tasks | Team tasks (Assign and follow); Team (Members and access, Team performance) |
+
+Crocodial for Support shows call activity and Crocodial leads only; Support lead tags from Crocodial are a later decision (project 4).
+The panels explain themselves to a person not connected yet. The Support Department Head keeps the shared Department Head dashboard,
+whose other users (Accounts, heads without a side, Support CEO) move together in project 4.
+
+## Support Department Head: the new menu (project 4 of the dashboard simplification)
+
+The Support Department Head is the `DepartmentHeadDashboard` with the Support side, not Accounts and not a CEO. It now has the menu from
+the approved design (`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md` Appendix A), built by
+`supportHeadMenu` in `src/components/support-member/supportNav.ts`.
+
+* **Workspaces** (each page of the old menu is a tab):
+  * Home
+  * Customers: Customers, Client handover (with a badge), Import, Leads, Client notices
+  * Support desk
+  * Billing and renewals: Invoices, Recharges
+  * Crocodial: Team calls, only when the department uses Crocodial
+  * Team tasks: Assign, Work updates, Task reports, Daily tasks, Team activity
+  * Team: Members and access, Team performance, Rankings, Team attendance, Internship reviews
+  * Reports and income: Daily reports, Department income, Incentive setup
+  * Help
+* **Phone tabs:** Home, Customers, Support, Crocodial, Team. Tasks replaces Crocodial when the department has no Crocodial.
+* **Other heads are unchanged:** Accounts, a head with no side, and the CEOs keep their menu. A proposal for them is in
+  `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`, waiting for the owner.
+* **Crocodial for Support** shows calls only. Lead tags from Crocodial stay Sales-only (decision D7, not changed).
+* **Known limit:** the page is still remembered in the browser and has no address of its own, as before.
+* **Tests:** `support_nav.test.ts` (Support Department Head block) and `ui_department_head_dashboard.test.mjs` (Support-side head).

@@ -73,11 +73,14 @@ try {
   const order = labels.slice(0, 6);
   check(order[0] === 'Attendance' && order[1] === 'Meetings' && order[2] === 'Notice Board' && order[3] === 'Managing Director Availability', 'the top entries keep their order', order);
 
-  const work = sidebar(page).getByRole('button', { name: /^Work$/ });
-  check(await work.getAttribute('aria-expanded') === 'true', 'the Work section (holding the open page) is open');
-  await work.click();
-  check(await work.getAttribute('aria-expanded') === 'true' && await sidebar(page).getByRole('button', { name: 'Dashboard' }).isVisible(), 'the section of the open page stays open');
-  const letters = sidebar(page).getByRole('button', { name: /^Employee Letters$/ });
+  // project 4 (the approved proposal): HR's sections are Home, People, Recruitment, Letters, Reports and Help
+  for (const name of ['People', 'Recruitment', 'Letters', 'Help']) check(await sidebar(page).getByRole('button', { name: new RegExp(`^${name}$`) }).isVisible(), `the HR menu has the ${name} section`);
+  await sidebar(page).getByRole('button', { name: 'Employee Requests' }).click();
+  const people = sidebar(page).getByRole('button', { name: /^People$/ });
+  check(await people.getAttribute('aria-expanded') === 'true', 'the People section (holding the open page) is open');
+  await people.click();
+  check(await people.getAttribute('aria-expanded') === 'true' && await sidebar(page).getByRole('button', { name: 'Employee Requests' }).isVisible(), 'the section of the open page stays open');
+  const letters = sidebar(page).getByRole('button', { name: /^Letters$/ });
   await letters.click();
   check(await letters.getAttribute('aria-expanded') === 'false' && !(await sidebar(page).getByRole('button', { name: 'NDA Letter' }).isVisible()), 'another section closes');
   await sidebar(page).getByRole('button', { name: 'Employee Requests' }).click();
@@ -87,8 +90,8 @@ try {
   await page.addScriptTag({ content: bundle });
   await page.evaluate(() => window.mount());
   await page.getByRole('heading', { name: 'Human Resources', level: 1 }).waitFor();
-  check(await sidebar(page).getByRole('button', { name: /^Employee Letters$/ }).getAttribute('aria-expanded') === 'false', 'a closed section stays closed after a reload (this browser)');
-  await sidebar(page).getByRole('button', { name: /^Employee Letters$/ }).click();
+  check(await sidebar(page).getByRole('button', { name: /^Letters$/ }).getAttribute('aria-expanded') === 'false', 'a closed section stays closed after a reload (this browser)');
+  await sidebar(page).getByRole('button', { name: /^Letters$/ }).click();
 
   // the last entry is reachable: the menu scrolls inside the column and nothing covers it
   const last = sidebar(page).getByRole('button', { name: 'Experience Letter' });
@@ -174,6 +177,16 @@ try {
   const box = await d.boundingBox();
   check(box && box.x >= 0 && box.x + box.width <= 390 && box.height <= 844, 'the Add Nominee form fits a phone screen (it scrolls inside)', box);
   check(await noSidewaysScroll(page), 'no sideways scroll with the form open');
+  // (the bar hides while a dialog is open: close it first)
+  await page.keyboard.press('Escape');
+  await page.getByRole('dialog').first().waitFor({ state: 'detached' }).catch(() => undefined);
+  // the phone tab bar (project 4): Home, People, Recruitment, Letters, Help; People opens Employee Requests
+  const phoneBar = page.getByRole('navigation', { name: 'Quick navigation' });
+  const phoneLabels = (await phoneBar.getByRole('button').allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());
+  check(JSON.stringify(phoneLabels) === JSON.stringify(['Home', 'People', 'Recruitment', 'Letters', 'Help']), 'HR phone tabs: Home, People, Recruitment, Letters, Help', phoneLabels);
+  check(await phoneBar.getByRole('button', { name: /^Home/ }).getAttribute('aria-current') === 'page', 'Home is marked while the Dashboard is open');
+  await phoneBar.getByRole('button', { name: /^People/ }).click();
+  check(await page.evaluate(() => window.__tab) === 'hr_requests', 'People opens Employee Requests');
   await page.close();
 
   check(!errors.length, 'no page errors', errors);

@@ -10,7 +10,7 @@ import { itemsText, parseItems } from './testText';
 import { useLoad } from './ui';
 
 /**
- * Phase 5b (20270413000600): the test templates. Everyone in AI Studio reads the ones in use (a task's test plan is filled from them); the
+ * Phase 5b (20270414001400): the test templates. Everyone in AI Studio reads the ones in use (a task's test plan is filled from them); the
  * Managing Director adds, changes and switches them off (the database refuses anyone else). Nothing is deleted.
  */
 

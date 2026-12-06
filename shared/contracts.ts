@@ -4429,6 +4429,13 @@ export interface BaPriorityItem {
 }
 export interface BaAssignee { id: string; name: string; departmentId: string; openContacts: number }
 
+// ---- Hand-overs held by Sales Executives (migration 20270411000200): only Business Associates receive new hand-overs; managers move the
+// open ones a Sales Executive still holds. One row per open contact (any stage but COMPLETED) in the caller's scope.
+export interface BaHeldHandover {
+  contactId: string; leadId: string; leadName: string; company: string | null; holderId: string; holderName: string;
+  stage: string; demoStatus: string | null; nextDemoAt: string | null; assignedAt: string;
+}
+
 // ---------------------------------------------------------------------------
 // Sales Department Head dashboard
 // ---------------------------------------------------------------------------
@@ -6685,7 +6692,7 @@ export interface AiStudioTask {
   assignedAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  /** null: an item in the backlog that nobody has yet (20270413000400, D13) */
+  /** null: an item in the backlog that nobody has yet (20270414001200, D13) */
   assigneeId: string | null;
   assigneeName: string | null;
   assignedById: string | null;
@@ -7418,7 +7425,7 @@ export interface DevBugAccess { isDeveloper: boolean; isLead: boolean; meId?: st
 export interface DevTeamMember { id: string; name: string; email: string | null; active: boolean; isLead: boolean; department: string | null; addedAt: string }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates (20270412000700).
+// AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates (20270414000600).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type DevBugBusinessImpact = 'BLOCKS_WORK' | 'SLOWS_WORK' | 'MINOR' | 'COSMETIC';
@@ -7448,7 +7455,7 @@ export interface DevBug extends DevBugTicketFields {}
 export interface DevBugRow extends DevBugRowTicketFields {}
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3b (migration 20270412000800): tickets and the tasks that do the work
+// Developer tickets Phase 3b (migration 20270414000700): tickets and the tasks that do the work
 // ---------------------------------------------------------------------------
 /** NONE: no task yet; SCHEDULED: work is planned; DONE: every linked task is completed (the reporter reads only this) */
 export type DevBugWork = 'NONE' | 'SCHEDULED' | 'DONE';
@@ -7476,7 +7483,7 @@ export interface AiStudioTaskTicket {
 }
 
 // ---------------------------------------------------------------------------
-// Developer tickets Phase 3c (migration 20270412000900): reply targets in working time and their escalation (D6)
+// Developer tickets Phase 3c (migration 20270414000800): reply targets in working time and their escalation (D6)
 // ---------------------------------------------------------------------------
 /** Urgent is the brief's "Critical"; a feature request has its own target whatever its priority */
 export type DevBugSlaTargetKey = 'URGENT' | 'HIGH' | 'MEDIUM' | 'LOW' | 'FEATURE_REQUEST';
@@ -9039,7 +9046,7 @@ export interface DailyReportView extends WorkReportDetail {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270412000200)
+// AI Studio developer management, Phase 1b: the Home page of a Team Member and a Team Lead (ai_studio_home, 20270414000100)
 // ---------------------------------------------------------------------------
 /** The task to work on next, and why (overdue, due today, priority, in progress...): the rule is in the database function. */
 export type AiStudioNextUp = AiStudioTask & { reason: string };
@@ -9058,7 +9065,7 @@ export interface AiStudioHome {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270414000200).
 // Every field is optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioTaskType =
@@ -9096,7 +9103,7 @@ export interface AiStudioTaskDetailFields extends AiStudioTaskKeyFields {
   originalDueDate?: string | null;
 }
 /** POST /ai-studio/tasks answers with the task; duplicate = the same request had already made it. fieldsSaved false = the database has not run
- *  20270412000300, so the task was made with the earlier fields only. */
+ *  20270414000200, so the task was made with the earlier fields only. */
 export type AiStudioTaskCreated = AiStudioTask & AiStudioTaskKeyFields & { duplicate?: boolean; fieldsSaved?: boolean };
 export interface AiStudioRepositoryLink { label: string; url: string }
 /** What the project list carries in addition. */
@@ -9121,10 +9128,10 @@ export interface AiStudioTaskDetail extends AiStudioTaskDetailFields {}
 export interface AiStudioProject extends AiStudioProjectDetailFields {}
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270412000400).
+// AI Studio developer management, Phase 2b: the development stage, the rules per task type, moving and reassigning (20270414000300).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
-/** 20270412000400: the history kinds added for the stages (and reserved for later phases). */
+/** 20270414000300: the history kinds added for the stages (and reserved for later phases). */
 export type AiStudioHistoryKind2b = 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'REASSIGNED' | 'CANCELLED' | 'CONTRIBUTION';
 export type AiStudioDevStage = 'BACKLOG' | 'ASSIGNED' | 'PLANNING' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'READY_FOR_RELEASE' | 'DEPLOYED' | 'DONE' | 'CANCELLED';
 /** A stage the caller may move the task to now (worked out by the database). back = sent back to development; reopen = a completed task opened again. */
@@ -9154,7 +9161,7 @@ export interface AiStudioTaskDetail extends AiStudioTaskStageDetail {}
 export interface AiStudioTaskHistoryEntry { stageFrom?: AiStudioDevStage | null; stageTo?: AiStudioDevStage | null }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270412000500).
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270414000400).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioTaskPersonRole = 'CONTRIBUTOR' | 'REVIEWER' | 'QA';
@@ -9188,7 +9195,7 @@ export interface AiStudioTask extends AiStudioTaskWorkFields {}
 export interface AiStudioTaskDetail extends AiStudioTaskWorkDetail {}
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270412000600).
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270414000500).
 // Optional: a database that has not run the migration does not send them.
 // ---------------------------------------------------------------------------
 export type AiStudioLinkKind = 'DEPENDS_ON' | 'RELATES_TO' | 'DUPLICATE_OF';
@@ -9218,7 +9225,7 @@ export interface AiStudioTaskDetail extends AiStudioTaskLinkDetail {}
 
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 4a (migration 20270413000100): milestones and sprints
+// AI Studio Phase 4a (migration 20270414000900): milestones and sprints
 // ---------------------------------------------------------------------------
 export type AiStudioMilestoneStatus = 'OPEN' | 'DONE' | 'CANCELLED';
 export type AiStudioSprintStatus = 'PLANNED' | 'ACTIVE' | 'CLOSED';
@@ -9281,7 +9288,7 @@ export interface AiStudioTaskPlan {
   sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string }>;
 }
 
-// AI Studio Phase 4b (migration 20270413000200): the project board
+// AI Studio Phase 4b (migration 20270414001000): the project board
 export type AiStudioBoardColumnKey = 'BACKLOG' | 'ASSIGNED' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'RELEASE' | 'DONE';
 export interface AiStudioBoardCard {
   id: string;
@@ -9297,7 +9304,7 @@ export interface AiStudioBoardCard {
   version: number;
   stageChangedAt: string | null;
   reopenCount: number | null;
-  /** null: in the backlog, nobody has it yet (20270413000400) */
+  /** null: in the backlog, nobody has it yet (20270414001200) */
   assigneeId: string | null;
   assigneeName: string | null;
   sprintName: string | null;
@@ -9306,7 +9313,7 @@ export interface AiStudioBoardCard {
   blocked: boolean;
   /** the moves the reader may make now (the task window's rule); empty for a reader who may not move it */
   nextStages: AiStudioNextStage[];
-  /** 20270413000400: nobody has it and the reader may give it (absent on an older database) */
+  /** 20270414001200: nobody has it and the reader may give it (absent on an older database) */
   canAssign?: boolean;
 }
 export interface AiStudioBoardColumn {
@@ -9333,7 +9340,7 @@ export interface AiStudioBoard {
   columns: AiStudioBoardColumn[];
   /** tasks matching the filters that the reader may not open: counted, never named */
   hidden: number;
-  /** 20270413000400: the reader may add to this project's backlog; how many items nobody has (absent on an older database) */
+  /** 20270414001200: the reader may add to this project's backlog; how many items nobody has (absent on an older database) */
   canAddBacklog?: boolean;
   unassigned?: number;
   people: Array<{ id: string; name: string }>;
@@ -9341,7 +9348,7 @@ export interface AiStudioBoard {
   filters: AiStudioBoardFilters;
 }
 
-// AI Studio Phase 4c (migration 20270413000300): workload and capacity
+// AI Studio Phase 4c (migration 20270414001100): workload and capacity
 /** NONE: nothing due in the window; UNKNOWN: fewer than 70% of the tasks due carry an estimate (the load is not judged) */
 export type AiStudioLoad = 'NONE' | 'UNKNOWN' | 'OK' | 'MAYBE_OVER' | 'OVER';
 export interface AiStudioDeadline {
@@ -9392,7 +9399,7 @@ export interface AiStudioCapacity {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 5a (migration 20270413000500): manual code review in rounds (the database decides who submits and who decides)
+// AI Studio Phase 5a (migration 20270414001300): manual code review in rounds (the database decides who submits and who decides)
 // ---------------------------------------------------------------------------
 export type AiStudioReviewKind = 'CODE' | 'QA' | 'COMPLETION' | 'RELEASE_CHECK';
 export type AiStudioReviewDecision = 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED';
@@ -9435,7 +9442,7 @@ export interface AiStudioTaskReviews {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 5b (migration 20270413000600): test cases, test runs and test templates (the database decides who plans, runs and keeps)
+// AI Studio Phase 5b (migration 20270414001400): test cases, test runs and test templates (the database decides who plans, runs and keeps)
 // ---------------------------------------------------------------------------
 /** a recorded result; "Not tested" is a case without a run */
 export type AiStudioTestRunResult = 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'BLOCKED' | 'NOT_APPLICABLE';
@@ -9535,3 +9542,28 @@ export interface AiStudioTestTemplate {
   updatedByName: string | null;
 }
 export interface AiStudioTestTemplates { canEdit: boolean; templates: AiStudioTestTemplate[] }
+
+// ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
+export interface FieldLeadQuickResult { id: string; existing: boolean }
+export interface FieldLeadMyAddedItem {
+  leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
+  assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+}
+export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
+
+// ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
+export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export interface CrocodialDemoReadyTransition {
+  id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
+  businessAssociate: { id: string; name: string } | null;
+}
+export interface CrocodialDemoReady {
+  connectionId: string; mode: CrocodialDemoReadyMode; statuses: string[]; activatedAt: string | null; updatedAt: string | null; updatedBy: string | null;
+  /** The last 30 days, by outcome. */
+  counts: Partial<Record<CrocodialDemoReadyOutcome, number>>;
+  recent: CrocodialDemoReadyTransition[];
+  /** Statuses seen on the account's leads (lower case), to choose from. */
+  statusesSeen: string[];
+}
