@@ -162,3 +162,31 @@ Rollout: run the migration, then deploy the screen. The screen asks for the proo
 screen deployed first behaves as before. Once the migration has run, visits already in progress need a photo (and a location) before they can be completed, so run it
 when people are not mid-visit, or tell them. `supabase/run_this_sales_field_visits.sql` is an old stand-alone copy of the first Field Visit migration: running it again
 would put back the old `field_visit_start` / `field_visit_complete`; do not run it after this migration.
+
+## Quick field lead capture and CEO assignment (migration `20270412000100`, project 2 of the dashboard simplification)
+
+Design: `docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md`.
+
+* **Who:** a Sales Executive or Business Associate (Field visits › Add lead, and the phone tab "Add lead"). Telecallers keep their own Add
+  Lead dialog. The full Add Lead form stays in Sales pipeline.
+* **What it needs:** customer name, business name, mobile number, and a photo of the visiting card or the shop banner (camera or
+  gallery, PNG / JPEG / WebP, at most 5 MB, stored in the private `field-visit-photos` bucket under `leads/<uploader>/`, opened only with a
+  short-lived signed link; every look is audited as `FIELD_LEAD_PHOTO_VIEWED`). The location is read when the form opens; if the phone
+  refuses or has no fix the lead still saves, marked "location not available" with the reason. "More details" (closed): WhatsApp,
+  interested service, business category, address, e-mail, notes. "Fill from photo" reads the photo on the phone (as Scan shop board)
+  and fills only empty fields.
+* **What it does:** `public.field_lead_quick_create` makes the lead with source "Field visit" (the browser cannot choose it), creator,
+  department and team from the signed-in person, and puts it in the Pending Assignment queue. One request id per open form: a retry or
+  a double tap returns the same lead (`existing: true`). A quick lead may have no service: `move_customer_to_potential` now asks for one
+  before Potential (every lead had one before, so nothing that worked stops working).
+* **Leads I added** (Field visits tab, Sales Executives and Business Associates): `public.field_lead_my_added`, with Waiting / Assigned /
+  All, who it was assigned to, and the photo.
+* **Sales CEO:** Lead assignment › Field leads waiting, the same queue as the Department Head, for the Sales departments they run
+  (`private.field_lead_covers`); they assign to an active Telecaller of the lead's department. Field-lead notifications still go to
+  Department Heads only.
+* **API:** `POST /field-visits/lead-photos`, `POST /field-visits/lead-photos/:id/complete`, `POST /field-visits/lead-photos/:id/abort`,
+  `POST /field-visits/quick-leads`, `GET /field-visits/my-added-leads`, `GET /field-visits/quick-leads/:leadId/photo-url`.
+* **Before the migration is run:** the quick form's photo step answers with an error (the form says so and nothing is saved); Leads I
+  added shows its error banner; the CEO's queue says "Not available". Run the migration before this reaches people.
+* **Tests:** `supabase/tests/field_lead_quick_test.sql`, the "quick field lead" block of `api_integration.test.ts`,
+  `ui_quick_lead.test.mjs`, `ba_nav.test.ts`, `sales_head_nav.test.ts`.

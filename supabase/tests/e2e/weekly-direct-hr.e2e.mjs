@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { openDailyReports } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -64,7 +65,7 @@ const login = async (key, ready = 'nav button') => {
 };
 const openWeekly = async p => {
   current = p;
-  await p.locator('nav button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/ }).first().click();
+  await openDailyReports(p);   // its own entry, or Reports and income › Daily reports (supabase/tests/e2e/menuMap.mjs)
   await p.waitForSelector('[data-testid="reports-workspace"]', { timeout: 20000 }).catch(() => fail('the Reports page did not open'));
   await p.getByRole('tab', { name: /Weekly Department Report/ }).click();
   await p.getByRole('form', { name: 'Weekly report' }).waitFor({ timeout: 20000 }).catch(() => fail('the weekly report form did not open'));

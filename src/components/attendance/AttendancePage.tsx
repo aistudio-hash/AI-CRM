@@ -14,6 +14,9 @@ import {
 import { Paged } from '../common/Paged';
 const RemindersPanel = React.lazy(() => import('./RemindersPanel'));
 const NotificationHealth = React.lazy(() => import('../notifications/NotificationHealth'));
+// HR and the Super Admin: company office locations (migration 20270411000100); loaded only when the tab is opened
+const OfficeLocations = React.lazy(() => import('./OfficeLocations'));
+const WorkArrangements = React.lazy(() => import('./WorkArrangements'));
 
 const card = 'bg-white rounded-2xl border border-slate-200 p-5';
 const btnBase = 'inline-flex items-center justify-center gap-2 px-4 h-11 rounded-xl text-sm font-bold disabled:opacity-50 disabled:cursor-not-allowed';
@@ -465,7 +468,10 @@ export const AttendancePage: React.FC<{ hrView?: boolean; defaultDepartment?: { 
     // everyone: their own reminder times and devices; HR and the Super Admin also the company defaults
     { id: 'reminders', label: 'Reminders' },
     // HR and the Super Admin: who can receive the reminders (the database checks again)
-    ...(isHr ? [{ id: 'health', label: 'Notification health' }] : [])
+    ...(isHr ? [{ id: 'health', label: 'Notification health' }] : []),
+    // HR and the Super Admin: office locations; only the HR Department Head and the Super Admin change them (the database decides)
+    ...(isHr ? [{ id: 'offices', label: 'Offices' }] : []),
+    ...(isHr ? [{ id: 'arrangements', label: 'Work arrangements' }] : [])
   ];
   // opened from a reminder (the bell or a notification): the person's own day; from the Super Admin's 11:00 alert: Today's overview
   const viewTab = (v: AttendanceView | null) => (v && tabs.some(t => t.id === v) ? v : null);
@@ -493,6 +499,10 @@ export const AttendancePage: React.FC<{ hrView?: boolean; defaultDepartment?: { 
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading…</p>}><NotificationHealth /></React.Suspense>
         : tab === 'reminders'
         ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading reminders…</p>}><RemindersPanel /></React.Suspense>
+        : tab === 'offices'
+        ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading offices…</p>}><OfficeLocations /></React.Suspense>
+        : tab === 'arrangements'
+        ? <React.Suspense fallback={<p role="status" className="text-sm text-slate-500">Loading work arrangements…</p>}><WorkArrangements /></React.Suspense>
         : <HrAttendanceRegister defaultDepartment={defaultDepartment} />}
     </div>
   );

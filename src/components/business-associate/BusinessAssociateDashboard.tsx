@@ -1,162 +1,135 @@
-import React, { useEffect, useState } from 'react';
-import {
-  Bell, CalendarClock, CalendarDays, ClipboardList, CheckSquare, FileText, FileSignature, Home, LayoutList, MapPinned, MessageCircle, PackageCheck, Receipt,
-  Settings, Target, Users,
-  Languages, Inbox, Video
-} from 'lucide-react';
-import { SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS } from '../../../shared/contracts';
-import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
+import React, { useEffect, useMemo, useState } from 'react';
+import { SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, type FieldVisitFilter } from '../../../shared/contracts';
 import { useAuth } from '../../context/AuthContext';
 import { navigateTo } from '../../utils/router';
-import { DashboardShell, groupNavItems } from '../layout/shell';
+import { lazyPage } from '../../lib/lazyPage';
+import { DashboardShell } from '../layout/shell';
+import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage, type RoleMenu } from '../layout/roleNav';
+import type { WorkspaceId } from '../layout/workspaces';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
-import { FIELD_VISIT_GROUP_ID, FIELD_VISIT_NAV, FIELD_VISIT_SEGMENT, FieldVisitWorkspace, fieldVisitPageFromSegment, isFieldVisitPage, type FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
-import { AddLeadView } from '../team-member/pipeline/LeadForms';
-import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
+import { FIELD_VISIT_SEGMENT, FieldVisitWorkspace, fieldVisitFilterOfPage, isFieldVisitPage, type FieldVisitPage } from '../field-visit/FieldVisitWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { MemberSections, useMemberWorkspace, type MemberSection } from '../team-member/MemberSections';
+import { OpenWalletInstead } from '../wallet/OpenWalletInstead';
 import { HomePage } from './HomePage';
-import { TasksPage } from './TasksPage';
-import { QuotationPage } from './QuotationPage';
-import { DemoSchedulePage } from './DemoSchedulePage';
-import { AssignedLeadsPage } from './AssignedLeadsPage';
 import { useOpenSyncRequest } from './syncEvents';
-import { ScopePage } from './ScopePage';
-import { DigitalProfilePage } from './DigitalProfilePage';
-import { ResearchWorkspacePage } from './ResearchWorkspacePage';
-import { SubscriptionsPage } from './SubscriptionsPage';
-import { DemoSetupPage } from '../demo-pipeline/DemoSetupPage';
-import { QuotationsPage } from '../quotations/QuotationsPage';
+import { baMenu, type BaSection } from './baNav';
+import { useBaMetrics } from './baMetrics';
 
+// pages are downloaded when first opened (Home and the menu come with the dashboard): the phone-heavy dashboard opens faster
+const QuickLeadForm = lazyPage(() => import('../field-visit/QuickLeadForm'), 'QuickLeadForm');
+const PipelineWorkspace = lazyPage(() => import('../team-member/pipeline/PipelineWorkspace'), 'PipelineWorkspace');
+const TasksPage = lazyPage(() => import('./TasksPage'), 'TasksPage');
+const QuotationPage = lazyPage(() => import('./QuotationPage'), 'QuotationPage');
+const DemoSchedulePage = lazyPage(() => import('./DemoSchedulePage'), 'DemoSchedulePage');
+const AssignedLeadsPage = lazyPage(() => import('./AssignedLeadsPage'), 'AssignedLeadsPage');
+const ScopePage = lazyPage(() => import('./ScopePage'), 'ScopePage');
+const DigitalProfilePage = lazyPage(() => import('./DigitalProfilePage'), 'DigitalProfilePage');
+const ResearchWorkspacePage = lazyPage(() => import('./ResearchWorkspacePage'), 'ResearchWorkspacePage');
+const SubscriptionsPage = lazyPage(() => import('./SubscriptionsPage'), 'SubscriptionsPage');
+const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), 'DemoSetupPage');
+const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
+const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
+
+/** The pages other pages' buttons open (kept from before the redesign; old ids resolve through the menu's aliases). */
 export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
-/** The pages of the Business Associate pages that also take a client (and document) to open. */
-type MemberPage = 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications';
-/** The pages of this dashboard: the Business Associate pages, the Leads group, the member pages (customers, follow-ups, calendar ...), subscriptions and chat. */
-type Section = BaPage | Exclude<PipelineSection, 'leads'> | FieldVisitPage | MemberPage | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
 export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
-/**
- * The one dashboard of the Sales team: a Business Associate and a Sales Team Member (no other Sales role) work here. The menu reads in sections;
- * each page exists once. The pages come from the two dashboards this one replaced: the Sales Team Member's (My Customers, Tasks & Follow-ups,
- * Calendar, Invoices, Delivery Queue, Settings, Chat, Notification Center) and the Business Associate's (BA Tasks, Quotation, Demo Schedule,
- * Scope of Project), with the Leads group and Field Visit that both had.
- */
-const NAV: { id: string; label: string; icon: React.ElementType; children?: { id: string; label: string }[] }[] = [
-  { id: 'home', label: 'Dashboard', icon: Home },
-  // the same Leads -> Potential -> Customer onboarding pipeline every Sales member works in; one record moves through the steps
-  {
-    id: 'leads-group',
-    label: 'Leads',
-    icon: Target,
-    children: [
-      { id: 'leads', label: 'Leads' },
-      { id: 'potential', label: 'Potential' },
-      { id: 'onboarding', label: 'Customer onboarding' },
-      { id: 'part-payments', label: 'Part payments' }
-    ]
-  },
-  { id: 'customers', label: 'My Customers', icon: Users },
-  { id: 'follow-ups', label: 'Tasks & Follow-ups', icon: CheckSquare },
-  { id: 'work-tasks', label: 'My Tasks', icon: LayoutList },
-  // Field Visit: planning and recording visits to leads, inside this same dashboard
-  { id: FIELD_VISIT_GROUP_ID, label: 'Field Visit', icon: MapPinned, children: FIELD_VISIT_NAV },
-  { id: 'calendar', label: 'Calendar', icon: CalendarDays },
-  // standard quotations for the leads and customers (20270315000100); the Business Associate's own contacts keep "Quotation" below
-  { id: 'quotations', label: 'Quotations', icon: FileText },
-  // the leads the Telecallers handed over and their demos (20270327000100), both read from the same records the Telecaller sees
-  { id: 'assigned-leads', label: 'Assigned Leads', icon: Inbox },
-  { id: 'demo-management', label: 'Demo Management', icon: Video },
-  // every assigned lead by sales stage, with the pipeline filters and the Kanban (20270403000100)
-  { id: 'tasks', label: 'Lead Pipeline', icon: ClipboardList },
-  { id: 'quotation', label: 'Quotation', icon: FileText },
-  { id: 'demos', label: 'Demo Schedule', icon: CalendarClock },
-  { id: 'scope', label: 'Scope of Project', icon: FileSignature },
-  // the languages and time zone demos are matched by (20270316000100)
-  { id: 'demo-languages', label: 'My Languages', icon: Languages },
-  // sales incentives (20270119000100): what the Business Associate has earned
-  { id: 'subscriptions', label: 'Subscriptions', icon: Receipt },
-  { id: 'invoices', label: 'Invoices', icon: FileText },
-  { id: 'delivery', label: 'Delivery Queue', icon: PackageCheck },
-  { id: 'chat', label: CHAT_NAV.label, icon: CHAT_NAV.icon || MessageCircle },
-  { id: 'notifications', label: 'Notification Center', icon: Bell },
-  { ...REPORTS_NAV },
-  { ...ISSUES_NAV },
-  { id: 'settings', label: 'Settings', icon: Settings }
-];
-const SECTIONS_OF_NAV = [
-  { label: 'Overview', ids: ['home'] },
-  { label: 'Sales & Leads', ids: ['leads-group', 'customers', 'follow-ups', 'work-tasks', FIELD_VISIT_GROUP_ID, 'calendar', 'quotations'] },
-  { label: 'Business Associate', ids: ['assigned-leads', 'demo-management', 'tasks', 'quotation', 'demos', 'scope', 'demo-languages', 'income'] },
-  { label: 'Subscriptions & Services', ids: ['subscriptions', 'invoices', 'delivery'] },
-  { label: 'Communication', ids: ['chat', 'notifications', REPORTS_NAV.id, ISSUES_NAV.id] },
-  { label: 'Account', ids: ['settings'] }
-];
-const SEGMENT: Record<Section, string> = {
-  ...FIELD_VISIT_SEGMENT,
-  home: '', tasks: 'tasks', leads: 'leads', potential: 'potential', onboarding: 'customer-onboarding', 'part-payments': 'part-payments',
-  'assigned-leads': 'assigned-leads', 'demo-management': 'demo-management', 'digital-profile': 'digital-profile', research: 'research',
-  quotation: 'quotation', demos: 'demo-schedule', scope: 'scope-of-project', 'raise-issue': 'raise-issue', 'work-reports': 'work-reports',
-  customers: 'customers', 'follow-ups': 'follow-ups', 'work-tasks': 'my-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery-queue',
-  settings: 'settings', notifications: 'notifications', subscriptions: 'subscriptions', chat: 'chat', income: 'income', 'demo-languages': 'my-languages', quotations: 'quotations'
-};
 /** The member page (shared with the Team Member dashboard) behind a menu entry. */
-const MEMBER_SECTION: Partial<Record<Section, MemberSection>> = {
+const MEMBER_SECTION: Partial<Record<BaSection, MemberSection>> = {
   customers: 'customers', 'follow-ups': 'tasks', 'work-tasks': 'work-tasks', calendar: 'calendar', invoices: 'invoices', delivery: 'delivery',
   settings: 'settings', notifications: 'notifications'
 };
 
 export const BA_BASE = (userId: string) => `/business-associate/dashboard/${userId}`;
-export function parseBaPage(path: string): Section {
-  const seg = path.replace(/\/+$/, '').split('/')[4];
-  const visit = fieldVisitPageFromSegment(seg);
-  if (visit) return visit;
-  return (Object.keys(SEGMENT) as Section[]).find(p => SEGMENT[p] && SEGMENT[p] === seg) ?? 'home';
+const segmentsOf = (path: string) => path.replace(/\/+$/, '').split('/').slice(4).filter(Boolean);
+
+/** The page an address names, and the lead-list filter an old field-visit address meant (those lists are Overview's filters now). */
+export function parseBaPage(path: string, menu: RoleMenu<BaSection>): { page: BaSection; fvFilter?: FieldVisitFilter } {
+  const segs = segmentsOf(path);
+  const old = (Object.keys(FIELD_VISIT_SEGMENT) as FieldVisitPage[]).find(p => FIELD_VISIT_SEGMENT[p] === segs[0]);
+  return { page: pageFromPath(menu, segs, 'home'), fvFilter: old ? fieldVisitFilterOfPage(old) : undefined };
 }
 
+/**
+ * The one dashboard of the Sales team: a Business Associate and a Sales Executive (a Sales Team Member with no other Sales role) work here.
+ * The menu is baNav.ts (docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md): workspaces with tabs, five phone tabs, an
+ * address for every page. Only Business Associates give demos; a Sales Executive sees Demos only once they have held a hand-over.
+ */
 export const BusinessAssociateDashboard: React.FC = () => {
   const { user, profile, logout } = useAuth();
   const userId = user?.id || profile?.id || '';
-  const [page, setPage] = useState<Section>(() => parseBaPage(window.location.pathname));
+  const isBA = profile?.salesSubRole === 'BUSINESS_ASSOCIATE';
+  // a Sales Executive's Demos entry depends on whether they have ever held a hand-over: one request, shared with Home
+  const metrics = useBaMetrics(userId, !isBA, 10_000);
+  const metricsKnown = isBA || metrics !== null;
+  const showDemos = isBA || (metrics?.totalAssignedLeads ?? 0) > 0;
+  const menu = useMemo(() => baMenu({ businessAssociate: isBA, showDemos }), [isBA, showDemos]);
+  // until a Sales Executive's figures arrive, an address inside Demos is kept (not thrown to Home): it is read with the full menu
+  const fullMenu = useMemo(() => baMenu({ businessAssociate: isBA, showDemos: true }), [isBA]);
+
+  const [state, setState] = useState<{ page: BaSection; fvFilter?: FieldVisitFilter }>(() => parseBaPage(window.location.pathname, fullMenu));
   const [target, setTarget] = useState<BaTarget & { n: number }>({ n: 0 });
+  const page = state.page;
 
   useEffect(() => {
-    const onPop = () => setPage(parseBaPage(window.location.pathname));
+    const onPop = () => setState(parseBaPage(window.location.pathname, metricsKnown ? menu : fullMenu));
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  }, [menu, fullMenu, metricsKnown]);
+  // once it is known that this person has no Demos, an address inside Demos opens Home
+  useEffect(() => {
+    if (!metricsKnown) return;
+    const p = resolvePage(menu, page, 'home');
+    if (p !== page) { setState({ page: p }); navigateTo(BA_BASE(userId)); }
+  }, [metricsKnown, menu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { counts: pipelineCounts } = usePipelineCounts();
   const workspace = useMemberWorkspace(userId);
   const chatUnread = useChatNavBadge();
-
-  const open = (next: Section, t?: BaTarget) => {
-    setTarget(prev => ({ ...t, n: prev.n + 1 }));
-    setPage(next);
-    navigateTo(next === 'home' ? BA_BASE(userId) : `${BA_BASE(userId)}/${SEGMENT[next]}`);
-  };
-  const go: BaNavigate = (next, t) => open(next, t);
-  useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
-  useOpenChatRequest(React.useCallback(() => open('chat'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
-  useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
-  useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId])); // eslint-disable-line react-hooks/exhaustive-deps
   const reportsBadge = useReportsBadge();
 
-  // a Business Associate (the Sales role) or a Sales Executive (no Sales role): the same dashboard, the same pages, the same ownership rules
-  const roleLabel = profile?.salesSubRole === 'BUSINESS_ASSOCIATE' ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
+  /** Opens a page by its id (or an old page id): what tabs, other pages' buttons and notifications use. */
+  const open = (id: string, t?: BaTarget) => {
+    const next = resolvePage(menu, id, 'home');
+    setTarget(prev => ({ ...t, n: prev.n + 1 }));
+    const path = pathOfPage(menu, next);
+    navigateTo(path ? `${BA_BASE(userId)}/${path}` : BA_BASE(userId));
+    // after navigateTo: it fires popstate at once, whose handler reads the address (which has no filter); this keeps the filter asked for
+    setState({ page: next, fvFilter: fieldVisitFilterOfPage(id) });
+  };
+  /**
+   * What the menu, the phone tabs and search choose: a workspace id opens its first tab (a workspace and a page can share a name: the Demos
+   * workspace and its Scheduled page are both "demos"); a phone tab may name its page; search's tab entries are marked "page:".
+   */
+  const openNav = (id: string) => open(pageOfNav(menu, id, 'home'));
+  const go: BaNavigate = (next, t) => open(next, t);
+  useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const roleLabel = isBA ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
   const displayName = profile?.fullName || user?.name || roleLabel;
-  const nav = NAV.map(n => (n.id === 'chat' ? { ...n, badge: chatUnread } : n.id === REPORTS_NAV.id ? { ...n, badge: reportsBadge } : n));
-  const groups = groupNavItems(nav, SECTIONS_OF_NAV);
+  const badges: Partial<Record<WorkspaceId, number>> = { chat: chatUnread, 'daily-reports': reportsBadge };
+  const groups = toShellGroups(menu).map(g => ({ ...g, items: g.items.map(i => ({ ...i, badge: badges[i.id as WorkspaceId] ?? i.badge })) }));
+  const current = workspaceOfPage(menu, page);
+  const mobileTabs = mobileTabItems(menu, page, badges);
+  // global search: each workspace (from the menu) and each other tab ("Demos › Scheduled")
+  const searchExtra = searchTabEntries(menu);
   const key = `${page}-${target.n}`;
   const memberSection = MEMBER_SECTION[page];
+  const waiting = !metricsKnown && current?.id === 'demos';
 
   return (
     <DashboardShell
@@ -164,10 +137,12 @@ export const BusinessAssociateDashboard: React.FC = () => {
       subtitle={roleLabel}
       ariaLabel="Sales navigation"
       groups={groups}
-      active={page}
-      onSelect={id => open(id as Section)}
+      active={current?.id ?? (page === 'fv-add' ? 'field-visits' : page)}
+      onSelect={openNav}
       user={{ name: displayName, role: roleLabel }}
       onSignOut={() => void logout()}
+      mobileTabs={mobileTabs}
+      searchExtra={searchExtra}
       topLeft={
         <div className="hidden lg:block text-sm text-slate-500" title={profile?.email}>
           {profile?.department?.name || 'Sales'}
@@ -185,8 +160,14 @@ export const BusinessAssociateDashboard: React.FC = () => {
     >
       {page === 'chat' ? (
         <ChatRoute />
+      ) : waiting ? (
+        <div role="status" className="p-8 text-sm text-slate-500">Loading</div>
       ) : (
         <div className="mx-auto w-full max-w-[1400px]">
+          {current && current.tabs.length > 1 && (
+            <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => open(id)}
+              tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+          )}
           {page === 'home' && (
             <HomePage
               go={go}
@@ -198,10 +179,11 @@ export const BusinessAssociateDashboard: React.FC = () => {
             />
           )}
           {page === 'assigned-leads' && <AssignedLeadsPage key={key} mode="leads" go={go} initialContactId={target.contactId} />}
-          {page === 'demo-management' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} />}
+          {page === 'demos-to-schedule' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} initialDemoStatus={target.contactId ? undefined : 'DEMO_REQUIRED'} />}
+          {page === 'demos-done' && <AssignedLeadsPage key={key} mode="demos" go={go} initialContactId={target.contactId} initialDemoStatus="DEMO_COMPLETED" />}
           {page === 'tasks' && <TasksPage key={key} go={go} initialContactId={target.contactId} initialStage={target.stage} initialFilter={target.filter} />}
           {(page === 'leads' || page === 'potential' || page === 'onboarding' || page === 'part-payments') && (
-            <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={next => open(next)} />
+            <PipelineWorkspace section={page} counts={pipelineCounts} leadFilters startWithAdd={page === 'leads' && !!target.addLead} resetKey={target.n} onNavigate={(next: string) => open(next)} />
           )}
           {memberSection && (
             <MemberSections key={key} section={memberSection} currentUserId={userId} userName={displayName} workspace={workspace} onOpenInvoices={() => open('invoices')} />
@@ -209,8 +191,10 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {isFieldVisitPage(page) && (
             <FieldVisitWorkspace
               page={page}
+              overviewFilter={state.fvFilter}
               onNavigate={next => open(next)}
-              renderAddLead={a => <AddLeadView defaultSource={a.source} onCancel={a.onCancel} onSaved={a.onSaved} />}
+              afterAdd="fv-added"
+              renderAddLead={a => <QuickLeadForm onCancel={a.onCancel} onSaved={a.onSaved} />}
             />
           )}
           {page === 'quotations' && <QuotationsPage key={key} />}
@@ -221,6 +205,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
+          {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} />}
           {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
           {page === 'work-reports' && <ReportsRoute />}

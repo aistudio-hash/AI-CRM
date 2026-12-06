@@ -4,6 +4,7 @@
 import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -40,9 +41,10 @@ await page.getByPlaceholder('name@amuwa.com').fill('sheet.member@amuwa.com');
 await page.locator('input[type="password"]').first().fill(password);
 await page.locator('form button[type="submit"]').click();
 await page.waitForSelector('nav button', { timeout: 25000, state: 'attached' }).catch(() => fail('the member did not reach the dashboard'));
-await page.locator('nav button').filter({ hasText: /^\s*Import Customers\s*$/ }).first().click();
+await openPage(page, 'Import Customers');   // Customers › Import since 1.4 (supabase/tests/e2e/menuMap.mjs)
 await page.waitForSelector('[data-testid="sheet-sync"]', { timeout: 20000 }).catch(() => fail('the Google Sheet sync panel is not on Import Customers'));
-expect(await page.getByText('Not connected').count() > 0, 'Import Customers shows the Google Sheet sync panel, not connected');
+// the status loads after the panel appears: wait for it (count() does not wait)
+expect(await page.getByText('Not connected').first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'Import Customers shows the Google Sheet sync panel, not connected');
 
 await page.getByTestId('sheet-sync-connect').click();
 await page.waitForSelector('[data-testid="sheet-sync-script"]', { timeout: 15000 }).catch(() => fail('the script was not shown'));
@@ -72,7 +74,7 @@ expect(r2.success && r2.data.results[0].status === 'UPDATED' && (await q(`select
 
 await page.getByRole('button', { name: 'Done' }).click();
 await page.reload();
-await page.locator('nav button').filter({ hasText: /^\s*Import Customers\s*$/ }).first().click();
+await openPage(page, 'Import Customers');   // Customers › Import since 1.4 (supabase/tests/e2e/menuMap.mjs)
 await page.waitForSelector('[data-testid="sheet-sync-runs"]', { timeout: 20000 }).catch(() => fail('the recent syncs are not shown'));
 const runs = await page.getByTestId('sheet-sync-runs').innerText();
 expect(/Connected/.test(await page.getByTestId('sheet-sync').innerText()) && runs.split('\n').length >= 3 && await page.getByTestId('sheet-sync-last').innerText() !== 'never',

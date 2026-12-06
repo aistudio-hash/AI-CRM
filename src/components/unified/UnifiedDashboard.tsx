@@ -14,39 +14,44 @@ import { useOpenIssuesRequest } from '../issues/issueEvents';
 import { DashboardShell, type ShellNavGroup, type ShellNavItem } from '../layout/shell';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { PerformanceManagement } from '../performance/PerformanceManagement';
-import { PerformanceHub } from '../performance/PerformanceHub';
-import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
-import { LeadAssign } from '../sales-head/LeadAssign';
-import { LeadList } from '../sales-head/LeadList';
-import { SalesPerformance } from '../sales-head/SalesPerformance';
-import { SalesReports } from '../sales-head/SalesReports';
-import { HeadAttendancePage } from '../department-head/HeadAttendancePage';
-import { HeadLeadsPage } from '../department-head/HeadLeadsPage';
-import { HeadSupportCustomersPage } from '../department-head/HeadCustomersPage';
-import { SupportDeskPage } from '../support-member/SupportDeskPage';
-import { SupportLeadCustomers, SupportLeadTickets } from '../support-member/SupportLeadViews';
 import { TasksPage as MemberTasksPage } from '../support-member/TasksPage';
-import { TeamActivityPage } from '../support-member/TeamActivityPage';
-import { TeamCustomers } from '../team-lead/TeamCustomers';
-import { TeamMemberManagement } from '../common/TeamMemberManagement';
-import { HeadAssign } from '../tasks/head/HeadAssign';
-import { HeadDaily } from '../tasks/head/HeadDaily';
-import { HeadReports } from '../tasks/head/HeadReports';
-import { TeamLeadTasksView } from '../tasks/TeamLeadTasksView';
 import { WorkUpdatesPanel, useWorkUpdateCounts } from '../tasks/WorkUpdates';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
 import { MemberSections, useMemberWorkspace } from '../team-member/MemberSections';
 import { PipelineWorkspace, type PipelineSection } from '../team-member/pipeline/PipelineWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
 import { UnifiedOverview } from './UnifiedOverview';
-import { UnifiedProfile } from './UnifiedProfile';
-import { UnifiedMemberCustomers, UnifiedMemberTickets } from './UnifiedSupport';
 import {
   UNIFIED_BASE, UNIFIED_PATHS, UNIFIED_WHO_LABEL, canOpen, parseUnifiedPage, unifiedMenu, type UnifiedPage, type UnifiedWho
 } from './unifiedNav';
+import { lazyPage } from '../../lib/lazyPage';
+import { unifiedPhoneTabs } from '../layout/phoneTabs';
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const PerformanceHub = lazyPage(() => import('../performance/PerformanceHub'), 'PerformanceHub');
+const ReportsRoute = lazyPage(() => import('../reports/ReportsRoute'), 'ReportsRoute');
+const LeadAssign = lazyPage(() => import('../sales-head/LeadAssign'), 'LeadAssign');
+const LeadList = lazyPage(() => import('../sales-head/LeadList'), 'LeadList');
+const SalesReports = lazyPage(() => import('../sales-head/SalesReports'), 'SalesReports');
+const HeadAttendancePage = lazyPage(() => import('../department-head/HeadAttendancePage'), 'HeadAttendancePage');
+const SupportDeskPage = lazyPage(() => import('../support-member/SupportDeskPage'), 'SupportDeskPage');
+const TeamActivityPage = lazyPage(() => import('../support-member/TeamActivityPage'), 'TeamActivityPage');
+const TeamCustomers = lazyPage(() => import('../team-lead/TeamCustomers'), 'TeamCustomers');
+const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
+const HeadAssign = lazyPage(() => import('../tasks/head/HeadAssign'), 'HeadAssign');
+const HeadDaily = lazyPage(() => import('../tasks/head/HeadDaily'), 'HeadDaily');
+const HeadReports = lazyPage(() => import('../tasks/head/HeadReports'), 'HeadReports');
+const UnifiedProfile = lazyPage(() => import('./UnifiedProfile'), 'UnifiedProfile');
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const PerformanceManagement = lazyPage(() => import('../performance/PerformanceManagement'), 'PerformanceManagement');
+const SalesPerformance = lazyPage(() => import('../sales-head/SalesPerformance'), 'SalesPerformance');
+const HeadLeadsPage = lazyPage(() => import('../department-head/HeadLeadsPage'), 'HeadLeadsPage');
+const HeadSupportCustomersPage = lazyPage(() => import('../department-head/HeadCustomersPage'), 'HeadSupportCustomersPage');
+const SupportLeadCustomers = lazyPage(() => import('../support-member/SupportLeadViews'), 'SupportLeadCustomers');
+const SupportLeadTickets = lazyPage(() => import('../support-member/SupportLeadViews'), 'SupportLeadTickets');
+const TeamLeadTasksView = lazyPage(() => import('../tasks/TeamLeadTasksView'), 'TeamLeadTasksView');
+const UnifiedMemberCustomers = lazyPage(() => import('./UnifiedSupport'), 'UnifiedMemberCustomers');
+const UnifiedMemberTickets = lazyPage(() => import('./UnifiedSupport'), 'UnifiedMemberTickets');
 
 const ICONS: Record<string, React.ElementType> = {
   overview: LayoutDashboard, 'sales-add-lead': UserPlus, 'sales-my-leads': Briefcase, 'sales-dept-leads': Target, 'sales-team-leads': Users, 'sales-assign': Crosshair,
@@ -165,6 +170,7 @@ export const UnifiedDashboard: React.FC = () => {
       ariaLabel={`${deptName} navigation`}
       groups={groups}
       active={page}
+      mobileTabs={unifiedPhoneTabs(who, page)}
       meetingsLabel="Meeting Request"
       onSelect={id => go(id as UnifiedPage)}
       user={{ name: displayName, role: UNIFIED_WHO_LABEL[who] }}

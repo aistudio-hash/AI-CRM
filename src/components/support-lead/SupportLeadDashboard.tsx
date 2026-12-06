@@ -1,38 +1,44 @@
 import React, { useEffect, useState } from 'react';
-import { Bell, CalendarPlus, ClipboardList, FileSpreadsheet, FileText, FolderCheck, Gauge, Headset, LineChart, PackageCheck, Receipt, Target, UserCheck, UserPlus, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
-import { DashboardShell, groupNavItems, type ShellNavGroup } from '../layout/shell';
+import { DashboardShell } from '../layout/shell';
+import { mobileTabItems, pageFromPath, pageOfNav, pathOfPage, resolvePage, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
+import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { supportLeadMenu, type SupportLeadSection } from '../support-member/supportNav';
+import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
+import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { NotificationBell } from '../notifications/NotificationBell';
-import { CHAT_NAV, ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
+import { ChatRoute, useChatNavBadge } from '../chat/ChatRoute';
 import { useOpenChatRequest } from '../chat/chatEvents';
-import { ISSUES_NAV, IssuesRoute } from '../issues/IssuesRoute';
+import { IssuesRoute } from '../issues/IssuesRoute';
 import { useOpenIssuesRequest } from '../issues/issueEvents';
-import { REPORTS_NAV, ReportsRoute } from '../reports/ReportsRoute';
+import { ReportsRoute } from '../reports/ReportsRoute';
 import { useOpenReportsRequest, useReportsBadge } from '../reports/reportEvents';
 import { navigateTo } from '../../utils/router';
 import { useWorkTasks } from '../../lib/workTasks';
 import { useSupportInvoices, useTickets } from '../../lib/support';
-import { TeamMemberManagement } from '../common/TeamMemberManagement';
-import { TeamLeaderDashboard } from '../team-lead/dashboard/TeamLeaderDashboard';
-import { TeamLeadTasksView } from '../tasks/TeamLeadTasksView';
 import { useOpenWorkUpdateRequest } from '../tasks/workUpdateEvents';
-import { HandoverBoard } from '../handover/HandoverBoard';
-import { SupportLeadCustomers } from '../support-member/SupportLeadViews';
 import { CustomerProfile } from '../support-member/CustomersPage';
 import { TicketsWithDesk } from '../support-member/DeskTickets';
 import { InvoicesPage } from '../support-member/InvoicesPage';
 import { InvoiceRequests } from '../support-member/InvoiceRequests';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { ClientDocumentsReview } from '../client-portal/ClientDocumentsReview';
-import { ClientActivityManager } from '../client-portal/ClientActivityManager';
 import { LeaveCenter } from '../leave/LeaveCenter';
 import { PipelineWorkspace } from '../team-member/pipeline/PipelineWorkspace';
 import { usePipelineCounts } from '../team-member/pipeline/shared';
-import { DeliveryQueue } from '../delivery/DeliveryQueue';
-import { ExistingCustomerImport } from '../support/ExistingCustomerImport';
-import { PerformanceHub } from '../performance/PerformanceHub';
-import { RechargesPage } from '../recharges/RechargesPage';
+import { TeamLeaderDashboard } from '../team-lead/dashboard/TeamLeaderDashboard';
+import { lazyPage } from '../../lib/lazyPage';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
+const TeamLeadTasksView = lazyPage(() => import('../tasks/TeamLeadTasksView'), 'TeamLeadTasksView');
+const HandoverBoard = lazyPage(() => import('../handover/HandoverBoard'), 'HandoverBoard');
+const SupportLeadCustomers = lazyPage(() => import('../support-member/SupportLeadViews'), 'SupportLeadCustomers');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const ClientDocumentsReview = lazyPage(() => import('../client-portal/ClientDocumentsReview'), 'ClientDocumentsReview');
+const ClientActivityManager = lazyPage(() => import('../client-portal/ClientActivityManager'), 'ClientActivityManager');
+const DeliveryQueue = lazyPage(() => import('../delivery/DeliveryQueue'), 'DeliveryQueue');
+const ExistingCustomerImport = lazyPage(() => import('../support/ExistingCustomerImport'), 'ExistingCustomerImport');
+const PerformanceHub = lazyPage(() => import('../performance/PerformanceHub'), 'PerformanceHub');
+const RechargesPage = lazyPage(() => import('../recharges/RechargesPage'), 'RechargesPage');
 
 /** The team's leads: a team lead sees every lead of their team's members (the database decides), without the inbound enquiries strip. */
 const SupportTeamLeads: React.FC = () => {
@@ -40,39 +46,14 @@ const SupportTeamLeads: React.FC = () => {
   return <PipelineWorkspace section="leads" counts={counts} ownOnly onNavigate={() => undefined} />;
 };
 
-export type SupportLeadPage = 'dashboard' | 'customers' | 'import' | 'leads' | 'delivery' | 'client-documents' | 'client-calendar' | 'tasks' | 'performance' | 'tickets' | 'invoices' | 'handovers' | 'team' | 'chat' | 'raise-issue' | 'work-reports' | 'recharges' | 'notifications';
-
-/**
- * Support Team Lead sidebar. Its own configuration: nothing here is shared with
- * the Sales Team Lead sidebar (Pod Command Center, lead distribution, pipeline…).
- */
-const NAV: { id: SupportLeadPage; label: string; icon: React.ElementType }[] = [
-  { id: 'dashboard', label: 'Dashboard', icon: Gauge },
-  { id: 'customers', label: 'Customers', icon: Users },
-  { id: 'import', label: 'Import Customers', icon: FileSpreadsheet },
-  // the leads the team's members pitch (referrals and other channels): the same lead pages Sales uses
-  { id: 'leads', label: 'Team Leads', icon: Target },
-  { id: 'delivery', label: 'Delivery Queue', icon: PackageCheck },
-  { id: 'client-documents', label: 'Client documents', icon: FolderCheck },
-  { id: 'client-calendar', label: 'Client calendar', icon: CalendarPlus },
-  { id: 'tasks', label: 'Assign Task', icon: ClipboardList },
-  { id: 'performance', label: 'Performance Management', icon: LineChart },
-  { id: 'work-reports', label: REPORTS_NAV.label, icon: REPORTS_NAV.icon },
-  { id: 'tickets', label: 'Tickets', icon: Headset },
-  { id: 'invoices', label: 'Invoices', icon: FileText },
-  { id: 'recharges', label: 'Recharges', icon: Receipt },
-  { id: 'handovers', label: 'Client Hand-overs', icon: UserCheck },
-  { id: 'team', label: 'Team Members & Access', icon: UserPlus },
-  { id: 'raise-issue', label: ISSUES_NAV.label, icon: ISSUES_NAV.icon },
-  { id: 'chat', label: CHAT_NAV.label, icon: CHAT_NAV.icon },
-  { id: 'notifications', label: 'Notification Center', icon: Bell }
-];
+export type SupportLeadPage = SupportLeadSection;
 
 export const SUPPORT_LEAD_BASE = (userId: string) => `/support-lead/dashboard/${userId}`;
 
+const MENU = supportLeadMenu();
+/** The page an address names (workspace and tab; every old one-segment address still works). */
 export function parseSupportLeadPage(path: string): SupportLeadPage {
-  const seg = path.replace(/\/+$/, '').split('/')[4];
-  return NAV.some(n => n.id === seg) ? (seg as SupportLeadPage) : 'dashboard';
+  return pageFromPath(MENU, path.replace(/\/+$/, '').split('/').slice(4).filter(Boolean), 'dashboard');
 }
 
 /** Tickets of the Support team: assign, reassign, escalate, resolve. */
@@ -122,8 +103,10 @@ export const SupportLeadDashboard: React.FC = () => {
   }, []);
 
   const go = (next: SupportLeadPage) => {
-    setPage(next);
-    navigateTo(next === 'dashboard' ? SUPPORT_LEAD_BASE(userId) : `${SUPPORT_LEAD_BASE(userId)}/${next}`);
+    const page = resolvePage(MENU, next, 'dashboard');
+    setPage(page);
+    const path = pathOfPage(MENU, page);
+    navigateTo(path ? `${SUPPORT_LEAD_BASE(userId)}/${path}` : SUPPORT_LEAD_BASE(userId));
     window.scrollTo({ top: 0 });
   };
 
@@ -136,24 +119,19 @@ export const SupportLeadDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => setPage('raise-issue'), []));
   const reportsBadge = useReportsBadge();
   useOpenReportsRequest(React.useCallback(() => setPage('work-reports'), []));
-  const groups: ShellNavGroup[] = groupNavItems(
-    NAV.map(n => (n.id === 'notifications' ? { ...n, badge: unreadCount } : n.id === 'chat' ? { ...n, badge: chatUnread } : n.id === 'work-reports' ? { ...n, badge: reportsBadge } : n)),
-    [
-      { ids: ['dashboard'] },
-      { label: 'Work', ids: ['tasks', 'performance', 'work-reports', 'tickets', 'delivery', 'invoices', 'recharges'] },
-      { label: 'Customers', ids: ['customers', 'handovers', 'import', 'leads', 'client-documents', 'client-calendar'] },
-      { label: 'Team', ids: ['team', 'raise-issue', 'chat', 'notifications'] }
-    ]
-  );
-
+  // the menu: workspaces with tabs and five phone tabs (support-member/supportNav.ts, pull request 1.4)
+  const menu = supportLeadMenu({ chatUnread, reportsBadge, notificationsUnread: unreadCount });
+  const current = workspaceOfPage(menu, page);
   return (
     <DashboardShell
       title="Amuwa Support"
       subtitle="Support Team Lead"
       ariaLabel="Support Team Lead navigation"
-      groups={groups}
-      active={page}
-      onSelect={id => go(id as SupportLeadPage)}
+      groups={toShellGroups(menu)}
+      active={current?.id ?? page}
+      onSelect={id => go(pageOfNav(menu, id, 'dashboard'))}
+      mobileTabs={mobileTabItems(menu, page)}
+      searchExtra={searchTabEntries(menu)}
       user={{ name: displayName, role: 'Support Team Lead' }}
       onSignOut={() => void logout()}
       topLeft={
@@ -171,6 +149,9 @@ export const SupportLeadDashboard: React.FC = () => {
       wide
       flush={page === 'chat'}
     >
+      {current && current.tabs.length > 1 && page !== 'chat' && (
+        <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => go(id as SupportLeadPage)} tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />
+      )}
       {page === 'dashboard' && <TeamLeaderDashboard />}
       {page === 'customers' && <SupportLeadCustomers />}
       {page === 'import' && <ExistingCustomerImport />}
@@ -188,6 +169,8 @@ export const SupportLeadDashboard: React.FC = () => {
       {page === 'raise-issue' && <IssuesRoute />}
       {page === 'work-reports' && <ReportsRoute />}
       {page === 'notifications' && <NotificationsPage />}
+      {page === 'crocodial' && <CrocodialTeamPanel title="Team Crocodial activity" />}
+      {page === 'crocodial-me' && <CrocodialActivityPanel title="My Crocodial activity" showDemos={false} />}
       {page === 'team' && <TeamMemberManagement departmentSlug={profile?.department?.slug || ''} subDept="support" />}
     </DashboardShell>
   );

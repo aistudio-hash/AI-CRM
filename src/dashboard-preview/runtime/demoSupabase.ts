@@ -177,7 +177,7 @@ const channel = () => {
 };
 
 const session = () => ({
-  access_token: 'demonstration-preview-not-a-token',
+  access_token: 'preview (not a token)',
   token_type: 'bearer',
   expires_in: 3600,
   expires_at: Math.floor(Date.now() / 1000) + 3600,

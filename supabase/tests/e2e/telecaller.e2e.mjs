@@ -10,6 +10,7 @@ import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import JSZip from 'jszip';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -68,10 +69,8 @@ const login = async (email, viewport, ready) => {
   return p;
 };
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await navItem(p, label).click();
-};
+// the new menus (pull requests 1.2, 1.3): supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab
+const menu = (p, label) => openPage(p, label);
 const text = p => p.locator('main').innerText();
 const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
 const styleOf = async p => { await p.waitForSelector('main .bg-white.rounded-2xl.border, main h1', { timeout: 20000 }); await p.waitForSelector('main .bg-white.rounded-2xl.border', { timeout: 20000 }).catch(() => {}); return p.evaluate(() => {
@@ -214,7 +213,9 @@ await dh.close();
 const t1 = await login('tele.one@amuwa.com', { width: 1440, height: 900 }, 'text=Today\'s Focus');
 await expect(/\/telecaller\/dashboard\//.test(t1.url()), 'routing: a Sales Telecaller lands on the Telecaller dashboard', t1.url());
 const navLabels = await t1.locator('aside nav button').allInnerTexts();
-await expect(navLabels.map(s => s.trim()).join('|') === 'Home|Tasks|Leads|Field Visit|Raise an Issue', 'sidebar: Home, Tasks, Leads, the Field Visit group and Raise an Issue', navLabels);
+const TC_MENU = ['Home', 'Calling lists', 'My leads', 'Demos', 'Field visits', 'My performance', 'Daily reports', 'Notifications', 'Raise an issue'];
+const tcShown = navLabels.map(s => s.replace(/\s+\d+$/, '').trim()).filter(l => TC_MENU.includes(l));
+await expect(JSON.stringify(tcShown) === JSON.stringify(TC_MENU), 'sidebar: the Telecaller\'s menu (pull request 1.2): Home, Calling lists, My leads, Demos, Field visits, My performance, Daily reports, Notifications, Raise an issue', navLabels);
 const tcDesign = await styleOf(t1);
 const refPage = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'nav button');
 const refDesign = await styleOf(refPage); // the Department Head's dashboard is the reference for the design

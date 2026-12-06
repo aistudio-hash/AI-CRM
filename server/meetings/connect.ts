@@ -1,19 +1,31 @@
 import { automationSettings } from '../automations/config.js';
 import { getServiceClient } from '../db/supabase.js';
-import { decryptToken, encryptToken, exchangeCode, googleConfig, revokeToken, verifyState } from './google.js';
+import { GOOGLE_NONCE_COOKIE, decryptToken, encryptToken, exchangeCode, googleConfig, revokeToken, verifyBoundState } from './google.js';
 import { meetingsQuietly } from './worker.js';
 
 const appUrl = () => automationSettings().appUrl ?? 'https://crm.amuwacorporation.com';
 
+/** One cookie's value from a Cookie header. */
+export function cookieValue(header: string | null | undefined, name: string): string | null {
+  for (const part of (header ?? '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim() || null;
+  }
+  return null;
+}
+
 /**
  * Google's return from the sign-in (GET /integrations/google/callback?code=...&state=...). No CRM login comes with this request, so the
- * signed state names the employee who started it. Answers with where to send the browser back to (the Meetings page, with the outcome).
+ * signed state names the employee who started it, and the cookie set when the link was made shows it is the browser that started it.
+ * Answers with where to send the browser back to (the Meetings page, with the outcome).
  */
-export async function finishGoogleConnect(query: Record<string, string | undefined>): Promise<string> {
+export async function finishGoogleConnect(query: Record<string, string | undefined>, cookieHeader?: string | null): Promise<string> {
   const back = (outcome: string) => `${appUrl()}/?tab=meetings&google=${encodeURIComponent(outcome)}`;
   const cfg = googleConfig(process.env, appUrl());
   if (!cfg) return back('not-configured');
-  const profileId = verifyState(query.state, cfg.tokenKey);
+  // the state must be ours, fresh, AND presented by the browser that asked for the link (its cookie): a link passed to somebody else, or
+  // one made before this check existed, is answered like an expired one ("try again")
+  const profileId = verifyBoundState(query.state, cfg.tokenKey, cookieValue(cookieHeader, GOOGLE_NONCE_COOKIE));
   if (!profileId) return back('expired');
   if (query.error) return back(query.error === 'access_denied' ? 'denied' : 'failed');
   if (!query.code || query.code.length > 2000) return back('failed');

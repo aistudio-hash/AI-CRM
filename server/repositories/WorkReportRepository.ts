@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyRoutingItem, OperationsPeopleDaily,
+  DailyReportHierarchy, DailyReportView, DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyRoutingItem, OperationsPeopleDaily,
   DepartmentReportBox, MemberApprovalList, ReportTaskOption, ReportsDepartmentDetail, OperationsReportBoard, ReportContext, ReportInbox, ReportPackage, TeamReportBox, WorkReportDetail, WorkReportSummary
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
@@ -42,6 +42,15 @@ export class WorkReportRepository {
     return this.rpc<WorkReportDetail>('work_report_review', { p_id: id, p_decision: decision, p_comment: comment ?? null });
   }
 
+  /** (20270401000100) The caller's whole authorised hierarchy for a range, every submitted report whatever its review status. */
+  hierarchy(q: { from: string; to: string; departmentId?: string; teamId?: string; designation?: string; search?: string; status?: string }) {
+    return this.rpc<DailyReportHierarchy>('daily_reports_hierarchy', {
+      p_from: q.from, p_to: q.to, p_department: q.departmentId ?? null, p_team: q.teamId ?? null,
+      p_designation: q.designation || null, p_search: q.search || null, p_status: q.status ?? null
+    });
+  }
+  /** (20270401000100) One daily report in full, for its author and every higher authority of its hierarchy. */
+  view(id: string) { return this.rpc<DailyReportView>('daily_report_view', { p_id: id }); }
   teamBox(from: string, to: string) { return this.rpc<TeamReportBox>('work_reports_team_box', { p_from: from, p_to: to }); }
   department(from: string, to: string) { return this.rpc<DepartmentReportBox>('work_reports_department', { p_from: from, p_to: to }); }
   submitPackage(p: { from: string; to: string; periodType: string; note?: string | null }) {

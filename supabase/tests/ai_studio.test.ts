@@ -6,6 +6,7 @@ import {
 } from '../../shared/validation.js';
 import { defaultDashboardLabel, toAuthUser } from '../../src/lib/auth/roleMapping.js';
 import { getRedirectForRole, parseCurrentRoute, validateRouteAccess, type ParsedRoute } from '../../src/utils/router.js';
+import { parseAiStudioPage, parseAiStudioRecord } from '../../src/components/ai-studio/aiStudioPages.js';
 
 let passed = 0;
 const check = (ok: boolean, name: string, extra?: unknown) => {
@@ -33,7 +34,13 @@ for (const [role, label] of [['TEAM_MEMBER', 'Team Member'], ['TEAM_HEAD', 'Team
 check(toAuthUser(profile({ role: 'SUPER_ADMIN', department: null, team: null })).role === 'superadmin', 'the Super Admin is not an AI Studio employee');
 const parsed = (path: string) => { (globalThis as any).window = { location: { pathname: path } }; return parseCurrentRoute(); };
 check(parsed('/ai-studio/dashboard/u1').type === 'ai-studio' && parsed('/ai-studio/dashboard/u1/daily-report').paramId === 'u1', 'the AI Studio addresses are recognised, with their pages');
-check(parsed('/ai-studio/dashboard/u1/a/b').type === 'unknown', 'a longer address is not');
+check(parsed('/ai-studio/dashboard/u1/my-tasks/0b6f5c9e-1d2a-4c55-9a77-2f3e4d5c6b7a').type === 'ai-studio' && parsed('/ai-studio/dashboard/u1/my-tasks/x').paramId === 'u1', 'a page with a record (Phase 1b: /my-tasks/<task>) is recognised');
+check(parsed('/ai-studio/dashboard/u1/a/b/c').type === 'unknown', 'a longer address is not');
+// (Phase 1b) the dashboard's own reading of the address: the page, and the record (a task) in My Tasks
+check(parseAiStudioPage('/ai-studio/dashboard/u1') === 'overview' && parseAiStudioPage('/ai-studio/dashboard/u1/my-tasks') === 'my-tasks', 'Home is the dashboard address; My Tasks has its own');
+check(parseAiStudioPage('/ai-studio/dashboard/u1/my-tasks/abc-123') === 'my-tasks' && parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks/abc-123') === 'abc-123', 'a task address opens My Tasks on that task');
+check(parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks') === null && parseAiStudioRecord('/ai-studio/dashboard/u1/my-tasks/a%20b') === null, 'no record, or a malformed one, opens none');
+check(parseAiStudioPage('/ai-studio/dashboard/u1/nowhere') === 'overview', 'an unknown page opens Home');
 
 // ... other departments keep theirs
 const sales = toAuthUser(profile({ department: { id: 'w', name: 'Wabastore', slug: 'wabastore' }, team: { id: 't', name: 'Sales', division: 'SALES' } }));
@@ -59,8 +66,9 @@ check(validateRouteAccess(salesTl, route('ai-studio', 'u1')).allowed === false &
 check(getRedirectForRole(aiTl) === '/ai-studio/dashboard/u1' && getRedirectForRole(salesTl) === '/team-lead/dashboard/u1' && getRedirectForRole(supportTl) === '/support-lead/dashboard/u1', 'each signs in at their own address');
 
 // ---- the report statuses the department uses
-check(AI_STUDIO_REPORT_STATUSES.length === 7 && Object.values(AI_STUDIO_REPORT_STATUS_LABELS).join('|') ===
-  'Draft|Submitted|Pending Team Lead Approval|Returned by Team Lead|Pending Department Head Approval|Returned by Department Head|Approved', 'the seven report statuses and their wording');
+// eight since "daily report approval to HR" (8a878d4b, 27 Nov 2026): the Team Lead may also reject, and a return reads "Returned for Correction"
+check(AI_STUDIO_REPORT_STATUSES.length === 8 && Object.values(AI_STUDIO_REPORT_STATUS_LABELS).join('|') ===
+  'Draft|Submitted|Pending Team Lead Approval|Returned for Correction|Rejected|Pending Department Head Approval|Returned by Department Head|Approved', 'the eight report statuses and their wording');
 
 // ---- project: name and description
 check(aiStudioProjectSchema.safeParse({ name: '  AI Chatbot  ', description: '' }).success, 'a project needs a name; the description is optional');
@@ -80,14 +88,17 @@ check(!aiStudioTaskUpdateSchema.safeParse({ status: 'ON_HOLD', progress: 20 }).s
 check(!aiStudioTaskUpdateSchema.safeParse({ status: 'ASSIGNED', progress: 0 }).success, 'a task cannot be set back to Assigned');
 
 // ---- reports
-const report = { projectId: uuid(1), reportDate: '2030-01-31', workCompleted: 'Login screen', submit: true };
+// Work Completed needs 10 to 150 words since "one Daily Report form for every department" (066cb1c1, 28 Nov 2026)
+const report = { projectId: uuid(1), reportDate: '2030-01-31', workCompleted: 'Built the login screen and connected it to the new sign-in API today', submit: true };
 check(aiStudioReportSchema.safeParse(report).success, 'a daily report has a date, a project and the work completed');
 check(!aiStudioReportSchema.safeParse({ ...report, workCompleted: '' }).success, 'submitting needs the work completed');
 check(aiStudioReportSchema.safeParse({ ...report, workCompleted: '', submit: false }).success, 'a draft can be saved without it');
 check(!aiStudioReportSchema.safeParse({ ...report, status: 'APPROVED' }).success && !aiStudioReportSchema.safeParse({ ...report, authorId: uuid(3) }).success, 'a report cannot carry a status, an author or a reviewer from the browser');
 check(!aiStudioReportSchema.safeParse({ ...report, blockers: 'x'.repeat(4001) }).success, 'each part of the report is at most 4000 characters');
 check(aiStudioReportReviewSchema.safeParse({ decision: 'APPROVE' }).success && !aiStudioReportReviewSchema.safeParse({ decision: 'RETURN' }).success && aiStudioReportReviewSchema.safeParse({ decision: 'RETURN', comment: 'Add the test results' }).success, 'a return needs remarks; an approval does not');
-check(!aiStudioReportReviewSchema.safeParse({ decision: 'REJECT', comment: 'no' }).success, 'only Approve or Return');
+// + REJECT (20270302000100): the Team Lead's final "no"; any other decision is refused
+check(aiStudioReportReviewSchema.safeParse({ decision: 'REJECT', comment: 'Not this project' }).success && !aiStudioReportReviewSchema.safeParse({ decision: 'DELETE' }).success
+  && !aiStudioReportReviewSchema.safeParse({ decision: 'APPROVE', status: 'APPROVED' }).success, 'only Approve, Return or Reject, and nothing else from the browser');
 
 // ---- adding an AI Studio employee (the Add Team Member form)
 const account = { email: 'new@example.com', fullName: 'New Person', role: 'TEAM_HEAD', teamId: uuid(5), aiStudioProjectIds: [uuid(1), uuid(2)] };

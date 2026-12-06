@@ -36,10 +36,12 @@ const HEAD_ROLE: Record<string, string> = { DEPARTMENT_HEAD: 'Department Head', 
  * mapping of their own; the pages then say what is missing. A failed request never hides the menu of a manager (the page shows the error and
  * a retry); only a definite "not enabled" does. `scopeKey` (the active department) reloads it after the department scope changes.
  */
-export function useCrocodialNav(scopeKey?: string | null): { self: boolean; team: boolean } {
+export function useCrocodialNav(scopeKey?: string | null, enabled = true): { self: boolean; team: boolean } {
   const [team, setTeam] = useState(false);
   const [self, setSelf] = useState(false);
   useEffect(() => {
+    // a dashboard that has no Crocodial entry for this person asks nothing
+    if (!enabled) return;
     let alive = true;
     crocodialApi.refreshCapabilities().then(
       c => {
@@ -53,7 +55,7 @@ export function useCrocodialNav(scopeKey?: string | null): { self: boolean; team
     // a person connected before the capabilities existed (older database) still gets their own pages
     crocodialApi.me().then(d => alive && d.enabled && setSelf(true)).catch(() => undefined);
     return () => { alive = false; };
-  }, [scopeKey]);
+  }, [scopeKey, enabled]);
   return { self, team };
 }
 

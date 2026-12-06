@@ -6,6 +6,10 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
+// an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
+let hrN = 0;
+const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -67,10 +71,8 @@ const login = async (email, viewport, ready) => {
   return p;
 };
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); }
-  await navItem(p, label).click();
-};
+// the new menus: supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab
+const menu = (p, label) => openPage(p, label);
 const text = p => p.locator('main').innerText();
 const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 
@@ -81,7 +83,7 @@ const num = s => Number(String(s).replace(/[^0-9.-]/g, ''));
 const root = await idOf('root@amuwa.com');
 const hrDept = (await api(root, 'GET', '/departments')).find(d => d.slug === 'hr');
 const hrPw = crypto.randomBytes(9).toString('base64url') + '-Aa1';
-await api(root, 'POST', '/users', { email: 'hr.head@amuwa.com', fullName: 'Payal HR', password: hrPw, role: 'DEPARTMENT_HEAD', departmentId: hrDept.id });
+await api(root, 'POST', '/users', { email: 'hr.head@amuwa.com', fullName: 'Payal HR', password: hrPw, role: 'DEPARTMENT_HEAD', departmentId: hrDept.id, details: hrDetails('HR Admin Head') });
 PASSWORDS['hr.head@amuwa.com'] = hrPw;
 const lead = await idOf('lead@amuwa.com'), rahul = await idOf('rahul@amuwa.com'), neha = await idOf('neha@amuwa.com');
 const dept = (await q('select department_id, team_id from profiles where id = $1', [rahul]))[0];
@@ -99,13 +101,17 @@ const signOutChecks = async (p, label) => {
   await expect((await p.locator('aside').getByText('Sign out', { exact: false }).count()) === 0, `${label}: the sidebar has no Sign out`);
   await expect((await p.getByRole('button', { name: 'Sign out' }).count()) === 1, `${label}: there is only one Sign out button`);
   const box = await p.locator('header').getByRole('button', { name: 'Sign out' }).boundingBox();
-  const avatar = await p.locator('header').getByText(/^[A-Z]{1,2}$/).first().boundingBox();
+  // the first VISIBLE initials: the header also holds hidden ones (the phone layout's), whose box is null
+  let avatar = null;
+  for (const el of await p.locator('header').getByText(/^[A-Z]{1,2}$/).all()) { avatar = await el.boundingBox(); if (avatar) break; }
   await expect(box && avatar && Math.abs(box.y - avatar.y) < 30 && box.x > avatar.x, `${label}: it sits beside the profile avatar`);
 };
 const tl = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'nav button');
 await signOutChecks(tl, 'Team Lead');
 // ------------------------------------------------------------------ 2. Performance Management: Team Lead
 await menu(tl, 'Performance Management');
+// Performance Management opens on Scores & Approvals (PerformanceHub); the task analytics with Open report is its second tab
+await tl.getByRole('tab', { name: 'Task Analytics & Reports' }).click();
 await tl.getByRole('tab', { name: 'Custom range' }).click();
 await tl.getByLabel('From', { exact: true }).fill('2026-01-01');
 await tl.getByLabel('To', { exact: true }).fill('2026-01-31');
@@ -139,6 +145,8 @@ ok('Team Lead: Sign out signs out and returns to the sign-in page');
 const dh = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'nav button');
 await signOutChecks(dh, 'Department Head');
 await menu(dh, 'Performance Management');
+// Performance Management opens on Scores & Approvals (PerformanceHub); the task analytics with Open report is its second tab
+await dh.getByRole('tab', { name: 'Task Analytics & Reports' }).click();
 await dh.getByRole('tab', { name: 'Custom range' }).click();
 await dh.getByLabel('From', { exact: true }).fill('2026-01-01');
 await dh.getByLabel('To', { exact: true }).fill('2026-01-31');

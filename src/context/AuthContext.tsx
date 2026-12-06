@@ -10,6 +10,7 @@ import { officeToday } from '../lib/officeTime';
 import { errorMessage } from '../lib/api/client';
 import { isTransient } from '../lib/auth/transientError';
 import { forgetRememberedPages } from '../lib/rememberedPage';
+import { forgetCachedLeads } from '../lib/leadCache';
 import { forgetLastPath } from '../utils/router';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { toAuthUser } from '../lib/auth/roleMapping';
@@ -339,6 +340,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ]);
     }
     clearState();
+    forgetCachedLeads(); // lead names and numbers kept in this browser never reach the next person who signs in here
     forgetRememberedPages(); // the next person (or the next sign-in) starts at the Overview
     forgetLastPath();
     await getSupabase()?.auth.signOut();
