@@ -50,7 +50,7 @@ select test.login('tc_a');
 select test.check((select count(*) = 2 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('ba_a'), test.id('ba_b'))),
   'a Telecaller sees who can take a contact in their own department: the Business Associates');
 select test.check((select count(*) = 0 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('tm_a'), test.id('tm_s2'))),
-  'and not the Sales members: only Business Associates give demos (20270411000100)');
+  'and not the Sales members: only Business Associates give demos (20270411000200)');
 select test.check((select count(*) = 0 from jsonb_array_elements(ba_assignees()) x where (x ->> 'id')::uuid in (test.id('tc_a'), test.id('tc_b'), test.id('ba_x'), test.id('tm_c'), test.id('sup_plain'))),
   'but no Telecaller, nobody from another department and nobody from Support');
 select test.must_fail($$select telecaller_lead_convert(test.lead('Warm Customer'), null, null)$$, 'a lead that is not Interested is not qualified', 'Interested');
@@ -282,11 +282,11 @@ select test.must_fail($$select ba_contact_get(test.bac('Hot Customer'))$$, 'BA A
 reset role;
 select test.check((select count(*) >= 3 from audit_logs where action in ('BA_CONTACT_CREATED', 'BA_QUOTATION_FINALIZED', 'BA_SCOPE_FINALIZED', 'BA_CONTACT_REASSIGNED')), 'conversions, finalisations and reassignment are audited');
 
-\echo '   a Sales member keeps the hand-overs they already hold, and receives no new ones (20261127000100, then 20270411000100)'
+\echo '   a Sales member keeps the hand-overs they already hold, and receives no new ones (20261127000100, then 20270411000200)'
 select test.login('tc_a');
 select telecaller_lead_save(null, jsonb_build_object('name','Member Handover','company','MH Co','phone','9811234580','leadSource','Referral'), test.svcs(2), 'HOT', 'INTERESTED');
 select test.must_fail($$select telecaller_lead_convert(test.lead('Member Handover'), test.id('tm_a'), 'Please call today')$$, 'a Telecaller can no longer hand a contact to a Sales member', 'Business Associate');
--- a hand-over the Sales member received before 20270411000100
+-- a hand-over the Sales member received before 20270411000200
 reset role;
 insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by, handover_note)
   select test.lead('Member Handover'), p.department_id, p.team_id, test.id('tc_a'), p.id, test.id('tc_a'), 'Please call today' from profiles p where p.id = test.id('tm_a');

@@ -28,7 +28,7 @@ team_division   SALES | SUPPORT | GENERAL                                    (te
 | Department Head without a fixed side | `DEPARTMENT_HEAD`, `head_division` empty: both sides of the home department | Department Head | `DepartmentHeadDashboard` |
 | Sales / Support Team Lead | `TEAM_HEAD` in a `SALES` / `SUPPORT` team | Team Lead | `TeamLeadDashboard` / `SupportLeadDashboard` |
 | Sales Team Member | `TEAM_MEMBER`, `SALES` team, no `sales_sub_role` | Sales Executive | `BusinessAssociateDashboard` |
-| | Since `20270411000100` a Sales Executive receives **no new** Telecaller hand-overs (only Business Associates do); they keep the ones they hold until a manager moves them | | |
+| | Since `20270411000200` a Sales Executive receives **no new** Telecaller hand-overs (only Business Associates do); they keep the ones they hold until a manager moves them | | |
 | Telecaller | `sales_sub_role = 'TELECALLER'` | Telecaller | `TelecallerDashboard` |
 | Business Associate | `sales_sub_role = 'BUSINESS_ASSOCIATE'` | Business Associate | `BusinessAssociateDashboard` |
 | Support Team Member | `TEAM_MEMBER`, `SUPPORT` team, no flag. To a client this person is the **Relationship Manager** (not a stored role) | Team Member | `SupportMemberDashboard` |

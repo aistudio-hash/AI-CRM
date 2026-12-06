@@ -349,5 +349,17 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 | --- | --- |
 | Done | Phase 0 and Phase 1 (audit). Pull request 1.0 (hand-overs go to Business Associates only), branch `claude/awesome-goldberg-gtg9n5` |
 | In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
-| Waiting on the owner | run `20270411000100_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
+| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
 | Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
+## AI Studio developer management initiative (separate from the batches above)
+
+A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
+Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, audit findings (AS-01 to AS-13) and its own progress log are in
+[`AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md`](AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md) (§1 decisions, §33 current state).
+
+| | |
+| --- | --- |
+| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
+| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |
