@@ -17743,9 +17743,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'I do not want it' });
   check(r.status === 403, 'AI Studio cancel API: the assignee is refused', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: ' no ' });
-  check(r.status === 400, 'AI Studio cancel API: a reason of at least 3 characters', r);
+  check(r.status === 422, 'AI Studio cancel API: a reason of at least 3 characters', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', status: 'CANCELLED' });
-  check(r.status === 400, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
+  check(r.status === 422, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', expectedVersion: v8a + 100 });
   check(r.status === 409, 'AI Studio cancel API: an old version is refused', r);
   r = await api('ail2', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
@@ -17806,9 +17806,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ail1', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8 });
   check(r.status === 403, 'AI Studio scorecard API: a Team Lead does not change the draft', r);
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { ...weights, delivery: 35 }, teamTarget: 8 });
-  check(r.status === 400, 'AI Studio scorecard API: the weights add up to 100', r);
+  check(r.status === 422, 'AI Studio scorecard API: the weights add up to 100', r);
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8, status: 'APPROVED' });
-  check(r.status === 400, 'AI Studio scorecard API: no approval from here', r);
+  check(r.status === 422, 'AI Studio scorecard API: no approval from here', r);
   r = await api('sa', 'GET', '/ai-studio/scorecard');
   const rev = r.json.data.policies.find((p: { status: string }) => p.status === 'DRAFT').revision as number;
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 6, note: 'API check', expectedRevision: rev });
@@ -17826,9 +17826,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'GET', `/ai-studio/scorecard/preview?from=${from}&to=${today}`);
   check(r.status === 403, 'AI Studio scorecard API: a member does not preview', r);
   r = await api('ail1', 'GET', `/ai-studio/scorecard/preview?from=${today}&to=${from}`);
-  check(r.status === 400, 'AI Studio scorecard API: a period that ends before it starts is refused', r);
+  check(r.status === 422, 'AI Studio scorecard API: a period that ends before it starts is refused', r);
   r = await api('ail1', 'GET', '/ai-studio/scorecard/preview?from=2026-01-01&to=2026-06-30');
-  check(r.status === 400, 'AI Studio scorecard API: more than 93 days is refused', r);
+  check(r.status === 422, 'AI Studio scorecard API: more than 93 days is refused', r);
   // the draft back as the migration seeds it (other checks may read it)
   r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { delivery: 25, quality: 25, testing: 20, ownership: 10, team: 10, documentation: 10 }, teamTarget: 8,
     note: 'The brief\'s weights, stored as a draft (D7). The current automatic score keeps running.' });
@@ -17859,7 +17859,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api(null, 'GET', '/ai-studio/my-performance');
   check(r.status === 401, 'AI Studio My Performance API: not for visitors', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'short' });
-  check(r.status === 400, 'AI Studio My Performance API: a correction says what', r);
+  check(r.status === 422, 'AI Studio My Performance API: a correction says what', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${theirs}/answer`, { decision: 'ACKNOWLEDGED' });
   check(r.status === 404, 'AI Studio My Performance API: not someone else\'s record', r);
   r = await api('aim1', 'POST', `/ai-studio/my-performance/${pending}/answer`, { decision: 'ACKNOWLEDGED' });
@@ -17892,9 +17892,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === count && r.json.data.items.some((i: { id: string }) => i.id === task),
     'AI Studio command centre API: the list is as long as its count and holds the overdue Urgent task', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=TICKETS');
-  check(r.status === 400, 'AI Studio command centre API: no ticket list (D8)', r);
+  check(r.status === 422, 'AI Studio command centre API: no ticket list (D8)', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=BLOCKED&limit=51');
-  check(r.status === 400, 'AI Studio command centre API: at most 50 at a time', r);
+  check(r.status === 422, 'AI Studio command centre API: at most 50 at a time', r);
   r = await api('ail1', 'GET', '/ai-studio/command-centre');
   check(r.status === 403, 'AI Studio command centre API: not a Team Lead', r);
   r = await api('aim1', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH');
@@ -17924,7 +17924,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('sa', 'GET', `/ai-studio/command-centre/people/${other}`);
   check(r.status === 404, 'AI Studio views API: not someone of another department', r);
   r = await api('sa', 'GET', '/ai-studio/command-centre/projects/not-an-id');
-  check(r.status === 400, 'AI Studio views API: an id that is not one', r);
+  check(r.status === 422, 'AI Studio views API: an id that is not one', r);
   r = await api('ail1', 'GET', `/ai-studio/command-centre/people/${m1}`);
   check(r.status === 403, 'AI Studio views API: not a Team Lead', r);
   r = await api('aim1', 'GET', `/ai-studio/command-centre/projects/${proj}`);
@@ -17953,11 +17953,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio handover API: the same request key again is done once', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', reasoning: 'x' });
-  check(r.status === 400, 'AI Studio handover API: no field it does not know', r);
+  check(r.status === 422, 'AI Studio handover API: no field it does not know', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'short', nextStep: 'Go on.' });
-  check(r.status === 400, 'AI Studio handover API: a summary of 10 characters at least', r);
+  check(r.status === 422, 'AI Studio handover API: a summary of 10 characters at least', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', links: ['javascript:alert(1)'] });
-  check(r.status === 400, 'AI Studio handover API: links are http(s)', r);
+  check(r.status === 422, 'AI Studio handover API: links are http(s)', r);
   r = await api('a', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.' });
   check(r.status === 403, 'AI Studio handover API: not another department', r);
   await db.query(`delete from public.notifications where entity_id = $1`, [task]);
@@ -17978,11 +17978,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('aim1', 'PATCH', `/ai-studio/knowledge/links/${linkId}`, { title: 'API KB runbook', category: 'RUNBOOKS', repoPath: 'docs/engineering/INFRASTRUCTURE_GUIDE.md' });
   check(r.status === 200 && r.json.data.created === false, 'AI Studio knowledge API: and changes it', r);
   r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB both', category: 'GUIDES', url: 'https://a.example', repoPath: 'a.md' });
-  check(r.status === 400, 'AI Studio knowledge API: a web address or a path, not both', r);
+  check(r.status === 422, 'AI Studio knowledge API: a web address or a path, not both', r);
   r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB up', category: 'GUIDES', repoPath: '../x' });
-  check(r.status === 400, 'AI Studio knowledge API: no path out of the repository', r);
+  check(r.status === 422, 'AI Studio knowledge API: no path out of the repository', r);
   r = await api('aim1', 'GET', '/ai-studio/knowledge/links?limit=101');
-  check(r.status === 400, 'AI Studio knowledge API: at most 100 links at a time', r);
+  check(r.status === 422, 'AI Studio knowledge API: at most 100 links at a time', r);
   r = await api('ail1', 'POST', `/ai-studio/knowledge/links/${linkId}/archive`);
   check(r.status === 200 && r.json.data.archived === true, 'AI Studio knowledge API: a Team Lead removes a member\'s link', r);
   const kept = (await db.query(`select archived_at from public.ai_studio_kb_links where id = $1`, [linkId])).rows;
@@ -18001,7 +18001,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     solution: 'An old screen.', version: 5 });
   check(r.status === 409, 'AI Studio knowledge API: a stale version is refused', r);
   r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB x', problem: 'A real problem here.', solution: 'A real solution here.', reasoning: 'x' });
-  check(r.status === 400, 'AI Studio knowledge API: no field it does not know', r);
+  check(r.status === 422, 'AI Studio knowledge API: no field it does not know', r);
   r = await api('a', 'GET', '/ai-studio/knowledge/links');
   check(r.status === 403, 'AI Studio knowledge API: not another department', r);
   r = await api('a', 'GET', '/ai-studio/knowledge/learnings');
