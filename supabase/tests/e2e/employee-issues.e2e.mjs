@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 // an HR employee needs an HR designation with the member details (20261222000500: HR Assistant, HR Recruiter or HR Admin Head)
 let hrN = 0;
 const hrDetails = designation => ({ designation, joiningDate: '2026-01-05', dateOfBirth: '1992-05-06', bloodGroup: 'B+', contactNumber: `+91 91234 5${String(6800 + ++hrN)}`, emergencyContact: `+91 98765 4${String(3800 + hrN)}` });
@@ -55,14 +56,8 @@ const login = async (email, viewport, ready = 'nav button') => {
 };
 const wait = async (p, sel, m, t = 12000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
 const gone = async (p, sel, m, t = 12000) => { current = p; await p.waitForSelector(sel, { state: 'detached', timeout: t }).catch(() => fail(m)); };
-const narrow = p => (p.viewportSize()?.width ?? 1440) < 1024;
-const menuItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  if (narrow(p)) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 400)); }
-  // the dashboards' own menus are buttons inside <nav>; the HR department's menu is a plain list of buttons
-  const dash = menuItem(p, label);
-  if (await dash.count()) await dash.click(); else await p.getByRole('button', { name: label, exact: true }).first().click();
-};
+// the new menus name pages differently ("Raise an issue"): menuMap.mjs opens them, and the HR department's own side menu too
+const menu = (p, label) => openPage(p, label);
 const navLabels = async p => (await p.locator('button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
 const openRaise = async p => { await menu(p, 'Raise an Issue'); await wait(p, '[data-testid="raise-issue-page"]', 'the Raise an Issue page did not open'); };
 // the meeting request to HR: Meetings > HR meeting requests (it used to be on Raise an Issue)
