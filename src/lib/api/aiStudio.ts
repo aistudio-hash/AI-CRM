@@ -2,7 +2,7 @@ import type {
   AiStudioTaskDeleteResult, AiStudioAssignees,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
-  AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
+  AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
 import { api } from './client';
@@ -39,6 +39,8 @@ export interface AiStudioTasksFilter { scope: 'mine' | 'ongoing' | 'team'; proje
 /** AI Studio: every call is checked again by the database for who is asking. */
 export const aiStudioApi = {
   overview: () => api.get<AiStudioOverview>('/ai-studio/overview'),
+  /** null on a database without migration 20270414000100 (show the Overview instead) */
+  home: () => api.get<AiStudioHome | null>('/ai-studio/home'),
   people: () => api.get<AiStudioPerson[]>('/ai-studio/people'),
   assignLead: (memberIds: string[], leadId: string) => api.post<{ leadId: string; assigned: number; alreadyAssigned: number }>('/ai-studio/people/assign-lead', { memberIds, leadId }),
   setLead: (memberId: string, leadId: string) => api.post<{ memberId: string; leadId: string }>(`/ai-studio/people/${memberId}/lead`, { leadId }),

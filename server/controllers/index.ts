@@ -1322,6 +1322,7 @@ export const aiDesignStudioController = {
 // ---- AI Studio ----
 export const aiStudioController = {
   overview: (async ctx => ok(await svc(ctx).aiStudio.overview())) as Handler,
+  home: (async ctx => ok(await svc(ctx).aiStudio.home())) as Handler,
   people: (async ctx => ok(await svc(ctx).aiStudio.people())) as Handler,
   assignLead: (async ctx => ok(await svc(ctx).aiStudio.assignLead(ctx.req.body))) as Handler,
   setLead: (async ctx => ok(await svc(ctx).aiStudio.setLead(ctx.params.id, ctx.req.body))) as Handler,
