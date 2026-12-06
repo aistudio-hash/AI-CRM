@@ -29,7 +29,7 @@ $$;
 revoke all on function private.ai_studio_report_entry_kinds() from public, anon;
 grant execute on function private.ai_studio_report_entry_kinds() to authenticated, service_role;
 
--- 20270219000100, changed where it reads the entries (20270414001900)
+-- 20270219000100, changed where it reads the entries (20270415001900)
 create or replace function private.ai_studio_report_work(p_report uuid, p_author uuid, p_date date, p_tasks uuid[], p_frozen boolean, p_until timestamptz)
 returns jsonb language sql stable security definer set search_path = '' as $$
   with sel as (
@@ -74,7 +74,7 @@ $$;
 revoke all on function private.ai_studio_report_work(uuid, uuid, date, uuid[], boolean, timestamptz) from public, anon;
 grant execute on function private.ai_studio_report_work(uuid, uuid, date, uuid[], boolean, timestamptz) to authenticated, service_role;
 
--- 20270219000100, with "byKind" (20270414001900)
+-- 20270219000100, with "byKind" (20270415001900)
 create or replace function private.ai_studio_work_summary(p_work jsonb)
 returns jsonb language sql immutable set search_path = '' as $$
   select jsonb_build_object(
@@ -87,14 +87,14 @@ returns jsonb language sql immutable set search_path = '' as $$
     'updates', (select coalesce(sum(jsonb_array_length(w -> 'entries')), 0) from jsonb_array_elements(p_work) w),
     'links', (select count(distinct l #>> '{}') from jsonb_array_elements(p_work) w, jsonb_array_elements(w -> 'links') l),
     'withoutUpdate', (select count(*) from jsonb_array_elements(p_work) w where (w ->> 'noUpdate')::boolean),
-    -- 20270414001900: the entries by kind (an entry of an older report without a kind is a progress update)
+    -- 20270415001900: the entries by kind (an entry of an older report without a kind is a progress update)
     'byKind', (select coalesce(jsonb_object_agg(k, n), '{}'::jsonb) from (select coalesce(e ->> 'kind', 'PROGRESS') k, count(*) n
                  from jsonb_array_elements(p_work) w, jsonb_array_elements(w -> 'entries') e group by 1) x))
 $$;
 revoke all on function private.ai_studio_work_summary(jsonb) from public, anon;
 grant execute on function private.ai_studio_work_summary(jsonb) to authenticated, service_role;
 
--- 20270219000100, counting every kind (20270414001900)
+-- 20270219000100, counting every kind (20270415001900)
 create or replace function public.ai_studio_daily_report_options(p_date date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -117,7 +117,7 @@ end $$;
 revoke all on function public.ai_studio_daily_report_options(date) from public, anon;
 grant execute on function public.ai_studio_daily_report_options(date) to authenticated;
 
--- 20270308000100, referencing every kind (20270414001900)
+-- 20270308000100, referencing every kind (20270415001900)
 create or replace function public.ai_studio_daily_report_save(
   p_id uuid, p_date date, p_tasks uuid[], p_work_completed text, p_pending_work text, p_blockers text, p_tomorrow_plan text, p_remarks text,
   p_submit boolean default false, p_expected uuid[] default null, p_description text default null)
@@ -154,7 +154,7 @@ begin
   -- (20270308000100) the form has three fields: Work Completed (150 words), Work Pending (100), Additional Note (50); the description is no longer asked for
   if p_submit then perform private.report_word_limits(v_completed, v_pending, v_remarks); end if;
   v_ids := private.ai_studio_checked_tasks(p_tasks, v_me, p_date);
-  -- the entries the report would reference: my entries of that day on the chosen tasks (20270414001900: every kind of work, not only progress)
+  -- the entries the report would reference: my entries of that day on the chosen tasks (20270415001900: every kind of work, not only progress)
   select coalesce(array_agg(u.id order by u.seq), '{}'::uuid[]) into v_updates
     from public.ai_studio_task_updates u
    where u.task_id = any (v_ids) and u.kind = any (private.ai_studio_report_entry_kinds()) and u.author_id = v_me and (u.created_at at time zone 'Asia/Kolkata')::date = p_date;

@@ -1,7 +1,7 @@
 import type { AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioTaskUpdateKindForReport } from '../../../shared/contracts';
 
 /**
- * Phase 7a (20270414001900): the daily report shows every kind of work recorded on the task, so each entry says what it is (a code review
+ * Phase 7a (20270415001900): the daily report shows every kind of work recorded on the task, so each entry says what it is (a code review
  * submission is never read as finished code). An entry without a kind (the API before the migration) is a progress update, as before.
  */
 

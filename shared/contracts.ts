@@ -6784,10 +6784,10 @@ export interface AiStudioReportHistoryEntry {
 /** 20270219000100: one history entry of a task, as a report shows it (read from the task's history, never copied). */
 export interface AiStudioReportWorkEntry {
   id: string; at: string; status: AiStudioTaskStatus; progress: number; note: string | null;
-  /** 20270414001900: what kind of work the entry is, and the stages of a move (absent before the migration: a progress update) */
+  /** 20270415001900: what kind of work the entry is, and the stages of a move (absent before the migration: a progress update) */
   kind?: AiStudioTaskUpdateKindForReport; stageFrom?: string | null; stageTo?: string | null;
 }
-/** 20270414001900: the kinds of history entry a daily report shows (private.ai_studio_report_entry_kinds) */
+/** 20270415001900: the kinds of history entry a daily report shows (private.ai_studio_report_entry_kinds) */
 export type AiStudioTaskUpdateKindForReport = 'PROGRESS' | 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'CONTRIBUTION';
 /** One task of a consolidated report: the day's entries and the state the day ended with. */
 export interface AiStudioReportWorkTask {
@@ -6815,7 +6815,7 @@ export interface AiStudioReportWorkTask {
 }
 export interface AiStudioReportWorkSummary {
   projects: number; tasks: number; completed: number; inProgress: number; onHold: number; crossTeam: number; updates: number; links: number; withoutUpdate: number;
-  /** 20270414001900: the work updates by kind (absent before the migration) */
+  /** 20270415001900: the work updates by kind (absent before the migration) */
   byKind?: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
 }
 export interface AiStudioDailyReportOptions {
@@ -9602,7 +9602,7 @@ export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
 // AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
 // who decides and whether the task is done)
 // ---------------------------------------------------------------------------
-/** VERIFIED: a verified Production release holds the task (20270414001800) */
+/** VERIFIED: a verified Production release holds the task (20270415001800) */
 export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'VERIFIED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
 export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
 export interface AiStudioCriterionMark { text: string; met: boolean }
@@ -9657,7 +9657,7 @@ export interface AiStudioTaskSignoff {
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (typed in by people; nothing calls a deployment system)
+// AI Studio Phase 6a (migration 20270415001700): release records (typed in by people; nothing calls a deployment system)
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_RELEASE_ENVIRONMENTS = ['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'] as const;
 export type AiStudioReleaseEnvironment = (typeof AI_STUDIO_RELEASE_ENVIRONMENTS)[number];

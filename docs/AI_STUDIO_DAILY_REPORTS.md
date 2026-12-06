@@ -122,7 +122,7 @@ not work done that day.
 * Links are http(s) only: the database checks them when they are saved, and the screen checks again before a link becomes clickable. They
   open in a new tab with `rel="noopener noreferrer nofollow"`. Nothing is fetched from them.
 
-## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270414001900)
+## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270415001900)
 
 Since the development stages, code review, tests, QA and blockers (Phases 2 to 6), much of a developer's work is recorded as history entries
 other than progress updates. A daily report now shows them as it shows the progress updates (plan §19; the approval chain is unchanged, D1):
