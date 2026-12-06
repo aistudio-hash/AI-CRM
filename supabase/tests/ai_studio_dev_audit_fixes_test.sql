@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio developer management, Phase 1a (migration 20270410000100): the fixes for the Phase 0 audit findings
+-- AI Studio developer management, Phase 1a (migration 20270411000100): the fixes for the Phase 0 audit findings
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §3).
 --  - AS-01 / AS-02: the reporter's list has no developer names, and accepts the Testing filter;
 --  - AS-03: an internal comment is audited and bumps the version (a status change made on the older screen is then refused);
@@ -14,8 +14,8 @@
 \echo '--- AI Studio Phase 1a: audit fixes'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270410000100_ai_studio_dev_audit_fixes.sql
-\i supabase/migrations/20270410000100_ai_studio_dev_audit_fixes.sql
+\i supabase/migrations/20270411000100_ai_studio_dev_audit_fixes.sql
+\i supabase/migrations/20270411000100_ai_studio_dev_audit_fixes.sql
 
 delete from dev_bugs where title like 'ADF %';
 delete from ai_studio_daily_reports where author_id in (select id from test.users where name like 'adf\_%');

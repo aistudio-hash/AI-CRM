@@ -66,7 +66,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'reports', label: 'Daily Reports', icon: FileText, badge: awaiting },
     // (20270308000100) the Team Leads' weekly team reports, received as AI Studio's Department Head
     { id: 'weekly', label: 'Weekly Reports', icon: CalendarRange },
-    // (20270410000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
+    // (20270411000100) AI Studio has no Department Head: the Managing Director decides the Team Leads' performance (and that of members without a Team Lead)
     { id: 'performance', label: 'Performance', icon: Gauge },
     { ...CHAT_NAV, badge: chatUnread },
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }

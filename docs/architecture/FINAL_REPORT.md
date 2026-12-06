@@ -84,6 +84,7 @@ before and after each):
 | 3 | `20270408000100_croc_sync_status_set_based.sql` | faster Crocodial sync status |
 | 4 | `20270408000200_dashboard_scope_overview_set_based.sql` | faster scope overview (the most important of the four) |
 | 5 | `20270409000100_croc_status_filter_any_case.sql` (batch 7; after no. 2) | the calls list's Crocodial status filter matches "Follow-Up" (a bug fix) |
+| 6 | `20270410000100_lead_tag_counts_grouped.sql` (batch 8; any order) | the tag filter's counts in one query instead of one per tag (API-02); until it runs, the API counts tag by tag as before |
 
 **After deploying, watch for a day**
 

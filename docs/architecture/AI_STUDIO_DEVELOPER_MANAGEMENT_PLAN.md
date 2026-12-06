@@ -996,7 +996,7 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | Date | Phase | What | Branch / PR |
 | --- | --- | --- | --- |
 | 2026-12-06 | 0 | Read-only audit of AI Studio (19 migrations, API, 17 screens, tests), Developer Bugs (7 migrations), shared infrastructure; this plan. No code, no migration, no test run (documentation only) | `claude/amazing-pascal-ilo0v9` |
-| 2026-12-06 | 1a | Audit fixes AS-01 to AS-05, AS-09, AS-10, AS-13 (migration `20270410000100_ai_studio_dev_audit_fixes.sql`); the Managing Director's *Performance* page in the AI Studio workspace; Wallet hidden there. Test `ai_studio_dev_audit_fixes_test.sql`, API block "AI Studio Phase 1a audit fixes" | `claude/ai-studio-1a-audit-fixes` |
+| 2026-12-06 | 1a | Audit fixes AS-01 to AS-05, AS-09, AS-10, AS-13 (migration `20270411000100_ai_studio_dev_audit_fixes.sql`); the Managing Director's *Performance* page in the AI Studio workspace; Wallet hidden there. Test `ai_studio_dev_audit_fixes_test.sql`, API block "AI Studio Phase 1a audit fixes" | `claude/ai-studio-1a-audit-fixes` |
 
 **Current state.** Phases 0 and 1a are done (1a is a pull request stacked on the plan's). Phases are built as stacked pull requests into `staging`, each
 branch started from the previous phase's branch; each pull request names the one to merge before it. **Exact next step:** Phase 1b (workspace navigation,

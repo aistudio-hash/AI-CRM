@@ -94,7 +94,7 @@ contract, production configuration or money-related code.
    what block 10 of the SQL diagnostics shows.
 2. **Close the security items that need the owner** (SEC-01, SEC-02, SEC-03), then SEC-05 and `npm audit fix` for the moderates
    (SEC-06).
-3. **API-02** tag counts in one grouped function, with an equivalence test against the 60-call version.
+3. ~~**API-02** tag counts in one grouped function, with an equivalence test against the 60-call version.~~ Done in batch 8.
 4. **FE-01 step 2 and 3**: one shared tickets / tasks / invoices store per tab; count endpoints for `HeadOverview` and the customer
    profile so they stop downloading tables to show numbers.
 5. **FE-03**: a `GET /boot` that returns the shell's facts (profile, scopes, notification and chat unread counts, notice counts,

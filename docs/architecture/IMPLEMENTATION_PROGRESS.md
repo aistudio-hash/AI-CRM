@@ -13,12 +13,12 @@ repository: `AGENTS.md` and `docs/engineering/README.md`. Decisions: `decisions/
 
 | | |
 | --- | --- |
-| Task in hand | CI (`CI_AND_TESTING_ARCHITECTURE.md`): the audit, plus the approved code side: `ci.yml` takes its runner from the variable `CI_RUNS_ON`, gives each database job its own port, skips the database suite on pull requests that do not reach it; every test runner refuses any server but a throw-away local one (`supabase/tests/test_db_guard.sh`); the test tiers in `AGENTS.md` §6. **The runner itself is not installed** (needs the owner's machine) |
-| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging`, pull request #420 (audit and implementation together) |
-| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7) |
-| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the five migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
+| Task in hand | Batch 8 (lead tag counts in one query, API-02) is in a pull request into `staging`. CI: the runner is on hold until the owner has spoken to the MD (`CI_AND_TESTING_ARCHITECTURE.md` §15); `ci.yml` stays on GitHub's runners while `CI_RUNS_ON` is not set |
+| Branch / pull request | `claude/inspiring-ride-1gmlrb` → `staging` (batch 8; see the pull request list on GitHub for its number and state) |
+| Merged so far | #412 (batch 1), #413 (batch 2), #414 (batch 3), #415 (batch 4), #416 (batch 5, knowledge transfer), #417 (batch 6), #419 (batch 7), #420 (CI audit, test-database guard, runner-ready workflow) |
+| Waiting on the owner | (0) **Backups: the nightly backup workflow has never taken a backup** (its secrets are not set; every run skips the dump and reports success). (1) GitHub Actions minutes are used up: on hold until the owner has spoken to the MD: choose the runner's machine (a separate server, which needs a quote, or the Windows computer with WSL2), install and register it (`docs/engineering/SELF_HOSTED_RUNNER.md`), then set the repository variable `CI_RUNS_ON`; optional GitHub Pro for branch protection (`CI_AND_TESTING_ARCHITECTURE.md` §15). (2) Run the six migrations `20270407000100`, `20270407000200`, `20270408000100`, `20270408000200`, `20270409000100`, `20270410000100` (in that order) on the testing database, then production. (3) **Open on purpose, to be closed:** on 6 December 2026 the owner chose to let anyone send leads for now (`WEBHOOK_ALLOW_UNSIGNED=true` on both Workers, set by the owner in Cloudflare) and fix it later. Remind the owner at every hand-over: generate `WEBHOOK_SECRET`, make every sender send it (`X-Webhook-Secret`), set it, then delete `WEBHOOK_ALLOW_UNSIGNED`. (4) Check the Google Apps Script deployment; rotate the two keys in git history. (5) Run the two read-only diagnostics and say where the server is |
 | Blocked until then | every server change (Phase 7), the load test on the testing site and the capacity statement (Phase 8), the comparison on live figures (Phase 9) |
-| Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); lead tag counts as one grouped function (API-02). Better after the live diagnostics: `chat_unread_summary` (DB-09), Crocodial held links (CROC-04) |
+| Not blocked: good next tasks | customer search (DB-05); the 307 KB shell (FE-02); mutation functions that return the row (API-05). Better after the live diagnostics: `chat_unread_summary` (DB-09), Crocodial held links (CROC-04) |
 | Exact next step | pick one of the "not blocked" tasks; read `docs/engineering/README.md` §1 for what to read; start from the latest `staging` |
 
 How to use this section: `docs/engineering/DEVELOPMENT_WORKFLOW.md` §8.
@@ -285,6 +285,31 @@ cached binary on a persistent machine could be replaced by one branch for every 
 allowance is spent, so no job can start there); it was checked with `actionlint` (WebAssembly build, which does not know `vars`) and the
 selection script by its own tests.
 
+## Batch 8: lead tag counts in one query (pull request into `staging`, December 2026)
+
+| Change | Where | Issue |
+| --- | --- | --- |
+| Opening the tag filter of the Leads list counted the leads of each tag with its own database query (up to 60 at once, each through PostgREST as the caller). Now one grouped query, run as the caller: row security decides what is counted, exactly as for the list | `20270410000100` (`public.lead_tag_counts`), `server/repositories/PipelineRepository.ts` (`tagCountFilters`, `tagCountsGrouped`), `server/services/PipelineService.ts` | API-02 |
+| The list and the count share the normalised values (Crocodial statuses as stored and in lower case, India-day timestamps, the payment day) so the two cannot drift apart | `PipelineRepository.ts` | - |
+
+Tests: `lead_tag_counts_test.sql` (each of 8 personas counts exactly the leads its own query of customers returns; values are parameters; refusals;
+anon refused; security invoker), `api_integration.test.ts` (5 personas × 26 filters: the endpoint's numbers equal the list's totals tag for
+tag; with the right to call the function revoked the endpoint fails, so the grouped query is really used), `lead_tag_counts.test.ts` (the
+filter mapping, the fall-back before the migration, no silent fall-back on another error).
+
+### Migration for the owner to run
+
+`20270410000100_lead_tag_counts_grouped.sql`, in any order after the earlier ones. Until it runs, the count works as before (tag by tag).
+
+### Decisions made, and why
+
+- **Security invoker, not definer:** the function decides nothing about who may see what; it only filters and counts what the caller's row
+  security lets through. Nothing to keep in step with the access rules.
+- **The queue filters (onboarding, consultant, hand-over) are left on the old path:** they join `customer_onboarding`, they are used by
+  other screens than the tag filter, and grouping them would double the surface to keep equal to the list for no measured gain.
+- **Measured gain is modest** (about 120 ms → 40 to 100 ms of database time for 7 tags on 101,222 customers); the larger effect is one request
+  instead of up to 60 at once against PostgREST's connection pool on the shared 4 vCPU server.
+
 ## Outstanding risks
 
 - SEC-01, SEC-02, SEC-03 depend on live configuration and need the owner today.
@@ -323,7 +348,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 
 | | |
 | --- | --- |
-| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270410000100`) done; later phases follow as stacked pull requests |
+| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
 | Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
 | Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
 | Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |

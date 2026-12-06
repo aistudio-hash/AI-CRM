@@ -69,7 +69,7 @@ The person is **never** in the request: the database takes it from the login.
 * `supabase/tests/ui_bugs.test.mjs` (browser): all three developers see every bug, the progress form, contributors, the conflict message and a double click.
 * `developer_bugs_test.sql` and `issue_routing_test.sql` keep testing the earlier migrations they apply themselves (they re-apply their own migration first).
 
-## Audit fixes (migration 20270410000100)
+## Audit fixes (migration 20270411000100)
 
 From the AI Studio developer management audit (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §3):
 

@@ -92,7 +92,7 @@ Team Member task functions of the other departments.
   Member without a Team Lead cannot submit (the form says so). Dates: today back to 60 days (Indian time), never the future.
 * **Another department** (including another Department Head) gets `FORBIDDEN` from every AI Studio function.
 
-* **Performance records** (`20270410000100`): AI Studio has no Department Head account, so the Super Admin (Managing Director) decides AI Studio Team Leads'
+* **Performance records** (`20270411000100`): AI Studio has no Department Head account, so the Super Admin (Managing Director) decides AI Studio Team Leads'
   performance records and those of Team Members without a Team Lead (`private.perf2_can_decide`), from *AI Studio > Performance* in their workspace. A Team
   Lead still decides their own members. Other departments are unchanged.
 

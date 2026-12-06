@@ -27,7 +27,7 @@ export class BugRepository {
   }
   detail(id: string) { return this.rpc<DevBug>('bug_dev_detail', { p_id: id }); }
   assign(id: string, developerId: string | null) { return this.rpc<DevBug>('bug_dev_assign', { p_id: id, p_developer: developerId }); }
-  /** expectedVersion (20270410000100) is sent only when given, so the call still works on a database without that migration */
+  /** expectedVersion (20270411000100) is sent only when given, so the call still works on a database without that migration */
   setStatus(id: string, status: string, note?: string | null, expectedVersion?: number | null) {
     return this.rpc<DevBug>('bug_dev_set_status', { p_id: id, p_status: status, p_note: note ?? null,
       ...(expectedVersion != null ? { p_expected_version: expectedVersion } : {}) });

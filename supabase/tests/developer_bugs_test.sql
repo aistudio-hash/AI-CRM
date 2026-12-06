@@ -25,12 +25,12 @@ select test.create_auth_user(u, e, jsonb_build_object('full_name', n),
   ) v(u, e, n, t);
 \i supabase/migrations/20270122000400_bug_team_lead_assignment.sql
 \i supabase/migrations/20270122000400_bug_team_lead_assignment.sql
--- this file tests the first bug form as 20270122000300 defined it; 20270410000100 closed its function (bug_report replaced it), so it is opened
--- again for this file's checks only (ai_studio_dev_audit_fixes_test.sql re-applies 20270410000100 and checks that it is closed)
+-- this file tests the first bug form as 20270122000300 defined it; 20270411000100 closed its function (bug_report replaced it), so it is opened
+-- again for this file's checks only (ai_studio_dev_audit_fixes_test.sql re-applies 20270411000100 and checks that it is closed)
 grant execute on function public.bug_submit(text, text, text, uuid[], text) to authenticated;
--- likewise, re-applying 20270122000400 above brings back its three-argument bug_dev_set_status beside 20270410000100's four-argument one, and a
+-- likewise, re-applying 20270122000400 above brings back its three-argument bug_dev_set_status beside 20270411000100's four-argument one, and a
 -- three-argument call would then match both: this file checks the earlier body, so the newer one goes until ai_studio_dev_audit_fixes_test.sql
--- re-applies 20270410000100 (which drops the three-argument one again, as it does on a real database)
+-- re-applies 20270411000100 (which drops the three-argument one again, as it does on a real database)
 drop function if exists public.bug_dev_set_status(uuid, text, text, integer);
 create temp table bg (k text primary key, v jsonb);
 grant all on bg to authenticated;
