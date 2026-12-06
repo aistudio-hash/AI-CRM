@@ -172,7 +172,7 @@ A Team Lead on a project can give its tasks to members of other AI Studio teams 
 a cross-team task, or the Department Head, changes it; the employee's own Team Lead sees it for workload. The rules, the permission matrix, the data, the
 notifications and the rollout are in [AI_STUDIO_CROSS_TEAM.md](AI_STUDIO_CROSS_TEAM.md).
 
-## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270411000200)
+## Home, My Tasks and the phone tab bar (AI Studio developer management, Phase 1b; migration 20270412000200)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §5 and §6.
 

@@ -18,7 +18,7 @@ export class AiStudioService {
   constructor(private readonly repo: AiStudioRepository) {}
 
   overview(): Promise<AiStudioOverview> { return this.repo.overview(); }
-  /** The Team Member's and Team Lead's Home (null before migration 20270411000200 is run). */
+  /** The Team Member's and Team Lead's Home (null before migration 20270412000200 is run). */
   home(): Promise<AiStudioHome | null> { return this.repo.home(); }
   people(): Promise<AiStudioPerson[]> { return this.repo.people(); }
 
