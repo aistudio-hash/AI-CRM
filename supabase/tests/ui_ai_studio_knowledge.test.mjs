@@ -107,7 +107,6 @@ try {
     const page = await ctx.newPage();
     const errors = [];
     page.on('pageerror', e => errors.push(String(e)));
-    page.on('dialog', d => void d.accept());
     const mount = async (fn, t) => { await page.goto(origin); await page.evaluate(([f, x]) => window[f](x), [fn, t]); };
     reset(); mode = 'ok'; calls.length = 0;
 
@@ -169,6 +168,10 @@ try {
     await page.getByText('Where the testers log in').waitFor();
     check(calls.some(c => c.method === 'PATCH' && c.path.endsWith(links.find(l => l.title === 'Staging login').id)), `${label}: a link is changed`);
     await page.getByRole('button', { name: 'Remove Staging login' }).click();
+    // the CRM's own confirmation (not the browser's): nothing is removed until it is confirmed
+    await page.getByTestId('confirm-dialog').waitFor();
+    check(posts('/archive').length === 0 && await page.getByTestId('confirm-dialog').getByText(/kept, but no longer listed/).count() === 1, `${label}: Remove asks first, in the CRM's own dialog`);
+    await page.getByTestId('confirm-dialog-confirm').click();
     await page.getByText('Link removed').waitFor();
     check(posts('/archive').length === 1 && await page.getByRole('link', { name: /Staging login/ }).count() === 0, `${label}: removed (archived) after a confirmation`);
 
