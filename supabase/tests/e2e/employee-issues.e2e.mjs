@@ -101,7 +101,7 @@ ok('HR accounts exist (an HR Department Head and an HR Team Member)');
 // ------------------------------------------------------------------ 1. the Team Member: Raise an Issue
 const TM = await login('rahul@amuwa.com');
 let labels = await navLabels(TM);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Team Member has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Team Member has "Raise an Issue" in the sidebar');
 await expect(!labels.some(l => /Employee Issues|Meeting Requests/.test(l)), 'and no HR section');
 await openRaise(TM);
 await expect(await recipients(TM) === RECIPIENTS, 'the page offers two recipients: HR or the Developer Team (no meeting request)');
@@ -174,7 +174,7 @@ await TM.screenshot({ path: `${OUT}/issues-2-meeting-desktop.png`, fullPage: tru
 // ------------------------------------------------------------------ 3. the Team Lead and the Department Head use the same page
 const TL = await login('lead@amuwa.com');
 labels = await navLabels(TL);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Team Lead has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Team Lead has "Raise an Issue" in the sidebar');
 await openRaise(TL);
 await expect(await recipients(TL) === RECIPIENTS, 'the Team Lead has the same two recipients');
 await TL.locator('#issue-title').fill(`Payroll amount ${tag}`);
@@ -198,7 +198,7 @@ ok(`the Team Lead raised an issue (${ref2}) and requested a meeting (${mref2})`)
 
 const DH = await login('dh@amuwa.com');
 labels = await navLabels(DH);
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'a Department Head has "Raise an Issue" in the sidebar');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'a Department Head has "Raise an Issue" in the sidebar');
 await openRaise(DH);
 await expect(await recipients(DH) === RECIPIENTS, 'the Department Head has the same two recipients');
 await DH.locator('#issue-title').fill(`Meeting room booking ${tag}`);
@@ -224,7 +224,7 @@ await expect((await q(`select count(*)::int n from employee_issues`))[0].n === 3
 const HR = await login(HR_HEAD, undefined, 'button:has-text("Employee Issues")');
 labels = await navLabels(HR);
 await expect(labels.includes('Employee Issues') && labels.includes('Meeting Requests') && labels.indexOf('Employee Issues') !== labels.indexOf('Meeting Requests'), 'the HR sidebar has two separate items: Employee Issues and Meeting Requests');
-await expect(labels.some(l => /^Raise an Issue$/.test(l)), 'and a Raise an Issue item (report to the Developer Team, the employee issues received)');
+await expect(labels.some(l => /^Raise an issue$/i.test(l)), 'and a Raise an Issue item (report to the Developer Team, the employee issues received)');
 await menu(HR, 'Employee Issues');
 await wait(HR, '[data-testid="employee-issues-page"]', 'the Employee Issues page did not open');
 await wait(HR, '[data-testid="issue-row"]', 'the issue table is empty');

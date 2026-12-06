@@ -84,7 +84,8 @@ await expect(/Wabastore/.test(assoc) && /Sales/.test(assoc) && /Lead Person/.tes
 await expect((await lead.locator('#staff-sales-role').count()) === 1, 'the Sales role dropdown shows for a Team Lead of a Sales team');
 const opts = await lead.locator('#staff-sales-role option').allInnerTexts();
 await expect(['Telecaller', 'Business Associate', 'Influencer', 'Visit Sales', 'Business Partner'].every(o => opts.includes(o)), 'it offers the five Sales roles', opts);
-await expect((await lead.locator('select').filter({ has: lead.locator('option', { hasText: 'Operations Head' }) }).count()) === 1, 'the form shows the designation dropdown');
+// the dropdown shows display names ("CEO" for the stored 'Operations Head') and only the department's designations: find it by its test id
+await expect((await lead.getByTestId('staff-designation').count()) === 1, 'the form shows the designation dropdown', await lead.getByTestId('staff-designation').locator('option').allInnerTexts().catch(() => []));
 
 const created = {};
 const addMember = async (p, name, email, salesRole) => {
