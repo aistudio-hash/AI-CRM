@@ -13,11 +13,12 @@ import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
 import { TypeRulesCard } from './TaskStages';
 import { TicketSlaCard } from './TicketSlaCard';
+import { ProjectPlan } from './ProjectPlan';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
 /** The projects the person works on, as cards: the people on each and how many tasks are done. */
-export const ProjectCards: React.FC<{ projects: AiStudioProject[] }> = ({ projects }) => (
+export const ProjectCards: React.FC<{ projects: AiStudioProject[]; onPlan?: (projectId: string) => void; planFor?: string }> = ({ projects, onPlan, planFor }) => (
   <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
     {projects.map(p => (
       <Card key={p.id} className="p-5">
@@ -33,6 +34,8 @@ export const ProjectCards: React.FC<{ projects: AiStudioProject[] }> = ({ projec
           <span>{p.tasks.total} tasks</span><span>{p.tasks.ongoing} in progress</span><span>{p.tasks.completed} completed</span>
           {p.leads.length > 0 && <span>Lead: {p.leads.map(l => l.name).join(', ')}</span>}
         </div>
+        {/* 20270414000900: the project's milestones and sprints */}
+        {onPlan && <button type="button" className={`${ghostBtn} mt-3`} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
       </Card>
     ))}
   </div>
@@ -46,6 +49,7 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
   const [assigning, setAssigning] = useState(false);
   const [assigned, setAssigned] = useState(false);
   const [version, setVersion] = useState(0);
+  const [planFor, setPlanFor] = useState('');
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), [version]);
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role, version]);
   useAiStudioChanged(projects.reload);
@@ -67,7 +71,8 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
       )}
       {projects.data && (list.length === 0
         ? <Card className="p-8 text-center text-sm text-slate-500">You are not on a project yet. Your {role === 'LEAD' ? 'Department Head' : 'Team Lead'} adds you to one.</Card>
-        : <ProjectCards projects={list} />)}
+        : <ProjectCards projects={list} planFor={planFor} onPlan={id => setPlanFor(planFor === id ? '' : id)} />)}
+      {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {onOpenTasks && list.length > 0 && <button type="button" className={primaryBtn} onClick={onOpenTasks}>Open My Tasks</button>}
       {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setAssigned(true); setVersion(v => v + 1); }} />}
     </div>
@@ -251,6 +256,7 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
   const [peopleFor, setPeopleFor] = useState<string | null>(null);
   const [assigning, setAssigning] = useState(false);
   const [openProject, setOpenProject] = useState('');
+  const [planFor, setPlanFor] = useState('');
   const refresh = () => setVersion(v => v + 1);
   useAiStudioChanged(() => { projects.reload(); people.reload(); });
   const list = projects.data ?? [];
@@ -294,6 +300,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
               <button type="button" className={ghostBtn} onClick={() => setPeopleFor(p.id)}><UserPlus className="w-4 h-4" aria-hidden="true" /> People</button>
               <button type="button" className={ghostBtn} onClick={() => setEditing(p)}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
               <button type="button" className={ghostBtn} onClick={() => setOpenProject(openProject === p.id ? '' : p.id)}>{openProject === p.id ? 'Hide tasks' : 'View tasks'}</button>
+              {/* 20270414000900: the project's milestones and sprints */}
+              <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => setPlanFor(planFor === p.id ? '' : p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>
             </div>
           </Card>
         ))}
@@ -304,6 +312,7 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <TaskList key={openProject} scope="team" projects={list.filter(p => p.id === openProject)} emptyText="No task in this project yet." />
         </div>
       )}
+      {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
       {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}

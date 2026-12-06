@@ -328,3 +328,37 @@ API: `POST /ai-studio/tasks/:id/links`, `DELETE /ai-studio/links/:linkId`, `POST
 `PATCH /ai-studio/tasks/:id/parent`. The task window adds `parent`, `subtasks`, `links`, `canLink`, `canAddSubtask`; a task row adds
 `parentTaskId`. Tests: `supabase/tests/ai_studio_task_links_test.sql`, `ai_studio_task_links.test.ts`, the "AI Studio Phase 2d" block of
 `api_integration.test.ts`.
+
+## Milestones and sprints (AI Studio developer management, Phase 4a; migration 20270414000900)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §7.4, §11.2.
+
+* **Who plans**: the Managing Director, the Department Head and the project's lead (`ai_studio_projects.lead_id`, set in the project's details).
+  Another Team Lead on the project, a Team Member, another department: refused (`FORBIDDEN`). **Who reads** a project's plan: whoever sees the
+  project in the project list (the Managing Director, the Department Head, its members, whoever has a task in it) and its lead; anyone else gets
+  "not found". An archived project's plan is read-only.
+* **Milestones** (`ai_studio_milestones`): title, description, target date, the person responsible (an active person of AI Studio or the
+  Managing Director; told with `AI_STUDIO_MILESTONE`), what "done" means, the milestone it waits for (same project, never in a circle), an order.
+  *Mark done* needs every task in it completed or cancelled and the milestone it waits for done; otherwise a written reason (at least 10
+  characters), kept on the milestone and audited as `AI_STUDIO_MILESTONE_DONE_OVERRIDE`. A milestone can be reopened or cancelled. No task goes
+  into a milestone that is done or cancelled. A milestone past its target date and still open is *late*.
+* **Sprints** (`ai_studio_sprints`): a project's time box of at most 8 weeks, *Planned → Running → Closed*, one running per project (also a
+  unique index). Optional capacity in hours, a goal, retrospective notes. *Close* freezes the sprint's numbers (`summary`: tasks, done,
+  cancelled, carried over, blocked, hours committed and done, capacity) and moves each unfinished task to a planned sprint of the project or
+  out of any sprint (the person closing chooses one for all), recording `carried_over_from` and a history entry on each task. A closed sprint
+  keeps its name and dates; only its notes change. Sprints across projects are not built (plan §11.2 allows them; left for later).
+* **A task's plan**: the task window shows its milestone and sprint (and the sprint it was carried over from) to everyone who opens it; a
+  planner who may open the task chooses them there. Each change writes the task's history (`EDITED` with `milestone` / `sprint` from and to) and
+  the audit log (`AI_STUDIO_TASK_PLANNED`). The task's version moves on, as with every change of a task.
+* **Progress**: the average progress of the tasks that are not cancelled (as the project list counts it), and, when at least 70% of them carry an
+  estimate, the same weighted by the estimated hours. The screen says which one it shows. Committed hours above the sprint's capacity are flagged.
+* **Only the tasks the reader may open are listed**; the others are counted (*2 you cannot open*), never named.
+* **Screens**: *Milestones and sprints* on each project card (Project Management and the Team Lead's / Team Member's Projects) opens the plan;
+  the planner adds and edits milestones and sprints, starts and closes sprints. Before the migration is run the plan says it is not switched on
+  and the task window shows nothing new.
+
+API: `GET /ai-studio/projects/:id/plan`, `POST /ai-studio/projects/:id/milestones`, `PATCH /ai-studio/milestones/:milestoneId`,
+`POST /ai-studio/milestones/:milestoneId/status`, `POST /ai-studio/projects/:id/sprints`, `PATCH /ai-studio/sprints/:sprintId`,
+`POST /ai-studio/sprints/:sprintId/start`, `POST /ai-studio/sprints/:sprintId/close`, `GET` and `PATCH /ai-studio/tasks/:id/plan`. A change
+carries the version the screen loaded (`CONFLICT` otherwise). Tests: `supabase/tests/ai_studio_milestones_sprints_test.sql`,
+`ai_studio_plan.test.ts`, `ui_ai_studio_plan.test.mjs`, the "AI Studio Phase 4a" block of `api_integration.test.ts`.

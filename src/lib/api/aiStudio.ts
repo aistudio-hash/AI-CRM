@@ -1,12 +1,14 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
 } from '../../../shared/contracts';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
-  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput } from '../../../shared/validation';
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -88,6 +90,17 @@ export const aiStudioApi = {
   taskTickets: (id: string) => api.get<AiStudioTaskTicket[] | null>(`/ai-studio/tasks/${id}/tickets`),
   createSubtask: (parentId: string, t: Omit<AiStudioTaskForm, 'projectId'>) => api.post<AiStudioTaskCreated>(`/ai-studio/tasks/${parentId}/subtasks`, t),
   setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
+  /** 20270414000900: milestones and sprints (null before the migration). The database decides who may plan. */
+  plan: (projectId: string) => api.get<AiStudioPlan | null>(`/ai-studio/projects/${projectId}/plan`),
+  createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
+  updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
+  setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),
+  createSprint: (projectId: string, s: AiStudioSprintInput) => api.post<AiStudioSprint>(`/ai-studio/projects/${projectId}/sprints`, s),
+  updateSprint: (id: string, s: AiStudioSprintInput) => api.patch<AiStudioSprint>(`/ai-studio/sprints/${id}`, s),
+  startSprint: (id: string, version: number) => api.post<AiStudioSprint>(`/ai-studio/sprints/${id}/start`, { version }),
+  closeSprint: (id: string, c: AiStudioSprintCloseInput) => api.post<AiStudioSprint>(`/ai-studio/sprints/${id}/close`, c),
+  taskPlan: (id: string) => api.get<AiStudioTaskPlan | null>(`/ai-studio/tasks/${id}/plan`),
+  setTaskPlan: (id: string, p: AiStudioTaskPlanInput) => api.patch<AiStudioTaskPlan>(`/ai-studio/tasks/${id}/plan`, p),
   /** 20270414000200: the project's code and details (the Managing Director / a Department Head). */
   saveProjectDetails: (id: string, d: AiStudioProjectDetailsInput) => api.patch<AiStudioProjectDetailsSaved>(`/ai-studio/projects/${id}/details`, d),
   editTask: (id: string, t: { title: string; description?: string; priority: string; dueDate?: string }) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}`, t),

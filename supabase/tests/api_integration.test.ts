@@ -16968,6 +16968,77 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.dev_team_members where profile_id = any($1::uuid[])`, [[ailId, m1]]);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4a (migration 20270414000900): milestones and sprints (the project's lead plans; members read)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const lead1 = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const leadBefore = (await db.query(`select lead_id from public.ai_studio_projects where id = $1`, [crmId])).rows[0].lead_id as string | null;
+  await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, lead1]);
+  try {
+    let r = await api('ail1', 'GET', `/ai-studio/projects/${crmId}/plan`);
+    check(r.status === 200 && r.json.data.canPlan === true && Array.isArray(r.json.data.milestones) && r.json.data.people.length > 0, 'AI Studio plan API: the project\'s lead reads the plan and may plan', r);
+    r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/milestones`, { title: 'Phase 4a milestone', targetDate: '2099-05-01', responsibleId: m1, projectId: crmId });
+    check(r.status === 422, 'AI Studio plan API: the project is taken from the address, never the body', r);
+    r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/milestones`, { title: 'Phase 4a milestone', targetDate: '2099-05-01', responsibleId: m1 });
+    check(r.status === 201 && r.json.data.status === 'OPEN' && r.json.data.responsible.id === m1, 'AI Studio plan API: the lead adds a milestone', r);
+    const msId = r.json.data.id as string;
+    const msVersion = r.json.data.version as number;
+    check(Number((await db.query(`select count(*) from public.notifications where type = 'AI_STUDIO_MILESTONE' and recipient_id = $1 and entity_id = $2`, [m1, msId])).rows[0].count) === 1,
+      'AI Studio plan API: the person responsible is told');
+    r = await api('ail1', 'PATCH', `/ai-studio/milestones/${msId}`, { title: 'Phase 4a milestone renamed' });
+    check(r.status === 422, 'AI Studio plan API: a change carries the version it was loaded at', r);
+    r = await api('ail1', 'PATCH', `/ai-studio/milestones/${msId}`, { title: 'Phase 4a milestone renamed', version: msVersion + 5 });
+    check(r.status === 409, 'AI Studio plan API: a change on an older version is a conflict', r);
+    r = await api('aim1', 'POST', `/ai-studio/projects/${crmId}/milestones`, { title: 'Mine' });
+    check(r.status === 403, 'AI Studio plan API: a member does not plan', r);
+    r = await api('a', 'GET', `/ai-studio/projects/${crmId}/plan`);
+    check(r.status === 403, 'AI Studio plan API: another department reads no plan', r);
+    r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/sprints`, { name: 'Phase 4a sprint', startDate: '2099-05-01', endDate: '2099-08-01' });
+    check(r.status === 422, 'AI Studio plan API: a sprint of more than 8 weeks is refused', r);
+    r = await api('ail1', 'POST', `/ai-studio/projects/${crmId}/sprints`, { name: 'Phase 4a sprint', startDate: '2099-05-01', endDate: '2099-05-14', capacityHours: 30 });
+    check(r.status === 201 && r.json.data.status === 'PLANNED', 'AI Studio plan API: the lead plans a sprint', r);
+    const spId = r.json.data.id as string;
+    r = await api('ail1', 'POST', `/ai-studio/sprints/${spId}/start`, { version: r.json.data.version });
+    check(r.status === 200 && r.json.data.status === 'ACTIVE', 'AI Studio plan API: and starts it', r);
+    const spVersion = r.json.data.version as number;
+    r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 4a planned task', dueDate: '2099-05-10', estimateHours: 5, clientRequestId: 'api-4a-request-0001' });
+    check(r.status === 201, 'AI Studio plan API: a task to plan', r);
+    const taskId = r.json.data.id as string;
+    r = await api('ail1', 'PATCH', `/ai-studio/tasks/${taskId}/plan`, {});
+    check(r.status === 422, 'AI Studio plan API: a plan change names a milestone or a sprint', r);
+    r = await api('ail1', 'PATCH', `/ai-studio/tasks/${taskId}/plan`, { milestoneId: msId, sprintId: spId });
+    check(r.status === 200 && r.json.data.milestone.id === msId && r.json.data.sprint.id === spId, 'AI Studio plan API: the lead puts the task in the milestone and the sprint', r);
+    r = await api('aim1', 'PATCH', `/ai-studio/tasks/${taskId}/plan`, { sprintId: null });
+    check(r.status === 403, 'AI Studio plan API: the assignee does not change the plan', r);
+    r = await api('aim1', 'GET', `/ai-studio/tasks/${taskId}/plan`);
+    check(r.status === 200 && r.json.data.canPlan === false && r.json.data.sprint.id === spId && r.json.data.sprints.length === 0, 'AI Studio plan API: the assignee reads where the task is', r);
+    r = await api('aim2', 'GET', `/ai-studio/tasks/${taskId}/plan`);
+    check(r.status === 404, 'AI Studio plan API: a member not on the task reads nothing of it', r);
+    r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/plan`);
+    const sp = r.json.data?.sprints?.find((x: any) => x.id === spId);
+    check(r.status === 200 && r.json.data.canPlan === false && r.json.data.people.length === 0 && sp?.tasks.total === 1 && sp.tasks.estimateHours === 5,
+      'AI Studio plan API: a member reads the plan, its numbers and no list of people', r);
+    r = await api('ail1', 'POST', `/ai-studio/milestones/${msId}/status`, { status: 'DONE', version: msVersion });
+    check(r.status === 422 && /not finished/.test(r.json.error.message), 'AI Studio plan API: a milestone with open tasks is not done without a reason', r);
+    r = await api('ail1', 'POST', `/ai-studio/milestones/${msId}/status`, { status: 'DONE', version: msVersion, reason: 'Released early for the demo' });
+    check(r.status === 200 && r.json.data.status === 'DONE' && r.json.data.overrideReason === 'Released early for the demo', 'AI Studio plan API: with a reason it is done anyway', r);
+    r = await api('ail1', 'POST', `/ai-studio/sprints/${spId}/close`, { version: spVersion, nextSprintId: null, retroNotes: 'Short sprint' });
+    check(r.status === 200 && r.json.data.status === 'CLOSED' && r.json.data.summary.carried === 1 && r.json.data.summary.committedHours === 5,
+      'AI Studio plan API: closing the sprint freezes its numbers and carries the open task out', r);
+    check((await db.query(`select sprint_id, carried_over_from from public.ai_studio_tasks where id = $1`, [taskId])).rows[0].carried_over_from === spId,
+      'AI Studio plan API: the task remembers the sprint it came from');
+    check(Number((await db.query(`select count(*) from public.audit_logs where action in ('AI_STUDIO_MILESTONE_CREATED', 'AI_STUDIO_MILESTONE_DONE_OVERRIDE', 'AI_STUDIO_SPRINT_CLOSED', 'AI_STUDIO_TASK_PLANNED')
+      and entity_id = any($1::uuid[])`, [[msId, spId, taskId]])).rows[0].count) === 4, 'AI Studio plan API: every plan change is on the audit trail');
+    r = await api(null, 'GET', `/ai-studio/projects/${crmId}/plan`);
+    check(r.status === 401, 'AI Studio plan API: not for visitors', r);
+  } finally {
+    await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

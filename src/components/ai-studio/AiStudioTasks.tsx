@@ -24,6 +24,8 @@ import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from '
 import { BlockedBadge, TaskWork } from './TaskWork';
 import { TaskLinks } from './TaskLinks';
 import { TaskTickets } from './TaskTickets';
+import { TaskPlan } from './TaskPlan';
+import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
 import { Paged } from '../common/Paged';
@@ -125,6 +127,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           )}
           {mode === 'view' && <TaskLinks task={task} onChanged={workChanged} onOpenTask={openTask} />}
           {mode === 'view' && <TaskTickets taskId={task.id} />}
+          {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign) && (
             <div className="flex flex-wrap gap-2">
@@ -152,7 +155,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {rows.map(h => (
                 <li key={h.id} className="text-sm border-l-2 border-slate-200 pl-3">
                   <div className="font-semibold text-slate-800">
-                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? linkChange(h.details) ?? 'Task changed'
+                    {h.kind === 'ASSIGNED' ? 'Assigned' : h.kind === 'EDITED' ? personChange(h.details) ?? linkChange(h.details) ?? planChange(h.details) ?? 'Task changed'
                       : h.kind === 'BLOCKER' ? blockerLabel(h.details)
                       : h.kind === 'CONTRIBUTION' ? 'Note'
                       : h.kind === 'STAGE' ? `${stageLabel(h.stageFrom)} → ${stageLabel(h.stageTo)}`

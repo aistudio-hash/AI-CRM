@@ -1,11 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
-  AiStudioTaskLinkInput, AiStudioSubtaskCreateInput } from '../../shared/validation.js';
+  AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -155,6 +157,32 @@ export class AiStudioRepository {
   }
   createSubtask(parentId: string, i: AiStudioSubtaskCreateInput) { return this.rpc<AiStudioTaskCreated>('ai_studio_subtask_create', { p_parent: parentId, p: i }); }
   setTaskParent(id: string, parentId: string | null) { return this.rpc<AiStudioTask>('ai_studio_task_set_parent', { p_task: id, p_parent: parentId }); }
+  /** 20270414000900: a project's milestones and sprints; null before that migration is run (the screens then offer no plan). */
+  async plan(projectId: string): Promise<AiStudioPlan | null> {
+    const { data, error } = await this.db.rpc('ai_studio_plan', { p_project: projectId });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioPlan;
+  }
+  saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
+    return this.rpc<AiStudioMilestone>('ai_studio_milestone_save', { p: { ...i, ...target } });
+  }
+  setMilestoneStatus(id: string, i: AiStudioMilestoneStatusInput) {
+    return this.rpc<AiStudioMilestone>('ai_studio_milestone_set_status', { p_id: id, p_status: i.status, p_version: i.version, p_reason: i.reason ?? null });
+  }
+  saveSprint(target: { projectId: string } | { id: string }, i: AiStudioSprintInput) {
+    return this.rpc<AiStudioSprint>('ai_studio_sprint_save', { p: { ...i, ...target } });
+  }
+  startSprint(id: string, version: number) { return this.rpc<AiStudioSprint>('ai_studio_sprint_start', { p_id: id, p_version: version }); }
+  closeSprint(id: string, i: AiStudioSprintCloseInput) {
+    return this.rpc<AiStudioSprint>('ai_studio_sprint_close', { p_id: id, p_version: i.version, p_next: i.nextSprintId, p_retro: i.retroNotes ?? null });
+  }
+  /** a task's place in the plan; null before the migration */
+  async taskPlan(id: string): Promise<AiStudioTaskPlan | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_plan', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskPlan;
+  }
+  setTaskPlan(id: string, i: AiStudioTaskPlanInput) { return this.rpc<AiStudioTaskPlan>('ai_studio_task_plan_set', { p_task: id, p: i }); }
   editTask(id: string, i: { title: string; description?: string | null; priority: string; dueDate?: string | null }) {
     return this.rpc<AiStudioTask>('ai_studio_task_edit', { p_task: id, p_title: i.title, p_description: i.description ?? null, p_priority: i.priority, p_due: i.dueDate ?? null });
   }
