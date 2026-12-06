@@ -23,6 +23,7 @@ import { HeldHandoversPanel } from '../business-associate/HeldHandoversPanel';
 import { salesTeamLeadMenu } from './teamLeadNav';
 import { mobileTabItems, pageOfNav, searchTabEntries, toShellGroups, workspaceLabel, workspaceOfPage } from '../layout/roleNav';
 import { WorkspaceTabs } from '../layout/WorkspaceTabs';
+import { generalLeadPhoneTabs } from '../layout/phoneTabs';
 // Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
 const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
@@ -142,7 +143,7 @@ export const TeamLeadDashboard: React.FC<TeamLeadDashboardProps> = ({ userName }
       groups={salesMenu ? toShellGroups(salesMenu) : groups}
       active={current?.id ?? nav}
       onSelect={openNav}
-      mobileTabs={salesMenu ? mobileTabItems(salesMenu, nav) : undefined}
+      mobileTabs={salesMenu ? mobileTabItems(salesMenu, nav) : generalLeadPhoneTabs(nav)}
       searchExtra={salesMenu ? searchTabEntries(salesMenu) : undefined}
       user={{ name: userName || 'Team Lead', role: 'Team Lead' }}
       onSignOut={() => void logout()}

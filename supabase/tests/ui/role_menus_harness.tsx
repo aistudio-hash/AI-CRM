@@ -4,6 +4,8 @@ import { AccountsDashboard } from '../../../src/components/accounts/AccountsDash
 import { TechnicalSupportDashboard } from '../../../src/components/support/TechnicalSupportDashboard';
 import { RecruiterDashboard } from '../../../src/components/hr-recruiter/RecruiterDashboard';
 import { SuperAdminDashboard } from '../../../src/components/superadmin/SuperAdminDashboard';
+import { TeamMemberDashboard } from '../../../src/components/team-member/TeamMemberDashboard';
+import { TeamLeadDashboard } from '../../../src/components/team-lead/TeamLeadDashboard';
 import { DepartmentProvider } from '../../../src/context/DepartmentContext';
 import { GlobalSearchProvider } from '../../../src/components/search/GlobalSearch';
 import './withAppFeedback';
@@ -47,6 +49,14 @@ const DASHBOARDS: Record<string, { profile: Record<string, unknown>; render: () 
   'super-admin': {
     profile: { role: 'SUPER_ADMIN', department: null, team: null },
     render: () => <SuperAdminDashboard />
+  },
+  'general-member': {
+    profile: { role: 'TEAM_MEMBER', department: { name: 'Amuwa', slug: 'amuwa' }, team: { name: 'General', division: 'GENERAL' } },
+    render: () => <TeamMemberDashboard currentUserId="u1" userName="Test Person" />
+  },
+  'general-lead': {
+    profile: { role: 'TEAM_HEAD', department: { name: 'Amuwa', slug: 'amuwa' }, team: { name: 'General', division: 'GENERAL' } },
+    render: () => <TeamLeadDashboard userName="Test Lead" />
   }
 };
 w.mount = (which: string) => {

@@ -101,7 +101,7 @@ try {
   // the order of the entries in the sidebar text (innerText does not always break between neighbouring entries, so positions are compared, not lines)
   const lines = nav.toLowerCase();
   const at = t => lines.indexOf(t.toLowerCase());
-  check(at('Sales') > -1 && at('Support') > -1 && (await page.locator('nav').count()) === 1, 'Team Member: Sales and Support are two sections of the SAME sidebar', lines);
+  check(at('Sales') > -1 && at('Support') > -1 && (await page.locator('nav:not([aria-label="Quick navigation"])').count()) === 1, 'Team Member: Sales and Support are two sections of the SAME sidebar', lines);
   check(at('Sales') < at('Add Lead') && at('Add Lead') < at('Lead Follow-ups') && at('Lead Follow-ups') < at('Support') && at('Support') < at('My Customers') && at('My Customers') < at('My Support Tickets'),
     'Team Member: the Sales entries come under Sales and the Support entries under Support');
   for (const t of ['Team Members', 'Department Leads', 'Lead Assignment', 'Sales Reports', 'Customer Issues', 'Team Attendance', 'Team Activity', 'My Performance', 'Performance Management']) check(!(await has(page, t)), `Team Member: no ${t}`);

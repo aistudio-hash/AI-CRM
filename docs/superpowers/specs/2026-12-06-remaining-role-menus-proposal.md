@@ -1,9 +1,10 @@
-# Project 4: remaining role menus (PROPOSAL, waiting for the owner)
+# Project 4: remaining role menus (approved by the owner, built)
 
-Status: **proposal, not built.** Project 4 built only what the approved design already specified: the Support Department Head's menu
-(`docs/superpowers/specs/2026-12-06-navigation-and-mobile-shell-design.md` Appendix A). The menus below change what people see every day,
-so they wait for the owner's approval, as projects 1–3 did. Each would be one small pull request in the shape of 1.3/1.4: one
-`…Nav.ts` module per dashboard, five phone tabs, every old page still reachable, nothing removed.
+Status: **approved by the owner on 6 December 2026 ("The menu proposal looks right, build it") and built** in pull requests 4.2–4.7
+(branches `claude/menus-head-variants`, `claude/menus-accounts`, `claude/menus-consultant-recruiter`, `claude/menus-super-admin`,
+`claude/menus-hr`, `claude/menus-unified-general`). Every dashboard keeps exactly its old pages. Where the table left something open, the
+choice made is written in the pull request and in the dashboard's doc. Examples: pages the table did not place, and the consultant's Home
+and Customers being one tab, because that dashboard has no separate home page.
 
 ## D7: Support and Crocodial lead tags (decided safest, not built)
 
