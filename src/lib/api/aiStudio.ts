@@ -6,7 +6,8 @@ import type {
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
-  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
+  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek,
+  AiStudioSummaryScope, AiStudioWorkSummaryPeriod
 } from '../../../shared/contracts';
 import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
@@ -180,6 +181,9 @@ export const aiStudioApi = {
   weeklyReview: (id: string, decision: 'ACKNOWLEDGE' | 'RETURN', comment?: string) => api.post<AiStudioWeeklyReport>(`/ai-studio/weekly-reports/${id}/review`, { decision, comment }),
   dailyReportOptions: (date: string) => api.get<AiStudioDailyReportOptions>('/ai-studio/daily-reports/options', { date }),
   dailyReportPreview: (reportDate: string, taskIds: string[]) => api.post<AiStudioDailyReportPreview>('/ai-studio/daily-reports/preview', { reportDate, taskIds }),
+  /** 20270414002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
+  workSummary: (q: { scope: AiStudioSummaryScope; id?: string; from: string; to: string }) =>
+    api.get<AiStudioWorkSummaryPeriod | null>('/ai-studio/work-summaries', { scope: q.scope, ...(q.id ? { id: q.id } : {}), from: q.from, to: q.to }),
   createDailyReport: (r: AiStudioDailyReportForm) => api.post<AiStudioReportDetail>('/ai-studio/daily-reports', r),
   updateDailyReport: (id: string, r: AiStudioDailyReportForm) => api.patch<AiStudioReportDetail>(`/ai-studio/daily-reports/${id}`, r),
   taskReports: (taskId: string) => api.get<AiStudioTaskReportEntry[]>(`/ai-studio/tasks/${taskId}/reports`),

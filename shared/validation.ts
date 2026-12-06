@@ -5344,3 +5344,18 @@ export const aiStudioReleaseEventSchema = z.object({
   }
 });
 export type AiStudioReleaseEventInput = z.infer<typeof aiStudioReleaseEventSchema>;
+
+// AI Studio Phase 7d (migration 20270414002200): work summaries for a period (read-only; the database decides who may read whose)
+/** GET /ai-studio/work-summaries?scope=PERSON|TEAM|PROJECT&id=&from=&to= : a person, a Team Lead's team or a project, at most 93 days */
+export const AI_STUDIO_SUMMARY_SCOPES = ['PERSON', 'TEAM', 'PROJECT'] as const;
+const summaryDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');
+export const aiStudioWorkSummaryQuerySchema = z.object({
+  scope: z.enum(AI_STUDIO_SUMMARY_SCOPES, { errorMap: () => ({ message: 'Choose a person, a team or a project.' }) }),
+  id: z.preprocess(v => (v === '' ? undefined : v), uuidSchema.optional()),
+  from: summaryDate,
+  to: summaryDate
+}).strict()
+  .refine(q => q.from <= q.to, { message: 'The period must start on or before its end.', path: ['to'] })
+  .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A summary covers at most 93 days.', path: ['to'] })
+  .refine(q => q.scope !== 'PROJECT' || !!q.id, { message: 'Choose the project.', path: ['id'] });
+export type AiStudioWorkSummaryQuery = z.infer<typeof aiStudioWorkSummaryQuerySchema>;

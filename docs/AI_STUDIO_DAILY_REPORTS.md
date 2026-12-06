@@ -142,7 +142,7 @@ Changed functions (each a copy of its latest definition with only the marked lin
 `private.ai_studio_work_summary` (`byKind` added), `public.ai_studio_daily_report_options`, `public.ai_studio_daily_report_save`. Before the
 migration the API answers as before and the screen shows every entry as a progress update. Tests: `supabase/tests/ai_studio_report_activity_test.sql`,
 `ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
-The work on other people's tasks followed in Phase 7b and ticket work in Phase 7c (below); still to come (plan §19): summaries for a period.
+The work on other people's tasks followed in Phase 7b, ticket work in Phase 7c and summaries for a period in Phase 7d (below).
 
 ## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270414002000)
 
@@ -199,6 +199,34 @@ the indexes `dev_bug_events_uid_uidx` and `dev_bug_events_actor_progress_idx`, t
 form shows no ticket work. Tests: `supabase/tests/ai_studio_report_tickets_test.sql`, `ai_studio_report_tickets.test.ts`,
 `ui_ai_studio_report_tickets.test.mjs`, the "AI Studio Phase 7c" block of `api_integration.test.ts`.
 
+## Work summaries for a period (AI Studio developer management, Phase 7d; migration 20270414002200)
+
+A read-only summary of the work recorded in a period (plan §19; D1: the daily and weekly reports and their approval are unchanged; D8:
+tickets as counts only). It is counted from what is already recorded, in one query; nothing is stored and nothing is scored.
+
+* **Where:** the *Work Summary* tab of the Daily Report page (Team Member, Team Lead), and the *Work Summaries* tab of the department's
+  Daily Reports page (Department Head, Managing Director). The period defaults to the last seven days; it may cover up to 93 days and
+  may not end in the future (checked on the screen, in the API and in the database).
+* **What, per person:** the work entries of the kinds a daily report shows (Phase 7a), by kind; the tasks worked on and, among them, other
+  people's tasks helped on (Phase 7b); the tasks completed (their own); the daily reports submitted, approved, waiting, returned and rejected;
+  the ticket progress updates and the tickets they were on (counts only, never a reference).
+* **Scopes and who may read** (decided by the database; anything else is "not found"):
+
+  | Scope | Who |
+  |---|---|
+  | a person | the person; their Team Lead; the Department Head and the Managing Director (AI Studio's people) |
+  | a team (a Team Lead and the members they lead) | that Team Lead; the Department Head and the Managing Director, any team |
+  | a project | a Team Lead on the project or its lead; the Department Head and the Managing Director |
+
+  A Team Member reads only their own summary (a team or a project: "forbidden").
+* **A project's summary** counts only the work on the project's tasks, for its members and anyone who recorded work on its tasks in the
+  period; it has no reports and no tickets (those belong to a person, not a project). A Team Lead on a project therefore reads those counts
+  for everyone who worked on it, including people outside their team (owner's call to confirm).
+
+Added: `public.ai_studio_work_summary_period(p_scope, p_id, p_from, p_to)`. Before the migration the API answers `null` and the tab says
+summaries are not switched on yet. Tests: `supabase/tests/ai_studio_work_summaries_test.sql`, `ai_studio_work_summaries.test.ts`,
+`ui_ai_studio_work_summaries.test.mjs`, the "AI Studio Phase 7d" block of `api_integration.test.ts`.
+
 ## API (`/api/v1/ai-studio/...`)
 
 | Method and path | Body / query | Function |
@@ -208,6 +236,7 @@ form shows no ticket work. Tests: `supabase/tests/ai_studio_report_tickets_test.
 | `POST daily-reports` | `{ reportDate, taskIds, workCompleted?, pendingWork?, blockers?, tomorrowPlan?, remarks?, submit, expectedUpdateIds? }` (strict: no task text, links or files) | `ai_studio_daily_report_save` |
 | `PATCH daily-reports/:id` | same | `ai_studio_daily_report_save` |
 | `GET tasks/:id/reports` | | `ai_studio_task_reports` |
+| `GET work-summaries` | `?scope=PERSON\|TEAM\|PROJECT&id=&from=YYYY-MM-DD&to=YYYY-MM-DD` (Phase 7d) | `ai_studio_work_summary_period` |
 | `GET reports` | adds `blockers=true\|false` and `crossTeam=true\|false` | `ai_studio_reports_page` |
 
 The older `ai_studio_reports_list` and `/reports` (one-task) endpoints still work.
