@@ -197,6 +197,29 @@ messages (`private.chat_unread`, about 30 µs a chat). All 28 people get the sam
 compares the two in `supabase/tests/chat_unread_summary_test.sql`. Live chat volume is unknown: the numbers show how the cost grows,
 not what people see today.
 
+### 3.7 The chat lists, `chat_my_clients` and `chat_review_list` (measured, scratch database)
+
+Same data as §3.6 (64,414 onboarding and active customers in the Wabastore department, 13,500 client chats). Milliseconds per call, no
+search. "Before": one run each, nothing else running. "After" (migration `20270413000100`): three warm runs; the first call after a
+restart is slower (up to 1.4 s for the Support Team Head).
+
+`chat_my_clients`, the staff list of client chats (`GET /chat/my-clients`):
+
+| Who | Rows | Before | After |
+| --- | ---: | ---: | ---: |
+| Department Head (Wabastore) | 0 | 220,682 | 64 |
+| Team Head, Sales | 0 | 205,127 | 62 to 66 |
+| Team Member, Sales | 0 | 194,564 | 43 to 44 |
+| Team Head, Support | 200 | 159,014 | 111 |
+| Team Member, Support | 200 | 163,663 | 60 to 81 |
+| Super Admin (no department) | 0 | 134 | 4 to 5 |
+
+Before, every onboarding and active customer of the department went through `support_member_of` and `support_lead_of` (and often
+`meta_done`), whether or not the caller had anything to do with it, and every client chat of the company through `client_group_member`.
+
+`chat_review_list` (`GET /chat/review`, 30 a page): Department Head 13,016 to 15,481 → 298 to 398; Super Admin 1,082 to 1,436 → 253 to
+305. Before, the caller's role and department (with its scopes) were looked up again for each of the 12,599 chats.
+
 ## 4. Performance budgets (proposed)
 
 Targets to hold new work to. They are proposals until the live baseline of section 5 exists.

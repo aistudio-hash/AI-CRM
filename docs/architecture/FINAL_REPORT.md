@@ -86,6 +86,7 @@ before and after each):
 | 5 | `20270409000100_croc_status_filter_any_case.sql` (batch 7; after no. 2) | the calls list's Crocodial status filter matches "Follow-Up" (a bug fix) |
 | 6 | `20270410000100_lead_tag_counts_grouped.sql` (batch 8; any order) | the tag filter's counts in one query instead of one per tag (API-02); until it runs, the API counts tag by tag as before |
 | 7 | `20270412000100_chat_unread_summary_set_based.sql` (batch 9; any order) | the chat badge without an access check per client chat (DB-09): same numbers, about 0.5 s instead of over a minute for a head at 13,500 client chats |
+| 8 | `20270413000100_chat_my_clients_set_based.sql` (batch 10; any order) | the staff list of client chats and the review list (DB-11): same lists, under 0.4 s instead of minutes at 64,000 customers in a department |
 
 **After deploying, watch for a day**
 

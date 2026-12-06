@@ -118,8 +118,7 @@ State the conditions with every number: data size, role, machine, warm or cold, 
 ## 7. What is still slow (open)
 
 In priority order, from the load test at 200 people and the audit: the scope overview (still 1 to 2.6 s at 100,000 customers),
-the staff list of client chats (`chat_my_clients`, DB-11: minutes at 64,000 customers in a department), customer search (`ilike`, DB-05),
-the Crocodial filters of the lead list (DB-03), the 307 KB shell, the payment-with-invoice chain of about 15 round trips (API-03). The register in
+customer search (`ilike`, DB-05), the Crocodial filters of the lead list (DB-03), the 307 KB shell, the payment-with-invoice chain of about 15 round trips (API-03). The register in
 `docs/architecture/ARCHITECTURE_AUDIT.md` §5 has the evidence for each.
 
 Measured and found not slow (batch 6, scratch database, 100,000 customers, warm, as the Super Admin, a Department Head, a Team Lead
