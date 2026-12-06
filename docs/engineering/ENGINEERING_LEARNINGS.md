@@ -236,7 +236,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   ... is violated by some row". Run in date order once, as the owner does, it never shows.
 - **Rule:** replace a check list only while it lacks the newest value this migration adds:
   `if not exists (select 1 from pg_constraint where conrelid = '<table>'::regclass and conname = '<name>' and pg_get_constraintdef(oid) like '%NEWEST%') then drop ...; add ...; end if;`
-  in a `do $$ ... $$` block (`20270411000700_dev_ticket_triage.sql`, `20270411000800_dev_ticket_task_links.sql`). A test that needs a later
+  in a `do $$ ... $$` block (`20270412000700_dev_ticket_triage.sql`, `20270412000800_dev_ticket_task_links.sql`). A test that needs a later
   migration's definitions re-applies that later file, not the older one.
 - **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
   newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.
