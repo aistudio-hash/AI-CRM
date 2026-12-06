@@ -28,7 +28,7 @@ const newRequestId = () => (typeof crypto !== 'undefined' && 'randomUUID' in cry
 const PRIORITY_LABEL: Record<(typeof DEV_ISSUE_PRIORITIES)[number], string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
 const LIST_FILTERS: [string, string][] = [['', 'All'], ['OPEN', 'Open'], ['NEEDS_INFO', 'Waiting for my reply'], ['DONE', 'Resolved or closed']];
 
-/** Phase 3a (20270411000700): the optional details, as typed (strings); the device, browser, system and site start from the browser */
+/** Phase 3a (20270412000700): the optional details, as typed (strings); the device, browser, system and site start from the browser */
 type DetailsForm = Record<'projectId' | 'module' | 'affectedUrl' | 'expectedBehaviour' | 'actualBehaviour' | 'businessImpact' | 'device' | 'browser' | 'os' | 'environment' | 'extraNotes', string>;
 const emptyDetails = (): DetailsForm => {
   const g = typeof navigator !== 'undefined' && typeof location !== 'undefined' ? guessTicketSystem(navigator.userAgent, location.hostname) : null;
@@ -45,7 +45,7 @@ export const BugReportSection: React.FC<{ hr?: boolean; openId?: string | null }
   const [description, setDescription] = useState('');
   const [steps, setSteps] = useState('');
   const [category, setCategory] = useState<(typeof DEV_TICKET_CATEGORIES)[number]>('BUG');
-  // undefined: loading; null: the database has not run 20270411000700 (the old six categories, no details)
+  // undefined: loading; null: the database has not run 20270412000700 (the old six categories, no details)
   const [projects, setProjects] = useState<DevBugProject[] | null | undefined>(undefined);
   const [details, setDetails] = useState<DetailsForm>(emptyDetails);
   const setDetail = (k: keyof DetailsForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => setDetails(d => ({ ...d, [k]: e.target.value }));

@@ -1,7 +1,7 @@
 -- =============================================================================
 -- AI Studio developer management, Phase 3a: the ticket's details, triage and duplicates
 -- (docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md §12.1 to §12.3; the owner's decisions D8, D9, D10, D11).
--- Run after 20270411000600_ai_studio_task_links.sql. Safe to run twice; no temporary tables; no ticket, event or file is deleted or changed
+-- Run after 20270412000600_ai_studio_task_links.sql. Safe to run twice; no temporary tables; no ticket, event or file is deleted or changed
 -- (existing tickets keep every value; the new columns are empty for them).
 --
 -- "Raise an Issue to Developer Team" (dev_bugs, BUG-YYYY-NNNNN, D11) stays the one ticket system:
@@ -188,7 +188,7 @@ returns jsonb language sql stable security definer set search_path = '' as $$
     'contributors', (select coalesce(jsonb_agg(c ->> 'name'), '[]'::jsonb) from jsonb_array_elements(private.dev_bug_contributors(b.id)) c),
     'lastUpdateAt', b.last_update_at, 'lastUpdateBy', (select full_name from public.profiles where id = b.last_update_by),
     'createdAt', b.created_at, 'updatedAt', b.updated_at, 'resolvedAt', b.resolved_at,
-    -- 20270411000700
+    -- 20270412000700
     'projectName', (select p.name from public.ai_studio_projects p where p.id = b.project_id), 'businessImpact', b.business_impact,
     'environment', b.environment, 'triaged', b.triaged_at is not null, 'reopenCount', b.reopen_count,
     'duplicateOfReference', (select o.reference from public.dev_bugs o where o.id = b.duplicate_of))

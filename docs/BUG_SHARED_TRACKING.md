@@ -82,7 +82,7 @@ From the AI Studio developer management audit (`docs/architecture/AI_STUDIO_DEVE
 
 Tests: `supabase/tests/ai_studio_dev_audit_fixes_test.sql`.
 
-## Ticket details, triage and duplicates (Phase 3a, migration 20270411000700)
+## Ticket details, triage and duplicates (Phase 3a, migration 20270412000700)
 
 From the AI Studio developer management plan (`docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §12; owner's decisions D9, D10, D11).
 

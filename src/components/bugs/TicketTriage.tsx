@@ -9,7 +9,7 @@ import { bugsApi } from '../../lib/api/bugs';
 import { BUG_STATUS_LABEL, bugWhen } from './bugUi';
 
 /**
- * Phase 3a (20270411000700): the ticket's details as the reporter gave them, and the lead's triage and "duplicate of" (D10).
+ * Phase 3a (20270412000700): the ticket's details as the reporter gave them, and the lead's triage and "duplicate of" (D10).
  * Shown only when the database sends the details (`reopenCount`); every action is checked again there (the lead only, the version the
  * drawer loaded).
  */
@@ -20,7 +20,7 @@ const btnPrimary = `${btn} bg-indigo-600 text-white hover:bg-indigo-700`;
 const btnGhost = `${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`;
 const PRIORITY_LABEL: Record<(typeof DEV_ISSUE_PRIORITIES)[number], string> = { LOW: 'Low', MEDIUM: 'Medium', HIGH: 'High', URGENT: 'Urgent' };
 
-/** has the database run 20270411000700 (it sends the details)? */
+/** has the database run 20270412000700 (it sends the details)? */
 export const hasTicketDetails = (b: DevBug) => b.reopenCount !== undefined;
 
 /** The details the reporter gave (only those given); for the team also the triage and the duplicates. */

@@ -3777,7 +3777,7 @@ export const DEV_ISSUE_CATEGORY_LABELS: Record<(typeof DEV_ISSUE_CATEGORIES)[num
   BUG: 'Bug / error', FEATURE_REQUEST: 'Feature request', ACCESS_LOGIN: 'Access / login', DATA_ISSUE: 'Wrong or missing data', PERFORMANCE: 'Slow / performance', OTHER: 'Other'
 };
 export const DEV_ISSUE_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
-// AI Studio developer management, Phase 3a (20270411000700): five more categories for the reporter's form and triage (HR's escalation keeps
+// AI Studio developer management, Phase 3a (20270412000700): five more categories for the reporter's form and triage (HR's escalation keeps
 // DEV_ISSUE_CATEGORIES), and the ticket's optional details. Security is a category like any other: the whole developer team sees it (D9).
 export const DEV_TICKET_CATEGORIES = [...DEV_ISSUE_CATEGORIES, 'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'] as const;
 export const DEV_TICKET_CATEGORY_LABELS: Record<(typeof DEV_TICKET_CATEGORIES)[number], string> = {
@@ -3813,7 +3813,7 @@ export const bugSubmitSchema = z.object({
   steps: optionalText(5000),
   attachmentIds: z.array(uuidSchema).max(5, 'Attach at most 5 files.').default([]),
   clientRequestId: z.string().trim().min(8).max(80),
-  /** the first six (20270128000200), and the five of Phase 3a (20270411000700; a database without it refuses them) */
+  /** the first six (20270128000200), and the five of Phase 3a (20270412000700; a database without it refuses them) */
   category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).default('MEDIUM'),
   /** optional context (HR's reports): which department / employee the problem affects */
@@ -4778,7 +4778,7 @@ export function dailyReportRange(preset: DailyReportRangePreset, today: string, 
 }
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270411000300).
+// AI Studio developer management, Phase 2a: project codes, task IDs, task types and the structured task fields (20270412000300).
 // The database function checks every value again (private.ai_studio_task_fields).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_TYPES = ['FEATURE', 'BUG_FIX', 'IMPROVEMENT', 'UI_UX', 'RESEARCH', 'TESTING', 'SECURITY', 'INFRASTRUCTURE', 'REFACTORING',
@@ -4847,7 +4847,7 @@ export const aiStudioProjectDetailsSchema = z
 export type AiStudioProjectDetailsInput = z.infer<typeof aiStudioProjectDetailsSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270411000400).
+// AI Studio developer management, Phase 2b: moving a task through its stages, reassigning it, the rules per task type (20270412000400).
 // The database decides who may do which move (private.ai_studio_next_stages).
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_DEV_STAGES = ['BACKLOG', 'ASSIGNED', 'PLANNING', 'IN_DEVELOPMENT', 'CODE_REVIEW', 'TESTING', 'READY_FOR_RELEASE', 'DEPLOYED', 'DONE', 'CANCELLED'] as const;
@@ -4880,7 +4880,7 @@ export const aiStudioTypeRuleSchema = z
 export type AiStudioTypeRuleInput = z.infer<typeof aiStudioTypeRuleSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270411000500).
+// AI Studio developer management, Phase 2c: the people on a task, its checklist, blockers and notes (20270412000500).
 // The database decides who may do each of them and checks every value again.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_TASK_PERSON_ROLES = ['CONTRIBUTOR', 'REVIEWER', 'QA'] as const;
@@ -4925,7 +4925,7 @@ export const aiStudioTaskNoteSchema = z
 export type AiStudioTaskNoteInput = z.infer<typeof aiStudioTaskNoteSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270411000600).
+// AI Studio developer management, Phase 2d: dependencies between tasks and subtasks (20270412000600).
 // The database decides who may link, refuses a dependency that goes in a circle, and checks every value again.
 // ---------------------------------------------------------------------------
 export const AI_STUDIO_LINK_KINDS = ['DEPENDS_ON', 'RELATES_TO', 'DUPLICATE_OF'] as const;

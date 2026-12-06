@@ -91,7 +91,7 @@ const KIND_TEXT = (h: DevBug['history'][number]) => {
     return bits.join(' · ');
   }
   if (h.kind === 'STATUS') {
-    // 20270411000700: a duplicate names its original; a reopening says so
+    // 20270412000700: a duplicate names its original; a reopening says so
     const to = `Status: ${BUG_STATUS_LABEL[(d.to as DevBugStatus) ?? 'PENDING'] ?? d.to}`;
     if (d.to === 'DUPLICATE' && d.duplicateOf) return `${to} of ${d.duplicateOf}`;
     return (h.data as { reopened?: boolean }).reopened ? `Reopened · ${to}` : to;

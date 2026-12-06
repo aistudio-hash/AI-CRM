@@ -10,7 +10,7 @@ import { TECH_TEXT, taskFieldsFrom, taskFieldsPayload, type TaskFieldsDraft } fr
 export { emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './taskFieldsDraft';
 
 /**
- * Phase 2a (20270411000300): the task ID, the task type, the complexity, the estimate and the structured fields (business objective, acceptance
+ * Phase 2a (20270412000300): the task ID, the task type, the complexity, the estimate and the structured fields (business objective, acceptance
  * criteria, the technical sections). Shared by the assign form, the task window and its "Edit details" form. The database checks every value again.
  */
 
@@ -80,7 +80,7 @@ const Label: React.FC<{ children: React.ReactNode }> = ({ children }) => <div cl
 const LinkList: React.FC<{ links?: string[] }> = ({ links }) =>
   links && links.length ? <ul className="space-y-0.5">{links.map(l => <li key={l}><a href={l} target="_blank" rel="noopener noreferrer" className="text-sm text-blue-600 hover:underline break-all">{l}</a></li>)}</ul> : null;
 
-/** The fields in the task window (nothing when the task has none, or the database has not run 20270411000300). */
+/** The fields in the task window (nothing when the task has none, or the database has not run 20270412000300). */
 export const TaskFieldsView: React.FC<{ task: AiStudioTaskDetail }> = ({ task }) => {
   const tech = task.tech ?? {};
   const criteria = task.acceptanceCriteria ?? [];
