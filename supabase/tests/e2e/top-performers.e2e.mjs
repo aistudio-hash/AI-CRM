@@ -7,6 +7,7 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -53,7 +54,8 @@ const login = async (email, viewport, ready = 'nav button') => {
 const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
 const menuItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
 const NAV = 'Top Performers & Rankings';
-const openToppers = async (p, testId = 'top-performers-page') => { await menuItem(p, NAV).click(); await wait(p, `[data-testid="${testId}"]`, `the ${NAV} page did not open`); };
+// the new menus: Rankings is a tab of Team (supabase/tests/e2e/menuMap.mjs)
+const openToppers = async (p, testId = 'top-performers-page') => { await openPage(p, NAV); await wait(p, `[data-testid="${testId}"]`, `the ${NAV} page did not open`); };
 const navLabels = async p => (await p.locator('nav button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim());
 const closeDetail = async p => {
   await p.keyboard.press('Escape');
@@ -221,9 +223,7 @@ await expect(saDecide.status === 403, 'and cannot approve recognition');
 
 // ------------------------------------------------------------------ 5. phone width
 const phone = await login('dh@amuwa.com', { width: 390, height: 820 }, 'button[aria-label="Toggle menu"]');
-await phone.getByRole('button', { name: 'Toggle menu' }).click();
-await new Promise(r => setTimeout(r, 400));
-await menuItem(phone, NAV).click();
+await openPage(phone, NAV);   // opens the menu drawer on a phone itself
 await wait(phone, '[data-testid="top-performers-page"]', 'the page did not open on a phone');
 await phone.getByTestId('month-picker').fill(pmMonth);
 await wait(phone, '[data-testid="top-cards"]', 'the cards did not load on a phone');

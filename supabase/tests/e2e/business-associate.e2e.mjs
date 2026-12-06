@@ -82,10 +82,15 @@ const SALES_MENU = {
 };
 const openMenu = async p => { if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); } };
 const openTab = async (p, entry, tab) => { if (tab) await p.getByRole('tablist', { name: `${entry} sections` }).getByRole('tab', { name: tab, exact: true }).click(); };
+// the Sales Department Head's (pull request 1.3) and the Telecaller's (1.2) new menus: an old entry -> [workspace, tab]
+const HEAD_MENU = { 'Team Members & Access': ['Team'], 'Service Prices': ['Sales settings', 'Service prices'] };
+const TC_MENU = { 'Leads': ['My leads'] };
+const MENUS = [[/\/business-associate\/dashboard\//, SALES_MENU], [/\/sales-head\//, HEAD_MENU], [/\/telecaller\/dashboard\//, TC_MENU]];
 const menu = async (p, label) => {
   await openMenu(p);
-  if (!/\/business-associate\/dashboard\//.test(p.url()) || !SALES_MENU[label]) return navItem(p, label).click();
-  let [entry, tab] = SALES_MENU[label];
+  const map = MENUS.find(([re]) => re.test(p.url()))?.[1];
+  if (!map || !map[label]) return navItem(p, label).click();
+  let [entry, tab] = map[label];
   // a Sales Executive has no Project scope entry: theirs is a tab of Demos
   if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Demos', 'Project scope'];
   await navItem(p, entry).click();

@@ -61,11 +61,15 @@ const signIn = async (email, ready) => {
 // An Operations Head with several departments first chooses one to work in (their own), then opens the Operations Dashboard.
 const operationsPage = async (email) => {
   const p = await signIn(email, 'chooser-or-nav');
+  // the new menus (1.3, 4.2): the Operations Dashboard is the Operations tab of Home
+  const homeEntry = p.locator('aside nav button').filter({ hasText: /^\s*Home\s*$/ }).first();
   if (await p.getByText('Choose a department').count()) {
     await p.getByText('Open dashboard').first().click();
-    await p.getByRole('button', { name: 'Operations Dashboard' }).first().waitFor({ timeout: 25000 }).catch(() => fail(`${email}: no Operations Dashboard entry after choosing a department`));
+    await homeEntry.waitFor({ timeout: 25000 }).catch(() => fail(`${email}: no Home entry after choosing a department`));
   }
-  await p.getByRole('button', { name: 'Operations Dashboard' }).first().click();
+  await homeEntry.click();
+  await p.getByRole('tablist', { name: 'Home sections' }).getByRole('tab', { name: 'Operations', exact: true }).click()
+    .catch(() => fail(`${email}: no Operations tab under Home`));
   await p.waitForSelector('[data-testid="operations-dashboard"] [data-testid="ops-department-row"]', { timeout: 20000 }).catch(() => fail(`${email}: the Operations Dashboard did not show departments`));
   return p;
 };
@@ -185,7 +189,7 @@ await expect(back.status === 200 && back.data.departments.length >= 2, 'and gets
 const dup = await call(sa, 'POST', '/users', { email: 'dup.head@amuwa.com', fullName: 'Second head', password: secret(), role: 'DEPARTMENT_HEAD', departmentId: D.hr.id });
 await expect(dup.status === 409 && /already has a Department Head/.test(dup.error.message), 'a second Department Head of a department is still refused', dup);
 const dhHr = await signIn('dh.digitree@amuwa.com', 'nav button');
-await expect(/Team Members & Access/.test(await dhHr.locator('nav').innerText()), 'the existing Department Head still signs in to their dashboard');
+await expect(/Team tasks/.test(await dhHr.locator('nav').first().innerText()), 'the existing Department Head still signs in to their dashboard (its menu since 4.2: Team tasks, Team, …)');
 await dhHr.ctx.close();
 const heads = await call(sa, 'GET', '/operations/heads');
 await expect(heads.status === 200 && heads.data.heads.filter(h => /ops\.(one|two)@/.test(h.email)).length === 2, 'the Super Admin sees both Operations Heads and their departments');

@@ -6,6 +6,7 @@ import { chromium } from 'playwright-core';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const BASE = process.env.E2E_BASE || 'http://localhost:3000';
 const OUT = process.argv[2] || '.';
@@ -52,10 +53,8 @@ const loginWith = async (email, password, viewport, ready = 'nav button') => {
 const login = (email, viewport, ready) => loginWith(email, pwOf(email), viewport, ready);
 const wait = async (p, sel, m, t = 15000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };
 const menuItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = async (p, label) => {
-  const dash = menuItem(p, label);
-  if (await dash.count()) await dash.click(); else await p.getByRole('button', { name: label, exact: true }).first().click();
-};
+// the new menus: supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab
+const menu = (p, label) => openPage(p, label);
 const tag = crypto.randomBytes(3).toString('hex');
 
 // ------------------------------------------------------------------ fixture

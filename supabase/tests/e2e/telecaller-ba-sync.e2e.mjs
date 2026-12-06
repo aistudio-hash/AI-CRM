@@ -10,6 +10,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -65,7 +66,8 @@ const login = async (p, email, ready) => {
   await p.waitForSelector(ready, { timeout: 25000 }).catch(() => fail(`${email} did not reach the expected page (${ready})`));
 };
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
-const menu = (p, label) => navItem(p, label).click();
+// the new menus: supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab
+const menu = (p, label) => openPage(p, label);
 const row = (p, name) => p.locator('tbody tr', { hasText: name }).first();
 const stat = async (p, label) => Number((await p.getByTestId(`stat-${label}`).first().innerText()).split('\n').find(x => /^\d+$/.test(x.trim())) ?? NaN);
 const waitRow = (p, name, text, ms = 20000) => p.waitForFunction(([n, t]) => [...document.querySelectorAll('tbody tr')].some(r => r.innerText.includes(n) && r.innerText.includes(t)), [name, text], { timeout: ms });

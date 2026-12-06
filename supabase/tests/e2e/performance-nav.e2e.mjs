@@ -206,10 +206,11 @@ for (const D of DEPTS) {
   await tm.context().close();
 }
 
-// the general (Sales) Team Lead dashboard keeps its entry
+// the Sales Team Lead (pull request 1.3): Performance Management is the Team performance tab of Team
 const sl = await login(people.salesLead.email);
-expect((await navLabels(sl)).includes('Performance Management'), 'Sales Team Lead: Performance Management is in the side panel');
-await nav(sl, 'Performance Management');
+expect((await navLabels(sl)).includes('Team'), 'Sales Team Lead: Team is in the side panel', await navLabels(sl));
+await nav(sl, 'Team');
+await sl.getByRole('tablist', { name: 'Team sections' }).getByRole('tab', { name: 'Team performance', exact: true }).click();
 await wait(sl, '[data-testid="performance-approvals"]', 'Sales Team Lead: it opens the page');
 await sl.context().close();
 

@@ -351,13 +351,14 @@ await root.getByRole('button', { name: /Back to Super Admin/ }).click();
 
 // Sales and Support Team Leads keep their own dashboards
 const salesTl = await login('sales.tl@amuwa.com');
-await waitText(salesTl, /Overview/, 'a Sales Team Lead signs in');
+await waitText(salesTl, /Home/, 'a Sales Team Lead signs in');
 const salesNav = await navLabels(salesTl);
-expect(['My Leads', 'Team Customers', 'Assign Task', 'Performance Management', 'Field Visits', 'Team Members & Access'].every(l => salesNav.includes(l)) && !salesNav.includes('Projects') && !salesNav.includes('Daily Report'), 'the Sales Team Lead keeps the original Sales sidebar', salesNav);
+// their menus since pull requests 1.3 and 1.4: workspaces with tabs
+expect(['Sales pipeline', 'Team customers', 'Team tasks', 'Team', 'Field visits'].every(l => salesNav.includes(l)) && !salesNav.includes('Projects') && !salesNav.includes('Daily Report'), 'the Sales Team Lead keeps the Sales sidebar (no AI Studio entries)', salesNav);
 const supportTl = await login('support.tl@amuwa.com');
-await waitText(supportTl, /Dashboard/, 'a Support Team Lead signs in');
+await waitText(supportTl, /Home/, 'a Support Team Lead signs in');
 const supportNav = await navLabels(supportTl);
-expect(['Customers', 'Tickets', 'Client Hand-overs', 'Assign Task', 'Team Members & Access'].every(l => supportNav.includes(l)) && !supportNav.includes('Projects') && !supportNav.includes('Daily Report'), 'the Support Team Lead keeps the original Support sidebar', supportNav);
+expect(['Customers', 'Support desk', 'Team tasks', 'Team'].every(l => supportNav.includes(l)) && !supportNav.includes('Projects') && !supportNav.includes('Daily Report'), 'the Support Team Lead keeps the Support sidebar (no AI Studio entries)', supportNav);
 expect(JSON.stringify(salesNav) !== JSON.stringify(leadNav) && JSON.stringify(supportNav) !== JSON.stringify(leadNav), 'three different dashboards for three Team Leads');
 expect(/\/team-lead\/dashboard\//.test(salesTl.url()) && /\/support-lead\/dashboard\//.test(supportTl.url()) && /\/ai-studio\/dashboard\//.test(l1.url()), 'each is at their own address');
 
