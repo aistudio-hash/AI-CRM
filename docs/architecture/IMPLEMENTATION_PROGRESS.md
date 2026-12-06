@@ -297,3 +297,14 @@ Until it runs, the calls list keeps the bug; the leads list is fixed by the code
 
 Roadmap §3 "Phase 3: next, in this order". The first three now: run the diagnostics and the two batch 1 migrations; close SEC-01
 to SEC-03; the boot endpoint (FE-03) together with on-demand pages for the Support Member and Team Member dashboards and a lighter shell.
+
+## Dashboard simplification and Crocodial automation (started 6 December 2026)
+
+A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SIMPLIFICATION_PLAN.md`.
+
+| | |
+| --- | --- |
+| Done | Phase 0 (current state) and Phase 1 (read-only audit of every dashboard menu, field lead capture and assignment, Crocodial sync and mapping, Business Associate hand-over and demos). No code, schema or configuration changed |
+| Branch | `claude/awesome-goldberg-gtg9n5` (documentation only so far) |
+| Waiting on the owner | the decisions in the plan's §9 (CEO field-lead assignment, minimum field lead data, BA choice and booking, activation and backfill, Support Crocodial, sync interval, conflict rule) and the order of the four projects in §10 |
+| Exact next step | after the owner picks the order, write the design for the first project and get it approved before any code |
