@@ -233,7 +233,7 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
     return unwrap({ data, error }) as AiStudioTaskSignoff;
   }
-  /** 20270414001700: a project's releases; null before the migration (the screen says releases are not switched on). */
+  /** 20270415001700: a project's releases; null before the migration (the screen says releases are not switched on). */
   async releases(projectId: string): Promise<AiStudioProjectReleases | null> {
     const { data, error } = await this.db.rpc('ai_studio_releases', { p_project: projectId });
     if (error && isMissingFunction(error)) return null;
@@ -322,7 +322,7 @@ export class AiStudioRepository {
   // ---- the consolidated daily report (20270219000100): the database builds it from the task history and checks every id ----
   dailyReportOptions(date: string) { return this.rpc<AiStudioDailyReportOptions>('ai_studio_daily_report_options', { p_date: date }); }
   dailyReportPreview(date: string, taskIds: string[]) { return this.rpc<AiStudioDailyReportPreview>('ai_studio_daily_report_preview', { p_date: date, p_tasks: taskIds }); }
-  /** 20270414002200: a work summary for a period; null before that migration is run (the screen says so). */
+  /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
     const { data, error } = await this.db.rpc('ai_studio_work_summary_period', { p_scope: q.scope, p_id: q.id ?? null, p_from: q.from, p_to: q.to });
     if (error && isMissingFunction(error)) return null;

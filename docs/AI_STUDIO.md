@@ -575,7 +575,7 @@ Audit: `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMP
 Tests: `supabase/tests/ai_studio_signoff_test.sql`, `ai_studio_signoff.test.ts`, `ui_ai_studio_signoff.test.mjs`, the "AI Studio Phase 5d" block of
 `api_integration.test.ts` (and the Phase 2b block, which now passes Testing and Done through the sign-off).
 
-## Release records (AI Studio developer management, Phase 6a; migration 20270414001700)
+## Release records (AI Studio developer management, Phase 6a; migration 20270415001700)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 (owner's decision D5: the project's Team Lead approves every release,
 Production included; the Managing Director, AI Studio's administrator, may too). Everything is typed in by people: nothing is read from GitHub,
@@ -608,7 +608,7 @@ migration the reader answers null (no panel) and the writes say releases are not
 Tests: `supabase/tests/ai_studio_releases_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6a"
 block of `api_integration.test.ts`.
 
-## What a Production release does to its tasks (AI Studio developer management, Phase 6b; migration 20270414001800)
+## What a Production release does to its tasks (AI Studio developer management, Phase 6b; migration 20270415001800)
 
 Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §17 ("Recording 'deployed' moves the release's tasks to DEPLOYED; 'verified'
 allows DONE").

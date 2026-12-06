@@ -5307,7 +5307,7 @@ export const aiStudioCompletionDecisionSchema = z.object({
 export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
 
 // ---------------------------------------------------------------------------
-// AI Studio Phase 6a (migration 20270414001700): release records (the database checks everything again)
+// AI Studio Phase 6a (migration 20270415001700): release records (the database checks everything again)
 // ---------------------------------------------------------------------------
 /** POST /ai-studio/releases (create: projectId) and PATCH /ai-studio/releases/:id (change: expectedVersion) */
 export const aiStudioReleaseSchema = z.object({
@@ -5345,7 +5345,7 @@ export const aiStudioReleaseEventSchema = z.object({
 });
 export type AiStudioReleaseEventInput = z.infer<typeof aiStudioReleaseEventSchema>;
 
-// AI Studio Phase 7d (migration 20270414002200): work summaries for a period (read-only; the database decides who may read whose)
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (read-only; the database decides who may read whose)
 /** GET /ai-studio/work-summaries?scope=PERSON|TEAM|PROJECT&id=&from=&to= : a person, a Team Lead's team or a project, at most 93 days */
 export const AI_STUDIO_SUMMARY_SCOPES = ['PERSON', 'TEAM', 'PROJECT'] as const;
 const summaryDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');

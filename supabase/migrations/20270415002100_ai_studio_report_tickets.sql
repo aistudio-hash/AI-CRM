@@ -19,8 +19,8 @@
 -- private.ai_studio_report_ticket_events, private.ai_studio_report_tickets_view.
 -- Changed (each a copy of its latest definition with only the marked lines changed):
 --   public.ai_studio_daily_report_preview (20270219000100): "tickets"; the ticket updates' identifiers in "updateIds"
---   public.ai_studio_daily_report_options (20270414002000): "ticketUpdatesOnDate"
---   public.ai_studio_daily_report_save (20270414002000): references the ticket updates, compares them, a report of ticket work only may be submitted
+--   public.ai_studio_daily_report_options (20270415002000): "ticketUpdatesOnDate"
+--   public.ai_studio_daily_report_save (20270415002000): references the ticket updates, compares them, a report of ticket work only may be submitted
 --   private.ai_studio_report_detail (20270302000100): "tickets", as the reader may read them
 -- Unchanged: the approval chain, the word limits, who reads a report, the Bugs section and its rules.
 --
@@ -73,7 +73,7 @@ $$;
 revoke all on function private.ai_studio_report_tickets_view(jsonb) from public, anon;
 grant execute on function private.ai_studio_report_tickets_view(jsonb) to authenticated, service_role;
 
--- 20270219000100, with the person's ticket updates of the day (20270414002100)
+-- 20270219000100, with the person's ticket updates of the day (20270415002100)
 create or replace function public.ai_studio_daily_report_preview(p_date date, p_tasks uuid[])
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -89,14 +89,14 @@ begin
   v_tickets := private.ai_studio_report_ticket_events(null, v_me, p_date, false, now());
   return jsonb_build_object('date', p_date, 'work', v_work, 'summary', private.ai_studio_work_summary(v_work),
     'tickets', private.ai_studio_report_tickets_view(v_tickets),
-    -- what the submission compares: the task entries, then the ticket updates (20270414002100)
+    -- what the submission compares: the task entries, then the ticket updates (20270415002100)
     'updateIds', coalesce((select jsonb_agg(e ->> 'id') from jsonb_array_elements(v_work) w, jsonb_array_elements(w -> 'entries') e), '[]'::jsonb)
                  || coalesce((select jsonb_agg(x ->> 'id') from jsonb_array_elements(v_tickets) x), '[]'::jsonb));
 end $$;
 revoke all on function public.ai_studio_daily_report_preview(date, uuid[]) from public, anon;
 grant execute on function public.ai_studio_daily_report_preview(date, uuid[]) to authenticated;
 
--- 20270414002000, with the count of the person's ticket updates of that day (20270414002100)
+-- 20270415002000, with the count of the person's ticket updates of that day (20270415002100)
 create or replace function public.ai_studio_daily_report_options(p_date date)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -115,20 +115,20 @@ begin
         'crossTeam', private.ai_studio_cross_team(t.assigned_by, v_me), 'assignedByName', b.full_name,
         'updatesOnDate', (select count(*) from public.ai_studio_task_updates u where u.task_id = t.id and u.kind = any (private.ai_studio_report_entry_kinds()) and u.author_id = v_me
                              and (u.created_at at time zone 'Asia/Kolkata')::date = p_date),
-        -- 20270414002000: someone else's task the person worked on that day, and whose it is
+        -- 20270415002000: someone else's task the person worked on that day, and whose it is
         'helping', t.assignee_id is distinct from v_me, 'assigneeName', a.full_name)
         order by pr.name, (t.assignee_id is distinct from v_me), (t.status = 'COMPLETED'), t.due_date nulls last, t.created_at desc)
       from public.ai_studio_tasks t join public.ai_studio_projects pr on pr.id = t.project_id
       left join public.profiles b on b.id = t.assigned_by left join public.profiles a on a.id = t.assignee_id
       where private.ai_studio_eligible_task(t, v_me, p_date)
          or t.id = any (v_helped)), '[]'::jsonb),
-    -- 20270414002100: the person's ticket updates of that day (they join the report by themselves; the form shows them in the preview)
+    -- 20270415002100: the person's ticket updates of that day (they join the report by themselves; the form shows them in the preview)
     'ticketUpdatesOnDate', jsonb_array_length(private.ai_studio_report_ticket_events(null, v_me, p_date, false, now())));
 end $$;
 revoke all on function public.ai_studio_daily_report_options(date) from public, anon;
 grant execute on function public.ai_studio_daily_report_options(date) to authenticated;
 
--- 20270414002000, with the person's ticket updates of the day (20270414002100)
+-- 20270415002000, with the person's ticket updates of the day (20270415002100)
 create or replace function public.ai_studio_daily_report_save(
   p_id uuid, p_date date, p_tasks uuid[], p_work_completed text, p_pending_work text, p_blockers text, p_tomorrow_plan text, p_remarks text,
   p_submit boolean default false, p_expected uuid[] default null, p_description text default null)
@@ -145,7 +145,7 @@ declare
   v_description text := nullif(btrim(coalesce(p_description, '')), '');
   v_ids uuid[];
   v_updates uuid[];
-  -- 20270414002100: the person's ticket updates of that day
+  -- 20270415002100: the person's ticket updates of that day
   v_tickets jsonb;
   v_ticket_uids uuid[];
   me public.profiles;
@@ -168,7 +168,7 @@ begin
   -- (20270308000100) the form has three fields: Work Completed (150 words), Work Pending (100), Additional Note (50); the description is no longer asked for
   if p_submit then perform private.report_word_limits(v_completed, v_pending, v_remarks); end if;
   v_ids := private.ai_studio_checked_tasks(p_tasks, v_me, p_date);
-  -- the entries the report would reference: my entries of that day on the chosen tasks (20270414001900: every kind of work, not only progress)
+  -- the entries the report would reference: my entries of that day on the chosen tasks (20270415001900: every kind of work, not only progress)
   select coalesce(array_agg(u.id order by u.seq), '{}'::uuid[]) into v_updates
     from public.ai_studio_task_updates u
    where u.task_id = any (v_ids) and u.kind = any (private.ai_studio_report_entry_kinds()) and u.author_id = v_me and (u.created_at at time zone 'Asia/Kolkata')::date = p_date;
@@ -208,7 +208,7 @@ begin
     v_from := r.status;
   end if;
 
-  -- the chosen tasks (only references); 20270414002000: with whether each is the person's own task or one they helped on
+  -- the chosen tasks (only references); 20270415002000: with whether each is the person's own task or one they helped on
   delete from public.ai_studio_report_tasks where report_id = r.id and not (task_id = any (v_ids));
   insert into public.ai_studio_report_tasks (report_id, task_id, position, role)
   select r.id, u.x, u.o::smallint, case when t.assignee_id = v_me then 'OWN' else 'HELPING' end
@@ -216,7 +216,7 @@ begin
   on conflict (report_id, task_id) do update set position = excluded.position, role = excluded.role;
 
   if p_submit then
-    -- 20270414002100: the entries shown in the preview are the task entries and the ticket updates
+    -- 20270415002100: the entries shown in the preview are the task entries and the ticket updates
     if p_expected is not null and not (p_expected @> (v_updates || v_ticket_uids) and (v_updates || v_ticket_uids) @> p_expected) then
       raise exception 'CONFLICT: Your tasks were updated while you were preparing this report. Review the refreshed report and submit again.' using errcode = 'P0001';
     end if;
@@ -224,7 +224,7 @@ begin
     delete from public.ai_studio_report_task_updates where report_id = r.id;
     insert into public.ai_studio_report_task_updates (report_id, task_id, update_id)
     select r.id, u.task_id, u.id from public.ai_studio_task_updates u where u.id = any (v_updates);
-    -- 20270414002100: and exactly these ticket updates
+    -- 20270415002100: and exactly these ticket updates
     delete from public.ai_studio_report_ticket_events where report_id = r.id;
     insert into public.ai_studio_report_ticket_events (report_id, event_id)
     select r.id, e.id from public.dev_bug_events e where e.uid = any (v_ticket_uids)
@@ -261,7 +261,7 @@ end $$;
 revoke all on function public.ai_studio_daily_report_save(uuid, date, uuid[], text, text, text, text, text, boolean, uuid[], text) from public, anon;
 grant execute on function public.ai_studio_daily_report_save(uuid, date, uuid[], text, text, text, text, text, boolean, uuid[], text) to authenticated;
 
--- 20270302000100, with the report's ticket work (20270414002100)
+-- 20270302000100, with the report's ticket work (20270415002100)
 create or replace function private.ai_studio_report_detail(r public.ai_studio_daily_reports)
 returns jsonb language plpgsql stable security definer set search_path = '' as $$
 declare
@@ -284,7 +284,7 @@ begin
     'frozen', private.ai_studio_report_frozen(r),
     'work', v_work,
     'summary', case when v_work is not null then private.ai_studio_work_summary(v_work) end,
-    -- 20270414002100: the ticket work of a consolidated report, as the reader may read it (a developer: references and notes; anyone else: counts)
+    -- 20270415002100: the ticket work of a consolidated report, as the reader may read it (a developer: references and notes; anyone else: counts)
     'tickets', case when r.project_id is null then private.ai_studio_report_tickets_view(
                  private.ai_studio_report_ticket_events(r.id, r.author_id, r.report_date, private.ai_studio_report_frozen(r),
                                                         case when private.ai_studio_report_frozen(r) then coalesce(r.submitted_at, now()) else now() end)) end,
