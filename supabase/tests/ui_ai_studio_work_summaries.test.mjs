@@ -1,4 +1,4 @@
-// Browser test of the work summaries in AI Studio, Phase 7d (20270414002200): a Team Member reads their own; a Team Lead chooses
+// Browser test of the work summaries in AI Studio, Phase 7d (20270415002200): a Team Member reads their own; a Team Lead chooses
 // themselves, their team, a member or a project; the period defaults to the last seven days and is checked before asking; a team's summary
 // is a table per person; a project's has no reports or tickets; an empty period and an answer from before the migration (null) say so; an
 // error offers a retry. The API is a fake: who may read whose summary is decided by the database (ai_studio_work_summaries_test.sql).

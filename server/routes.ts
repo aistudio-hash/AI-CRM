@@ -445,7 +445,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/tasks/:id', handler: aiStudio.task },
   { method: 'PATCH', path: '/ai-studio/tasks/:id/details', handler: aiStudio.saveTaskDetails },
   { method: 'POST', path: '/ai-studio/tasks/:id/move', handler: aiStudio.moveTask },
-  // 20270414002300 (D14): cancel with a reason, restore
+  // 20270415002300 (D14): cancel with a reason, restore
   { method: 'POST', path: '/ai-studio/tasks/:id/cancel', handler: aiStudio.cancelTask },
   { method: 'POST', path: '/ai-studio/tasks/:id/restore', handler: aiStudio.restoreTask },
   { method: 'POST', path: '/ai-studio/tasks/:id/reassign', handler: aiStudio.reassignTask },
@@ -479,7 +479,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/qa-decision', handler: aiStudio.decideQa },
   { method: 'POST', path: '/ai-studio/tasks/:id/completion', handler: aiStudio.requestCompletion },
   { method: 'POST', path: '/ai-studio/completions/:reviewId/decision', handler: aiStudio.decideCompletion },
-  // 20270414001700: release records (typed in by people)
+  // 20270415001700: release records (typed in by people)
   { method: 'GET', path: '/ai-studio/projects/:id/releases', handler: aiStudio.releases },
   { method: 'POST', path: '/ai-studio/releases', handler: aiStudio.createRelease },
   { method: 'PATCH', path: '/ai-studio/releases/:id', handler: aiStudio.updateRelease },
@@ -535,7 +535,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/tasks/:id/reports', handler: aiStudio.taskReports },
   { method: 'GET', path: '/ai-studio/daily-reports/options', handler: aiStudio.dailyReportOptions },
   { method: 'POST', path: '/ai-studio/daily-reports/preview', handler: aiStudio.dailyReportPreview },
-  // 20270414002200: work summaries for a period
+  // 20270415002200: work summaries for a period
   { method: 'GET', path: '/ai-studio/work-summaries', handler: aiStudio.workSummary },
   { method: 'POST', path: '/ai-studio/daily-reports', handler: aiStudio.createDailyReport },
   { method: 'PATCH', path: '/ai-studio/daily-reports/:id', handler: aiStudio.updateDailyReport },
