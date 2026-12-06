@@ -16932,6 +16932,46 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 4b (migration 20270413000200): the project board (cards the reader may open, the moves the database allows)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 4b board task', taskType: 'FEATURE', priority: 'HIGH',
+    dueDate: '2099-06-10', clientRequestId: 'api-4b-request-0001' });
+  check(r.status === 201, 'AI Studio board API: a task for the board', r);
+  const taskId = r.json.data.id as string;
+  const cardOf = (b: any) => b.columns.flatMap((c: any) => c.cards.map((x: any) => ({ ...x, column: c.key }))).find((x: any) => x.id === taskId);
+  r = await api('ail1', 'GET', `/ai-studio/projects/${crmId}/board`);
+  check(r.status === 200 && r.json.data.columns.length === 7 && cardOf(r.json.data)?.column === 'ASSIGNED' && cardOf(r.json.data).nextStages.length === 0,
+    'AI Studio board API: the Team Lead sees the card in "Assigned", with no move of the assignee\'s', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board?type=FEATURE&priority=HIGH`);
+  const card = cardOf(r.json.data ?? { columns: [] });
+  check(r.status === 200 && card && card.nextStages.some((o: any) => o.stage === 'IN_DEVELOPMENT') && r.json.data.filters.type === 'FEATURE',
+    'AI Studio board API: the assignee sees the card, filtered, with the moves they may make', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${taskId}/move`, { stage: 'IN_DEVELOPMENT', expectedVersion: card.version, clientRequestId: 'api-4b-move-00001' });
+  check(r.status === 200, 'AI Studio board API: the board moves a card with the task\'s own move', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board?limits=IN_DEVELOPMENT:1`);
+  const dev = r.json.data?.columns?.find((c: any) => c.key === 'IN_DEVELOPMENT');
+  check(r.status === 200 && dev.limit === 1 && dev.cards.length === 1 && dev.cards[0].id === taskId && dev.count >= 1,
+    'AI Studio board API: the moved card is first in its new column; the column keeps its full count past its limit', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${taskId}/move`, { stage: 'CODE_REVIEW', expectedVersion: card.version, clientRequestId: 'api-4b-move-00002' });
+  check(r.status === 409, 'AI Studio board API: a move from a stale board is a conflict', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board?limits=ARCHIVE:5`);
+  check(r.status === 422, 'AI Studio board API: a column the board does not have is refused', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board?sprint=nope`);
+  check(r.status === 422, 'AI Studio board API: a malformed sprint is refused', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/board?projectId=${crmId}`);
+  check(r.status === 422, 'AI Studio board API: the project comes from the address only', r);
+  r = await api('aim1', 'GET', `/ai-studio/projects/00000000-0000-4000-8000-000000000000/board`);
+  check(r.status === 404, 'AI Studio board API: an unknown project is not found', r);
+  r = await api('a', 'GET', `/ai-studio/projects/${crmId}/board`);
+  check(r.status === 403, 'AI Studio board API: another department reads no board', r);
+  r = await api(null, 'GET', `/ai-studio/projects/${crmId}/board`);
+  check(r.status === 401, 'AI Studio board API: not for visitors', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

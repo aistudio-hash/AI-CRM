@@ -810,7 +810,8 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 3b | `dev_ticket_task_links` (`20270412000800`, done) | `dev_bug_task_links`, a task from a ticket, "Work scheduled" for the reporter, the task window's tickets |
 | 3c | `dev_ticket_sla` (`20270412000900`, done) | `dev_bug_sla_targets`, `dev_bug_sla_settings`, `dev_bug_sla_escalations`, `private.dev_bug_sla`, `dev_bug_sla_run`, `bug_sla_settings(_save)` |
 | 4a | `ai_studio_milestones_sprints` (`20270413000100`, done) | `ai_studio_milestones`, `ai_studio_sprints`, `milestone_id` / `sprint_id` / `carried_over_from`, `ai_studio_plan`, `ai_studio_task_plan(_set)` |
-| 4b, 4c | `ai_studio_board`, workload | `ai_studio_board`, workload / capacity, backlog without assignee (D13) |
+| 4b | `ai_studio_board` (`20270413000200`, done) | `ai_studio_board`, `private.ai_studio_board_card` (read only) |
+| 4c | workload | workload / capacity, backlog without assignee (D13) |
 | 5 | `ai_studio_reviews_qa` | `ai_studio_task_reviews`, `ai_studio_test_cases`, `ai_studio_test_runs`, `ai_studio_test_templates`, evidence bucket + files table, definition-of-done gate |
 | 6 | `ai_studio_releases` | releases, items, events |
 | 7 | `ai_studio_report_activity` | report work builder includes the new kinds and ticket work; summary functions |
@@ -962,7 +963,8 @@ what needs the missing function, `isMissingFunction`).
 | 3b | ticket ↔ task links, a task from a ticket (done; the Managing Director reads no ticket from a task, D8) | D8 |
 | 3c | SLA settings, measurement, escalation run (done; reply targets only, resolution targets empty; the Managing Director reads counts) | D6 |
 | 4a | milestones and sprints (done; project sprints only, cross-project sprints left for later; planners: the Managing Director, the Department Head, the project's lead) | – |
-| 4b, 4c | board, workload and capacity, backlog without assignee | D13 |
+| 4b | the board (done; columns over the stage, moves through `ai_studio_task_move`, filters, "Show more"; opened from the project cards) | – |
+| 4c | workload and capacity, backlog without assignee | D13 |
 | 5 | reviews, test cases / runs / templates, evidence files, QA and completion gate | D4 |
 | 6 | releases | D5 |
 | 7 | report activity and weekly summaries | D1 |
@@ -1011,7 +1013,8 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | 2026-12-06 | 3b | Tickets linked to AI Studio tasks (`dev_bug_task_links`: by task ID, at most 20, a note; removed by whoever linked it, the lead or the task's editor), a task created from a ticket through `ai_studio_task_create` (its rules and request key; the form starts from the ticket, the database copies nothing), the reporter told "Work scheduled" and shown "Linked work done" without seeing the tasks, `TASKS_DONE` when every linked task is completed (a trigger; the ticket stays open for a developer to resolve), the task window's tickets for developers only (D8). Re-running an older bug migration no longer narrows a check list a later one widened. |
 | 2026-12-06 | 3c | Reply targets in working time (`dev_bug_sla_targets`: the brief's table, escalation at twice the target, no resolution target yet; `dev_bug_sla_settings`: 10:00 to 19:00 India time on working days, Urgent every day optional, measured from when switched on), measured from the ticket's history (acknowledged, first reply, investigation, resolved, waiting for the reporter), the clock on the team's rows and ticket, escalation in the 5-minute run (the lead and the primary contact once; the Managing Director a count once per ticket, D8), the settings card on AI Studio's Projects page (the Managing Director edits, audited; developers read). |
 | 2026-12-06 | 4a | Milestones (`ai_studio_milestones`: target date, person responsible, what done means, waits for another milestone never in a circle; done only with every task finished or an audited reason) and sprints (`ai_studio_sprints`: at most 8 weeks, one running per project, closing freezes the numbers and carries the unfinished tasks to the next planned sprint or out of any sprint, `carried_over_from`); a task's milestone and sprint in the task window (history and audit); the plan on each project card. Planners: the Managing Director, the Department Head, the project's lead. | `claude/ai-studio-4a-milestones-sprints` |
+| 2026-12-06 | 4b | The project board (`ai_studio_board`, read only): Backlog, Assigned, In development (with Planning), Code review, Testing, Release (Ready for release, Deployed), Done (14 days); exact counts, 50 cards a column with "Show more" (at most 500), newest change first; filters sprint / no sprint / person / type / priority / blocked / overdue; cards only of tasks the reader may open (the others counted); each card carries the moves its reader may make, made with `ai_studio_task_move` ("Move to" on every screen, drag on a wide one; a reason asked first where needed; a drop not allowed changes nothing). Opened from the project cards. The Backlog column stays empty until D13 (4c) | `claude/ai-studio-4b-board` |
 
-**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c and 4a are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
-Phase 4b (the board, backlog without assignee; D13) from `claude/ai-studio-4a-milestones-sprints`, then 4c (workload and capacity). Reports of breaches per month come with Phase 7. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
+**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c, 4a and 4b are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
+Phase 4c (workload and capacity, backlog without assignee; D13) from `claude/ai-studio-4b-board`. Reports of breaches per month come with Phase 7. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
 Open from 1b: rewrite the daily-report half of `supabase/tests/e2e/ai-studio.e2e.mjs` for the consolidated report form (AS-08).

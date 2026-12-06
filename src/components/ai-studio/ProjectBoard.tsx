@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { GripVertical } from 'lucide-react';
-import type { AiStudioBoard, AiStudioBoardCard, AiStudioBoardColumn, AiStudioBoardColumnKey, AiStudioNextStage } from '../../../shared/contracts';
-import { AI_STUDIO_PRIORITIES, AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS } from '../../../shared/validation';
+import { AI_STUDIO_PRIORITIES, type AiStudioBoard, type AiStudioBoardCard, type AiStudioBoardColumn, type AiStudioBoardColumnKey, type AiStudioNextStage } from '../../../shared/contracts';
+import { AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
 import { errorMessage } from '../../lib/api/client';
 import { toast } from '../../lib/feedback/feedbackStore';
@@ -75,8 +75,8 @@ const NoteDialog: React.FC<{ card: AiStudioBoardCard; option: AiStudioNextStage;
   return (
     <Dialog title={`${moveLabel(option)}: ${card.taskKey ?? card.title}`} description="Say why. The assignee and the history read it." onClose={onCancel}>
       <form className="space-y-3" data-testid="board-note-form" onSubmit={e => { e.preventDefault(); onSave(note); }}>
-        <Field label="Reason">
-          <textarea className={textareaCls} rows={3} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} required minLength={3} />
+        <Field label="Reason" htmlFor="board-note">
+          <textarea id="board-note" className={textareaCls} rows={3} maxLength={2000} value={note} onChange={e => setNote(e.target.value)} required minLength={3} />
         </Field>
         {error && <p role="alert" className="text-sm text-rose-700">{error}</p>}
         <div className="flex justify-end gap-2">
