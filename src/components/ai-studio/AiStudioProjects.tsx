@@ -314,7 +314,6 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
       )}
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {/* 20270412000400: the stages each task type goes through (the Managing Director changes them) */}
-      {/* 20270412000400: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
       {/* 20270412000900: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
       <TicketSlaCard />
