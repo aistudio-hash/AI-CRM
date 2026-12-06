@@ -135,7 +135,7 @@ Design: `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`. Pro
   (500 characters) goes into the history and the audit log.
 * Tests: `supabase/tests/ba_sales_pipeline_test.sql`.
 
-## Hand-overs go to Business Associates only (migration 20270410000100, December 2026)
+## Hand-overs go to Business Associates only (migration 20270411000100, December 2026)
 
 The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
 

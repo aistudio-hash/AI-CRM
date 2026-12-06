@@ -89,7 +89,7 @@ export const SalesRoleListPage: React.FC<{ role: SalesRole; onOpen: (id: string)
 
   return (
     <div className="space-y-5" data-testid={`role-list-${role}`}>
-      {/* only Business Associates receive hand-overs (20270410000100): the ones Sales Executives still hold, to move */}
+      {/* only Business Associates receive hand-overs (20270411000100): the ones Sales Executives still hold, to move */}
       {role === 'BUSINESS_ASSOCIATE' && <HeldHandoversPanel />}
       <PageTitle title={cfg.title} subtitle={cfg.subtitle}
         actions={<button type="button" className={tcBtn.secondary} onClick={exportCsv} disabled={exporting || !list?.total}><Download className="w-4 h-4" aria-hidden="true" /> {exporting ? 'Exporting…' : 'Export CSV'}</button>} />
