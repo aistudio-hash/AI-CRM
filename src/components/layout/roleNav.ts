@@ -68,7 +68,18 @@ export function pageFromPath<P extends string>(menu: RoleMenu<P>, segments: stri
   if (w) return (second && w.tabs.find(t => t.segment === second)?.page) || w.tabs[0].page;
   const extra = menu.extraPages?.find(e => e.segment === first);
   if (extra) return extra.page;
-  return menu.aliases[first] ?? home;
+  return resolvePage(menu, first, home);
+}
+
+/**
+ * The page an id names, for links, notifications and other pages' buttons that still use old ids: the page itself if this role has it, else
+ * the alias's page if this role has that, else Home. An alias never opens a page the role's menu does not have.
+ */
+export function resolvePage<P extends string>(menu: RoleMenu<P>, id: string, home: P): P {
+  const pages = allPages(menu);
+  if (pages.includes(id as P)) return id as P;
+  const target = menu.aliases[id];
+  return target && pages.includes(target) ? target : home;
 }
 
 export function allPages<P extends string>(menu: RoleMenu<P>): P[] {

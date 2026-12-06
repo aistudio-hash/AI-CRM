@@ -3,7 +3,7 @@
  * addresses of workspaces and their tabs, old addresses resolving through aliases, the desktop menu and the global-search entries made from
  * one menu definition, and the catalogue's segments never reusing an old meaning.
  */
-import { allPages, pageFromPath, pathOfPage, searchEntries, toShellGroups, validateMenu, workspaceOfPage, type RoleMenu } from '../../src/components/layout/roleNav.js';
+import { allPages, pageFromPath, pathOfPage, resolvePage, searchEntries, toShellGroups, validateMenu, workspaceOfPage, type RoleMenu } from '../../src/components/layout/roleNav.js';
 import { WORKSPACES } from '../../src/components/layout/workspaces.js';
 
 let passed = 0;
@@ -43,6 +43,10 @@ check(pageFromPath(menu, ['nothing-here'], 'home') === 'home', 'an unknown addre
 check(pageFromPath(menu, [], 'home') === 'home', 'no segment is Home');
 check(pageFromPath(menu, ['pipeline', 'nope'], 'home') === 'leads', 'a known workspace with an unknown tab opens its first tab');
 check(workspaceOfPage(menu, 'demos-b')?.id === 'demos', 'the workspace of a page');
+check(resolvePage(menu, 'potential', 'home') === 'potential' && resolvePage(menu, 'demo-schedule', 'home') === 'demos-b', 'an id resolves to itself or through its alias');
+const noDemos: RoleMenu<P> = { ...menu, groups: menu.groups.map(g => ({ ...g, workspaces: g.workspaces.filter(w => w.id !== 'demos') })),
+  mobileTabs: [{ workspace: 'home' }, { workspace: 'pipeline' }, { workspace: 'chat' }, { workspace: 'home' }, { workspace: 'chat' }] };
+check(resolvePage(noDemos, 'demo-schedule', 'home') === 'home' && pageFromPath(noDemos, ['demo-schedule'], 'home') === 'home', 'an alias never opens a page the role does not have');
 check(workspaceOfPage(menu, 'potential')?.id === 'pipeline', 'the workspace of another page');
 
 // ---- one definition feeds the desktop menu and the search
