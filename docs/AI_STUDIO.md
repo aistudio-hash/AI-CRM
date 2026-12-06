@@ -83,14 +83,18 @@ Team Member task functions of the other departments.
 
   ```
   Team Member (no Team Lead yet) submits -> Pending Department Head Approval -> (Super Admin approves) -> Approved
-  Team Member submits -> Pending Team Lead Approval -> (Team Lead approves) -> Pending Department Head Approval -> (Super Admin approves) -> Approved
+  Team Member submits -> Pending Team Lead Approval -> (Team Lead approves) -> Approved, and sent once to HR's named viewers   (since 20270308000100)
   Team Lead submits   -> Pending Department Head Approval -> (Super Admin approves) -> Approved   (no stage after the Super Admin)
   A return (remarks required) goes back to the author; resubmitting repeats the chain from the start and keeps every earlier step in the history.
   ```
 
-  Only the report's own Team Lead decides stage 1, only the Super Admin (the Department Head of AI Studio) stage 2 and only after stage 1; nobody decides their own report. A draft is private to its author. One report per person, day, project and task (a double click opens the same report). A Team
+  Only the report's own Team Lead decides a Team Member's report, and that decision is final (`20270308000100_report_hierarchy.sql`; before it the Super Admin approved a second time); only the Super Admin (the Department Head of AI Studio) decides a Team Lead's own report and the report of a member without a Team Lead; nobody decides their own report. A draft is private to its author. One report per person, day, project and task (a double click opens the same report). A Team
   Member without a Team Lead cannot submit (the form says so). Dates: today back to 60 days (Indian time), never the future.
 * **Another department** (including another Department Head) gets `FORBIDDEN` from every AI Studio function.
+
+* **Performance records** (`20270411000100`): AI Studio has no Department Head account, so the Super Admin (Managing Director) decides AI Studio Team Leads'
+  performance records and those of Team Members without a Team Lead (`private.perf2_can_decide`), from *AI Studio > Performance* in their workspace. A Team
+  Lead still decides their own members. Other departments are unchanged.
 
 ## Notifications (existing notification centre; they open the item)
 

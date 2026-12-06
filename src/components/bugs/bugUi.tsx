@@ -17,7 +17,7 @@ const BUG_STATUS_STYLE: Record<DevBugStatus, string> = {
 };
 /** still being worked on (the rest are done: resolved, rejected or closed) */
 export const bugOpen = (s: DevBugStatus) => s === 'PENDING' || s === 'UNDER_REVIEW' || s === 'IN_PROGRESS' || s === 'TESTING' || s === 'NEEDS_INFO';
-const SOURCE_LABEL = { EMPLOYEE: null, HR_REPORT: 'Reported by HR', HR_ESCALATION: 'Escalated by HR' } as const;
+const SOURCE_LABEL = { EMPLOYEE: null, HR_REPORT: 'Reported by HR', HR_ESCALATION: 'Escalated by HR', DASHBOARD_EXPLORER: 'Dashboard improvement request' } as const;
 const PRIORITY_STYLE: Record<string, string> = {
   LOW: 'bg-slate-50 text-slate-600 border-slate-200', MEDIUM: 'bg-indigo-50 text-indigo-700 border-indigo-200',
   HIGH: 'bg-orange-50 text-orange-800 border-orange-200', URGENT: 'bg-rose-50 text-rose-700 border-rose-200'
