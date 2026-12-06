@@ -251,6 +251,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/unified_performance_hierarchy_test
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/performance_lead_primary_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_performance_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/attendance_late_rule_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/attendance_office_locations_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/customer_sheet_sync_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/weekly_report_direct_to_hr_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/support_client_login_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -309,6 +310,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/croc_status_filter_case_test.sql 2
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/lead_tag_counts_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ba_handover_eligible_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/field_lead_quick_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_dev_audit_fixes_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 # the staging database script (docs/TESTING_ENVIRONMENT.md): builds from empty, refuses production and a database that has the CRM
 bash supabase/tests/staging_migrations.sh
 # the guard that keeps every runner off any server but a throw-away local one (supabase/tests/test_db_guard.sh)

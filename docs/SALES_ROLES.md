@@ -38,7 +38,7 @@ Super Admin / the people allowed to manage staff: *Staff Management* → the emp
 `supabase/tests/sales_dashboard_routing.test.ts` (27 checks: both roles open the same dashboard, the labels, "Sales Executive is not a stored role"), `ui_designstudio_roles.test.mjs`
 (the dropdown and its definitions).
 
-## Hand-overs go to Business Associates only (migration 20270411000100, December 2026)
+## Hand-overs go to Business Associates only (migration 20270411000200, December 2026)
 
 The owner decided on 6 December 2026 that only Business Associates give demos. Since this migration:
 
