@@ -91,6 +91,8 @@ try {
     check(new URL(page.url()).pathname.endsWith('/interviews'), 'recruiter: Interviews opens its own address', page.url());
     await ctx.close();
   }
+  await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'],
+    phone: ['Home', 'Company', 'Reports', 'Automations', 'Help'], open: ['Automations', 'Lead tags', 'Lead WhatsApp'] });
   check(errors.length === 0, 'no page errors or native dialogs', errors);
 } finally {
   await browser.close();
