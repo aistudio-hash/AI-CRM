@@ -26,7 +26,7 @@ const pipeline: W = { id: 'pipeline', tabs: [
   { page: 'leads', label: 'Leads', segment: '' }, { page: 'potential', label: 'Potential customers', segment: 'potential-customers' },
   { page: 'onboarding', label: 'Onboarding', segment: 'onboarding' }, { page: 'part-payments', label: 'Payment status', segment: 'payment-status' }
 ] };
-const fieldVisits = fieldVisitsWorkspace<BaSection>() as W;
+const fieldVisits = fieldVisitsWorkspace<BaSection>({ leadsIAdded: true }) as W;
 const demos = (withScope: boolean): W => ({ id: 'demos', tabs: [
   { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Scheduled', segment: 'scheduled' },
   { page: 'demos-done', label: 'Done', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
