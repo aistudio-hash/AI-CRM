@@ -12,13 +12,18 @@ import { AssignTaskButton, AssignTaskDialog, TaskList } from './AiStudioTasks';
 import { DeadlineChip } from './DeadlineClock';
 import { repositoryLinksOf } from './taskFieldsDraft';
 import { TypeRulesCard } from './TaskStages';
+import { TestTemplatesCard } from './TestTemplates';
 import { TicketSlaCard } from './TicketSlaCard';
+import { WorkloadCard } from './WorkloadCard';
 import { ProjectPlan } from './ProjectPlan';
+import { ProjectBoard } from './ProjectBoard';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
 
 /** The projects the person works on, as cards: the people on each and how many tasks are done. */
-export const ProjectCards: React.FC<{ projects: AiStudioProject[]; onPlan?: (projectId: string) => void; planFor?: string }> = ({ projects, onPlan, planFor }) => (
+export const ProjectCards: React.FC<{
+  projects: AiStudioProject[]; onPlan?: (projectId: string) => void; planFor?: string; onBoard?: (projectId: string) => void; boardFor?: string;
+}> = ({ projects, onPlan, planFor, onBoard, boardFor }) => (
   <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
     {projects.map(p => (
       <Card key={p.id} className="p-5">
@@ -35,7 +40,13 @@ export const ProjectCards: React.FC<{ projects: AiStudioProject[]; onPlan?: (pro
           {p.leads.length > 0 && <span>Lead: {p.leads.map(l => l.name).join(', ')}</span>}
         </div>
         {/* 20270414000900: the project's milestones and sprints */}
-        {onPlan && <button type="button" className={`${ghostBtn} mt-3`} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
+        {(onPlan || onBoard) && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {/* 20270414001000: the project's board */}
+            {onBoard && <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => onBoard(p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>}
+            {onPlan && <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => onPlan(p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>}
+          </div>
+        )}
       </Card>
     ))}
   </div>
@@ -50,6 +61,7 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
   const [assigned, setAssigned] = useState(false);
   const [version, setVersion] = useState(0);
   const [planFor, setPlanFor] = useState('');
+  const [boardFor, setBoardFor] = useState('');
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), [version]);
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role, version]);
   useAiStudioChanged(projects.reload);
@@ -71,8 +83,11 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
       )}
       {projects.data && (list.length === 0
         ? <Card className="p-8 text-center text-sm text-slate-500">You are not on a project yet. Your {role === 'LEAD' ? 'Department Head' : 'Team Lead'} adds you to one.</Card>
-        : <ProjectCards projects={list} planFor={planFor} onPlan={id => setPlanFor(planFor === id ? '' : id)} />)}
+        : <ProjectCards projects={list} planFor={planFor} onPlan={id => setPlanFor(planFor === id ? '' : id)}
+            boardFor={boardFor} onBoard={id => setBoardFor(boardFor === id ? '' : id)} />)}
+      {boardFor && list.some(p => p.id === boardFor) && <ProjectBoard key={boardFor} projectId={boardFor} onClose={() => setBoardFor('')} />}
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
+      <WorkloadCard />
       {onOpenTasks && list.length > 0 && <button type="button" className={primaryBtn} onClick={onOpenTasks}>Open My Tasks</button>}
       {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setAssigned(true); setVersion(v => v + 1); }} />}
     </div>
@@ -257,6 +272,7 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
   const [assigning, setAssigning] = useState(false);
   const [openProject, setOpenProject] = useState('');
   const [planFor, setPlanFor] = useState('');
+  const [boardFor, setBoardFor] = useState('');
   const refresh = () => setVersion(v => v + 1);
   useAiStudioChanged(() => { projects.reload(); people.reload(); });
   const list = projects.data ?? [];
@@ -300,6 +316,8 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
               <button type="button" className={ghostBtn} onClick={() => setPeopleFor(p.id)}><UserPlus className="w-4 h-4" aria-hidden="true" /> People</button>
               <button type="button" className={ghostBtn} onClick={() => setEditing(p)}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit</button>
               <button type="button" className={ghostBtn} onClick={() => setOpenProject(openProject === p.id ? '' : p.id)}>{openProject === p.id ? 'Hide tasks' : 'View tasks'}</button>
+              {/* 20270414001000: the project's board */}
+              <button type="button" className={ghostBtn} aria-expanded={boardFor === p.id} onClick={() => setBoardFor(boardFor === p.id ? '' : p.id)}>{boardFor === p.id ? 'Hide the board' : 'Board'}</button>
               {/* 20270414000900: the project's milestones and sprints */}
               <button type="button" className={ghostBtn} aria-expanded={planFor === p.id} onClick={() => setPlanFor(planFor === p.id ? '' : p.id)}>{planFor === p.id ? 'Hide the plan' : 'Milestones and sprints'}</button>
             </div>
@@ -312,9 +330,14 @@ export const ProjectManagement: React.FC<{ role: AiStudioRole }> = ({ role }) =>
           <TaskList key={openProject} scope="team" projects={list.filter(p => p.id === openProject)} emptyText="No task in this project yet." />
         </div>
       )}
+      {boardFor && list.some(p => p.id === boardFor) && <ProjectBoard key={boardFor} projectId={boardFor} onClose={() => setBoardFor('')} />}
       {planFor && list.some(p => p.id === planFor) && <ProjectPlan key={planFor} projectId={planFor} onClose={() => setPlanFor('')} />}
       {/* 20270414000300: the stages each task type goes through (the Managing Director changes them) */}
       <TypeRulesCard canEdit={role === 'ADMIN'} />
+      {/* 20270414001400: the test templates a test plan is filled from (the Managing Director keeps them) */}
+      <TestTemplatesCard />
+      {/* 20270414001100: workload and capacity of the people the reader may see (the Managing Director sets the hours of a day) */}
+      <WorkloadCard />
       {/* 20270414000800: the developer tickets' reply targets (the Managing Director changes them; developers read them; nobody else sees the card) */}
       <TicketSlaCard />
       {editing && <ProjectDialog project={editing === 'new' ? undefined : editing} people={people.data ?? []} detailsSupported={list.some(p => p.code !== undefined)}

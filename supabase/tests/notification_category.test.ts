@@ -27,7 +27,14 @@ const expect: [string, string | null, string][] = [
   // HR dashboard upgrade, Phase 3: the review meeting invitation is a meeting; a review waiting for a time is HR's
   ['PERFORMANCE_REVIEW_MEETING', 'meeting', 'Meetings'], ['PERFORMANCE_REVIEW_MEETING', null, 'Meetings'], ['PERFORMANCE_REVIEW_PENDING', 'telecaller_performance', 'HR'],
   // AI Studio Phase 4a (20270414000900): a milestone someone is made responsible for is project work
-  ['AI_STUDIO_MILESTONE', 'ai_studio_milestone', 'Tasks']
+  ['AI_STUDIO_MILESTONE', 'ai_studio_milestone', 'Tasks'],
+  // AI Studio Phase 5a (20270414001300): a code review asked for, and decided
+  ['AI_STUDIO_REVIEW_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_REVIEW_DECIDED', 'ai_studio_task', 'Tasks'],
+  // AI Studio Phase 5b (20270414001400): a test failed or blocked, recorded by someone else
+  ['AI_STUDIO_TEST_FAILED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_TEST_BLOCKED', 'ai_studio_task', 'Tasks'],
+  // AI Studio Phase 5d (20270414001600): QA asked for and decided, a completion asked for and decided
+  ['AI_STUDIO_QA_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_QA_DECIDED', 'ai_studio_task', 'Tasks'],
+  ['AI_STUDIO_COMPLETION_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_COMPLETION_DECIDED', 'ai_studio_task', 'Tasks']
 ];
 for (const [type, entity, want] of expect) check(categoryOf(type, entity) === want, `${type} is "${want}"`, categoryOf(type, entity));
 check(categoryOf('SOMETHING_NEW', null) === 'Other' && categoryOf('SOMETHING_NEW', 'meeting') === 'Meetings' && categoryOf('SOMETHING_NEW', 'work_task') === 'Tasks',

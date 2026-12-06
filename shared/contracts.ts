@@ -6692,8 +6692,9 @@ export interface AiStudioTask {
   assignedAt: string;
   startedAt: string | null;
   completedAt: string | null;
-  assigneeId: string;
-  assigneeName: string;
+  /** null: an item in the backlog that nobody has yet (20270414001200, D13) */
+  assigneeId: string | null;
+  assigneeName: string | null;
   assignedById: string | null;
   assignedByName: string | null;
   lastUpdateNote: string | null;
@@ -9287,6 +9288,260 @@ export interface AiStudioTaskPlan {
   sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus; startDate: string; endDate: string }>;
 }
 
+// AI Studio Phase 4b (migration 20270414001000): the project board
+export type AiStudioBoardColumnKey = 'BACKLOG' | 'ASSIGNED' | 'IN_DEVELOPMENT' | 'CODE_REVIEW' | 'TESTING' | 'RELEASE' | 'DONE';
+export interface AiStudioBoardCard {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  devStage: AiStudioDevStage;
+  status: string;
+  priority: AiStudioPriority;
+  taskType: AiStudioTaskType | null;
+  progress: number;
+  dueDate: string | null;
+  estimateHours: number | null;
+  version: number;
+  stageChangedAt: string | null;
+  reopenCount: number | null;
+  /** null: in the backlog, nobody has it yet (20270414001200) */
+  assigneeId: string | null;
+  assigneeName: string | null;
+  sprintName: string | null;
+  overdue: boolean;
+  onHold: boolean;
+  blocked: boolean;
+  /** the moves the reader may make now (the task window's rule); empty for a reader who may not move it */
+  nextStages: AiStudioNextStage[];
+  /** 20270414001200: nobody has it and the reader may give it (absent on an older database) */
+  canAssign?: boolean;
+}
+export interface AiStudioBoardColumn {
+  key: AiStudioBoardColumnKey;
+  label: string;
+  /** every card of the column the reader may open, also beyond `limit` */
+  count: number;
+  limit: number;
+  cards: AiStudioBoardCard[];
+}
+export interface AiStudioBoardFilters {
+  /** a sprint id, 'NONE' for the tasks in no sprint, or null for all */
+  sprint: string | null;
+  assignee: string | null;
+  type: string | null;
+  priority: string | null;
+  blocked: boolean;
+  overdue: boolean;
+}
+export interface AiStudioBoard {
+  projectId: string;
+  projectName: string;
+  projectStatus: string;
+  columns: AiStudioBoardColumn[];
+  /** tasks matching the filters that the reader may not open: counted, never named */
+  hidden: number;
+  /** 20270414001200: the reader may add to this project's backlog; how many items nobody has (absent on an older database) */
+  canAddBacklog?: boolean;
+  unassigned?: number;
+  people: Array<{ id: string; name: string }>;
+  sprints: Array<{ id: string; name: string; status: AiStudioSprintStatus }>;
+  filters: AiStudioBoardFilters;
+}
+
+// AI Studio Phase 4c (migration 20270414001100): workload and capacity
+/** NONE: nothing due in the window; UNKNOWN: fewer than 70% of the tasks due carry an estimate (the load is not judged) */
+export type AiStudioLoad = 'NONE' | 'UNKNOWN' | 'OK' | 'MAYBE_OVER' | 'OVER';
+export interface AiStudioDeadline {
+  id: string;
+  taskKey: string | null;
+  title: string;
+  dueDate: string;
+  devStage: AiStudioDevStage | null;
+  overdue: boolean;
+}
+export interface AiStudioCapacityPerson {
+  id: string;
+  name: string;
+  role: string;
+  self: boolean;
+  /** a Team Member's team ("…'s team"); null for a Team Lead */
+  team: string | null;
+  /** every open task of theirs (also tasks the reader may not open: counted only) */
+  open: number;
+  stages: Partial<Record<AiStudioDevStage, number>>;
+  overdue: number;
+  onHold: number;
+  blocked: number;
+  undated: number;
+  /** estimate × (1 − progress) of all their open work */
+  remainingHours: number;
+  /** open tasks due by the end of the window (overdue ones included) */
+  dueInWindow: number;
+  unestimated: number;
+  /** % of the tasks due that carry an estimate; null when nothing is due */
+  estimatedShare: number | null;
+  /** the estimated effort of the tasks due; the high end counts each unestimated task at the average estimate */
+  effortHours: number;
+  effortHighHours: number;
+  workingDays: number;
+  leaveDays: number;
+  capacityHours: number;
+  load: AiStudioLoad;
+  /** at most three, only tasks the reader may open */
+  nextDeadlines: AiStudioDeadline[];
+}
+export interface AiStudioCapacity {
+  from: string;
+  to: string;
+  hoursPerDay: number;
+  canEditSettings: boolean;
+  people: AiStudioCapacityPerson[];
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5a (migration 20270414001300): manual code review in rounds (the database decides who submits and who decides)
+// ---------------------------------------------------------------------------
+export type AiStudioReviewKind = 'CODE' | 'QA' | 'COMPLETION' | 'RELEASE_CHECK';
+export type AiStudioReviewDecision = 'PENDING' | 'APPROVED' | 'CHANGES_REQUESTED' | 'REJECTED';
+export interface AiStudioReviewRound {
+  id: string;
+  kind: AiStudioReviewKind;
+  round: number;
+  /** false once a newer round was submitted: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** typed by the person who submitted; never checked against GitHub */
+  repositoryUrl: string | null;
+  branch: string | null;
+  prUrls: string[];
+  commitRef: string | null;
+  summary: string | null;
+  filesSummary: string | null;
+  decisions: string | null;
+  limitations: string | null;
+  evidenceSource: 'MANUAL';
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskReviews {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  needsReview: boolean;
+  canSubmit: boolean;
+  canDecide: boolean;
+  reviewers: { id: string; name: string }[];
+  rounds: AiStudioReviewRound[];
+  duplicate?: boolean;
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5b (migration 20270414001400): test cases, test runs and test templates (the database decides who plans, runs and keeps)
+// ---------------------------------------------------------------------------
+/** a recorded result; "Not tested" is a case without a run */
+export type AiStudioTestRunResult = 'IN_PROGRESS' | 'PASSED' | 'FAILED' | 'BLOCKED' | 'NOT_APPLICABLE';
+export type AiStudioTestResult = AiStudioTestRunResult | 'NOT_TESTED';
+/** set by the database: "Verified by QA" only when the QA reviewer on the task recorded it */
+export type AiStudioTestEvidenceSource = 'DEVELOPER_SUBMITTED' | 'QA_VERIFIED';
+export interface AiStudioTestCase {
+  id: string;
+  position: number;
+  title: string;
+  steps: string | null;
+  expectedResult: string | null;
+  required: boolean;
+  source: 'MANUAL' | 'TEMPLATE' | 'ACCEPTANCE';
+  templateName: string | null;
+  createdByName: string | null;
+  createdAt: string;
+  /** the latest run's result */
+  result: AiStudioTestResult;
+  latestRunId: string | null;
+  latestSource: AiStudioTestEvidenceSource | null;
+  latestRunAt: string | null;
+  latestTesterName: string | null;
+  runCount: number;
+  /** a case that was run keeps its words */
+  canEdit: boolean;
+  canRemove: boolean;
+}
+export interface AiStudioTestRun {
+  id: string;
+  /** null: a run of the whole task (a suite from a terminal) */
+  caseId: string | null;
+  caseTitle: string | null;
+  result: AiStudioTestRunResult;
+  actualResult: string | null;
+  environment: string | null;
+  failureDetails: string | null;
+  reason: string | null;
+  notes: string | null;
+  evidenceSource: AiStudioTestEvidenceSource;
+  command: string | null;
+  suite: string | null;
+  /** as typed by the person, when they knew them; never computed */
+  testsTotal: number | null;
+  testsPassed: number | null;
+  testsFailed: number | null;
+  outputExcerpt: string | null;
+  links: string[];
+  testerId: string | null;
+  testerName: string | null;
+  runAt: string;
+}
+export interface AiStudioTestSummary {
+  total: number;
+  required: number;
+  passed: number;
+  failed: number;
+  blocked: number;
+  notApplicable: number;
+  inProgress: number;
+  notTested: number;
+  /** required cases neither passed nor not applicable */
+  requiredOpen: number;
+}
+export interface AiStudioTaskTests {
+  taskId: string;
+  devStage: AiStudioDevStage;
+  taskType: AiStudioTaskType | null;
+  open: boolean;
+  canPlan: boolean;
+  canRun: boolean;
+  qaPeople: { id: string; name: string }[];
+  iAmQa: boolean;
+  hasCriteria: boolean;
+  summary: AiStudioTestSummary;
+  cases: AiStudioTestCase[];
+  removedCases: { id: string; title: string; removedAt: string; reason: string | null; removedByName: string | null }[];
+  /** all the runs of the task; `runs` holds the latest 200 */
+  runCount: number;
+  runs: AiStudioTestRun[];
+  caseId?: string;
+  runId?: string;
+  added?: number;
+  duplicate?: boolean;
+}
+export interface AiStudioTestTemplateItem { title: string; required: boolean }
+export interface AiStudioTestTemplate {
+  id: string;
+  name: string;
+  taskTypes: AiStudioTaskType[];
+  items: AiStudioTestTemplateItem[];
+  active: boolean;
+  version: number;
+  /** one of the brief's five lists */
+  seeded: boolean;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+export interface AiStudioTestTemplates { canEdit: boolean; templates: AiStudioTestTemplate[] }
 
 // ---- Quick field lead capture (migration 20270412000100) ----------------------------------------------------------------------------------
 export interface FieldLeadQuickResult { id: string; existing: boolean }
@@ -9311,4 +9566,81 @@ export interface CrocodialDemoReady {
   recent: CrocodialDemoReadyTransition[];
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5c (migration 20270414001500): evidence files of a test result (private; links that work for 2 minutes)
+// ---------------------------------------------------------------------------
+export interface AiStudioTestEvidence {
+  id: string;
+  runId: string;
+  name: string;
+  mime: string;
+  size: number;
+  uploadedByName: string | null;
+  uploadedAt: string;
+}
+export interface AiStudioTaskEvidence {
+  files: AiStudioTestEvidence[];
+  /** the results the caller recorded on this task while it is open: the ones they may add files to */
+  canAddTo: string[];
+}
+/** POST /ai-studio/test-runs/:runId/evidence: the one signed upload for the file the database booked */
+export type AiStudioEvidenceUploadTicket = RechargeUploadTicket;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 5d (migration 20270414001600): the QA decision, the completion approval and the definition of done (the database decides
+// who decides and whether the task is done)
+// ---------------------------------------------------------------------------
+export type AiStudioDoneCheckKey = 'CODE_REVIEW' | 'TESTS' | 'QA' | 'CRITERIA' | 'DEPLOYED' | 'SUMMARY' | 'DOCUMENTATION' | 'LIMITATIONS';
+export interface AiStudioDoneCheck { key: AiStudioDoneCheckKey; label: string; ok: boolean; detail: string }
+export interface AiStudioCriterionMark { text: string; met: boolean }
+/** a QA decision or a completion request (with its decision) */
+export interface AiStudioSignoffRound {
+  id: string;
+  kind: 'QA' | 'COMPLETION';
+  round: number;
+  /** false once a newer one was made: it no longer counts */
+  current: boolean;
+  submittedById: string | null;
+  submittedByName: string | null;
+  submittedAt: string;
+  /** a completion request: what the assignee answered */
+  summary: string | null;
+  documentationUpdated: boolean | null;
+  limitations: string | null;
+  /** the acceptance criteria as the decider marked them */
+  criteria: AiStudioCriterionMark[];
+  decision: AiStudioReviewDecision;
+  reviewerId: string | null;
+  reviewerName: string | null;
+  comments: string | null;
+  decidedAt: string | null;
+  supersededAt: string | null;
+}
+export interface AiStudioTaskSignoff {
+  taskId: string;
+  version: number;
+  devStage: AiStudioDevStage;
+  /** the stage the task completes from (the one before Done) */
+  lastStage: AiStudioDevStage;
+  open: boolean;
+  needsReview: boolean;
+  needsQa: boolean;
+  needsRelease: boolean;
+  needsApproval: boolean;
+  /** the acceptance criteria, in order (the marks are sent in the same order) */
+  criteria: string[];
+  tests: { required: number; settled: number; results: number };
+  qaPeople: { id: string; name: string }[];
+  canDecideQa: boolean;
+  canRequest: boolean;
+  canDecideCompletion: boolean;
+  /** the latest code review summary, to start the completion summary from */
+  codeSummary: string | null;
+  /** the definition of done for the task's type, against the current request */
+  checks: AiStudioDoneCheck[];
+  /** QA decisions and completion requests, newest first */
+  rounds: AiStudioSignoffRound[];
+  duplicate?: boolean;
 }

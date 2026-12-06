@@ -1,6 +1,7 @@
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
@@ -8,7 +9,9 @@ import type {
 } from '../../../shared/contracts';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../../shared/validation';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
+  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
 import { api } from './client';
 
 export interface AiStudioTaskForm extends AiStudioTaskFieldsInput { projectId: string; assigneeId: string; title: string; description?: string; priority: string; dueDate?: string; attachments?: string[]; clientRequestId?: string }
@@ -92,6 +95,47 @@ export const aiStudioApi = {
   setTaskParent: (id: string, parentId: string | null) => api.patch<AiStudioTask>(`/ai-studio/tasks/${id}/parent`, { parentId }),
   /** 20270414000900: milestones and sprints (null before the migration). The database decides who may plan. */
   plan: (projectId: string) => api.get<AiStudioPlan | null>(`/ai-studio/projects/${projectId}/plan`),
+  /** 20270414001000: the board of a project with its filters (the query string of boardQuery); null on an older database. */
+  board: (projectId: string, query: string) => api.get<AiStudioBoard | null>(`/ai-studio/projects/${projectId}/board${query ? `?${query}` : ''}`),
+  /** 20270414001100: workload and capacity of the people the reader may see in a window (two weeks from today by default); null on an older database. */
+  workload: (from?: string, to?: string) => {
+    const q = new URLSearchParams();
+    if (from) q.set('from', from);
+    if (to) q.set('to', to);
+    const qs = q.toString();
+    return api.get<AiStudioCapacity | null>(`/ai-studio/workload${qs ? `?${qs}` : ''}`);
+  },
+  saveWorkloadSettings: (hoursPerDay: number) => api.patch<{ hoursPerDay: number }>('/ai-studio/workload/settings', { hoursPerDay }),
+  /** 20270414001200: an item in the project's backlog that nobody has yet; giving it to a person (the database decides who may) */
+  addBacklog: (projectId: string, item: AiStudioBacklogAddInput) => api.post<AiStudioTaskCreated>(`/ai-studio/projects/${projectId}/backlog`, item),
+  assignBacklog: (id: string, assigneeId: string, expectedVersion?: number) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/assign`, { assigneeId, expectedVersion }),
+  /** 20270414001300: a task's code review rounds (null on an older database); submitting the work; deciding the latest round */
+  taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
+  submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
+  decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
+  // 20270414001600: the QA decision, the completion and the definition of done (null before the migration)
+  taskSignoff: (id: string) => api.get<AiStudioTaskSignoff | null>(`/ai-studio/tasks/${id}/signoff`),
+  decideQa: (id: string, body: AiStudioQaDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/qa-decision`, body),
+  requestCompletion: (id: string, body: AiStudioCompletionRequestInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/completion`, body),
+  decideCompletion: (reviewId: string, body: AiStudioCompletionDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/completions/${reviewId}/decision`, body),
+  /** 20270414001400: a task's test cases and results (null on an older database); the plan; recording a result; the templates */
+  taskTests: (id: string) => api.get<AiStudioTaskTests | null>(`/ai-studio/tasks/${id}/tests`),
+  addTestCase: (id: string, body: AiStudioTestCaseAddInput) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases`, body),
+  updateTestCase: (caseId: string, body: AiStudioTestCaseUpdateInput) => api.patch<AiStudioTaskTests>(`/ai-studio/test-cases/${caseId}`, body),
+  removeTestCase: (caseId: string, reason?: string) => api.post<AiStudioTaskTests>(`/ai-studio/test-cases/${caseId}/remove`, reason ? { reason } : {}),
+  testCasesFromTemplate: (id: string, templateId: string) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases/from-template`, { templateId }),
+  testCasesFromCriteria: (id: string) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-cases/from-criteria`, {}),
+  recordTestRun: (id: string, body: AiStudioTestRunInput) => api.post<AiStudioTaskTests>(`/ai-studio/tasks/${id}/test-runs`, body),
+  testTemplates: () => api.get<AiStudioTestTemplates | null>('/ai-studio/test-templates'),
+  createTestTemplate: (body: AiStudioTestTemplateInput) => api.post<AiStudioTestTemplate>('/ai-studio/test-templates', body),
+  updateTestTemplate: (templateId: string, body: AiStudioTestTemplateInput) => api.patch<AiStudioTestTemplate>(`/ai-studio/test-templates/${templateId}`, body),
+  /** 20270414001500: the evidence files of a task's results; null on an older database */
+  testEvidence: (id: string) => api.get<AiStudioTaskEvidence | null>(`/ai-studio/tasks/${id}/test-evidence`),
+  beginEvidence: (runId: string, body: { fileName: string; mimeType: string; sizeBytes: number }) =>
+    api.post<AiStudioEvidenceUploadTicket>(`/ai-studio/test-runs/${runId}/evidence`, body),
+  completeEvidence: (fileId: string) => api.post<{ id: string; runId: string; name: string; mime: string; size: number }>(`/ai-studio/test-evidence/${fileId}/complete`, {}),
+  abortEvidence: (fileId: string) => api.post<null>(`/ai-studio/test-evidence/${fileId}/abort`, {}),
+  evidenceUrl: (fileId: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/ai-studio/test-evidence/${fileId}/url`, { action }),
   createMilestone: (projectId: string, m: AiStudioMilestoneInput) => api.post<AiStudioMilestone>(`/ai-studio/projects/${projectId}/milestones`, m),
   updateMilestone: (id: string, m: AiStudioMilestoneInput) => api.patch<AiStudioMilestone>(`/ai-studio/milestones/${id}`, m),
   setMilestoneStatus: (id: string, s: AiStudioMilestoneStatusInput) => api.post<AiStudioMilestone>(`/ai-studio/milestones/${id}/status`, s),

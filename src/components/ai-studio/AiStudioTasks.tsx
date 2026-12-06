@@ -21,10 +21,14 @@ import { AssigneePicker, CrossTeamBadge, WorkloadSummary } from './AssigneePicke
 import { notifyAiStudioChanged, usePendingAiStudio, useAiStudioChanged } from './aiStudioEvents';
 import { TaskReportsPanel } from './TaskReportsPanel';
 import { ReassignForm, StageActions, StageBadge, StageTrack, stageLabel } from './TaskStages';
+import { AssignBacklogDialog } from './BacklogDialogs';
 import { BlockedBadge, TaskWork } from './TaskWork';
 import { TaskLinks } from './TaskLinks';
 import { TaskTickets } from './TaskTickets';
 import { TaskPlan } from './TaskPlan';
+import { TaskReview } from './TaskReview';
+import { TaskSignoff } from './TaskSignoff';
+import { TaskTests } from './TaskTests';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
@@ -64,6 +68,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   const { data: loaded, error, reload } = useLoad<AiStudioTaskDetail>(() => aiStudioApi.task(id), [id]);
   const task = loaded && loaded.id === id ? loaded : null;
   const [mode, setMode] = useState<'view' | 'update' | 'edit' | 'details' | 'reassign'>('view');
+  const [giving, setGiving] = useState(false);
   const openTask = (next: string) => { if (next !== id) { setTrail(t => [...t, next]); setMode('view'); } };
   const back = () => { setTrail(t => t.slice(0, -1)); setMode('view'); };
   const changed = () => { notifyAiStudioChanged(); onChanged?.(); reload(); setMode('view'); };
@@ -86,7 +91,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
   // Escape inside the delete confirmation closes only the confirmation
   const close = () => { if (!document.querySelector('[data-testid="app-dialog-layer"]')) onClose(); };
   return (
-    <Dialog title={task?.title ?? 'Task'} description={task ? `${task.taskKey ? `${task.taskKey} · ` : ''}${task.projectName} · assigned to ${task.assigneeName}` : undefined} onClose={close} wide>
+    <Dialog title={task?.title ?? 'Task'} description={task ? `${task.taskKey ? `${task.taskKey} · ` : ''}${task.projectName} · ${task.assigneeId ? `assigned to ${task.assigneeName}` : 'in the backlog, not assigned yet'}` : undefined} onClose={close} wide>
       {error && <ErrorBanner message={error} onRetry={reload} />}
       {!task && !error && <Spinner label="Loading the task…" />}
       {trail.length > 0 && <button type="button" className={`${ghostBtn} mb-3`} onClick={back} data-testid="task-back">← Back to the previous task</button>}
@@ -113,6 +118,12 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
               {mode === 'view' && <StageActions task={task} onDone={changed} />}
             </div>
           ) : null}
+          {/* 20270414001300: code review in rounds (shown only for a type that has it, or once something was submitted) */}
+          {mode === 'view' && task.taskType && <TaskReview taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
+          {/* 20270414001400: the test plan and its results (developer-submitted or verified by QA) */}
+          {mode === 'view' && task.taskType && <TaskTests taskId={task.id} taskType={task.taskType} version={task.version ?? null} onChanged={workChanged} />}
+          {/* 20270414001600: the QA decision, the completion and the definition of done */}
+          {mode === 'view' && task.taskType && <TaskSignoff taskId={task.id} version={task.version ?? null} onChanged={workChanged} />}
           <div><div className="text-xs font-semibold text-slate-500 mb-1">Progress</div><ProgressBar value={task.progress} /></div>
           {mode !== 'details' && <TaskFieldsView task={task} />}
           {task.description && <div><div className="text-xs font-semibold text-slate-500 mb-1">Description</div><p className="text-sm text-slate-700 whitespace-pre-wrap">{task.description}</p></div>}
@@ -133,7 +144,10 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}
               {task.canEdit && <button type="button" className={ghostBtn} onClick={() => setMode('edit')}>Edit task / deadline</button>}
-              {task.canReassign && <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>}
+              {/* 20270414001200: an item nobody has is given from the backlog; a task with an assignee is reassigned */}
+              {task.canReassign && (task.assigneeId
+                ? <button type="button" className={ghostBtn} onClick={() => setMode('reassign')} data-testid="ai-task-reassign">Reassign</button>
+                : <button type="button" className={primaryBtn} onClick={() => setGiving(true)} data-testid="ai-task-give">Give to…</button>)}
               {/* 20270414000200: only when the database sends the version (an older one has no structured fields) */}
               {task.canEdit && task.version != null && task.status !== 'COMPLETED' && <button type="button" className={ghostBtn} onClick={() => setMode('details')} data-testid="ai-task-edit-details">Edit details</button>}
               {task.canDelete && (
@@ -148,6 +162,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'edit' && <EditForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'details' && <TaskDetailsForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
           {mode === 'reassign' && <ReassignForm task={task} onCancel={() => setMode('view')} onDone={changed} />}
+          {giving && <AssignBacklogDialog projectId={task.projectId} card={{ id: task.id, version: task.version ?? null, title: task.title, taskKey: task.taskKey ?? null }} onClose={() => setGiving(false)} onAssigned={() => { setGiving(false); workChanged(); }} />}
           <div>
             <h3 className="text-sm font-extrabold text-slate-900 mb-2">History</h3>
             <Paged items={task.history} noun="entries">{rows => (
@@ -236,8 +251,10 @@ const UpdateForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; onD
           <select id="ai-up-status" className={fieldCls} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
             <option value="IN_PROGRESS">In progress</option>
             <option value="ON_HOLD">On hold</option>
-            <option value="COMPLETED">Completed</option>
+            {/* 20270414001600: a typed task is completed through its sign-off (the database refuses it here) */}
+            {!task.taskType && <option value="COMPLETED">Completed</option>}
           </select>
+          {task.taskType && <p className="mt-1 text-xs text-slate-500">To complete this task, use its sign-off at its last stage.</p>}
         </Field>
         <Field label={status === 'COMPLETED' ? 'Progress (100% on completion)' : `Progress: ${progress}%`} htmlFor="ai-up-progress">
           <input id="ai-up-progress" type="range" min={0} max={status === 'COMPLETED' ? 100 : 99} step={5} value={status === 'COMPLETED' ? 100 : progress} disabled={status === 'COMPLETED'}
@@ -470,7 +487,7 @@ export const TaskList: React.FC<{
                     {t.description && <p className="text-xs text-slate-500 line-clamp-2">{t.description}</p>}
                   </td>
                   <td className={tdCls}>{t.projectName}{t.ownerTeam ? <span className="block text-xs text-slate-500">{t.ownerTeam}{t.assignedByName ? ` · by ${t.assignedByName}` : ''}</span> : null}</td>
-                  {team && <td className={tdCls}>{t.assigneeName}</td>}
+                  {team && <td className={tdCls}>{t.assigneeId ? t.assigneeName : <span className="text-slate-500">Not assigned</span>}</td>}
                   <td className={tdCls}>{dateText(t.assignedAt)}</td>
                   <td className={tdCls}>
                     <span className={t.overdue ? 'text-rose-700 font-bold inline-flex items-center gap-1' : ''}>{t.overdue && <AlertCircle className="w-3.5 h-3.5" aria-hidden="true" />}{dateText(t.dueDate)}</span>

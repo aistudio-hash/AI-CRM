@@ -1371,6 +1371,38 @@ export const aiStudioController = {
   setTaskParent: (async ctx => ok(await svc(ctx).aiStudio.setTaskParent(ctx.params.id, ctx.req.body))) as Handler,
   // 20270414000900: milestones and sprints
   plan: (async ctx => ok(await svc(ctx).aiStudio.plan(ctx.params.id))) as Handler,
+  // 20270414001000: the project board
+  board: (async ctx => ok(await svc(ctx).aiStudio.board(ctx.params.id, ctx.req.query))) as Handler,
+  // 20270414001100: workload and capacity
+  workload: (async ctx => ok(await svc(ctx).aiStudio.workload(ctx.req.query))) as Handler,
+  saveWorkloadSettings: (async ctx => ok(await svc(ctx).aiStudio.saveWorkloadSettings(ctx.req.body))) as Handler,
+  // 20270414001200: the backlog without an assignee
+  addBacklog: (async ctx => { const r = await svc(ctx).aiStudio.addBacklog(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  assignBacklog: (async ctx => ok(await svc(ctx).aiStudio.assignBacklog(ctx.params.id, ctx.req.body))) as Handler,
+  taskReviews: (async ctx => ok(await svc(ctx).aiStudio.taskReviews(ctx.params.id))) as Handler,
+  submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
+  // 20270414001600: the QA decision, the completion and the definition of done
+  taskSignoff: (async ctx => ok(await svc(ctx).aiStudio.taskSignoff(ctx.params.id))) as Handler,
+  decideQa: (async ctx => { const r = await svc(ctx).aiStudio.decideQa(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  requestCompletion: (async ctx => { const r = await svc(ctx).aiStudio.requestCompletion(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  decideCompletion: (async ctx => ok(await svc(ctx).aiStudio.decideCompletion(ctx.params.reviewId, ctx.req.body))) as Handler,
+  taskTests: (async ctx => ok(await svc(ctx).aiStudio.taskTests(ctx.params.id))) as Handler,
+  addTestCase: (async ctx => { const r = await svc(ctx).aiStudio.addTestCase(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  updateTestCase: (async ctx => ok(await svc(ctx).aiStudio.updateTestCase(ctx.params.caseId, ctx.req.body))) as Handler,
+  removeTestCase: (async ctx => ok(await svc(ctx).aiStudio.removeTestCase(ctx.params.caseId, ctx.req.body))) as Handler,
+  testCasesFromTemplate: (async ctx => ok(await svc(ctx).aiStudio.testCasesFromTemplate(ctx.params.id, ctx.req.body))) as Handler,
+  testCasesFromCriteria: (async ctx => ok(await svc(ctx).aiStudio.testCasesFromCriteria(ctx.params.id))) as Handler,
+  recordTestRun: (async ctx => { const r = await svc(ctx).aiStudio.recordTestRun(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  testTemplates: (async ctx => ok(await svc(ctx).aiStudio.testTemplates())) as Handler,
+  // 20270414001500: evidence files of a test result
+  testEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.list(ctx.params.id))) as Handler,
+  beginEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.beginUpload(ctx.params.runId, ctx.req.body), 201)) as Handler,
+  completeEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.completeUpload(ctx.params.fileId))) as Handler,
+  abortEvidence: (async ctx => ok(await svc(ctx).aiStudioEvidence.abortUpload(ctx.params.fileId))) as Handler,
+  evidenceUrl: (async ctx => ok(await svc(ctx).aiStudioEvidence.fileUrl(ctx.params.fileId, ctx.req.query))) as Handler,
+  createTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.createTestTemplate(ctx.req.body), 201)) as Handler,
+  updateTestTemplate: (async ctx => ok(await svc(ctx).aiStudio.updateTestTemplate(ctx.params.templateId, ctx.req.body))) as Handler,
   createMilestone: (async ctx => ok(await svc(ctx).aiStudio.createMilestone(ctx.params.id, ctx.req.body), 201)) as Handler,
   updateMilestone: (async ctx => ok(await svc(ctx).aiStudio.updateMilestone(ctx.params.milestoneId, ctx.req.body))) as Handler,
   setMilestoneStatus: (async ctx => ok(await svc(ctx).aiStudio.setMilestoneStatus(ctx.params.milestoneId, ctx.req.body))) as Handler,

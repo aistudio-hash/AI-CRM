@@ -1,13 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
-  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan,
+  AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
-  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput } from '../../shared/validation.js';
+  AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
+  AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
+  AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
+  AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -163,6 +166,93 @@ export class AiStudioRepository {
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioPlan;
   }
+  /** 20270414001000: a project's board; null before that migration is run (the screen then says the board is not switched on). */
+  async board(projectId: string, q: AiStudioBoardQuery): Promise<AiStudioBoard | null> {
+    const { data, error } = await this.db.rpc('ai_studio_board', { p_project: projectId, p: q });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioBoard;
+  }
+  /** 20270414001100: workload and capacity of the people the caller may see; null before that migration is run (the card is not shown). */
+  async workload(q: AiStudioWorkloadQuery): Promise<AiStudioCapacity | null> {
+    const { data, error } = await this.db.rpc('ai_studio_capacity', { p: q });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioCapacity;
+  }
+  /** 20270414001200: an item in a project's backlog that nobody has yet; before the migration the backlog is not switched on. */
+  async addBacklog(projectId: string, i: AiStudioBacklogAddInput): Promise<AiStudioTaskCreated> {
+    const { data, error } = await this.db.rpc('ai_studio_backlog_add', { p: { ...i, projectId } });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The backlog is not switched on yet. Ask the administrator to run the AI Studio backlog migration.');
+    return { ...(unwrap({ data, error }) as AiStudioTaskCreated), fieldsSaved: true };
+  }
+  async assignBacklog(id: string, i: AiStudioBacklogAssignInput): Promise<AiStudioTask> {
+    const { data, error } = await this.db.rpc('ai_studio_backlog_assign', { p_task: id, p_assignee: i.assigneeId, p_expected_version: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The backlog is not switched on yet. Ask the administrator to run the AI Studio backlog migration.');
+    return unwrap({ data, error }) as AiStudioTask;
+  }
+  /** 20270414001300: a task's code review rounds; null before the migration (the task window then shows no review section). */
+  async taskReviews(id: string): Promise<AiStudioTaskReviews | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_reviews', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  async submitReview(id: string, i: AiStudioReviewSubmitInput): Promise<AiStudioTaskReviews> {
+    const { data, error } = await this.db.rpc('ai_studio_review_submit', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
+    return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  async decideReview(reviewId: string, i: AiStudioReviewDecisionInput): Promise<AiStudioTaskReviews> {
+    const { data, error } = await this.db.rpc('ai_studio_review_decide', {
+      p_review: reviewId, p_decision: i.decision, p_comments: i.comments ?? null, p_expected_version: i.expectedVersion ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Code review is not switched on yet. Ask the administrator to run the AI Studio code review migration.');
+    return unwrap({ data, error }) as AiStudioTaskReviews;
+  }
+  /** 20270414001600: the QA decision, the completion and the definition of done of a task; null before the migration (no sign-off section). */
+  async taskSignoff(id: string): Promise<AiStudioTaskSignoff | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_signoff', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async decideQa(id: string, i: AiStudioQaDecisionInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_qa_decide', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The QA decision is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async requestCompletion(id: string, i: AiStudioCompletionRequestInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_completion_request', { p_task: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  async decideCompletion(reviewId: string, i: AiStudioCompletionDecisionInput): Promise<AiStudioTaskSignoff> {
+    const { data, error } = await this.db.rpc('ai_studio_completion_decide', { p_review: reviewId, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
+    return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  /** 20270414001400: a task's test cases and results; null before the migration (the task window then shows no test section). */
+  async taskTests(id: string): Promise<AiStudioTaskTests | null> {
+    const { data, error } = await this.db.rpc('ai_studio_task_tests', { p_task: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTaskTests;
+  }
+  /** 20270414001400: the test templates; null before the migration */
+  async testTemplates(): Promise<AiStudioTestTemplates | null> {
+    const { data, error } = await this.db.rpc('ai_studio_test_templates');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioTestTemplates;
+  }
+  private async testing<T>(fn: string, args: Record<string, unknown>): Promise<T> {
+    const { data, error } = await this.db.rpc(fn, args);
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'Testing is not switched on yet. Ask the administrator to run the AI Studio test cases migration.');
+    return unwrap({ data, error }) as T;
+  }
+  addTestCase(id: string, i: AiStudioTestCaseAddInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_add', { p_task: id, p: i }); }
+  updateTestCase(caseId: string, i: AiStudioTestCaseUpdateInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_update', { p_case: caseId, p: i }); }
+  removeTestCase(caseId: string, reason: string | null) { return this.testing<AiStudioTaskTests>('ai_studio_test_case_remove', { p_case: caseId, p_reason: reason }); }
+  testCasesFromTemplate(id: string, templateId: string) { return this.testing<AiStudioTaskTests>('ai_studio_test_cases_from_template', { p_task: id, p_template: templateId }); }
+  testCasesFromCriteria(id: string) { return this.testing<AiStudioTaskTests>('ai_studio_test_cases_from_criteria', { p_task: id }); }
+  recordTestRun(id: string, i: AiStudioTestRunInput) { return this.testing<AiStudioTaskTests>('ai_studio_test_run_record', { p_task: id, p: i }); }
+  saveTestTemplate(templateId: string | null, i: AiStudioTestTemplateInput) { return this.testing<AiStudioTestTemplate>('ai_studio_test_template_save', { p_id: templateId, p: i }); }
+  saveWorkloadSettings(hoursPerDay: number) { return this.rpc<{ hoursPerDay: number }>('ai_studio_workload_settings_save', { p_hours: hoursPerDay }); }
   saveMilestone(target: { projectId: string } | { id: string }, i: AiStudioMilestoneInput) {
     return this.rpc<AiStudioMilestone>('ai_studio_milestone_save', { p: { ...i, ...target } });
   }

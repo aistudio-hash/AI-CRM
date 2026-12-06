@@ -362,3 +362,215 @@ API: `GET /ai-studio/projects/:id/plan`, `POST /ai-studio/projects/:id/milestone
 `POST /ai-studio/sprints/:sprintId/start`, `POST /ai-studio/sprints/:sprintId/close`, `GET` and `PATCH /ai-studio/tasks/:id/plan`. A change
 carries the version the screen loaded (`CONFLICT` otherwise). Tests: `supabase/tests/ai_studio_milestones_sprints_test.sql`,
 `ai_studio_plan.test.ts`, `ui_ai_studio_plan.test.mjs`, the "AI Studio Phase 4a" block of `api_integration.test.ts`.
+
+## The project board (AI Studio developer management, Phase 4b; migration 20270414001000)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.3, §11.1.
+
+* **Columns** over the task's development stage: Backlog · Assigned · In development (with Planning) · Code review · Testing · Release (Ready
+  for release and Deployed) · Done (the last 14 days). Cancelled tasks are not on the board. A task without a type is on the board in its
+  stage too; it has no moves (it keeps the progress form). The Backlog column also holds the items nobody has yet (Phase 4d, below).
+* **Who reads**: whoever sees the project (as the plan); anyone else gets "not found", another department "forbidden". **The cards** are the
+  tasks the reader may open (the task window's rule, so a reviewer on a task sees its card); the others are counted (*2 you cannot open*),
+  never named. The people offered as a filter are the assignees of those cards.
+* **Counts** are exact; a column shows 50 cards, newest change first, and *Show more* asks for 50 more (at most 500).
+* **Filters**: sprint (or *In no sprint*), person, task type, priority, blocked only, overdue only. The database checks them again (a sprint
+  of another project is refused).
+* **Moving a card** is the task window's move (`ai_studio_task_move`): each card carries the moves its reader may make now (`nextStages`); a
+  reviewer or QA person on a task, or a Team Lead at a stage that is the assignee's, has none. *Move to* on the card works on every screen and
+  by keyboard; on a wide screen a card can also be dragged to a column (native drag and drop, no library). A drop the reader may not make
+  changes nothing and says why. A move that needs a reason (sending back) asks for it first. Every move carries the version the board loaded
+  and a request key: a board that is stale gets the database's "someone changed this task" and reads itself again.
+* **Phone**: one column at a time (a column chooser), no sideways scroll; a wide screen shows the columns side by side, scrolling inside
+  the board.
+* **Screens**: *Board* on each project card (Project Management and the Team Lead's / Team Member's Projects), next to *Milestones and sprints*.
+  A card's title opens the task window. Before the migration is run the board says it is not switched on.
+
+API: `GET /ai-studio/projects/:id/board?sprint=&assignee=&type=&priority=&blocked=&overdue=&limits=TESTING:100` (read only; moves are
+`POST /ai-studio/tasks/:id/move`). Tests: `supabase/tests/ai_studio_board_test.sql`, `ai_studio_board.test.ts`, `ui_ai_studio_board.test.mjs`,
+the "AI Studio Phase 4b" block of `api_integration.test.ts`.
+
+## Workload and capacity (AI Studio developer management, Phase 4c; migration 20270414001100)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §11.3, §18.
+
+* **Who is listed** (decided by the database, plan §18): a Team Member themselves; a Team Lead themselves and their team's members (members
+  whose manager they are, in their team); the Managing Director and the Department Head every active Team Lead and Team Member of AI Studio.
+  The Managing Director and the Department Head appear themselves only when they have open tasks. Another department is refused.
+* **Open work** per person: open tasks (not completed, not cancelled), by stage, overdue, blocked (an open blocker), on hold, without a due
+  date, and the remaining estimate of all of it (estimate × (1 − progress)). The counts include every open task of the person, also tasks
+  another Team Lead gave them. **The next deadlines** (at most three, most urgent first) are only tasks the reader may open.
+* **The window**: from today, 7 days, 2 weeks (the default), 4 or 8 weeks (at most 9 weeks; the database checks it). The capacity counts
+  from today: the days gone are gone.
+* **Capacity** = the working days left in the window (`private.office_working_day`: Sundays and the office holidays are not), minus approved
+  leave (a half day counts half; a request not yet approved does not), × the hours of a working day (7 to start with; the Managing Director
+  changes it, 1 to 12 in half hours, audited as `AI_STUDIO_WORKLOAD_SETTINGS_CHANGED` with before and after).
+* **Effort due** = the remaining estimate of the open tasks due by the end of the window (overdue ones included). Tasks without an
+  estimate are counted and shown, never guessed: the effort is a range whose high end counts each of them at the average estimate.
+* **The load** is judged only when at least 70% of the tasks due carry an estimate: *Over capacity* (the estimated effort alone is more
+  than the capacity), *May be over* (it would be with the unestimated tasks at the average), *Fits*; otherwise *Not enough estimates*;
+  *Nothing due* when nothing is. Never from task counts.
+* **Screen**: the *Workload and capacity* card on AI Studio's Projects page (Project Management, and the Team Lead's and Team Member's
+  Projects), with the window chooser and, for the Managing Director, the hours of a working day. Before the migration the card is not shown.
+
+API: `GET /ai-studio/workload?from=YYYY-MM-DD&to=YYYY-MM-DD` (read only), `PATCH /ai-studio/workload/settings` `{ hoursPerDay }`
+(Managing Director). Tests: `supabase/tests/ai_studio_workload_test.sql`, `ai_studio_workload.test.ts`, `ui_ai_studio_workload.test.mjs`,
+the "AI Studio Phase 4c" block of `api_integration.test.ts`.
+
+## The backlog without an assignee (AI Studio developer management, Phase 4d; migration 20270414001200)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.2; the owner's decision D13 (a).
+
+* **What it is**: a task in the Backlog stage that nobody has yet. A task may be without an assignee **only in Backlog** (a check
+  constraint, and a trigger that refuses in words: "Assign the task before it leaves the backlog."; an assigned task can never be left
+  without one). It is an ordinary row of `ai_studio_tasks`: no second task list.
+* **Who adds** (`ai_studio_backlog_add`): the Managing Director, the Department Head, and a Team Lead on the project or the project's lead.
+  The project must be active. The same fields as a new task (type, priority, estimate, deadline, description, the structured fields) and
+  the same request key, so a double click or a retry adds one item. Nobody is told: nobody has it yet. History "Added to the backlog, not
+  assigned yet."; audit `AI_STUDIO_BACKLOG_ITEM_ADDED`.
+* **Who sees and changes an item nobody has**: the same people. **A Team Member does not see the backlog's unassigned items.** Every
+  assigned task keeps exactly the answer it had: the SQL test compares the old and the new bodies of `ai_studio_can_see_task`,
+  `ai_studio_can_edit_task` and `ai_studio_is_approver` over every person and task.
+* **Giving it to a person** (`ai_studio_backlog_assign`): with the rules of a new task, unchanged (who may give whom a task, cross-team,
+  on the project). It moves to Assigned; the history, audit (with `fromBacklog`) and notices are those of a new task. Giving an item
+  someone already has is a conflict; so is a stale screen (the version it loaded). Reassigning an item nobody has is refused: "Nobody has
+  this task yet. Give it from the backlog."
+* **Readers**: every list built on `private.ai_studio_task_row` shows the item as "Not assigned". Readers that join the assignee
+  themselves (global search, performance, weekly statistics, workload) leave it out: it is nobody's work yet.
+* **Screen**: on the project board, "+ Add to the backlog" in the Backlog column (for whom the database allows), "Not assigned" on the
+  card with "Give to…" (the people the database offers, from the same picker as a new task), and "Not assigned" in the person filter.
+  The task window offers "Give to…" instead of "Reassign" when nobody has the task.
+
+API: `POST /ai-studio/projects/:id/backlog` (201, or 200 with `duplicate` for the same request key), `POST /ai-studio/tasks/:id/assign`
+`{ assigneeId, expectedVersion? }`; `GET /ai-studio/projects/:id/board?assignee=NONE`. Before the migration both writes answer that the
+backlog is not switched on. Tests: `supabase/tests/ai_studio_backlog_test.sql`, `ai_studio_backlog.test.ts`, `ui_ai_studio_backlog.test.mjs`,
+the "AI Studio Phase 4d" block of `api_integration.test.ts`.
+
+## Code review in rounds (AI Studio developer management, Phase 5a; migration 20270414001300)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §15; the owner's decision D4.
+
+* **A round** (`ai_studio_task_reviews`, kind `CODE`): what the assignee submits for review:
+  * what was done (at least 10 characters);
+  * the repository link, branch, commit and up to 10 pull request links;
+  * the files and areas changed, the decisions made and the known limitations.
+  * The links are typed by a person and **never checked against GitHub**: the screen says "Entered by …, not verified". Nothing calls GitHub.
+* **Who submits:** only the assignee, for a task whose type needs code review (the type rules), from *In development* or *Code review*.
+  * From In development the task moves to Code review.
+  * A new round supersedes the earlier ones. They stay readable, marked as no longer counting; an earlier approval "no longer applies".
+  * A request key means a double click or a retry submits once.
+  * The reviewers on the task are told. With none, the person who gave the task and the assignee's Team Lead are told.
+* **Who decides:** a reviewer on the task (Phase 2c) or the task's approver (the people who decide its stages), never the assignee nor the person who submitted the round. Only the latest round can be decided, once; a trigger keeps a decided round and what was submitted unchanged.
+  * *Approved*: the task goes on to its next stage (Testing, or Ready for release). When the next stage is Done, it waits in Code review for its approver to complete it.
+  * *Changes requested* or *Rejected*: back to In development, with comments (at least 3 characters).
+  * The assignee is told. History kind `REVIEW`, audit `AI_STUDIO_REVIEW_SUBMITTED` / `AI_STUDIO_REVIEW_DECIDED`.
+* **The moves:** for a type that needs code review, the plain move into Code review and out of it to the next stage are replaced by the review.
+  * The approver keeps "Send back to development" from Code review.
+  * A task that was in Code review before the migration: the assignee submits its first round there.
+  * A type whose rule no longer needs review keeps the moves it had. Every other stage answers as before (the SQL test compares the old body over every task).
+  * On the board, a drop into or out of Code review says to open the task.
+* **Who reads:** whoever may open the task, the people on it included.
+* **Screen:** the *Code review* section of the task window: where the review stands, "Submit for code review" (or "Submit a new round") for the assignee, Approve / Request changes / Reject for the reviewer, and the rounds, newest first. Before the migration nothing is shown.
+
+API: `GET /ai-studio/tasks/:id/reviews`, `POST /ai-studio/tasks/:id/reviews` (201, or 200 with `duplicate`), `POST /ai-studio/reviews/:reviewId/decision`
+`{ decision, comments?, expectedVersion? }`. Before the migration the reads answer null and the writes say code review is not switched on.
+Tests: `supabase/tests/ai_studio_code_review_test.sql`, `ai_studio_code_review.test.ts`, `ui_ai_studio_review.test.mjs`, the "AI Studio Phase 5a"
+block of `api_integration.test.ts` (and the 2b block, whose feature now goes through the review).
+
+## Test cases, results and templates (AI Studio developer management, Phase 5b; migration 20270414001400)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16; the owner's decision D4 (no QA role: a QA reviewer is a person on the task).
+
+* **A test case** (`ai_studio_test_cases`): a title (3 to 200 characters), steps, the expected result and whether it is required. Where it came from
+  is kept: written by hand, from a template, or from the task's acceptance criteria. At most 100 cases a task; the same title twice is the same case
+  (a double click adds one).
+  * **Who writes the plan:** the assignee, the people who may edit the task, and its QA reviewer, while the task is open.
+  * A case that was run is **not rewritten**: it stays as it was tested; add a new case instead.
+  * **Removing** a case: one never run, by anyone who writes the plan. One that was run, only by the person who gave the task (or anyone who may edit
+    it) or the QA reviewer, with a reason. A removed case stays readable, with who removed it and why. Nothing is deleted.
+* **A result** (`ai_studio_test_runs`, append-only: a trigger refuses any change or delete): of a case or of a run of the whole task.
+  * In progress, Passed, Failed (says what failed), Blocked (says why), or Not applicable (a case only; a required case says why).
+  * The environment, the command and suite, the numbers of tests **as typed** (blank is unknown, never 0; passed and failed never add up to more than
+    the total), an excerpt of the output as pasted, notes and up to 5 links (http(s) only).
+  * **Who records:** the people working on the task (the assignee, the people on it, the QA reviewer).
+  * **Labelled by the database, never by the browser:** *Verified by QA* when the person who records it is the task's QA reviewer and not its
+    assignee; otherwise *Developer-submitted*. Nothing is checked against GitHub or CI.
+  * A case's result is its latest; every earlier result stays in its history. A request key means a retry records once.
+  * Failed or Blocked: a `TEST` row in the task's history, and the assignee is told (`AI_STUDIO_TEST_FAILED` / `AI_STUDIO_TEST_BLOCKED`) when someone
+    else recorded it. Audit `AI_STUDIO_TEST_RESULT_RECORDED`.
+* **Templates** (`ai_studio_test_templates`): the five lists of the brief are seeded (Feature, Bug fix, Database, Security, Infrastructure). Everyone
+  in AI Studio reads the ones in use; the Managing Director adds, changes and switches them off (a version number refuses a change made from a stale
+  screen). A change applies to the next plan; cases already added stay as they are. Audit `AI_STUDIO_TEST_TEMPLATE_SAVED`.
+* **Who reads:** whoever may open the task.
+* **Screens:** the *Tests* section of the task window (where the tests stand, the required cases still open, the cases with their latest result and
+  history, "Add a case", "From a template", "From the acceptance criteria", "Record a result", and the runs of the whole task); the *Test templates*
+  card on Projects. Before the migration nothing is shown.
+* **Not in this phase:** evidence files (5c); the QA decision, the completion approval and the definition of done that uses these results (5d).
+
+API: `GET /ai-studio/tasks/:id/tests`; `POST /ai-studio/tasks/:id/test-cases` (201, or 200 with `duplicate`), `…/test-cases/from-template`
+`{ templateId }`, `…/test-cases/from-criteria`; `PATCH /ai-studio/test-cases/:caseId`; `POST /ai-studio/test-cases/:caseId/remove` `{ reason? }`;
+`POST /ai-studio/tasks/:id/test-runs` (201, or 200 with `duplicate`); `GET` and `POST /ai-studio/test-templates`, `PATCH /ai-studio/test-templates/:templateId`.
+Before the migration the reads answer null and the writes say testing is not switched on.
+Tests: `supabase/tests/ai_studio_test_cases_test.sql`, `ai_studio_test_cases.test.ts`, `ui_ai_studio_tests.test.mjs`, the "AI Studio Phase 5b" block
+of `api_integration.test.ts`.
+
+## Evidence files of a test result (AI Studio developer management, Phase 5c; migration 20270414001500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16 ("Files").
+
+* **A file** (`ai_studio_test_evidence_files`) belongs to one recorded result (Phase 5b): a screenshot (PNG, JPEG, WebP) or a PDF, up to 5 MB,
+  at most 10 a result. A log is pasted into the result's output (5b), not attached: the server's content check refuses `text/plain` for every
+  upload today (see `docs/architecture/ARCHITECTURE_AUDIT.md` §5), and changing it would change the chat and ticket attachments too.
+* **Who adds:** only the person who recorded the result, while the task is open. Nobody adds files to someone else's result; the Team Lead and
+  the QA reviewer record their own result and attach to that. A file is only ever added: it is never replaced or deleted, like the result.
+* **Who reads:** whoever may open the task. Files are private (bucket `ai-studio-evidence`, no public address) and open through a link that works
+  for 2 minutes, issued only after the database allowed it.
+* **How a file is stored** (the same steps as the payment proofs): the database books the upload (it checks the person, the result, the type and
+  the size); the browser sends the file straight to storage with a signed, single-use link; the server then looks at the stored object (it
+  exists, its size, its first bytes match its type) before the database marks it ready (audit `AI_STUDIO_TEST_EVIDENCE_ADDED`). A refused or
+  abandoned upload is given up and its object removed. At most 10 uploads in progress a person an hour; one left pending for a day is given up.
+* **Screen:** under each result in the *Tests* section of the task window, its files (name, size, who added it, when) and, on the reader's own
+  results, "Add evidence". The database says which results the reader may add to (`canAddTo`). Before the migration no files are shown.
+
+API: `GET /ai-studio/tasks/:id/test-evidence` (`{ files, canAddTo }`), `POST /ai-studio/test-runs/:runId/evidence` `{ fileName, mimeType, sizeBytes }`
+(201, the signed upload), `POST /ai-studio/test-evidence/:fileId/complete`, `POST /ai-studio/test-evidence/:fileId/abort`,
+`GET /ai-studio/test-evidence/:fileId/url?action=view|download`. Before the migration the list answers null and the writes say evidence files are
+not switched on.
+Tests: `supabase/tests/ai_studio_test_evidence_test.sql`, `ai_studio_test_evidence.test.ts`, `ui_ai_studio_evidence.test.mjs`, the "AI Studio
+Phase 5c" block of `api_integration.test.ts`.
+
+## QA decision, completion and the definition of done (AI Studio developer management, Phase 5d; migration 20270414001600)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §16.4, §16.5, §9.2 (owner's decision D4: the Team Lead or the Managing Director
+approve; a per-task QA reviewer; no new role).
+
+* **The QA decision** (a QA round in `ai_studio_task_reviews`): while a typed task is in Testing, a QA reviewer on the task or its approver,
+  never its assignee, records *Approve QA*, *More testing* (it stays in Testing) or *Return to development* (with the failure details; the
+  approved code review round is marked as no longer applying). Approval needs at least one recorded result, every required test case's latest
+  result Passed or Not applicable, and every acceptance criterion ticked as met (the criteria are stored with the decision). Approved moves the
+  task on (Ready for release), or, when Done is next, it waits in Testing for the completion. When a task enters Testing (by a review, a move or
+  anything else) its QA reviewers are told.
+* **The completion**: at the task's last stage before Done, its assignee asks for it with the implementation summary (started from the latest
+  code review summary), whether the documentation was updated, and the known limitations ("none" is an answer). The task's approver (the Team
+  Lead who gave it, the assignee's Team Lead, the Department Head, an administrator; never the assignee nor the person who asked) approves it,
+  asks for changes (it stays) or returns it to development. For a type without QA the approver ticks the acceptance criteria. A type whose rule
+  needs no approver is completed by the request itself, under the same checks (the assignee then ticks the criteria). A newer request supersedes
+  the earlier one; a request made before the work went back to development cannot be approved.
+* **The definition of done** (`private.ai_studio_done_checks`), for the type's rules: the latest code review round approved since the work last
+  went (back) into development; every required test case passed or not applicable; QA approved since then; deployed (Phase 6 adds "verified"
+  through the release records); the acceptance criteria all met; the summary, the documentation answer and the limitations given. Approval is
+  refused with the list of what is missing. The approver and the time are stored on the round; the history keeps the checks that held.
+* **Moves**: Done is never a plain move of a typed task, and Testing is left through the QA decision (the approver keeps "send back to
+  development"); every other move is as before. The progress form no longer completes a typed task. A task without a type is unchanged.
+* **Screen**: the *Sign-off* section of the task window: where it stands, the definition of done item by item, the QA form, the completion
+  form or the approver's form (whichever the database allows the reader), and the QA decisions and completion requests. The board says that a
+  card dropped on Done or out of Testing is completed or passed in the task window.
+
+API: `GET /ai-studio/tasks/:id/signoff`, `POST /ai-studio/tasks/:id/qa-decision` `{ decision, comments?, criteria?: boolean[], expectedVersion?,
+clientRequestId? }` (201; 200 for the same request again), `POST /ai-studio/tasks/:id/completion` `{ summary, documentationUpdated, limitations,
+criteria?, expectedVersion?, clientRequestId? }` (201; 200 again), `POST /ai-studio/completions/:reviewId/decision` `{ decision, comments?,
+criteria?, expectedVersion? }`. Before the migration the reader answers null (no section) and the writes say the sign-off is not switched on.
+Audit: `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMPLETION_DECIDED`, `AI_STUDIO_TASK_COMPLETED`. Notices:
+`AI_STUDIO_QA_REQUESTED`, `AI_STUDIO_QA_DECIDED`, `AI_STUDIO_COMPLETION_REQUESTED`, `AI_STUDIO_COMPLETION_DECIDED`.
+Tests: `supabase/tests/ai_studio_signoff_test.sql`, `ai_studio_signoff.test.ts`, `ui_ai_studio_signoff.test.mjs`, the "AI Studio Phase 5d" block of
+`api_integration.test.ts` (and the Phase 2b block, which now passes Testing and Done through the sign-off).
