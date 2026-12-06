@@ -55,9 +55,17 @@ const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelec
 // something that must appear on a screen nobody touched (no reload): the live update
 const live = async (p, fn, m, t = 25000, arg) => { current = p; await p.waitForFunction(fn, arg, { timeout: t }).catch(() => fail(`not live: ${m}`)); };
 const text = p => p.evaluate(() => document.body.innerText);
+// the new menus: "Daily reports" is its own entry, or the Daily reports tab of "Reports and income" (Sales and Department Heads);
+// the side menu only (the phone tab bar is a second navigation)
+const sideNav = p => p.locator('nav:not([aria-label="Quick navigation"]) button');
 const openReports = async p => {
   current = p;
-  await p.locator('nav button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/ }).first().click();
+  const entry = sideNav(p).filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/i }).first();
+  if (await entry.count()) await entry.click();
+  else {
+    await sideNav(p).filter({ hasText: /^\s*Reports and income(\s*\d+)?\s*$/ }).first().click();
+    await p.getByRole('tablist', { name: 'Reports and income sections' }).getByRole('tab', { name: /^Daily reports/ }).click();
+  }
   await wait(p, '[data-testid="reports-workspace"]', 'the Reports page did not open');
 };
 const tab = (p, name) => p.getByRole('tab', { name });
