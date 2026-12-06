@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DevBug, DevBugAccess, DevBugList, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
+import type { BugDuplicateInput, BugTriageInput } from '../../shared/validation.js';
 import { unwrap } from './base.js';
+
+const TICKET_DETAILS = ['projectId', 'module', 'affectedUrl', 'expectedBehaviour', 'actualBehaviour', 'businessImpact', 'device', 'browser', 'os', 'environment', 'extraNotes'] as const;
 
 /** Bugs for the Developers team (20270122000300): every call is a database function that checks the caller (reporter or developer). */
 export class BugRepository {
@@ -11,10 +14,26 @@ export class BugRepository {
   access() { return this.rpc<DevBugAccess>('bug_access'); }
   // an issue to the Developer Team with its category, priority and the affected department / employee (20270128000200)
   submit(i: { title: string; description: string; steps?: string | null; attachmentIds: string[]; clientRequestId: string; category: string; priority: string;
-    affectedDepartmentId?: string | null; affectedEmployeeId?: string | null }) {
+    affectedDepartmentId?: string | null; affectedEmployeeId?: string | null } & Partial<Record<(typeof TICKET_DETAILS)[number], string | null>>) {
+    // 20270414000600: the optional details, sent only when given (a database without that migration ignores keys it does not read)
+    const details = Object.fromEntries(TICKET_DETAILS.filter(k => i[k] != null).map(k => [k, i[k]]));
     return this.rpc<DevBug>('bug_report', { p: {
       title: i.title, description: i.description, steps: i.steps ?? null, attachmentIds: i.attachmentIds, clientRequestId: i.clientRequestId, category: i.category,
-      priority: i.priority, affectedDepartmentId: i.affectedDepartmentId ?? null, affectedEmployeeId: i.affectedEmployeeId ?? null } });
+      priority: i.priority, affectedDepartmentId: i.affectedDepartmentId ?? null, affectedEmployeeId: i.affectedEmployeeId ?? null, ...details } });
+  }
+  /** 20270414000600: the applications a ticket may be about; null before that migration is run (the form then hides the details) */
+  async projects(): Promise<DevBugProject[] | null> {
+    const { data, error } = await this.db.rpc('bug_projects');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as DevBugProject[];
+  }
+  /** 20270414000600: triage and duplicates (the developer team's lead) */
+  triage(id: string, i: BugTriageInput) {
+    const { expectedVersion, ...p } = i;
+    return this.rpc<DevBug>('bug_triage', { p_id: id, p, p_expected_version: expectedVersion ?? null });
+  }
+  markDuplicate(id: string, i: BugDuplicateInput) {
+    return this.rpc<DevBug>('bug_mark_duplicate', { p_id: id, p_original: i.original, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
   }
   mine(q: { status?: string; search?: string } = {}) { return this.rpc<DevBugRow[]>('bug_my_list', { p_status: q.status ?? null, p_search: q.search || null }); }
   followUp(id: string, message: string, attachmentIds: string[]) { return this.rpc<DevBug>('bug_my_follow_up', { p_id: id, p_message: message, p_attachments: attachmentIds }); }

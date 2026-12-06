@@ -1,6 +1,6 @@
-import type { DevBug, DevBugAccess, DevBugList, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
+import type { DevBug, DevBugAccess, DevBugList, DevBugProject, DevBugRow, DevTeamMember } from '../../shared/contracts.js';
 import {
-  bugAssignSchema, bugCommentSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
+  bugAssignSchema, bugCommentSchema, bugDuplicateSchema, bugTriageSchema, bugFollowUpSchema, bugListQuerySchema, bugMyListQuerySchema, bugProgressUpdateSchema, bugReplySchema, bugStatusSchema, bugSubmitSchema, devTeamSetSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { BugRepository } from '../repositories/BugRepository.js';
@@ -34,6 +34,10 @@ export class BugService {
   addUpdate(id: string, body: unknown): Promise<DevBug> { return this.repo.addUpdate(parse(uuidSchema, id), parse(bugProgressUpdateSchema, body)); }
   comment(id: string, body: unknown): Promise<DevBug> { return this.repo.comment(parse(uuidSchema, id), parse(bugCommentSchema, body).note); }
   team(): Promise<DevTeamMember[]> { return this.repo.team(); }
+  /** 20270414000600 */
+  projects(): Promise<DevBugProject[] | null> { return this.repo.projects(); }
+  triage(id: string, body: unknown): Promise<DevBug> { return this.repo.triage(parse(uuidSchema, id), parse(bugTriageSchema, body)); }
+  markDuplicate(id: string, body: unknown): Promise<DevBug> { return this.repo.markDuplicate(parse(uuidSchema, id), parse(bugDuplicateSchema, body)); }
   setTeam(body: unknown): Promise<DevTeamMember[]> {
     const i = parse(devTeamSetSchema, body);
     return this.repo.setTeam(i.profileId, i.member, i.lead);

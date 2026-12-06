@@ -810,8 +810,9 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 2a | `ai_studio_task_keys` | project columns + `PLANNING`; task columns of §8.2 except stage; key back-fill; `task_assign` / `task_edit` / `task_get` / `tasks_page` / search redefined; `client_request_id` |
 | 2b | `ai_studio_dev_stages` | `dev_stage`, `CANCELLED`, `ai_studio_task_type_rules`, `ai_studio_task_move`, `ai_studio_task_reassign`, history columns and kinds; perf / report functions skip CANCELLED |
 | 2c | `ai_studio_task_structure` | `ai_studio_task_people`, `ai_studio_task_links`, `ai_studio_task_checklist`, `ai_studio_task_blockers`, `parent_task_id` |
-| 3a | `dev_bug_ticketing` | ticket columns, categories, `DUPLICATE`, transitions, triage, `dev_bug_task_links`, D8 / D9 rules |
-| 3b | `dev_bug_sla` | `dev_bug_sla_settings`, `private.dev_bug_sla`, `dev_bug_sla_run` |
+| 3a | `dev_ticket_triage` (`20270414000600`, done) | ticket columns, categories, `DUPLICATE`, reopening by the lead only, triage, duplicate of |
+| 3b | `dev_bug_task_links` | `dev_bug_task_links`, a task from a ticket, "Work scheduled" for the reporter |
+| 3c | `dev_bug_sla` | `dev_bug_sla_settings`, `private.dev_bug_sla`, `dev_bug_sla_run` |
 | 4 | `ai_studio_board_sprints` | `ai_studio_milestones`, `ai_studio_sprints`, `milestone_id` / `sprint_id`, `ai_studio_board`, workload / capacity, backlog without assignee (D13) |
 | 5 | `ai_studio_reviews_qa` | `ai_studio_task_reviews`, `ai_studio_test_cases`, `ai_studio_test_runs`, `ai_studio_test_templates`, evidence bucket + files table, definition-of-done gate |
 | 6 | `ai_studio_releases` | releases, items, events |
@@ -960,8 +961,9 @@ what needs the missing function, `isMissingFunction`).
 | 2b | stages, type rules, move / reassign / cancel, richer progress updates | D2, D3, D14 |
 | 2c | people on a task, checklist, blockers, notes | D4 |
 | 2d | dependencies between tasks, subtasks | – |
-| 3a | ticket fields, categories, triage, duplicate, ticket ↔ task links, D8 / D9 access | D8, D9, D10, D11 |
-| 3b | SLA settings, measurement, escalation run | D6 |
+| 3a | ticket fields, categories, triage, duplicate, reopening (done; D8 and D9 need no change: the Managing Director still has no access, `SECURITY` is seen by every developer) | D8, D9, D10, D11 |
+| 3b | ticket ↔ task links, a task from a ticket | D8 |
+| 3c | SLA settings, measurement, escalation run | D6 |
 | 4 | milestones, sprints, board, workload and capacity, backlog without assignee | D13 |
 | 5 | reviews, test cases / runs / templates, evidence files, QA and completion gate | D4 |
 | 6 | releases | D5 |
@@ -1007,7 +1009,8 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | 2026-12-06 | 2b | Development stage beside the status (`dev_stage`, kept in step with the status by one trigger both ways), rules per task type (`ai_studio_task_type_rules`, D3; the Managing Director changes them), `ai_studio_task_move` (assignee hands on, approver moves on / sends back / completes / reopens with a reason; row lock, version, request key), `ai_studio_task_reassign` (reason, the rules of giving a task), history kinds and `stage_from` / `stage_to`, `reopen_count`. Migration `20270414000300_ai_studio_dev_stages.sql`; tests `ai_studio_dev_stages_test.sql`, `ai_studio_dev_stages.test.ts`, API block "AI Studio Phase 2b". Deferred: `CANCELLED` (Phase 8, which redefines the status readers: every one must learn it), richer progress updates (2c) | `claude/ai-studio-2b-stages` |
 | 2026-12-06 | 2c | People on a task (`ai_studio_task_people`: contributor, code reviewer, QA reviewer under the rules of giving a task; D4 separation), checklist (`ai_studio_task_checklist`), blockers (`ai_studio_task_blockers`, a repeated raise is one blocker), notes from the people on a task (`CONTRIBUTION`, request key); *Helping on* in My Tasks; `blocked` on task rows. The lists keep `ai_studio_can_see_task`. Migration `20270414000400_ai_studio_task_work.sql`; tests `ai_studio_task_work_test.sql`, `ai_studio_task_work.test.ts`, API block "AI Studio Phase 2c". `CANCELLED` moved to Phase 8 (it must change every status reader, which Phase 8 redefines anyway). Split: dependencies and subtasks are Phase 2d | `claude/ai-studio-2c-task-work` |
 | 2026-12-06 | 2d | Dependencies between tasks (`ai_studio_task_links`: depends on, relates to, duplicate of; a circle is refused under an advisory lock), the assignees of waiting tasks told when the task they wait for is completed (trigger, once per pair), subtasks (`parent_task_id`, one level, same project, at most 50; `ai_studio_subtask_create` reuses `ai_studio_task_create`), the window's parent / subtasks / links (only tasks the caller may open; the others counted). Migration `20270414000500_ai_studio_task_links.sql`; tests `ai_studio_task_links_test.sql`, `ai_studio_task_links.test.ts`, API block "AI Studio Phase 2d" | `claude/ai-studio-2d-links` |
+| 2026-12-06 | 3a | Tickets: five more categories; optional details on Raise an Issue (application, module, page, expected / actual, effect on work, where, device / browser / system started from the browser); the developer-team lead's triage (category, priority, application, module, effect; on the loaded version; `TRIAGED` event and audit) and "duplicate of" (by reference, always the original; the reporter reads its reference and status); To triage (oldest first) and Duplicates lists; Closed / Rejected / Duplicate reopened by the lead only, every reopening counted (`reopen_count`). Not done from §12.1: the page address is not pre-filled (the form does not know the page the person came from), and phones keep the existing file picker. Migration `20270414000600_dev_ticket_triage.sql`; tests `dev_ticket_triage_test.sql`, `dev_ticket_triage.test.ts`, API block "Developer tickets Phase 3a" | `claude/ai-studio-3a-ticket-triage` |
 
-**Current state.** Phases 0, 1a, 1b, 2a, 2b, 2c and 2d are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
-Phase 3a (ticket fields, triage, ticket ↔ task links; D8 to D11) from `claude/ai-studio-2d-links`. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
+**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d and 3a are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
+Phase 3b (ticket ↔ task links, a task from a ticket; D8) from `claude/ai-studio-3a-ticket-triage`, then 3c (SLA, D6). `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
 Open from 1b: rewrite the daily-report half of `supabase/tests/e2e/ai-studio.e2e.mjs` for the consolidated report form (AS-08).

@@ -3785,27 +3785,59 @@ export const DEV_ISSUE_CATEGORY_LABELS: Record<(typeof DEV_ISSUE_CATEGORIES)[num
   BUG: 'Bug / error', FEATURE_REQUEST: 'Feature request', ACCESS_LOGIN: 'Access / login', DATA_ISSUE: 'Wrong or missing data', PERFORMANCE: 'Slow / performance', OTHER: 'Other'
 };
 export const DEV_ISSUE_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
+// AI Studio developer management, Phase 3a (20270414000600): five more categories for the reporter's form and triage (HR's escalation keeps
+// DEV_ISSUE_CATEGORIES), and the ticket's optional details. Security is a category like any other: the whole developer team sees it (D9).
+export const DEV_TICKET_CATEGORIES = [...DEV_ISSUE_CATEGORIES, 'SECURITY', 'INFRASTRUCTURE', 'UI_UX', 'TECH_ASSISTANCE', 'INTEGRATION'] as const;
+export const DEV_TICKET_CATEGORY_LABELS: Record<(typeof DEV_TICKET_CATEGORIES)[number], string> = {
+  ...DEV_ISSUE_CATEGORY_LABELS, SECURITY: 'Security', INFRASTRUCTURE: 'Server / infrastructure', UI_UX: 'Screen / design (UI / UX)',
+  TECH_ASSISTANCE: 'Technical help', INTEGRATION: 'Integration with another system'
+};
+export const DEV_BUG_BUSINESS_IMPACTS = ['BLOCKS_WORK', 'SLOWS_WORK', 'MINOR', 'COSMETIC'] as const;
+export const DEV_BUG_BUSINESS_IMPACT_LABELS: Record<(typeof DEV_BUG_BUSINESS_IMPACTS)[number], string> = {
+  BLOCKS_WORK: 'I cannot do my work', SLOWS_WORK: 'It slows my work down', MINOR: 'Minor: I can work around it', COSMETIC: 'Only how it looks'
+};
+export const DEV_BUG_ENVIRONMENTS = ['PRODUCTION', 'TESTING', 'OTHER'] as const;
+export const DEV_BUG_ENVIRONMENT_LABELS: Record<(typeof DEV_BUG_ENVIRONMENTS)[number], string> = {
+  PRODUCTION: 'The live CRM', TESTING: 'The testing site', OTHER: 'Somewhere else'
+};
+const devTicketOpt = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? null : v), z.string().trim().max(max, `${label} can have at most ${max} characters.`).nullable().optional());
+const devTicketDetailsShape = {
+  projectId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+  module: devTicketOpt(120, 'The module'),
+  affectedUrl: devTicketOpt(500, 'The page address'),
+  expectedBehaviour: devTicketOpt(3000, 'What you expected'),
+  actualBehaviour: devTicketOpt(3000, 'What happened'),
+  businessImpact: z.preprocess(v => (v === '' ? null : v), z.enum(DEV_BUG_BUSINESS_IMPACTS, { errorMap: () => ({ message: 'Choose how it affects your work.' }) }).nullable().optional()),
+  device: devTicketOpt(120, 'The device'),
+  browser: devTicketOpt(120, 'The browser'),
+  os: devTicketOpt(120, 'The operating system'),
+  environment: z.preprocess(v => (v === '' ? null : v), z.enum(DEV_BUG_ENVIRONMENTS, { errorMap: () => ({ message: 'Choose where it happened.' }) }).nullable().optional()),
+  extraNotes: devTicketOpt(3000, 'The extra notes')
+};
 export const bugSubmitSchema = z.object({
   title: trimmed(200).min(3, 'Give the issue a title (at least 3 characters).'),
   description: trimmed(5000).min(10, 'Describe the issue (at least 10 characters).'),
   steps: optionalText(5000),
   attachmentIds: z.array(uuidSchema).max(5, 'Attach at most 5 files.').default([]),
   clientRequestId: z.string().trim().min(8).max(80),
-  category: z.enum(DEV_ISSUE_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
+  /** the first six (20270128000200), and the five of Phase 3a (20270414000600; a database without it refuses them) */
+  category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }).default('BUG'),
   priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }).default('MEDIUM'),
   /** optional context (HR's reports): which department / employee the problem affects */
   affectedDepartmentId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
-  affectedEmployeeId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional())
+  affectedEmployeeId: z.preprocess(v => (v === '' ? null : v), uuidSchema.nullable().optional()),
+  ...devTicketDetailsShape
 }).strict();
 export const bugListQuerySchema = z.object({
-  status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE']).optional(),
+  status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE', 'DUPLICATE', 'UNTRIAGED']).optional(),
   assignee: z.union([z.enum(['ME', 'UNASSIGNED', 'CONTRIBUTED']), uuidSchema]).optional(),
   search: trimmed(120).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(50)
 }).strict();
 /** GET /bugs/mine: the reporter's own issues to the Developer Team (OPEN: still being worked on, DONE: resolved, rejected or closed) */
-export const bugMyListQuerySchema = z.object({ status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE']).optional(), search: trimmed(120).optional() }).strict();
+export const bugMyListQuerySchema = z.object({ status: z.enum([...DEV_BUG_STATUSES, 'OPEN', 'DONE', 'DUPLICATE']).optional(), search: trimmed(120).optional() }).strict();
 /** the reporter answers the developers */
 export const bugFollowUpSchema = z.object({
   message: trimmed(3000).min(2, 'Write your message.'),
@@ -3839,6 +3871,22 @@ export const bugProgressUpdateSchema = z.object({
   .refine(v => !['RESOLVED', 'REJECTED'].includes(v.status ?? '') || ((v.notes ?? v.work).trim().length >= 5),
     { message: 'Write the resolution note or the reason (at least 5 characters). The employee will read it.', path: ['notes'] });
 export const devTeamSetSchema = z.object({ profileId: uuidSchema, member: z.boolean(), lead: z.boolean().optional() }).strict();
+/** POST /bugs/:id/triage (Phase 3a, the developer team's lead): the category, priority, application, module and impact, on the version the screen loaded */
+export const bugTriageSchema = z.object({
+  category: z.enum(DEV_TICKET_CATEGORIES, { errorMap: () => ({ message: 'Choose a category.' }) }),
+  priority: z.enum(DEV_ISSUE_PRIORITIES, { errorMap: () => ({ message: 'Choose a priority.' }) }),
+  projectId: devTicketDetailsShape.projectId,
+  module: devTicketDetailsShape.module,
+  businessImpact: devTicketDetailsShape.businessImpact,
+  note: optionalText(1000),
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type BugTriageInput = z.infer<typeof bugTriageSchema>;
+/** a ticket's reference (BUG-2026-00031) or id */
+export const bugRefSchema = z.string().trim().regex(/^(BUG-\d{4}-\d{1,9}|[0-9a-fA-F-]{36})$/i, 'Enter a ticket reference such as BUG-2026-00031.');
+/** POST /bugs/:id/duplicate (Phase 3a, the lead): the original ticket and an optional note the reporter reads */
+export const bugDuplicateSchema = z.object({ original: bugRefSchema, note: optionalText(1000), expectedVersion: z.coerce.number().int().min(1).optional() }).strict();
+export type BugDuplicateInput = z.infer<typeof bugDuplicateSchema>;
 
 // ---------------------------------------------------------------------------
 // Post-meeting summaries and the CEO's Meeting Decisions (migration 20270124000200). The database checks every rule again.
