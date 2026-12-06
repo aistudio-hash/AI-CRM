@@ -16385,6 +16385,35 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------- Crocodial Demo Ready -> Business Associate (20270413000100)
+{
+  console.log('--- Crocodial Demo Ready hand-over: settings and who may change them');
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APIDR'`);
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API Demo Ready', 'CROCODIAL_TOKEN_APIDR', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  try {
+    let r = await api('sa', 'GET', `/crocodial/connections/${conn}/demo-ready`);
+    check(r.status === 200 && r.json.data.mode === 'OFF' && Array.isArray(r.json.data.recent) && Array.isArray(r.json.data.statusesSeen), 'demo ready API: an account starts switched off', r);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'GET', `/crocodial/connections/${conn}/demo-ready`);
+      check(r.status === 403, `demo ready API: ${who} may not read it`, r);
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'] });
+      check(r.status === 403, `demo ready API: ${who} may not change it`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'ON', statuses: [] });
+    check(r.status === 422, 'demo ready API: On needs a status', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'], extra: 1 });
+    check(r.status === 422, 'demo ready API: unknown fields are refused', r);
+    r = await api('sa', 'GET', '/crocodial/connections/not-an-id/demo-ready');
+    check(r.status === 422, 'demo ready API: the account id is checked', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: [' Demo Ready ', 'Ready For Demo'] });
+    check(r.status === 200 && r.json.data.mode === 'PREVIEW' && JSON.stringify(r.json.data.statuses) === '["demo ready","ready for demo"]' && r.json.data.activatedAt,
+      'demo ready API: the Super Admin switches Preview on with the statuses', r);
+    check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_DEMO_READY_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'demo ready API: the change is audited');
+  } finally {
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // AI Studio Phase 1a audit fixes (migration 20270411000100): the quick bug status change checks the version; a comment bumps it; the reporter's
 // list has no developer names.

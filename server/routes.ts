@@ -572,6 +572,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileNow, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/lead-import', handler: crocodial.leadImportSet, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/status-mappings', handler: crocodial.statusMappingSet, options: S },
+  // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
+  { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },

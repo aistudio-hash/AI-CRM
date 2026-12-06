@@ -1,6 +1,6 @@
 import type { CrocodialCallsPage, CrocodialFilterOption } from '../../shared/contracts.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision } from '../../shared/contracts.js';
+import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The Crocodial integration's database functions, called with the signed-in user's own login (the database decides who may do what). */
@@ -84,6 +84,9 @@ export class CrocodialRepository {
   statusMappingTagSet(connectionId: string, status: string, tagId: string | null, ignore: boolean) {
     return this.rpc<CrocodialStatusMappingResult>('croc_status_mapping_tag_set', { p_connection: connectionId, p_status: status, p_tag: tagId, p_ignore: ignore });
   }
+  // Demo Ready -> Business Associate (20270413000100): the account's managers only, checked by each function
+  demoReady(connectionId: string) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_get', { p_connection: connectionId }); }
+  demoReadySet(connectionId: string, mode: string, statuses: string[]) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_set', { p_connection: connectionId, p_mode: mode, p_statuses: statuses }); }
   teamLeads(departmentId: string | null, teamId: string | null) { return this.rpc<CrocodialTeamLeads>('croc_team_leads', { p_department: departmentId, p_team: teamId }); }
   leadActivity(customerId: string) { return this.rpc<CrocodialLeadActivity>('croc_lead_activity', { p_customer: customerId }); }
   /** Checks the caller (Super Admin), the connection is on, and the 5-minute limit; records the request. */
