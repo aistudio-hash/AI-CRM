@@ -807,7 +807,7 @@ Managing Director's workspace, the Department Head's, Team Lead's and Team Membe
 * **A cancelled task's sections** (code review, tests and evidence, sign-off, plan) show what was done and offer no button; before, they
   offered buttons the database then refused. Nothing changed in the database.
 
-## Who sees which task, worked out once per call (AI Studio developer management, Phase 11b; migration 20270414003100)
+## Who sees which task, worked out once per call (AI Studio developer management, Phase 11b; migration 20270415003100)
 
 The task lists (My Tasks, ongoing, Team tasks), the overview, the project list and AI Studio's part of global search used to check
 `private.ai_studio_can_see_task` row by row. At 50,000 tasks that took up to 15 seconds for a Team Lead (register entry AS-14).

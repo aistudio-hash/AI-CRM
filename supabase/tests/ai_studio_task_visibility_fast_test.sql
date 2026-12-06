@@ -1,5 +1,5 @@
 -- =============================================================================
--- AI Studio at scale (AS-14, migration 20270414003100): who may see a task is worked out once per call, and the answers are exactly as before.
+-- AI Studio at scale (AS-14, migration 20270415003100): who may see a task is worked out once per call, and the answers are exactly as before.
 -- The previous bodies of public.ai_studio_tasks_page, private.search_ai_studio, public.ai_studio_overview and public.ai_studio_projects_list
 -- are kept below as test.old_*; they ask private.ai_studio_can_see_task row by row, so the comparison also fails if that rule later changes
 -- in a way the new functions do not follow (DATABASE_GUIDE.md §6).
@@ -14,8 +14,8 @@
 \echo '--- AI Studio AS-14: task visibility worked out once per call, the same answers'
 reset role;
 select set_config('request.jwt.claims', '', false);
-\i supabase/migrations/20270414003100_ai_studio_task_visibility_fast.sql
-\i supabase/migrations/20270414003100_ai_studio_task_visibility_fast.sql
+\i supabase/migrations/20270415003100_ai_studio_task_visibility_fast.sql
+\i supabase/migrations/20270415003100_ai_studio_task_visibility_fast.sql
 
 -- the previous body of public.ai_studio_tasks_page, unchanged but for its name
 CREATE OR REPLACE FUNCTION test.old_ai_studio_tasks_page(p_scope text DEFAULT 'mine'::text, p_project uuid DEFAULT NULL::uuid, p_status text DEFAULT NULL::text, p_assignee uuid DEFAULT NULL::uuid, p_page integer DEFAULT 1, p_page_size integer DEFAULT 25, p_kind text DEFAULT NULL::text)

@@ -17,9 +17,9 @@
 --  - The members a Team Lead directly leads: private.direct_lead_of(m) can only be the caller when m.manager_id is the caller or empty
 --    (with a manager it answers that manager or nothing), so only those members are asked.
 --  - The backlog projects: private.ai_studio_backlog_lead's own test (on the project, or its lead), for every project once.
--- Redefined, each a copy of its latest definition with only the lines marked 20270414003100 changed:
---   public.ai_studio_tasks_page (20270414002300), private.search_ai_studio (20270221000100), public.ai_studio_overview (20270414002300),
---   public.ai_studio_projects_list (20270414002300).
+-- Redefined, each a copy of its latest definition with only the lines marked 20270415003100 changed:
+--   public.ai_studio_tasks_page (20270415002300), private.search_ai_studio (20270221000100), public.ai_studio_overview (20270415002300),
+--   public.ai_studio_projects_list (20270415002300).
 -- The old bodies are kept in supabase/tests/ai_studio_task_visibility_fast_test.sql and compared for every AI Studio person.
 -- Safe to run twice. No data is changed. Rollback: run the four definitions named above again, then drop private.ai_studio_task_scope().
 
@@ -50,11 +50,11 @@ declare
   v_page integer := greatest(coalesce(p_page, 1), 1);
   v_total bigint;
   v_items jsonb;
-  v_vis_role text;     -- 20270414003100: private.ai_studio_can_see_task's rule, worked out once
+  v_vis_role text;     -- 20270415003100: private.ai_studio_can_see_task's rule, worked out once
   v_vis_team uuid[];
   v_vis_backlog uuid[];
 begin
-  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270414003100
+  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270415003100
   if p_scope not in ('mine', 'ongoing', 'team') then raise exception 'VALIDATION_ERROR: Unknown task list.' using errcode = 'P0001'; end if;
   if p_status is not null and p_status not in ('ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED', 'OPEN', 'OVERDUE') then raise exception 'VALIDATION_ERROR: Unknown task status.' using errcode = 'P0001'; end if;
   if p_kind is not null and p_kind not in ('STANDARD', 'CROSS_TEAM') then raise exception 'VALIDATION_ERROR: Unknown assignment type.' using errcode = 'P0001'; end if;
@@ -92,14 +92,14 @@ declare
   v_tasks jsonb;
   v_projects jsonb;
   v_reports jsonb;
-  v_vis_role text;     -- 20270414003100: private.ai_studio_can_see_task's rule, worked out once
+  v_vis_role text;     -- 20270415003100: private.ai_studio_can_see_task's rule, worked out once
   v_vis_team uuid[];
   v_vis_backlog uuid[];
 begin
   if v_me is null or v_role is null then
     return jsonb_build_object('tasks', '[]'::jsonb, 'projects', '[]'::jsonb, 'reports', '[]'::jsonb);
   end if;
-  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270414003100
+  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270415003100
   select coalesce(jsonb_agg(x order by (x ->> 'score')::int desc, x ->> 'title') filter (where (x ->> 'score')::int > 0), '[]'::jsonb) into v_tasks
     from (select jsonb_build_object('type', 'ai_studio_task', 'id', t.id, 'title', t.title,
                    'subtitle', concat_ws(' · ', pr.name, a.full_name, case when t.assignment_type = 'CROSS_TEAM' then 'Cross-team' end),
@@ -152,11 +152,11 @@ declare
   v_dept uuid := private.ai_studio_department();
   v_today date := private.ai_studio_today();
   v_out jsonb := jsonb_build_object('role', v_role, 'today', v_today);
-  v_vis_role text;     -- 20270414003100: private.ai_studio_can_see_task's rule, worked out once
+  v_vis_role text;     -- 20270415003100: private.ai_studio_can_see_task's rule, worked out once
   v_vis_team uuid[];
   v_vis_backlog uuid[];
 begin
-  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270414003100
+  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270415003100
   -- my own work (a Team Lead and a Team Member)
   if v_role in ('LEAD', 'MEMBER') then
     v_out := v_out || jsonb_build_object(
@@ -234,11 +234,11 @@ AS $function$
 declare
   v_role text := private.ai_studio_require(array['ADMIN', 'HEAD', 'LEAD', 'MEMBER']);
   v_me uuid := auth.uid();
-  v_vis_role text;     -- 20270414003100: private.ai_studio_can_see_task's rule, worked out once
+  v_vis_role text;     -- 20270415003100: private.ai_studio_can_see_task's rule, worked out once
   v_vis_team uuid[];
   v_vis_backlog uuid[];
 begin
-  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270414003100
+  select s.role, s.team, s.backlog into v_vis_role, v_vis_team, v_vis_backlog from private.ai_studio_task_scope() s;   -- 20270415003100
   return coalesce((
     select jsonb_agg(jsonb_build_object(
       'id', pr.id, 'name', pr.name, 'description', pr.description, 'status', pr.status, 'createdAt', pr.created_at, 'deadlineAt', pr.deadline_at,

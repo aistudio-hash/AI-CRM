@@ -230,7 +230,7 @@ for the Team Lead: `private.search_ai_studio` (tasks, projects, reports; `202702
 fix is the set rewrite of §6 (same answers, compared with the old bodies in a test); register entry AS-14 in `ARCHITECTURE_AUDIT.md` §5.
 Not measured: the live system (the department has three developers today, so none of this is felt yet).
 
-**After AS-14** (`20270414003100`, Phase 11b). The visibility rule is worked out once per call. Measured on a fresh scratch database (every
+**After AS-14** (`20270415003100`, Phase 11b). The visibility rule is worked out once per call. Measured on a fresh scratch database (every
 migration in date order, then the same seed: the database above had older bodies of some functions left by re-run SQL tests, L-30), before
 and after the migration, best of three, milliseconds:
 
