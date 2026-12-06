@@ -144,7 +144,7 @@ const setTemp = async (label) => {
   await tcPage.getByRole('button', { name: 'Save changes' }).click();
   await tcPage.getByRole('dialog').waitFor({ state: 'detached', timeout: 15000 });
 };
-await setTemp('Warm');
+await setTemp('Mediocre');   // the Warm temperature is labelled Mediocre
 await waitRow(baPage, 'QA Hot Lead', 'Mediocre').catch(() => fail('Hot -> Mediocre did not reach the Business Associate without a refresh'));
 ok('Hot -> Mediocre shows on the Business Associate\'s dashboard, live');
 await setTemp('Hot');
