@@ -94,7 +94,7 @@ Do not repeat these without new evidence. The reasoning is in the ADRs.
 | Redis, KV, Durable Objects, Queues | Nothing measured needs them (ADR-0003) |
 | One "boot" call that merges the sign-in requests | Not built: saves database work but no waiting time (the browser already sends them side by side), and one slow part would hold back the rest (ADR-0005) |
 | Approximate totals (`count: 'estimated'`) | Rejected: the screens show business totals (ADR-0006) |
-| Evaluate "is anything unread" before the access check in `chat_unread_summary` | Does not help: unread is per person, so a conversation never opened is always unread for them. Needs a set-based access rule instead (audit, DB-09) |
+| Evaluate "is anything unread" before the access check in `chat_unread_summary` | Does not help: unread is per person, so a conversation never opened is always unread for them. Needs a set-based access rule instead (audit, DB-09; done that way in batch 9) |
 | A larger PostgREST pool to raise capacity | No effect in the local load test: the ceiling was CPU. Size the pool to the cores (`SELF_HOSTED_SUPABASE_OPERATIONS.md` §4) |
 | One grouped function for lead tag counts | Deferred: the counts load only when the tag filter is opened. Each count was made count-only instead (audit, API-02) |
 | In-memory rate limits instead of the database counter | Rejected: Worker instances share no memory; the counter table is unlogged and tiny (`docs/DATABASE_COST_AUDIT.md`) |
@@ -105,7 +105,7 @@ Do not repeat these without new evidence. The reasoning is in the ADRs.
 
 | Question | Tool |
 | --- | --- |
-| How slow is a database function at scale, per role? | a scratch database + `scripts/perf/seed-customers.sql` and `scripts/perf/seed-crocodial.sql`, then `scripts/perf/bench-customers.sh` / `bench-crocodial.sh` (third, warm run shown) |
+| How slow is a database function at scale, per role? | a scratch database + `scripts/perf/seed-customers.sql`, `scripts/perf/seed-crocodial.sql` and `scripts/perf/seed-chat.sql`, then `scripts/perf/bench-customers.sh` / `bench-crocodial.sh` (third, warm run shown) |
 | Why is it slow? | `auto_explain` inside the function ([DATABASE_GUIDE.md](DATABASE_GUIDE.md) §5) |
 | What does the system do as people are added? | `scripts/load/local-load.sh <db>` locally; `scripts/load/load-test.mjs` against the **testing** site only |
 | What SQL does a list endpoint really send? | `alter system set log_min_duration_statement = 300` on the scratch server, call the endpoint, read the server log |
@@ -118,8 +118,8 @@ State the conditions with every number: data size, role, machine, warm or cold, 
 ## 7. What is still slow (open)
 
 In priority order, from the load test at 200 people and the audit: the scope overview (still 1 to 2.6 s at 100,000 customers),
-`chat_unread_summary` (DB-09), customer search (`ilike`, DB-05), the Crocodial filters of the lead list (DB-03), the 307 KB shell, lead tag counts
-(API-02), the payment-with-invoice chain of about 15 round trips (API-03). The register in
+the staff list of client chats (`chat_my_clients`, DB-11: minutes at 64,000 customers in a department), customer search (`ilike`, DB-05),
+the Crocodial filters of the lead list (DB-03), the 307 KB shell, the payment-with-invoice chain of about 15 round trips (API-03). The register in
 `docs/architecture/ARCHITECTURE_AUDIT.md` §5 has the evidence for each.
 
 Measured and found not slow (batch 6, scratch database, 100,000 customers, warm, as the Super Admin, a Department Head, a Team Lead

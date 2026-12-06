@@ -205,3 +205,17 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   requests (`scripts/ci/database-suite-needed.sh`); pushes to `staging` and `main` run everything.
 - **Traps:** the `job` context (a service container's port) cannot be used in a job's `env:`, only in steps; and `vars` in `runs-on`
   is valid even though older linters (the WebAssembly `actionlint` on npm) call it undefined.
+
+### L-28 Measuring a security-definer function: three ways to get a wrong number
+
+- **Finding (6 Dec 2026, batch 9, `chat_unread_summary`):** the first profile of the chat access check said 6 s for 2,000 chats, then 1 ms.
+  Both were wrong.
+  - Run `set role authenticated` and then select from a table to feed the function, and **row security on that table** runs its own
+    policy per row (here `chat_access` again). The function itself is security definer and reads without it. Profile the inner calls as the
+    owner, with only `request.jwt.claims` set.
+  - `select count(*) from (select f(x) ...)` **does not call `f`**: the planner drops an output column nobody reads. Use `count(f(x))`.
+  - A fixed cost per call hides on small data: the first set-based version asked `direct_lead_of` for every Team Member on every call, so
+    on the 570-person test database it was slower than the old body (60 ms against 20 ms) while over 100 times faster at scale. Time both
+    sizes.
+- **Also:** the cost of the old body in an equivalence test is people × chats × 3 ms; a test that compares every person on a few hundred
+  chats took 13 minutes. Choose the people whose answer can differ (here: the departments that have chats, one head each) and say why.

@@ -85,6 +85,7 @@ before and after each):
 | 4 | `20270408000200_dashboard_scope_overview_set_based.sql` | faster scope overview (the most important of the four) |
 | 5 | `20270409000100_croc_status_filter_any_case.sql` (batch 7; after no. 2) | the calls list's Crocodial status filter matches "Follow-Up" (a bug fix) |
 | 6 | `20270410000100_lead_tag_counts_grouped.sql` (batch 8; any order) | the tag filter's counts in one query instead of one per tag (API-02); until it runs, the API counts tag by tag as before |
+| 7 | `20270411000100_chat_unread_summary_set_based.sql` (batch 9; any order) | the chat badge without an access check per client chat (DB-09): same numbers, about 0.5 s instead of over a minute for a head at 13,500 client chats |
 
 **After deploying, watch for a day**
 
@@ -132,7 +133,8 @@ None of the migrations changes or deletes data, so none needs a data restore to 
    were done in batch 6.)
 5. Database functions that will be next to slow down with growth: `customer_pipeline_counts` and the lead list's exact count (the two
    slowest routes left at 200 people; measured alone in batch 6 at 74 to 123 ms and 40 to 84 ms, so the load test on the testing site
-   should say whether they need work), `chat_unread_summary` (DB-09), customer search (DB-05), the Crocodial filters of the lead list (DB-03).
+   should say whether they need work), customer search (DB-05), the Crocodial filters of the lead list (DB-03). (`chat_unread_summary`,
+   DB-09, was done in batch 9.)
 6. Crocodial held-link rewrites and safer resume (CROC-04, CROC-05); the payment-with-invoice chain (API-03, with Accounts).
 7. Team Member and Team Lead dashboards and the 307 KB shell (FE-02).
 8. Retention for the append-only tables (DB-08); continuous backup with point-in-time recovery.
