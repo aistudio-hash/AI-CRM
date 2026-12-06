@@ -1,6 +1,8 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { AccountsDashboard } from '../../../src/components/accounts/AccountsDashboard';
+import { TechnicalSupportDashboard } from '../../../src/components/support/TechnicalSupportDashboard';
+import { RecruiterDashboard } from '../../../src/components/hr-recruiter/RecruiterDashboard';
 import { DepartmentProvider } from '../../../src/context/DepartmentContext';
 import { GlobalSearchProvider } from '../../../src/components/search/GlobalSearch';
 import './withAppFeedback';
@@ -28,6 +30,18 @@ const DASHBOARDS: Record<string, { profile: Record<string, unknown>; render: () 
   accounts: {
     profile: { role: 'TEAM_MEMBER', department: { name: 'Accounts', slug: 'accounts' }, team: { name: 'Accounts', division: 'GENERAL' } },
     render: () => <AccountsDashboard />
+  },
+  consultant: {
+    profile: { role: 'TEAM_MEMBER', department: { name: 'Wabastore', slug: 'wabastore' }, team: { name: 'Support', division: 'SUPPORT' } },
+    render: () => <TechnicalSupportDashboard />
+  },
+  verifier: {
+    profile: { role: 'TEAM_MEMBER', department: { name: 'Wabastore', slug: 'wabastore' }, team: { name: 'Support', division: 'SUPPORT' } },
+    render: () => <TechnicalSupportDashboard mode="verifier" />
+  },
+  recruiter: {
+    profile: { role: 'TEAM_MEMBER', department: { name: 'HR', slug: 'hr' }, team: { name: 'HR', division: 'GENERAL' } },
+    render: () => <RecruiterDashboard />
   }
 };
 w.mount = (which: string) => {
