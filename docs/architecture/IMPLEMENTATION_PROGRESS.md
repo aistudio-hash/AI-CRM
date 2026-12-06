@@ -293,7 +293,7 @@ selection script by its own tests.
 | The list and the count share the normalised values (Crocodial statuses as stored and in lower case, India-day timestamps, the payment day) so the two cannot drift apart | `PipelineRepository.ts` | - |
 
 Tests: `lead_tag_counts_test.sql` (each of 8 personas counts exactly the leads its own query of customers returns; values are parameters; refusals;
-anon refused; security invoker), `api_integration.test.ts` (5 personas × 25 filters: the endpoint's numbers equal the list's totals tag for
+anon refused; security invoker), `api_integration.test.ts` (5 personas × 26 filters: the endpoint's numbers equal the list's totals tag for
 tag; with the right to call the function revoked the endpoint fails, so the grouped query is really used), `lead_tag_counts.test.ts` (the
 filter mapping, the fall-back before the migration, no silent fall-back on another error).
 
