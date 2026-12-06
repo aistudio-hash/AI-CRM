@@ -351,7 +351,13 @@ A separate initiative; its plan and audit are in `docs/architecture/DASHBOARD_SI
 | Waiting on the owner | (1) Review and merge in order: 1.0 → 1.1 → … → 1.5 → project 2 → project 3 → project 4. (2) Run, in this order, on the testing database first: `20270411000100_ba_handover_business_associates_only.sql`, `20270412000100_field_lead_quick_capture_and_ceo_assign.sql`, `20270413000100_crocodial_demo_ready_handover.sql`. Project 2's screens need its migration before they reach people. (3) Approve or change the remaining role menus: `docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`. (4) Decide D7 (Support and Crocodial lead tags; today calls only). (5) Only after testing in Preview: switch a Crocodial account's Demo Ready hand-over On |
 | Known follow-ups | `supabase/tests/e2e/field-visit.e2e.mjs` and the Business Associate e2e still walk the old sidebars (the e2e scripts are not in CI); Team Lead and Department Head pages have no addresses of their own (remembered in the browser, as before); a Business Associate still books demos with their own Schedule Demo (D4 not changed) |
 | Exact next step | after the owner's answer on the proposal: one pull request per dashboard in the shape of 1.3/1.4 (a `…Nav.ts` module, its unit test, a browser test), starting from the top of the stack or from `staging` once the stack is merged |
+| Done | Phase 0 and Phase 1 (audit). Pull request 1.0 (hand-overs go to Business Associates only), branch `claude/awesome-goldberg-gtg9n5` |
+| In progress | Pull request 1.1 (shared navigation, phone tab bar, Sales Executive / Business Associate menus), branch `claude/nav-1-1-shell-ba`; 1.2 (Telecaller) on `claude/nav-1-2-telecaller` |
+| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
+| Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
 
+| Waiting on the owner | run `20270411000200_ba_handover_business_associates_only.sql` (testing database first) after pull request 1.0 is merged |
+| Exact next step | finish and open pull requests 1.1 and 1.2 (stacked: each contains the one before), then 1.3 (Sales managers), 1.4 (Support), 1.5 (Home pages), then projects 2, 3, 4 |
 ## AI Studio developer management initiative (separate from the batches above)
 
 A second, separate initiative: a Jira / Linear-style developer management system built on the existing AI Studio department and Developer
@@ -364,3 +370,7 @@ Bugs module (no GitHub or CI integration). Its plan, decisions for the owner, au
 | Branch | `claude/amazing-pascal-ilo0v9` → `staging` |
 | Waiting on the owner | answers to decisions D1 to D15 (plan §1); Phase 1 does not need them |
 | Exact next step | Phase 1a (audit fixes AS-01 to AS-05, AS-09, AS-10) or Phase 1b (workspace navigation), from the latest `staging` (plan §30) |
+| Phase | 0 (audit and plan) and 1a (audit fixes, migration `20270411000100`) done; later phases follow as stacked pull requests |
+| Branches | `claude/amazing-pascal-ilo0v9` (plan) → `claude/ai-studio-1a-audit-fixes` → … each into `staging`, merged in that order |
+| Waiting on the owner | review and merge; D1 to D15 are answered (plan §1.1) |
+| Exact next step | Phase 1b (workspace navigation), from `claude/ai-studio-1a-audit-fixes` (plan §30, §33) |
