@@ -108,7 +108,7 @@ const pipeStep = async (p, label) => {
 const menuTexts = async p => (await p.locator('aside nav button').allInnerTexts()).map(s => s.split('\n')[0].trim());
 const text = p => p.locator('main').innerText();
 const todayIST = new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
-const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).innerText());
+const stat = async (p, label) => Number(await p.getByTestId(`stat-${label}`).first().innerText());
 
 
 const styleOf = async p => { await p.waitForSelector('main .bg-white.rounded-2xl.border, main h1', { timeout: 20000 }); await p.waitForSelector('main .bg-white.rounded-2xl.border', { timeout: 20000 }).catch(() => {}); return p.evaluate(() => {
@@ -240,7 +240,8 @@ await expect(sameDesign(baDesign, refDesign, ['page', 'sidebar', 'active', 'inac
 await expect(baDesign.primary && refDesign.primary && sameDesign(baDesign, refDesign, ['primary']), 'design: the primary button is the Department Head dashboard\'s (colour, radius, height)', { baDesign: baDesign.primary, refDesign: refDesign.primary });
 await expect(await b1.locator('header').getByRole('button', { name: 'Sign out' }).count() === 1, 'the Sign out button is in the top bar');
 await b1.getByTestId('stat-assigned-leads').waitFor({ timeout: 15000 });
-await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
+// (Home shows "Upcoming Demos" twice, its own card and the shared metrics panel's, so the test id is not unique: on staging too)
+await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').first().innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
 await expect(/Meera Kapoor/.test(await text(b1)) && /Converted by Tele One/.test(await text(b1)), 'Home: recent activity shows the hand-over');
 const quick = (await b1.locator('section[aria-label="Quick actions"] button').allInnerTexts()).map(s => s.trim());
 await expect(quick.join('|') === 'Open Lead Pipeline|Add Lead|Generate Quotation|Schedule Demo|Generate Scope of Project', 'Home: the five quick actions', quick);

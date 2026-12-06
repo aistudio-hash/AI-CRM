@@ -381,9 +381,11 @@ await expect((await rawStatus(tele.id, 'POST', '/field-visits/assignments', { le
 const sup = await login('tm.delivery@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
 await expect(!(await menuLabels(sup)).includes('Field visits'), "permissions: a Support member's menu has no Field Visit");
 const tl = await login('lead@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
-await expect(!(await menuLabels(tl)).includes('Field visits'), "permissions: a Team Lead's menu has no Field Visit");
+// a manager's "Field visits" (pull request 1.3) is the team's visit tracking, never the employee's own Field Visit pages
+const noOwnFieldVisit = async p => { if (!(await menuLabels(p)).includes('Field visits')) return true; await ws(p, 'Field visits'); await p.waitForTimeout(800); return (await p.getByTestId('fv-overview').count()) === 0 && (await p.getByTestId('fv-add-lead').count()) === 0; };
+await expect(await noOwnFieldVisit(tl), "permissions: a Team Lead has no Field Visit pages of their own (their Field visits is the team's tracking)");
 const dhp = await login('dh@amuwa.com', { width: 1440, height: 900 }, 'aside nav button');
-await expect(!(await menuLabels(dhp)).includes('Field visits'), "permissions: the Department Head's dashboard is unchanged (no Field Visit)");
+await expect(await noOwnFieldVisit(dhp), "permissions: the Department Head has no Field Visit pages of their own");
 
 // ------------------------------------------------------------------ 6. Phone and tablet
 for (const [name, size] of [['phone', { width: 390, height: 844 }], ['tablet', { width: 820, height: 1180 }]]) {
