@@ -42,6 +42,29 @@ Each has a recommendation. Phase 1 (§30) can start before they are answered: it
 | D14 | **Cancelled tasks** | (a) new status `CANCELLED` (excluded from performance, reports and counts); (b) delete as today | **(a)**: deleting loses history. Delete stays for tasks created by mistake |
 | D15 | **Who approves an AI Studio Team Lead's performance** (problem AS-13: today nobody can) | (a) the Managing Director, as for daily reports with no Team Lead; (b) leave as is | **(a)** |
 
+### 1.1 The owner's answers (6 December 2026)
+
+| # | Answer | Effect on this plan |
+| --- | --- | --- |
+| D1 | **Keep the current chain** (Team Lead final → HR; Managing Director for no-lead and Team Lead reports, plus weekly) | §19 unchanged |
+| D2 | **New stage field beside the status** | §9 as written |
+| D3 | **The proposed table** (§9.4) | as written |
+| D4 | **Team Lead / Managing Director approve; a per-task QA reviewer** (no new role) | §16.4 as written |
+| D5 | **The project's Team Lead approves every release, Production included** (the Managing Director, as AI Studio's administrator, may too) | §17, §18 |
+| D6 | **Approved: response targets in office hours 10:00-19:00 IST on working days**, waiting for the reporter excluded, no resolution targets yet | §12.4 |
+| D7 | **Stored as a draft; the current score keeps running** until the Managing Director activates it | §20 |
+| D8 | **Counts only.** The Managing Director keeps no access to ticket contents: the command centre and the attention queue show numbers (open, critical, untriaged, over SLA), never titles or references | §5.1, §12.4, §18, §24 |
+| D9 | **All developers, as today.** `SECURITY` is a category with no extra restriction | §12.1 |
+| D10 | **The developer-team lead triages** | §12.3 |
+| D11 | **Keep `BUG-YYYY-NNNNN`** | as written |
+| D12 | **AI Studio members see their own approved records**, acknowledge or ask for a correction; other departments unchanged | §20 |
+| D13 | **An empty assignee is allowed only in Backlog** | §9.2 |
+| D14 | **Add Cancelled** | §9.1 |
+| D15 | **The Managing Director approves AI Studio Team Lead performance records** | AS-13, fixed in Phase 1a |
+| AS-12 | **Keep** (authors may edit and resubmit approved or rejected reports) | no change |
+| Projects | **Codes for the three existing projects only**; new projects are created in the screen | §7.1 |
+| Pull requests | **Stacked**: one branch per phase (`claude/ai-studio-…`), each started from the previous phase's branch, each pull request into `staging`, merged in order | §30 |
+
 ---
 
 ## 2. What exists today (inventory) [verified]
@@ -217,7 +240,7 @@ staff menu. The AI Studio menu adds its own items after them. Proposed AI Studio
 | Home | yes | yes | Command Centre (§24) | today's Overview (deadline clock kept) |
 | Projects | yes | yes | yes (manage) | today's Projects / Project Management |
 | My Tasks | yes | yes | – | tabs now inside Projects (Assigned / Ongoing) move here |
-| Tickets & Bugs | yes* | yes* | metadata view if D8(b) | the shell's Bugs overlay (developers) + "My tickets" for everyone |
+| Tickets & Bugs | yes* | yes* | counts only (D8) | the shell's Bugs overlay (developers) + "My tickets" for everyone |
 | Board (Kanban and sprints) | yes | yes | yes | new |
 | Testing & QA | yes | yes | yes | new |
 | Releases | yes | yes | yes | new |
@@ -552,7 +575,7 @@ from), `expected_behaviour`, `actual_behaviour`, `business_impact` (`BLOCKS_WORK
 other personal data. The reporter's name, department and designation are already taken from the login. Screenshots: the existing upload,
 with `accept="image/*" capture` on phones (camera).
 
-Categories gain `SECURITY, INFRASTRUCTURE, UI_UX, TECH_ASSISTANCE, INTEGRATION`. `SECURITY` is visible only per D9.
+Categories gain `SECURITY, INFRASTRUCTURE, UI_UX, TECH_ASSISTANCE, INTEGRATION`. `SECURITY` is visible to the developer team like any other ticket (D9).
 
 ### 12.2 Lifecycle
 
@@ -574,7 +597,7 @@ or by the reporter's follow-up (existing behaviour for RESOLVED / NEEDS_INFO). S
 A **Triage** tab for the developer-team lead (D10): New and Under-review tickets, oldest first, with SLA clocks. Actions, each one function
 call, audited, history entry: confirm priority and category; set project; request information (existing); mark duplicate; name the primary
 contact (existing); link an existing task or **create tasks from the ticket** (pre-filled title, description, steps, expected / actual,
-screenshots referenced, not copied); schedule (put the linked task in a sprint); escalate (notify the Managing Director, D8). `triaged_by`,
+screenshots referenced, not copied); schedule (put the linked task in a sprint); escalate (the Managing Director is told only that a critical ticket was escalated, with no title or reference, D8). `triaged_by`,
 `triaged_at` stored on the ticket.
 
 ### 12.4 SLA (D6)
@@ -587,7 +610,7 @@ screenshots referenced, not copied); schedule (put the linked task in a sprint);
   working hours (`private.office_working_day` + coverage hours) is excluded. One function `private.dev_bug_sla(bug)` computes it; lists
   call it only for the page of rows shown.
 - Escalation: `public.dev_bug_sla_run(p_now)` (service role, in the existing 5-minute tick) notifies the developer lead, then the Managing
-  Director (metadata only), once per ticket and threshold (`notify_once`, dedupe key `DEVSLA|bug|threshold`).
+  Director (a count, no title or reference: D8), once per ticket and threshold (`notify_once`, dedupe key `DEVSLA|bug|threshold`).
 - Reports: breaches, reopened tickets, time waiting for the reporter, per month. Targets are labelled "targets", not guarantees.
 
 ---
@@ -671,7 +694,7 @@ PDF, text), so every file has a database row, a checked type and short-lived lin
 
 `ai_studio_releases`: project, name / version (unique per project), notes, environment (`DEVELOPMENT / TESTING / STAGING / PRODUCTION`; a
 project lists the environments it uses), planned date, deployed at, responsible person, status (`PLANNED / APPROVED / DEPLOYING / DEPLOYED /
-FAILED / ROLLED_BACK / VERIFIED`), known limitations, rollback reference, `approved_by` (D5).
+FAILED / ROLLED_BACK / VERIFIED`), known limitations, rollback reference, `approved_by` (D5: the project's Team Lead or the Managing Director, any environment).
 
 `ai_studio_release_items (release_id, task_id | bug_id)`: tasks must be READY_FOR_RELEASE to be added; bugs included are listed in notes.
 `ai_studio_release_events` (append-only): attempted, succeeded, failed, rolled back, verification pending, verified, each with who, when,
@@ -699,9 +722,9 @@ Enforced in `security definer` functions as today; the browser never sends a rol
 | Link dependencies | if can edit / own the dependent | same | yes | – | – | none |
 | Sprints | read | create / close for projects they lead | yes | – | – | none |
 | Releases: record | responsible person | yes (their projects) | yes | – | – | none |
-| Release approval | – | non-production (D5) | production + all | – | – | none |
+| Release approval | – | every environment of their projects (D5) | all | – | – | none |
 | Raise a ticket | yes | yes | – (as today) | yes | yes | none |
-| See ticket details | own reported | own reported (or as developer) | **metadata only, if D8(b)** | all non-security (D9) | own reported | none |
+| See ticket details | own reported | own reported (or as developer) | **none: counts only (D8)** | all (D9) | own reported | none |
 | Triage, duplicates, SLA settings | – | – | SLA settings | developer-team lead | – | none |
 | Link ticket ↔ task | – | if developer and can see the task | – | yes (can see task) | – | none |
 | Workload of a person | own | own team + cross-team counts | all | – | – | none |
@@ -836,14 +859,14 @@ Landing page of the Managing Director's AI Studio workspace, in **two calls**: `
 │ Active projects 6 · Tasks: in dev 21 · review 5 · testing 4 · ready 2       │
 │ Overdue 3 · Blocked 2 · Open tickets 14 (Critical 1) · Approvals waiting 4  │
 ├──────────────── Needs attention ─────────────────────────┬─ This week ──────┤
-│ ● Critical ticket BUG-2026-00042 unacknowledged 40 min   │ Done 12 / plan 15 │
+│ ● 1 critical ticket over its response target (count only) │ Done 12 / plan 15 │
 │ ● CRM-0142 High, overdue 2 days, blocked: waiting approval│ Week trend ▁▃▅▆   │
 │ ● Release CRM 2.4 Production waiting for your approval   │ Milestones 2 / 5  │
 │ ● Developer A: 46 h estimated work due before 12 Dec (cap 28)│                   │
 └───────────────────────────────────────────────────────────┴──────────────────┘
 ```
 
-Attention queue items: critical unresolved tickets (metadata per D8), overdue High / Critical tasks, blocked work (> 2 working days),
+Attention queue items: ticket **counts** (critical open, untriaged, over response target; D8: no titles), overdue High / Critical tasks, blocked work (> 2 working days),
 untriaged tickets, reviews and QA waiting > 1 working day, production releases waiting for approval, returned daily reports, people over
 capacity. Each opens the exact record. Every count equals its list (same function, same filter; tested).
 
@@ -974,6 +997,6 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | --- | --- | --- | --- |
 | 2026-12-06 | 0 | Read-only audit of AI Studio (19 migrations, API, 17 screens, tests), Developer Bugs (7 migrations), shared infrastructure; this plan. No code, no migration, no test run (documentation only) | `claude/amazing-pascal-ilo0v9` |
 
-**Current state.** Phase 0 is done and waiting for the owner's answers to §1. **Exact next step:** Phase 1a (audit fixes, §3 AS-01 to
+**Current state.** Phase 0 is done; the owner answered every decision (§1.1) and asked for all phases as stacked pull requests. **Exact next step:** Phase 1a (audit fixes, §3 AS-01 to
 AS-05, AS-09, AS-10) or Phase 1b (workspace) from the latest `staging`; neither needs a decision. Read this file's §2, §5, §6 and
 `docs/AI_STUDIO.md` first; for 1a also `docs/BUG_SHARED_TRACKING.md` and the latest definitions in `20270312000400_bug_shared_tracking.sql`.
