@@ -8,10 +8,12 @@ import {
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
-import { AppError } from '../http/errors.js';
+import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
-import { dispatchResearchWorker } from '../ba/researchDispatch.js';
+// The PC research worker (research-worker/, started by ../ba/researchDispatch.ts) is kept for later; new research runs in n8n.
+import { n8nResearchConfig, sendToN8n, type N8nResearchConfig, type ResearchStart } from '../ba/n8nResearch.js';
+import { getServiceClient } from '../db/supabase.js';
 import { placeDetails, placeIdOf } from '../ba/googlePlaces.js';
 import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
 import type { safeGet } from '../net/safeFetch.js';
@@ -19,6 +21,13 @@ import type { safeGet } from '../net/safeFetch.js';
 const baPdf = () => import('../ba/pdf.js');
 import type { BusinessAssociateRepository } from '../repositories/BusinessAssociateRepository.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
+
+/** Research runs only in n8n: with no n8n settings it refuses before a job is queued (fail closed), instead of waiting for a PC worker. */
+function researchInN8n(): N8nResearchConfig {
+  const cfg = n8nResearchConfig();
+  if (!cfg) throw new AppError('SERVICE_UNAVAILABLE', 'Business research is not connected on this site yet. Ask the owner to set up the n8n research settings.');
+  return cfg;
+}
 
 const BUCKET = 'ba-documents';
 const FILE_URL_TTL_SECONDS = 120;
@@ -216,8 +225,29 @@ export class BusinessAssociateService {
   digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
   // Research runs in a separate worker: these only queue, cancel and read. The database decides who may (own client only to queue and cancel).
   researchStatus(contactId: unknown): Promise<BaResearchStatus> { return this.repo.researchStatus(parse(uuidSchema, contactId)); }
-  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRequest(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
-  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRetry(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
+  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return this.runInN8n(id, cfg, await this.repo.researchRequest(id)); }
+  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return this.runInN8n(id, cfg, await this.repo.researchRetry(id)); }
+  /**
+   * Starts the job just queued by the database (as the signed-in BA, who may start it) in n8n. Only that job is started (ba_research_start, service key):
+   * a cancelled or already started job is never sent twice. If n8n does not accept it, the job ends as failed with the reason, so nothing hangs.
+   */
+  private async runInN8n(contactId: string, cfg: N8nResearchConfig, job: BaResearchJob): Promise<BaResearchJob> {
+    const db = getServiceClient();
+    const started = await db.rpc('ba_research_start', { p_job: job.id, p_worker: 'n8n' });
+    if (started.error) {
+      // the start function is missing until the migration runs, or refuses a client that already has its paid research: do not leave a job waiting
+      await this.repo.researchCancel(contactId).catch(() => undefined);
+      throw fromDatabaseError(started.error);
+    }
+    if (!started.data) return job;
+    const failure = await sendToN8n(cfg, started.data as ResearchStart);
+    if (failure) {
+      const { error } = await db.rpc('ba_research_finish', { p_job: job.id, p_status: 'FAILED', p_report: null, p_error: failure });
+      if (error) throw fromDatabaseError(error);
+      throw new AppError('SERVICE_UNAVAILABLE', failure);
+    }
+    return { ...job, status: 'IN_PROGRESS', stage: 'Researching in n8n' };
+  }
   cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
   researchPitch(contactId: unknown): Promise<BaResearchPitch | null> { return this.repo.researchPitch(parse(uuidSchema, contactId)); }
   saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {

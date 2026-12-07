@@ -73,8 +73,11 @@ export function summaryCards(report: BaResearchReport | null, lastResearched?: s
 }
 
 /** A job waiting more than 5 minutes means no research worker is picking it up (it runs on a computer outside the CRM). */
-export function workerOfflineSuspected(job: Pick<BaResearchJob, 'status' | 'createdAt'> | null, nowMs: number = Date.now()): boolean {
-  return !!job && job.status === 'QUEUED' && nowMs - Date.parse(job.createdAt) > 5 * 60_000;
+export function workerOfflineSuspected(job: (Pick<BaResearchJob, 'status' | 'createdAt'> & { startedAt?: string | null }) | null, nowMs: number = Date.now()): boolean {
+  if (!job) return false;
+  if (job.status === 'QUEUED') return nowMs - Date.parse(job.createdAt) > 5 * 60_000;
+  // n8n research takes about a minute; one still running after 15 minutes did not report back
+  return job.status === 'IN_PROGRESS' && !!job.startedAt && nowMs - Date.parse(job.startedAt) > 15 * 60_000;
 }
 
 type CompareKey = keyof ResearchCompetitor['signals'];

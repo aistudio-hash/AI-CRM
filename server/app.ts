@@ -14,13 +14,14 @@ import { HTTPException } from 'hono/http-exception';
 import { requestId } from 'hono/request-id';
 import { secureHeaders } from 'hono/secure-headers';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ApiResponse } from '../shared/contracts.js';
+import type { ApiResponse, BaResearchReport } from '../shared/contracts.js';
 import { assertActive, authenticateRequest, type Actor } from './auth/authenticate.js';
 import { ConfigurationError, getEnv } from './config/env.js';
 import { databaseReadiness, healthCheck } from './health.js';
 import { AppError, fromDatabaseError } from './http/errors.js';
 import { parse } from './http/validate.js';
-import { biometricPunchSchema, loginFailureReportSchema } from '../shared/validation.js';
+import { biometricPunchSchema, loginFailureReportSchema, n8nResearchCallbackSchema } from '../shared/validation.js';
+import { mapN8nReport, n8nResearchConfig } from './ba/n8nResearch.js';
 import { enforce, ipBuckets, userBuckets, type BucketResult } from './http/rateLimit.js';
 import type { ApiRequest, HttpMethod, RouteDef } from './http/types.js';
 import { routes } from './routes.js';
@@ -425,6 +426,32 @@ app.post('/integrations/biometric/punch', async c => {
   if (error) throw fromDatabaseError(error);
   if (data === 'UNKNOWN_EMPLOYEE') throw new AppError('NOT_FOUND', 'No active employee has this e-mail.');
   return c.json(ok({ recorded: true }));
+});
+
+// Business Associate research finished in n8n (server/ba/n8nResearch.ts): authenticated with the shared secret in "x-amuwa-research-secret".
+// Only a job that is still in progress is ended (ba_research_finish refuses any other), so a repeated or late callback stores nothing twice.
+app.post('/integrations/n8n/research', async c => {
+  await enforce([{ key: `n8n-research:ip:${clientIp(c)}`, limit: 120, window: 60 }], 'memory');
+  const cfg = n8nResearchConfig();
+  if (!cfg) throw new AppError('SERVICE_UNAVAILABLE', 'Business research is not connected to n8n.');
+  const given = Buffer.from(c.req.header('x-amuwa-research-secret') || ''), want = Buffer.from(cfg.secret);
+  if (want.length !== given.length || !timingSafeEqual(want, given)) throw new AppError('UNAUTHENTICATED');
+  const input = parse(n8nResearchCallbackSchema, await readJson(c));
+  const db = getServiceClient();
+  let report: BaResearchReport | null = null;
+  if (input.ok && input.report) {
+    // the public service catalogue, read the way the research worker reads it: recommendations name only real Amuwa services
+    const { data: catalogue, error } = await db.from('crm_services').select('code, name').eq('is_active', true);
+    if (error) throw fromDatabaseError(error);
+    report = mapN8nReport(input.report, input.job ?? {}, catalogue ?? [], new Date().toISOString());
+  }
+  const { data, error } = await db.rpc('ba_research_finish', {
+    p_job: input.crmJobId, p_status: report ? 'COMPLETED' : 'FAILED', p_report: report,
+    p_error: report ? null : (input.error || 'The research did not finish.').slice(0, 500)
+  });
+  if (error) throw fromDatabaseError(error);
+  if (data !== true) throw new AppError('CONFLICT', 'This research job is not running (cancelled, finished or unknown).');
+  return c.json(ok({ saved: true }));
 });
 
 // Google Sheet sync of existing customers (docs/CUSTOMER_SHEET_SYNC.md): "CRM Sync > Sync now" in the team's sheet. No CRM login: authenticated
@@ -845,7 +872,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {
