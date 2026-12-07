@@ -17612,6 +17612,40 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'AI Studio report activity API: another member cannot pull this task into their report', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7b (migration 20270415002000): the daily report includes the work the person recorded on other people's tasks that day
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m2 = (await db.query(`select id from public.profiles where email = 'ai.m2@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 7b helped task', taskType: 'FEATURE', dueDate: '2099-08-04',
+    clientRequestId: 'api-7b-task-000001' });
+  check(r.status === 201, 'AI Studio report helping API: a feature for the first member', r);
+  const t7b = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t7b}/people`, { profileId: m2, role: 'CONTRIBUTOR' });
+  check(r.status === 200 || r.status === 201, 'AI Studio report helping API: the second member is added as a contributor', r);
+  const today = (await api('aim2', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  r = await api('aim2', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.status === 200 && !r.json.data.tasks.some((t: { id: string }) => t.id === t7b),
+    'AI Studio report helping API: before any work on it, the task is not offered to the contributor', r);
+  r = await api('aim2', 'POST', `/ai-studio/tasks/${t7b}/notes`, { note: 'Wrote the ranking query for the search.', clientRequestId: 'api-7b-note-000001' });
+  check(r.status === 200 || r.status === 201, 'AI Studio report helping API: the contributor records a note', r);
+  r = await api('aim2', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  const opt = r.json.data?.tasks?.find((t: { id: string }) => t.id === t7b);
+  check(r.status === 200 && opt?.helping === true && typeof opt?.assigneeName === 'string' && opt?.updatesOnDate === 1,
+    'AI Studio report helping API: then it is offered to them, marked helping, with whose task it is', r);
+  r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 200 && r.json.data.work[0].helping === true && r.json.data.work[0].entries.length === 1 && r.json.data.work[0].entries[0].kind === 'CONTRIBUTION'
+    && r.json.data.summary.helping === 1 && r.json.data.summary.completed === 0,
+    'AI Studio report helping API: the preview shows only their own entry, as helping, never as their completion', r);
+  r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 200 && r.json.data.work[0].helping === false && r.json.data.work[0].entries.every((e: { kind: string }) => e.kind !== 'CONTRIBUTION'),
+    'AI Studio report helping API: the assignee\'s own report does not take the contributor\'s note', r);
+  r = await api('ail2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 422 || r.status === 403, 'AI Studio report helping API: someone who did not work on it cannot pull it into their report', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

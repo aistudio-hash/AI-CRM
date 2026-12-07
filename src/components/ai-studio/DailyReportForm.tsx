@@ -11,6 +11,7 @@ import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head
 import { TaskDialog } from './AiStudioTasks';
 import { notifyAiStudioChanged } from './aiStudioEvents';
 import { ReportWorkView, WorkSummary } from './ReportWork';
+import { helpingText } from './reportEntryText';
 import { TaskStatusBadge, dateText, todayIso, useLoad } from './ui';
 
 /**
@@ -193,6 +194,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
                         <span className="flex flex-wrap items-center gap-1.5 mt-0.5 text-xs text-slate-500">
                           <TaskStatusBadge status={t.status} /> {t.progress}%
                           {t.crossTeam && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Cross-team · {t.assignedByName}</span>}
+                          {t.helping && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800" data-testid="option-helping">{helpingText(t.assigneeName)}</span>}
                           {t.updatesOnDate > 0 && <span className="text-emerald-700 font-semibold">{t.updatesOnDate} update{t.updatesOnDate === 1 ? '' : 's'} on this date</span>}
                         </span>
                       </span>

@@ -142,7 +142,35 @@ Changed functions (each a copy of its latest definition with only the marked lin
 `private.ai_studio_work_summary` (`byKind` added), `public.ai_studio_daily_report_options`, `public.ai_studio_daily_report_save`. Before the
 migration the API answers as before and the screen shows every entry as a progress update. Tests: `supabase/tests/ai_studio_report_activity_test.sql`,
 `ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
-Still to come (plan §19): the work a person recorded on other people's tasks (reviews, QA), ticket work, and summaries for a period.
+The work on other people's tasks followed in Phase 7b (below); still to come (plan §19): ticket work, and summaries for a period.
+
+## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270415002000)
+
+People record work on tasks that are not theirs: a contributor's note, a code review decision, a test result, a QA decision, a completion
+approval. The daily report now includes it, so a reviewer's or a Team Lead's day of reviews can be reported (plan §19; D1 unchanged):
+
+* **Which tasks are offered:** as before, the person's own tasks open on the date; and also **each task of someone else on which the person
+  recorded work that day** (an entry of a kind listed in Phase 7a, written by the person) **and may still open** (`private.ai_studio_on_task`:
+  the people who see the task, and the people on it). A task of someone else on which the person only changed something (edited it) is not
+  offered, nor one the person can no longer open. Nothing is offered that was not recorded.
+* **Marked:** in the form and in the report such a task says "Helping · <name>'s task" (whose task it is now).
+* **Only the person's own entries:** as in Phase 7a, the report shows the entries the person wrote, never the assignee's.
+* **Never the person's completion:** approving someone else's completion moves their task to Done; it does not count as the person's
+  completed task. A helped task is left out of completed, in progress, on hold and "without update" in the summary and the report list's
+  counts; the summary says "Helped on N tasks of other people".
+* **Kept as submitted:** a submitted report stores, per task, whether it was the person's own or one they helped on
+  (`ai_studio_report_tasks.role`), so a later reassignment does not change what the report said. Every report from before the migration
+  has only own tasks (`OWN`, the column's default).
+* **Who reads:** unchanged. The task's own list of reports (`ai_studio_task_reports`) now also lists a helper's submitted report that
+  includes the task, with the helper's entries; whoever may open the task already reads those entries in its history.
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `private.ai_studio_checked_tasks`,
+`private.ai_studio_report_work` (`helping`, `assigneeName`), `private.ai_studio_work_summary` (`helping`), `private.ai_studio_report_row`,
+`public.ai_studio_daily_report_options` (`helping`, `assigneeName`), `public.ai_studio_daily_report_save`. Added:
+`private.ai_studio_helped_tasks`, `ai_studio_report_tasks.role`, the index `ai_studio_task_updates_author_at_idx` (a person's entries of a day
+of every kind; the older index covers progress entries only). Before the migration the API answers as before and nothing is marked.
+Tests: `supabase/tests/ai_studio_report_helping_test.sql`, `ai_studio_report_helping.test.ts`, `ui_ai_studio_report_helping.test.mjs`, the
+"AI Studio Phase 7b" block of `api_integration.test.ts`.
 
 ## API (`/api/v1/ai-studio/...`)
 

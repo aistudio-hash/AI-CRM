@@ -3,7 +3,7 @@ import { ExternalLink, GitBranch } from 'lucide-react';
 import type { AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioReportWorkTask } from '../../../shared/contracts';
 import { TaskStatusBadge, dateText, dateTimeText } from './ui';
 import { Paged } from '../common/Paged';
-import { entryHeading, kindsText } from './reportEntryText';
+import { entryHeading, helpingSummaryText, helpingText, kindsText } from './reportEntryText';
 
 /**
  * The work of a consolidated daily report (20270219000100), read straight from the tasks' history: nothing here is typed again or copied.
@@ -63,6 +63,7 @@ const TaskBlock: React.FC<{ t: AiStudioReportWorkTask; frozen?: boolean; onOpenT
         <TaskStatusBadge status={t.status} />
         <span className="text-xs font-semibold text-slate-600">{t.progressBefore != null && t.progressBefore !== t.progress ? `${t.progressBefore}% → ${t.progress}%` : `${t.progress}%`}</span>
         {t.crossTeam && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Cross-team</span>}
+        {t.helping && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800" data-testid="report-task-helping">{helpingText(t.assigneeName)}</span>}
       </summary>
       <div className="px-4 pb-4 space-y-3 text-sm">
         <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
@@ -128,6 +129,7 @@ export const ReportWorkView: React.FC<{ work: AiStudioReportWorkTask[]; frozen?:
 export const WorkSummary: React.FC<{ s: AiStudioReportWorkSummary }> = ({ s }) => {
   const items: [string, number][] = [['Projects', s.projects], ['Tasks', s.tasks], ['Completed', s.completed], ['In progress', s.inProgress], ['Cross-team', s.crossTeam], ['Work updates', s.updates], ['Linked resources', s.links]];
   const kinds = kindsText(s);
+  const helping = helpingSummaryText(s.helping);
   return (
     <div className="space-y-1.5">
       <dl className="grid grid-cols-3 sm:grid-cols-7 gap-2" data-testid="report-summary">
@@ -139,6 +141,7 @@ export const WorkSummary: React.FC<{ s: AiStudioReportWorkSummary }> = ({ s }) =
         ))}
       </dl>
       {kinds && <p className="text-xs text-slate-600" data-testid="report-summary-kinds">Work updates: {kinds}</p>}
+      {helping && <p className="text-xs text-slate-600" data-testid="report-summary-helping">{helping}</p>}
     </div>
   );
 };

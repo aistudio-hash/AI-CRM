@@ -852,7 +852,9 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 6a | `ai_studio_releases` (`20270415001700`, done) | `ai_studio_releases`, `ai_studio_release_items`, `ai_studio_release_events` (append-only), `ai_studio_releases`, `ai_studio_release_save`, `ai_studio_release_item_add`, `ai_studio_release_item_remove`, `ai_studio_release_record`; no task moves |
 | 6b | `ai_studio_release_effects` (`20270415001800`, done) | trigger `ai_studio_release_events_effects` (`private.tg_ai_studio_release_effects`): a deployed Production release marks its tasks deployed, a rollback sends back those it marked; `private.ai_studio_task_release`; "Release verified" in `private.ai_studio_done_checks` |
 | 7a | `ai_studio_report_activity` (`20270415001900`, done) | `private.ai_studio_report_entry_kinds`; `private.ai_studio_report_work`, `private.ai_studio_work_summary` (`byKind`), `ai_studio_daily_report_options`, `ai_studio_daily_report_save` read every kind of work |
-| 7b | report activity, continued | work on other people's tasks, ticket work; summary functions |
+| 7b | `ai_studio_report_helping` (`20270415002000`, done) | `ai_studio_report_tasks.role`, `private.ai_studio_helped_tasks`, index `ai_studio_task_updates_author_at_idx`; `private.ai_studio_checked_tasks`, `private.ai_studio_report_work`, `private.ai_studio_work_summary` (`helping`), `private.ai_studio_report_row`, `ai_studio_daily_report_options`, `ai_studio_daily_report_save` offer and keep the tasks of others the person worked on |
+| 7c | report activity, tickets | ticket work of the day in the daily report |
+| 7d | report summaries | summary functions for a period |
 | 8 | `ai_studio_scorecard` | policies, rubric ratings, acknowledgement |
 | 9 | `ai_studio_command_centre` | `ai_studio_command_centre()`, attention queue, person view |
 | 10 | `ai_studio_knowledge` | `ai_studio_kb_links`, `ai_studio_learnings` |
@@ -1012,7 +1014,9 @@ what needs the missing function, `isMissingFunction`).
 | 6a | release records: versions, environments, tasks, approval, deployment, failure, verification and rollback events (done; no task moves) | D5 |
 | 6b | release effects on the tasks and "Release verified" in the definition of done (done; Production releases only; the plain move to Deployed kept) | D5 |
 | 7a | every kind of work in the daily report, labelled (done; the person's own entries on their own tasks) | D1 |
-| 7b | work on other people's tasks and tickets, summaries for a period | D1 |
+| 7b | work on other people's tasks in the daily report (done; offered only when the person recorded work on it that day and may still open it; never the person's completion) | D1 |
+| 7c | ticket work in the daily report | D1, D8 |
+| 7d | summaries for a period (person, project, team) | D1 |
 | 8 | scorecard policy (draft), rubric, acknowledgement, My Performance | D7, D12 |
 | 9 | command centre, attention queue, project / person views | D8 |
 | 10 | prompt generator, handover, knowledge base, learnings | – |
@@ -1068,7 +1072,8 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | 2026-12-06 | 6a | Release records (`ai_studio_releases`: version unique per project, environment, notes, planned date, the person responsible, limitations, rollback reference; tasks of a type that needs a release, Ready for release or Deployed, in no other open release of the same environment; events append-only): the Managing Director, the Department Head or the project's lead plans; the project's lead or an administrator approves (D5); the planners or the person responsible record the deployment, failure, verification and rollback; a change after approval withdraws it; tasks a reader may not open are counted, not named. No task moves in 6a. The *Releases* panel of a project | `claude/ai-studio-6a-releases` |
 | 2026-12-06 | 6b | A Production release recorded as deployed marks its tasks in Ready for release as Deployed (a stage line naming the release, audit, the assignee told); a rollback sends back those it marked unless another deployed Production release holds them, never a completed task; other environments move nothing. "Release verified" joins the definition of done of a type that needs a release (verified since the work last went into development). The approver's plain move to Deployed is kept. The event form says what it does to the tasks first | `claude/ai-studio-6b-release-effects` |
 | 2026-12-06 | 7a | The daily report shows every kind of work the person recorded that day on the tasks they pick (progress, stage moves, review steps, test results, QA decisions, blockers, handovers, reopening, contributions), each labelled, counted by kind; changes to the task and other people's entries are not included; the submission references and compares the same list; the approval chain unchanged (D1) | `claude/ai-studio-7a-report-activity` |
+| 2026-12-06 | 7b | The daily report also offers each task of someone else on which the person recorded work that day and may still open (marked "Helping", with whose it is); only the person's own entries; never counted as the person's completion, in progress or on hold; each task's role kept with the submitted report (`ai_studio_report_tasks.role`). Split: ticket work is 7c, summaries for a period 7d | `claude/ai-studio-7b-report-helping` |
 
-**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c, 4a, 4b, 4c, 4d, 5a, 5b, 5c, 5d, 6a, 6b and 7a are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
-Phase 7b (work on other people's tasks and tickets in the daily report; summaries for a period) from `claude/ai-studio-7a-report-activity`. Reports of breaches per month come with Phase 7. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
+**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c, 4a, 4b, 4c, 4d, 5a, 5b, 5c, 5d, 6a, 6b, 7a and 7b are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
+Phase 7c (ticket work in the daily report) from `claude/ai-studio-7b-report-helping`, then 7d (summaries for a period). Reports of breaches per month come with Phase 7. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
 Open from 1b: rewrite the daily-report half of `supabase/tests/e2e/ai-studio.e2e.mjs` for the consolidated report form (AS-08).

@@ -6812,16 +6812,23 @@ export interface AiStudioReportWorkTask {
   links: string[];
   currentStatus: AiStudioTaskStatus;
   currentProgress: number;
+  /** 20270415002000: a task of someone else the person recorded work on that day (never counted as their completion), and whose it is */
+  helping?: boolean;
+  assigneeName?: string | null;
 }
 export interface AiStudioReportWorkSummary {
   projects: number; tasks: number; completed: number; inProgress: number; onHold: number; crossTeam: number; updates: number; links: number; withoutUpdate: number;
   /** 20270415001900: the work updates by kind (absent before the migration) */
   byKind?: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
+  /** 20270415002000: the tasks of other people the person helped on (absent before the migration) */
+  helping?: number;
 }
 export interface AiStudioDailyReportOptions {
   date: string;
   existingReportId: string | null;
-  tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number }[];
+  tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
+    /** 20270415002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
+    helping?: boolean; assigneeName?: string | null }[];
 }
 export interface AiStudioDailyReportPreview { date: string; work: AiStudioReportWorkTask[]; summary: AiStudioReportWorkSummary; updateIds: string[] }
 /** A task's own part of the daily reports that mention it (whoever may see the task, e.g. the Team Lead who gave it). */
