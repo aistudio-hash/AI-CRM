@@ -69,7 +69,7 @@ update ai_studio_tasks set dev_stage = 'PLANNING' where id = test.kbtask('KB T3'
 update ai_studio_tasks set dev_stage = 'DEPLOYED' where id = test.kbtask('KB T5');
 update ai_studio_tasks set dev_stage = 'DONE' where id = test.kbtask('KB Old done');
 update ai_studio_tasks set completed_at = now() - interval '20 days', stage_changed_at = now() - interval '20 days' where id = test.kbtask('KB Old done');
-update ai_studio_tasks set dev_stage = 'CANCELLED' where id = test.kbtask('KB Cancelled');
+update ai_studio_tasks set status = 'CANCELLED', dev_stage = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Not needed any more' where id = test.kbtask('KB Cancelled');
 set role authenticated;
 select test.login('sa');
 select test.check(jsonb_array_length(test.kbboard() -> 'columns') = 7

@@ -1,25 +1,32 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
-  AiStudioWorkSummaryPeriod
+  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
+  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView
 } from '../../shared/contracts.js';
-import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
+import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioKbQuery, AiStudioLearningInput, AiStudioLearningQuery, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
-  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery } from '../../shared/validation.js';
+  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery,
+  AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioScorecardDraftInput, AiStudioScorecardPreviewQuery,
+  AiStudioPerformanceAnswerInput, AiStudioAttentionQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
 const isMissingFunction = (error: { code?: string; message?: string }) => error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '');
 
 const RELEASES_OFF = 'Releases are not switched on yet. Ask the administrator to run the AI Studio releases migration.';
+
+const KB_OFF = 'The knowledge base is not switched on yet. Ask the administrator to run the AI Studio knowledge base migration.';
+const HANDOVER_OFF = 'Handovers are not switched on yet. Ask the administrator to run the AI Studio handover migration.';
+const CANCEL_OFF = 'Cancelling tasks is not switched on yet. Ask the administrator to run the AI Studio cancelled tasks migration.';
 
 type ProjectSaved = Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>;
 
@@ -120,6 +127,20 @@ export class AiStudioRepository {
       p_task: id, p_stage: i.stage, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
     });
   }
+  /** 20270415002300 (D14): cancel with a reason (the task's editors; the database decides), with the version and a request key. */
+  async cancelTask(id: string, i: AiStudioTaskCancelInput): Promise<AiStudioTask & { duplicate?: boolean }> {
+    const { data, error } = await this.db.rpc('ai_studio_task_cancel', {
+      p_task: id, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null, p_client_request_id: i.clientRequestId ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
+    return unwrap({ data, error }) as AiStudioTask & { duplicate?: boolean };
+  }
+  /** 20270415002300: back to the stage it had before it was cancelled. */
+  async restoreTask(id: string, i: AiStudioTaskRestoreInput): Promise<AiStudioTask> {
+    const { data, error } = await this.db.rpc('ai_studio_task_restore', { p_task: id, p_note: i.note ?? null, p_expected_version: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', CANCEL_OFF);
+    return unwrap({ data, error }) as AiStudioTask;
+  }
   /** 20270414000300: to another person, with a reason (the rules of giving a task). */
   reassignTask(id: string, i: AiStudioTaskReassignInput) {
     return this.rpc<AiStudioTask>('ai_studio_task_reassign', { p_task: id, p_assignee: i.assigneeId, p_reason: i.reason, p_expected_version: i.expectedVersion ?? null });
@@ -147,6 +168,13 @@ export class AiStudioRepository {
   }
   addTaskNote(id: string, i: AiStudioTaskNoteInput) {
     return this.rpc<AiStudioTaskNoteSaved>('ai_studio_task_note', { p_task: id, p_note: i.note, p_client_request_id: i.clientRequestId ?? null });
+  }
+  /** 20270415002800: the handover at the end of a work session. */
+  async addHandover(id: string, i: AiStudioHandoverInput): Promise<AiStudioHandoverSaved> {
+    const { clientRequestId, ...handover } = i;
+    const { data, error } = await this.db.rpc('ai_studio_task_handover', { p_task: id, p_handover: handover, p_client_request_id: clientRequestId ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', HANDOVER_OFF);
+    return unwrap({ data, error }) as AiStudioHandoverSaved;
   }
   /** 20270414000400: the tasks the caller helps on; null before that migration is run. */
   async tasksHelping(): Promise<AiStudioTask[] | null> {
@@ -322,6 +350,90 @@ export class AiStudioRepository {
   // ---- the consolidated daily report (20270219000100): the database builds it from the task history and checks every id ----
   dailyReportOptions(date: string) { return this.rpc<AiStudioDailyReportOptions>('ai_studio_daily_report_options', { p_date: date }); }
   dailyReportPreview(date: string, taskIds: string[]) { return this.rpc<AiStudioDailyReportPreview>('ai_studio_daily_report_preview', { p_date: date, p_tasks: taskIds }); }
+  /** 20270415002400 (D7): the scorecard policies; null before that migration is run. */
+  async scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_policies');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioScorecardPolicies;
+  }
+  /** 20270415002400: the Managing Director changes the draft (the database decides). */
+  async saveScorecardDraft(i: AiStudioScorecardDraftInput): Promise<AiStudioScorecardPolicy> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_policy_save', {
+      p_weights: i.weights, p_team_target: i.teamTarget, p_note: i.note ?? null, p_expected_revision: i.expectedRevision ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The scorecard is not switched on yet. Ask the administrator to run the AI Studio scorecard migration.');
+    return unwrap({ data, error }) as AiStudioScorecardPolicy;
+  }
+  /** 20270415002400: the current score next to the draft's, per member in the reader's scope; null before that migration is run. */
+  async scorecardPreview(q: AiStudioScorecardPreviewQuery): Promise<AiStudioScorecardPreview | null> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_preview', { p_from: q.from, p_to: q.to, p_lead: q.leadId ?? null, p_version: q.version ?? null });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioScorecardPreview;
+  }
+  /** 20270415002500 (D12): an AI Studio Team Member's own approved performance records; null before that migration is run. */
+  async myPerformance(): Promise<AiStudioMyPerformance | null> {
+    const { data, error } = await this.db.rpc('ai_studio_my_performance');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioMyPerformance;
+  }
+  /** 20270415002500: acknowledge one, or ask for a correction (the database checks it is the caller's own approved record). */
+  async answerPerformance(id: string, i: AiStudioPerformanceAnswerInput): Promise<AiStudioPerformanceAnswered> {
+    const { data, error } = await this.db.rpc('ai_studio_performance_acknowledge', { p_record: id, p_decision: i.decision, p_remarks: i.remarks ?? null, p_version: i.version ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'My Performance is not switched on yet. Ask the administrator to run the AI Studio My Performance migration.');
+    return unwrap({ data, error }) as AiStudioPerformanceAnswered;
+  }
+  /** 20270415002600 (plan §24, D8): the Managing Director's command centre; null before that migration is run. */
+  async commandCentre(): Promise<AiStudioCommandCentre | null> {
+    const { data, error } = await this.db.rpc('ai_studio_command_centre');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioCommandCentre;
+  }
+  /** 20270415002900 (10b): the knowledge base's links and the learnings; a list is null before that migration is run, a change is refused. */
+  async kbList(q: AiStudioKbQuery): Promise<AiStudioPage<AiStudioKbLink> | null> {
+    const { data, error } = await this.db.rpc('ai_studio_kb_list', {
+      p_query: q.q ?? null, p_category: q.category ?? null, p_project: q.projectId ?? null, p_offset: q.offset, p_limit: q.limit, p_id: q.id ?? null
+    });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioPage<AiStudioKbLink>;
+  }
+  async kbSave(id: string | null, i: AiStudioKbLinkInput): Promise<AiStudioKbSaved> {
+    const { data, error } = await this.db.rpc('ai_studio_kb_save', { p_id: id, p_link: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', KB_OFF);
+    return unwrap({ data, error }) as AiStudioKbSaved;
+  }
+  kbArchive(id: string) { return this.rpc<AiStudioArchived>('ai_studio_kb_archive', { p_id: id }); }
+  async learnings(q: AiStudioLearningQuery): Promise<AiStudioPage<AiStudioLearningSummary> | null> {
+    const { data, error } = await this.db.rpc('ai_studio_learnings_list', {
+      p_query: q.q ?? null, p_project: q.projectId ?? null, p_task: q.taskId ?? null, p_offset: q.offset, p_limit: q.limit
+    });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioPage<AiStudioLearningSummary>;
+  }
+  learning(id: string) { return this.rpc<AiStudioLearning>('ai_studio_learning_get', { p_id: id }); }
+  async learningSave(id: string | null, i: AiStudioLearningInput): Promise<AiStudioLearningSaved> {
+    const { clientRequestId, ...learning } = i;
+    const { data, error } = await this.db.rpc('ai_studio_learning_save', { p_id: id, p_learning: learning, p_client_request_id: clientRequestId ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', KB_OFF);
+    return unwrap({ data, error }) as AiStudioLearningSaved;
+  }
+  learningArchive(id: string) { return this.rpc<AiStudioArchived>('ai_studio_learning_archive', { p_id: id }); }
+  /** 20270415002600: one attention list, a page at a time; null before that migration is run. */
+  async attention(q: AiStudioAttentionQuery): Promise<AiStudioAttentionPage | null> {
+    const { data, error } = await this.db.rpc('ai_studio_attention', { p_kind: q.kind, p_offset: q.offset, p_limit: q.limit });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioAttentionPage;
+  }
+  /** 20270415002700 (9b): a project's view and a person's view; null before that migration is run. */
+  async projectView(id: string): Promise<AiStudioProjectView | null> {
+    const { data, error } = await this.db.rpc('ai_studio_project_view', { p_project: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioProjectView;
+  }
+  async personView(id: string): Promise<AiStudioPersonView | null> {
+    const { data, error } = await this.db.rpc('ai_studio_person_view', { p_person: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioPersonView;
+  }
   /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
     const { data, error } = await this.db.rpc('ai_studio_work_summary_period', { p_scope: q.scope, p_id: q.id ?? null, p_from: q.from, p_to: q.to });

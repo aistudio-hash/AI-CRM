@@ -14,6 +14,7 @@ import {
 } from './signoffText';
 import { newRequestId } from './taskFieldsDraft';
 import { dateTimeText } from './ui';
+import { noActions } from './taskCancelText';
 
 /**
  * Phase 5d (20270414001600): the sign-off of a typed task in the task window. The definition of done for its type, item by item; the QA
@@ -203,17 +204,17 @@ const Round: React.FC<{ r: AiStudioSignoffRound }> = ({ r }) => (
   </li>
 );
 
-export const TaskSignoff: React.FC<{ taskId: string; version: number | null; onChanged?: () => void }> = ({ taskId, version, onChanged }) => {
+export const TaskSignoff: React.FC<{ taskId: string; version: number | null; onChanged?: () => void; readOnly?: boolean }> = ({ taskId, version, onChanged, readOnly }) => {
   const [s, setS] = useState<AiStudioTaskSignoff | null>(null);
   const [error, setError] = useState('');
   const [asking, setAsking] = useState(false);
   const load = useCallback(() => {
     let live = true;
     aiStudioApi.taskSignoff(taskId).then(
-      x => { if (live) { setS(isSignoff(x) ? x : null); setError(''); } },
+      x => { if (live) { setS(isSignoff(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
       err => { if (live) setError(errorMessage(err)); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [taskId, readOnly]);
   // read again when the task changes (a move, a review or a test result elsewhere in the window)
   useEffect(load, [load, version]);
   if (error) return <ErrorBanner message={error} onRetry={load} />;

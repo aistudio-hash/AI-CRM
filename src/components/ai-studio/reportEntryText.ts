@@ -22,7 +22,7 @@ const KIND_COUNT: Record<AiStudioTaskUpdateKindForReport, [string, string]> = {
 };
 
 const statusText = (e: Pick<AiStudioReportWorkEntry, 'status' | 'progress'>) =>
-  `${e.status === 'COMPLETED' ? 'Completed' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'} · ${e.progress}%`;
+  `${e.status === 'COMPLETED' ? 'Completed' : e.status === 'CANCELLED' ? 'Cancelled' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'} · ${e.progress}%`;
 
 /** the line above an entry's note, after its time: "Completed · 100%", "Stage moved · In development → Code review", "Test result" */
 export function entryHeading(e: Pick<AiStudioReportWorkEntry, 'kind' | 'status' | 'progress' | 'stageFrom' | 'stageTo'>): string {

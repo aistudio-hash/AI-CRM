@@ -631,3 +631,188 @@ allows DONE").
 Audit: `AI_STUDIO_TASK_STAGE_CHANGED` (with the release). Notice: `AI_STUDIO_TASK_STAGE` ("Deployed: …", "Rolled back: …"). Tests:
 `supabase/tests/ai_studio_release_effects_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6b" block
 of `api_integration.test.ts` (the Phase 2b and 5d blocks now complete a task with a verified Production release).
+
+## Cancelled tasks (AI Studio developer management, Phase 8a; migration 20270415002300)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.1 and the owner's decision D14 ("Add Cancelled": deleting loses history;
+Delete stays for a task created by mistake).
+
+* **Who cancels**: the person who gave the task, the assignee's Team Lead, the Department Head or the Managing Director (the people who may
+  change the task), never the assignee alone. A reason is required (3 to 1000 characters). *Cancel task* is in the task window when the
+  database says so (`canCancel`).
+* **Not cancelled**: a completed task (reopen it first), a task with open subtasks (complete or cancel them first), a task in a release that
+  is planned, approved, deploying or failed. A second request with the same key is made once; an old version is refused.
+* **What it does**: the task gets the status and the stage *Cancelled*, who cancelled it, when and why; one history line (with the stage it
+  had); the audit trail (`AI_STUDIO_TASK_CANCELLED`); a notice to the assignee, the person who gave it (not the canceller) and the assignees of
+  tasks that wait for it (`AI_STUDIO_TASK_CANCELLED`).
+* **A cancelled task** is not open, overdue, due or waited for, and is left out of every count: Home, the overview, people, projects,
+  deadlines, workload and capacity, the weekly figures, AI Studio's performance, a ticket's linked work, the board. The task lists leave it
+  out unless the *Cancelled* filter is chosen. Its window shows when, by whom and why. A daily report may still name it on a date before it
+  was cancelled. Reports, history and approved records already written are not changed.
+* **Nothing on it changes** until it is restored: the database refuses every change of the task and of what hangs off it (history,
+  checklist, people, blockers, links, reviews, tests, evidence, release items), whichever function makes it: "This task was cancelled.
+  Restore it before changing it." Its window shows what was done and offers nothing but restoring: the task detail turns every action off,
+  and (Phase 11) so do the code review, tests and evidence, sign-off and plan sections for what they read (`noActions`).
+* **Restore**: the same people, with an optional note; it goes back to the stage it had (a task cancelled when on hold is on hold again).
+  Audit `AI_STUDIO_TASK_RESTORED`; notice `AI_STUDIO_TASK_RESTORED`.
+
+API: `POST /ai-studio/tasks/:id/cancel` (`reason`, `expectedVersion`, `clientRequestId`), `POST /ai-studio/tasks/:id/restore` (`note`,
+`expectedVersion`); `GET /ai-studio/tasks?status=CANCELLED`. Before the migration is run the screens offer no cancel and the two routes
+answer that it is not switched on yet. Tests: `supabase/tests/ai_studio_cancelled_tasks_test.sql`, `ai_studio_cancelled_tasks.test.ts`,
+`ui_ai_studio_cancel_task.test.mjs`, the "AI Studio Phase 8a" block of `api_integration.test.ts`.
+
+## The draft scorecard (AI Studio developer management, Phase 8b; migration 20270415002400)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 and the owner's decision D7 ("Stored as a draft; the current score keeps
+running until the Managing Director activates it").
+
+* **Nothing changes in performance**: performance records, their automatic score and their approval are as before. There is no approval or
+  switch-over in this phase.
+* **The policy**: in versions (`ai_studio_scorecard_policies`). Version 1 is the brief's weights as a draft: Delivery 25, Implementation quality 25,
+  Testing and reliability 20, Ownership 10, Team contribution 10, Documentation and reporting 10. Only the Managing Director changes the
+  draft: whole-number weights that add up to 100, the team contribution target per 30 days (default 8), a note; a change made on an old
+  revision is refused; every change is audited (`AI_STUDIO_SCORECARD_DRAFT_SAVED`).
+* **Side by side**: the *Scorecard (draft)* tab of the performance page (a Team Lead: their members; the Department Head and the Managing
+  Director: every Team Member or one Team Lead's). Per Team Member, for a period of up to 93 days (the last 30 by default): the current
+  automatic score, the draft's score, the difference, each category, and its evidence:
+  * Delivery: tasks completed in the period with a deadline, completed on or before it.
+  * Implementation quality: code reviews approved in the period, approved in the first round; tasks completed in the period, never reopened.
+  * Testing and reliability: QA approvals in the period, in the first round.
+  * Ownership: requested changes (code review or QA) in the period followed by a new round.
+  * Team contribution: reviews and QA decisions for others and other people's tasks worked on, against the target, at most 100.
+  * Documentation and reporting: the daily reports approved and the reporting consistency (the current score's own figures).
+* **Fairness**: a category without data is *No data*, left out and the others re-weighted, never counted as zero. Cancelled tasks are left
+  out. No activity tracking, commit counts or lines of code. The screen says the scores inform reviews and do not set pay or discipline.
+* **Not shown to Team Members** (their own approved records are D12, Phase 8c).
+
+API: `GET /ai-studio/scorecard`, `PATCH /ai-studio/scorecard/draft` (`weights`, `teamTarget`, `note`, `expectedRevision`), `GET
+/ai-studio/scorecard/preview?from&to&leadId`. Before the migration is run the tab says it is not switched on yet. Tests:
+`supabase/tests/ai_studio_scorecard_draft_test.sql`, `ai_studio_scorecard_draft.test.ts`, `ui_ai_studio_scorecard.test.mjs`, the "AI Studio
+Phase 8b" block of `api_integration.test.ts`.
+
+## My Performance (AI Studio developer management, Phase 8c; migration 20270415002500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 point 5 and the owner's decision D12 ("AI Studio members see their own
+approved records, acknowledge or ask for a correction; other departments unchanged").
+
+* **Who**: AI Studio's Team Members only (since 20270213000100 nobody reads their own performance record; that stays so for every other
+  department and for Team Leads). *My Performance* is in the Team Member's menu.
+* **What they see**: their own records once **approved** (not pending, not returned): the period, the score, the rating, the reviewer's
+  remarks, who approved it and when, and the figures the score came from ("no data" where nothing was recorded).
+* **Their answer**: *Acknowledge*, or *Ask for a correction* with remarks (10 to 2000 characters). One answer per version of the record; the
+  same answer again is done once. When the reviewer changes the record afterwards (a new version), they are asked again.
+* **What it does**: a line in the record's history (*Acknowledged by the employee*, *Correction asked for by the employee*, shown on the
+  reviewers' Performance page), the audit trail (`AI_STUDIO_PERFORMANCE_ACKNOWLEDGED`, `AI_STUDIO_PERFORMANCE_CORRECTION_REQUESTED`), and for
+  a correction a notice to the reviewer (`REPORT_PERFORMANCE_CORRECTION_ASKED`). The reviewer corrects the record with the existing functions
+  (update the evaluation; the Managing Director reopens it); this changes nobody's score, rating or approval by itself.
+
+API: `GET /ai-studio/my-performance`, `POST /ai-studio/my-performance/:id/answer` (`decision`, `remarks`, `version`). Before the migration is
+run the page says it is not switched on yet. Tests: `supabase/tests/ai_studio_my_performance_test.sql`, `ai_studio_my_performance.test.ts`,
+`ui_ai_studio_my_performance.test.mjs`, the "AI Studio Phase 8c" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the new
+menu entry.
+
+## The Engineering Command Centre (AI Studio developer management, Phase 9a; migration 20270415002600)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §24 and the owner's decision D8 ("the Managing Director sees counts only" of
+tickets).
+
+* **Who**: the Managing Director (and a Department Head of AI Studio, should there be one). It is the first entry of the AI Studio workspace
+  and the page it opens on; the Overview stays the next entry. Team Leads, Team Members and other departments are refused by the database.
+* **The numbers** (one call, `ai_studio_command_centre()`): active projects (and on hold); open tasks, by stage, overdue, blocked, on hold,
+  without an assignee; tickets **as numbers only** (open, urgent, not triaged, past the reply target, escalated; the same figures as the
+  reply-target card, never a title or a reference, D8); what waits for a decision (code reviews, completion approvals, Production releases,
+  daily reports for the final approval); this week (done, due and done of those due, milestones) and the completed tasks of the last six weeks.
+* **Needs attention** (seven lists, each opened on its own, 20 at a time with *Show more*, `ai_studio_attention(kind, offset, limit)`):
+  overdue High and Urgent tasks; tasks blocked for more than 2 working days (a blocker raised before then and not resolved); code reviews
+  and completion approvals waiting more than a working day; tasks in Testing for more than a working day; Production releases still
+  Planned (waiting for their approval, D5); daily reports returned and not sent again; people whose estimated work due in the next two
+  weeks is more than their working hours (the workload rule of Phase 4c). Working days follow the office calendar. Cancelled tasks are in
+  none of them. **Every count is the size of its list**: both read the same database function with the same kind (tested list by list,
+  page by page). A task opens the task; a release opens its project's releases; a report opens the report; a person over capacity shows the
+  figures (nothing to open).
+* Nothing is written; reading it is not audited (no ticket content is read).
+
+API: `GET /ai-studio/command-centre`, `GET /ai-studio/command-centre/attention?kind&offset&limit`. Before the migration is run the page says
+it is not switched on yet. Tests: `supabase/tests/ai_studio_command_centre_test.sql`, `ai_studio_command_centre.test.ts`,
+`ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9a" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the
+workspace to open on the command centre.
+
+**Project and person views (Phase 9b; migration 20270415002700).** From the command centre's *Projects and people* card (any project, any
+Team Lead or Team Member of AI Studio), or from a person in the *Over capacity* list:
+
+* **A project** (`ai_studio_project_view`): status, code, owner, lead, dates, objective, documentation and repository links; its people; open
+  tasks by stage (cancelled ones counted apart), overdue, blocked, waiting on another task; the first 10 overdue and blocked tasks (each opens
+  the task); milestones (a late one marked); the last 5 releases; its tickets as **numbers only** (open, urgent; D8).
+* **A person** (`ai_studio_person_view`, AI Studio only: anyone else is "not found"): role, Team Lead, projects; open tasks by stage, overdue,
+  on hold, blocked, the first 10 open ones; the last 30 days in numbers (tasks completed, code reviews and QA decisions made, blockers raised,
+  ticket progress updates as a **count**, daily reports by status, weekly reports for a Team Lead); what waits for them (code reviews where
+  they are the named reviewer, daily reports to review); capacity for the next two weeks; their last 6 approved performance records.
+  Attendance stays on the Attendance page.
+* The Managing Director (and a Department Head) only; read only. API: `GET /ai-studio/command-centre/projects/:id`,
+  `GET /ai-studio/command-centre/people/:id`. Tests: `supabase/tests/ai_studio_views_test.sql`, the 9b checks of
+  `ai_studio_command_centre.test.ts` and `ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9b" block of `api_integration.test.ts`.
+
+**Prompt and handover (Phase 10a; migration 20270415002800; plan §25).** In the task window, the people working on an open task (the
+assignee, a contributor, a reviewer: `canWorkOn`) see *Working with an AI agent*:
+
+* **Prompt from this task**: a starting prompt for an AI coding agent, made in the browser from what the window shows (key, title, project,
+  type, priority, stage, due date, objective, description, acceptance criteria, the technical sections, checklist, open blockers, links). It
+  tells the agent to follow the repository's `CLAUDE.md` and `AGENTS.md`, to keep secrets and customer data out, to report real test results
+  and to end with a handover; it says the person stays responsible for what is merged. Editable, copied with a button. **No AI service is
+  called and nothing is sent to the server.**
+* **Leave a handover** (`ai_studio_task_handover`): a summary (10–2000 characters) and the exact next step (3–1000) are required; the AI tool
+  used, the plan, done, pending, files changed, decisions, tests, blockers (each at most 2000) and up to 10 http(s) links are optional. Any
+  other field is refused, so a private reasoning transcript cannot be stored. It becomes a `HANDOVER` entry of the task's history (the summary
+  as its note, the fields shown under it), counts as work of the day for the daily report, and tells the assignee when someone else left it.
+  One request key per form: a retry saves it once. Refused for a completed or cancelled task and for anyone not working on it.
+* API: `POST /ai-studio/tasks/:id/handover`. Tests: `supabase/tests/ai_studio_handover_test.sql`, `ai_studio_handover.test.ts`,
+  `ui_ai_studio_handover.test.mjs`, the "AI Studio Phase 10a" block of `api_integration.test.ts`.
+
+**Knowledge base and learnings (Phase 10b; migration 20270415002900; plan §26).** A *Knowledge Base* page for every AI Studio role (the
+Managing Director's workspace, the Department Head's, Team Lead's and Team Member's dashboards; address `/ai-studio/dashboard/<id>/knowledge`):
+
+* **Documents** (`ai_studio_kb_links`): links, **not copies**. Each is a web address (http or https) or a path in the repository, never both;
+  a path opens the file on GitHub (`https://github.com/aistudio-hash/AI-CRM/blob/main/<path>`) as a plain link, with no GitHub API call. A
+  category (the thirteen of the plan), an optional project and description. Seeded with the canonical documents (`AGENTS.md`, `CLAUDE.md`, the
+  `docs/engineering/` guides, the ADRs, the architecture audit, this document, the plan, the testing environment, the role matrix). Searched
+  (title, description, path, address) and filtered by category on the server, 30 at a time.
+* **Learnings** (`ai_studio_learnings`): title, problem and solution required; root cause, files, decisions, lessons, prevention, tests,
+  known limitations optional (each at most 4000 characters); on a task (it takes the task's project) or a project or neither. In the task
+  window of a done Large / Complex task or bug fix, *Write down what was learned* is offered (never required); a done task shows its learnings.
+  One request key per form; a change carries the version (a stale one is refused).
+* **Who:** an entry without a project is read by everyone in AI Studio; one with a project by the people who see that project (members, its
+  lead, its assignees, the Department Head, the Managing Director). Anyone in AI Studio adds; the author changes or removes their own, a Team
+  Lead, the Department Head or the Managing Director any (a seeded link: only they). Removing archives; nothing is deleted. Another
+  department is refused.
+* **In the CRM's search (Phase 10c; migration 20270415003000).** Ctrl / Cmd + K finds the knowledge base's documents (by title, description,
+  path or address) and learnings (by title, problem, solution, lessons or task key) for the people who may read them, with the same rules
+  (`private.search_ai_studio_knowledge`; nothing archived; a project's entry only for those who see the project; nothing for another
+  department). They are the last two groups, after every earlier one. A result is a kind and an id only: a document opens the Knowledge Base
+  on that one document (read again by its id, so the server checks it again; *Show all documents* goes back to the list), a learning opens
+  on the Learnings tab with its window open. One that is gone says so. Tests: `ai_studio_knowledge_search_test.sql`,
+  `ai_studio_knowledge_search.test.ts`, `ui_ai_studio_knowledge_search.test.mjs`, the "AI Studio Phase 10c" block of `api_integration.test.ts`.
+* API: `GET/POST /ai-studio/knowledge/links`, `PATCH /ai-studio/knowledge/links/:id`, `POST /ai-studio/knowledge/links/:id/archive`,
+  `GET/POST /ai-studio/knowledge/learnings`, `GET/PATCH /ai-studio/knowledge/learnings/:id`, `POST /ai-studio/knowledge/learnings/:id/archive`.
+  Tests: `supabase/tests/ai_studio_knowledge_test.sql`, `ai_studio_knowledge.test.ts`, `ui_ai_studio_knowledge.test.mjs`, the "AI Studio
+  Phase 10b" block of `api_integration.test.ts`.
+
+## Screen widths and the cancelled task's window (AI Studio developer management, Phase 11)
+
+* **Every page of every role, at every width of the plan (§28).** `ui_ai_studio_widths.test.mjs` opens each page of the AI Studio menus of the
+  Department Head, the Team Lead, the Team Member and the Managing Director's workspace, in the real dashboards, at 1280, 768, 430, 390, 360
+  and 320 px: the page opens, nothing is wider than the screen and there is no script error (when something is too wide it names the
+  innermost element that sticks out). The API answers empty lists or "not found", so what is measured is the shell, the menus, the titles,
+  the filters, the empty states and the error banners; each page's own browser test covers its full data. Found and fixed: the status filter
+  of the Managing Director's *Weekly Reports* was 12 px wider than a 320 px screen (its longest choice set its width).
+* **A cancelled task's sections** (code review, tests and evidence, sign-off, plan) show what was done and offer no button; before, they
+  offered buttons the database then refused. Nothing changed in the database.
+
+## Who sees which task, worked out once per call (AI Studio developer management, Phase 11b; migration 20270415003100)
+
+The task lists (My Tasks, ongoing, Team tasks), the overview, the project list and AI Studio's part of global search used to check
+`private.ai_studio_can_see_task` row by row. At 50,000 tasks that took up to 15 seconds for a Team Lead (register entry AS-14).
+`private.ai_studio_task_scope()` now answers once per call: the caller's role and, for a Team Lead, the members they directly lead and the
+projects whose backlog they see. Each function compares the task's columns with that. **The rule is unchanged** and who sees what is the
+same; `ai_studio_can_see_task` stays for the places that check one task. The previous bodies are kept and compared in
+`supabase/tests/ai_studio_task_visibility_fast_test.sql`. The numbers are in `docs/architecture/PERFORMANCE_BASELINE.md` §3.7.
+

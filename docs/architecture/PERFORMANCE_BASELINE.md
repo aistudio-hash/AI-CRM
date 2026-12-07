@@ -197,6 +197,56 @@ messages (`private.chat_unread`, about 30 µs a chat). All 28 people get the sam
 compares the two in `supabase/tests/chat_unread_summary_test.sql`. Live chat volume is unknown: the numbers show how the cost grows,
 not what people see today.
 
+### 3.7 AI Studio developer management at scale (measured, scratch database)
+
+Data: `scripts/perf/seed-ai-studio.sql` on top of the test schema: 30 AI Studio people (4 Team Leads, 26 members), 20 projects of 8
+people, **50,000 tasks** (85% done, 3% cancelled, the rest open over the stages) with **500,000 history rows**, 2,021 knowledge base links,
+5,000 learnings. Measured with `scripts/perf/measure-ai-studio.sql`: each call made as the person (role `authenticated`, their claims),
+once to warm, then the best of three, in milliseconds; the branch `claude/ai-studio-11-polish` (every AI Studio phase up to 10c),
+6 December 2026. Budgets: §27 of `AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` (under 1 s per list, under 3 s per overview).
+
+| Screen (function) | Team Member | Team Lead | Managing Director |
+| --- | ---: | ---: | ---: |
+| Home (`ai_studio_home`) | 9 | 12 | – |
+| Deadlines | 0.4 | 0.1 | – |
+| My Tasks, page 1 (`ai_studio_tasks_page('mine')`) | 251 | 317 | – |
+| **Team tasks, page 1** (`ai_studio_tasks_page('team')`) | – | **15,243** | **4,185** |
+| **Projects** (`ai_studio_projects_list`) | **1,172** | **1,200** | **2,283** |
+| Board of a project | 94 | 156 | 203 |
+| Task window (`ai_studio_task_get`) | – | 3 | 4 |
+| **Overview** (`ai_studio_overview`) | – | **7,116** | 38 |
+| People | – | 5 | 11 |
+| Command Centre | – | – | 2,248 |
+| Project view | – | – | 6 |
+| Work summary, a project, 30 days | – | 19 | 28 |
+| Knowledge base, first page / a search | 10 / 12 | 20 / 21 | 3 / 5 |
+| Learnings, first page | 13 | 22 | 4 |
+| **Global search** ("invoice" / "load guide deploy") | **4,052 / 4,013** | **7,974 / 7,636** | **2,023 / 1,997** |
+
+Over budget, in bold: the Team Lead's team tasks, overview and search, the search for everyone, and the project list. Global search split
+for the Team Lead: `private.search_ai_studio` (tasks, projects, reports; `20270221000100`) 8,857 ms, `private.search_ai_studio_knowledge`
+(10c) 24 ms. **Cause, the same in each** (`DATABASE_GUIDE.md` §5): `private.ai_studio_can_see_task(t)` evaluated for every task row in the
+`where`; each call runs `private.ai_studio_role()` (a read of `profiles`) and, for a Team Lead, `private.direct_lead_of(...)` again. The
+fix is the set rewrite of §6 (same answers, compared with the old bodies in a test); register entry AS-14 in `ARCHITECTURE_AUDIT.md` §5.
+Not measured: the live system (the department has three developers today, so none of this is felt yet).
+
+**After AS-14** (`20270415003100`, Phase 11b). The visibility rule is worked out once per call. Measured on a fresh scratch database (every
+migration in date order, then the same seed: the database above had older bodies of some functions left by re-run SQL tests, L-30), before
+and after the migration, best of three, milliseconds:
+
+| Screen (function) | Team Member | Team Lead | Managing Director |
+| --- | ---: | ---: | ---: |
+| My Tasks, page 1 | 288 → 18 | 304 → 12 | – |
+| Team tasks, page 1 | – | 15,187 → 40 | 4,052 → 89 |
+| Projects | 1,266 → 72 | 938 → 80 | 2,225 → 81 |
+| Overview | – | 6,827 → 71 | 70 → 77 |
+| Global search "invoice" / "load guide deploy" | 5,065 / 4,722 → 111 / 104 | 8,274 / 7,652 → 163 / 144 | 2,021 / 2,139 → 75 / 75 |
+| Command Centre (not changed) | – | – | 2,432 / 2,908 (two runs) |
+
+The old and new bodies gave the same answers there: 55 calls compared for two members, two Team Leads and the Managing Director,
+including task lists of about 20,000 and 48,500 tasks. Everything is now within §27's budget. The Command Centre is closest to it (under 3 s);
+it does its own counts and was not part of this change.
+
 ## 4. Performance budgets (proposed)
 
 Targets to hold new work to. They are proposals until the live baseline of section 5 exists.

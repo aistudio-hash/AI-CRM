@@ -241,7 +241,23 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
   newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.
 
-### L-31 A test that measures "last week" shares people with a suite that books things "now" (verified, scratch database)
+### L-31 A redefinition copied from an older body undoes the change in between, and the tests do not see it (verified, scratch database)
+
+- **What:** two AI Studio migrations redefined a function from a body older than the latest one: `20270415002000` (Phase 7b) took
+  `private.ai_studio_report_row` from `20270219000100` and dropped the `sentToHrAt` and `tlReviewedAt` keys that `20270302000100` had added;
+  `20270415002300` (Phase 8a) took `private.tg_ai_studio_task_stage` from `20270414000300` and brought back the rule that a typed task whose
+  type needs no approver may be completed from the progress form, which `20270414001600` (Phase 5d) had replaced with the sign-off.
+- **Why the SQL suite missed both:** each test re-applies its own migration first (L-30), so the test of the middle migration ran against
+  its own body and passed, and no later test checked the behaviour. Only the API suite, which runs against all migrations in date order,
+  caught the first one ("the Team Lead approves (final); it is sent to HR"). The second showed only when a check was written for it.
+- **Rule:** before redefining a function, take the body from the **latest** definition (`AGENTS.md` §3), and diff yours against it: every
+  hunk should be your change. The test of a migration that redefines a function also checks what the function did before (one check is
+  enough), so that a body copied from the wrong file fails there.
+- **Check used:** for every function a branch redefines, compare the JSON keys, `raise exception` messages and `private.*` calls of each
+  definition with the previous one, and read every difference that is lost. On the AI Studio stack it found these two and three intended
+  changes (a reworded message, 5d's sign-off message, `ai_studio_on_task` in place of `ai_studio_can_see_task`).
+
+### L-32 A test that measures "last week" shares people with a suite that books things "now" (verified, scratch database)
 
 - **What:** `demo_performance_test.sql` counted the demos of last week for `dm_tc`. `demo_runtime_test.sql`, which runs earlier, books demos
   for the same people at `now()` ± 90 minutes. In the first hour or so of an India week (just after Monday 00:00 IST) some of those fall in
