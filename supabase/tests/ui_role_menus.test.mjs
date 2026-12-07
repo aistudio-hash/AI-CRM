@@ -100,6 +100,8 @@ try {
     const labels = await barLabels(page);
     check(JSON.stringify(labels) === JSON.stringify(['Home', 'Leads', 'Customers', 'Tasks', 'Me']), `${which}: phone tabs Home, Leads, Customers, Tasks, Me`, labels);
     await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).click();
+    // the tab is marked once its page has opened: wait for it (at most 5 s), then check
+    await bar(page).locator('[aria-current="page"]', { hasText: more }).first().waitFor({ timeout: 5000 }).catch(() => {});
     check(await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).getAttribute('aria-current') === 'page', `${which}: ${more} opens and is marked`);
     check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `${which}: nothing scrolls sideways on a phone`);
     await ctx.close();
