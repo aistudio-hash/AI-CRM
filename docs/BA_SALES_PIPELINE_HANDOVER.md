@@ -53,11 +53,18 @@ research jobs, retry, pitch, research status, no daily limit). All checked as ap
 - Network guard: every browser request goes through `research-worker/src/egress.mjs` (public addresses, ports 80/443 only).
 - Details: `research-worker/README.md`, `docs/BA_RESEARCH_REUSE_COMPARISON.md`.
 
+## 6a. Research quality (checked 7 Dec)
+- A fresh run on QA client Zara's Fitness Studio took a UK account (@zarafitnessuk) as its Instagram: fixed on `claude/ba-research-instagram-city` (city must be named, else "possible profile, ask the client").
+- Google search by Playwright is **not possible**: Google showed its unusual-traffic CAPTCHA to the first logged-out headless search. Getting past it is forbidden (no CAPTCHA bypass, no stealth).
+- n8n "Client Growth Story Pages" gets richer data from paid Apify scrapers (Google Maps, Instagram past the login wall) and Claude with web search. The owner does not want to spend (7 Dec): no Apify, no paid LLM.
+- Not built yet: "research any business" (a BA cannot create a client; needs a table + migration). No Shejari or saree-shop client exists on staging.
+- n8n security: "Client Growth Story Pages" has the render server token hard-coded in its "Lead & Settings" node and it appeared in a session log on 7 Dec: the owner should rotate it and move it to an n8n credential.
+
 ## 7. Open items, in order
 | # | What | Who |
 |---|---|---|
 | 1 | Fix GitHub billing (`aistudio-hash` → Settings → Billing & plans), then re-run CI on the latest `staging` commit and on open PRs. Everything merged on 7 Dec (#411, #473 to #477, #479) went in without CI | Owner |
-| 1a | **Merge freeze (owner, 7 Dec):** nothing is merged into `staging` until the owner lifts it. Branches may still be pushed. Waiting: `claude/ba-handover-dec7` (this file) | Owner |
+| 1a | **Merge freeze (owner, 7 Dec):** nothing is merged into `staging` until the owner lifts it. Branches may still be pushed. Waiting: `claude/ba-handover-dec7` (this file), `claude/ba-research-instagram-city` (Instagram found by search must name the client's city) | Owner |
 | 2 | Read the Cloudflare `ai-crm` build log (Build ID `f038944d-7091-48cf-88c2-3a2d1487c4bf`) | Someone with Cloudflare access |
 | 3 | Delete the first Tavily key in the Tavily dashboard (its first 6 characters were printed in a session log on 5 Dec) | Owner |
 | 4 | Hosted research worker: repository secrets (`RESEARCH_SUPABASE_URL`, `RESEARCH_SUPABASE_SERVICE_ROLE_KEY`, `PRODUCTION_SUPABASE_HOST`, the three provider keys), the workflow file on `main`, and `RESEARCH_DISPATCH_TOKEN` + `RESEARCH_DISPATCH_REPO` on the staging site | Owner |
