@@ -539,7 +539,7 @@ Leads, follow-ups and remarks are mapped the same way: their `assigned_to.id` / 
 
 - `private.croc_person_calls`: the calls attributed to a person;
 - `private.croc_call_summary`: the call figures;
-- `private.croc_demo_summary`: the CRM demo figures;
+- `private.croc_demo_summary`: the CRM demo figures (since `20270416000100` from `private.croc_demo_rows`: the demos a person gives, and a Telecaller's handed-over leads' demos);
 - `private.croc_person_state`: whether the person is connected and synced.
 
 Every Sales screen uses them: "My Crocodial Activity", the management view, and the Sales head's Telecaller and Business Associate sections.
@@ -1006,3 +1006,25 @@ Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.
   * the "Demo Ready" block in `crocodial_sync.test.ts`
   * the "Crocodial Demo Ready" block of `api_integration.test.ts`
   * `ui_demo_ready.test.mjs`
+
+## Demos (CRM): a Telecaller's demos are counted (migration `20270416000100`)
+
+Asked by the owner on 7 December 2026: the Crocodial page's **Demos (CRM)** read 0 / 0 for the connected employees, who are mostly
+Telecallers.
+
+* **Before:** a person's CRM demos were only the demos **assigned** to them (`ba_demos.assigned_to`), that is, the Business Associate who
+  gives the demo. A Telecaller who handed the lead over got nothing.
+* **Now** (`private.croc_demo_rows`), a person's demos are:
+  * the demos they give, as before;
+  * for a **Telecaller**, the demos of the leads they handed over. That is the lead's owner when the owner is a Telecaller, otherwise the
+    Telecaller recorded on the hand-over (`ba_contacts.telecaller_id`), the same rule as `private.ba_contact_telecaller`, which the
+    Telecaller's My Demos already uses.
+* A Business Associate's figures, and anyone else's, are unchanged.
+* **Where it shows:** every figure built on `private.croc_demo_summary`: the Crocodial team page (each person's row and the cards),
+  My Crocodial Activity, and the Sales role dashboards.
+* **Team totals count a demo once.** A demo whose Telecaller and Business Associate are both connected employees appears on both rows but
+  only once in the totals (`croc_team_activity`).
+* **Still only CRM demos.** Crocodial has no demo data. A lead marked Demo Ready in Crocodial becomes a demo only when a Business Associate
+  books it (Schedule Demo), after the Demo Ready hand-over gave them the lead.
+* Read-only: no table, row or permission changes. Before the migration is run, the old figures show.
+* Test: `supabase/tests/crocodial_telecaller_demos_test.sql`. It compares a Business Associate's figures with the old body.
