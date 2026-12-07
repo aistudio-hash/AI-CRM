@@ -18012,6 +18012,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KB%'`);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10c (migration 20270415003000, plan §26): the knowledge base in the CRM's search
+// ---------------------------------------------------------------------------
+{
+  let r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KBS wombat runbook', category: 'RUNBOOKS', repoPath: 'docs/wombat.md' });
+  check(r.status === 200, 'AI Studio knowledge search API: a link to find', r);
+  const linkId = r.json.data.id as string;
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KBS wombat learning', problem: 'The wombat build was slow.',
+    solution: 'Cache the wombat dependencies.', clientRequestId: 'api-kbs-0000001' });
+  check(r.status === 200, 'AI Studio knowledge search API: a learning to find', r);
+  const learningId = r.json.data.id as string;
+  type G = { type: string; items: { id: string; [k: string]: unknown }[] };
+  r = await api('ail1', 'POST', '/search', { q: 'wombat' });
+  const groups = (r.json?.data?.groups ?? []) as G[];
+  const doc = groups.find(g => g.type === 'ai_studio_doc');
+  const learning = groups.find(g => g.type === 'ai_studio_learning');
+  check(r.status === 200 && doc?.items.some(i => i.id === linkId) && learning?.items.some(i => i.id === learningId),
+    'AI Studio knowledge search API: a Team Lead finds the document and the learning', r);
+  check(doc?.items.every(i => !('url' in i) && !('repoPath' in i)), 'AI Studio knowledge search API: a result is a kind and an id, never an address', doc);
+  r = await api('a', 'POST', '/search', { q: 'wombat' });
+  check(r.status === 200 && !((r.json.data.groups ?? []) as G[]).some(g => g.type === 'ai_studio_doc' || g.type === 'ai_studio_learning'),
+    'AI Studio knowledge search API: another department finds none of it', r);
+  r = await api('a', 'GET', `/search/records/ai_studio_doc/${linkId}`);
+  check(r.status === 422, 'AI Studio knowledge search API: not opened through the record panel', r);
+  await db.query(`delete from public.ai_studio_learnings where title like 'API KBS%'`);
+  await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -97,7 +97,7 @@ export const AiStudioDashboard: React.FC = () => {
   useOpenChatRequest(useCallback(() => setPage('chat'), []));
   useOpenIssuesRequest(useCallback(() => setPage('raise-issue'), []));
   // a task notification opens it in My Tasks (the Department Head: Tasks); TaskList opens the pending task itself
-  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); go(d.kind === 'task' ? (who === 'HEAD' ? 'tasks' : 'my-tasks') : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly-report' : 'daily-report'); }, [go, who]));
+  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); go(d.kind === 'task' ? (who === 'HEAD' ? 'tasks' : 'my-tasks') : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly-report' : d.kind === 'kb-link' || d.kind === 'kb-learning' ? 'knowledge' : 'daily-report'); }, [go, who]));
 
   const items = [
     { id: 'overview', label: who === 'HEAD' ? 'Overview' : 'Home', icon: who === 'HEAD' ? LayoutDashboard : Home },

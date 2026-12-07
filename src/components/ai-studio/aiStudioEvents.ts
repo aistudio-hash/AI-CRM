@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 export const OPEN_AI_STUDIO_EVENT = 'crm:open-ai-studio';
 /**
  * A task or a report (a notification, a search result) opens it; a project (a search result) opens the Projects page; 'releases' (the
- * command centre, 20270415002600) opens the Projects page on that project's releases (id: the project).
+ * command centre, 20270415002600) opens the Projects page on that project's releases (id: the project). 'kb-link' and 'kb-learning' (a search
+ * result, 20270415003000) open the Knowledge Base on that document or learning.
  */
-export interface OpenAiStudioDetail { kind: 'task' | 'report' | 'project' | 'weekly' | 'releases'; id?: string }
+export interface OpenAiStudioDetail { kind: 'task' | 'report' | 'project' | 'weekly' | 'releases' | 'kb-link' | 'kb-learning'; id?: string }
 let pending: OpenAiStudioDetail | null = null;
 
 export const openAiStudio = (detail: OpenAiStudioDetail) => {
