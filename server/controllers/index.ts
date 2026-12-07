@@ -1364,6 +1364,7 @@ export const aiStudioController = {
   raiseBlocker: (async ctx => ok(await svc(ctx).aiStudio.raiseBlocker(ctx.params.id, ctx.req.body))) as Handler,
   resolveBlocker: (async ctx => ok(await svc(ctx).aiStudio.resolveBlocker(ctx.params.blockerId, ctx.req.body))) as Handler,
   addTaskNote: (async ctx => ok(await svc(ctx).aiStudio.addTaskNote(ctx.params.id, ctx.req.body))) as Handler,
+  addHandover: (async ctx => ok(await svc(ctx).aiStudio.addHandover(ctx.params.id, ctx.req.body))) as Handler,
   tasksHelping: (async ctx => ok(await svc(ctx).aiStudio.tasksHelping())) as Handler,
   // 20270414000500: dependencies and subtasks
   linkTask: (async ctx => ok(await svc(ctx).aiStudio.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,

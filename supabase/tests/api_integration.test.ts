@@ -17935,6 +17935,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10a (migration 20270415002800, plan §25): the handover at the end of a work session on a task
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API HO Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const task = (await db.query(`insert into public.ai_studio_tasks (project_id, title, assignee_id, priority) values ($1, 'API HO task', $2, 'MEDIUM') returning id`,
+    [proj, m1])).rows[0].id as string;
+  const body = { agent: 'Claude Code', summary: 'The export button is in place.', nextStep: 'Finish the CSV escaping.', tests: '', links: ['https://example.com/pr/12'],
+                 clientRequestId: 'api-ho-00000001' };
+  let r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
+  check(r.status === 200 && r.json.data.duplicate === false, 'AI Studio handover API: the assignee leaves a handover', r);
+  const row = (await db.query(`select kind, note, details from public.ai_studio_task_updates where task_id = $1 and kind = 'HANDOVER'`, [task])).rows;
+  check(row.length === 1 && row[0].note === body.summary && row[0].details.agent === 'Claude Code' && !('tests' in row[0].details) && !('clientRequestId' in row[0].details),
+    'AI Studio handover API: stored as a HANDOVER entry with its fields only', row);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio handover API: the same request key again is done once', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', reasoning: 'x' });
+  check(r.status === 422, 'AI Studio handover API: no field it does not know', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'short', nextStep: 'Go on.' });
+  check(r.status === 422, 'AI Studio handover API: a summary of 10 characters at least', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', links: ['javascript:alert(1)'] });
+  check(r.status === 422, 'AI Studio handover API: links are http(s)', r);
+  r = await api('a', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.' });
+  check(r.status === 403, 'AI Studio handover API: not another department', r);
+  await db.query(`delete from public.notifications where entity_id = $1`, [task]);
+  await db.query(`delete from public.ai_studio_tasks where project_id = $1`, [proj]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -2,7 +2,7 @@ import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorec
   AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView } from '../../../shared/contracts';
 import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
   AiStudioProjectReleases, AiStudioRelease,
@@ -14,7 +14,7 @@ import type {
 } from '../../../shared/contracts';
 import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
 import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
-  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
@@ -92,6 +92,7 @@ export const aiStudioApi = {
   raiseBlocker: (id: string, b: AiStudioBlockerRaiseInput) => api.post<AiStudioBlocker>(`/ai-studio/tasks/${id}/blockers`, b),
   resolveBlocker: (blockerId: string, resolution: string | null) => api.post<AiStudioBlocker>(`/ai-studio/blockers/${blockerId}/resolve`, { resolution }),
   addTaskNote: (id: string, n: AiStudioTaskNoteInput) => api.post<AiStudioTaskNoteSaved>(`/ai-studio/tasks/${id}/notes`, n),
+  addHandover: (id: string, h: AiStudioHandoverInput) => api.post<AiStudioHandoverSaved>(`/ai-studio/tasks/${id}/handover`, h),
   /** 20270414000400: the tasks the caller helps on; null on an older database. */
   tasksHelping: () => api.get<AiStudioTask[] | null>('/ai-studio/tasks-helping'),
   /** 20270414000500: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */

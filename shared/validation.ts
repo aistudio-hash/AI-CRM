@@ -5434,3 +5434,32 @@ export const aiStudioAttentionQuerySchema = z
   })
   .strict();
 export type AiStudioAttentionQuery = z.infer<typeof aiStudioAttentionQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 10a: the handover at the end of a work session on a task (20270415002800, plan §25).
+// What was done and what is next, never a private reasoning transcript: only these fields are accepted (here and in the database).
+// ---------------------------------------------------------------------------
+const aiStudioHandoverText = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string({ invalid_type_error: `Write the ${label} as text.` }).trim().max(max, `The ${label} is too long (at most ${max} characters).`).optional());
+export const AI_STUDIO_HANDOVER_FIELDS = ['plan', 'done', 'pending', 'files', 'decisions', 'tests', 'blockers'] as const;
+export const aiStudioHandoverSchema = z
+  .object({
+    agent: aiStudioHandoverText(100, 'agent'),
+    summary: z.string({ required_error: 'Write a summary of the session (10 to 2000 characters).' }).trim()
+      .min(10, 'Write a summary of the session (10 to 2000 characters).').max(2000, 'The summary is too long (at most 2000 characters).'),
+    plan: aiStudioHandoverText(2000, 'plan'),
+    done: aiStudioHandoverText(2000, 'done'),
+    pending: aiStudioHandoverText(2000, 'pending'),
+    files: aiStudioHandoverText(2000, 'files'),
+    decisions: aiStudioHandoverText(2000, 'decisions'),
+    tests: aiStudioHandoverText(2000, 'tests'),
+    blockers: aiStudioHandoverText(2000, 'blockers'),
+    nextStep: z.string({ required_error: 'Write the exact next step (3 to 1000 characters).' }).trim()
+      .min(3, 'Write the exact next step (3 to 1000 characters).').max(1000, 'Write the exact next step (3 to 1000 characters).'),
+    links: z.array(z.string().trim().max(500).regex(/^https?:\/\/[^\s<>"]+$/i, 'Each link starts with http:// or https:// (at most 500 characters).'))
+      .max(10, 'Give at most 10 links.').optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioHandoverInput = z.infer<typeof aiStudioHandoverSchema>;

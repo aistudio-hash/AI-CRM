@@ -750,3 +750,19 @@ Team Lead or Team Member of AI Studio), or from a person in the *Over capacity* 
 * The Managing Director (and a Department Head) only; read only. API: `GET /ai-studio/command-centre/projects/:id`,
   `GET /ai-studio/command-centre/people/:id`. Tests: `supabase/tests/ai_studio_views_test.sql`, the 9b checks of
   `ai_studio_command_centre.test.ts` and `ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9b" block of `api_integration.test.ts`.
+
+**Prompt and handover (Phase 10a; migration 20270415002800; plan §25).** In the task window, the people working on an open task (the
+assignee, a contributor, a reviewer: `canWorkOn`) see *Working with an AI agent*:
+
+* **Prompt from this task**: a starting prompt for an AI coding agent, made in the browser from what the window shows (key, title, project,
+  type, priority, stage, due date, objective, description, acceptance criteria, the technical sections, checklist, open blockers, links). It
+  tells the agent to follow the repository's `CLAUDE.md` and `AGENTS.md`, to keep secrets and customer data out, to report real test results
+  and to end with a handover; it says the person stays responsible for what is merged. Editable, copied with a button. **No AI service is
+  called and nothing is sent to the server.**
+* **Leave a handover** (`ai_studio_task_handover`): a summary (10–2000 characters) and the exact next step (3–1000) are required; the AI tool
+  used, the plan, done, pending, files changed, decisions, tests, blockers (each at most 2000) and up to 10 http(s) links are optional. Any
+  other field is refused, so a private reasoning transcript cannot be stored. It becomes a `HANDOVER` entry of the task's history (the summary
+  as its note, the fields shown under it), counts as work of the day for the daily report, and tells the assignee when someone else left it.
+  One request key per form: a retry saves it once. Refused for a completed or cancelled task and for anyone not working on it.
+* API: `POST /ai-studio/tasks/:id/handover`. Tests: `supabase/tests/ai_studio_handover_test.sql`, `ai_studio_handover.test.ts`,
+  `ui_ai_studio_handover.test.mjs`, the "AI Studio Phase 10a" block of `api_integration.test.ts`.
