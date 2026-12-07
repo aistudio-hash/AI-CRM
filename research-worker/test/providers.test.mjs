@@ -95,6 +95,38 @@ const book = (caps = {}) => quotaBook({ caps: { places_text_enterprise: 5, place
   check((await searchWebsite(searchClient({ keys: { tavily: 't' }, quota: book({ tavily: 0 }), fetchImpl }), { business: 'Kayani Bakery', city: 'Pune' })) === null, 'every search allowance used up: no website is claimed');
 }
 
+// ---- Instagram by search must be in the client's city (7 Dec: @zarafitnessuk was taken for a Kharghar studio)
+{
+  const { namesCity } = await import('../src/search.mjs');
+  check(namesCity('Pune', 'kayanibakerypune', '') && namesCity('Kharghar', 'zarafit', 'Zara Fitness, Sector 20, Kharghar, Navi Mumbai'), 'the city in the handle or in the result text places the account');
+  check(!namesCity('Kharghar', 'zarafitnessuk', 'Zara Fitness (@zarafitnessuk) • Instagram photos and videos'), 'a same-name account whose result never names the city is not placed there');
+  const results = { first: [{ url: 'https://www.instagram.com/zarafitnessuk/', title: 'Zara Fitness (@zarafitnessuk)', snippet: 'Personal training in London' }],
+    second: [{ url: 'https://www.instagram.com/zarasfitnessstudio/', title: "Zara's Fitness Studio", snippet: 'Ladies gym in Kharghar, Navi Mumbai' }] };
+  let n = 0;
+  const search = async () => ({ provider: 'tavily', results: n++ === 0 ? results.first : results.second });
+  const hit = await searchInstagram(search, { business: "Zara's Fitness Studio", city: 'Kharghar', category: 'Fitness' });
+  check(hit?.handle === 'zarasfitnessstudio' && hit.cityMatch === true, 'the account whose result names the city wins over an earlier same-name one elsewhere', hit);
+  const only = await searchInstagram(async () => ({ provider: 'tavily', results: results.first }), { business: "Zara's Fitness Studio", city: 'Kharghar', category: 'Fitness' });
+  check(only?.handle === 'zarafitnessuk' && only.cityMatch === false, 'only a same-name account elsewhere: returned as a candidate, marked not in the city', only);
+
+  const at = () => '2026-12-07T06:00:00.000Z';
+  const done = [];
+  await runJob({ jobId: 'z1', business: "Zara's Fitness Studio", category: 'Fitness', city: 'Kharghar', scopeWebsite: null }, {
+    now: at, progress: async () => true, finish: async (id, status, report) => { done.push(report); return true; },
+    analyze: async () => ({ findings: [{ key: 'website', state: 'NO_VERIFIED_RESULT', evidenceUrl: null, detail: 'none', checkedAt: at() }], links: [], about: '' }),
+    findBusiness: async () => ({ name: "Zara's Fitness Studio", website: null, instagram: null, url: 'https://www.openstreetmap.org/node/1', address: 'Kharghar', mapTag: 'leisure=fitness_centre' }),
+    searchWebsite: async () => null,
+    searchInstagram: async () => ({ handle: 'zarafitnessuk', url: 'https://www.instagram.com/zarafitnessuk/', provider: 'tavily', cityMatch: false }),
+    readInstagram: async h => ({ key: 'instagram', state: 'VERIFIED_PRESENT', evidenceUrl: `https://www.instagram.com/${h}/`, detail: `Public profile @${h}: 277 followers, 32 posts.`, checkedAt: at() }),
+    discover: async () => ({ state: 'NO_VERIFIED_RESULT', detail: 'none', items: [], source: null }),
+    catalogue: [], recommend: () => ({ recommendations: [], toConfirm: [], suggestions: [] }),
+  });
+  const r = done[0];
+  const ig = r.findings.find(f => f.key === 'instagram');
+  check(ig.state === 'REQUIRES_CONFIRMATION' && /Possible profile only/.test(ig.detail) && /Kharghar/.test(ig.detail), 'in the report it is a possible profile to confirm, not a verified one', ig);
+  check(r.social.instagramHandle === null && r.identity.confidence !== 'LIKELY', 'it is not the client\'s handle and gives the identity check no evidence', r.identity);
+}
+
 // ---- a full run with the new providers
 {
   const at = () => '2026-12-05T10:00:00.000Z';

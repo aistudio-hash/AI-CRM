@@ -35,7 +35,7 @@ export function searchClient({ keys, order = ['tavily', 'exa'], quota, fetchImpl
       if (res.status === 401 || res.status === 403) { quota.pause(name); continue; }
       if (!res.ok) continue;
       const data = await res.json().catch(() => null);
-      const results = (Array.isArray(data?.results) ? data.results : []).filter(r => typeof r?.url === 'string').map(r => ({ url: r.url, title: String(r.title ?? '').slice(0, 200), type: 'organic' }));
+      const results = (Array.isArray(data?.results) ? data.results : []).filter(r => typeof r?.url === 'string').map(r => ({ url: r.url, title: String(r.title ?? '').slice(0, 200), snippet: String(r.content ?? r.text ?? '').slice(0, 500), type: 'organic' }));
       return { provider: name, results };
     }
     return null;
@@ -63,18 +63,29 @@ export async function searchWebsite(search, { business, city, category }, { skip
   return null;
 }
 
-/** An Instagram profile whose handle or title carries the business name. Only profile addresses count (no posts or reels). */
+// Does a search result place the account in the client's city? The city in its handle ("kayanibakerypune"), title or snippet.
+const squash = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+export const namesCity = (city, handle, text) => !!squash(city) && (squash(handle).includes(squash(city)) || ENGINE.matchEntity(clean(city), `${text ?? ''}`));
+
+/**
+ * An Instagram profile whose handle or title carries the business name. Only profile addresses count (no posts or reels).
+ * cityMatch: false when no result with the name also names the city: a same-name account elsewhere (@zarafitnessuk for a Kharghar studio, 7 Dec)
+ * is then only a candidate for the BA to confirm, never a finding.
+ */
 export async function searchInstagram(search, { business, city, category }) {
   const name = clean(business);
   if (!search || !name || !clean(city)) return null;
   const trade = tradeOf(name, category);
+  let candidate = null;
   for (const q of [`${name} ${clean(city)} instagram`, ...(trade ? [`"${name}" ${trade} instagram`] : [])]) {
     const r = await search(q, ['instagram.com']);
-    if (!r) return null;
+    if (!r) break;
     for (const x of r.results) {   // the domain filter is a preference for some providers, so the address is checked here as well
       const handle = socialLinks([x.url]).instagramHandle;
-      if (handle && ENGINE.brandMatch(name, `${handle} ${x.title}`)) return { handle, url: x.url, provider: r.provider };
+      if (!handle || !ENGINE.brandMatch(name, `${handle} ${x.title}`)) continue;
+      if (namesCity(city, handle, `${x.title} ${x.snippet ?? ''}`)) return { handle, url: x.url, provider: r.provider, cityMatch: true };
+      candidate ??= { handle, url: x.url, provider: r.provider, cityMatch: false };
     }
   }
-  return null;
+  return candidate;
 }

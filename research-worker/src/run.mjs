@@ -340,9 +340,13 @@ async function fullRun(job, { progress, finish, analyze, discover, findBusiness,
     if (!linked && searchInstagram) { try { igFound = await searchInstagram(job); } catch { igFound = null; } }
     const social = await readSocial({ job, loaded, analysis, url: web?.evidenceUrl ?? null, readInstagram, readGoogle: findPlace ? async () => gplace : readGoogle, now, handleHint: linked ?? igFound?.handle ?? null });
     const bySearch = !!igFound && social.handle === igFound.handle;
+    const elsewhere = bySearch && igFound.cityMatch === false;   // same name, but nothing places the account in this city
     if (bySearch) {
-      social.findings = social.findings.map(f => (f.key === 'instagram' ? { ...f, detail: `${f.detail ?? ''} Found by a web search for the business name, not linked from its website: confirm with the client that it is theirs.`.trim() } : f));
+      social.findings = social.findings.map(f => (f.key !== 'instagram' ? f : elsewhere
+        ? { ...f, state: f.state === 'VERIFIED_PRESENT' ? 'REQUIRES_CONFIRMATION' : f.state, detail: `Possible profile only: ${f.detail ?? ''} A web search found @${igFound.handle} with the business name, but nothing in the result names ${job.city}, so it may be another business with the same name. Ask the client for their handle.`.replace(/\s+/g, ' ').trim() }
+        : { ...f, detail: `${f.detail ?? ''} Found by a web search for the business name, not linked from its website: confirm with the client that it is theirs.`.trim() }));
       social.sources.push({ url: igFound.url, title: `Web search result (${igFound.provider})`, provider: igFound.provider, checkedAt: now() });
+      if (elsewhere) social.handle = null;   // not the client's account until confirmed: no identity evidence, no pitch from it
     }
     findings = [...findings, ...social.findings];
     done.push(STAGES[2]);
