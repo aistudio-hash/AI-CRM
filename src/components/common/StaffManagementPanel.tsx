@@ -368,8 +368,8 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
   }, [loadMembers, refreshToken]);
 
   // "Reports to": the Managing Director, a CEO or a Department Head choose the Team Lead of a new Team Member (a Team Lead's own new member
-  // is theirs; AI Studio has its own picker). Empty: the team's only Team Lead, or none yet when the team has several.
-  const showReportsTo = !isTeamLead && role === 'TEAM_MEMBER' && departmentSlug !== 'ai-studio' && !!teamId && !deptHrOption;
+  // is theirs; AI Studio has its own picker; HR uses its own designations). Empty: the team's only Team Lead, or none yet when the team has several.
+  const showReportsTo = !isTeamLead && role === 'TEAM_MEMBER' && departmentSlug !== 'ai-studio' && !!teamId && !deptHrOption && !hrMode;
   const { leads: teamLeads, loading: teamLeadsLoading, error: teamLeadsError } = useTeamLeads(showReportsTo ? teamId : null);
   useEffect(() => {
     if (teamLeadsLoading) return;
