@@ -53,6 +53,20 @@ export function nextEvents(r: Pick<AiStudioRelease, 'status' | 'canApprove' | 'c
     default: return [];
   }
 }
+/**
+ * 20270415001800: what recording the event does to the release's tasks (a Production release only; null: nothing). The database does it;
+ * this only says so before the button is pressed.
+ */
+export function eventEffect(r: Pick<AiStudioRelease, 'environment'>, e: AiStudioReleaseEvent): string | null {
+  if (r.environment !== 'PRODUCTION') return null;
+  switch (e) {
+    case 'SUCCEEDED': return 'Its tasks waiting in Ready for release are marked Deployed.';
+    case 'VERIFIED': return 'Its tasks can then be completed: a verified Production release is part of their definition of done.';
+    case 'ROLLED_BACK': return 'The tasks this release marked Deployed go back to Ready for release (completed tasks stay completed).';
+    default: return null;
+  }
+}
+
 /** a failure and a rollback say what happened */
 export const eventNeedsNote = (e: AiStudioReleaseEvent): boolean => e === 'FAILED' || e === 'ROLLED_BACK';
 
