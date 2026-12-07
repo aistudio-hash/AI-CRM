@@ -18,8 +18,8 @@ business, runs the demo, sends a quotation and converts the client.
 ## 3. Systems
 | System | Name / address | State on 7 Dec |
 |---|---|---|
-| Repository | https://github.com/aistudio-hash/AI-CRM (was `shreya-amuwa/AI-CRM`, the old address redirects) | `staging` at `f75dd1bf` (#479 merged) |
-| Test site | https://test.amuwacorporation.com, Cloudflare Worker `ai-crm-staging` | Builds from `staging` and is current (checked 7 Dec: includes #479) |
+| Repository | https://github.com/aistudio-hash/AI-CRM (was `shreya-amuwa/AI-CRM`, the old address redirects) | `staging` at `0e21f814` (#479, #480 merged) |
+| Test site | https://test.amuwacorporation.com, Cloudflare Worker `ai-crm-staging` | Builds from `staging` about 2 to 3 minutes after a merge (checked 7 Dec: includes #480) |
 | Production Worker | Cloudflare `ai-crm` | Its PR build ("Workers Builds: ai-crm") fails in 0 s; log not read (needs Cloudflare access) |
 | GitHub Actions CI | `.github/workflows/ci.yml` | **Not running**: every job since run #1302 fails with "recent account payments have failed or your spending limit needs to be increased" |
 | Staging database | Supabase project AI-CRM-STAGING | All BA migrations below are applied |
@@ -32,7 +32,7 @@ Home, Sales pipeline, **Demos**, **Business research**, Crocodial, My tasks; the
 
 | Feature | Where in the menu | Code |
 |---|---|---|
-| Lead Pipeline: 11 filters with counts, search, table or Kanban, Log contact, last contacted, 8 extra stages with a guard | Demos → **Board** | `TasksPage.tsx` |
+| Lead Pipeline: 11 filters with counts, search, table (one-line action buttons, rows ~60px, #480) or Kanban, Log contact, last contacted, 8 extra stages with a guard | Demos → **Board** | `TasksPage.tsx` |
 | Telecaller → BA hand-over, demo requests and the 10 demo statuses (staging's sync feature, `docs/TELECALLER_BA_SYNC.md`) | Demos → To schedule / Scheduled / Done / **All handovers** | `AssignedLeadsPage.tsx`, Demo Management |
 | Home metrics and "Needs attention" | Home | `HomePage.tsx` |
 | Business research: client list, research report, competitors, sales pitch, editable PDF, live Google rating (off: no key) | **Business research** (back in the sidebar since #479) | `ResearchWorkspacePage.tsx`, `server/ba/*` |
@@ -57,7 +57,7 @@ research jobs, retry, pitch, research status, no daily limit). All checked as ap
 | # | What | Who |
 |---|---|---|
 | 1 | Fix GitHub billing (`aistudio-hash` → Settings → Billing & plans), then re-run CI on the latest `staging` commit and on open PRs. Everything merged on 7 Dec (#411, #473 to #477, #479) went in without CI | Owner |
-| 1a | Merge the open BA pull requests: `claude/ba-handover-dec7` (this file) and `claude/ba-pipeline-compact-rows` (Lead Pipeline table rows were ~230px tall because the 5 action buttons wrapped; now one line, ~60px) | Owner |
+| 1a | Merge `claude/ba-handover-dec7` (this file) | Owner |
 | 2 | Read the Cloudflare `ai-crm` build log (Build ID `f038944d-7091-48cf-88c2-3a2d1487c4bf`) | Someone with Cloudflare access |
 | 3 | Delete the first Tavily key in the Tavily dashboard (its first 6 characters were printed in a session log on 5 Dec) | Owner |
 | 4 | Hosted research worker: repository secrets (`RESEARCH_SUPABASE_URL`, `RESEARCH_SUPABASE_SERVICE_ROLE_KEY`, `PRODUCTION_SUPABASE_HOST`, the three provider keys), the workflow file on `main`, and `RESEARCH_DISPATCH_TOKEN` + `RESEARCH_DISPATCH_REPO` on the staging site | Owner |
@@ -80,6 +80,7 @@ Other teams' unmerged branches (not ours): `claude/crocodial-leads-demos` (#371)
 
 ## 9. Last checks run (7 Dec)
 - Test site signed in as QA Business Associate: all pages in section 4 load with data (18 clients, all Mediocre, all researched 5 Dec); Business research in the sidebar opens the list; phone bar unchanged.
+- #480 on the test site: all 18 Lead Pipeline rows 60px (were 231px), action buttons on one line, table 2,398px wide (scrolls sideways).
 - #479 locally: typecheck passed; 12 menu unit suites passed (`ba_nav` 34 checks). Not run: build, database, API and browser tests (CI blocked by billing).
 
 ## 10. First things for a new session
