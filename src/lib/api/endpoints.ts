@@ -18,6 +18,8 @@ import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, Telecall
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
 import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
+import type { StaffPlacementResult } from '../../../shared/contracts';
+import type { StaffPlacementInput } from '../../../shared/validation';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -658,6 +660,8 @@ export const usersApi = {
   applyDepartmentAccess: (id: string, pairs: { departmentId: string; division: HeadDivision }[]) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access/apply`, { pairs }),
   setDepartmentAccess: (id: string, body: { departmentId: string; division: HeadDivision; granted: boolean }) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access`, body),
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
+  /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
+  changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 

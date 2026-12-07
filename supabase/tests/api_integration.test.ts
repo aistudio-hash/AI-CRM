@@ -18012,6 +18012,45 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KB%'`);
 }
 
+// --- "Reports to" when adding a Team Member, and changing role / team / Team Lead (Managing Director / CEO) ---------
+{
+  r = await api('sa', 'POST', '/users', { email: 'rt.lead@amuwa.com', fullName: 'RT Lead', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 201, 'reports-to API: a Team Lead to report to', r);
+  const rtLead = r.json.data.id as string;
+  r = await api('sa', 'POST', '/users', { email: 'rt.one@amuwa.com', fullName: 'RT One', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 201 && r.json.data.managerId === rtLead, 'reports-to API: the Managing Director adds a Team Member under the chosen Team Lead', r);
+  const rtOne = r.json.data.id as string;
+  r = await api('dh', 'POST', '/users', { email: 'rt.bad@amuwa.com', fullName: 'RT Bad', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: support.id, teamLeadId: rtLead });
+  check(r.status === 422 && /Team Lead of the chosen team/.test(r.json.error.message), 'reports-to API: the Team Lead must lead the chosen team', r);
+  check(Number((await db.query(`select count(*) from auth.users where email = 'rt.bad@amuwa.com'`)).rows[0].count) === 0, 'reports-to API: and no account was left behind');
+  r = await api('dh', 'POST', '/users', { email: 'rt.bad2@amuwa.com', fullName: 'RT Bad', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 422, 'reports-to API: only a Team Member reports to a Team Lead', r);
+
+  r = await api('dh', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 403, 'placement API: a plain Department Head cannot change roles here', r);
+  r = await api('a', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 403, 'placement API: nor a Team Member', r);
+  r = await api(null, 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 401, 'placement API: nor a signed-out caller', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'DEPARTMENT_HEAD', teamId: sales.id });
+  check(r.status === 422, 'placement API: a Department Head has no team', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 409, 'placement API: nothing to change is refused', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead, salesSubRole: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.salesSubRole === 'BUSINESS_ASSOCIATE' && r.json.data.managerId === rtLead, 'placement API: the Managing Director gives a Sales role (Business Associate) in the same step', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: support.id, note: 'API promote' });
+  check(r.status === 200 && r.json.data.role === 'TEAM_HEAD' && r.json.data.teamId === support.id && r.json.data.salesSubRole === null, 'placement API: promoted to Team Lead of another team; the Sales role is cleared', r);
+  r = await api('sa', 'POST', `/users/${rtLead}/placement`, { role: 'TEAM_MEMBER', teamId: support.id, teamLeadId: rtOne });
+  check(r.status === 200 && r.json.data.role === 'TEAM_MEMBER' && r.json.data.managerId === rtOne, 'placement API: a Team Lead demoted to a Team Member of another team, under the chosen Team Lead', r);
+  r = await api('sa', 'GET', `/users/${rtLead}`);
+  check(r.status === 200 && r.json.data.managerId === rtOne, 'placement API: the profile shows who they report to', r);
+  check(Number((await db.query(`select count(*) from audit_logs where action = 'STAFF_PLACEMENT_CHANGED' and entity_id in ($1, $2)`, [rtOne, rtLead])).rows[0].count) === 3, 'placement API: every change is audited');
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'ROLE_CHANGED'`, [rtOne])).rows[0].count) >= 2, 'placement API: the person is told (their dashboard reloads)');
+  const saId = (await db.query(`select id from profiles where role = 'SUPER_ADMIN' order by created_at limit 1`)).rows[0].id as string;
+  r = await api('sa', 'POST', `/users/${saId}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id });
+  check(r.status === 403, 'placement API: the Managing Director account is never changed', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -338,6 +338,8 @@ export const userCreateSchema = z
     /** AI Studio only: the project(s) of a new Team Lead / Team Member, and (when a Department Head or the Super Admin adds a Team Member) their Team Lead. */
     aiStudioProjectIds: z.array(uuidSchema).max(30).optional(),
     aiStudioLeadId: uuidSchema.optional(),
+    /** The Team Lead a new Team Member reports to (any department; the Managing Director, a CEO or the Department Head choose it). Must lead the chosen team. */
+    teamLeadId: uuidSchema.optional(),
     /** Joining date, date of birth, blood group, emergency contact, designation. */
     details: memberDetailsSchema.optional()
   })
@@ -389,6 +391,10 @@ export const userCreateSchema = z
   .refine(u => !u.aiStudioLeadId || u.role === 'TEAM_MEMBER', {
     message: 'Only a Team Member has a Team Lead to choose.',
     path: ['aiStudioLeadId']
+  })
+  .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', {
+    message: 'Only a Team Member reports to a Team Lead.',
+    path: ['teamLeadId']
   })
   .refine(u => !u.aiStudioProjectIds?.length || u.role === 'TEAM_HEAD' || u.role === 'TEAM_MEMBER', {
     message: 'Projects are given to Team Leads and Team Members.',
@@ -5538,3 +5544,29 @@ export const aiStudioLearningQuerySchema = z
   })
   .strict();
 export type AiStudioLearningQuery = z.infer<typeof aiStudioLearningQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Staff placement change: the Managing Director / a CEO changes a person's role, team, Team Lead and Sales role (staff_change_placement)
+// ---------------------------------------------------------------------------
+export const staffPlacementSchema = z
+  .object({
+    role: assignableRoleSchema,
+    /** A Department Head's department (a Team Lead / Team Member takes the department of their team). */
+    departmentId: uuidSchema.nullable().optional(),
+    teamId: uuidSchema.nullable().optional(),
+    /** The Team Lead a Team Member reports to; empty keeps the current one in the same team (or the team's only Team Lead). */
+    teamLeadId: uuidSchema.nullable().optional(),
+    /** When a Team Lead leaves their team: the Team Lead of that team their Team Members report to now. */
+    successorLeadId: uuidSchema.nullable().optional(),
+    /** The Sales role after the change (Team Member of a Sales team only); empty is a Sales Executive. */
+    salesSubRole: z.enum(SALES_SUB_ROLES).nullable().optional(),
+    note: optionalText(500)
+  })
+  .strict()
+  .refine(u => (u.role === 'DEPARTMENT_HEAD' ? !u.teamId : !!u.teamId), {
+    message: 'A Department Head has no team; a Team Lead or Team Member needs a team.',
+    path: ['teamId']
+  })
+  .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', { message: 'Only a Team Member reports to a Team Lead.', path: ['teamLeadId'] })
+  .refine(u => !u.salesSubRole || u.role === 'TEAM_MEMBER', { message: 'A Sales role is given to a Team Member of a Sales team.', path: ['salesSubRole'] });
+export type StaffPlacementInput = z.infer<typeof staffPlacementSchema>;

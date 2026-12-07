@@ -47,6 +47,7 @@ export const usersController = {
   operationsOverview: (async ctx => ok(await svc(ctx).users.operationsOverview())) as Handler,
   setHeadDivision: (async ctx => ok(await svc(ctx).users.setHeadDivision(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   setSalesSubRole: (async ctx => ok(await svc(ctx).users.setSalesSubRole(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  changePlacement: (async ctx => ok(await svc(ctx).users.changePlacement(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
   departmentHeads: (async ctx => ok(await svc(ctx).users.departmentHeads(ctx.actor, (ctx.req.query as Record<string, unknown>).departmentId))) as Handler,
   departmentAccess: (async ctx => ok(await svc(ctx).users.departmentAccess(ctx.actor, ctx.params.id))) as Handler,
   verifierDepartments: (async ctx => ok(await svc(ctx).users.verifierDepartments(ctx.params.id))) as Handler,

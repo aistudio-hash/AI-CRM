@@ -161,6 +161,8 @@ export interface Profile {
   isOperationsHead?: boolean;
   /** Sales role of a Sales team member (Telecaller, Business Associate, ...); null for everybody else. */
   salesSubRole?: SalesSubRole | null;
+  /** The Team Lead a Team Member reports to directly (profiles.manager_id), when one is named. */
+  managerId?: string | null;
   /** HR designation of an HR employee: HR Assistant (the existing HR dashboard) or HR Recruiter (the recruiter dashboard); null for everybody else. */
   /** HR_DEPARTMENT: the HR of one business department (e.g. Digitree), placed in that department; HR scope = that department only. */
   hrSubRole?: 'HR_ASSISTANT' | 'HR_RECRUITER' | 'HR_DEPARTMENT' | null;
@@ -9904,3 +9906,20 @@ export interface AiStudioLearning extends AiStudioLearningSummary {
 export interface AiStudioKbSaved { id: string; created: boolean }
 export interface AiStudioLearningSaved { id: string; duplicate: boolean; version?: number }
 export interface AiStudioArchived { id: string; archived: boolean }
+
+// ---------------------------------------------------------------------------
+// Staff placement change (Managing Director / CEO): the result of staff_change_placement
+// ---------------------------------------------------------------------------
+export interface StaffPlacementResult {
+  id: string;
+  role: Role;
+  departmentId: string | null;
+  teamId: string | null;
+  /** The Team Lead the person reports to now (Team Members only). */
+  managerId: string | null;
+  salesSubRole: SalesSubRole | null;
+  defaultDashboard: string | null;
+  /** Team Members of a former Team Lead moved to the successor (or left waiting for a Team Lead). */
+  membersMoved: number;
+  pendingReportsMoved: number;
+}
