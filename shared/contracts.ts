@@ -4369,6 +4369,18 @@ export interface BaResearchReport {
   /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
   toConfirm: ResearchFindingKey[];
   sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+  /** n8n research only (server/ba/n8nResearch.ts): the written summary, its strengths and opportunities, and ratings found on any listing site, each with its source. */
+  summary?: ResearchNarrative;
+}
+export interface ResearchNarrativePoint { title: string; detail: string; sourceUrl: string | null }
+export interface ResearchNarrative {
+  headline: string;
+  text: string;
+  researchedWith: string;
+  strengths: ResearchNarrativePoint[];
+  opportunities: ResearchNarrativePoint[];
+  unknowns: ResearchNarrativePoint[];
+  ratings: { site: string; rating: number | null; reviews: number | null; sourceUrl: string; checkedOn: string; branch: string | null }[];
 }
 export interface BaResearchReportRow {
   id: string;
