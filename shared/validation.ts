@@ -5585,3 +5585,28 @@ export const staffPlacementSchema = z
   .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', { message: 'Only a Team Member reports to a Team Lead.', path: ['teamLeadId'] })
   .refine(u => !u.salesSubRole || u.role === 'TEAM_MEMBER', { message: 'A Sales role is given to a Team Member of a Sales team.', path: ['salesSubRole'] });
 export type StaffPlacementInput = z.infer<typeof staffPlacementSchema>;
+
+// ---------------------------------------------------------------------------
+// Team Tasks: comment, feedback, request changes, reopen, new due date (20270416000100). The database decides who may do it.
+// ---------------------------------------------------------------------------
+export const taskNoteSchema = z
+  .object({
+    kind: z.enum(['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'], { message: 'Choose comment, feedback or request changes.' }),
+    body: z.string().trim().min(3, 'Write at least 3 characters.').max(2000, 'Keep it under 2000 characters.')
+  })
+  .strict();
+export type TaskNoteInput = z.infer<typeof taskNoteSchema>;
+export const taskReopenSchema = z
+  .object({
+    reason: z.string().trim().min(5, 'Say why the task is reopened (at least 5 characters).').max(2000, 'Keep the reason under 2000 characters.'),
+    progress: z.number().int('Progress is a whole number.').min(0, 'Progress is 0 to 99%.').max(99, 'Progress of a reopened task is 0 to 99%.').nullable().optional()
+  })
+  .strict();
+export type TaskReopenInput = z.infer<typeof taskReopenSchema>;
+export const taskDueDateSchema = z
+  .object({
+    dueDate: isoDate,
+    reason: optionalText(500)
+  })
+  .strict();
+export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;

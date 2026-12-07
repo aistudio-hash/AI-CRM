@@ -3,7 +3,7 @@ import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
 import { sharedLoad } from './sharedLoad';
 import { api } from './api/client';
-import type { TaskDeletePreview, TaskDeleteResult } from '../../shared/contracts';
+import type { TaskDeletePreview, TaskDeleteResult, TaskDueDateResult, TaskManagement, TaskNoteKind, TaskNoteResult, TaskReopenResult } from '../../shared/contracts';
 
 /**
  * Work tasks (migration 20261008000600_work_tasks.sql):
@@ -223,7 +223,15 @@ export const workTasksApi = {
   deletePreview: async (taskId: string): Promise<TaskDeletePreview | null> => {
     try { return await api.get<TaskDeletePreview>(`/work-tasks/${taskId}/delete-preview`); } catch { return null; }
   },
-  deleteTask: (taskId: string) => api.delete<TaskDeleteResult>(`/work-tasks/${taskId}`)
+  deleteTask: (taskId: string) => api.delete<TaskDeleteResult>(`/work-tasks/${taskId}`),
+  // ---- Team Tasks management (20270416000100): through the API, which calls database functions that check the caller every time ----
+  /** What the signed-in person may do with the task, its activity and its daily-report approvals; null when the server cannot say (e.g. before the migration): the panel stays out. */
+  management: async (taskId: string): Promise<TaskManagement | null> => {
+    try { return await api.get<TaskManagement>(`/work-tasks/${taskId}/management`); } catch { return null; }
+  },
+  addNote: (taskId: string, input: { kind: TaskNoteKind; body: string }) => api.post<TaskNoteResult>(`/work-tasks/${taskId}/notes`, input),
+  reopen: (taskId: string, input: { reason: string; progress?: number | null }) => api.post<TaskReopenResult>(`/work-tasks/${taskId}/reopen`, input),
+  setDueDate: (taskId: string, input: { dueDate: string; reason?: string }) => api.post<TaskDueDateResult>(`/work-tasks/${taskId}/due-date`, input)
 };
 
 export interface WorkUpdateInput {
