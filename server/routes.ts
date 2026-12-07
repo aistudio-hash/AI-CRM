@@ -541,6 +541,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/scorecard', handler: aiStudio.scorecardPolicies },
   { method: 'PATCH', path: '/ai-studio/scorecard/draft', handler: aiStudio.saveScorecardDraft },
   { method: 'GET', path: '/ai-studio/scorecard/preview', handler: aiStudio.scorecardPreview },
+  // 20270415002500 (D12): an AI Studio Team Member's own approved performance records, and their answer to each
+  { method: 'GET', path: '/ai-studio/my-performance', handler: aiStudio.myPerformance },
+  { method: 'POST', path: '/ai-studio/my-performance/:id/answer', handler: aiStudio.answerPerformance },
   { method: 'POST', path: '/ai-studio/daily-reports', handler: aiStudio.createDailyReport },
   { method: 'PATCH', path: '/ai-studio/daily-reports/:id', handler: aiStudio.updateDailyReport },
   // Work reports (Team Member -> Team Lead -> Department Head -> Operations Head); the fixed paths come before /work-reports/:id

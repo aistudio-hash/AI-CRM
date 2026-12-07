@@ -5,7 +5,7 @@ import type {
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek,
-  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview
+  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered
 } from '../../shared/contracts.js';
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
@@ -16,7 +16,7 @@ import {
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema, aiStudioQaDecisionSchema, aiStudioCompletionRequestSchema, aiStudioCompletionDecisionSchema,
   aiStudioReleaseSchema, aiStudioReleaseItemSchema, aiStudioReleaseEventSchema,
-  aiStudioWorkSummaryQuerySchema, aiStudioScorecardDraftSchema, aiStudioScorecardPreviewQuerySchema,
+  aiStudioWorkSummaryQuerySchema, aiStudioScorecardDraftSchema, aiStudioScorecardPreviewQuerySchema, aiStudioPerformanceAnswerSchema,
   aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
@@ -219,6 +219,9 @@ export class AiStudioService {
   // 20270415002400 (D7): the draft scorecard
   scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> { return this.repo.scorecardPolicies(); }
   saveScorecardDraft(body: unknown): Promise<AiStudioScorecardPolicy> { return this.repo.saveScorecardDraft(parse(aiStudioScorecardDraftSchema, body)); }
+  // 20270415002500 (D12): My Performance
+  myPerformance(): Promise<AiStudioMyPerformance | null> { return this.repo.myPerformance(); }
+  answerPerformance(id: string, body: unknown): Promise<AiStudioPerformanceAnswered> { return this.repo.answerPerformance(parse(uuidSchema, id), parse(aiStudioPerformanceAnswerSchema, body)); }
   scorecardPreview(query: unknown): Promise<AiStudioScorecardPreview | null> { return this.repo.scorecardPreview(parse(aiStudioScorecardPreviewQuerySchema, query)); }
   createDailyReport(body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(null, parse(aiStudioDailyReportSchema, body)); }
   updateDailyReport(id: string, body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(parse(uuidSchema, id), parse(aiStudioDailyReportSchema, body)); }

@@ -1,5 +1,5 @@
-import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview } from '../../../shared/contracts';
-import type { AiStudioScorecardDraftInput } from '../../../shared/validation';
+import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered } from '../../../shared/contracts';
+import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
@@ -188,6 +188,9 @@ export const aiStudioApi = {
   /** 20270415002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
   workSummary: (q: { scope: AiStudioSummaryScope; id?: string; from: string; to: string }) =>
     api.get<AiStudioWorkSummaryPeriod | null>('/ai-studio/work-summaries', { scope: q.scope, ...(q.id ? { id: q.id } : {}), from: q.from, to: q.to }),
+  // 20270415002500 (D12): My Performance (null before its migration)
+  myPerformance: () => api.get<AiStudioMyPerformance | null>('/ai-studio/my-performance'),
+  answerPerformance: (id: string, a: AiStudioPerformanceAnswerInput) => api.post<AiStudioPerformanceAnswered>(`/ai-studio/my-performance/${id}/answer`, a),
   // 20270415002400 (D7): the draft scorecard (null before its migration)
   scorecard: () => api.get<AiStudioScorecardPolicies | null>('/ai-studio/scorecard'),
   saveScorecardDraft: (d: AiStudioScorecardDraftInput) => api.patch<AiStudioScorecardPolicy>('/ai-studio/scorecard/draft', d),

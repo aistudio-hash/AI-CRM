@@ -8181,7 +8181,7 @@ export interface DepartmentPerformanceOverview extends PerformanceOverviewBase {
   source?: PerformanceSource;
 }
 export type PerformanceOverview = MemberPerformanceOverview | LeadPerformanceOverview | DepartmentPerformanceOverview;
-export interface PerformanceRecordHistoryEntry { action: 'GENERATED' | 'REFRESHED' | 'APPROVED' | 'RETURNED' | 'RESUBMITTED' | 'UPDATED' | 'REOPENED'; by: string | null; at: string; from: string | null; to: string; score: number | null; remarks: string | null; rating?: number | null; changes?: FieldChanges | null }
+export interface PerformanceRecordHistoryEntry { action: 'GENERATED' | 'REFRESHED' | 'APPROVED' | 'RETURNED' | 'RESUBMITTED' | 'UPDATED' | 'REOPENED' | 'ACKNOWLEDGED' | 'CORRECTION_REQUESTED'; by: string | null; at: string; from: string | null; to: string; score: number | null; remarks: string | null; rating?: number | null; changes?: FieldChanges | null }
 
 // ---- Performance Management, every department: one person's work for the reviewer (20270213000100) ----
 export interface PerformanceWorkTask {
@@ -9801,3 +9801,21 @@ export interface AiStudioScorecardRow {
   values: Record<AiStudioScorecardKey, number | null>; evidence: AiStudioScorecardEvidence;
 }
 export interface AiStudioScorecardPreview { from: string; to: string; policy: AiStudioScorecardPolicy; categories: AiStudioScorecardCategory[]; people: AiStudioScorecardRow[] }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8c: My Performance for AI Studio's Team Members (20270415002500, D12): their own approved
+// records, and their answer to each (acknowledged, or a correction asked for). Other departments unchanged.
+// ---------------------------------------------------------------------------
+export type AiStudioPerformanceDecision = 'ACKNOWLEDGED' | 'CORRECTION_REQUESTED';
+export interface AiStudioPerformanceAnswer { decision: AiStudioPerformanceDecision; remarks: string | null; at: string }
+export interface AiStudioMyPerformanceRecord {
+  id: string; version: number; periodStart: string; periodEnd: string; score: number | null; rating: number | null; remarks: string | null;
+  reviewedByName: string | null; reviewedAt: string | null;
+  parts: { key: string; label: string; weight: number; value: number | null }[];
+  tasks: { total?: number; completed?: number; onTime?: number; late?: number } | null;
+  reports: { submitted?: number; approved?: number } | null;
+  answer: AiStudioPerformanceAnswer | null;
+  earlierAnswers: number;
+}
+export interface AiStudioMyPerformance { records: AiStudioMyPerformanceRecord[] }
+export interface AiStudioPerformanceAnswered extends AiStudioPerformanceAnswer { recordId: string; version: number; duplicate: boolean }

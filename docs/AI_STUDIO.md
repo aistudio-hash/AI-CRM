@@ -688,3 +688,24 @@ API: `GET /ai-studio/scorecard`, `PATCH /ai-studio/scorecard/draft` (`weights`, 
 /ai-studio/scorecard/preview?from&to&leadId`. Before the migration is run the tab says it is not switched on yet. Tests:
 `supabase/tests/ai_studio_scorecard_draft_test.sql`, `ai_studio_scorecard_draft.test.ts`, `ui_ai_studio_scorecard.test.mjs`, the "AI Studio
 Phase 8b" block of `api_integration.test.ts`.
+
+## My Performance (AI Studio developer management, Phase 8c; migration 20270415002500)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 point 5 and the owner's decision D12 ("AI Studio members see their own
+approved records, acknowledge or ask for a correction; other departments unchanged").
+
+* **Who**: AI Studio's Team Members only (since 20270213000100 nobody reads their own performance record; that stays so for every other
+  department and for Team Leads). *My Performance* is in the Team Member's menu.
+* **What they see**: their own records once **approved** (not pending, not returned): the period, the score, the rating, the reviewer's
+  remarks, who approved it and when, and the figures the score came from ("no data" where nothing was recorded).
+* **Their answer**: *Acknowledge*, or *Ask for a correction* with remarks (10 to 2000 characters). One answer per version of the record; the
+  same answer again is done once. When the reviewer changes the record afterwards (a new version), they are asked again.
+* **What it does**: a line in the record's history (*Acknowledged by the employee*, *Correction asked for by the employee*, shown on the
+  reviewers' Performance page), the audit trail (`AI_STUDIO_PERFORMANCE_ACKNOWLEDGED`, `AI_STUDIO_PERFORMANCE_CORRECTION_REQUESTED`), and for
+  a correction a notice to the reviewer (`REPORT_PERFORMANCE_CORRECTION_ASKED`). The reviewer corrects the record with the existing functions
+  (update the evaluation; the Managing Director reopens it); this changes nobody's score, rating or approval by itself.
+
+API: `GET /ai-studio/my-performance`, `POST /ai-studio/my-performance/:id/answer` (`decision`, `remarks`, `version`). Before the migration is
+run the page says it is not switched on yet. Tests: `supabase/tests/ai_studio_my_performance_test.sql`, `ai_studio_my_performance.test.ts`,
+`ui_ai_studio_my_performance.test.mjs`, the "AI Studio Phase 8c" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the new
+menu entry.

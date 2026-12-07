@@ -5,7 +5,8 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
-  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview
+  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
+  AiStudioMyPerformance, AiStudioPerformanceAnswered
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -14,7 +15,8 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery,
-  AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioScorecardDraftInput, AiStudioScorecardPreviewQuery } from '../../shared/validation.js';
+  AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioScorecardDraftInput, AiStudioScorecardPreviewQuery,
+  AiStudioPerformanceAnswerInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -358,6 +360,18 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_scorecard_preview', { p_from: q.from, p_to: q.to, p_lead: q.leadId ?? null, p_version: q.version ?? null });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioScorecardPreview;
+  }
+  /** 20270415002500 (D12): an AI Studio Team Member's own approved performance records; null before that migration is run. */
+  async myPerformance(): Promise<AiStudioMyPerformance | null> {
+    const { data, error } = await this.db.rpc('ai_studio_my_performance');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioMyPerformance;
+  }
+  /** 20270415002500: acknowledge one, or ask for a correction (the database checks it is the caller's own approved record). */
+  async answerPerformance(id: string, i: AiStudioPerformanceAnswerInput): Promise<AiStudioPerformanceAnswered> {
+    const { data, error } = await this.db.rpc('ai_studio_performance_acknowledge', { p_record: id, p_decision: i.decision, p_remarks: i.remarks ?? null, p_version: i.version ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'My Performance is not switched on yet. Ask the administrator to run the AI Studio My Performance migration.');
+    return unwrap({ data, error }) as AiStudioPerformanceAnswered;
   }
   /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
