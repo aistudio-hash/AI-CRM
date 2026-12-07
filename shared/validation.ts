@@ -1405,6 +1405,16 @@ export const biometricPunchSchema = z
   .object({ email: emailSchema, punchedAt: z.string().datetime({ offset: true, message: 'punchedAt must be an ISO date-time with an offset.' }) })
   .strict();
 
+// ---- Business Associate research from n8n (server/ba/n8nResearch.ts): the callback n8n sends when a research job ends
+export const n8nResearchCallbackSchema = z
+  .object({
+    crmJobId: uuidSchema,
+    ok: z.boolean(),
+    report: z.record(z.unknown()).optional(),
+    error: z.string().max(500).optional(),
+    job: z.object({ businessName: z.string().max(200), city: z.string().max(200), website: z.string().max(300), category: z.string().max(200) }).partial().optional()
+  });
+
 export const leaveSubmitSchema = z
   .object({
     leaveType: z.enum(['FULL_DAY', 'HALF_DAY']),

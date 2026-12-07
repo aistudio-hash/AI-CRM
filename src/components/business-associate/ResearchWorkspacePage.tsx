@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Download, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-react';
-import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
+import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
@@ -271,8 +271,26 @@ const ClientPicker: React.FC<{ go: BaNavigate }> = ({ go }) => {
   );
 };
 
+/** The n8n research's own written summary: what it found, strengths and opportunities, each with its source when it has one. */
+const NarrativeBlock: React.FC<{ summary: ResearchNarrative }> = ({ summary }) => {
+  const list = (title: string, rows: ResearchNarrativePoint[]) => rows.length > 0 && (
+    <div><p className="font-semibold text-slate-900">{title}</p>
+      <ul className="list-disc pl-5 space-y-1">{rows.map((r, i) => <li key={`${r.title}|${i}`}><span className="font-medium">{r.title}</span>{r.detail && <>: {r.detail}</>}{safeUrl(r.sourceUrl) && <> <a href={safeUrl(r.sourceUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">source</a></>}</li>)}</ul></div>
+  );
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm space-y-2">
+      {summary.headline && <p className="font-bold text-slate-900">{summary.headline}</p>}
+      {summary.text && <p className="text-slate-700">{summary.text}</p>}
+      {list('Strengths', summary.strengths)}
+      {list('Opportunities', summary.opportunities)}
+      {list('Could not be established', summary.unknowns)}
+      <p className="text-xs text-slate-500">Researched with {summary.researchedWith}. Check anything you use with the client.</p>
+    </div>
+  );
+};
+
 /**
- * Business research workspace of one client. The research runs in a separate worker (a program on a computer with a browser); this page only asks for it,
+ * Business research workspace of one client. The research runs in n8n (server/ba/n8nResearch.ts); this page only asks for it,
  * shows its real stage while it runs and reads the stored report. Every figure comes from a stored finding with its source; nothing is invented.
  */
 export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?: string; restoreLast?: boolean }> = ({ go, initialContactId: opened, restoreLast }) => {
@@ -312,7 +330,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
     return () => { live = false; };
   }, [contactId, reportId, needsGoogle]);
 
-  // The worker runs outside this page, so while a job is active the page asks again every 5 seconds (and stops as soon as it ends).
+  // The research runs outside this page, so while a job is active the page asks again every 5 seconds (and stops as soon as it ends).
   const running = active(status?.job);
   useEffect(() => {
     if (!running) return undefined;
@@ -348,7 +366,10 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   const findings = report?.findings ?? [];
   const cards = summaryCards(report, status?.report ? dateTimeText(status.report.createdAt) : null);
   const comp = completeness(report);
-  const failed = failedChecks(report);
+  // n8n reports have no partial retry: a new run researches everything again (and is paid for), so they offer only "Refresh research"
+  // An n8n report (it has a written summary) is paid research: one per client, never refreshed (owner's decision, 7 Dec 2026; the server refuses too).
+  const researchedOnce = !!report?.summary;
+  const failed = researchedOnce ? [] : failedChecks(report);
   const gaps = findings.filter(f => f.state === 'NOT_DETECTED' || f.state === 'NO_VERIFIED_RESULT');
   const strengths = findings.filter(f => f.state === 'VERIFIED_PRESENT');
   const unverified = findings.filter(f => f.state === 'UNABLE_TO_VERIFY' || f.state === 'ACCESS_RESTRICTED' || f.state === 'REQUIRES_CONFIRMATION');
@@ -376,9 +397,10 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           {job?.error && <p className="text-xs text-amber-800 mt-0.5">Could not be done: {job.error}</p>}
           {!running && failed.length > 0 && <p className="text-xs text-amber-800 mt-0.5">Could not be verified last time: {failed.join(', ')}. "Retry failed checks" tries only these again and keeps everything already verified.</p>}
           {report && <p className="text-xs text-slate-500 mt-0.5">Last researched {dateTimeText(status!.report!.createdAt)}. Opening this page never starts new research.</p>}
-          {!running && contact && (
+          {researchedOnce && <p className="text-xs text-slate-600 mt-0.5">Business research is done once per client to save research credit, so it cannot be run again.</p>}
+          {!running && contact && !researchedOnce && (
             <label className="block mt-2 text-xs text-slate-600">
-              Client website <span className="text-slate-400">(leave empty to look the business up on the free map by name and city)</span>
+              Client website <span className="text-slate-400">(leave empty to let the research search for it by name and city)</span>
               <input className={`${tcInput} mt-1`} inputMode="url" maxLength={300} value={siteValue} placeholder="example.com" disabled={busy} onChange={e => setSite(e.target.value)} />
             </label>
           )}
@@ -389,11 +411,11 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           : <div className="flex flex-wrap gap-2">
             {report && <button type="button" className={tcBtn.secondary} onClick={() => setTab('Edit & download PDF')}><Download className="w-4 h-4" aria-hidden="true" /> Edit & download PDF</button>}
             {failed.length > 0 && <button type="button" className={tcBtn.secondary} disabled={busy || notSetUp} onClick={() => void act(() => businessAssociateApi.retryResearch(contactId))}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry failed checks ({failed.length})</button>}
-            <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
+            {!researchedOnce && <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
               {busy ? <><RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> Starting…</> : <><Microscope className="w-4 h-4" aria-hidden="true" /> {report ? 'Refresh research' : 'Generate Full Business Research'}</>}
-            </button></div>}
+            </button>}</div>}
       </section>
-      {workerOfflineSuspected(job, now) && <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">The research worker is offline: this request has been waiting for more than 5 minutes. The research runs on a computer with a browser; it will start when that program is running. You can cancel and ask again later.</div>}
+      {workerOfflineSuspected(job, now) && <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">This research is taking much longer than usual (it normally finishes in about a minute). Cancel it and ask again; if it happens again, tell the owner.</div>}
       {status === undefined && !error && <Spinner label="Loading the research…" />}
 
       <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -425,6 +447,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
                   .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-40 shrink-0 text-slate-500">{k}</dt><dd className="text-slate-900 break-words">{v}</dd></div>)}
               </dl>
             )}
+            {report?.summary && <NarrativeBlock summary={report.summary} />}
             <h2 className="text-sm font-bold text-slate-900 pt-2">Digital presence assessment</h2>
             {!report ? <Pending /> : <FindingList rows={findings.filter(f => ['website', 'instagram', 'google_listing', 'booking'].includes(f.key))} />}
             {report && <p className="text-xs text-slate-500">{comp.resolved} of {comp.total} checks reached a result; anything else says why it could not be verified.</p>}
@@ -441,6 +464,12 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           <div className="space-y-3 text-sm">
             <FindingList rows={findings.filter(f => f.key === 'google_listing')} />
             {report?.business?.googlePlaceId && <GoogleMapsAttribution />}
+            {(report?.summary?.ratings.length ?? 0) > 0 && (
+              <div className="space-y-1">
+                <p className="font-semibold text-slate-900">Ratings found on listing sites</p>
+                <ul className="space-y-1">{report!.summary!.ratings.map(r => <li key={r.sourceUrl} className="flex flex-wrap gap-x-2"><span className="font-medium">{r.site}{r.branch ? ` (${r.branch})` : ''}:</span><span>{r.rating !== null ? `${r.rating} / 5` : 'no rating'}{r.reviews !== null ? `, ${r.reviews} reviews` : ''}</span><a href={safeUrl(r.sourceUrl) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">source</a><span className="text-xs text-slate-500">last checked {r.checkedOn}</span></li>)}</ul>
+              </div>
+            )}
             {report?.reviews && (
               <p className="flex flex-wrap items-center gap-2"><StateBadge state={report.reviews.state} /><span className="text-slate-600">{report.reviews.detail ?? 'No rating is stated on the client website. Ask the client or check the listing by hand.'}</span></p>
             )}
