@@ -218,8 +218,8 @@ export const AdminWeeklyReports: React.FC = () => {
         <p className="text-xs text-slate-500 mt-0.5">The AI Studio Team Leads&apos; weekly team reports, sent to you as AI Studio&apos;s Department Head. They do not go to HR or an Operations Head.</p>
       </div>
       <Card className="p-3 flex flex-wrap gap-2">
-        <select aria-label="Week" className={`${fieldCls} !w-auto`} value={week} onChange={e => setWeek(e.target.value)}><option value="">All weeks</option>{weeks.map(w => <option key={w} value={w}>{weekLabel(w)}</option>)}</select>
-        <select aria-label="Status" className={`${fieldCls} !w-auto`} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
+        <select aria-label="Week" className={`${fieldCls} !w-auto max-w-full min-w-0`} value={week} onChange={e => setWeek(e.target.value)}><option value="">All weeks</option>{weeks.map(w => <option key={w} value={w}>{weekLabel(w)}</option>)}</select>
+        <select aria-label="Status" className={`${fieldCls} !w-auto max-w-full min-w-0`} value={status} onChange={e => setStatus(e.target.value as typeof status)}>
           <option value="">Every status</option>{(['SUBMITTED', 'RETURNED', 'ACKNOWLEDGED'] as const).map(s => <option key={s} value={s}>{WEEKLY_STATUS_LABEL[s]}</option>)}
         </select>
       </Card>

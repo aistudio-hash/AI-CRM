@@ -8,6 +8,6 @@ import './withAppFeedback';
 (window as any).mountPlan = () => createRoot(document.getElementById('root')!).render(
   <div className="p-4 max-w-5xl"><ProjectPlan projectId="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa" /></div>
 );
-(window as any).mountTaskPlan = () => createRoot(document.getElementById('root')!).render(
-  <div className="p-4 max-w-2xl" data-testid="task-window"><TaskPlan taskId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" /></div>
+(window as any).mountTaskPlan = (readOnly?: boolean) => createRoot(document.getElementById('root')!).render(
+  <div className="p-4 max-w-2xl" data-testid="task-window"><TaskPlan taskId="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb" readOnly={readOnly} /></div>
 );

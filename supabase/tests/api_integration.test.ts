@@ -16590,6 +16590,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.devStage === 'READY_FOR_RELEASE', 'AI Studio stages API: the approver records the QA decision (no QA reviewer named); on to release', r);
   r = await move('ail1', 'DEPLOYED');
   check(r.status === 200 && r.json.data.devStage === 'DEPLOYED', 'AI Studio stages API: the approver moves it to DEPLOYED', r);
+  // 20270415001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // through the API: the Phase 6a and 6b blocks)
+  await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
+                     select project_id, 'api-2b-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
+                  insert into public.ai_studio_release_items (release_id, task_id) select r.id, $1 from r`, [id2b]);
   r = await move('ail1', 'DONE', { note: 'Released and checked' });
   check(r.status === 422, 'AI Studio stages API: Done is not a plain move', r);
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id2b}/completion`, { summary: 'The list and its empty state are done.', documentationUpdated: false, limitations: 'none' });
@@ -17396,7 +17401,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/people`, { profileId: m5, role: 'QA' });
   check(r.status === 200 || r.status === 201, 'AI Studio sign-off API: a QA reviewer is put on it', r);
   r = await api('aim1', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
-  check(r.status === 200 && r.json.data.checks.map((c: { key: string }) => c.key).join() === 'CODE_REVIEW,TESTS,QA,CRITERIA,DEPLOYED,SUMMARY,DOCUMENTATION,LIMITATIONS'
+  check(r.status === 200 && r.json.data.checks.map((c: { key: string }) => c.key).join() === 'CODE_REVIEW,TESTS,QA,CRITERIA,DEPLOYED,VERIFIED,SUMMARY,DOCUMENTATION,LIMITATIONS'
     && r.json.data.lastStage === 'DEPLOYED' && r.json.data.canRequest === false, 'AI Studio sign-off API: the assignee reads the definition of done', r);
   r = await api('aim2', 'GET', `/ai-studio/tasks/${id5d}/signoff`);
   check(r.status === 404, 'AI Studio sign-off API: a member not on the task is told it does not exist', r);
@@ -17428,6 +17433,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio sign-off API: the same decision again is recorded once', r);
   r = await api('ail1', 'POST', `/ai-studio/tasks/${id5d}/move`, { stage: 'DEPLOYED' });
   check(r.status === 200, 'AI Studio sign-off API: deployed', r);
+  // 20270415001800: Done needs a Production release holding the task, verified since the work went into development (the release steps
+  // through the API: the Phase 6a and 6b blocks)
+  await db.query(`with r as (insert into public.ai_studio_releases (project_id, version, environment, status, deployed_at, verified_at)
+                     select project_id, 'api-5d-release', 'PRODUCTION', 'VERIFIED', now(), now() from public.ai_studio_tasks where id = $1 returning id)
+                  insert into public.ai_studio_release_items (release_id, task_id) select r.id, $1 from r`, [id5d]);
   const ask = { summary: 'The report and its phone layout are done.', documentationUpdated: true, limitations: 'none', clientRequestId: 'api-5d-ask-000001' };
   r = await api('aim1', 'POST', `/ai-studio/tasks/${id5d}/completion`, { summary: ask.summary, limitations: 'none' });
   check(r.status === 422, 'AI Studio sign-off API: the documentation must be answered', r);
@@ -17455,6 +17465,586 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
+// AI Studio Phase 6a (migration 20270415001700): release records (who creates, who approves, who records; no task moves in this phase)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const leadBefore = (await db.query(`select lead_id from public.ai_studio_projects where id = $1`, [crmId])).rows[0].lead_id as string | null;
+  await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, ailId]);
+  try {
+    let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 6a release task', taskType: 'FEATURE', dueDate: '2099-08-01',
+      clientRequestId: 'api-6a-task-000001' });
+    check(r.status === 201, 'AI Studio releases API: a feature to release', r);
+    const t6a = r.json.data.id as string;
+    // the stages before a release are the earlier phases' (tested there): straight to Ready for release
+    await db.query(`update public.ai_studio_tasks set dev_stage = 'READY_FOR_RELEASE' where id = $1`, [t6a]);
+    const body = { projectId: crmId, version: 'api-6a-1.0', environment: 'PRODUCTION', notes: 'The first release recorded by the API test', clientRequestId: 'api-6a-rel-000001' };
+    r = await api('aim1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 403, 'AI Studio releases API: a member does not create a release', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', { ...body, status: 'VERIFIED' });
+    check(r.status === 422, 'AI Studio releases API: a status is never taken from the browser', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', { ...body, environment: 'MARS' });
+    check(r.status === 422, 'AI Studio releases API: a known environment', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 201 && r.json.data.status === 'PLANNED' && r.json.data.responsible?.id === ailId, 'AI Studio releases API: the project\'s lead creates it', r);
+    const rel = r.json.data.id as string;
+    r = await api('ail1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 200 && r.json.data.duplicate === true && r.json.data.id === rel, 'AI Studio releases API: the same request again makes one', r);
+    r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 200 && r.json.data.canCreate === false && r.json.data.releases.some((x: { id: string; canRecord: boolean }) => x.id === rel && !x.canRecord),
+      'AI Studio releases API: a member on the project reads it, and may not record', r);
+    r = await api('aim2', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 404, 'AI Studio releases API: someone not on the project is told it does not exist', r);
+    r = await api('a', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 403, 'AI Studio releases API: another department is refused', r);
+    r = await api(null, 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 401, 'AI Studio releases API: not for visitors', r);
+    r = await api('aim1', 'POST', `/ai-studio/releases/${rel}/items`, { taskId: t6a });
+    check(r.status === 403, 'AI Studio releases API: a member does not change its tasks', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/items`, { taskId: t6a, expectedVersion: 1 });
+    check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.rowVersion === 2, 'AI Studio releases API: the lead adds the task', r);
+    r = await api('ail1', 'PATCH', `/ai-studio/releases/${rel}`, { version: 'api-6a-1.0', environment: 'PRODUCTION', expectedVersion: 1 });
+    check(r.status === 409, 'AI Studio releases API: a change from a stale screen is refused', r);
+    r = await api('aim1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED' });
+    check(r.status === 403, 'AI Studio releases API: a member does not approve', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'SUCCEEDED' });
+    check(r.status === 409, 'AI Studio releases API: nothing is deployed before the approval and the attempt', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED', expectedVersion: 2, clientRequestId: 'api-6a-ev-000001' });
+    check(r.status === 200 && r.json.data.status === 'APPROVED' && r.json.data.approvedByName === 'AI Lead One', 'AI Studio releases API: the project\'s lead approves', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED', expectedVersion: 2, clientRequestId: 'api-6a-ev-000001' });
+    check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio releases API: the same approval again is recorded once', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'ATTEMPTED' });
+    check(r.status === 200 && r.json.data.status === 'DEPLOYING', 'AI Studio releases API: the deployment starts', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'FAILED' });
+    check(r.status === 422, 'AI Studio releases API: a failure says what happened', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'SUCCEEDED', deployedAt: new Date(Date.now() - 600000).toISOString() });
+    check(r.status === 200 && r.json.data.status === 'DEPLOYED' && r.json.data.deployedAt, 'AI Studio releases API: deployed', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
+    check(r.status === 200 && r.json.data.status === 'VERIFIED' && r.json.data.events.length >= 6, 'AI Studio releases API: verified, every step in its history', r);
+    check((await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6a])).rows[0].dev_stage === 'DEPLOYED',
+      'AI Studio releases API: a deployed Production release marks its task Deployed (20270415001800)');
+    check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action like 'AI_STUDIO_RELEASE_%'`, [rel])).rows[0].count) >= 6,
+      'AI Studio releases API: each step is audited');
+  } finally {
+    await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6b (migration 20270415001800): a Production release moves its tasks; "Release verified" in the definition of done
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const leadBefore = (await db.query(`select lead_id from public.ai_studio_projects where id = $1`, [crmId])).rows[0].lead_id as string | null;
+  await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, ailId]);
+  try {
+    let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 6b release task', taskType: 'FEATURE', dueDate: '2099-08-02',
+      clientRequestId: 'api-6b-task-000001' });
+    check(r.status === 201, 'AI Studio release effects API: a feature to release', r);
+    const t6b = r.json.data.id as string;
+    await db.query(`update public.ai_studio_tasks set dev_stage = 'READY_FOR_RELEASE' where id = $1`, [t6b]);
+    const stage = async () => (await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6b])).rows[0].dev_stage as string;
+    const verified = async () => {
+      const s = await api('aim1', 'GET', `/ai-studio/tasks/${t6b}/signoff`);
+      return s.json.data.checks.find((c: { key: string }) => c.key === 'VERIFIED') as { ok: boolean; detail: string } | undefined;
+    };
+    let v = await verified();
+    check(v && v.ok === false && v.detail === 'No Production release with this task is deployed yet.', 'AI Studio release effects API: the task waits for a verified release', v);
+    // a release through its steps, by the API
+    const ship = async (version: string, environment: string) => {
+      let q = await api('ail1', 'POST', '/ai-studio/releases', { projectId: crmId, version, environment });
+      check(q.status === 201, `AI Studio release effects API: release ${version} created`, q);
+      const id = q.json.data.id as string;
+      q = await api('ail1', 'POST', `/ai-studio/releases/${id}/items`, { taskId: t6b });
+      check(q.status === 200, `AI Studio release effects API: the task in ${version}`, q);
+      for (const event of ['APPROVED', 'ATTEMPTED', 'SUCCEEDED']) {
+        q = await api('ail1', 'POST', `/ai-studio/releases/${id}/events`, { event });
+        check(q.status === 200, `AI Studio release effects API: ${version} ${event}`, q);
+      }
+      return q;
+    };
+    r = await ship('api-6b-staging', 'STAGING');
+    check(r.json.data.items[0].devStage === 'READY_FOR_RELEASE' && await stage() === 'READY_FOR_RELEASE', 'AI Studio release effects API: a Staging release moves no task', r);
+    r = await ship('api-6b-prod', 'PRODUCTION');
+    const rel = r.json.data.id as string;
+    check(r.json.data.items[0].devStage === 'DEPLOYED' && await stage() === 'DEPLOYED', 'AI Studio release effects API: a Production release deployed marks it Deployed', r);
+    check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TASK_STAGE' and title like 'Deployed:%'`,
+      [t6b, m1])).rows[0].n === 1, 'AI Studio release effects API: the assignee is told');
+    v = await verified();
+    check(v && v.ok === false && v.detail === 'Release api-6b-prod waits for its verification.', 'AI Studio release effects API: deployed, waiting for the verification', v);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
+    check(r.status === 200, 'AI Studio release effects API: verified', r);
+    v = await verified();
+    check(v && v.ok === true && v.detail === 'Verified in release api-6b-prod.', 'AI Studio release effects API: the definition of done counts it', v);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'ROLLED_BACK', note: 'Sign in broke for some users' });
+    check(r.status === 200 && r.json.data.items[0].devStage === 'READY_FOR_RELEASE' && await stage() === 'READY_FOR_RELEASE',
+      'AI Studio release effects API: rolled back, the task waits for a release again', r);
+    v = await verified();
+    check(v && v.ok === false, 'AI Studio release effects API: a rolled back release no longer counts', v);
+  } finally {
+    await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7a (migration 20270415001900): the daily report shows every kind of work the person recorded, each with its kind
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 7a report task', taskType: 'FEATURE', dueDate: '2099-08-03',
+    clientRequestId: 'api-7a-task-000001' });
+  check(r.status === 201, 'AI Studio report activity API: a feature for the member', r);
+  const t7a = r.json.data.id as string;
+  for (const stage of ['PLANNING', 'IN_DEVELOPMENT']) {
+    r = await api('aim1', 'POST', `/ai-studio/tasks/${t7a}/move`, { stage });
+    check(r.status === 200, `AI Studio report activity API: the member moves it to ${stage}`, r);
+  }
+  const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.status === 200 && r.json.data.tasks.find((t: { id: string }) => t.id === t7a)?.updatesOnDate === 2,
+    'AI Studio report activity API: the two moves are counted as work of the day (the lead\'s assignment is not)', r);
+  r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7a] });
+  const entries = r.json.data?.work?.[0]?.entries as { kind: string; stageFrom: string; stageTo: string }[] | undefined;
+  check(r.status === 200 && entries?.length === 2 && entries.every(e => e.kind === 'STAGE') && entries[1].stageFrom === 'PLANNING' && entries[1].stageTo === 'IN_DEVELOPMENT'
+    && r.json.data.summary.byKind?.STAGE === 2 && r.json.data.updateIds.length === 2,
+    'AI Studio report activity API: the preview lists them with their kind and stages, counted by kind', r);
+  r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7a] });
+  check(r.status === 422, 'AI Studio report activity API: another member cannot pull this task into their report', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7b (migration 20270415002000): the daily report includes the work the person recorded on other people's tasks that day
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m2 = (await db.query(`select id from public.profiles where email = 'ai.m2@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 7b helped task', taskType: 'FEATURE', dueDate: '2099-08-04',
+    clientRequestId: 'api-7b-task-000001' });
+  check(r.status === 201, 'AI Studio report helping API: a feature for the first member', r);
+  const t7b = r.json.data.id as string;
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t7b}/people`, { profileId: m2, role: 'CONTRIBUTOR' });
+  check(r.status === 200 || r.status === 201, 'AI Studio report helping API: the second member is added as a contributor', r);
+  const today = (await api('aim2', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  r = await api('aim2', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.status === 200 && !r.json.data.tasks.some((t: { id: string }) => t.id === t7b),
+    'AI Studio report helping API: before any work on it, the task is not offered to the contributor', r);
+  r = await api('aim2', 'POST', `/ai-studio/tasks/${t7b}/notes`, { note: 'Wrote the ranking query for the search.', clientRequestId: 'api-7b-note-000001' });
+  check(r.status === 200 || r.status === 201, 'AI Studio report helping API: the contributor records a note', r);
+  r = await api('aim2', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  const opt = r.json.data?.tasks?.find((t: { id: string }) => t.id === t7b);
+  check(r.status === 200 && opt?.helping === true && typeof opt?.assigneeName === 'string' && opt?.updatesOnDate === 1,
+    'AI Studio report helping API: then it is offered to them, marked helping, with whose task it is', r);
+  r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 200 && r.json.data.work[0].helping === true && r.json.data.work[0].entries.length === 1 && r.json.data.work[0].entries[0].kind === 'CONTRIBUTION'
+    && r.json.data.summary.helping === 1 && r.json.data.summary.completed === 0,
+    'AI Studio report helping API: the preview shows only their own entry, as helping, never as their completion', r);
+  r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 200 && r.json.data.work[0].helping === false && r.json.data.work[0].entries.every((e: { kind: string }) => e.kind !== 'CONTRIBUTION'),
+    'AI Studio report helping API: the assignee\'s own report does not take the contributor\'s note', r);
+  r = await api('ail2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7b] });
+  check(r.status === 422 || r.status === 403, 'AI Studio report helping API: someone who did not work on it cannot pull it into their report', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7c (migration 20270415002100): the person's ticket work of the day joins their daily report
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const wasDeveloper = (await db.query(`select 1 from public.dev_team_members where profile_id = $1`, [m1])).rowCount === 1;
+  await db.query(`insert into public.dev_team_members (profile_id, is_lead) values ($1, false) on conflict (profile_id) do nothing`, [m1]);
+  try {
+    let r = await api('a', 'POST', '/bugs', { title: 'Phase 7c slow export', description: 'The customer export takes ten minutes.', clientRequestId: 'api-7c-bug-000001' });
+    check(r.status === 201, 'AI Studio report tickets API: an employee reports a ticket', r);
+    const bug = r.json.data.id as string;
+    const ref = r.json.data.reference as string;
+    const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+    r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+    const before = r.json.data?.ticketUpdatesOnDate as number;
+    check(r.status === 200 && typeof before === 'number', 'AI Studio report tickets API: the form counts the ticket updates of the day', r);
+    r = await api('aim1', 'POST', `/bugs/${bug}/updates`, { work: 'Phase 7c: found the slow query in the export.' });
+    check(r.status === 200 || r.status === 201, 'AI Studio report tickets API: the developer records an update on the ticket', r);
+    r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+    check(r.status === 200 && r.json.data.ticketUpdatesOnDate === before + 1, 'AI Studio report tickets API: it is counted for that day', r);
+    r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [] });
+    const t = r.json.data?.tickets;
+    const mine = t?.entries?.find((e: { note: string }) => e.note === 'Phase 7c: found the slow query in the export.');
+    check(r.status === 200 && t?.visible === true && mine?.reference === ref && !('bugId' in mine) && !('title' in mine) && r.json.data.updateIds.includes(mine.id),
+      'AI Studio report tickets API: the preview shows it to the developer with its reference and note, and lists it among the entries shown', r);
+    r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [] });
+    check(r.status === 200 && !JSON.stringify(r.json.data.tickets ?? {}).includes('Phase 7c: found the slow query'),
+      'AI Studio report tickets API: another member\'s report does not take it', r);
+  } finally {
+    if (!wasDeveloper) await db.query(`delete from public.dev_team_members where profile_id = $1`, [m1]);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (a person, a Team Lead's team, a project)
+// ---------------------------------------------------------------------------
+{
+  const pid = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0].id as string;
+  const m1 = await pid('ai.m1@amuwa.com');
+  const m2 = await pid('ai.m2@amuwa.com');
+  const tl1 = await pid('ai.tl1@amuwa.com');
+  const crm = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+  const ws = (q: string) => `/ai-studio/work-summaries?from=${from}&to=${today}&${q}`;
+  let r = await api('aim1', 'GET', ws('scope=PERSON'));
+  check(r.status === 200 && r.json.data.scope === 'PERSON' && r.json.data.id === m1 && r.json.data.people.length === 1
+    && typeof r.json.data.people[0].entries === 'number' && r.json.data.people[0].reports !== null, 'AI Studio work summaries API: a member reads their own week', r);
+  r = await api('aim1', 'GET', ws(`scope=PERSON&id=${m2}`));
+  check(r.status === 404, 'AI Studio work summaries API: not another member\'s', r);
+  r = await api('aim1', 'GET', ws('scope=TEAM'));
+  check(r.status === 403, 'AI Studio work summaries API: a member reads no team summary', r);
+  r = await api('ail1', 'GET', ws('scope=TEAM'));
+  check(r.status === 200 && r.json.data.id === tl1 && r.json.data.people[0].profileId === tl1 && r.json.data.people.some((p: { profileId: string }) => p.profileId === m1)
+    && !r.json.data.people.some((p: { profileId: string }) => p.profileId === m2), 'AI Studio work summaries API: a Team Lead reads their team (themselves first, only their members)', r);
+  r = await api('ail1', 'GET', ws(`scope=PERSON&id=${m1}`));
+  check(r.status === 200 && r.json.data.title === 'AI Member One', 'AI Studio work summaries API: and a member they lead', r);
+  r = await api('ail2', 'GET', ws(`scope=PERSON&id=${m1}`));
+  check(r.status === 404, 'AI Studio work summaries API: another Team Lead does not', r);
+  r = await api('ail2', 'GET', ws(`scope=TEAM&id=${tl1}`));
+  check(r.status === 404, 'AI Studio work summaries API: nor another lead\'s team', r);
+  r = await api('ail1', 'GET', ws(`scope=PROJECT&id=${crm}`));
+  check(r.status === 200 && r.json.data.title === 'AI CRM' && r.json.data.totals.approvedReports === null && r.json.data.totals.ticketUpdates === null
+    && r.json.data.people.every((p: { reports: unknown; tickets: unknown }) => p.reports === null && p.tickets === null),
+    'AI Studio work summaries API: a project\'s summary, without reports or tickets', r);
+  r = await api('ail2', 'GET', ws(`scope=PROJECT&id=${crm}`));
+  check(r.status === 404, 'AI Studio work summaries API: not a project the lead is not on', r);
+  r = await api('sa', 'GET', ws(`scope=TEAM&id=${tl1}`));
+  check(r.status === 200 && r.json.data.title === 'AI Lead One', 'AI Studio work summaries API: the Managing Director reads any team', r);
+  r = await api('aim1', 'GET', `/ai-studio/work-summaries?scope=PERSON&from=${today}&to=${from}`);
+  check(r.status === 422, 'AI Studio work summaries API: a period that ends before it starts is refused', r);
+  r = await api('aim1', 'GET', '/ai-studio/work-summaries?scope=PERSON&from=2026-01-01&to=2026-06-30');
+  check(r.status === 422, 'AI Studio work summaries API: more than 93 days is refused', r);
+  r = await api('ail1', 'GET', ws('scope=PROJECT'));
+  check(r.status === 422, 'AI Studio work summaries API: a project summary needs the project', r);
+  r = await api('aim1', 'GET', ws('scope=EVERYONE'));
+  check(r.status === 422, 'AI Studio work summaries API: an unknown scope is refused', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 8a (migration 20270415002300, D14): cancelling a task with a reason, and restoring it
+// ---------------------------------------------------------------------------
+{
+  const crm = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crm, assigneeId: m1, title: 'Phase 8a task to cancel', taskType: 'FEATURE', dueDate: '2099-08-01',
+    acceptanceCriteria: ['It exports'], clientRequestId: 'api-8a-create-00001' });
+  check(r.status === 201, 'AI Studio cancel API: a task to cancel', r);
+  const t8a = r.json.data.id as string;
+  const v8a = r.json.data.version as number;
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.canCancel === true && r.json.data.canRestore === false && r.json.data.cancelled === null, 'AI Studio cancel API: the Team Lead who gave it may cancel it', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.canCancel === false, 'AI Studio cancel API: the assignee may not', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'I do not want it' });
+  check(r.status === 403, 'AI Studio cancel API: the assignee is refused', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: ' no ' });
+  check(r.status === 422, 'AI Studio cancel API: a reason of at least 3 characters', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', status: 'CANCELLED' });
+  check(r.status === 422, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', expectedVersion: v8a + 100 });
+  check(r.status === 409, 'AI Studio cancel API: an old version is refused', r);
+  r = await api('ail2', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 403 || r.status === 404, 'AI Studio cancel API: another Team Lead is refused', r);
+  r = await api('a', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 403, 'AI Studio cancel API: another department is refused', r);
+  r = await api(null, 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 401, 'AI Studio cancel API: not for visitors', r);
+  const ask8a = { reason: '  Dropped by the client  ', expectedVersion: v8a, clientRequestId: 'api-8a-cancel-00001' };
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, ask8a);
+  check(r.status === 200 && r.json.data.status === 'CANCELLED' && r.json.data.devStage === 'CANCELLED', 'AI Studio cancel API: cancelled', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, ask8a);
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio cancel API: the same request again is made once', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Again' });
+  check(r.status === 409, 'AI Studio cancel API: a cancelled task is not cancelled twice', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TASK_CANCELLED'`, [t8a, m1])).rows[0].n === 1,
+    'AI Studio cancel API: the assignee is told once');
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.cancelled?.reason === 'Dropped by the client' && r.json.data.cancelled?.byName === 'AI Lead One'
+    && r.json.data.canRestore === false && r.json.data.canUpdate === false && r.json.data.nextStages.length === 0
+    && r.json.data.history.some((h: { kind: string; details?: { action?: string } }) => h.kind === 'CANCELLED' && h.details?.action === 'CANCELLED'),
+    'AI Studio cancel API: the assignee reads why, and can change nothing', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/move`, { stage: 'PLANNING' });
+  check(r.status === 422 && /Cancelled/.test(r.json?.error?.message ?? ''), 'AI Studio cancel API: a cancelled task is not moved', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&pageSize=100');
+  check(r.status === 200 && !r.json.data.items.some((t: { id: string }) => t.id === t8a), 'AI Studio cancel API: left out of the task list', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&status=CANCELLED&pageSize=100');
+  check(r.status === 200 && r.json.data.items.some((t: { id: string; status: string }) => t.id === t8a && t.status === 'CANCELLED'), 'AI Studio cancel API: and found with the Cancelled filter', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/restore`, {});
+  check(r.status === 403, 'AI Studio cancel API: the assignee does not restore it', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/restore`, { note: 'The client wants it after all.' });
+  check(r.status === 200 && r.json.data.status === 'ASSIGNED' && r.json.data.devStage === 'ASSIGNED', 'AI Studio cancel API: restored to the stage it had', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/restore`, {});
+  check(r.status === 409, 'AI Studio cancel API: a task that is not cancelled is not restored', r);
+  check((await db.query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('AI_STUDIO_TASK_CANCELLED', 'AI_STUDIO_TASK_RESTORED')`, [t8a])).rows[0].n === 2,
+    'AI Studio cancel API: both are in the audit log');
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 8b (migration 20270415002400, D7): the draft scorecard policy and its side-by-side preview
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const m2 = (await db.query(`select id from public.profiles where email = 'ai.m2@amuwa.com'`)).rows[0].id as string;
+  const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 29 * 86400000).toISOString().slice(0, 10);
+  let r = await api('ail1', 'GET', '/ai-studio/scorecard');
+  check(r.status === 200 && r.json.data.canEdit === false && r.json.data.categories.length === 6
+    && r.json.data.policies.some((p: { version: number; status: string; weights: { delivery: number } }) => p.version === 1 && p.status === 'DRAFT' && p.weights.delivery === 25),
+    'AI Studio scorecard API: a Team Lead reads the draft (the brief\'s weights) and may not change it', r);
+  r = await api('aim1', 'GET', '/ai-studio/scorecard');
+  check(r.status === 403, 'AI Studio scorecard API: a member does not read it', r);
+  r = await api('a', 'GET', '/ai-studio/scorecard');
+  check(r.status === 403, 'AI Studio scorecard API: another department is refused', r);
+  r = await api(null, 'GET', '/ai-studio/scorecard');
+  check(r.status === 401, 'AI Studio scorecard API: not for visitors', r);
+  const weights = { delivery: 30, quality: 20, testing: 20, ownership: 10, team: 10, documentation: 10 };
+  r = await api('ail1', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8 });
+  check(r.status === 403, 'AI Studio scorecard API: a Team Lead does not change the draft', r);
+  r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { ...weights, delivery: 35 }, teamTarget: 8 });
+  check(r.status === 422, 'AI Studio scorecard API: the weights add up to 100', r);
+  r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 8, status: 'APPROVED' });
+  check(r.status === 422, 'AI Studio scorecard API: no approval from here', r);
+  r = await api('sa', 'GET', '/ai-studio/scorecard');
+  const rev = r.json.data.policies.find((p: { status: string }) => p.status === 'DRAFT').revision as number;
+  r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 6, note: 'API check', expectedRevision: rev });
+  check(r.status === 200 && r.json.data.weights.delivery === 30 && r.json.data.revision === rev + 1 && r.json.data.status === 'DRAFT',
+    'AI Studio scorecard API: the Managing Director changes the draft; it stays a draft', r);
+  r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights, teamTarget: 6, expectedRevision: rev });
+  check(r.status === 409, 'AI Studio scorecard API: an old revision is refused', r);
+  r = await api('ail1', 'GET', `/ai-studio/scorecard/preview?from=${from}&to=${today}`);
+  check(r.status === 200 && r.json.data.policy.weights.delivery === 30 && r.json.data.people.some((p: { profileId: string }) => p.profileId === m1)
+    && !r.json.data.people.some((p: { profileId: string }) => p.profileId === m2)
+    && r.json.data.people.every((p: { values: Record<string, unknown>; currentScore: unknown; draftScore: unknown }) => Object.keys(p.values).length === 6 && 'currentScore' in p && 'draftScore' in p),
+    'AI Studio scorecard API: a Team Lead previews their members only, the current score next to the draft\'s', r);
+  r = await api('sa', 'GET', `/ai-studio/scorecard/preview?from=${from}&to=${today}`);
+  check(r.status === 200 && r.json.data.people.some((p: { profileId: string }) => p.profileId === m2), 'AI Studio scorecard API: the Managing Director previews every member', r);
+  r = await api('aim1', 'GET', `/ai-studio/scorecard/preview?from=${from}&to=${today}`);
+  check(r.status === 403, 'AI Studio scorecard API: a member does not preview', r);
+  r = await api('ail1', 'GET', `/ai-studio/scorecard/preview?from=${today}&to=${from}`);
+  check(r.status === 422, 'AI Studio scorecard API: a period that ends before it starts is refused', r);
+  r = await api('ail1', 'GET', '/ai-studio/scorecard/preview?from=2026-01-01&to=2026-06-30');
+  check(r.status === 422, 'AI Studio scorecard API: more than 93 days is refused', r);
+  // the draft back as the migration seeds it (other checks may read it)
+  r = await api('sa', 'PATCH', '/ai-studio/scorecard/draft', { weights: { delivery: 25, quality: 25, testing: 20, ownership: 10, team: 10, documentation: 10 }, teamTarget: 8,
+    note: 'The brief\'s weights, stored as a draft (D7). The current automatic score keeps running.' });
+  check(r.status === 200, 'AI Studio scorecard API: the draft is put back', r);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 8c (migration 20270415002500, D12): My Performance for AI Studio's Team Members
+// ---------------------------------------------------------------------------
+{
+  const m1 = (await db.query(`select id, department_id, team_id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0];
+  const m2 = (await db.query(`select id, department_id, team_id from public.profiles where email = 'ai.m2@amuwa.com'`)).rows[0];
+  const tl1 = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const mk = async (who: { id: string; department_id: string; team_id: string | null }, status: string, start: string) => (await db.query(
+    `insert into public.performance_records (subject_id, subject_role, department_id, team_id, period_start, period_end, metrics, score, status, version, reviewed_by, reviewed_by_name, reviewed_at, rating)
+     values ($1, 'TEAM_MEMBER', $2, $3, $4::date, ($4::date + 29), '{"parts": []}'::jsonb, 75, $5, 1, $6, 'AI Lead One', now(), 4) returning id`,
+    [who.id, who.department_id, who.team_id, start, status, tl1])).rows[0].id as string;
+  const mine = await mk(m1, 'APPROVED', '2025-01-01');
+  const pending = await mk(m1, 'PENDING', '2025-02-01');
+  const theirs = await mk(m2, 'APPROVED', '2025-01-01');
+  let r = await api('aim1', 'GET', '/ai-studio/my-performance');
+  check(r.status === 200 && r.json.data.records.some((x: { id: string }) => x.id === mine) && !r.json.data.records.some((x: { id: string }) => x.id === pending || x.id === theirs),
+    'AI Studio My Performance API: a member reads their own approved records only', r);
+  r = await api('ail1', 'GET', '/ai-studio/my-performance');
+  check(r.status === 403, 'AI Studio My Performance API: not a Team Lead', r);
+  r = await api('a', 'GET', '/ai-studio/my-performance');
+  check(r.status === 403, 'AI Studio My Performance API: not another department', r);
+  r = await api(null, 'GET', '/ai-studio/my-performance');
+  check(r.status === 401, 'AI Studio My Performance API: not for visitors', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'short' });
+  check(r.status === 422, 'AI Studio My Performance API: a correction says what', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${theirs}/answer`, { decision: 'ACKNOWLEDGED' });
+  check(r.status === 404, 'AI Studio My Performance API: not someone else\'s record', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${pending}/answer`, { decision: 'ACKNOWLEDGED' });
+  check(r.status === 404, 'AI Studio My Performance API: not a record still pending', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'CORRECTION_REQUESTED', remarks: 'The January tasks are counted twice.', version: 1 });
+  check(r.status === 200 && r.json.data.decision === 'CORRECTION_REQUESTED' && r.json.data.duplicate === false, 'AI Studio My Performance API: a correction asked for', r);
+  r = await api('aim1', 'POST', `/ai-studio/my-performance/${mine}/answer`, { decision: 'ACKNOWLEDGED', version: 1 });
+  check(r.status === 409, 'AI Studio My Performance API: one answer per version', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'REPORT_PERFORMANCE_CORRECTION_ASKED'`, [mine, tl1])).rows[0].n === 1,
+    'AI Studio My Performance API: the reviewer is told');
+  r = await api('ail1', 'GET', `/performance-approval/records/${mine}/history`);
+  check(r.status === 200 && JSON.stringify(r.json.data).includes('CORRECTION_REQUESTED'), 'AI Studio My Performance API: the request is in the record\'s history', r);
+  await db.query(`delete from public.performance_records where id = any($1::uuid[])`, [[mine, pending, theirs]]);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 9a (migration 20270415002600, plan §24, D8): the Managing Director's command centre
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API CC Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const task = (await db.query(
+    `insert into public.ai_studio_tasks (project_id, title, assignee_id, priority, due_date) values ($1, 'API CC overdue', $2, 'URGENT', current_date - 3) returning id`,
+    [proj, m1])).rows[0].id as string;
+  let r = await api('sa', 'GET', '/ai-studio/command-centre');
+  check(r.status === 200 && typeof r.json.data.tasks.open === 'number' && Object.keys(r.json.data.tickets).sort().join(',') === 'escalated,open,pastReplyTarget,untriaged,urgent'
+    && r.json.data.attention.length === 7, 'AI Studio command centre API: the Managing Director reads the department in numbers (tickets as numbers, D8)', r);
+  const count = r.json.data.attention.find((a: { kind: string }) => a.kind === 'OVERDUE_HIGH').count as number;
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH&limit=50');
+  check(r.status === 200 && r.json.data.total === count && r.json.data.items.some((i: { id: string }) => i.id === task),
+    'AI Studio command centre API: the list is as long as its count and holds the overdue Urgent task', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=TICKETS');
+  check(r.status === 422, 'AI Studio command centre API: no ticket list (D8)', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=BLOCKED&limit=51');
+  check(r.status === 422, 'AI Studio command centre API: at most 50 at a time', r);
+  r = await api('ail1', 'GET', '/ai-studio/command-centre');
+  check(r.status === 403, 'AI Studio command centre API: not a Team Lead', r);
+  r = await api('aim1', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH');
+  check(r.status === 403, 'AI Studio command centre API: not a Team Member', r);
+  r = await api('a', 'GET', '/ai-studio/command-centre');
+  check(r.status === 403, 'AI Studio command centre API: not another department', r);
+  r = await api(null, 'GET', '/ai-studio/command-centre');
+  check(r.status === 401, 'AI Studio command centre API: not for visitors', r);
+  await db.query(`delete from public.ai_studio_tasks where id = $1`, [task]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 9b (migration 20270415002700, plan §24, D8): the project and person views of the command centre
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API VW Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const other = (await db.query(`select id from public.profiles where email = 'a@amuwa.com'`)).rows[0].id as string;
+  await db.query(`insert into public.ai_studio_tasks (project_id, title, assignee_id, priority, due_date) values ($1, 'API VW late', $2, 'HIGH', current_date - 2)`, [proj, m1]);
+  let r = await api('sa', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 200 && r.json.data.tasks.open === 1 && r.json.data.overdue[0].title === 'API VW late' && Object.keys(r.json.data.tickets).sort().join(',') === 'open,urgent',
+    'AI Studio views API: the Managing Director reads a project (tickets as numbers, D8)', r);
+  r = await api('sa', 'GET', `/ai-studio/command-centre/people/${m1}`);
+  check(r.status === 200 && r.json.data.person.id === m1 && typeof r.json.data.last30Days.ticketUpdates === 'number' && r.json.data.tasks.open >= 1,
+    'AI Studio views API: and an AI Studio person', r);
+  r = await api('sa', 'GET', `/ai-studio/command-centre/people/${other}`);
+  check(r.status === 404, 'AI Studio views API: not someone of another department', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/projects/not-an-id');
+  check(r.status === 422, 'AI Studio views API: an id that is not one', r);
+  r = await api('ail1', 'GET', `/ai-studio/command-centre/people/${m1}`);
+  check(r.status === 403, 'AI Studio views API: not a Team Lead', r);
+  r = await api('aim1', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 403, 'AI Studio views API: not a Team Member', r);
+  r = await api('a', 'GET', `/ai-studio/command-centre/projects/${proj}`);
+  check(r.status === 403, 'AI Studio views API: not another department', r);
+  await db.query(`delete from public.ai_studio_tasks where project_id = $1`, [proj]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10a (migration 20270415002800, plan §25): the handover at the end of a work session on a task
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API HO Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const task = (await db.query(`insert into public.ai_studio_tasks (project_id, title, assignee_id, priority) values ($1, 'API HO task', $2, 'MEDIUM') returning id`,
+    [proj, m1])).rows[0].id as string;
+  const body = { agent: 'Claude Code', summary: 'The export button is in place.', nextStep: 'Finish the CSV escaping.', tests: '', links: ['https://example.com/pr/12'],
+                 clientRequestId: 'api-ho-00000001' };
+  let r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
+  check(r.status === 200 && r.json.data.duplicate === false, 'AI Studio handover API: the assignee leaves a handover', r);
+  const row = (await db.query(`select kind, note, details from public.ai_studio_task_updates where task_id = $1 and kind = 'HANDOVER'`, [task])).rows;
+  check(row.length === 1 && row[0].note === body.summary && row[0].details.agent === 'Claude Code' && !('tests' in row[0].details) && !('clientRequestId' in row[0].details),
+    'AI Studio handover API: stored as a HANDOVER entry with its fields only', row);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, body);
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio handover API: the same request key again is done once', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', reasoning: 'x' });
+  check(r.status === 422, 'AI Studio handover API: no field it does not know', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'short', nextStep: 'Go on.' });
+  check(r.status === 422, 'AI Studio handover API: a summary of 10 characters at least', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.', links: ['javascript:alert(1)'] });
+  check(r.status === 422, 'AI Studio handover API: links are http(s)', r);
+  r = await api('a', 'POST', `/ai-studio/tasks/${task}/handover`, { summary: 'The export button is in place.', nextStep: 'Go on.' });
+  check(r.status === 403, 'AI Studio handover API: not another department', r);
+  await db.query(`delete from public.notifications where entity_id = $1`, [task]);
+  await db.query(`delete from public.ai_studio_tasks where project_id = $1`, [proj]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10b (migration 20270415002900, plan §26): the knowledge base (links) and learnings
+// ---------------------------------------------------------------------------
+{
+  let r = await api('aim1', 'GET', '/ai-studio/knowledge/links?category=AGENT_INSTRUCTIONS');
+  check(r.status === 200 && r.json.data.items.some((l: { repoPath: string | null; canChange: boolean }) => l.repoPath === 'AGENTS.md' && !l.canChange),
+    'AI Studio knowledge API: a member reads the seeded links (and may not change them)', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB runbook', category: 'RUNBOOKS', url: 'https://wiki.example.com/runbook' });
+  check(r.status === 200 && r.json.data.created === true, 'AI Studio knowledge API: a member adds a link', r);
+  const linkId = r.json.data.id as string;
+  r = await api('aim1', 'PATCH', `/ai-studio/knowledge/links/${linkId}`, { title: 'API KB runbook', category: 'RUNBOOKS', repoPath: 'docs/engineering/INFRASTRUCTURE_GUIDE.md' });
+  check(r.status === 200 && r.json.data.created === false, 'AI Studio knowledge API: and changes it', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB both', category: 'GUIDES', url: 'https://a.example', repoPath: 'a.md' });
+  check(r.status === 422, 'AI Studio knowledge API: a web address or a path, not both', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB up', category: 'GUIDES', repoPath: '../x' });
+  check(r.status === 422, 'AI Studio knowledge API: no path out of the repository', r);
+  r = await api('aim1', 'GET', '/ai-studio/knowledge/links?limit=101');
+  check(r.status === 422, 'AI Studio knowledge API: at most 100 links at a time', r);
+  r = await api('ail1', 'POST', `/ai-studio/knowledge/links/${linkId}/archive`);
+  check(r.status === 200 && r.json.data.archived === true, 'AI Studio knowledge API: a Team Lead removes a member\'s link', r);
+  const kept = (await db.query(`select archived_at from public.ai_studio_kb_links where id = $1`, [linkId])).rows;
+  check(kept.length === 1 && kept[0].archived_at !== null, 'AI Studio knowledge API: archived, not deleted', kept);
+
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'Cache the dependencies.', clientRequestId: 'api-kb-0000001' });
+  check(r.status === 200 && r.json.data.duplicate === false, 'AI Studio knowledge API: a member writes a learning', r);
+  const learningId = r.json.data.id as string;
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'Cache the dependencies.', clientRequestId: 'api-kb-0000001' });
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.id === learningId, 'AI Studio knowledge API: the same request key once', r);
+  r = await api('ail1', 'GET', `/ai-studio/knowledge/learnings/${learningId}`);
+  check(r.status === 200 && r.json.data.solution === 'Cache the dependencies.' && r.json.data.canChange === true, 'AI Studio knowledge API: a Team Lead reads it in full', r);
+  r = await api('aim1', 'PATCH', `/ai-studio/knowledge/learnings/${learningId}`, { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'An old screen.', version: 5 });
+  check(r.status === 409, 'AI Studio knowledge API: a stale version is refused', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB x', problem: 'A real problem here.', solution: 'A real solution here.', reasoning: 'x' });
+  check(r.status === 422, 'AI Studio knowledge API: no field it does not know', r);
+  r = await api('a', 'GET', '/ai-studio/knowledge/links');
+  check(r.status === 403, 'AI Studio knowledge API: not another department', r);
+  r = await api('a', 'GET', '/ai-studio/knowledge/learnings');
+  check(r.status === 403, 'AI Studio knowledge API: nor its learnings', r);
+  r = await api(null, 'GET', '/ai-studio/knowledge/links');
+  check(r.status === 401, 'AI Studio knowledge API: not without signing in', r);
+  await db.query(`delete from public.ai_studio_learnings where title like 'API KB%'`);
+  await db.query(`delete from public.ai_studio_kb_links where title like 'API KB%'`);
+}
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10c (migration 20270415003000, plan §26): the knowledge base in the CRM's search
+// ---------------------------------------------------------------------------
+{
+  let r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KBS wombat runbook', category: 'RUNBOOKS', repoPath: 'docs/wombat.md' });
+  check(r.status === 200, 'AI Studio knowledge search API: a link to find', r);
+  const linkId = r.json.data.id as string;
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KBS wombat learning', problem: 'The wombat build was slow.',
+    solution: 'Cache the wombat dependencies.', clientRequestId: 'api-kbs-0000001' });
+  check(r.status === 200, 'AI Studio knowledge search API: a learning to find', r);
+  const learningId = r.json.data.id as string;
+  type G = { type: string; items: { id: string; [k: string]: unknown }[] };
+  r = await api('ail1', 'POST', '/search', { q: 'wombat' });
+  const groups = (r.json?.data?.groups ?? []) as G[];
+  const doc = groups.find(g => g.type === 'ai_studio_doc');
+  const learning = groups.find(g => g.type === 'ai_studio_learning');
+  check(r.status === 200 && doc?.items.some(i => i.id === linkId) && learning?.items.some(i => i.id === learningId),
+    'AI Studio knowledge search API: a Team Lead finds the document and the learning', r);
+  check(doc?.items.every(i => !('url' in i) && !('repoPath' in i)), 'AI Studio knowledge search API: a result is a kind and an id, never an address', doc);
+  r = await api('a', 'POST', '/search', { q: 'wombat' });
+  check(r.status === 200 && !((r.json.data.groups ?? []) as G[]).some(g => g.type === 'ai_studio_doc' || g.type === 'ai_studio_learning'),
+    'AI Studio knowledge search API: another department finds none of it', r);
+  r = await api('a', 'GET', `/search/records/ai_studio_doc/${linkId}`);
+  check(r.status === 422, 'AI Studio knowledge search API: not opened through the record panel', r);
+  await db.query(`delete from public.ai_studio_learnings where title like 'API KBS%'`);
+  await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
+}
+
 // Assign to Myself (20270416000200): the Sales Department Head gives a sheet's leads to themself; nobody else can use their id
 // ---------------------------------------------------------------------------
 {

@@ -1,8 +1,9 @@
 import React from 'react';
 import { ExternalLink, GitBranch } from 'lucide-react';
-import type { AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioReportWorkTask } from '../../../shared/contracts';
+import type { AiStudioReportTickets, AiStudioReportWorkEntry, AiStudioReportWorkSummary, AiStudioReportWorkTask } from '../../../shared/contracts';
 import { TaskStatusBadge, dateText, dateTimeText } from './ui';
 import { Paged } from '../common/Paged';
+import { entryHeading, helpingSummaryText, helpingText, kindsText, ticketCountText, ticketStatusText } from './reportEntryText';
 
 /**
  * The work of a consolidated daily report (20270219000100), read straight from the tasks' history: nothing here is typed again or copied.
@@ -42,7 +43,7 @@ export const WorkEntries: React.FC<{ entries: AiStudioReportWorkEntry[]; showDat
     {rows.map(e => (
       <li key={e.id} className="border-l-2 border-slate-200 pl-3">
         <div className="text-xs text-slate-500">
-          {showDate ? dateTimeText(e.at) : timeText(e.at)} · {e.status === 'COMPLETED' ? 'Completed' : e.status === 'ON_HOLD' ? 'On hold' : 'In progress'} · {e.progress}%
+          {showDate ? dateTimeText(e.at) : timeText(e.at)} · <span data-testid="work-entry-kind">{entryHeading(e)}</span>
         </div>
         {e.note ? <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{e.note}</p> : <p className="text-sm text-slate-400">No note</p>}
       </li>
@@ -62,6 +63,7 @@ const TaskBlock: React.FC<{ t: AiStudioReportWorkTask; frozen?: boolean; onOpenT
         <TaskStatusBadge status={t.status} />
         <span className="text-xs font-semibold text-slate-600">{t.progressBefore != null && t.progressBefore !== t.progress ? `${t.progressBefore}% → ${t.progress}%` : `${t.progress}%`}</span>
         {t.crossTeam && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 text-slate-700">Cross-team</span>}
+        {t.helping && <span className="inline-flex px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-800" data-testid="report-task-helping">{helpingText(t.assigneeName)}</span>}
       </summary>
       <div className="px-4 pb-4 space-y-3 text-sm">
         <div className="text-xs text-slate-500 flex flex-wrap gap-x-3 gap-y-1">
@@ -126,14 +128,53 @@ export const ReportWorkView: React.FC<{ work: AiStudioReportWorkTask[]; frozen?:
 
 export const WorkSummary: React.FC<{ s: AiStudioReportWorkSummary }> = ({ s }) => {
   const items: [string, number][] = [['Projects', s.projects], ['Tasks', s.tasks], ['Completed', s.completed], ['In progress', s.inProgress], ['Cross-team', s.crossTeam], ['Work updates', s.updates], ['Linked resources', s.links]];
+  const kinds = kindsText(s);
+  const helping = helpingSummaryText(s.helping);
   return (
-    <dl className="grid grid-cols-3 sm:grid-cols-7 gap-2" data-testid="report-summary">
-      {items.map(([k, v]) => (
-        <div key={k} className="rounded-lg border border-slate-200 px-2.5 py-2">
-          <dt className="text-[11px] text-slate-500">{k}</dt>
-          <dd className="text-base font-extrabold text-slate-900">{v}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="space-y-1.5">
+      <dl className="grid grid-cols-3 sm:grid-cols-7 gap-2" data-testid="report-summary">
+        {items.map(([k, v]) => (
+          <div key={k} className="rounded-lg border border-slate-200 px-2.5 py-2">
+            <dt className="text-[11px] text-slate-500">{k}</dt>
+            <dd className="text-base font-extrabold text-slate-900">{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {kinds && <p className="text-xs text-slate-600" data-testid="report-summary-kinds">Work updates: {kinds}</p>}
+      {helping && <p className="text-xs text-slate-600" data-testid="report-summary-helping">{helping}</p>}
+    </div>
+  );
+};
+
+/**
+ * Phase 7c (20270415002100): the person's ticket work of the day. The database decides what the reader gets: a developer each update's
+ * reference, status and note; anyone else (the Managing Director included) only the counts. Nothing else of a ticket is ever sent.
+ */
+export const TicketWork: React.FC<{ t: AiStudioReportTickets | null | undefined }> = ({ t }) => {
+  if (!t || t.updates === 0) return null;
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-4 space-y-2" aria-label="Ticket work" data-testid="report-tickets">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="text-sm font-extrabold text-slate-900">Ticket work</h4>
+        <span className="text-xs font-semibold text-slate-600" data-testid="report-tickets-count">{ticketCountText(t.updates, t.tickets)}</span>
+      </div>
+      {t.visible ? (
+        <Paged items={t.entries} noun="ticket updates">{rows => (
+          <ol className="space-y-2" aria-label="Ticket updates">
+            {rows.map(e => (
+              <li key={e.id} className="border-l-2 border-slate-200 pl-3" data-testid="report-ticket-entry">
+                <div className="text-xs text-slate-500">
+                  {timeText(e.at)} · <span className="font-semibold text-slate-700">{e.reference}</span>
+                  {ticketStatusText(e.statusFrom, e.statusTo) && <> · {ticketStatusText(e.statusFrom, e.statusTo)}</>}
+                </div>
+                {e.note ? <p className="text-sm text-slate-800 whitespace-pre-wrap break-words">{e.note}</p> : <p className="text-sm text-slate-400">No note</p>}
+              </li>
+            ))}
+          </ol>
+        )}</Paged>
+      ) : (
+        <p className="text-xs text-slate-500" data-testid="report-tickets-private">The ticket details are for the Developers team only.</p>
+      )}
+    </section>
   );
 };

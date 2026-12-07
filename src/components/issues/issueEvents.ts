@@ -119,6 +119,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
   if (n.entityType === 'dev_bug_sla') { openAiStudio({ kind: 'project' }); return true; }
   // (20270414000900) a milestone someone was made responsible for: AI Studio's Projects page
   if (n.entityType === 'ai_studio_milestone') { openAiStudio({ kind: 'project' }); return true; }
+  // (20270415001700) a release someone is responsible for, approved, failed or rolled back: AI Studio's Projects page, where its releases open
+  if (n.entityType === 'ai_studio_release') { openAiStudio({ kind: 'project' }); return true; }
   if (n.entityType === 'ai_studio_task') { openAiStudio({ kind: 'task', id: n.entityId ?? undefined }); return true; }
   // a report that reached HR (or the access given) opens HR > AI Studio Performance, never the AI Studio dashboard HR has no part in
   if (n.type === 'AI_STUDIO_REPORT_TO_HR' || n.type === 'AI_STUDIO_REPORT_TO_HR_LEAD' || n.type === 'AI_STUDIO_REPORT_HR_ACCESS') { openHrCase({ section: 'ai-studio' }); return true; }

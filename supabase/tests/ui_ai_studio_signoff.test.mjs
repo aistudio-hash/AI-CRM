@@ -209,6 +209,23 @@ try {
     check(doneRounds[0].includes('Signed off by Lata') && doneRounds[0].includes('Good work') && doneRounds[1].includes('✓ Sign in works'),
       `${label}: who signed it off, and the criteria QA marked`, doneRounds);
     if (label === 'phone') check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'phone: the section fits the screen without scrolling sideways');
+    // ---- Phase 11: a cancelled task's window (readOnly) shows the sign-off and offers nothing
+    {
+      const acts = '[data-testid="qa-form"], [data-testid="completion-ask"], [data-testid="completion-form"], [data-testid="completion-decide-form"]';
+      let offered = 0;
+      for (const m of ['qa', 'asker', 'approver']) {
+        mode = m;
+        await page.goto(origin);
+        await page.evaluate(() => window.mountSignoff());
+        await page.getByTestId('task-signoff').waitFor();
+        offered += await page.locator(acts).count();
+        await page.goto(origin);
+        await page.evaluate(() => window.mountSignoff(true));
+        await page.getByTestId('task-signoff').waitFor();
+        check(await page.locator(acts).count() === 0, `${label}: read only (${m}): the sign-off is shown, nothing is offered`);
+      }
+      check(offered > 0, `${label}: (the same data offers something when the task is open)`);
+    }
     await mount('none');
     await page.waitForTimeout(200);
     check(await page.getByTestId('task-signoff').count() === 0, `${label}: before the migration nothing is shown`);
