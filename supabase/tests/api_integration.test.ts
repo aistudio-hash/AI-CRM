@@ -17965,6 +17965,53 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 10b (migration 20270415002900, plan §26): the knowledge base (links) and learnings
+// ---------------------------------------------------------------------------
+{
+  let r = await api('aim1', 'GET', '/ai-studio/knowledge/links?category=AGENT_INSTRUCTIONS');
+  check(r.status === 200 && r.json.data.items.some((l: { repoPath: string | null; canChange: boolean }) => l.repoPath === 'AGENTS.md' && !l.canChange),
+    'AI Studio knowledge API: a member reads the seeded links (and may not change them)', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB runbook', category: 'RUNBOOKS', url: 'https://wiki.example.com/runbook' });
+  check(r.status === 200 && r.json.data.created === true, 'AI Studio knowledge API: a member adds a link', r);
+  const linkId = r.json.data.id as string;
+  r = await api('aim1', 'PATCH', `/ai-studio/knowledge/links/${linkId}`, { title: 'API KB runbook', category: 'RUNBOOKS', repoPath: 'docs/engineering/INFRASTRUCTURE_GUIDE.md' });
+  check(r.status === 200 && r.json.data.created === false, 'AI Studio knowledge API: and changes it', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB both', category: 'GUIDES', url: 'https://a.example', repoPath: 'a.md' });
+  check(r.status === 422, 'AI Studio knowledge API: a web address or a path, not both', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/links', { title: 'API KB up', category: 'GUIDES', repoPath: '../x' });
+  check(r.status === 422, 'AI Studio knowledge API: no path out of the repository', r);
+  r = await api('aim1', 'GET', '/ai-studio/knowledge/links?limit=101');
+  check(r.status === 422, 'AI Studio knowledge API: at most 100 links at a time', r);
+  r = await api('ail1', 'POST', `/ai-studio/knowledge/links/${linkId}/archive`);
+  check(r.status === 200 && r.json.data.archived === true, 'AI Studio knowledge API: a Team Lead removes a member\'s link', r);
+  const kept = (await db.query(`select archived_at from public.ai_studio_kb_links where id = $1`, [linkId])).rows;
+  check(kept.length === 1 && kept[0].archived_at !== null, 'AI Studio knowledge API: archived, not deleted', kept);
+
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'Cache the dependencies.', clientRequestId: 'api-kb-0000001' });
+  check(r.status === 200 && r.json.data.duplicate === false, 'AI Studio knowledge API: a member writes a learning', r);
+  const learningId = r.json.data.id as string;
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'Cache the dependencies.', clientRequestId: 'api-kb-0000001' });
+  check(r.status === 200 && r.json.data.duplicate === true && r.json.data.id === learningId, 'AI Studio knowledge API: the same request key once', r);
+  r = await api('ail1', 'GET', `/ai-studio/knowledge/learnings/${learningId}`);
+  check(r.status === 200 && r.json.data.solution === 'Cache the dependencies.' && r.json.data.canChange === true, 'AI Studio knowledge API: a Team Lead reads it in full', r);
+  r = await api('aim1', 'PATCH', `/ai-studio/knowledge/learnings/${learningId}`, { title: 'API KB learning', problem: 'Builds were slow for everyone.',
+    solution: 'An old screen.', version: 5 });
+  check(r.status === 409, 'AI Studio knowledge API: a stale version is refused', r);
+  r = await api('aim1', 'POST', '/ai-studio/knowledge/learnings', { title: 'API KB x', problem: 'A real problem here.', solution: 'A real solution here.', reasoning: 'x' });
+  check(r.status === 422, 'AI Studio knowledge API: no field it does not know', r);
+  r = await api('a', 'GET', '/ai-studio/knowledge/links');
+  check(r.status === 403, 'AI Studio knowledge API: not another department', r);
+  r = await api('a', 'GET', '/ai-studio/knowledge/learnings');
+  check(r.status === 403, 'AI Studio knowledge API: nor its learnings', r);
+  r = await api(null, 'GET', '/ai-studio/knowledge/links');
+  check(r.status === 401, 'AI Studio knowledge API: not without signing in', r);
+  await db.query(`delete from public.ai_studio_learnings where title like 'API KB%'`);
+  await db.query(`delete from public.ai_studio_kb_links where title like 'API KB%'`);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

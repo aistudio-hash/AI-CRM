@@ -9884,3 +9884,23 @@ export interface AiStudioHandoverDetails {
   nextStep: string; links?: string[];
 }
 export interface AiStudioHandoverSaved { id: string; duplicate: boolean }
+
+// AI Studio developer management, Phase 10b: the knowledge base and learnings (20270415002900).
+export type AiStudioKbCategory = 'PROJECT_DOCS' | 'ARCHITECTURE' | 'CODING_STANDARDS' | 'DATABASE' | 'SECURITY' | 'TESTING' | 'TROUBLESHOOTING'
+  | 'KNOWN_ISSUES' | 'ADRS' | 'GUIDES' | 'RUNBOOKS' | 'LEARNINGS' | 'AGENT_INSTRUCTIONS';
+export interface AiStudioKbLink {
+  id: string; title: string; category: AiStudioKbCategory; url: string | null; repoPath: string | null; description: string | null;
+  projectId: string | null; project: string | null; seeded: boolean; createdBy: string | null; updatedAt: string; canChange: boolean;
+}
+export interface AiStudioPage<T> { total: number; offset: number; items: T[]; nextOffset: number | null }
+export interface AiStudioLearningSummary {
+  id: string; title: string; projectId: string | null; project: string | null; taskId: string | null; taskKey: string | null; taskTitle: string | null;
+  /** the first 300 characters in a list; all of it from GET /ai-studio/learnings/:id */
+  problem: string; createdBy: string | null; createdAt: string; updatedAt: string; version: number; canChange: boolean;
+}
+export interface AiStudioLearning extends AiStudioLearningSummary {
+  rootCause?: string; solution: string; files?: string; decisions?: string; lessons?: string; prevention?: string; tests?: string; limitations?: string;
+}
+export interface AiStudioKbSaved { id: string; created: boolean }
+export interface AiStudioLearningSaved { id: string; duplicate: boolean; version?: number }
+export interface AiStudioArchived { id: string; archived: boolean }

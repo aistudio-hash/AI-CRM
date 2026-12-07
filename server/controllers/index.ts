@@ -1455,6 +1455,16 @@ export const aiStudioController = {
   // 20270415002600: the Managing Director's command centre
   commandCentre: (async ctx => ok(await svc(ctx).aiStudio.commandCentre())) as Handler,
   attention: (async ctx => ok(await svc(ctx).aiStudio.attention(ctx.req.query))) as Handler,
+  // 20270415002900 (10b): knowledge base and learnings
+  kbList: (async ctx => ok(await svc(ctx).aiStudio.kbList(ctx.req.query))) as Handler,
+  kbAdd: (async ctx => ok(await svc(ctx).aiStudio.kbAdd(ctx.req.body))) as Handler,
+  kbChange: (async ctx => ok(await svc(ctx).aiStudio.kbChange(ctx.params.id, ctx.req.body))) as Handler,
+  kbArchive: (async ctx => ok(await svc(ctx).aiStudio.kbArchive(ctx.params.id))) as Handler,
+  learnings: (async ctx => ok(await svc(ctx).aiStudio.learnings(ctx.req.query))) as Handler,
+  learning: (async ctx => ok(await svc(ctx).aiStudio.learning(ctx.params.id))) as Handler,
+  learningAdd: (async ctx => ok(await svc(ctx).aiStudio.learningAdd(ctx.req.body))) as Handler,
+  learningChange: (async ctx => ok(await svc(ctx).aiStudio.learningChange(ctx.params.id, ctx.req.body))) as Handler,
+  learningArchive: (async ctx => ok(await svc(ctx).aiStudio.learningArchive(ctx.params.id))) as Handler,
   projectView: (async ctx => ok(await svc(ctx).aiStudio.projectView(ctx.params.id))) as Handler,
   personView: (async ctx => ok(await svc(ctx).aiStudio.personView(ctx.params.id))) as Handler,
   createDailyReport: (async ctx => ok(await svc(ctx).aiStudio.createDailyReport(ctx.req.body), 201)) as Handler,

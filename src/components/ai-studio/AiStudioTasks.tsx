@@ -32,6 +32,7 @@ import { CancelTaskForm, CancelledBanner } from './TaskCancel';
 import { cancelHistoryLabel } from './taskCancelText';
 import { TaskTests } from './TaskTests';
 import { HandoverDetails, TaskHandover } from './TaskHandover';
+import { TaskLearnings } from './KnowledgeBase';
 import { planChange } from './planText';
 import { TaskDetailsForm, TaskFieldsEditor, TaskFieldsView, TaskKey, emptyTaskFields, newRequestId, taskFieldsPayload, type TaskFieldsDraft } from './TaskFields';
 import { PRIORITY_LABELS, PriorityBadge, ProgressBar, TASK_STATUS_LABELS, TableWrap, TaskStatusBadge, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from './ui';
@@ -146,6 +147,7 @@ export const TaskDialog: React.FC<{ id: string; onClose: () => void; onChanged?:
           {mode === 'view' && <TaskPlan taskId={task.id} onChanged={workChanged} />}
           {mode === 'view' && <TaskWork task={task} onChanged={workChanged} />}
           {mode === 'view' && <TaskHandover task={task} onChanged={workChanged} />}
+          {mode === 'view' && <TaskLearnings task={task} />}
           {mode === 'view' && (task.canUpdate || task.canEdit || task.canDelete || task.canReassign || task.canCancel) && (
             <div className="flex flex-wrap gap-2">
               {task.canUpdate && <button type="button" className={primaryBtn} onClick={() => setMode('update')}>Update progress</button>}

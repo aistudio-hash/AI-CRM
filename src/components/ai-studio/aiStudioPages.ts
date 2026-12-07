@@ -1,9 +1,10 @@
 /** The AI Studio dashboard's addresses (no React here, so unit tests can read them): /ai-studio/dashboard/<id>[/<page>[/<record>]]. */
 // my-performance (20270415002500, D12): a Team Member's own approved performance records
-export type AiStudioPage = 'overview' | 'my-tasks' | 'projects' | 'tasks' | 'team' | 'daily-report' | 'weekly-report' | 'performance' | 'my-performance' | 'raise-issue' | 'chat' | 'notifications';
+// knowledge (20270415002900, plan §26): the knowledge base and learnings, for every AI Studio role
+export type AiStudioPage = 'overview' | 'my-tasks' | 'projects' | 'tasks' | 'team' | 'daily-report' | 'weekly-report' | 'performance' | 'my-performance' | 'knowledge' | 'raise-issue' | 'chat' | 'notifications';
 
 export const AI_STUDIO_BASE = (userId: string) => `/ai-studio/dashboard/${userId}`;
-const PAGES: readonly AiStudioPage[] = ['my-tasks', 'projects', 'tasks', 'team', 'daily-report', 'weekly-report', 'performance', 'my-performance', 'raise-issue', 'chat', 'notifications'];
+const PAGES: readonly AiStudioPage[] = ['my-tasks', 'projects', 'tasks', 'team', 'daily-report', 'weekly-report', 'performance', 'my-performance', 'knowledge', 'raise-issue', 'chat', 'notifications'];
 
 export function parseAiStudioPage(path: string): AiStudioPage {
   const seg = path.replace(/\/+$/, '').split('/')[4] as AiStudioPage;

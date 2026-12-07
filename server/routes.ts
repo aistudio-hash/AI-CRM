@@ -548,6 +548,15 @@ export const routes: RouteDef[] = [
   // 20270415002600 (plan §24, D8): the Managing Director's command centre
   { method: 'GET', path: '/ai-studio/command-centre', handler: aiStudio.commandCentre },
   { method: 'GET', path: '/ai-studio/command-centre/attention', handler: aiStudio.attention },
+  { method: 'GET', path: '/ai-studio/knowledge/links', handler: aiStudio.kbList },
+  { method: 'POST', path: '/ai-studio/knowledge/links', handler: aiStudio.kbAdd },
+  { method: 'PATCH', path: '/ai-studio/knowledge/links/:id', handler: aiStudio.kbChange },
+  { method: 'POST', path: '/ai-studio/knowledge/links/:id/archive', handler: aiStudio.kbArchive },
+  { method: 'GET', path: '/ai-studio/knowledge/learnings', handler: aiStudio.learnings },
+  { method: 'POST', path: '/ai-studio/knowledge/learnings', handler: aiStudio.learningAdd },
+  { method: 'GET', path: '/ai-studio/knowledge/learnings/:id', handler: aiStudio.learning },
+  { method: 'PATCH', path: '/ai-studio/knowledge/learnings/:id', handler: aiStudio.learningChange },
+  { method: 'POST', path: '/ai-studio/knowledge/learnings/:id/archive', handler: aiStudio.learningArchive },
   // 20270415002700: the project and person views of the command centre
   { method: 'GET', path: '/ai-studio/command-centre/projects/:id', handler: aiStudio.projectView },
   { method: 'GET', path: '/ai-studio/command-centre/people/:id', handler: aiStudio.personView },
