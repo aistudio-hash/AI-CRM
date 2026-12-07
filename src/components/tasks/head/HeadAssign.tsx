@@ -71,7 +71,7 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
         <p className="mt-1.5 text-[15px] text-slate-600 max-w-2xl">Give a task to a team lead, who splits it across their team members, or straight to a team member (for example when their team lead is away). Every update comes back here.</p>
       </div>
 
-      {profile ? <ReceivedTasks data={data} meId={profile.id} leads={leads} /> : null}
+      {profile ? <ReceivedTasks data={data} meId={profile.id} leads={leads} ws={ws} /> : null}
 
       <Card label="Assign a task">
         <CardHead title="New task" hint="The person is notified right away. A team member's own team lead is told too." />

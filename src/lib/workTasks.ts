@@ -3,7 +3,7 @@ import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
 import { sharedLoad } from './sharedLoad';
 import { api } from './api/client';
-import type { TaskDeletePreview, TaskDeleteResult } from '../../shared/contracts';
+import type { TaskDeadlineResult, TaskDeletePreview, TaskDeleteResult, TaskNoteResult, TaskReopenResult } from '../../shared/contracts';
 
 /**
  * Work tasks (migration 20261008000600_work_tasks.sql):
@@ -223,7 +223,11 @@ export const workTasksApi = {
   deletePreview: async (taskId: string): Promise<TaskDeletePreview | null> => {
     try { return await api.get<TaskDeletePreview>(`/work-tasks/${taskId}/delete-preview`); } catch { return null; }
   },
-  deleteTask: (taskId: string) => api.delete<TaskDeleteResult>(`/work-tasks/${taskId}`)
+  deleteTask: (taskId: string) => api.delete<TaskDeleteResult>(`/work-tasks/${taskId}`),
+  // ---- What the person who gave the task can do (20270420000100): through the API; the database function checks the caller gave the task ----
+  addNote: (taskId: string, kind: 'COMMENT' | 'FEEDBACK' | 'CHANGES_REQUESTED', body: string) => api.post<TaskNoteResult>(`/work-tasks/${taskId}/notes`, { kind, body }),
+  reopen: (taskId: string, reason: string) => api.post<TaskReopenResult>(`/work-tasks/${taskId}/reopen`, { reason }),
+  setDeadline: (taskId: string, dueDate: string, reason?: string) => api.post<TaskDeadlineResult>(`/work-tasks/${taskId}/deadline`, { dueDate, ...(reason?.trim() ? { reason: reason.trim() } : {}) })
 };
 
 export interface WorkUpdateInput {
@@ -243,16 +247,20 @@ export interface TaskUpdateRecord {
   note: string | null; requestId: string | null;
 }
 export interface TaskTimelineItem {
-  kind: 'TASK_CREATED' | 'TASK_ASSIGNED' | 'PROGRESS_UPDATE' | 'WORK_UPDATE_REQUESTED' | 'WORK_UPDATE_FOLLOW_UP' | 'WORK_UPDATE_RESPONDED';
+  kind: 'TASK_CREATED' | 'TASK_ASSIGNED' | 'PROGRESS_UPDATE' | 'WORK_UPDATE_REQUESTED' | 'WORK_UPDATE_FOLLOW_UP' | 'WORK_UPDATE_RESPONDED' | 'MANAGER_NOTE';
   at: string; actorName: string | null; note: string | null; data: Record<string, any>;
 }
+/** One thing the giver of a task said or did: comment, feedback, changes requested, reopened, deadline moved (20270420000100). */
+export interface ManagerNote { id: number; kind: 'COMMENT' | 'FEEDBACK' | 'CHANGES_REQUESTED' | 'REOPENED' | 'DEADLINE_CHANGED'; body: string; at: string; authorId: string | null; authorName: string | null; data: Record<string, unknown> }
 export interface TaskDetailsData {
   task: {
     id: string; parentId: string | null; title: string; description: string | null; priority: TaskPriority; status: TaskStatus; progress: number; dueDate: string | null;
     createdAt: string; completedAt: string | null; lastUpdateAt: string | null; lastUpdateNote: string | null; assignmentNote: string | null; handling: 'SELF' | 'DELEGATED' | null;
     overdue: boolean; blocked: boolean;
-    assignee: { id: string; name: string; role: string; designation: string | null; team: string | null; department: string | null } | null;
-    assignedBy: { id: string; name: string; designation: string | null } | null;
+    /** The first work update (20270420000100); null until the employee reports something, or on a database that has not run that migration. */
+    startedAt?: string | null;
+    assignee: { id: string; name: string; role: string; designation: string | null; managementLevel?: string | null; team: string | null; department: string | null } | null;
+    assignedBy: { id: string; name: string; designation: string | null; managementLevel?: string | null } | null;
     customer: { id: string; name: string; code: string } | null;
   };
   updates: TaskUpdateRecord[];
@@ -260,6 +268,9 @@ export interface TaskDetailsData {
   canUpdate: boolean;
   canRequest: boolean;
   canManage: boolean;
+  /** 20270420000100: what the giver of the task said or did (newest first), and whether the signed-in person is that giver. Absent before the migration. */
+  notes?: ManagerNote[];
+  canDirect?: boolean;
   timeline: TaskTimelineItem[];
 }
 

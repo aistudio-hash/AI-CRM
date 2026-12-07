@@ -9939,3 +9939,10 @@ export interface StaffPlacementResult {
   membersMoved: number;
   pendingReportsMoved: number;
 }
+
+// ---------------------------------------------------------------------------
+// Team tasks: comment, feedback, changes requested, reopen, new deadline (20270420000100)
+// ---------------------------------------------------------------------------
+export interface TaskNoteResult { id: number; taskId: string; kind: 'COMMENT' | 'FEEDBACK' | 'CHANGES_REQUESTED'; at: string }
+export interface TaskReopenResult { id: number; taskId: string; status: 'IN_PROGRESS'; progress: number }
+export interface TaskDeadlineResult { id: number; taskId: string; dueDate: string }

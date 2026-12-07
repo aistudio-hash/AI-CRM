@@ -5575,3 +5575,23 @@ export const staffPlacementSchema = z
   .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', { message: 'Only a Team Member reports to a Team Lead.', path: ['teamLeadId'] })
   .refine(u => !u.salesSubRole || u.role === 'TEAM_MEMBER', { message: 'A Sales role is given to a Team Member of a Sales team.', path: ['salesSubRole'] });
 export type StaffPlacementInput = z.infer<typeof staffPlacementSchema>;
+
+// ---------------------------------------------------------------------------
+// Team tasks: what the person who gave a task can do about it (20270420000100). The database decides who that is.
+// ---------------------------------------------------------------------------
+export const taskNoteSchema = z.object({
+  kind: z.enum(['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'], { errorMap: () => ({ message: 'Choose comment, feedback or changes requested.' }) }),
+  body: z.string().trim().min(5, 'Write at least 5 characters.').max(2000, 'Write at most 2000 characters.')
+});
+export type TaskNoteInput = z.infer<typeof taskNoteSchema>;
+
+export const taskReopenSchema = z.object({
+  reason: z.string().trim().min(10, 'Say what needs to be done again (at least 10 characters).').max(2000, 'Write at most 2000 characters.')
+});
+export type TaskReopenInput = z.infer<typeof taskReopenSchema>;
+
+export const taskDeadlineSchema = z.object({
+  dueDate: isoDate,
+  reason: z.string().trim().max(2000, 'Write at most 2000 characters.').optional()
+});
+export type TaskDeadlineInput = z.infer<typeof taskDeadlineSchema>;

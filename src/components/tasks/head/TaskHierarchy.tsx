@@ -1,8 +1,13 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, ChevronDown, ChevronRight, Plus, Search } from 'lucide-react';
 import { localDateKey, workTasksApi, type DirectAssignee, type OperationsAssignee, type TaskNode, type TaskPriority, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
 import { EmptyState, fmtDate, fmtDateTime, PriorityPill, ProgressBar, StatusPill, UpdateForm, nameOf } from '../TaskParts';
 import { Card, CardHead, fieldCls, LoadingLine, primaryBtn, textareaCls } from './headParts';
+import { useTaskWorkspace } from '../useTaskWorkspace';
+import { listenToTables } from '../../../lib/realtimeShared';
+import { DEADLINE_LABEL, departmentsOf, EMPTY_FILTERS, filterTasks, hasFilters, isNodeOverdue, SORT_LABEL, type DeadlineFilter, type OpsFilters, type OpsSort } from './operationsTaskList';
+import { STATUS_UI } from '../TaskParts';
+import { PRIORITY_LABEL } from '../taskView';
 
 const FN: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support', ALL: 'Whole department' };
 const ROLE: Record<string, string> = { OPERATIONS_HEAD: 'CEO', DEPARTMENT_HEAD: 'Department Head', TEAM_HEAD: 'Team Lead', TEAM_MEMBER: 'Team Member' };
@@ -11,19 +16,22 @@ const ROLE: Record<string, string> = { OPERATIONS_HEAD: 'CEO', DEPARTMENT_HEAD: 
  * One task and everything below it: Operations Head -> Department Head -> Team Lead -> Team Member. Each level shows the actual assignee, who
  * delegated it, the instructions, the dates, the progress, the status and the latest update. Read from task_hierarchy (nothing is computed here).
  */
-export const TaskTreeNode: React.FC<{ node: TaskNode; depth?: number }> = ({ node, depth = 0 }) => {
+export const TaskTreeNode: React.FC<{ node: TaskNode; depth?: number; ws?: ReturnType<typeof useTaskWorkspace> }> = ({ node, depth = 0, ws }) => {
   const [open, setOpen] = useState(depth < 1);
   const kids = node.children ?? [];
   return (
     <li className={depth ? 'ml-4 border-l-2 border-slate-100 pl-3' : ''} data-testid="task-node">
-      <div className="py-2">
+      <div className={ws ? 'group -mx-2 cursor-pointer rounded-xl px-2 py-2 transition-colors hover:bg-slate-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-500' : 'py-2'} {...(ws ? ws.cardProps(node.id) : {})}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
             <span className="text-[13px] font-bold text-slate-900">{node.assignee.name}</span>
             <span className="ml-1.5 text-[11px] text-slate-500">{ROLE[node.assignee.role] ?? node.assignee.role}{node.team ? ` · ${node.team}` : ''}</span>
             {node.handling === 'SELF' ? <span className="ml-2 text-[10px] font-bold uppercase text-emerald-700">Working on it personally</span> : null}
           </div>
-          <span className="flex items-center gap-2"><StatusPill status={node.status} /></span>
+          <span className="flex items-center gap-2">
+            {isNodeOverdue(node) && <span className="inline-flex items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700" data-testid="node-overdue"><AlertTriangle className="h-3 w-3" aria-hidden="true" /> Overdue</span>}
+            <StatusPill status={node.status} />
+          </span>
         </div>
         {depth === 0 ? <p className="text-[13px] font-semibold text-slate-800 mt-0.5">{node.title}</p> : null}
         {node.assignmentNote ? <p className="text-[12px] text-slate-700 mt-0.5">{node.assignmentNote}</p> : depth === 0 && node.description ? <p className="text-[12px] text-slate-600 mt-0.5 whitespace-pre-line">{node.description}</p> : null}
@@ -37,6 +45,11 @@ export const TaskTreeNode: React.FC<{ node: TaskNode; depth?: number }> = ({ nod
           {node.completedAt ? ` · completed ${fmtDateTime(node.completedAt)}` : ''}
         </p>
         {node.latestUpdate ? <p className="mt-1 text-[11px] text-slate-600"><strong>Latest:</strong> {node.latestUpdate.note} ({fmtDateTime(node.latestUpdate.at)})</p> : null}
+        {ws ? (
+          <button type="button" className="mt-1.5 inline-flex items-center gap-0.5 text-[12px] font-bold text-blue-700 group-hover:underline" onClick={() => ws.open(node.id)} data-testid="node-open" aria-label={`View details of ${node.title} for ${node.assignee.name}`}>
+            View details and work updates <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        ) : null}
         {kids.length ? (
           <button type="button" className="mt-1 inline-flex items-center gap-1 text-[12px] font-bold text-blue-700" aria-expanded={open} onClick={() => setOpen(o => !o)}>
             <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
@@ -44,7 +57,7 @@ export const TaskTreeNode: React.FC<{ node: TaskNode; depth?: number }> = ({ nod
           </button>
         ) : null}
       </div>
-      {open && kids.length ? <ul>{kids.map(k => <TaskTreeNode key={k.id} node={k} depth={depth + 1} />)}</ul> : null}
+      {open && kids.length ? <ul>{kids.map(k => <TaskTreeNode key={k.id} node={k} depth={depth + 1} ws={ws} />)}</ul> : null}
     </li>
   );
 };
@@ -94,6 +107,19 @@ export const OperationsAssign: React.FC = () => {
     workTasksApi.operationsTasks().then(setTasks, e => setError(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(load, [load]);
+  // an employee's update (or any change to a task) refreshes the cards without a page reload
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => { workTasksApi.operationsTasks().then(setTasks, () => undefined); }, 400);
+    };
+    const stop = listenToTables(['work_tasks', 'work_task_updates'], refresh);
+    return () => { clearTimeout(timer); stop(); };
+  }, []);
+  const ws = useTaskWorkspace(() => { workTasksApi.operationsTasks().then(setTasks, () => undefined); });
+  const [filters, setFilters] = useState<OpsFilters>(EMPTY_FILTERS);
+  const shown = useMemo(() => filterTasks(tasks ?? [], filters), [tasks, filters]);
 
   // one option per Department Head AND department/function (a head may be offered for two departments)
   const key = (h: OperationsAssignee) => `${h.id}|${h.departmentId}|${h.function}`;
@@ -193,16 +219,56 @@ export const OperationsAssign: React.FC = () => {
         </form>
       </Card>
       <section aria-label="Tasks you assigned" className="space-y-3">
-        <h2 className="text-lg font-extrabold text-slate-900">Tasks you assigned ({tasks?.length ?? 0})</h2>
-        {tasks === null ? <LoadingLine /> : tasks.length === 0 ? <EmptyState title="No tasks assigned yet" hint="Tasks you give to Department Heads appear here with everyone they reached." /> : (
-          tasks.map(t => (
-            <article key={t.id} className="bg-white rounded-2xl border border-slate-200 p-4">
+        <h2 className="text-lg font-extrabold text-slate-900">Tasks you assigned ({tasks === null ? 0 : hasFilters(filters) ? `${shown.length} of ${tasks.length}` : tasks.length})</h2>
+        {tasks !== null && tasks.length > 0 ? <TaskListControls filters={filters} onChange={setFilters} departments={departmentsOf(tasks)} /> : null}
+        {tasks === null ? <LoadingLine /> : tasks.length === 0 ? <EmptyState title="No tasks assigned yet" hint="Tasks you give to Department Heads appear here with everyone they reached." /> : shown.length === 0 ? (
+          <EmptyState title="No task matches" hint="Change or clear the search and filters." />
+        ) : (
+          shown.map(t => (
+            <article key={t.id} className="bg-white rounded-2xl border border-slate-200 p-4" data-testid="ops-task-card">
               <div className="flex flex-wrap items-center gap-2 mb-1"><PriorityPill priority={t.priority} /><span className="text-[11px] text-slate-500">{t.department}{t.function !== 'ALL' ? ` · ${FN[t.function]}` : ''}</span></div>
-              <ul><TaskTreeNode node={t} /></ul>
+              <ul><TaskTreeNode node={t} ws={ws} /></ul>
             </article>
           ))
         )}
       </section>
+      {ws.node}
+    </div>
+  );
+};
+
+/** Search, filters and sorting for the Operations Head's task list. */
+const TaskListControls: React.FC<{ filters: OpsFilters; onChange: (f: OpsFilters) => void; departments: string[] }> = ({ filters, onChange, departments }) => {
+  const set = (patch: Partial<OpsFilters>) => onChange({ ...filters, ...patch });
+  const sel = `${fieldCls} font-medium`;
+  return (
+    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-6" role="search" aria-label="Search and filter tasks" data-testid="ops-task-controls">
+      <label className="relative sm:col-span-2 lg:col-span-2">
+        <span className="sr-only">Search by employee name or task title</span>
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input className={`${fieldCls} pl-9 font-medium`} type="search" placeholder="Search employee or task" value={filters.q} onChange={e => set({ q: e.target.value })} data-testid="ops-search" />
+      </label>
+      <select className={sel} aria-label="Status" value={filters.status} onChange={e => set({ status: e.target.value as OpsFilters['status'] })} data-testid="ops-status">
+        <option value="">All statuses</option>
+        {(Object.keys(STATUS_UI) as (keyof typeof STATUS_UI)[]).map(k => <option key={k} value={k}>{STATUS_UI[k].label}</option>)}
+        <option value="OVERDUE">Overdue</option>
+      </select>
+      <select className={sel} aria-label="Department" value={filters.department} onChange={e => set({ department: e.target.value })} data-testid="ops-department">
+        <option value="">All departments</option>
+        {departments.map(d => <option key={d} value={d}>{d}</option>)}
+      </select>
+      <select className={sel} aria-label="Priority" value={filters.priority} onChange={e => set({ priority: e.target.value as OpsFilters['priority'] })} data-testid="ops-priority">
+        <option value="">All priorities</option>
+        {(Object.keys(PRIORITY_LABEL) as (keyof typeof PRIORITY_LABEL)[]).map(k => <option key={k} value={k}>{PRIORITY_LABEL[k]}</option>)}
+      </select>
+      <select className={sel} aria-label="Deadline" value={filters.deadline} onChange={e => set({ deadline: e.target.value as DeadlineFilter })} data-testid="ops-deadline">
+        <option value="">Any deadline</option>
+        {(Object.keys(DEADLINE_LABEL) as Exclude<DeadlineFilter, ''>[]).map(k => <option key={k} value={k}>{DEADLINE_LABEL[k]}</option>)}
+      </select>
+      <select className={`${sel} sm:col-span-2 lg:col-span-2`} aria-label="Sort by" value={filters.sort} onChange={e => set({ sort: e.target.value as OpsSort })} data-testid="ops-sort">
+        {(Object.keys(SORT_LABEL) as OpsSort[]).map(k => <option key={k} value={k}>Sort: {SORT_LABEL[k]}</option>)}
+      </select>
+      {hasFilters(filters) && <button type="button" className="h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-bold text-slate-700 hover:bg-slate-50" onClick={() => onChange({ ...EMPTY_FILTERS, sort: filters.sort })} data-testid="ops-clear">Clear filters</button>}
     </div>
   );
 };
@@ -211,18 +277,18 @@ export const OperationsAssign: React.FC = () => {
  * A Department Head's tasks from the Operations Head: pass each to one or more of their Team Leads (instructions and a due date), follow the chain,
  * and send their own update up.
  */
-export const ReceivedTasks: React.FC<{ data: WorkTaskData; meId: string; leads: { id: string; fullName: string; teamId: string | null }[] }> = ({ data, meId, leads }) => {
+export const ReceivedTasks: React.FC<{ data: WorkTaskData; meId: string; leads: { id: string; fullName: string; teamId: string | null }[]; ws?: ReturnType<typeof useTaskWorkspace> }> = ({ data, meId, leads, ws }) => {
   const received = data.tasks.filter(t => t.assigneeId === meId && t.parentId === null && t.assignedBy !== meId);
   if (!received.length) return null;
   return (
     <section aria-label="From the CEO" className="space-y-3" data-testid="received-tasks">
       <h2 className="text-lg font-extrabold text-slate-900">From the CEO ({received.length})</h2>
-      {received.map(t => <ReceivedTask key={t.id} task={t} data={data} leads={leads} />)}
+      {received.map(t => <ReceivedTask key={t.id} task={t} data={data} leads={leads} ws={ws} />)}
     </section>
   );
 };
 
-const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: string; fullName: string; teamId: string | null }[] }> = ({ task, data, leads }) => {
+const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: string; fullName: string; teamId: string | null }[]; ws?: ReturnType<typeof useTaskWorkspace> }> = ({ task, data, leads, ws }) => {
   const [tree, setTree] = useState<TaskNode | null>(null);
   const [lead, setLead] = useState('');
   const [note, setNote] = useState('');
@@ -282,7 +348,7 @@ const ReceivedTask: React.FC<{ task: WorkTask; data: WorkTaskData; leads: { id: 
           <UpdateForm task={task} sendTo={nameOf(data.people, task.assignedBy)} onSubmit={async input => { await workTasksApi.submitUpdate(task.id, input); await data.reload(); }} />
         </div>
       </div>
-      {tree && tree.children.length ? <ul aria-label="Who has it">{tree.children.map(c => <TaskTreeNode key={c.id} node={c} depth={1} />)}</ul> : null}
+      {tree && tree.children.length ? <ul aria-label="Who has it">{tree.children.map(c => <TaskTreeNode key={c.id} node={c} depth={1} ws={ws} />)}</ul> : null}
     </article>
   );
 };

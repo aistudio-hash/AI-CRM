@@ -18031,6 +18031,78 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
 }
 
+// --- Team tasks: what the person who gave a task can do (comment, feedback, changes, reopen, deadline) (migration 20270420000100) ---
+{
+  const { rows: [aiTeam] } = await db.query(`select t.id, t.department_id from public.teams t where t.department_id = (select id from public.departments where slug = 'ai-studio') order by t.created_at limit 1`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const giver = await mkUser('tmaLead', 'api.tma.lead@example.com', 'API TMA Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const other = await mkUser('tmaOther', 'api.tma.other@example.com', 'API TMA Other Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const mem = await mkUser('tmaMem', 'api.tma.mem@example.com', 'API TMA Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: aiTeam.id });
+  await db.query(`update public.profiles set manager_id = $1 where id = $2`, [giver, mem]);
+  const { rows: [wt] } = await db.query(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, due_date) values ($1, $2, 'API TMA task', $3, $4, current_date + 5) returning id`,
+    [aiTeam.department_id, aiTeam.id, giver, mem]);
+  try {
+    let r = await api(null, 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Please start with the oldest ones' });
+    check(r.status === 401, 'team tasks: not signed in is refused', r);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'ok' });
+    check(r.status === 422, 'team tasks: a note under 5 characters is refused before the database', r);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'REOPENED', body: 'Pretend this reopens the task' });
+    check(r.status === 422, 'team tasks: only comment, feedback or changes requested can be sent as a note', r);
+    r = await api('tmaLead', 'POST', '/work-tasks/not-a-uuid/notes', { kind: 'COMMENT', body: 'Please start with the oldest ones' });
+    check(r.status === 422 || r.status === 400, 'team tasks: a malformed id is refused', r);
+    r = await api('tmaMem', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'I comment on my own task' });
+    check(r.status === 403, 'team tasks: the assignee cannot add a manager note (403)', r);
+    r = await api('tmaOther', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'I did not give this task' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot', r);
+    r = await api('tmaMem', 'POST', `/work-tasks/${wt.id}/deadline`, { dueDate: new Date(Date.now() + 9 * 86_400_000).toISOString().slice(0, 10) });
+    check(r.status === 403, 'team tasks: the assignee cannot move the deadline', r);
+    r = await api('tmaMem', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'I would like to reopen my own task' });
+    check(r.status === 403 || r.status === 409, 'team tasks: the assignee cannot reopen', r);
+
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'CHANGES_REQUESTED', body: '  Add the customer name to every row  ' });
+    check(r.status === 201 && r.json.data.kind === 'CHANGES_REQUESTED', 'team tasks: the Team Lead who gave the task asks for changes', r);
+    let { rows: [n1] } = await db.query(`select (select count(*) from public.work_task_notes where task_id = $1 and body = 'Add the customer name to every row')::int as notes,
+        (select count(*) from public.notifications where recipient_id = $2 and type = 'TASK_CHANGES_REQUESTED' and entity_id = $1)::int as told`, [wt.id, mem]);
+    check(n1.notes === 1 && n1.told === 1, 'team tasks: the note is stored trimmed and the assignee is notified once', n1);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'CHANGES_REQUESTED', body: 'Add the customer name to every row' });
+    ({ rows: [n1] } = await db.query(`select count(*)::int as notes from public.work_task_notes where task_id = $1 and body = 'Add the customer name to every row'`, [wt.id]));
+    check(r.status === 201 && n1.notes === 1, 'team tasks: sending the same note twice (a double click) stores it once', n1);
+
+    const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+    const yesterday = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/deadline`, { dueDate: '1 March' });
+    check(r.status === 422, 'team tasks: a deadline must be YYYY-MM-DD', r);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/deadline`, { dueDate: yesterday });
+    check(r.status === 422, 'team tasks: a deadline in the past is refused by the database', r);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/deadline`, { dueDate: tomorrow, reason: 'The customer asked for earlier delivery' });
+    const { rows: [due] } = await db.query(`select due_date::text as d from public.work_tasks where id = $1`, [wt.id]);
+    check(r.status === 200 && r.json.data.dueDate === tomorrow && due.d === tomorrow, 'team tasks: the giver moves the deadline', { r, due });
+
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The task is still open, so this must be refused' });
+    check(r.status === 409, 'team tasks: only a completed task can be reopened (409)', r);
+    await db.query(`update public.work_tasks set status = 'COMPLETED', progress = 100, completed_at = now() where id = $1`, [wt.id]);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'short' });
+    check(r.status === 422, 'team tasks: a reopen needs a real reason', r);
+    r = await api('tmaOther', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'I did not give this task' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot reopen it', r);
+    r = await api('tmaLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The summary misses the escalations from Friday' });
+    const { rows: [re] } = await db.query(`select status, progress, completed_at is null as open from public.work_tasks where id = $1`, [wt.id]);
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && re.status === 'IN_PROGRESS' && re.open === true, 'team tasks: the giver reopens a completed task', { r, re });
+    const { rows: [aud] } = await db.query(`select (select count(*) from public.audit_logs where entity_id = $1 and action = 'TASK_REOPENED')::int as reopened,
+        (select count(*) from public.audit_logs where entity_id = $1 and action = 'TASK_DEADLINE_CHANGED')::int as deadline,
+        (select count(*) from public.work_task_notes where task_id = $1)::int as notes`, [wt.id]);
+    check(aud.reopened === 1 && aud.deadline === 1 && aud.notes === 3, 'team tasks: each action is in the audit log and the notes are kept', aud);
+  } finally {
+    await db.query(`delete from public.work_tasks where id = $1`, [wt.id]);
+    await db.query(`delete from public.notifications where recipient_id = $1`, [mem]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
