@@ -476,6 +476,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/qa-decision', handler: aiStudio.decideQa },
   { method: 'POST', path: '/ai-studio/tasks/:id/completion', handler: aiStudio.requestCompletion },
   { method: 'POST', path: '/ai-studio/completions/:reviewId/decision', handler: aiStudio.decideCompletion },
+  // 20270415001700: release records (typed in by people)
+  { method: 'GET', path: '/ai-studio/projects/:id/releases', handler: aiStudio.releases },
+  { method: 'POST', path: '/ai-studio/releases', handler: aiStudio.createRelease },
+  { method: 'PATCH', path: '/ai-studio/releases/:id', handler: aiStudio.updateRelease },
+  { method: 'POST', path: '/ai-studio/releases/:id/items', handler: aiStudio.addReleaseItem },
+  { method: 'POST', path: '/ai-studio/releases/:id/items/remove', handler: aiStudio.removeReleaseItem },
+  { method: 'POST', path: '/ai-studio/releases/:id/events', handler: aiStudio.recordRelease },
   { method: 'GET', path: '/ai-studio/tasks/:id/tests', handler: aiStudio.taskTests },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-cases', handler: aiStudio.addTestCase },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-cases/from-template', handler: aiStudio.testCasesFromTemplate },

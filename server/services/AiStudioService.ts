@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
 } from '../../shared/contracts.js';
@@ -13,9 +14,11 @@ import {
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema, aiStudioQaDecisionSchema, aiStudioCompletionRequestSchema, aiStudioCompletionDecisionSchema,
+  aiStudioReleaseSchema, aiStudioReleaseItemSchema, aiStudioReleaseEventSchema,
   aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
+import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { AiStudioRepository } from '../repositories/AiStudioRepository.js';
 
@@ -97,6 +100,20 @@ export class AiStudioService {
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
   // Phase 5d (20270414001600): the QA decision, the completion and the definition of done (who decides and whether it is done: the database)
+  // 20270415001700: release records (who may do what is the database's)
+  releases(projectId: string): Promise<AiStudioProjectReleases | null> { return this.repo.releases(parse(uuidSchema, projectId)); }
+  createRelease(body: unknown): Promise<AiStudioRelease> {
+    const i = parse(aiStudioReleaseSchema, body);
+    if (!i.projectId) throw new AppError('VALIDATION_ERROR', 'Choose the project of the release.');
+    return this.repo.saveRelease(null, i);
+  }
+  updateRelease(id: string, body: unknown): Promise<AiStudioRelease> {
+    const i = parse(aiStudioReleaseSchema, body);
+    return this.repo.saveRelease(parse(uuidSchema, id), { ...i, projectId: undefined });
+  }
+  addReleaseItem(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.addReleaseItem(parse(uuidSchema, id), parse(aiStudioReleaseItemSchema, body)); }
+  removeReleaseItem(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.removeReleaseItem(parse(uuidSchema, id), parse(aiStudioReleaseItemSchema, body)); }
+  recordRelease(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.recordRelease(parse(uuidSchema, id), parse(aiStudioReleaseEventSchema, body)); }
   taskSignoff(id: string): Promise<AiStudioTaskSignoff | null> { return this.repo.taskSignoff(parse(uuidSchema, id)); }
   decideQa(id: string, body: unknown): Promise<AiStudioTaskSignoff> { return this.repo.decideQa(parse(uuidSchema, id), parse(aiStudioQaDecisionSchema, body)); }
   requestCompletion(id: string, body: unknown): Promise<AiStudioTaskSignoff> {

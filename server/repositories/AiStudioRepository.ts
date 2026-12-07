@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
 } from '../../shared/contracts.js';
@@ -10,11 +11,14 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBoardQuery, AiStudioWorkloadQuery, AiStudioBacklogAddInput, AiStudioBacklogAssignInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
-  AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput } from '../../shared/validation.js';
+  AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
+  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
 const isMissingFunction = (error: { code?: string; message?: string }) => error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '');
+
+const RELEASES_OFF = 'Releases are not switched on yet. Ask the administrator to run the AI Studio releases migration.';
 
 type ProjectSaved = Pick<AiStudioProject, 'id' | 'name' | 'description' | 'status' | 'createdAt' | 'deadlineAt'>;
 
@@ -227,6 +231,32 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_completion_decide', { p_review: reviewId, p: i });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The completion sign-off is not switched on yet. Ask the administrator to run the AI Studio sign-off migration.');
     return unwrap({ data, error }) as AiStudioTaskSignoff;
+  }
+  /** 20270415001700: a project's releases; null before the migration (the screen says releases are not switched on). */
+  async releases(projectId: string): Promise<AiStudioProjectReleases | null> {
+    const { data, error } = await this.db.rpc('ai_studio_releases', { p_project: projectId });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioProjectReleases;
+  }
+  async saveRelease(id: string | null, i: AiStudioReleaseInput): Promise<AiStudioRelease> {
+    const { data, error } = await this.db.rpc('ai_studio_release_save', { p: id ? { ...i, id } : i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', RELEASES_OFF);
+    return unwrap({ data, error }) as AiStudioRelease;
+  }
+  async addReleaseItem(id: string, i: AiStudioReleaseItemInput): Promise<AiStudioRelease> {
+    const { data, error } = await this.db.rpc('ai_studio_release_item_add', { p_release: id, p_task: i.taskId, p_expected: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', RELEASES_OFF);
+    return unwrap({ data, error }) as AiStudioRelease;
+  }
+  async removeReleaseItem(id: string, i: AiStudioReleaseItemInput): Promise<AiStudioRelease> {
+    const { data, error } = await this.db.rpc('ai_studio_release_item_remove', { p_release: id, p_task: i.taskId, p_expected: i.expectedVersion ?? null });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', RELEASES_OFF);
+    return unwrap({ data, error }) as AiStudioRelease;
+  }
+  async recordRelease(id: string, i: AiStudioReleaseEventInput): Promise<AiStudioRelease> {
+    const { data, error } = await this.db.rpc('ai_studio_release_record', { p_release: id, p: i });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', RELEASES_OFF);
+    return unwrap({ data, error }) as AiStudioRelease;
   }
   /** 20270414001400: a task's test cases and results; null before the migration (the task window then shows no test section). */
   async taskTests(id: string): Promise<AiStudioTaskTests | null> {

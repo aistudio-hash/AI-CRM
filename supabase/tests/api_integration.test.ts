@@ -17449,6 +17449,74 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'AI Studio sign-off API: on the audit trail; the assignee is told');
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6a (migration 20270415001700): release records (who creates, who approves, who records; no task moves in this phase)
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const ailId = (await db.query(`select id from public.profiles where email = 'ai.tl1@amuwa.com'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const leadBefore = (await db.query(`select lead_id from public.ai_studio_projects where id = $1`, [crmId])).rows[0].lead_id as string | null;
+  await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, ailId]);
+  try {
+    let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 6a release task', taskType: 'FEATURE', dueDate: '2099-08-01',
+      clientRequestId: 'api-6a-task-000001' });
+    check(r.status === 201, 'AI Studio releases API: a feature to release', r);
+    const t6a = r.json.data.id as string;
+    // the stages before a release are the earlier phases' (tested there): straight to Ready for release
+    await db.query(`update public.ai_studio_tasks set dev_stage = 'READY_FOR_RELEASE' where id = $1`, [t6a]);
+    const body = { projectId: crmId, version: 'api-6a-1.0', environment: 'PRODUCTION', notes: 'The first release recorded by the API test', clientRequestId: 'api-6a-rel-000001' };
+    r = await api('aim1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 403, 'AI Studio releases API: a member does not create a release', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', { ...body, status: 'VERIFIED' });
+    check(r.status === 422, 'AI Studio releases API: a status is never taken from the browser', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', { ...body, environment: 'MARS' });
+    check(r.status === 422, 'AI Studio releases API: a known environment', r);
+    r = await api('ail1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 201 && r.json.data.status === 'PLANNED' && r.json.data.responsible?.id === ailId, 'AI Studio releases API: the project\'s lead creates it', r);
+    const rel = r.json.data.id as string;
+    r = await api('ail1', 'POST', '/ai-studio/releases', body);
+    check(r.status === 200 && r.json.data.duplicate === true && r.json.data.id === rel, 'AI Studio releases API: the same request again makes one', r);
+    r = await api('aim1', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 200 && r.json.data.canCreate === false && r.json.data.releases.some((x: { id: string; canRecord: boolean }) => x.id === rel && !x.canRecord),
+      'AI Studio releases API: a member on the project reads it, and may not record', r);
+    r = await api('aim2', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 404, 'AI Studio releases API: someone not on the project is told it does not exist', r);
+    r = await api('a', 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 403, 'AI Studio releases API: another department is refused', r);
+    r = await api(null, 'GET', `/ai-studio/projects/${crmId}/releases`);
+    check(r.status === 401, 'AI Studio releases API: not for visitors', r);
+    r = await api('aim1', 'POST', `/ai-studio/releases/${rel}/items`, { taskId: t6a });
+    check(r.status === 403, 'AI Studio releases API: a member does not change its tasks', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/items`, { taskId: t6a, expectedVersion: 1 });
+    check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.rowVersion === 2, 'AI Studio releases API: the lead adds the task', r);
+    r = await api('ail1', 'PATCH', `/ai-studio/releases/${rel}`, { version: 'api-6a-1.0', environment: 'PRODUCTION', expectedVersion: 1 });
+    check(r.status === 409, 'AI Studio releases API: a change from a stale screen is refused', r);
+    r = await api('aim1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED' });
+    check(r.status === 403, 'AI Studio releases API: a member does not approve', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'SUCCEEDED' });
+    check(r.status === 409, 'AI Studio releases API: nothing is deployed before the approval and the attempt', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED', expectedVersion: 2, clientRequestId: 'api-6a-ev-000001' });
+    check(r.status === 200 && r.json.data.status === 'APPROVED' && r.json.data.approvedByName === 'AI Lead One', 'AI Studio releases API: the project\'s lead approves', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'APPROVED', expectedVersion: 2, clientRequestId: 'api-6a-ev-000001' });
+    check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio releases API: the same approval again is recorded once', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'ATTEMPTED' });
+    check(r.status === 200 && r.json.data.status === 'DEPLOYING', 'AI Studio releases API: the deployment starts', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'FAILED' });
+    check(r.status === 422, 'AI Studio releases API: a failure says what happened', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'SUCCEEDED', deployedAt: new Date(Date.now() - 600000).toISOString() });
+    check(r.status === 200 && r.json.data.status === 'DEPLOYED' && r.json.data.deployedAt, 'AI Studio releases API: deployed', r);
+    r = await api('ail1', 'POST', `/ai-studio/releases/${rel}/events`, { event: 'VERIFIED' });
+    check(r.status === 200 && r.json.data.status === 'VERIFIED' && r.json.data.events.length >= 6, 'AI Studio releases API: verified, every step in its history', r);
+    check((await db.query(`select dev_stage from public.ai_studio_tasks where id = $1`, [t6a])).rows[0].dev_stage === 'READY_FOR_RELEASE',
+      'AI Studio releases API: no task moves in this phase');
+    check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action like 'AI_STUDIO_RELEASE_%'`, [rel])).rows[0].count) >= 6,
+      'AI Studio releases API: each step is audited');
+  } finally {
+    await db.query(`update public.ai_studio_projects set lead_id = $2 where id = $1`, [crmId, leadBefore]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

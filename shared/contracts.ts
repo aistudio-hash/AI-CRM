@@ -9644,3 +9644,65 @@ export interface AiStudioTaskSignoff {
   rounds: AiStudioSignoffRound[];
   duplicate?: boolean;
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6a (migration 20270415001700): release records (typed in by people; nothing calls a deployment system)
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_RELEASE_ENVIRONMENTS = ['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'] as const;
+export type AiStudioReleaseEnvironment = (typeof AI_STUDIO_RELEASE_ENVIRONMENTS)[number];
+export const AI_STUDIO_RELEASE_STATUSES = ['PLANNED', 'APPROVED', 'DEPLOYING', 'DEPLOYED', 'FAILED', 'ROLLED_BACK', 'VERIFIED'] as const;
+export type AiStudioReleaseStatus = (typeof AI_STUDIO_RELEASE_STATUSES)[number];
+/** what can be recorded about a release (each moves it on, except a pending verification, which is a note) */
+export const AI_STUDIO_RELEASE_EVENTS = ['APPROVED', 'ATTEMPTED', 'SUCCEEDED', 'FAILED', 'VERIFICATION_PENDING', 'VERIFIED', 'ROLLED_BACK'] as const;
+export type AiStudioReleaseEvent = (typeof AI_STUDIO_RELEASE_EVENTS)[number];
+export type AiStudioReleaseHistoryKind = AiStudioReleaseEvent | 'CREATED' | 'EDITED' | 'ITEM_ADDED' | 'ITEM_REMOVED' | 'APPROVAL_WITHDRAWN';
+export interface AiStudioReleaseItem { taskId: string; taskKey: string | null; title: string; devStage: AiStudioDevStage; addedAt: string; addedByName: string | null }
+export interface AiStudioReleaseHistoryEntry {
+  kind: AiStudioReleaseHistoryKind;
+  statusFrom: AiStudioReleaseStatus | null;
+  statusTo: AiStudioReleaseStatus | null;
+  note: string | null;
+  /** the task added or removed, only when the reader may open it */
+  taskKey: string | null;
+  actorName: string | null;
+  at: string;
+}
+export interface AiStudioRelease {
+  id: string;
+  projectId: string;
+  version: string;
+  environment: AiStudioReleaseEnvironment;
+  status: AiStudioReleaseStatus;
+  notes: string | null;
+  plannedDate: string | null;
+  knownLimitations: string | null;
+  rollbackReference: string | null;
+  responsible: { id: string; name: string } | null;
+  approvedByName: string | null; approvedAt: string | null;
+  deployedByName: string | null; deployedAt: string | null;
+  verifiedByName: string | null; verifiedAt: string | null;
+  createdByName: string | null; createdAt: string;
+  /** sent back as expectedVersion: a change from a stale screen is refused */
+  rowVersion: number;
+  /** the tasks the reader may open; the others are only counted */
+  items: AiStudioReleaseItem[];
+  hiddenItems: number;
+  /** newest first, at most 50 */
+  events: AiStudioReleaseHistoryEntry[];
+  canEdit: boolean;
+  canChangeItems: boolean;
+  canApprove: boolean;
+  canRecord: boolean;
+  duplicate?: boolean;
+}
+export interface AiStudioProjectReleases {
+  projectId: string;
+  projectName: string;
+  canCreate: boolean;
+  /** newest first, at most 50 */
+  releases: AiStudioRelease[];
+  /** the tasks that could go in a release (ready for release or deployed, of a released type) that the reader may open */
+  candidates: { taskId: string; taskKey: string | null; title: string; devStage: AiStudioDevStage }[];
+  /** who may be made responsible (only for those who create releases) */
+  people: { id: string; name: string }[];
+}
