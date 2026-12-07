@@ -240,3 +240,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   migration's definitions re-applies that later file, not the older one.
 - **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
   newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.
+
+### L-31 A test that measures "last week" shares people with a suite that books things "now" (verified, scratch database)
+
+- **What:** `demo_performance_test.sql` counted the demos of last week for `dm_tc`. `demo_runtime_test.sql`, which runs earlier, books demos
+  for the same people at `now()` ± 90 minutes. In the first hour or so of an India week (just after Monday 00:00 IST) some of those fall in
+  the previous week, so "2 of 3 booked" became 2 of 5 and the database suite failed on `staging` and on every branch. Re-running the same
+  file on the database it left behind reproduced it; mid-week it always passed.
+- **Rule:** a test that checks exact counts for a past period uses a period no other suite's "now" can reach (here the week before last), or
+  its own people. A test that relies on another suite's "now" data counts it across both sides of the boundary it may straddle.
+- **Also:** time-of-day failures look like flakes. Note the India time of a failure (`TZ=Asia/Kolkata date`) before re-running.
