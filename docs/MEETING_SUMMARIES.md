@@ -20,7 +20,29 @@ These keep working exactly as before, with "Mark done":
 - employee → HR meetings
 - client meetings
 - booking-link bookings
-- requests for the CEO's time (`CEO_MEETING`)
+- requests for the CEO's time (`CEO_MEETING`): these have a summary too since `20270416000100`, see "Meetings with the Managing Director" below
+
+## Meetings with the Managing Director (`20270416000100`)
+
+A meeting an employee asks for with the Managing Director (`CEO_MEETING`) is booked on the Super Admin's time, so `meetings.host_id`
+stays the Super Admin: only the Super Admin approves, rejects, moves or cancels it (unchanged). For everything after the meeting, the
+**employee who asked for it is its host**:
+
+- It has a summary like a team meeting (`private.mms_eligible`).
+- The requester is the organiser (`private.mms_organises`): they confirm who attended, prepare the draft and name or route the writer.
+  The Super Admin is no longer asked to do this for these meetings. They keep the CEO's reading, clarification and escalation rights.
+- The requester writes the summary whenever they attended (`private.mms_pick_owner`), even though the Super Admin attended too. If the
+  requester did not attend, the usual "most senior leader who attended" rule applies.
+- Submitting the summary completes the meeting. The Managing Director guard (`private.tg_meetings_ceo_guard`) lets the requester make
+  only that change: a started, scheduled meeting to `COMPLETED`, with the same times. The Super Admin can still use "Mark done" without
+  waiting for the summary (`mtg_complete` keeps the "summary first" rule for team meetings only).
+- The "confirm who attended" and "overdue" reminders go to the requester, not the Super Admin (`mms_sweep`).
+- Screens: the meeting details, the calendar row and the summary report name the requester as **Host** and the Managing Director as
+  **With**; the People list marks the requester "(host)" and the Super Admin "(Managing Director)".
+- Rollout: run `20270416000100_md_meeting_requester_host.sql` in the Supabase SQL editor. It also creates the missing summary rows of
+  Managing Director meetings since summaries started. Until it runs, the screens still name the requester as host, but there is no
+  summary for these meetings. Tests: `supabase/tests/md_meeting_summary_test.sql`, the Managing Director check in
+  `supabase/tests/ui_meetings.test.mjs`.
 
 ## The workflow
 

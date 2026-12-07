@@ -111,6 +111,12 @@ const GOOGLE_RETURN: Record<string, { tone: 'ok' | 'warn' | 'error'; text: strin
 type Tab = 'calendar' | 'requests' | 'client' | 'summaries' | 'decisions' | 'settings' | 'hr';
 /** An internal team meeting: completed with its summary (20270124000200), not with "Mark done". */
 const isTeamMeeting = (m: Meeting) => m.kind === 'MEETING' && !m.sourceType && m.bookedVia === 'STAFF' && !m.clientCompany;
+/** A meeting with the Managing Director: booked on the Super Admin's time (hostId), but the employee who asked for it is its host. */
+const isMdMeeting = (m: Meeting) => m.kind === 'CEO_MEETING' && !!m.createdBy && m.createdBy !== m.hostId;
+/** Meetings with a summary (20270416000100): team meetings, and meetings with the Managing Director booked by staff. */
+const hasSummary = (m: Meeting) => isTeamMeeting(m) || (m.kind === 'CEO_MEETING' && !m.sourceType && m.bookedVia === 'STAFF' && !m.clientCompany);
+/** Who is shown as host: the requester of a meeting with the Managing Director, otherwise the host. */
+const hostLabel = (m: Meeting) => (isMdMeeting(m) && m.createdByName ? m.createdByName : m.hostName);
 
 export const MeetingsPage: React.FC = () => {
   // a meeting request to HR opened from a notification (it used to be on Raise an Issue): the HR meeting requests tab, on that request
@@ -266,7 +272,7 @@ const MeetingRow: React.FC<{ m: Meeting; onOpen: (id: string) => void }> = ({ m,
       <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-3 gap-y-0.5 mt-0.5">
         <span>{relabelRoles(m.kindLabel)}</span>
         <span className="inline-flex items-center gap-1"><ModeIcon mode={m.mode} />{MODE_LABEL[m.mode]}</span>
-        <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{m.hostName}{m.attendees.length ? ` +${m.attendees.length}` : ''}</span>
+        <span className="inline-flex items-center gap-1"><Users className="w-3.5 h-3.5" />{hostLabel(m)}{m.attendees.length ? ` +${m.attendees.length}` : ''}</span>
       </div>
     </div>
     <span className={`text-[11px] font-semibold border rounded-full px-2 py-0.5 shrink-0 ${STATUS_STYLE[m.status]}`}>{STATUS_LABEL[m.status]}</span>
@@ -535,8 +541,9 @@ const MeetingDrawer: React.FC<{ id: string; intent?: 'reject' | 'reschedule'; on
                 return (<><dt className="text-slate-500">Client</dt><dd>{c?.name ?? '—'}{c?.email ? ` · ${c.email}` : ''}</dd>
                   <dt className="text-slate-500">Company</dt><dd>{m.clientCompany ?? '—'}</dd></>);
               })()}
-              <dt className="text-slate-500">Host</dt><dd>{m.hostName}</dd>
-              {m.createdByName && m.createdBy !== m.hostId && (<><dt className="text-slate-500">{m.kind === 'CEO_MEETING' ? 'Requested by' : 'Booked by'}</dt><dd>{m.createdByName}{m.createdByDepartment ? ` · ${m.createdByDepartment}` : ''}{m.createdByDesignation ? ` · ${m.createdByDesignation}` : ''}</dd></>)}
+              <dt className="text-slate-500">Host</dt><dd>{hostLabel(m)}{isMdMeeting(m) && m.createdByDepartment ? ` · ${m.createdByDepartment}` : ''}{isMdMeeting(m) && m.createdByDesignation ? ` · ${m.createdByDesignation}` : ''}</dd>
+              {isMdMeeting(m) && (<><dt className="text-slate-500">With</dt><dd>{m.hostName} · Managing Director</dd></>)}
+              {m.createdByName && m.createdBy !== m.hostId && !isMdMeeting(m) && (<><dt className="text-slate-500">{m.kind === 'CEO_MEETING' ? 'Requested by' : 'Booked by'}</dt><dd>{m.createdByName}{m.createdByDepartment ? ` · ${m.createdByDepartment}` : ''}{m.createdByDesignation ? ` · ${m.createdByDesignation}` : ''}</dd></>)}
               {m.kind === 'CEO_MEETING' && (<><dt className="text-slate-500">Managing Director today</dt><dd><CeoArrivalChip ceoId={m.hostId} /></dd></>)}
               {m.kind === 'CEO_MEETING' && (<><dt className="text-slate-500">Sent</dt><dd>{new Date(m.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</dd></>)}
               {m.rescheduleCount > 0 && m.previousStartsAt && m.previousEndsAt && (<><dt className="text-violet-700">Moved from</dt><dd className="text-violet-800">{fullWhen(m.previousStartsAt, m.previousEndsAt)}{m.rescheduledByName ? ` by ${m.rescheduledByName}` : ''}{m.rescheduleReason ? ` — ${m.rescheduleReason}` : ''}</dd></>)}
@@ -553,10 +560,13 @@ const MeetingDrawer: React.FC<{ id: string; intent?: 'reject' | 'reschedule'; on
             <div>
               <h3 className="text-xs font-bold text-slate-500 uppercase mb-1.5">People</h3>
               <ul className="space-y-1">
-                <li className="flex justify-between"><span>{m.hostName} <span className="text-slate-400">(host)</span></span></li>
+                <li className="flex justify-between"><span>{m.hostName} <span className="text-slate-400">({isMdMeeting(m) ? 'Managing Director' : 'host'})</span></span></li>
+                {isMdMeeting(m) && !m.attendees.some(a => a.profileId === m.createdBy) && (
+                  <li className="flex justify-between"><span>{m.createdByName} <span className="text-slate-400">(host)</span></span></li>
+                )}
                 {m.attendees.map(a => (
                   <li key={a.id} className="flex justify-between gap-2">
-                    <span className="truncate">{a.name || a.email}{a.role === 'EXTERNAL' && <span className="text-slate-400"> · guest{a.email && a.name ? `, ${a.email}` : ''}</span>}</span>
+                    <span className="truncate">{a.name || a.email}{isMdMeeting(m) && a.profileId === m.createdBy && <span className="text-slate-400"> (host)</span>}{a.role === 'EXTERNAL' && <span className="text-slate-400"> · guest{a.email && a.name ? `, ${a.email}` : ''}</span>}</span>
                     <span className={`text-xs ${a.response === 'DECLINED' ? 'text-rose-600' : a.response === 'ACCEPTED' ? 'text-emerald-700' : 'text-slate-400'}`}>
                       {a.response === 'NEEDS_ACTION' ? 'invited' : a.response.toLowerCase()}
                     </span>
@@ -643,7 +653,7 @@ const MeetingDrawer: React.FC<{ id: string; intent?: 'reject' | 'reschedule'; on
               </div>
             )}
 
-            {isTeamMeeting(m) && ['SCHEDULED', 'COMPLETED'].includes(m.status) && (
+            {hasSummary(m) && ['SCHEDULED', 'COMPLETED'].includes(m.status) && (
               <SummaryPanel meetingId={m.id} onChanged={() => { load(); }} />
             )}
 
