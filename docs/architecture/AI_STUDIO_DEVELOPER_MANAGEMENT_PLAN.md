@@ -854,7 +854,7 @@ Timestamps later than everything on `staging` and `main` when each is written (t
 | 7a | `ai_studio_report_activity` (`20270415001900`, done) | `private.ai_studio_report_entry_kinds`; `private.ai_studio_report_work`, `private.ai_studio_work_summary` (`byKind`), `ai_studio_daily_report_options`, `ai_studio_daily_report_save` read every kind of work |
 | 7b | `ai_studio_report_helping` (`20270415002000`, done) | `ai_studio_report_tasks.role`, `private.ai_studio_helped_tasks`, index `ai_studio_task_updates_author_at_idx`; `private.ai_studio_checked_tasks`, `private.ai_studio_report_work`, `private.ai_studio_work_summary` (`helping`), `private.ai_studio_report_row`, `ai_studio_daily_report_options`, `ai_studio_daily_report_save` offer and keep the tasks of others the person worked on |
 | 7c | `ai_studio_report_tickets` (`20270415002100`, done) | `dev_bug_events.uid`, `ai_studio_report_ticket_events`, `private.ai_studio_report_ticket_events`, `private.ai_studio_report_tickets_view`; `ai_studio_daily_report_preview`, `ai_studio_daily_report_options`, `ai_studio_daily_report_save`, `private.ai_studio_report_detail` carry the person's ticket updates of the day |
-| 7d | report summaries | summary functions for a period |
+| 7d | `ai_studio_work_summaries` (`20270415002200`, done) | `public.ai_studio_work_summary_period` (person, team, project; up to 93 days; nothing stored) |
 | 8 | `ai_studio_scorecard` | policies, rubric ratings, acknowledgement |
 | 9 | `ai_studio_command_centre` | `ai_studio_command_centre()`, attention queue, person view |
 | 10 | `ai_studio_knowledge` | `ai_studio_kb_links`, `ai_studio_learnings` |
@@ -1016,7 +1016,7 @@ what needs the missing function, `isMissingFunction`).
 | 7a | every kind of work in the daily report, labelled (done; the person's own entries on their own tasks) | D1 |
 | 7b | work on other people's tasks in the daily report (done; offered only when the person recorded work on it that day and may still open it; never the person's completion) | D1 |
 | 7c | ticket work in the daily report (done; the person's own ticket progress updates of the day; a developer reader reads references and notes, any other reader, the Managing Director included, counts only) | D1, D8 |
-| 7d | summaries for a period (person, project, team) | D1 |
+| 7d | summaries for a period (done; a person, a Team Lead's team, a project; work entries by kind, tasks worked on and helped on, completed, daily reports by status, ticket updates as counts; a project's without reports or tickets; nothing stored or scored) | D1, D8 |
 | 8 | scorecard policy (draft), rubric, acknowledgement, My Performance | D7, D12 |
 | 9 | command centre, attention queue, project / person views | D8 |
 | 10 | prompt generator, handover, knowledge base, learnings | – |
@@ -1074,7 +1074,8 @@ dashboard §24 · 7 project workflow §7 · 8 task assignment §8, §10 · 9 lif
 | 2026-12-06 | 7a | The daily report shows every kind of work the person recorded that day on the tasks they pick (progress, stage moves, review steps, test results, QA decisions, blockers, handovers, reopening, contributions), each labelled, counted by kind; changes to the task and other people's entries are not included; the submission references and compares the same list; the approval chain unchanged (D1) | `claude/ai-studio-7a-report-activity` |
 | 2026-12-06 | 7b | The daily report also offers each task of someone else on which the person recorded work that day and may still open (marked "Helping", with whose it is); only the person's own entries; never counted as the person's completion, in progress or on hold; each task's role kept with the submitted report (`ai_studio_report_tasks.role`). Split: ticket work is 7c, summaries for a period 7d | `claude/ai-studio-7b-report-helping` |
 | 2026-12-06 | 7c | The person's own ticket progress updates of the day join their daily report by themselves (shown in the form, even with no task); a reader on the Developers team reads the reference, status and note, any other reader (the Managing Director included, D8) counts only; nothing else of a ticket; the submission references and compares them (`dev_bug_events.uid`, `ai_studio_report_ticket_events`) | `claude/ai-studio-7c-report-tickets` |
+| 2026-12-06 | 7d | Work summaries for a period (`ai_studio_work_summary_period`): a person (themselves, their Team Lead, the Department Head, the Managing Director), a Team Lead's team, a project (a Team Lead on it, the Department Head, the Managing Director); up to 93 days; counted from what is recorded, nothing stored or scored; tickets as counts only (D8). The *Work Summary* tab of the Daily Report pages | `claude/ai-studio-7d-work-summaries` |
 
-**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c, 4a, 4b, 4c, 4d, 5a, 5b, 5c, 5d, 6a, 6b, 7a, 7b and 7c are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
-Phase 7d (summaries for a period) from `claude/ai-studio-7c-report-tickets`. Reports of breaches per month come with Phase 7. `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
+**Current state.** Phases 0, 1a (merged, #430), 1b, 2a, 2b, 2c, 2d, 3a, 3b, 3c, 4a, 4b, 4c, 4d, 5a, 5b, 5c, 5d, 6a, 6b, 7a, 7b, 7c and 7d are done, each a pull request stacked on the previous one into `staging`. **Exact next step:**
+Phase 8 (scorecards, D7/D12; `CANCELLED`, D14) from `claude/ai-studio-7d-work-summaries`. Reports of SLA breaches per month are not built yet (open). `CANCELLED` (D14) is done with Phase 8, which redefines the status readers.
 Open from 1b: rewrite the daily-report half of `supabase/tests/e2e/ai-studio.e2e.mjs` for the consolidated report form (AS-08).

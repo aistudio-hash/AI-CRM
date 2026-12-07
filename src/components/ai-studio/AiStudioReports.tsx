@@ -15,6 +15,7 @@ import { ReportWorkView, TicketWork, WorkSummary } from './ReportWork';
 import { TaskDialog } from './AiStudioTasks';
 import { Paged } from '../common/Paged';
 import { PreviousReports } from '../reports/previous/PreviousReports';
+import { WorkSummaries } from './WorkSummaries';
 
 // the person's own additional remarks on a consolidated report (the work itself comes from the tasks)
 // (20270308000100) the report's three fields; the challenges and tomorrow's plan are shown only on an older report that has them
@@ -410,7 +411,7 @@ export const ReportList: React.FC<{
   );
 };
 
-type ReportTab = 'submit' | 'previous' | 'mine' | 'team';
+type ReportTab = 'submit' | 'previous' | 'mine' | 'team' | 'summary';
 
 /**
  * Daily Report: the Team Member writes and follows their reports; the Team Lead does the same and also reviews their team's reports. The Department Head's approval page is
@@ -429,8 +430,8 @@ export const DailyReportsPage: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }
   const people = useLoad<AiStudioPerson[]>(() => (role === 'LEAD' ? aiStudioApi.people() : Promise.resolve([])), [role]);
   const tabs: { id: ReportTab; label: string }[] = role === 'MEMBER'
     // (20270326000100) Previous Reports: the person's own submitted reports, preview, edit and resubmit
-    ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports' }]
-    : [{ id: 'mine', label: 'My Daily Reports' }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports' }];
+    ? [{ id: 'submit', label: 'Daily Report' }, { id: 'previous', label: 'Previous Reports' }, { id: 'mine', label: 'My Reports' }, { id: 'summary', label: 'Work Summary' }]
+    : [{ id: 'mine', label: 'My Daily Reports' }, { id: 'previous', label: 'Previous Reports' }, { id: 'team', label: 'Team Member Reports' }, { id: 'summary', label: 'Work Summaries' }];
   return (
     <div className="space-y-6">
       <PageTitle
@@ -444,6 +445,8 @@ export const DailyReportsPage: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }
         : <ReportList key={version} view="mine" projects={list} onNew={() => (role === 'MEMBER' ? setTab('submit') : setComposing(true))} />)}
       {tab === 'previous' && <PreviousReports source="AI_STUDIO" reloadKey={version + liveKey} onChanged={notifyAiStudioChanged} />}
       {tab === 'team' && <ReportList view="team" projects={list} people={people.data ?? []} waitingStatus="PENDING_TL_APPROVAL" />}
+      {/* Phase 7d: the work recorded in a period (the Team Member: their own; the Team Lead: theirs, their team's, a project's) */}
+      {tab === 'summary' && <WorkSummaries role={role} people={people.data ?? []} projects={list} />}
     </div>
   );
 };
@@ -452,6 +455,7 @@ export const DailyReportsPage: React.FC<{ role: 'LEAD' | 'MEMBER' }> = ({ role }
 export const DepartmentReports: React.FC<{ role: AiStudioRole }> = ({ role }) => {
   const projects = useLoad<AiStudioProject[]>(() => aiStudioApi.projects(), []);
   const people = useLoad<AiStudioPerson[]>(() => aiStudioApi.people(), []);
+  const [view, setView] = useState<'reports' | 'summary'>('reports');
   // the Super Admin is the Department Head of AI Studio (and a Department Head, if the department has one, too): both give the final decision
   return (
     <div className="space-y-6">
@@ -459,7 +463,11 @@ export const DepartmentReports: React.FC<{ role: AiStudioRole }> = ({ role }) =>
         title="Daily Reports"
         subtitle={role === 'LEAD' || role === 'MEMBER' ? 'Daily reports of AI Studio.' : 'Reports your Team Leads approved wait for your final decision. Team Leads\' own reports come straight to you.'}
       />
-      <ReportList view="department" projects={projects.data ?? []} people={people.data ?? []} waitingStatus="PENDING_DH_APPROVAL" />
+      {/* Phase 7d: the work summaries of a team, a person or a project */}
+      <Tabs<'reports' | 'summary'> label="Daily report views" value={view} options={[{ id: 'reports', label: 'Reports' }, { id: 'summary', label: 'Work Summaries' }]} onChange={setView} />
+      {view === 'reports'
+        ? <ReportList view="department" projects={projects.data ?? []} people={people.data ?? []} waitingStatus="PENDING_DH_APPROVAL" />
+        : <WorkSummaries role={role} people={people.data ?? []} projects={projects.data ?? []} />}
     </div>
   );
 };

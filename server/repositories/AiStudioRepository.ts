@@ -4,7 +4,8 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
-  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry
+  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
+  AiStudioWorkSummaryPeriod
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -12,7 +13,7 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
-  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../shared/validation.js';
+  AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -321,6 +322,12 @@ export class AiStudioRepository {
   // ---- the consolidated daily report (20270219000100): the database builds it from the task history and checks every id ----
   dailyReportOptions(date: string) { return this.rpc<AiStudioDailyReportOptions>('ai_studio_daily_report_options', { p_date: date }); }
   dailyReportPreview(date: string, taskIds: string[]) { return this.rpc<AiStudioDailyReportPreview>('ai_studio_daily_report_preview', { p_date: date, p_tasks: taskIds }); }
+  /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
+  async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
+    const { data, error } = await this.db.rpc('ai_studio_work_summary_period', { p_scope: q.scope, p_id: q.id ?? null, p_from: q.from, p_to: q.to });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioWorkSummaryPeriod;
+  }
   saveDailyReport(id: string | null, i: AiStudioDailyReportInput) {
     return this.rpc<AiStudioReportDetail>('ai_studio_daily_report_save', {
       p_id: id, p_date: i.reportDate, p_tasks: i.taskIds, p_work_completed: i.workCompleted ?? null, p_pending_work: i.pendingWork ?? null,

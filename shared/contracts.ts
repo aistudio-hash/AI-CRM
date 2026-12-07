@@ -9740,3 +9740,22 @@ export interface AiStudioProjectReleases {
   /** who may be made responsible (only for those who create releases) */
   people: { id: string; name: string }[];
 }
+
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period
+export type AiStudioSummaryScope = 'PERSON' | 'TEAM' | 'PROJECT';
+/** one person's figures in the period (a project's summary: the work on its tasks only; no reports, no tickets) */
+export interface AiStudioSummaryPerson {
+  profileId: string; name: string;
+  /** work entries of the kinds a daily report shows, and by kind */
+  entries: number; byKind: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
+  tasksWorked: number; helpedTasks: number; completed: number;
+  reports: { submitted: number; approved: number; waiting: number; returned: number; rejected: number; days: number } | null;
+  /** ticket progress updates, as counts only (D8) */
+  ticketUpdates: number | null; tickets: number | null;
+}
+export interface AiStudioWorkSummaryPeriod {
+  scope: AiStudioSummaryScope; id: string; title: string | null; from: string; to: string;
+  people: AiStudioSummaryPerson[];
+  totals: { people: number; entries: number; completed: number; tasksWorked: number; byKind: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
+            approvedReports: number | null; ticketUpdates: number | null };
+}

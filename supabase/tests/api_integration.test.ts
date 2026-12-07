@@ -17679,6 +17679,52 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (a person, a Team Lead's team, a project)
+// ---------------------------------------------------------------------------
+{
+  const pid = async (email: string) => (await db.query(`select id from public.profiles where email = $1`, [email])).rows[0].id as string;
+  const m1 = await pid('ai.m1@amuwa.com');
+  const m2 = await pid('ai.m2@amuwa.com');
+  const tl1 = await pid('ai.tl1@amuwa.com');
+  const crm = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  const from = new Date(Date.parse(`${today}T00:00:00Z`) - 6 * 86400000).toISOString().slice(0, 10);
+  const ws = (q: string) => `/ai-studio/work-summaries?from=${from}&to=${today}&${q}`;
+  let r = await api('aim1', 'GET', ws('scope=PERSON'));
+  check(r.status === 200 && r.json.data.scope === 'PERSON' && r.json.data.id === m1 && r.json.data.people.length === 1
+    && typeof r.json.data.people[0].entries === 'number' && r.json.data.people[0].reports !== null, 'AI Studio work summaries API: a member reads their own week', r);
+  r = await api('aim1', 'GET', ws(`scope=PERSON&id=${m2}`));
+  check(r.status === 404, 'AI Studio work summaries API: not another member\'s', r);
+  r = await api('aim1', 'GET', ws('scope=TEAM'));
+  check(r.status === 403, 'AI Studio work summaries API: a member reads no team summary', r);
+  r = await api('ail1', 'GET', ws('scope=TEAM'));
+  check(r.status === 200 && r.json.data.id === tl1 && r.json.data.people[0].profileId === tl1 && r.json.data.people.some((p: { profileId: string }) => p.profileId === m1)
+    && !r.json.data.people.some((p: { profileId: string }) => p.profileId === m2), 'AI Studio work summaries API: a Team Lead reads their team (themselves first, only their members)', r);
+  r = await api('ail1', 'GET', ws(`scope=PERSON&id=${m1}`));
+  check(r.status === 200 && r.json.data.title === 'AI Member One', 'AI Studio work summaries API: and a member they lead', r);
+  r = await api('ail2', 'GET', ws(`scope=PERSON&id=${m1}`));
+  check(r.status === 404, 'AI Studio work summaries API: another Team Lead does not', r);
+  r = await api('ail2', 'GET', ws(`scope=TEAM&id=${tl1}`));
+  check(r.status === 404, 'AI Studio work summaries API: nor another lead\'s team', r);
+  r = await api('ail1', 'GET', ws(`scope=PROJECT&id=${crm}`));
+  check(r.status === 200 && r.json.data.title === 'AI CRM' && r.json.data.totals.approvedReports === null && r.json.data.totals.ticketUpdates === null
+    && r.json.data.people.every((p: { reports: unknown; tickets: unknown }) => p.reports === null && p.tickets === null),
+    'AI Studio work summaries API: a project\'s summary, without reports or tickets', r);
+  r = await api('ail2', 'GET', ws(`scope=PROJECT&id=${crm}`));
+  check(r.status === 404, 'AI Studio work summaries API: not a project the lead is not on', r);
+  r = await api('sa', 'GET', ws(`scope=TEAM&id=${tl1}`));
+  check(r.status === 200 && r.json.data.title === 'AI Lead One', 'AI Studio work summaries API: the Managing Director reads any team', r);
+  r = await api('aim1', 'GET', `/ai-studio/work-summaries?scope=PERSON&from=${today}&to=${from}`);
+  check(r.status === 422, 'AI Studio work summaries API: a period that ends before it starts is refused', r);
+  r = await api('aim1', 'GET', '/ai-studio/work-summaries?scope=PERSON&from=2026-01-01&to=2026-06-30');
+  check(r.status === 422, 'AI Studio work summaries API: more than 93 days is refused', r);
+  r = await api('ail1', 'GET', ws('scope=PROJECT'));
+  check(r.status === 422, 'AI Studio work summaries API: a project summary needs the project', r);
+  r = await api('aim1', 'GET', ws('scope=EVERYONE'));
+  check(r.status === 422, 'AI Studio work summaries API: an unknown scope is refused', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
