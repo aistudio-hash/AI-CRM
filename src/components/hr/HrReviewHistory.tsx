@@ -4,8 +4,9 @@ import { ApiError } from '../../lib/api/client';
 import { hrReviewsApi } from '../../lib/api/reportPerformance';
 import { btn, Card, ErrorBanner, inputCls, selectCls, Spinner } from '../team-member/pipeline/shared';
 import { dateLabel, timeLabel } from '../reports/reportUi';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 const PAGE = 25;
 
 /** Every submitted review, newest first: search by name, filter by department, paged in the database. */

@@ -6,7 +6,7 @@ import {
   aiStudioBlockerRaiseSchema, aiStudioChecklistAddSchema, aiStudioTaskNoteSchema, aiStudioTaskPersonSchema
 } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -56,7 +56,7 @@ const PeopleSection: React.FC<{ task: AiStudioTaskDetail; onChanged: () => void 
       await aiStudioApi.removeTaskPerson(task.id, { profileId, role });
       toast.success(`${name} is no longer the task's ${AI_STUDIO_TASK_PERSON_ROLE_LABELS[role].toLowerCase()}.`);
       onChanged();
-    } catch (err) { toast.error(errorMessage(err)); }
+    } catch (err) { toast.error(userMessage(err)); }
     setBusy('');
   };
   return (
@@ -103,7 +103,7 @@ const AddPersonForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; 
       const r = await aiStudioApi.addTaskPerson(task.id, parsed.data);
       if (r.added) toast.success(`${r.name} added as ${AI_STUDIO_TASK_PERSON_ROLE_LABELS[parsed.data.role].toLowerCase()}.`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-2 rounded-md bg-slate-50 p-2" data-testid="task-people-form">
@@ -144,7 +144,7 @@ const ChecklistSection: React.FC<{ task: AiStudioTaskDetail; onChanged: () => vo
   const run = async (key: string, action: () => Promise<unknown>) => {
     setBusy(key);
     setError('');
-    try { await action(); onChanged(); } catch (err) { setError(errorMessage(err)); }
+    try { await action(); onChanged(); } catch (err) { setError(userMessage(err)); }
     setBusy('');
   };
   const add = (e: React.FormEvent) => {
@@ -233,7 +233,7 @@ const BlockerRow: React.FC<{ task: AiStudioTaskDetail; blocker: AiStudioBlocker;
       await aiStudioApi.resolveBlocker(b.id, resolution.trim() || null);
       toast.success('Blocker resolved.');
       onChanged();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <div className="rounded-md border border-rose-200 bg-rose-50/50 p-2 text-sm" data-testid="task-blocker">
@@ -280,7 +280,7 @@ const BlockerForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; on
       const b = await aiStudioApi.raiseBlocker(task.id, parsed.data);
       toast.success(b.duplicate ? 'This blocker is already open.' : 'Blocker raised. The assignee and the Team Lead are told.');
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-2 rounded-md bg-slate-50 p-2" data-testid="task-blocker-form">
@@ -328,7 +328,7 @@ const NoteForm: React.FC<{ task: AiStudioTaskDetail; onChanged: () => void }> = 
       setNote('');
       setRequestId(newRequestId());
       onChanged();
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
     setSaving(false);
   };
   return (

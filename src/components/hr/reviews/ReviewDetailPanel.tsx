@@ -8,8 +8,9 @@ import {
 } from '../../../../shared/hrUpgrade';
 import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-member/pipeline/shared';
 import { configIssueText, daysText, fmtDate, fmtDateTime, hours, OverallStatus, ReportStatus, typeLabel } from './reviewUi';
+import { userMessage } from '../../../lib/feedback/errors';
 
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 const ROLE_LABEL: Record<ReviewerRole, string> = { DH: 'Department Head', CEO: 'CEO', HR: 'HR' };
 const recLabel = (type: string, v: string | null) =>
   [...RECOMMENDATIONS.PROBATION, ...RECOMMENDATIONS.INTERNSHIP, ...DECISIONS.PROBATION, ...DECISIONS.INTERNSHIP].find(x => x.value === v && (type === 'INTERNSHIP' ? true : true))?.label ?? v ?? '–';

@@ -5,6 +5,7 @@ import type { Employee } from '../../../types/amuwaHq';
 import { ErrorBanner, Spinner } from '../../team-member/pipeline/shared';
 import { OfferLetterGenerator } from './OfferLetterGenerator';
 import { OfferTemplateManager } from './OfferTemplateManager';
+import { userMessage } from '../../../lib/feedback/errors';
 
 /**
  * The one Offer Letter Generator of the HR dashboard (HR & Operations > Offer Letter Generation, and Employee Letters > Offer Letter):
@@ -16,7 +17,7 @@ export const OfferLetterWorkspace: React.FC<{ employees?: Employee[]; onToast?: 
   const [error, setError] = useState<string | null>(null);
   const load = useCallback(async () => {
     setError(null);
-    try { setLoaded((await fetchHrDirectory()).employees); } catch (e) { setError(e instanceof Error ? e.message.replace(/^[A-Z_]+:\s*/, '') : String(e)); }
+    try { setLoaded((await fetchHrDirectory()).employees); } catch (e) { setError(userMessage(e)); }
   }, []);
   useEffect(() => { if (!given) void load(); }, [given, load]);
   const employees = given ?? loaded;

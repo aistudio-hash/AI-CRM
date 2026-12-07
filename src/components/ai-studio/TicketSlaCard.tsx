@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { DevBugSlaSettings, DevBugSlaTarget } from '../../../shared/contracts';
 import { bugSlaSettingsSchema } from '../../../shared/validation';
 import { bugsApi } from '../../lib/api/bugs';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, primaryBtn } from '../tasks/head/headParts';
@@ -46,7 +46,7 @@ export const TicketSlaCard: React.FC = () => {
       await bugsApi.saveSlaSettings(parsed.data);
       toast.success('The reply targets are saved.');
       s.reload();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const day = data ? slaDayMinutes(data.coverageStart, data.coverageEnd) : 540;
   const row = (t: DevBugSlaTarget) => (

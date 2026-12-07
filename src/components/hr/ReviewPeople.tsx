@@ -8,8 +8,9 @@ import { StatsGrid, TeamStatsTable } from '../reports/DailySummary';
 import { Box, Chip, pctLabel } from '../reports/reportUi';
 import { WeeklyPackageView } from '../reports/WeeklyPackageView';
 import { PersonFigures, ReviewForm } from './ReviewForm';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 
 export const reviewTone = (r: HrReview | null): { label: string; tone: 'neutral' | 'warn' | 'good' } =>
   r?.status === 'SUBMITTED' ? { label: 'Review submitted', tone: 'good' } : r ? { label: 'Draft review', tone: 'warn' } : { label: 'Pending HR review', tone: 'neutral' };

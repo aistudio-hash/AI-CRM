@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { AiStudioTaskType, AiStudioTestTemplate, AiStudioTestTemplates } from '../../../shared/contracts';
 import { AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS, aiStudioTestTemplateSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -33,7 +33,7 @@ const TemplateForm: React.FC<{ template?: AiStudioTestTemplate; onCancel: () => 
       else await aiStudioApi.createTestTemplate(parsed.data);
       toast.success('The template is saved.');
       onDone();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const toggleType = (t: AiStudioTaskType) => setDraft(d => ({ ...d, taskTypes: d.taskTypes.includes(t) ? d.taskTypes.filter(x => x !== t) : [...d.taskTypes, t] }));
   return (

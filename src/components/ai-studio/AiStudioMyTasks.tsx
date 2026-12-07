@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { AiStudioPerson, AiStudioProject, AiStudioTask } from '../../../shared/contracts';
 import { AI_STUDIO_TASK_PERSON_ROLE_LABELS } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner } from '../team-member/pipeline/shared';
 import { Tabs } from '../tasks/head/headParts';
@@ -30,7 +30,7 @@ export const AiStudioMyTasks: React.FC<{ role: 'LEAD' | 'MEMBER'; initialStatus?
     let live = true;
     aiStudioApi.resolveTask(openTaskId).then(
       r => { if (live) setResolved({ ref: openTaskId, id: r?.id ?? null, error: r ? undefined : `Task ${openTaskId} was not found.` }); },
-      e => { if (live) setResolved({ ref: openTaskId, id: null, error: errorMessage(e) }); }
+      e => { if (live) setResolved({ ref: openTaskId, id: null, error: userMessage(e) }); }
     );
     return () => { live = false; };
   }, [byKey, openTaskId]);

@@ -9,7 +9,7 @@ import { confirmTaskDeletion, countLine } from '../../lib/taskDeletion';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { notifyAdsChanged, takePendingAds, useOpenAdsRequest } from './adsEvents';
 import {
-  aiDesignStudioApi, AssignmentStatusBadge, Card, CardHead, ClientSelect, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, FormField, Flash, fieldCls, fmtDate,
+  aiDesignStudioApi, AssignmentStatusBadge, Card, CardHead, ClientSelect, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, FormField, fieldCls, fmtDate,
   ghostBtn, isHead, isLead, isMember, LinksField, LinksList, LoadingLine, PriorityBadge, primaryBtn, Tabs, textareaCls, Timeline, todayIso, useAdsData, useAdsSession
 } from './adsUi';
 
@@ -150,7 +150,6 @@ const NewAssignmentForm: React.FC = () => {
   const [links, setLinks] = useState<AdsLink[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // a Team Lead, or a Team Member who works under no Team Lead; members of a lead are assigned through that lead
@@ -160,7 +159,6 @@ const NewAssignmentForm: React.FC = () => {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setServerError(null);
-    setFlash(null);
     const parsed = adsAssignmentCreateSchema.safeParse({
       clientId, assigneeId, title, description, instructions, priority, dueDate, attachments: cleanLinks(links)
     });
@@ -173,7 +171,7 @@ const NewAssignmentForm: React.FC = () => {
     setBusy(true);
     try {
       const a = await aiDesignStudioApi.createAssignment(parsed.data);
-      setFlash(`Assigned “${a.title}” to ${a.assigneeName || 'the selected person'}.`);
+      toast.success(`Assigned “${a.title}” to ${a.assigneeName || 'the selected person'}.`);
       setClientId(''); setTitle(''); setDescription(''); setInstructions(''); setPriority('MEDIUM'); setDueDate(''); setAssigneeId(''); setLinks([]);
       notifyAdsChanged();
     } catch (err) {
@@ -187,7 +185,6 @@ const NewAssignmentForm: React.FC = () => {
     <Card label="New assignment">
       <CardHead title="New assignment" hint="Choose a client, describe the work and give it to a Team Lead." />
       <form onSubmit={submit} noValidate className="px-5 pb-5 space-y-4" aria-label="New assignment">
-        <Flash text={flash} onClose={() => setFlash(null)} />
         <ErrorLine message={serverError} />
         {clients.error && <ErrorLine message={clients.error} onRetry={clients.reload} />}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -483,8 +480,7 @@ const ReassignForm: React.FC<{ detail: AdsAssignmentDetail; onDone: (text: strin
 const AssignmentDrawer: React.FC<{ id: string; onOpenOther: (id: string) => void; onClose: () => void }> = ({ id, onOpenOther, onClose }) => {
   const { ctx } = useAdsSession();
   const { data, loading, error, reload } = useAdsData(() => aiDesignStudioApi.assignment(id), [id]);
-  const [flash, setFlash] = useState<string | null>(null);
-  const done = (text: string) => { setFlash(text); reload(); };
+  const done = (text: string) => { toast.success(text); reload(); };
 
   const open = data && data.status !== 'COMPLETED';
   const canEdit = !!data && (isHead(ctx) || data.assignedBy === ctx.userId);
@@ -510,7 +506,6 @@ const AssignmentDrawer: React.FC<{ id: string; onOpenOther: (id: string) => void
       <div className="p-5 space-y-6">
         {loading && !data && <LoadingLine label="Loading assignment…" />}
         <ErrorLine message={error} onRetry={reload} />
-        <Flash text={flash} onClose={() => setFlash(null)} />
         {data && (
           <>
             <div className="flex flex-wrap gap-2"><AssignmentStatusBadge status={data.status} /><PriorityBadge priority={data.priority} /></div>

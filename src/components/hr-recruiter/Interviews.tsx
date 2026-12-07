@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { RecruiterContext, RecruiterInterview, RecruiterInterviewListItem } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, Card, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { PageTitle } from '../layout/shell';
@@ -28,7 +28,7 @@ export const Interviews: React.FC<{ ctx: RecruiterContext; go: RecruiterGo; onCh
   const simple = async (i: RecruiterInterviewListItem, action: 'CONFIRM' | 'CANCEL') => {
     if (busy) return;
     setBusy(i.id); setActionError(null);
-    try { await recruiterApi.saveInterview(i.applicationId, { action, id: i.id, version: i.version }); done(); } catch (e) { setActionError(errorMessage(e)); } finally { setBusy(null); }
+    try { await recruiterApi.saveInterview(i.applicationId, { action, id: i.id, version: i.version }); done(); } catch (e) { setActionError(userMessage(e)); } finally { setBusy(null); }
   };
   const asInterview = (i: RecruiterInterviewListItem): RecruiterInterview => i;
   const list = tab === 'upcoming' ? upcoming : past;

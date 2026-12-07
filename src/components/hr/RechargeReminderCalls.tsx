@@ -6,6 +6,7 @@ import type { ReminderCallList, ReminderCallRow } from '../../../shared/contract
 import type { REMINDER_CALL_FILTERS } from '../../../shared/validation';
 import { btn, Card, ErrorBanner, Pill, Spinner, type Tone } from '../team-member/pipeline/shared';
 import { HrPageHeader, hrBtn } from './hrUi';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Recharge Reminder Calls (Super Admin and HR staff; the database refuses anyone else).
@@ -41,7 +42,7 @@ const OUTCOME: Record<NonNullable<ReminderCallRow['callOutcome']>, string> = {
   COMPLETED: 'Answered', NOT_ANSWERED: 'Not answered', BUSY: 'Busy', FAILED: 'Call failed'
 };
 
-const errText = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
+const errText = (e: unknown, fallback: string) => userMessage(e, fallback);
 /** A calendar date (YYYY-MM-DD) as "20 Nov 2026": formatted as UTC so it never moves by a day. */
 const day = (d: string | null) => (d ? new Date(`${d}T00:00:00Z`).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'UTC' }) : '–');
 /** A timestamp (stored in UTC) shown in India time. */

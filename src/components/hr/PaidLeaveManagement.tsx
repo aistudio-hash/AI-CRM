@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { CalendarCheck, CheckCircle2, Search } from 'lucide-react';
+import { CalendarCheck, Search } from 'lucide-react';
 import type { PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import { paidLeaveAdjustSchema, paidLeavePolicySchema } from '../../../shared/validation';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { hrApi } from '../../lib/api/endpoints';
 import { fmtDay } from '../../lib/support';
 import { btn, Card, Dialog, ErrorBanner, Field, inputCls, Pill, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { HrPageHeader, hrBtn } from './hrUi';
 import { Paged } from '../common/Paged';
+import { toast } from '../feedback/AppFeedback';
 
 /**
  * HR dashboard > Paid Leave. Confirmed full-time employees earn paid leave every month (unused days carry forward). Every figure here is the
@@ -30,11 +31,10 @@ export const PaidLeaveManagement: React.FC = () => {
   const q = useDebounced(search.trim(), 300);
   const [data, setData] = useState<PaidLeaveList | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [policyOpen, setPolicyOpen] = useState(false);
   const load = useCallback(() => {
-    hrApi.paidLeaveList(q || undefined).then(d => { setData(d); setError(null); }, e => setError(errorMessage(e)));
+    hrApi.paidLeaveList(q || undefined).then(d => { setData(d); setError(null); }, e => setError(userMessage(e)));
   }, [q]);
   useEffect(load, [load]);
 
@@ -45,7 +45,6 @@ export const PaidLeaveManagement: React.FC = () => {
         subtitle="Confirmed full-time employees earn paid leave every month; unused days carry forward. Employees on probation, or waiting for their confirmation, earn none. A paid request reserves its days and is deducted once, at HR's final approval."
         actions={data?.canChangePolicy && <button type="button" className={hrBtn.secondary} onClick={() => setPolicyOpen(true)}>Policy settings</button>} />
       {error && <ErrorBanner message={error} onRetry={load} />}
-      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
       {p && (
         <Card className={`p-4 text-xs ${p.enabled ? '' : 'border-amber-300 bg-amber-50/60'}`}>
           {p.enabled ? (
@@ -105,8 +104,8 @@ export const PaidLeaveManagement: React.FC = () => {
           </div>
         )}
       </Card>
-      {detail && <DetailDialog profileId={detail} onClose={() => setDetail(null)} onChanged={m => { setNotice(m); load(); }} />}
-      {policyOpen && p && <PolicyDialog policy={p} onClose={() => setPolicyOpen(false)} onSaved={() => { setPolicyOpen(false); setNotice('The paid leave policy was saved.'); load(); }} />}
+      {detail && <DetailDialog profileId={detail} onClose={() => setDetail(null)} onChanged={m => { toast.success(m); load(); }} />}
+      {policyOpen && p && <PolicyDialog policy={p} onClose={() => setPolicyOpen(false)} onSaved={() => { setPolicyOpen(false); toast.success('The paid leave policy was saved.'); load(); }} />}
     </section>
   );
 };
@@ -118,7 +117,7 @@ const DetailDialog: React.FC<{ profileId: string; onClose: () => void; onChanged
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
-  useEffect(() => { hrApi.paidLeaveDetail(profileId).then(setD, e => setError(errorMessage(e))); }, [profileId]);
+  useEffect(() => { hrApi.paidLeaveDetail(profileId).then(setD, e => setError(userMessage(e))); }, [profileId]);
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     const parsed = paidLeaveAdjustSchema.safeParse({ kind, days: amount, note });
@@ -130,7 +129,7 @@ const DetailDialog: React.FC<{ profileId: string; onClose: () => void; onChanged
       setAmount(''); setNote('');
       onChanged(`${kind === 'CORRECTION' ? 'The correction' : 'The opening balance'} was recorded.`);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setBusy(false);
     }
@@ -182,7 +181,7 @@ const PolicyDialog: React.FC<{ policy: PaidLeavePolicy; onClose: () => void; onS
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Check the values.'); return; }
     setBusy(true);
     setError(null);
-    try { await hrApi.paidLeavePolicy(parsed.data); onSaved(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    try { await hrApi.paidLeavePolicy(parsed.data); onSaved(); } catch (err) { setError(userMessage(err)); } finally { setBusy(false); }
   };
   return (
     <Dialog title="Paid leave policy" description="Confirm these with HR before switching the monthly credit on. Nothing is credited for a month before the first month you choose." onClose={onClose}>

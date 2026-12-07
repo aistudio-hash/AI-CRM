@@ -4,7 +4,7 @@ import {
   ShieldCheck, Sparkles, Star, Trash2, Trophy, Undo2, Users
 } from 'lucide-react';
 import { hrAwardsApi } from '../../lib/api/endpoints';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { officeToday } from '../../lib/officeTime';
 import { awardNominateSchema } from '../../../shared/validation';
 import type {
@@ -101,7 +101,7 @@ export const AwardsManagement: React.FC<Props> = ({ onToast, nominateSignal = 0 
       setOverview(await hrAwardsApi.overview(month));
       setError(null);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setLoading(false);
     }
@@ -356,7 +356,7 @@ const AwardDetailView: React.FC<{
       setDetail(await hrAwardsApi.detail(code, month));
       setError(null);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setLoading(false);
     }
@@ -660,7 +660,7 @@ const AddNomineeDialog: React.FC<{
 
   useEffect(() => {
     let live = true;
-    hrAwardsApi.options().then(o => live && setOptions(o)).catch(err => live && setOptionsError(errorMessage(err)));
+    hrAwardsApi.options().then(o => live && setOptions(o)).catch(err => live && setOptionsError(userMessage(err)));
     return () => { live = false; };
   }, []);
   // who is already nominated for this award in the chosen month (they cannot be picked again)
@@ -720,7 +720,7 @@ const AddNomineeDialog: React.FC<{
         setSearch('');
       }
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setSaving(false);
     }
@@ -859,7 +859,7 @@ const EditNomineeDialog: React.FC<{ nominee: HrAwardNominee; onClose: () => void
     try {
       onSaved(await hrAwardsApi.updateNominee(nominee.id, { reason: reason.trim(), remarks: remarks.trim() || null }));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setSaving(false);
     }
@@ -913,7 +913,7 @@ const DeclareWinnersDialog: React.FC<{ detail: HrAwardDetail; preselect: string[
     try {
       onSaved(await hrAwardsApi.declareWinners([...picked], remarks.trim() || undefined), picked.size);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       setSaving(false);
     }
   };
@@ -1005,7 +1005,7 @@ const ReasonDialog: React.FC<{
     try {
       await onConfirm(text.trim());
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       setSaving(false);
     }
   };

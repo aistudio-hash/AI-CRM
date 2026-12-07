@@ -11,8 +11,9 @@ import { HrReviewHistory } from './HrReviewHistory';
 import { HrPageHeader } from './hrUi';
 import { ClipboardCheck } from 'lucide-react';
 import { DepartmentReview, PersonBox, reviewTone } from './ReviewPeople';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 
 type Flat = { person: HrPerson; detail: HrReviewDepartment; department: string };
 const FILTERS = [

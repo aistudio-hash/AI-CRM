@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { AiStudioTaskDetail } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -30,7 +30,7 @@ export const CancelTaskForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () =
       await aiStudioApi.cancelTask(task.id, { reason: reason.trim(), expectedVersion: task.version ?? undefined, clientRequestId: requestId });
       toast.success(`Task cancelled: ${task.title}`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border border-rose-200 bg-rose-50/40 p-4" data-testid="cancel-task-form">
@@ -67,7 +67,7 @@ export const CancelledBanner: React.FC<{ task: AiStudioTaskDetail; onDone: () =>
       const done = await aiStudioApi.restoreTask(task.id, { note: note.trim() || null, expectedVersion: task.version ?? undefined });
       toast.success(`Task restored: ${done.title}`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <div className="space-y-2 rounded-lg border border-slate-300 bg-slate-50 p-3" role="status" data-testid="task-cancelled">

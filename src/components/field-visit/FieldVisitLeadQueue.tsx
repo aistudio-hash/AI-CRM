@@ -2,7 +2,8 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Search, UserCheck } from 'lucide-react';
 import type { FieldVisitLeadQueue as Queue, FieldVisitLeadRoute, FieldVisitTelecaller } from '../../../shared/contracts';
 import { fieldVisitLeadAssignSchema } from '../../../shared/validation';
-import { ApiError, errorMessage } from '../../lib/api/client';
+import { ApiError } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { listenToTables } from '../../lib/realtimeShared';
 import { PageTitle } from '../layout/shell';
@@ -10,6 +11,7 @@ import { Card, Dialog, ErrorBanner, Field, Pager, Pill, Spinner, btn, inputCls, 
 import { EmptyState } from '../telecaller/ui';
 import { agoText, useNow } from './TrackingBits';
 import { Paged } from '../common/Paged';
+import { toast } from '../feedback/AppFeedback';
 
 const STATUS_TABS = [
   { id: 'PENDING', label: 'Pending assignment' },
@@ -34,7 +36,6 @@ export const FieldVisitLeadQueuePage: React.FC = () => {
   const [forbidden, setForbidden] = useState(false);
   const [loading, setLoading] = useState(true);
   const [assigning, setAssigning] = useState<FieldVisitLeadRoute | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const now = useNow(60_000);
   const seq = useRef(0);
   useEffect(() => setPage(1), [status, query, pageSize]);
@@ -47,7 +48,7 @@ export const FieldVisitLeadQueuePage: React.FC = () => {
     } catch (err) {
       if (n !== seq.current) return;
       if (err instanceof ApiError && err.status === 403) setForbidden(true);
-      else setError(errorMessage(err));
+      else setError(userMessage(err));
     } finally {
       if (n === seq.current) setLoading(false);
     }
@@ -64,7 +65,6 @@ export const FieldVisitLeadQueuePage: React.FC = () => {
         title="Field Visit Leads - Pending Assignment"
         subtitle="Leads your team added on field visits. Review each one and give it to a Telecaller, who follows it up. The employee who added it stays recorded as its creator."
       />
-      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium" data-testid="fv-queue-notice">{notice}</div>}
       <Card className="overflow-hidden">
         <div className="p-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-100">
           <div role="tablist" aria-label="Assignment status" className="flex flex-wrap gap-1.5">
@@ -149,7 +149,7 @@ export const FieldVisitLeadQueuePage: React.FC = () => {
           onClose={() => setAssigning(null)}
           onDone={r => {
             setAssigning(null);
-            setNotice(`${r.company || r.name} was assigned to ${r.assignedTo?.fullName ?? 'the Telecaller'}.`);
+            toast.success(`${r.company || r.name} was assigned to ${r.assignedTo?.fullName ?? 'the Telecaller'}.`);
             void load();
           }}
         />
@@ -166,7 +166,7 @@ const AssignTelecallerDialog: React.FC<{ lead: FieldVisitLeadRoute; onClose: () 
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
-    fieldVisitApi.leadTelecallers(lead.leadId).then(setPeople, err => setLoadError(errorMessage(err)));
+    fieldVisitApi.leadTelecallers(lead.leadId).then(setPeople, err => setLoadError(userMessage(err)));
   }, [lead.leadId]);
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -177,7 +177,7 @@ const AssignTelecallerDialog: React.FC<{ lead: FieldVisitLeadRoute; onClose: () 
     try {
       onDone(await fieldVisitApi.leadAssign(lead.leadId, parsed.data));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setBusy(false);
     }

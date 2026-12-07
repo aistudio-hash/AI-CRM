@@ -3,7 +3,7 @@ import { Plus } from 'lucide-react';
 import { AI_STUDIO_REPORT_STATUS_LABELS, type AiStudioPerson, type AiStudioProject, type AiStudioReportContext, type AiStudioReportDetail, type AiStudioReportPage, type AiStudioReportStatus, type AiStudioRole } from '../../../shared/contracts';
 import { aiStudioReportLeadEditSchema, aiStudioReportReviewSchema, aiStudioReportSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { PageTitle } from '../layout/shell';
 import { Dialog, ErrorBanner, Field, Pager, Spinner } from '../team-member/pipeline/shared';
 import { Card, Tabs, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -72,7 +72,7 @@ export const ReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone: (r:
       const saved = existing ? await aiStudioApi.updateReport(existing.id, body) : await aiStudioApi.createReport(body);
       notifyAiStudioChanged();
       onDone(saved);
-    } catch (err) { setError(errorMessage(err)); setSaving(null); }
+    } catch (err) { setError(userMessage(err)); setSaving(null); }
   };
 
   if (ctx.loading && !ctx.data) return <Spinner label="Loading the report form…" />;
@@ -144,7 +144,7 @@ const LeadEditForm: React.FC<{ r: AiStudioReportDetail; onSaved: () => void; onC
     const parsed = aiStudioReportLeadEditSchema.safeParse({ ...text, reason });
     if (!parsed.success) { setProblem(parsed.error.issues[0]?.message ?? 'Please check the report.'); return; }
     setBusy(true); setProblem('');
-    try { await aiStudioApi.leadEdit(r.id, parsed.data); notifyAiStudioChanged(); onSaved(); } catch (err) { setProblem(errorMessage(err)); } finally { setBusy(false); }
+    try { await aiStudioApi.leadEdit(r.id, parsed.data); notifyAiStudioChanged(); onSaved(); } catch (err) { setProblem(userMessage(err)); } finally { setBusy(false); }
   };
   return (
     <form onSubmit={save} noValidate className="rounded-2xl border border-blue-100 bg-blue-50/40 p-4 space-y-3" aria-label="Edit this report" data-testid="ai-report-lead-edit">
@@ -186,7 +186,7 @@ export const ReportDialog: React.FC<{ id: string; onClose: () => void; onChanged
       notifyAiStudioChanged();
       onChanged?.();
       reload();
-    } catch (err) { setProblem(errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { setProblem(userMessage(err)); } finally { setBusy(false); }
   };
   if (editing && r) {
     return (

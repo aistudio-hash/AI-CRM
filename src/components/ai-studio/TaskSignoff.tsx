@@ -3,7 +3,7 @@ import { BadgeCheck, CheckCircle2, Circle } from 'lucide-react';
 import type { AiStudioSignoffRound, AiStudioTaskSignoff } from '../../../shared/contracts';
 import { aiStudioCompletionDecisionSchema, aiStudioCompletionRequestSchema, aiStudioQaDecisionSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -72,7 +72,7 @@ const QaForm: React.FC<{ s: AiStudioTaskSignoff; onDone: (v: AiStudioTaskSignoff
       const v = await aiStudioApi.decideQa(s.taskId, parsed.data);
       toast.success(decision === 'APPROVED' ? 'QA approved.' : decision === 'REJECTED' ? 'Returned to development.' : 'More testing asked for.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3" data-testid="qa-form">
@@ -109,7 +109,7 @@ const RequestForm: React.FC<{ s: AiStudioTaskSignoff; onCancel: () => void; onDo
       const v = await aiStudioApi.requestCompletion(s.taskId, parsed.data);
       toast.success(v.devStage === 'DONE' ? 'Done.' : 'Asked for the completion.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <form className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3" data-testid="completion-form" onSubmit={e => { e.preventDefault(); void save(); }}>
@@ -159,7 +159,7 @@ const DecideForm: React.FC<{ s: AiStudioTaskSignoff; round: AiStudioSignoffRound
       const v = await aiStudioApi.decideCompletion(round.id, parsed.data);
       toast.success(decision === 'APPROVED' ? 'Signed off: the task is done.' : decision === 'REJECTED' ? 'Returned to development.' : 'Changes asked for.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3" data-testid="completion-decide-form">
@@ -212,7 +212,7 @@ export const TaskSignoff: React.FC<{ taskId: string; version: number | null; onC
     let live = true;
     aiStudioApi.taskSignoff(taskId).then(
       x => { if (live) { setS(isSignoff(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
-      err => { if (live) setError(errorMessage(err)); });
+      err => { if (live) setError(userMessage(err)); });
     return () => { live = false; };
   }, [taskId, readOnly]);
   // read again when the task changes (a move, a review or a test result elsewhere in the window)

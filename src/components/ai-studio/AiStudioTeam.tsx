@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { AiStudioPerson } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { TeamMemberManagement } from '../common/TeamMemberManagement';
@@ -23,7 +23,7 @@ const Allocation: React.FC<{ canChange: boolean }> = ({ canChange }) => {
     if (!leadId || leadId === m.leadId) return;
     setBusy(m.id);
     setProblem('');
-    try { await aiStudioApi.setLead(m.id, leadId); notifyAiStudioChanged(); reload(); } catch (err) { setProblem(errorMessage(err)); } finally { setBusy(''); }
+    try { await aiStudioApi.setLead(m.id, leadId); notifyAiStudioChanged(); reload(); } catch (err) { setProblem(userMessage(err)); } finally { setBusy(''); }
   };
   return (
     <Card>

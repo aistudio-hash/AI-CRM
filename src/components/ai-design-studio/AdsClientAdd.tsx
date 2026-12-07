@@ -5,8 +5,9 @@ import type { AdsClient, AdsLink } from '../../../shared/contracts';
 import { adsClientCreateSchema, adsClientUpdateSchema } from '../../../shared/validation';
 import { SideDrawer } from '../common/SideDrawer';
 import { notifyAdsChanged, takePendingAds, useOpenAdsRequest } from './adsEvents';
+import { toast } from '../feedback/AppFeedback';
 import {
-  aiDesignStudioApi, Badge, Card, CardHead, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDate, fmtDateTime, ghostBtn, Flash,
+  aiDesignStudioApi, Badge, Card, CardHead, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDate, fmtDateTime, ghostBtn,
   LinksField, LinksList, LoadingLine, primaryBtn, textareaCls, useAdsData
 } from './adsUi';
 
@@ -188,7 +189,6 @@ export const AdsClientAdd: React.FC = () => {
   const [form, setForm] = useState<ClientForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const [search, setSearch] = useState('');
@@ -207,7 +207,6 @@ export const AdsClientAdd: React.FC = () => {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy.current) return;
-    setFlash(null);
     const parsed = adsClientCreateSchema.safeParse(payloadOf(form));
     if (!parsed.success) { setErrors(fieldErrors(parsed.error)); setServerError(null); return; }
     setErrors({});
@@ -217,7 +216,7 @@ export const AdsClientAdd: React.FC = () => {
     try {
       const created = await aiDesignStudioApi.createClient(parsed.data);
       setForm(EMPTY_FORM);
-      setFlash(`${created.clientName} was added to your clients.`);
+      toast.success(`${created.clientName} was added to your clients.`);
       reload();
       notifyAdsChanged();
     } catch (err) {
@@ -238,7 +237,6 @@ export const AdsClientAdd: React.FC = () => {
       <Card label="Add a client">
         <CardHead title="New client" hint="Only the client name is required." />
         <form onSubmit={submit} noValidate className="px-5 pb-5 space-y-4" aria-label="Add a client">
-          <Flash text={flash} onClose={() => setFlash(null)} />
           <ErrorLine message={serverError} />
           <ClientFields idPrefix="ads-client" value={form} onChange={setForm} errors={errors} disabled={saving} />
           <div className="flex flex-wrap gap-2 justify-end">

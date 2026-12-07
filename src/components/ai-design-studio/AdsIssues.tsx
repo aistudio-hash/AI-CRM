@@ -6,10 +6,11 @@ import { adsIssueCreateSchema, adsIssueUpdateSchema } from '../../../shared/vali
 import { SideDrawer } from '../common/SideDrawer';
 import { notifyAdsChanged, takePendingAds, useOpenAdsRequest } from './adsEvents';
 import {
-  aiDesignStudioApi, Card, CardHead, ClientSelect, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, Flash, FormField, fmtDate, fmtDateTime, ghostBtn,
+  aiDesignStudioApi, Card, CardHead, ClientSelect, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDate, fmtDateTime, ghostBtn,
   isHead, isLead, isMember, IssueStatusBadge, LinksField, LinksList, LoadingLine, PriorityBadge, primaryBtn, Tabs, textareaCls, Timeline, useAdsData, useAdsSession, cleanLinks
 } from './adsUi';
 import type { AdsLink } from '../../../shared/contracts';
+import { toast } from '../feedback/AppFeedback';
 
 type View = 'mine' | 'team' | 'all';
 type FieldErrors = Record<string, string>;
@@ -238,7 +239,6 @@ export const AdsIssues: React.FC = () => {
   const [view, setView] = useState<View>(defaultView);
   const [statusFilter, setStatusFilter] = useState<AdsIssueStatus | ''>('');
   const [openId, setOpenId] = useState<string | null>(() => takePendingAds('ads_issue'));
-  const [flash, setFlash] = useState<string | null>(null);
   const { data, loading, error, reload } = useAdsData(() => aiDesignStudioApi.issues({ view, status: statusFilter || undefined }), [view, statusFilter]);
 
   useOpenAdsRequest(useCallback(d => { if (d.entityType === 'ads_issue' && d.id) { takePendingAds('ads_issue'); setOpenId(d.id); } }, []));
@@ -260,8 +260,7 @@ export const AdsIssues: React.FC = () => {
         </p>
       </div>
 
-      <Flash text={flash} onClose={() => setFlash(null)} />
-      {(isMember(ctx) || isLead(ctx)) && <IssueForm onSaved={ref => { setFlash(`Issue ${ref} raised.`); setView('mine'); reload(); }} />}
+      {(isMember(ctx) || isLead(ctx)) && <IssueForm onSaved={ref => { toast.success(`Issue ${ref} raised.`); setView('mine'); reload(); }} />}
 
       <Card label="Issues">
         <CardHead
@@ -321,7 +320,7 @@ export const AdsIssues: React.FC = () => {
         </div>
       </Card>
 
-      {openId && <IssueDrawer id={openId} onClose={() => setOpenId(null)} onChanged={text => { setFlash(text); reload(); }} />}
+      {openId && <IssueDrawer id={openId} onClose={() => setOpenId(null)} onChanged={text => { toast.success(text); reload(); }} />}
     </div>
   );
 };

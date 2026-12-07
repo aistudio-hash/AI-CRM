@@ -4,7 +4,8 @@ import type { AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioRe
 import { aiStudioDailyReportSchema } from '../../../shared/validation';
 import { ReportWordFields, reportWordsWithinLimits } from '../common/ReportWordFields';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { ApiError, errorMessage } from '../../lib/api/client';
+import { ApiError } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { confirmAction, toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -67,7 +68,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
     const t = window.setTimeout(() => {
       aiStudioApi.dailyReportPreview(date, selected)
         .then(p => { if (mine === seq.current) { setPreview(p); setPreviewError(''); } })
-        .catch(err => { if (mine === seq.current) setPreviewError(errorMessage(err)); })
+        .catch(err => { if (mine === seq.current) setPreviewError(userMessage(err)); })
         .finally(() => { if (mine === seq.current) setPreviewLoading(false); });
     }, 250);
     return () => window.clearTimeout(t);
@@ -94,7 +95,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       setSelected(r.work?.map(w => w.taskId) ?? []);
       setText(extraOf(r));
       setError('');
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
   };
 
   const save = async (submit: boolean) => {
@@ -133,7 +134,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
     } catch (err) {
       // the tasks changed while the report was open: show the fresh work and let the person confirm again (what they typed is kept)
       if (err instanceof ApiError && /updated while you were preparing/i.test(err.message)) setPreviewVersion(v => v + 1);
-      setError(errorMessage(err));
+      setError(userMessage(err));
       setSaving(null);
     }
   };

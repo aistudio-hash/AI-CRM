@@ -3,7 +3,7 @@ import { GitPullRequest } from 'lucide-react';
 import type { AiStudioReviewRound, AiStudioTaskReviews } from '../../../shared/contracts';
 import { aiStudioReviewDecisionSchema, aiStudioReviewSubmitSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -68,7 +68,7 @@ const SubmitForm: React.FC<{ reviews: AiStudioTaskReviews; onCancel: () => void;
       const v = await aiStudioApi.submitReview(reviews.taskId, parsed.data);
       toast.success('The work is submitted for code review.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <form className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3" data-testid="review-submit-form" onSubmit={e => { e.preventDefault(); void save(); }}>
@@ -123,7 +123,7 @@ const DecideForm: React.FC<{ reviews: AiStudioTaskReviews; round: AiStudioReview
       const v = await aiStudioApi.decideReview(round.id, parsed.data);
       toast.success(decision === 'APPROVED' ? `Round ${round.round} approved.` : `Round ${round.round}: ${DECISION_LABEL[decision].toLowerCase()}.`);
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <div className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/40 p-3" data-testid="review-decide-form">
@@ -149,7 +149,7 @@ export const TaskReview: React.FC<{ taskId: string; version: number | null; onCh
     let live = true;
     aiStudioApi.taskReviews(taskId).then(
       x => { if (live) { setReviews(isReviews(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
-      err => { if (live) setError(errorMessage(err)); });
+      err => { if (live) setError(userMessage(err)); });
     return () => { live = false; };
   }, [taskId, readOnly]);
   // read again when the task changes (a move elsewhere in the window)

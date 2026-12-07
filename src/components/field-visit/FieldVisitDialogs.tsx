@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, MapPin } from 'lucide-react';
 import { LEAD_VISIT_STATUS_LABELS, type LeadVisit, type LeadVisitPhoto, type LeadVisitStatus } from '../../../shared/contracts';
 import { FIELD_VISIT_PHOTO_MAX_BYTES, fieldVisitCompleteSchema, fieldVisitScheduleSchema } from '../../../shared/validation';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { looksLike } from '../../lib/checklistUpload';
 import { uploadToTicket } from '../../lib/uploadToTicket';
@@ -96,7 +96,7 @@ export const ScheduleVisitDialog: React.FC<{ lead: VisitLead; visit?: LeadVisit;
     try {
       onSaved(visit ? await fieldVisitApi.update(visit.id, body as Parameters<typeof fieldVisitApi.update>[1]) : await fieldVisitApi.schedule({ leadId: lead.leadId, ...body, clientRequestId: requestId.current } as Parameters<typeof fieldVisitApi.schedule>[0]));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       guard.current = false;
       setBusy(false);
     }
@@ -168,7 +168,7 @@ export const StartVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void;
       }
       onSaved(await fieldVisitApi.start(visit.id, body));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       setPhase('ask');
       guard.current = false;
       setBusy(false);
@@ -242,7 +242,7 @@ export const VisitPhotos: React.FC<{ visit: LeadVisit }> = ({ visit }) => {
       if (tab) { tab.opener = null; tab.location.href = url; } else window.location.assign(url);
     } catch (err) {
       tab?.close();
-      setProblem(errorMessage(err));
+      setProblem(userMessage(err));
     }
   };
   return (
@@ -280,7 +280,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
       await fieldVisitApi.recordLocation(visit.id, { latitude: location.lat, longitude: location.lng, accuracyMeters: location.accuracyMeters });
       setLocated(true);
     } catch (err) {
-      setProofError(errorMessage(err));
+      setProofError(userMessage(err));
     } finally {
       setProofBusy(null);
     }
@@ -304,7 +304,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
       id = null;
       setPhotos(p => [...p, done]);
     } catch (err) {
-      setProofError(errorMessage(err));
+      setProofError(userMessage(err));
       if (id) void fieldVisitApi.photoAbort(id).catch(() => undefined);
     } finally {
       setProofBusy(null);
@@ -344,7 +344,7 @@ export const CompleteVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => vo
     try {
       onSaved(await fieldVisitApi.complete(visit.id, parsed.data as Parameters<typeof fieldVisitApi.complete>[1]));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       guard.current = false;
       setBusy(false);
     }
@@ -432,7 +432,7 @@ export const CancelVisitDialog: React.FC<{ visit: LeadVisit; onClose: () => void
     try {
       onSaved(await fieldVisitApi.cancel(visit.id, reason.trim() || null));
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       guard.current = false;
       setBusy(false);
     }
@@ -476,7 +476,7 @@ export const VisitHistoryDialog: React.FC<{ lead: Pick<VisitLead, 'leadId' | 'na
   const [error, setError] = useState<string | null>(null);
   const load = () => {
     setError(null);
-    fieldVisitApi.list({ scope: 'ALL', leadId: lead.leadId, pageSize: 100 }).then(d => setItems(d.items), err => setError(errorMessage(err)));
+    fieldVisitApi.list({ scope: 'ALL', leadId: lead.leadId, pageSize: 100 }).then(d => setItems(d.items), err => setError(userMessage(err)));
   };
   useEffect(load, [lead.leadId]);
   return (

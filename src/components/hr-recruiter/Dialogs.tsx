@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { RecruiterInterview } from '../../../shared/contracts';
 import { CALL_OUTCOMES, INTERVIEW_MODES, INTERVIEW_ROUNDS, INTERVIEW_RESULTS, REJECTION_CATEGORIES, recruiterCallSchema, recruiterDecisionSchema, recruiterInterviewSchema } from '../../../shared/validation';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, ErrorBanner, inputCls, selectCls } from '../team-member/pipeline/shared';
 import { CALL_OUTCOME_LABEL, CATEGORY_LABEL, Field, MODE_LABEL, Modal, RESULT_LABEL, ROUND_LABEL, localToIso, useLoad } from './ui';
@@ -23,7 +23,7 @@ function useSubmit(onDone: () => void) {
   const run = async (fn: () => Promise<unknown>) => {
     if (saving) return; // a double click sends once
     setSaving(true); setError(null);
-    try { await fn(); onDone(); } catch (e) { setError(errorMessage(e)); setSaving(false); }
+    try { await fn(); onDone(); } catch (e) { setError(userMessage(e)); setSaving(false); }
   };
   return { saving, error, setError, run };
 }

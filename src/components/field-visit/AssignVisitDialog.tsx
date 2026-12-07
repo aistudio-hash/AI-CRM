@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { VISIT_PRIORITIES, type SalesVisitAssignee, type VisitPriority } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { Dialog, ErrorBanner, Field, Spinner, btn, inputCls } from '../team-member/pipeline/shared';
 import { confirmAction } from '../feedback/AppFeedback';
@@ -22,7 +22,7 @@ export const AssignVisitDialog: React.FC<{ lead: { id: string; name: string }; o
   const guard = useRef(false);
 
   useEffect(() => {
-    fieldVisitApi.assignees().then(setPeople, err => setError(errorMessage(err)));
+    fieldVisitApi.assignees().then(setPeople, err => setError(userMessage(err)));
   }, []);
 
   const run = async (job: () => Promise<string>) => {
@@ -33,7 +33,7 @@ export const AssignVisitDialog: React.FC<{ lead: { id: string; name: string }; o
     try {
       onDone(await job());
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
       guard.current = false;
       setBusy(false);
     }

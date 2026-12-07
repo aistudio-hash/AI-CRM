@@ -6,7 +6,7 @@ import {
   type AiStudioReportStatus,
   type AiStudioTaskStatus
 } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * Small pieces of the AI Studio dashboards. They sit on the CRM's own cards, tiles, buttons and fields (tasks/head/headParts and the pipeline's
@@ -103,7 +103,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: React.DependencyList): 
     setError('');
     loader.current().then(
       d => { if (mine === seq.current) { setData(d); setLoading(false); } },
-      e => { if (mine === seq.current) { setError(errorMessage(e)); setLoading(false); } }
+      e => { if (mine === seq.current) { setError(userMessage(e)); setLoading(false); } }
     );
   }, []);
   // eslint-disable-next-line react-hooks/exhaustive-deps

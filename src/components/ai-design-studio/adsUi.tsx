@@ -3,7 +3,7 @@ import { Plus, X } from 'lucide-react';
 import type { AdsContext, AdsLink, AdsPerson } from '../../../shared/contracts';
 import { ADS_ASSIGNMENT_STATUS_LABELS, ADS_ISSUE_STATUS_LABELS, ADS_NOTICE_STATUS_LABELS, ADS_PRIORITY_LABELS, ADS_REPORT_STATUS_LABELS } from '../../../shared/contracts';
 import { aiDesignStudioApi } from '../../lib/api/aiDesignStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { ADS_CHANGED_EVENT } from './adsEvents';
 
 // The AI Design Studio pages use the same building blocks as the Department Head / Team Lead dashboards (headParts): one look for the CRM.
@@ -45,7 +45,7 @@ export function useAdsData<T>(load: () => Promise<T>, deps: React.DependencyList
     setLoading(true);
     loadRef.current().then(
       d => { if (live) { setData(d); setError(null); setLoading(false); } },
-      e => { if (live) { setError(errorMessage(e)); setLoading(false); } }
+      e => { if (live) { setError(userMessage(e)); setLoading(false); } }
     );
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -57,7 +57,9 @@ export function useAdsData<T>(load: () => Promise<T>, deps: React.DependencyList
   return { data, loading, error, reload };
 }
 
-export { aiDesignStudioApi, errorMessage };
+export { aiDesignStudioApi };
+/** Message for a failed action: readable API messages kept, technical detail hidden. */
+export const errorMessage = (e: unknown) => userMessage(e);
 
 // ---------------------------------------------------------------------------------------------------- small pieces
 export const ErrorLine: React.FC<{ message: string | null; onRetry?: () => void }> = ({ message, onRetry }) =>
@@ -65,14 +67,6 @@ export const ErrorLine: React.FC<{ message: string | null; onRetry?: () => void 
     <div role="alert" className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start justify-between gap-3">
       <span>{message}</span>
       {onRetry && <button type="button" onClick={onRetry} className="font-semibold underline shrink-0">Retry</button>}
-    </div>
-  ) : null;
-
-export const Flash: React.FC<{ text: string | null; onClose?: () => void }> = ({ text, onClose }) =>
-  text ? (
-    <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-start justify-between gap-3">
-      <span>{text}</span>
-      {onClose && <button type="button" onClick={onClose} aria-label="Dismiss" className="shrink-0"><X className="w-4 h-4" /></button>}
     </div>
   ) : null;
 

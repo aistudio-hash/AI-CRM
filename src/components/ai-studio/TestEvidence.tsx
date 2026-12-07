@@ -2,7 +2,7 @@ import React, { createContext, useContext, useRef, useState } from 'react';
 import { ExternalLink, FileText, Loader2, Paperclip } from 'lucide-react';
 import type { AiStudioTaskEvidence } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { looksLike } from '../../lib/checklistUpload';
 import { uploadToTicket } from '../../lib/uploadToTicket';
 import { EVIDENCE_ACCEPT, evidenceMime, evidenceOf, evidenceProblem, sizeText } from './evidenceText';
@@ -44,7 +44,7 @@ export const RunEvidence: React.FC<{ runId: string }> = ({ runId }) => {
       id = null;
       reload();
     } catch (e) {
-      setError(errorMessage(e));
+      setError(userMessage(e));
       if (id) void aiStudioApi.abortEvidence(id).catch(() => undefined);
     } finally {
       setBusy(false);
@@ -57,7 +57,7 @@ export const RunEvidence: React.FC<{ runId: string }> = ({ runId }) => {
       const r = await aiStudioApi.evidenceUrl(fileId, 'view');
       window.open(r.url, '_blank', 'noopener,noreferrer');
     } catch (e) {
-      setError(errorMessage(e));
+      setError(userMessage(e));
     } finally {
       setOpening('');
     }

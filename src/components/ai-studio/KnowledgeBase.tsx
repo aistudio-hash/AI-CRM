@@ -3,7 +3,7 @@ import { BookOpen, ExternalLink, Lightbulb, Plus, Search } from 'lucide-react';
 import type { AiStudioKbLink, AiStudioLearning, AiStudioLearningSummary, AiStudioPage, AiStudioProject, AiStudioTaskDetail } from '../../../shared/contracts';
 import { AI_STUDIO_KB_CATEGORIES, AI_STUDIO_KB_CATEGORY_LABELS, aiStudioKbLinkSchema, aiStudioLearningSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { confirmAction, toast } from '../../lib/feedback/feedbackStore';
 import { PageTitle } from '../layout/shell';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
@@ -63,7 +63,7 @@ function usePaged<T>(load: (offset: number) => Promise<AiStudioPage<T> | null>, 
       setPage(p);
       setItems(prev => (offset === 0 ? (p?.items ?? []) : [...prev, ...(p?.items ?? [])]));
       setLoading(false);
-    }, e => { setError(errorMessage(e)); setLoading(false); });
+    }, e => { setError(userMessage(e)); setLoading(false); });
   };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => run(0), [...deps, nonce]);
@@ -97,7 +97,7 @@ const LinksTab: React.FC = () => {
   const [editing, setEditing] = useState<AiStudioKbLink | 'new' | null>(null);
   const archive = async (l: AiStudioKbLink) => {
     if (!await confirmAction({ title: `Remove "${l.title}"?`, description: 'It is kept, but no longer listed in the knowledge base.', confirmLabel: 'Remove', variant: 'destructive' })) return;
-    try { await aiStudioApi.kbArchive(l.id); toast.success('Link removed'); list.reload(); } catch (e) { toast.error(errorMessage(e)); }
+    try { await aiStudioApi.kbArchive(l.id); toast.success('Link removed'); list.reload(); } catch (e) { toast.error(userMessage(e)); }
   };
   if (list.page === null) return <p className="text-sm text-slate-500" data-testid="kb-off">The knowledge base is not switched on yet.</p>;
   return (
@@ -178,7 +178,7 @@ const LinkDialog: React.FC<{ link: AiStudioKbLink | null; onClose: () => void; o
       if (link) await aiStudioApi.kbChange(link.id, parsed.data); else await aiStudioApi.kbAdd(parsed.data);
       toast.success(link ? 'Link changed' : 'Link added');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <Dialog title={link ? 'Change the link' : 'Add a link'} description="A link to a document, not a copy of it: the document stays where it is." onClose={onClose}>
@@ -273,7 +273,7 @@ const LearningDialog: React.FC<{ id: string; onClose: () => void; onChanged: () 
   const l = load.data;
   const archive = async () => {
     if (!l || !await confirmAction({ title: `Remove "${l.title}"?`, description: 'It is kept, but no longer listed.', confirmLabel: 'Remove', variant: 'destructive' })) return;
-    try { await aiStudioApi.learningArchive(l.id); toast.success('Learning removed'); onChanged(); } catch (e) { toast.error(errorMessage(e)); }
+    try { await aiStudioApi.learningArchive(l.id); toast.success('Learning removed'); onChanged(); } catch (e) { toast.error(userMessage(e)); }
   };
   if (editing && l) return <LearningFormDialog learning={l} onClose={() => setEditing(false)} onSaved={onChanged} />;
   return (
@@ -324,7 +324,7 @@ export const LearningFormDialog: React.FC<{ learning?: AiStudioLearning; task?: 
       if (learning) await aiStudioApi.learningChange(learning.id, parsed.data); else await aiStudioApi.learningAdd(parsed.data);
       toast.success(learning ? 'Learning changed' : 'Learning saved');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   const onTask = Boolean(f.taskId);
   return (

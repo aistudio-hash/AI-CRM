@@ -9,6 +9,7 @@ import type {
 } from '../../../shared/contracts';
 import { btn, Card, Dialog, ErrorBanner, Field, inputCls, Pager, Pill, selectCls, Spinner, type Tone } from '../team-member/pipeline/shared';
 import { HrPageHeader, hrBtn } from './hrUi';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Training. Structured three-day programs: Day 1 Initial Training, Day 2 Practical Training, Day 3 Final Training and
@@ -16,7 +17,7 @@ import { HrPageHeader, hrBtn } from './hrUi';
  * topics and tasks done, the assessment and the feedback, one report per day. A day counts as complete only when the employee attended AND
  * something was recorded: the calendar completes nothing. Every enrollment stays as history. All figures are read from the database.
  */
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 const STATUS: Record<TrainingStatus, { label: string; tone: Tone }> = {
   NOT_STARTED: { label: 'Not started', tone: 'slate' },
   IN_PROGRESS: { label: 'In progress', tone: 'indigo' },

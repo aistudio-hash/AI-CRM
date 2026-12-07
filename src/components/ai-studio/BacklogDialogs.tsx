@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AI_STUDIO_PRIORITIES, type AiStudioAssignees } from '../../../shared/contracts';
 import { AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS, aiStudioBacklogAddSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -31,7 +31,7 @@ export const AddBacklogDialog: React.FC<{ projectId: string; projectName: string
       const added = await aiStudioApi.addBacklog(projectId, parsed.data);
       toast.success(`${added.taskKey ?? added.title} is in the backlog.`);
       onAdded();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <Dialog title={`Add to the backlog · ${projectName}`} description="Nobody has it until a Team Lead gives it to someone. Nobody is told yet." onClose={onClose}>
@@ -87,7 +87,7 @@ export const AssignBacklogDialog: React.FC<{ projectId: string; card: BacklogIte
       const t = await aiStudioApi.assignBacklog(card.id, assigneeId, card.version ?? undefined);
       toast.success(`${card.taskKey ?? card.title} is given to ${t.assigneeName ?? 'them'}.`);
       onAssigned();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <Dialog title={`Give ${card.taskKey ?? card.title}`} description="It leaves the backlog as an assigned task; the person is told, as of a new task." onClose={onClose}>

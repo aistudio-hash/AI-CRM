@@ -3,7 +3,7 @@ import { Flag } from 'lucide-react';
 import type { AiStudioTaskPlan } from '../../../shared/contracts';
 import { aiStudioTaskPlanSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { fieldCls } from '../tasks/head/headParts';
 import { MILESTONE_STATUS_LABEL, SPRINT_STATUS_LABEL } from './planText';
@@ -36,7 +36,7 @@ export const TaskPlan: React.FC<{ taskId: string; onChanged?: () => void; readOn
       setPlan(await aiStudioApi.setTaskPlan(taskId, parsed.data));
       toast.success('The plan is saved.');
       onChanged?.();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   // a milestone or sprint the task is in stays a choice even when it no longer is open
   const milestones = plan.milestone && !plan.milestones.some(m => m.id === plan.milestone?.id) ? [{ ...plan.milestone }, ...plan.milestones] : plan.milestones;

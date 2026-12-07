@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { UserCheck, UserPlus } from 'lucide-react';
 import type { AiStudioPerson } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { PageTitle } from '../layout/shell';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { StaffManagementPanel } from '../common/StaffManagementPanel';
 import { Avatar, Card, Tabs, fieldCls, ghostBtn, primaryBtn } from '../tasks/head/headParts';
 import { notifyAiStudioChanged, useAiStudioChanged } from './aiStudioEvents';
 import { TableWrap, dateText, tdCls, thCls, useLoad } from './ui';
+import { toast } from '../feedback/AppFeedback';
 
 
 type AssignFilter = 'all' | 'unassigned' | 'assigned';
@@ -33,7 +34,7 @@ const AssignLeadDialog: React.FC<{ members: AiStudioPerson[]; leads: AiStudioPer
       const lead = leads.find(l => l.id === leadId)?.fullName ?? 'the Team Lead';
       notifyAiStudioChanged();
       onDone(r.assigned === 0 ? `Nothing changed: they already report to ${lead}.` : `${r.assigned} Team Member${r.assigned === 1 ? '' : 's'} assigned to ${lead}. They now appear in the Team Lead's dashboard.`);
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <Dialog title="Assign Team Lead" description={`${members.length} Team Member${members.length === 1 ? '' : 's'} selected: ${members.slice(0, 4).map(m => m.fullName).join(', ')}${members.length > 4 ? ` and ${members.length - 4} more` : ''}`} onClose={onClose} persistent={saving}>
@@ -61,7 +62,6 @@ const MembersList: React.FC<{ people: AiStudioPerson[]; leads: AiStudioPerson[];
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [assigning, setAssigning] = useState(false);
-  const [notice, setNotice] = useState('');
   const members = people.filter(p => p.role === 'TEAM_MEMBER');
   const unassigned = members.filter(m => !m.leadId);
   const shown = members.filter(m => (filter === 'all' || (filter === 'unassigned') === !m.leadId) && (!search.trim() || `${m.fullName} ${m.email}`.toLowerCase().includes(search.trim().toLowerCase())));
@@ -83,12 +83,11 @@ const MembersList: React.FC<{ people: AiStudioPerson[]; leads: AiStudioPerson[];
             {unassigned.length} Team Member{unassigned.length === 1 ? ' is' : 's are'} not assigned to a Team Lead yet. Their daily reports go straight to you until one is assigned.
           </p>
         )}
-        {notice && <p role="status" className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-sm text-emerald-800">{notice}</p>}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Tabs<AssignFilter> label="Assignment filter" value={filter} options={[{ id: 'all', label: 'All', count: members.length }, { id: 'unassigned', label: 'Not Assigned to Team Lead', count: unassigned.length }, { id: 'assigned', label: 'Assigned to Team Lead', count: members.length - unassigned.length }]} onChange={setFilter} />
           <div className="flex items-center gap-2">
             <input aria-label="Search Team Members" placeholder="Search name or e-mail" className={`${fieldCls} !w-56`} value={search} onChange={e => setSearch(e.target.value)} />
-            <button type="button" className={primaryBtn} disabled={chosen.length === 0} onClick={() => { setNotice(''); setAssigning(true); }}>
+            <button type="button" className={primaryBtn} disabled={chosen.length === 0} onClick={() => { setAssigning(true); }}>
               <UserCheck className="w-4 h-4" aria-hidden="true" /> Assign Team Lead{chosen.length ? ` (${chosen.length})` : ''}
             </button>
           </div>
@@ -125,7 +124,7 @@ const MembersList: React.FC<{ people: AiStudioPerson[]; leads: AiStudioPerson[];
           </table>
         </TableWrap>
       )}
-      {assigning && <AssignLeadDialog members={chosen} leads={leads} onClose={() => setAssigning(false)} onDone={message => { setAssigning(false); setSelected(new Set()); setNotice(message); onChanged(); }} />}
+      {assigning && <AssignLeadDialog members={chosen} leads={leads} onClose={() => setAssigning(false)} onDone={message => { setAssigning(false); setSelected(new Set()); toast.success(message); onChanged(); }} />}
     </Card>
   );
 };

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { RecruiterFilterOptions, RecruiterPerson, RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus } from '../../../shared/contracts';
 import { VACANCY_EMPLOYMENT_TYPES, VACANCY_STATUSES, VACANCY_WORK_MODES, recruiterVacancySaveSchema, type RecruiterVacancySaveInput } from '../../../shared/validation';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, ErrorBanner, inputCls, selectCls } from '../team-member/pipeline/shared';
 import { Field, Modal, VACANCY_LABEL, fmtDate } from './ui';
@@ -13,7 +13,7 @@ export const AssignDialog: React.FC<{ vacancy: RecruiterVacancy; people: Recruit
   const [error, setError] = useState<string | null>(null);
   const save = async () => {
     setSaving(true); setError(null);
-    try { await recruiterApi.assignVacancy(vacancy.id, who || null); onDone(); } catch (e) { setError(errorMessage(e)); setSaving(false); }
+    try { await recruiterApi.assignVacancy(vacancy.id, who || null); onDone(); } catch (e) { setError(userMessage(e)); setSaving(false); }
   };
   return (
     <Modal title={`Allocate: ${vacancy.title}`} onClose={onClose}>
@@ -39,7 +39,7 @@ export const StatusDialog: React.FC<{ vacancy: RecruiterVacancyDetail; leadershi
   const save = async () => {
     if (!status) return;
     setSaving(true); setError(null);
-    try { await recruiterApi.vacancyStatus(vacancy.id, status, note); onDone(); } catch (e) { setError(errorMessage(e)); setSaving(false); }
+    try { await recruiterApi.vacancyStatus(vacancy.id, status, note); onDone(); } catch (e) { setError(userMessage(e)); setSaving(false); }
   };
   return (
     <Modal title={`Vacancy status: ${vacancy.title}`} onClose={onClose}>
@@ -84,7 +84,7 @@ export const VacancyForm: React.FC<{ vacancy?: RecruiterVacancyDetail; departmen
     try {
       const saved = editing ? await recruiterApi.updateVacancy(vacancy.id, parsed.data) : await recruiterApi.createVacancy(parsed.data);
       onSaved(saved);
-    } catch (e) { setError(errorMessage(e)); setSaving(null); }
+    } catch (e) { setError(userMessage(e)); setSaving(null); }
   };
   const area = `${inputCls} min-h-20`;
   return (

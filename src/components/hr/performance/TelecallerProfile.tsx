@@ -5,6 +5,7 @@ import { telecallerPerformanceApi } from '../../../lib/api/endpoints';
 import { confirmAction, promptInput, toast } from '../../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, Pill, selectCls, Spinner, type Tone } from '../../team-member/pipeline/shared';
 import { fmtDate, fmtDateTime, StatCard } from '../reviews/reviewUi';
+import { userMessage } from '../../../lib/feedback/errors';
 
 /** Shared labels of the Telecaller performance screens (docs/hr-dashboard-upgrade.md, Phase 3). */
 export const CATEGORY: Record<string, [string, Tone]> = {
@@ -24,7 +25,7 @@ export const ReviewPill: React.FC<{ value: string }> = ({ value }) => {
 };
 export const pctText = (v: number | null | undefined) => (v === null || v === undefined ? '–' : `${Math.round(Number(v) * 10) / 10}%`);
 export const talkText = (s: number | null | undefined) => (s === null || s === undefined ? '–' : `${Math.floor(s / 60)}m ${String(s % 60).padStart(2, '0')}s`);
-export const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+export const errText = (e: unknown, f: string) => userMessage(e, f);
 const OUTCOME_LABEL = Object.fromEntries(TC_OUTCOMES.map(o => [o.value, o.label]));
 
 /** HR's meeting report (and the improvement plan when that is the outcome). */

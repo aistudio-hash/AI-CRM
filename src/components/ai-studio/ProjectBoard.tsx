@@ -3,7 +3,7 @@ import { GripVertical } from 'lucide-react';
 import { AI_STUDIO_PRIORITIES, type AiStudioBoard, type AiStudioBoardCard, type AiStudioBoardColumn, type AiStudioBoardColumnKey, type AiStudioNextStage } from '../../../shared/contracts';
 import { AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -160,7 +160,7 @@ export const ProjectBoard: React.FC<{ projectId: string; onClose?: () => void }>
       setAsking(null);
     } catch (err) {
       // a stale board (someone else moved it) or a move no longer allowed: say so and show the board as it is now
-      const message = errorMessage(err);
+      const message = userMessage(err);
       if (asking) setError(message); else toast.error(message);
     } finally {
       setBusy('');

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import type { AiStudioComplexity, AiStudioTaskDetail } from '../../../shared/contracts';
 import { AI_STUDIO_COMPLEXITIES, AI_STUDIO_TASK_TYPES, AI_STUDIO_TASK_TYPE_LABELS, aiStudioTaskDetailsSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
 import { TECH_TEXT, taskFieldsFrom, taskFieldsPayload, type TaskFieldsDraft } from './taskFieldsDraft';
@@ -127,7 +127,7 @@ export const TaskDetailsForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () 
     try {
       await aiStudioApi.saveTaskDetails(task.id, parsed.data);
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-4" data-testid="task-details-form">

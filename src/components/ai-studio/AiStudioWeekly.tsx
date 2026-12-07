@@ -3,7 +3,7 @@ import { CheckCircle2, RotateCcw, Save, Send } from 'lucide-react';
 import type { AiStudioWeeklyReport, AiStudioWeeklyStats, AiStudioWeeklyStatus } from '../../../shared/contracts';
 import { aiStudioWeeklySaveSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, ghostBtn, fieldCls, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -109,7 +109,7 @@ export const LeadWeeklyReport: React.FC = () => {
       await aiStudioApi.weeklySave(body as Parameters<typeof aiStudioApi.weeklySave>[0]);
       toast.success(submit ? 'Weekly report submitted to the Super Admin.' : 'Weekly report saved as a draft.');
       reload();
-    } catch (e) { toast.error(errorMessage(e)); } finally { setBusy(''); }
+    } catch (e) { toast.error(userMessage(e)); } finally { setBusy(''); }
   };
   const field = (k: keyof typeof form, label: string, required = false) => (
     <Field label={label} required={required} htmlFor={`weekly-${k}`} error={errors[k]}>
@@ -176,7 +176,7 @@ const ReviewDialog: React.FC<{ id: string; onClose: () => void; onDone: () => vo
       await aiStudioApi.weeklyReview(id, decision, comment.trim() || undefined);
       toast.success(decision === 'ACKNOWLEDGE' ? 'Weekly report acknowledged.' : 'Weekly report returned to the Team Lead.');
       onDone();
-    } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
+    } catch (e) { setProblem(userMessage(e)); } finally { setBusy(false); }
   };
   return (
     <Dialog title={r ? `${r.team} · ${weekLabel(r.weekStart)}` : 'Weekly report'} description={r ? `By ${r.leadName ?? '-'}` : undefined} onClose={onClose} wide>

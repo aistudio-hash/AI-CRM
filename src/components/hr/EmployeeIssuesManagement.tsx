@@ -12,13 +12,14 @@ import { MessageFiles } from '../tickets/TicketFiles';
 import { issueFileTransport } from '../issues/issueFiles';
 import { takePendingHrCase } from '../issues/issueEvents';
 import { CaseTimeline, dayEndExclusiveIso, dayStartIso, Detail, EmployeeBlock, IssueStatusPill, PriorityPill, Stat, shortWhen, whenLabel } from '../issues/caseUi';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Employee Issues. Every issue raised by a Team Member, Team Lead or Department Head, in every department. The figures,
  * the filters, the search and the pages all come from the database; only HR staff (and the Super Admin) reach it, the API and the database
  * refuse everyone else. Loaded when the page opens and after each change; nothing polls.
  */
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 const PAGE_SIZES = [10, 20, 50];
 const SORTS: [string, string][] = [['NEWEST', 'Newest first'], ['OLDEST', 'Oldest first'], ['PRIORITY', 'Priority (urgent first)'], ['STATUS', 'Status'], ['DEPARTMENT', 'Department'], ['EMPLOYEE', 'Employee']];
 const ROUTINGS: [string, string][] = [['', 'With HR or escalated'], ['WITH_HR', 'With HR'], ['ESCALATED_TO_DEVELOPERS', 'Escalated to Developer Team']];

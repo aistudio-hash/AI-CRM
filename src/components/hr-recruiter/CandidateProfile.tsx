@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { FileText } from 'lucide-react';
 import type { RecruiterApplicationDetail, RecruiterContext, RecruiterInterview } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { recruiterApi } from '../../lib/api/recruiter';
 import { btn, Card, ErrorBanner, Spinner, inputCls } from '../team-member/pipeline/shared';
 import { CallDialog, CorrectionDialog, DecisionDialog, HoldDialog, InterviewDialog, InterviewResultDialog, InviteDialog } from './Dialogs';
@@ -38,11 +38,11 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
   const act = async (fn: () => Promise<unknown>) => {
     if (busy) return;
     setBusy(true); setActionError(null);
-    try { await fn(); done(); } catch (e) { setActionError(errorMessage(e)); } finally { setBusy(false); }
+    try { await fn(); done(); } catch (e) { setActionError(userMessage(e)); } finally { setBusy(false); }
   };
   const openResume = async (fileId: string) => {
     setActionError(null);
-    try { window.open((await recruiterApi.resumeUrl(fileId)).url, '_blank', 'noopener,noreferrer'); } catch (e) { setActionError(errorMessage(e)); }
+    try { window.open((await recruiterApi.resumeUrl(fileId)).url, '_blank', 'noopener,noreferrer'); } catch (e) { setActionError(userMessage(e)); }
   };
 
   if (loading && !d) return <Spinner />;

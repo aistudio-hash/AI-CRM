@@ -6,6 +6,8 @@ import { fmtDay } from '../../lib/support';
 import type { HrProbationCycle } from '../../../shared/contracts';
 import { btn, Card, ErrorBanner, inputCls, Pill, Spinner } from '../team-member/pipeline/shared';
 import { HrPageHeader } from './hrUi';
+import { toast } from '../feedback/AppFeedback';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Probation Confirmations. The approval step of the six-month confirmation: HR (the HR lead, or the department's own HR), the
@@ -16,7 +18,7 @@ import { HrPageHeader } from './hrUi';
  * overdue when the end date has passed) with the e-mail's status and a Retry button. A retry reuses the same e-mail, so nobody gets it twice.
  * The birthday / anniversary / reminder e-mails still run on the server by themselves every morning at 9:00 AM India time.
  */
-const errText = (e: unknown, fallback: string) => (e instanceof ApiError || e instanceof Error ? e.message : fallback);
+const errText = (e: unknown, fallback: string) => userMessage(e, fallback);
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
 // servers without migration 20270223000100 send no `overdue`: derive it the same way
 const isOverdue = (c: HrProbationCycle) => c.overdue ?? ((c.status === 'PENDING' || c.status === 'CONFIRMING') && c.daysLeft < 0);
@@ -34,7 +36,6 @@ function outcomeOf(c: HrProbationCycle): { ok: boolean; text: string } {
 export const ProbationConfirmations: React.FC = () => {
   const [cycles, setCycles] = useState<HrProbationCycle[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [filter, setFilter] = useState<'all' | 'overdue'>('all');
 
@@ -48,11 +49,10 @@ export const ProbationConfirmations: React.FC = () => {
   const act: Act = async (key, fn, done) => {
     setBusy(key);
     setError(null);
-    setNotice(null);
     try {
       const result = await fn();
       const msg = typeof done === 'function' ? done(result) : { ok: true, text: done };
-      if (msg.ok) setNotice(msg.text); else setError(msg.text);
+      if (msg.ok) toast.success(msg.text); else setError(msg.text);
       await load();
       return true;
     } catch (e) {
@@ -88,7 +88,6 @@ export const ProbationConfirmations: React.FC = () => {
         </div>
       )}
       {error && <ErrorBanner message={error} onRetry={() => { setError(null); void load(); }} />}
-      {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs flex items-center gap-2"><CheckCircle2 className="w-4 h-4" /> {notice}</div>}
       {cycles && cycles.length > 0 && (
         <div className="flex gap-2" role="group" aria-label="Show">
           <button type="button" className={filter === 'all' ? btn.primary : btn.secondary} aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>All ({cycles.length})</button>

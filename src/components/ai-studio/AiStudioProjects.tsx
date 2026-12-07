@@ -4,7 +4,7 @@ import { AI_STUDIO_PRIORITIES, AI_STUDIO_PROJECT_STATUSES, type AiStudioPerson, 
 import { aiStudioProjectDetailsSchema, aiStudioProjectSchema, type AiStudioProjectDetailsInput } from '../../../shared/validation';
 import { isoToIstInput, istInputToIso } from '../../lib/aiStudioDeadline';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { PageTitle } from '../layout/shell';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, Tabs, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -20,6 +20,7 @@ import { ProjectBoard } from './ProjectBoard';
 import { ProjectReleases } from './ProjectReleases';
 import { notifyAiStudioChanged, useAiStudioChanged, usePendingAiStudio } from './aiStudioEvents';
 import { PRIORITY_LABELS, PROJECT_STATUS_LABELS, ProgressBar, ProjectStatusBadge, useLoad } from './ui';
+import { toast } from '../feedback/AppFeedback';
 
 /** The projects the person works on, as cards: the people on each and how many tasks are done. */
 export const ProjectCards: React.FC<{
@@ -62,7 +63,6 @@ export const ProjectCards: React.FC<{
  */
 export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: () => void }> = ({ role, onOpenTasks }) => {
   const [assigning, setAssigning] = useState(false);
-  const [assigned, setAssigned] = useState(false);
   const [version, setVersion] = useState(0);
   const [planFor, setPlanFor] = useState('');
   const [boardFor, setBoardFor] = useState('');
@@ -80,12 +80,6 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
       />
       {projects.error && <ErrorBanner message={projects.error} onRetry={projects.reload} />}
       {projects.loading && !projects.data && <Spinner label="Loading your projects…" />}
-      {assigned && (
-        <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800 flex flex-wrap items-center gap-3">
-          The task was assigned. It is in My Tasks, Team Tasks.
-          {onOpenTasks && <button type="button" className={ghostBtn} onClick={onOpenTasks}>Open My Tasks</button>}
-        </div>
-      )}
       {projects.data && (list.length === 0
         ? <Card className="p-8 text-center text-sm text-slate-500">You are not on a project yet. Your {role === 'LEAD' ? 'Department Head' : 'Team Lead'} adds you to one.</Card>
         : <ProjectCards projects={list} planFor={planFor} onPlan={id => setPlanFor(planFor === id ? '' : id)}
@@ -96,7 +90,7 @@ export const MemberProjects: React.FC<{ role: 'LEAD' | 'MEMBER'; onOpenTasks?: (
       {releasesFor && list.some(p => p.id === releasesFor) && <ProjectReleases key={releasesFor} projectId={releasesFor} onClose={() => setReleasesFor('')} />}
       <WorkloadCard />
       {onOpenTasks && list.length > 0 && <button type="button" className={primaryBtn} onClick={onOpenTasks}>Open My Tasks</button>}
-      {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); setAssigned(true); setVersion(v => v + 1); }} />}
+      {assigning && <AssignTaskDialog role="LEAD" projects={list} people={people.data ?? []} onClose={() => setAssigning(false)} onDone={() => { setAssigning(false); toast.success('The task was assigned. It is in My Tasks, Team Tasks.', onOpenTasks ? { action: { label: 'Open My Tasks', onClick: onOpenTasks } } : undefined); setVersion(v => v + 1); }} />}
     </div>
   );
 };
@@ -160,7 +154,7 @@ export const ProjectDialog: React.FC<{ project?: AiStudioProject; people?: AiStu
       if (detailsBody) await aiStudioApi.saveProjectDetails(saved.id, detailsBody);
       notifyAiStudioChanged();
       onSaved(saved);
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <Dialog title={project ? 'Edit project' : 'Add project'} onClose={onClose} persistent={saving}>
@@ -238,7 +232,7 @@ const PeopleDialog: React.FC<{ project: AiStudioProject; people: AiStudioPerson[
   const act = async (p: AiStudioPerson, assign: boolean) => {
     setBusy(p.id);
     setError('');
-    try { await aiStudioApi.assignProject(project.id, p.id, assign); notifyAiStudioChanged(); onChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(''); }
+    try { await aiStudioApi.assignProject(project.id, p.id, assign); notifyAiStudioChanged(); onChanged(); } catch (err) { setError(userMessage(err)); } finally { setBusy(''); }
   };
   const on = (p: AiStudioPerson) => p.projects.some(x => x.id === project.id);
   const section = (title: string, role: AiStudioPerson['role']) => (

@@ -3,7 +3,7 @@ import { FlaskConical } from 'lucide-react';
 import type { AiStudioTaskEvidence, AiStudioTaskTests, AiStudioTaskType, AiStudioTestCase, AiStudioTestRun, AiStudioTestTemplate } from '../../../shared/contracts';
 import { aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestRunSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -75,7 +75,7 @@ const RunForm: React.FC<{ tests: AiStudioTaskTests; testCase: AiStudioTestCase |
       const v = await aiStudioApi.recordTestRun(tests.taskId, parsed.data);
       toast.success(`Recorded: ${RESULT_LABEL[parsed.data.result].toLowerCase()}.`);
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const results = testCase ? RUN_RESULTS : RUN_RESULTS.filter(r => r !== 'NOT_APPLICABLE');
   return (
@@ -178,7 +178,7 @@ const CaseForm: React.FC<{ tests: AiStudioTaskTests; testCase?: AiStudioTestCase
       if (!v) return;
       toast.success(testCase ? 'The test case is saved.' : v.duplicate ? 'This case is already in the plan.' : 'The test case is added.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <form className="space-y-3 rounded-lg border border-slate-200 bg-slate-50/60 p-3" data-testid="test-case-form" onSubmit={e => { e.preventDefault(); void save(); }}>
@@ -220,7 +220,7 @@ const RemoveForm: React.FC<{ testCase: AiStudioTestCase; onCancel: () => void; o
       const v = await aiStudioApi.removeTestCase(testCase.id, reason.trim() || undefined);
       toast.success('The case left the plan. It stays readable below.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <div className="space-y-2 rounded-lg border border-rose-200 bg-rose-50/40 p-3" data-testid="test-remove-form">
@@ -296,7 +296,7 @@ const PlanTools: React.FC<{ tests: AiStudioTaskTests; taskType: AiStudioTaskType
       toast.success(v.added ? `${v.added} case${v.added === 1 ? '' : 's'} added.` : 'Every item of the template is already in the plan.');
       setTemplateId('');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setBusy(false); }
   };
   const fromCriteria = async () => {
     setBusy(true);
@@ -305,7 +305,7 @@ const PlanTools: React.FC<{ tests: AiStudioTaskTests; taskType: AiStudioTaskType
       const v = await aiStudioApi.testCasesFromCriteria(tests.taskId);
       toast.success(v.added ? `${v.added} case${v.added === 1 ? '' : 's'} added from the acceptance criteria.` : 'Every acceptance criterion is already a case.');
       onDone(v);
-    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setBusy(false); }
   };
   return (
     <div className="space-y-2">
@@ -340,7 +340,7 @@ export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | 
     let live = true;
     aiStudioApi.taskTests(taskId).then(
       x => { if (live) { setTests(isTests(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
-      err => { if (live) setError(errorMessage(err)); });
+      err => { if (live) setError(userMessage(err)); });
     return () => { live = false; };
   }, [taskId, readOnly]);
   // read again when the task changes (a move elsewhere in the window)

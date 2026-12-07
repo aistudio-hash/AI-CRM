@@ -6,8 +6,9 @@ import { adsReportReviewSchema, adsReportSchema } from '../../../shared/validati
 import { SideDrawer } from '../common/SideDrawer';
 import { ReportWordFields, reportWordsWithinLimits } from '../common/ReportWordFields';
 import { notifyAdsChanged, takePendingAds, useOpenAdsRequest } from './adsEvents';
+import { toast } from '../feedback/AppFeedback';
 import {
-  aiDesignStudioApi, Card, CardHead, ClientSelect, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, Flash, fmtDate, fmtDateTime, ghostBtn,
+  aiDesignStudioApi, Card, CardHead, ClientSelect, cleanLinks, DetailRow, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDate, fmtDateTime, ghostBtn,
   isHead, isLead, LinksField, LinksList, LoadingLine, primaryBtn, ReportStatusBadge, Tabs, textareaCls, Timeline, todayIso, useAdsData, useAdsSession
 } from './adsUi';
 
@@ -212,9 +213,8 @@ const ReviewPanel: React.FC<{ report: AdsReport; onDone: (text: string) => void 
 const ReportDrawer: React.FC<{ id: string; onClose: () => void }> = ({ id, onClose }) => {
   const { ctx } = useAdsSession();
   const { data, loading, error, reload } = useAdsData(() => aiDesignStudioApi.report(id), [id]);
-  const [flash, setFlash] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
-  const done = (text: string) => { setFlash(text); setEditing(false); reload(); };
+  const done = (text: string) => { toast.success(text); setEditing(false); reload(); };
   const canEdit = !!data && data.authorId === ctx.userId && data.status === 'RETURNED';
 
   return (
@@ -222,7 +222,6 @@ const ReportDrawer: React.FC<{ id: string; onClose: () => void }> = ({ id, onClo
       <div className="p-5 space-y-6">
         {loading && !data && <LoadingLine label="Loading report…" />}
         <ErrorLine message={error} onRetry={reload} />
-        <Flash text={flash} onClose={() => setFlash(null)} />
         {data && (
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -283,12 +282,10 @@ const SubmitCard: React.FC<{ onSaved: (text: string) => void }> = ({ onSaved }) 
 
 const MemberReports: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
   const [tab, setTab] = useState<'submit' | 'mine'>('submit');
-  const [flash, setFlash] = useState<string | null>(null);
   return (
     <div className="space-y-4">
       <Tabs label="Reports" value={tab} onChange={setTab} options={[{ id: 'submit', label: 'Submit report' }, { id: 'mine', label: 'My reports' }]} />
-      <Flash text={flash} onClose={() => setFlash(null)} />
-      {tab === 'submit' ? <SubmitCard onSaved={t => { setFlash(t); setTab('mine'); }} /> : <MyReportsList onOpen={onOpen} />}
+      {tab === 'submit' ? <SubmitCard onSaved={t => { toast.success(t); setTab('mine'); }} /> : <MyReportsList onOpen={onOpen} />}
     </div>
   );
 };
@@ -301,7 +298,6 @@ const STATUS_TABS = (extra?: { id: AdsReportStatus; count: number }): { id: 'ALL
 const LeadReports: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
   const { people } = useAdsSession();
   const [tab, setTab] = useState<'mine' | 'team'>('mine');
-  const [flash, setFlash] = useState<string | null>(null);
   const [status, setStatus] = useState<'ALL' | AdsReportStatus>('ALL');
   const [authorId, setAuthorId] = useState('');
   const waiting = useAdsData(() => aiDesignStudioApi.reports({ view: 'team', status: 'PENDING_TL' }), []);
@@ -309,10 +305,9 @@ const LeadReports: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => 
     <div className="space-y-4">
       <Tabs label="Reports" value={tab} onChange={setTab}
         options={[{ id: 'mine', label: 'My Reports' }, { id: 'team', label: 'Team Member Reports', count: waiting.data?.length || undefined }]} />
-      <Flash text={flash} onClose={() => setFlash(null)} />
       {tab === 'mine' ? (
         <>
-          <SubmitCard onSaved={setFlash} />
+          <SubmitCard onSaved={t => toast.success(t)} />
           <MyReportsList onOpen={onOpen} />
         </>
       ) : (

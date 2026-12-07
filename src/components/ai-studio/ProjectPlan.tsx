@@ -3,7 +3,7 @@ import { Flag, Pencil, Play, Plus, Square } from 'lucide-react';
 import type { AiStudioMilestone, AiStudioPlan, AiStudioPlanStats, AiStudioSprint } from '../../../shared/contracts';
 import { aiStudioMilestoneSchema, aiStudioSprintCloseSchema, aiStudioSprintSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -78,7 +78,7 @@ const MilestoneDialog: React.FC<{ plan: AiStudioPlan; milestone?: AiStudioMilest
       else await aiStudioApi.createMilestone(plan.projectId, parsed.data);
       toast.success(milestone ? 'The milestone is saved.' : 'The milestone is added.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const others = plan.milestones.filter(m => m.id !== milestone?.id && m.status !== 'CANCELLED');
   return (
@@ -129,7 +129,7 @@ const MilestoneStatusDialog: React.FC<{ milestone: AiStudioMilestone; status: 'D
       await aiStudioApi.setMilestoneStatus(milestone.id, { status, version: milestone.version, reason: reason.trim() || null });
       toast.success(status === 'DONE' ? 'The milestone is done.' : status === 'OPEN' ? 'The milestone is open again.' : 'The milestone is cancelled.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const title = status === 'DONE' ? 'Mark the milestone done' : status === 'OPEN' ? 'Reopen the milestone' : 'Cancel the milestone';
   return (
@@ -183,7 +183,7 @@ const SprintDialog: React.FC<{ plan: AiStudioPlan; sprint?: AiStudioSprint; onCl
       else await aiStudioApi.createSprint(plan.projectId, parsed.data);
       toast.success(sprint ? 'The sprint is saved.' : 'The sprint is added.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <Dialog title={closed ? 'Retrospective notes' : sprint ? 'Edit sprint' : 'Add sprint'} onClose={onClose} persistent={saving}>
@@ -230,7 +230,7 @@ const CloseSprintDialog: React.FC<{ plan: AiStudioPlan; sprint: AiStudioSprint; 
       await aiStudioApi.closeSprint(sprint.id, parsed.data);
       toast.success('The sprint is closed.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <Dialog title={`Close ${sprint.name}`} onClose={onClose} persistent={saving}>
@@ -272,7 +272,7 @@ export const ProjectPlan: React.FC<{ projectId: string; onClose?: () => void }> 
     setBusy(s.id);
     setError('');
     try { await aiStudioApi.startSprint(s.id, s.version); toast.success(`${s.name} is running.`); plan.reload(); }
-    catch (err) { setError(errorMessage(err)); } finally { setBusy(''); }
+    catch (err) { setError(userMessage(err)); } finally { setBusy(''); }
   };
   const can = !!data?.canPlan;
   return (

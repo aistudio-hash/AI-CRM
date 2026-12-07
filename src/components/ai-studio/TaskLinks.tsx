@@ -3,7 +3,7 @@ import { Link2, ListTree, Plus, X } from 'lucide-react';
 import { AI_STUDIO_PRIORITIES, type AiStudioAssignees, type AiStudioLinkKind, type AiStudioTaskBrief, type AiStudioTaskDetail } from '../../../shared/contracts';
 import { AI_STUDIO_LINK_KINDS, AI_STUDIO_LINK_LABELS, aiStudioSubtaskCreateSchema, aiStudioTaskLinkSchema, aiStudioTaskRefSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn } from '../tasks/head/headParts';
@@ -68,7 +68,7 @@ const ParentSection: React.FC<Props> = ({ task, onChanged, onOpenTask }) => {
       toast.success(parentId ? 'The task is now a subtask.' : 'The task is no longer a subtask.');
       setMoving(false); setRef('');
       onChanged();
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
     setBusy(false);
   };
   const submit = async (e: React.FormEvent) => {
@@ -81,7 +81,7 @@ const ParentSection: React.FC<Props> = ({ task, onChanged, onOpenTask }) => {
       if (!found) { setError('This CRM cannot look tasks up by their ID yet.'); setBusy(false); return; }
       setBusy(false);
       await setParent(found.id);
-    } catch (err) { setError(errorMessage(err)); setBusy(false); }
+    } catch (err) { setError(userMessage(err)); setBusy(false); }
   };
   return (
     <section className={sectionCls} aria-label="Parent task" data-testid="task-parent">
@@ -150,7 +150,7 @@ const SubtaskForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; on
       const made = await aiStudioApi.createSubtask(task.id, { ...body, dueDate: dueDate || undefined, taskType: task.taskType ?? undefined });
       toast.success(made.duplicate ? 'This subtask was already added.' : `Subtask added: ${made.title}`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
     setSaving(false);
   };
   return (
@@ -189,7 +189,7 @@ const LinksSection: React.FC<Props> = ({ task, onChanged, onOpenTask }) => {
   const unlink = async (id: string, label: string) => {
     setBusy(id);
     try { await aiStudioApi.unlinkTask(id); toast.success(`Link removed: ${label}`); onChanged(); }
-    catch (err) { toast.error(errorMessage(err)); }
+    catch (err) { toast.error(userMessage(err)); }
     setBusy('');
   };
   return (
@@ -242,7 +242,7 @@ const LinkForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; onDon
       const made = await aiStudioApi.linkTask(task.id, parsed.data);
       toast.success(made.duplicate ? 'These tasks were already linked.' : `Linked: ${AI_STUDIO_LINK_LABELS[made.kind].OUT} ${made.task.taskKey ?? made.task.title}`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
     setSaving(false);
   };
   return (

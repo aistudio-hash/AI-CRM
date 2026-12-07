@@ -3,7 +3,7 @@ import { Download, Eye, FileText, Loader2, Pencil, RefreshCw, Sparkles } from 'l
 import type { HrDocPrefill, HrDocRequest, HrDocument, OfferTemplate, OfferTemplateField } from '../../../../shared/contracts';
 import { checkOfferValues, OFFER_SOURCE_LABEL, offerStartingValues } from '../../../../shared/offerTemplates';
 import { hrDocumentsApi, offerTemplatesApi } from '../../../lib/api/endpoints';
-import { errorMessage } from '../../../lib/api/client';
+import { userMessage } from '../../../lib/feedback/errors';
 import type { Employee } from '../../../types/amuwaHq';
 import { ErrorBanner, inputCls, Spinner } from '../../team-member/pipeline/shared';
 import { HrEmptyState, HrSectionTitle, hrBtn, hrCard } from '../hrUi';
@@ -53,7 +53,7 @@ export const OfferLetterGenerator: React.FC<Props> = ({ employees, onToast }) =>
 
   const loadTemplates = useCallback(async () => {
     setListError(null);
-    try { setTemplates((await offerTemplatesApi.list()).templates.filter(t => t.active)); } catch (e) { setListError(errorMessage(e)); }
+    try { setTemplates((await offerTemplatesApi.list()).templates.filter(t => t.active)); } catch (e) { setListError(userMessage(e)); }
   }, []);
   useEffect(() => { void loadTemplates(); }, [loadTemplates]);
 
@@ -66,7 +66,7 @@ export const OfferLetterGenerator: React.FC<Props> = ({ employees, onToast }) =>
     if (!employeeKey) { setPrefill(null); return; }
     let live = true;
     setPrefillError(null);
-    hrDocumentsApi.prefill(employeeKey, 'OFFER').then(p => { if (live) setPrefill(p); }).catch(e => { if (live) { setPrefill(null); setPrefillError(errorMessage(e)); } });
+    hrDocumentsApi.prefill(employeeKey, 'OFFER').then(p => { if (live) setPrefill(p); }).catch(e => { if (live) { setPrefill(null); setPrefillError(userMessage(e)); } });
     return () => { live = false; };
   }, [employeeKey]);
 
@@ -102,7 +102,7 @@ export const OfferLetterGenerator: React.FC<Props> = ({ employees, onToast }) =>
       setPreviewing(true);
       hrDocumentsApi.preview(request)
         .then(p => { if (mine === previewSeq.current) { setPreviewUrl(u => { if (u) URL.revokeObjectURL(u); return pdfUrl(p.pdfBase64); }); setPreviewError(null); } })
-        .catch(e => { if (mine === previewSeq.current) setPreviewError(errorMessage(e)); })
+        .catch(e => { if (mine === previewSeq.current) setPreviewError(userMessage(e)); })
         .finally(() => { if (mine === previewSeq.current) setPreviewing(false); });
     }, 600);
     return () => clearTimeout(timer);
@@ -128,7 +128,7 @@ export const OfferLetterGenerator: React.FC<Props> = ({ employees, onToast }) =>
       loadHistory();
       return d;
     } catch (e) {
-      setSaveError(errorMessage(e));
+      setSaveError(userMessage(e));
       return null;
     } finally {
       setSaving(false);
@@ -140,7 +140,7 @@ export const OfferLetterGenerator: React.FC<Props> = ({ employees, onToast }) =>
       const a = document.createElement('a');
       a.href = d.url; a.download = d.fileName; a.rel = 'noopener';
       document.body.appendChild(a); a.click(); a.remove();
-    } catch (e) { setSaveError(errorMessage(e)); }
+    } catch (e) { setSaveError(userMessage(e)); }
   };
   const downloadCurrent = async () => {
     const d = current ?? (await generate());
@@ -296,7 +296,7 @@ export const SampleLink: React.FC<{ fileId: string; name: string; label?: string
       <button type="button" className="text-xs font-semibold text-blue-700 hover:underline disabled:opacity-50" disabled={busy} title={name}
         onClick={async () => {
           setBusy(true); setError(null);
-          try { const d = await offerTemplatesApi.fileUrl(fileId); window.open(d.url, '_blank', 'noopener'); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+          try { const d = await offerTemplatesApi.fileUrl(fileId); window.open(d.url, '_blank', 'noopener'); } catch (e) { setError(userMessage(e)); } finally { setBusy(false); }
         }}>
         {label}
       </button>

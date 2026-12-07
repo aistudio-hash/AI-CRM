@@ -10,7 +10,7 @@ import {
   type LeadVisit,
   type VisitPriority
 } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { listenToTables } from '../../lib/realtimeShared';
 import { visitTracker } from '../../services/fieldVisitTracking';
@@ -31,6 +31,7 @@ import {
   type VisitLead
 } from './FieldVisitDialogs';
 import { VisitTrackingPanel } from './VisitTrackingPanel';
+import { toast } from '../feedback/AppFeedback';
 
 /**
  * Field Visit, inside the Sales member's own dashboard (Sales Team Member, Telecaller, Business Associate): ten pages under one sidebar group.
@@ -142,7 +143,7 @@ function useLoad<T>(fetcher: () => Promise<T>, deps: unknown[], tick: number) {
     setError(null);
     fetcher().then(
       d => mine === seq.current && (setData(d), setLoading(false)),
-      err => mine === seq.current && (setError(errorMessage(err)), setLoading(false))
+      err => mine === seq.current && (setError(userMessage(err)), setLoading(false))
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
@@ -161,17 +162,10 @@ type DialogState =
 
 function useVisitDialogs() {
   const [dialog, setDialog] = useState<DialogState | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  const say = (text: string) => {
-    setNotice(text);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => setNotice(null), 4000);
-  };
+  const say = (text: string) => { toast.success(text); };
   const saved = (text: string) => (v?: LeadVisit) => {
     void v;
     setDialog(null);
@@ -191,7 +185,7 @@ function useVisitDialogs() {
       } else if (kind === 'edit') setDialog({ kind, visit, lead: lead ?? { leadId, name: visit.leadName, company: visit.company, address: visit.address } });
       else setDialog({ kind, visit });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       setBusy(false);
     }
@@ -205,11 +199,6 @@ function useVisitDialogs() {
 
   const element = (
     <>
-      {notice && (
-        <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium" data-testid="visit-notice">
-          {notice}
-        </div>
-      )}
       {error && <ErrorBanner message={error} />}
       {dialog?.kind === 'schedule' && <ScheduleVisitDialog lead={dialog.lead} onClose={() => setDialog(null)} onSaved={saved('The visit was scheduled.')} />}
       {dialog?.kind === 'edit' && <ScheduleVisitDialog lead={dialog.lead} visit={dialog.visit} onClose={() => setDialog(null)} onSaved={saved('The visit plan was updated.')} />}
@@ -436,7 +425,7 @@ const LeadsIAdded: React.FC<{ tick: number; onAdd: () => void }> = ({ tick, onAd
       if (tab) tab.location.href = url; else window.location.assign(url);
     } catch (err) {
       tab?.close();
-      setPhotoError(errorMessage(err));
+      setPhotoError(userMessage(err));
     }
   };
   return (

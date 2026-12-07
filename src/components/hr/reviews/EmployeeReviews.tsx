@@ -7,9 +7,10 @@ import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-membe
 import { HrPageHeader } from '../hrUi';
 import { configIssueText, daysText, fmtDate, openReview, OverallStatus, ReportStatus, StatCard } from './reviewUi';
 import { useLatestRequest } from '../../../lib/latestRequest';
+import { userMessage } from '../../../lib/feedback/errors';
 
 type Filters = Record<string, string | undefined>;
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 
 /**
  * HR dashboard > Employee Confirmations / Internship Reviews (docs/hr-dashboard-upgrade.md, Phases 1 and 4). Every card filters the list; a row opens

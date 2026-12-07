@@ -12,8 +12,9 @@ import { fmtDate, fmtDateTime, StatCard } from '../reviews/reviewUi';
 import { EmployeeReviews } from '../reviews/EmployeeReviews';
 import { useAuth } from '../../../context/AuthContext';
 import { useInternManagerAccess } from '../../../lib/internManagerAccess';
+import { userMessage } from '../../../lib/feedback/errors';
 
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 export const INTERN_CHANGED_EVENT = 'crm:intern-changed';
 const changed = () => window.dispatchEvent(new Event(INTERN_CHANGED_EVENT));
 

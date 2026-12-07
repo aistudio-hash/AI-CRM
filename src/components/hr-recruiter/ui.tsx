@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import type { RecruiterStage, VacancyStatus } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { Pill, type Tone } from '../team-member/pipeline/shared';
 
 /** The words and colours the recruiter workspace uses for the pipeline, vacancies, calls and interviews. */
@@ -58,7 +58,7 @@ export function useLoad<T>(load: () => Promise<T>, deps: React.DependencyList): 
     setLoading(true);
     fn().then(
       d => { if (id === run.current) { setData(d); setError(null); setLoading(false); } },
-      e => { if (id === run.current) { setError(errorMessage(e)); setLoading(false); } }
+      e => { if (id === run.current) { setError(userMessage(e)); setLoading(false); } }
     );
   }, [fn, tick]);
   return { data, error, loading, reload: () => setTick(t => t + 1) };

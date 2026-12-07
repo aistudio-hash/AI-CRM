@@ -10,8 +10,9 @@ import { openHrTab } from '../hrTabEvents';
 import { useAuth } from '../../../context/AuthContext';
 import { useInternManagerAccess } from '../../../lib/internManagerAccess';
 import { INTERN_CHANGED_EVENT } from './InternManagement';
+import { userMessage } from '../../../lib/feedback/errors';
 
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 const PAGE_SIZE = 50;
 
 /**

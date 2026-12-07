@@ -8,6 +8,7 @@ import { btn, Card, Dialog, ErrorBanner, Field, inputCls, Pager, selectCls, Spin
 import { HrPageHeader, hrBtn } from './hrUi';
 import { takePendingHrCase } from '../issues/issueEvents';
 import { CaseTimeline, dayLabel, Detail, EmployeeBlock, MeetingStatusPill, Stat, timeLabel, todayLocalIso, shortWhen, whenLabel } from '../issues/caseUi';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Meeting Requests. Every meeting an employee asked for through the Raise an Issue page, in every department. A request is
@@ -15,7 +16,7 @@ import { CaseTimeline, dayLabel, Detail, EmployeeBlock, MeetingStatusPill, Stat,
  * with a reason, reschedules or cancels with a reason, and marks it completed with the outcome. The employee sees the confirmed details and
  * HR's response (never the internal notes or the outcome). The figures, filters, search and pages come from the database.
  */
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 const TABS: [string, string][] = [['ALL', 'All Requests'], ['PENDING', 'Pending'], ['SCHEDULED', 'Approved / Scheduled'], ['COMPLETED', 'Completed'], ['DECLINED', 'Declined'], ['CANCELLED', 'Cancelled']];
 
 const ACTION_LABEL: Record<MeetingAction, string> = {

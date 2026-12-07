@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BarChart3, ShieldCheck } from 'lucide-react';
 import type { AiStudioHrAccess, AiStudioHrLeadReport, AiStudioHrMemberReport, AiStudioHrPerformance as Data, AiStudioHrTask } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { Card, Tabs, fieldCls, ghostBtn, primaryBtn } from '../tasks/head/headParts';
 import { ReportStatusBadge, TableWrap, dateText, dateTimeText, tdCls, thCls, todayIso, useLoad } from '../ai-studio/ui';
@@ -348,7 +348,7 @@ const AccessManager: React.FC<{ access: AiStudioHrAccess; onChanged: () => void 
   const [problem, setProblem] = useState('');
   const set = async (id: string, allowed: boolean) => {
     setBusy(true); setProblem('');
-    try { await aiStudioApi.setHrViewer(id, allowed); setPick(''); onChanged(); } catch (e) { setProblem(errorMessage(e)); } finally { setBusy(false); }
+    try { await aiStudioApi.setHrViewer(id, allowed); setPick(''); onChanged(); } catch (e) { setProblem(userMessage(e)); } finally { setBusy(false); }
   };
   const named = new Set(access.viewers.map(v => v.id));
   return (

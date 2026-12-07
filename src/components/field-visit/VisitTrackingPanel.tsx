@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { LocateFixed, MapPin, Square, WifiOff } from 'lucide-react';
 import type { LeadVisit, TrackingTrail } from '../../../shared/contracts';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { freshness, useVisitTracker, visitTracker } from '../../services/fieldVisitTracking';
 import { btn } from '../team-member/pipeline/shared';
@@ -26,7 +26,7 @@ export const VisitTrackingPanel: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
   useEffect(() => {
     if (!showHistory) return;
     let live = true;
-    fieldVisitApi.trackingTrail(visit.id).then(x => live && (setTrail(x), setTrailError(null)), err => live && setTrailError(errorMessage(err)));
+    fieldVisitApi.trackingTrail(visit.id).then(x => live && (setTrail(x), setTrailError(null)), err => live && setTrailError(userMessage(err)));
     return () => { live = false; };
   }, [showHistory, visit.id, t.lastSentAt]);
 

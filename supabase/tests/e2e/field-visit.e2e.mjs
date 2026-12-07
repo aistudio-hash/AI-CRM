@@ -87,7 +87,7 @@ const loginGeo = async (email, ready) => {
   await p.waitForSelector(ready, { timeout: 25000 }).catch(() => fail(`${email} did not reach the expected page (${ready})`));
   return p;
 };
-const notice = (p, msg) => p.getByTestId('visit-notice').filter({ hasText: msg }).waitFor({ timeout: 20000 }).catch(() => fail(`no confirmation "${msg}"`));
+const notice = (p, msg) => p.getByTestId('toast-success').filter({ hasText: msg }).waitFor({ timeout: 20000 }).catch(() => fail(`no confirmation "${msg}"`));
 const statIs = async (p, id, n) => !!(await until(async () => (await p.getByTestId(`stat-${id}`).innerText().catch(() => '')).trim() === String(n)));
 const rawStatus = async (who, method, path, body) => (await fetch(BASE + '/api/v1' + path, { method, headers: { authorization: `Bearer ${sign({ sub: who, role: 'authenticated' })}`, 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })).status;
 // the new menus (pull requests 1.1–1.3): a workspace in the side menu, its tabs above the page. Field visits holds Overview (with the old

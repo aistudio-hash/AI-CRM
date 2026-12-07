@@ -3,7 +3,7 @@ import { ClipboardCopy, Sparkles } from 'lucide-react';
 import type { AiStudioTaskDetail } from '../../../shared/contracts';
 import { aiStudioHandoverSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field } from '../team-member/pipeline/shared';
 import { fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -85,7 +85,7 @@ const HandoverFormView: React.FC<{ task: AiStudioTaskDetail; onCancel: () => voi
       setSaving(false);
       onDone();
       return;
-    } catch (err) { setError(errorMessage(err)); }
+    } catch (err) { setError(userMessage(err)); }
     setSaving(false);
   };
   return (

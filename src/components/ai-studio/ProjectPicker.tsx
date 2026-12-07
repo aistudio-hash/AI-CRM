@@ -3,7 +3,7 @@ import { X } from 'lucide-react';
 import type { AiStudioPerson, AiStudioProject } from '../../../shared/contracts';
 import { aiStudioProjectSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { notifyAiStudioChanged } from './aiStudioEvents';
 
 const ADD = '__add_project__';
@@ -46,7 +46,7 @@ export const ProjectPicker: React.FC<{
       const [p, people] = await Promise.all([aiStudioApi.projects(), needsLead ? aiStudioApi.people() : Promise.resolve([] as AiStudioPerson[])]);
       setProjects(p);
       setLeads(people.filter(x => x.role === 'TEAM_HEAD' && x.status === 'ACTIVE'));
-    } catch (err) { setError(errorMessage(err)); } finally { setLoading(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setLoading(false); }
   }, [needsLead]);
   useEffect(() => { void load(); }, [load]);
 
@@ -74,7 +74,7 @@ export const ProjectPicker: React.FC<{
       setAdding(false);
       setName('');
       setDescription('');
-    } catch (err) { setAddError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setAddError(userMessage(err)); } finally { setSaving(false); }
   };
   const nameOf = (id: string) => projects.find(p => p.id === id)?.name ?? 'Project';
 

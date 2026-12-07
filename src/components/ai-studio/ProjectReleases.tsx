@@ -3,7 +3,7 @@ import { Pencil, Plus, Rocket, X } from 'lucide-react';
 import { AI_STUDIO_RELEASE_ENVIRONMENTS, type AiStudioProjectReleases, type AiStudioRelease, type AiStudioReleaseEvent } from '../../../shared/contracts';
 import { aiStudioReleaseEventSchema, aiStudioReleaseSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -39,7 +39,7 @@ const ReleaseDialog: React.FC<{ data: AiStudioProjectReleases; release?: AiStudi
       else await aiStudioApi.createRelease(parsed.data);
       toast.success(release ? 'The release is saved.' : 'The release is added.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <Dialog title={release ? `Edit release ${release.version}` : 'New release'} onClose={onClose} persistent={saving}>
@@ -91,7 +91,7 @@ const EventDialog: React.FC<{ release: AiStudioRelease; event: AiStudioReleaseEv
       await aiStudioApi.recordRelease(release.id, parsed.data);
       toast.success(`Release ${release.version}: ${EVENT_BUTTON[event].toLowerCase()}.`);
       onSaved();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   const needsNote = eventNeedsNote(event);
   const effect = eventEffect(release, event);
@@ -137,7 +137,7 @@ const ReleaseCard: React.FC<{ data: AiStudioProjectReleases; release: AiStudioRe
       else await aiStudioApi.removeReleaseItem(r.id, { taskId, expectedVersion: r.rowVersion });
       setAdding('');
       onChanged();
-    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setBusy(false); }
   };
   return (
     <article className="space-y-2 rounded-lg border border-slate-200 p-3" data-testid="release" aria-label={`Release ${r.version}`}>

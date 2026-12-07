@@ -7,8 +7,9 @@ import {
 } from '../../../shared/contracts';
 import { adsNoticeCreateSchema } from '../../../shared/validation';
 import { notifyAdsChanged, takePendingAds, useOpenAdsRequest } from './adsEvents';
+import { toast } from '../feedback/AppFeedback';
 import {
-  aiDesignStudioApi, Card, CardHead, ClientSelect, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDateTime, Flash, ghostBtn, isMember, LoadingLine,
+  aiDesignStudioApi, Card, CardHead, ClientSelect, EmptyState, ErrorLine, errorMessage, fieldCls, FormField, fmtDateTime, ghostBtn, isMember, LoadingLine,
   NoticeStatusBadge, PriorityBadge, primaryBtn, Tabs, textareaCls, useAdsData, useAdsSession, ROLE_TITLE
 } from './adsUi';
 
@@ -40,7 +41,6 @@ export const AdsClientNotices: React.FC = () => {
   const [form, setForm] = useState<NoticeForm>(EMPTY_FORM);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState<string | null>(null);
-  const [flash, setFlash] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const [filterClient, setFilterClient] = useState('');
@@ -69,7 +69,6 @@ export const AdsClientNotices: React.FC = () => {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (busy.current) return;
-    setFlash(null);
     const parsed = adsNoticeCreateSchema.safeParse({ ...form, assignedTo: member ? undefined : form.assignedTo });
     if (!form.clientId) { setErrors({ ...(parsed.success ? {} : fieldErrors(parsed.error)), clientId: 'Choose a client.' }); setServerError(null); return; }
     if (!parsed.success) { setErrors(fieldErrors(parsed.error)); setServerError(null); return; }
@@ -80,7 +79,7 @@ export const AdsClientNotices: React.FC = () => {
     try {
       const created = await aiDesignStudioApi.createNotice(parsed.data);
       setForm({ ...EMPTY_FORM, clientId: form.clientId });
-      setFlash(`Notice "${created.title}" was published. The people working on ${created.clientName || 'the client'} have been notified.`);
+      toast.success(`Notice "${created.title}" was published. The people working on ${created.clientName || 'the client'} have been notified.`);
       reload();
       notifyAdsChanged();
     } catch (err) {
@@ -118,7 +117,6 @@ export const AdsClientNotices: React.FC = () => {
       <Card label="New notice">
         <CardHead title="New notice" hint="Choose one of your clients and say what changed." />
         <form onSubmit={submit} noValidate className="px-5 pb-5 space-y-4" aria-label="New client notice">
-          <Flash text={flash} onClose={() => setFlash(null)} />
           <ErrorLine message={serverError} />
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Client" htmlFor="ads-notice-client" required error={errors.clientId}>

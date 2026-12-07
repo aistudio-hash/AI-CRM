@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MapPin, RefreshCw } from 'lucide-react';
 import type { TrackingBoard, TrackingBoardItem, TrackingTrail } from '../../../shared/contracts';
-import { ApiError, errorMessage } from '../../lib/api/client';
+import { ApiError } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { listenToTables } from '../../lib/realtimeShared';
 import { freshness, type Freshness } from '../../services/fieldVisitTracking';
@@ -45,7 +46,7 @@ export const ActiveFieldVisits: React.FC<{ audience: 'manager' | 'hr' }> = ({ au
     } catch (err) {
       if (n !== seq.current) return;
       if (err instanceof ApiError && err.status === 403) setForbidden(true);
-      else setError(errorMessage(err));
+      else setError(userMessage(err));
     } finally {
       if (n === seq.current) setLoading(false);
     }
@@ -70,7 +71,7 @@ export const ActiveFieldVisits: React.FC<{ audience: 'manager' | 'hr' }> = ({ au
   useEffect(() => {
     if (!selected) { setTrail(null); return; }
     let live = true;
-    fieldVisitApi.trackingTrail(selected).then(t => live && (setTrail(t), setTrailError(null)), err => live && setTrailError(errorMessage(err)));
+    fieldVisitApi.trackingTrail(selected).then(t => live && (setTrail(t), setTrailError(null)), err => live && setTrailError(userMessage(err)));
     return () => { live = false; };
   }, [selected, rtTick]);
 

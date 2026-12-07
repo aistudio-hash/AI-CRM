@@ -4,7 +4,7 @@ import {
   type AiStudioScorecardPreview
 } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -80,7 +80,7 @@ const DraftForm: React.FC<{ draft: AiStudioScorecardPolicy; data: AiStudioScorec
       });
       toast.success('The draft is saved.');
       onSaved();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3" data-testid="scorecard-form">

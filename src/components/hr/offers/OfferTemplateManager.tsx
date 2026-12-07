@@ -4,7 +4,7 @@ import type { OfferLetterhead, OfferLetterheadOption, OfferTemplate, OfferTempla
 import { blocksToMarkup, markupToBlocks, OFFER_FIELD_KEY, OFFER_FIELD_SOURCES, OFFER_FIELD_TYPES, OFFER_MARKUP_HELP, OFFER_SOURCE_LABEL, offerTemplateProblems } from '../../../../shared/offerTemplates';
 import { OFFER_UPLOAD_MAX_BYTES, OFFER_UPLOAD_MIME } from '../../../../shared/validation';
 import { offerTemplatesApi } from '../../../lib/api/endpoints';
-import { errorMessage } from '../../../lib/api/client';
+import { userMessage } from '../../../lib/feedback/errors';
 import { ErrorBanner, inputCls, Spinner } from '../../team-member/pipeline/shared';
 import { HrEmptyState, HrSectionTitle, hrBtn, hrCard } from '../hrUi';
 import { SampleLink } from './OfferLetterGenerator';
@@ -91,7 +91,7 @@ export const OfferTemplateManager: React.FC<Props> = ({ onToast }) => {
 
   const load = useCallback(async () => {
     setError(null);
-    try { setList(await offerTemplatesApi.list()); } catch (e) { setError(errorMessage(e)); }
+    try { setList(await offerTemplatesApi.list()); } catch (e) { setError(userMessage(e)); }
   }, []);
   useEffect(() => { void load(); offerTemplatesApi.letterheads().then(setLetterheads).catch(() => setLetterheads([])); }, [load]);
 
@@ -200,7 +200,7 @@ const TemplateEditor: React.FC<{
       if (kind === 'SAMPLE') set({ sampleFile: f });
       else set({ letterheadFile: f, letterhead: { fileId: f.id } });
     } catch (e) {
-      setError(errorMessage(e));
+      setError(userMessage(e));
     } finally {
       setUploading(null);
     }
@@ -211,7 +211,7 @@ const TemplateEditor: React.FC<{
       const r = await offerTemplatesApi.preview({ designation: d.designation || 'Template', content, letterhead: d.letterhead });
       setPreview(p => { if (p.url) URL.revokeObjectURL(p.url); return { url: pdfUrl(r.pdfBase64), busy: false, error: null }; });
     } catch (e) {
-      setPreview(p => ({ ...p, busy: false, error: errorMessage(e) }));
+      setPreview(p => ({ ...p, busy: false, error: userMessage(e) }));
     }
   };
   const save = async () => {
@@ -223,7 +223,7 @@ const TemplateEditor: React.FC<{
       const t = isNew ? await offerTemplatesApi.create(body) : await offerTemplatesApi.save(d.templateId!, body);
       await onSaved(t, isNew);
     } catch (e) {
-      setError(errorMessage(e));
+      setError(userMessage(e));
     } finally {
       setSaving(false);
     }
@@ -237,7 +237,7 @@ const TemplateEditor: React.FC<{
         ...prev, letterhead: v.letterhead, letterheadFile: v.letterheadFile, sampleFile: v.sampleFile, dateLeft: v.content!.dateLine.left ?? '', dateRight: v.content!.dateLine.right,
         markup: blocksToMarkup(v.content!.blocks), fields: v.content!.fields.map(f => ({ ...f })), note: `Restored from version ${version}`
       }));
-    } catch (e) { setError(errorMessage(e)); }
+    } catch (e) { setError(userMessage(e)); }
   };
 
   return (

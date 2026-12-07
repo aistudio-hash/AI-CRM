@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import type { AiStudioCapacity, AiStudioCapacityPerson } from '../../../shared/contracts';
 import { aiStudioWorkloadSettingsSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, primaryBtn } from '../tasks/head/headParts';
@@ -71,7 +71,7 @@ export const WorkloadCard: React.FC = () => {
       await aiStudioApi.saveWorkloadSettings(parsed.data.hoursPerDay);
       toast.success('The hours of a working day are saved.');
       w.reload();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
 
   return (

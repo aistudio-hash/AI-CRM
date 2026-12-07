@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import type { AiStudioMyPerformance, AiStudioMyPerformanceRecord } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -44,7 +44,7 @@ const RecordCard: React.FC<{ rec: AiStudioMyPerformanceRecord; onAnswered: () =>
       await aiStudioApi.answerPerformance(rec.id, { decision, remarks: decision === 'CORRECTION_REQUESTED' ? remarks.trim() : null, version: rec.version });
       toast.success(decision === 'ACKNOWLEDGED' ? 'Acknowledged.' : 'Your reviewer was asked for a correction.');
       onAnswered();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <div data-testid="my-performance-record"><Card label={`Performance ${periodText(rec.periodStart, rec.periodEnd, dateText)}`} className="p-5 space-y-3">

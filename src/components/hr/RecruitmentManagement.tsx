@@ -11,6 +11,8 @@ import type {
 import { btn, Card, Dialog, ErrorBanner, Field, inputCls, Pager, Pill, selectCls, Spinner, type Tone } from '../team-member/pipeline/shared';
 import { HrPageHeader, hrBtn } from './hrUi';
 import { Paged } from '../common/Paged';
+import { toast } from '../feedback/AppFeedback';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * HR dashboard > Recruitment Management. Candidates live in the database (hr_candidates and its pending items, calls and history); the table
@@ -18,7 +20,7 @@ import { Paged } from '../common/Paged';
  * outstanding / the call side / where the confirmation stands), never one combined status. Only HR staff and the Super Admin reach it; the
  * database refuses everyone else. Loaded when the page opens and after each change; nothing polls.
  */
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '–');
 
 const CONFIRMATION: Record<RecruitmentConfirmation, { label: string; tone: Tone }> = {
@@ -316,7 +318,6 @@ const CandidateDialog: React.FC<{ id: string | 'new'; positions: RecruitmentPosi
   const [d, setD] = useState<RecruitmentDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState(() => ({ name: '', email: '', phone: '', position: positions.find(p => p.id && p.isOpen) ? posValue(positions.find(p => p.id && p.isOpen)!) : '', ownerKey: '', source: '', notes: '' }));
   const [act, setAct] = useState({ kind: 'INTERVIEW' as RecruitmentActionKind, title: '', dueDate: '', assigneeKey: '' });
   const [sched, setSched] = useState(toLocalInput(new Date(Date.now() + 86_400_000)));
@@ -338,10 +339,9 @@ const CandidateDialog: React.FC<{ id: string | 'new'; positions: RecruitmentPosi
   const run = async (key: string, fn: () => Promise<unknown>, done: string, reload = true) => {
     setBusy(key);
     setError(null);
-    setNotice(null);
     try {
       await fn();
-      setNotice(done);
+      toast.success(done);
       onChanged();
       if (reload) await load();
     } catch (e) {
@@ -362,7 +362,6 @@ const CandidateDialog: React.FC<{ id: string | 'new'; positions: RecruitmentPosi
   return (
     <Dialog title={isNew ? 'Add candidate' : d ? d.name : 'Candidate'} description={isNew ? 'Add the candidate and the position they applied for. Pending items, calls and confirmation are added after.' : d ? `${d.position} · ${d.email}` : undefined} onClose={onClose} wide>
       {error && <ErrorBanner message={error} />}
-      {notice && <div role="status" className="mb-3 p-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">{notice}</div>}
       {!isNew && !d && !error && <Spinner />}
       {(isNew || d) && (
         <div className="space-y-6">

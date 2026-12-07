@@ -4,8 +4,9 @@ import { hrReviewsApi } from '../../../lib/api/endpoints';
 import type { ReviewQueue } from '../../../../shared/hrUpgrade';
 import { btn, ErrorBanner, Spinner } from '../../team-member/pipeline/shared';
 import { daysText, fmtDate, hours, openReview, OverallStatus, ReportStatus, StatCard, typeLabel } from './reviewUi';
+import { userMessage } from '../../../lib/feedback/errors';
 
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 
 /**
  * Department Head and CEO dashboards > Internship Reviews (Phases 1 and 4): the reviews assigned to me, soonest first, with a short

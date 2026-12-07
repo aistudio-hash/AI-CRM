@@ -11,6 +11,7 @@ import { NotificationsPage } from '../notifications/NotificationsPage';
 import { Card, ErrorBanner, inputCls, Pill, Spinner } from '../team-member/pipeline/shared';
 import { HrPageHeader } from './hrUi';
 import { EmployeeReviews } from './reviews/EmployeeReviews';
+import { userMessage } from '../../lib/feedback/errors';
 
 /**
  * The dashboard of a department's own HR (designation Department HR, e.g. "HR (Digitree)"). It shows that one department only: every call below is
@@ -76,7 +77,7 @@ const DepartmentEmployees: React.FC<{ departmentName: string }> = ({ departmentN
   const [query, setQuery] = useState('');
   const load = useCallback(() => {
     setError(null);
-    fetchHrDirectory().then(setDir, e => setError(e instanceof Error ? e.message : 'Could not load the employees.'));
+    fetchHrDirectory().then(setDir, e => setError(userMessage(e, 'Could not load the employees.')));
   }, []);
   useEffect(() => { load(); }, [load]);
   const people = useMemo(() => {

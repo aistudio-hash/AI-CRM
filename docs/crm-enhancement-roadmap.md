@@ -1,6 +1,6 @@
 # CRM enhancement roadmap (six phases)
 
-Status: **Phase 0 complete and approved (D1–D9 as recommended). Phase 1 in progress: parts 1–2 of 4 done (core + Sales Department Head; Support, Accounts, Meta Verifier, Technical Consultant).**
+Status: **Phase 0 complete and approved (D1–D9 as recommended). Phase 1 in progress: parts 1–3 of 4 done (core + Sales Department Head; Support, Accounts, Meta Verifier, Technical Consultant; HR, HR Recruiter, AI Studio, AI Design Studio, Field Visit).**
 Branch of the audit: `claude/crm-enhancement-roadmap` (from `main` at `70fd7741`). Baseline on that commit: `npm run typecheck` and `npm run build` pass.
 There is no lint script in this repository (`package.json` has none), so "run linting" cannot be executed until one is added.
 
@@ -348,3 +348,17 @@ the destination with validation or request an exception; nothing is tracked outs
 * Timed and permanent green banners were removed.
 * The Dashboard Explorer preview clears toasts when a new demonstration starts, so a Reset leaves no old "… was added".
 * Tests run before the suite: `ui_accounts_finance` (28), `ui_payouts` (33), `ui_client_logins` (21), `ui_client_journey` (56): all pass.
+
+### Phase 1, part 3 (HR, HR Recruiter, AI Studio, AI Design Studio, Field Visit): what was done
+
+* **Errors:** every `errorMessage(err)` call and every local `errText` helper in `src/components/hr/**`, `hr-recruiter/`, `ai-studio/`,
+  `ai-design-studio/` and `field-visit/` now goes through `userMessage(err, fallback)`. The AI Design Studio's `errorMessage` (exported by
+  `adsUi.tsx` and used by its pages) is now a wrapper around `userMessage`. Form and dialog errors stay in the form.
+* **Success banners replaced by toasts:**
+  * HR: recruitment actions, probation confirmations (a confirmation that could not be completed stays an inline error), paid leave;
+  * AI Studio: people assigned to a Team Lead; "task assigned" (its "Open My Tasks" button is now the toast's action);
+  * AI Design Studio: assignment created / changed, issue raised / changed, client added, client notice published, report submitted /
+    changed. The `Flash` banner component was removed (no caller left);
+  * Field Visit: visit scheduled / updated / started / finished / cancelled (the 4-second banner `visit-notice`), lead assigned to a Telecaller
+    (`fv-queue-notice`). The field-visit end-to-end script now reads `toast-success`.
+* Unchanged on purpose: `ai-studio/DailyReportForm.tsx` still reads `err.message` to recognise a version conflict (not shown to the user).

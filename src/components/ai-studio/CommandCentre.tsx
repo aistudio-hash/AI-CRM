@@ -2,7 +2,7 @@ import React, { Suspense, useCallback, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AiStudioAttentionItem, AiStudioAttentionKind, AiStudioCommandCentre, AiStudioPerson, AiStudioProject } from '../../../shared/contracts';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, StatCard } from '../tasks/head/headParts';
 import { PageTitle } from '../layout/shell';
@@ -140,7 +140,7 @@ const AttentionRow: React.FC<{ kind: AiStudioAttentionKind; count: number; onPer
       if (!page) { setError('The command centre is not switched on yet.'); return; }
       setItems(prev => (offset === 0 ? page.items : [...(prev ?? []), ...page.items]));
       setNext(page.nextOffset);
-    } catch (err) { setError(errorMessage(err)); } finally { setBusy(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setBusy(false); }
   }, [kind]);
   const toggle = () => {
     const opening = !open;
@@ -202,7 +202,7 @@ const LookUp: React.FC<{ onOpen: (v: Viewing) => void }> = ({ onOpen }) => {
   const read = () => {
     if (lists) return;
     Promise.all([aiStudioApi.projects(), aiStudioApi.people()])
-      .then(([projects, people]) => setLists({ projects, people: people.filter(p => p.role === 'TEAM_HEAD' || p.role === 'TEAM_MEMBER') }), err => setError(errorMessage(err)));
+      .then(([projects, people]) => setLists({ projects, people: people.filter(p => p.role === 'TEAM_HEAD' || p.role === 'TEAM_MEMBER') }), err => setError(userMessage(err)));
   };
   return (
     <Card label="Projects and people">

@@ -7,8 +7,9 @@ import { hrReviewsApi } from '../../lib/api/reportPerformance';
 import { btn, ErrorBanner, Field, inputCls, selectCls } from '../team-member/pipeline/shared';
 import { dateLabel, pctLabel, Stat, timeLabel } from '../reports/reportUi';
 import { confirmAction } from '../feedback/AppFeedback';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 
 /** The measurable record of a person in the week (from the task records and the daily reports; HR cannot change any of it). */
 export const PersonFigures: React.FC<{ stats: PersonStats }> = ({ stats: s }) => (

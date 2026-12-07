@@ -12,7 +12,7 @@ import {
 } from '../../../shared/contracts';
 import { AI_STUDIO_BLOCKER_CATEGORY_LABELS, AI_STUDIO_LINK_LABELS, AI_STUDIO_TASK_PERSON_ROLE_LABELS, aiStudioTaskCreateFullSchema, aiStudioTaskCreateSchema, aiStudioTaskEditSchema, aiStudioTaskUpdateSchema } from '../../../shared/validation';
 import { aiStudioApi, type AiStudioTaskForm, type AiStudioTasksFilter } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { confirmTaskDeletion, countLine } from '../../lib/taskDeletion';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { Dialog, ErrorBanner, Field, Pager, Spinner } from '../team-member/pipeline/shared';
@@ -51,7 +51,7 @@ export function assignablePeople(people: AiStudioPerson[], projectId: string, ro
  */
 export async function deleteAiStudioTaskFromList(id: string): Promise<boolean> {
   let task: AiStudioTaskDetail;
-  try { task = await aiStudioApi.task(id); } catch (e) { toast.error(errorMessage(e)); return false; }
+  try { task = await aiStudioApi.task(id); } catch (e) { toast.error(userMessage(e)); return false; }
   if (!task.canDelete) { toast.error('This task can no longer be deleted.'); return false; }
   const done = await confirmTaskDeletion({
     title: task.title, assigneeName: task.assigneeName, status: TASK_STATUS_LABELS[task.status] ?? task.status, dueDate: task.dueDate ? dateText(task.dueDate) : null,
@@ -257,7 +257,7 @@ const UpdateForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; onD
     try {
       await aiStudioApi.updateTask(task.id, { status: parsed.data.status, progress: parsed.data.progress, note: parsed.data.note ?? undefined, attachments: parsed.data.attachments });
       onDone();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="rounded-2xl border border-slate-200 p-4 space-y-3" aria-label="Update progress">
@@ -307,7 +307,7 @@ const EditForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => void; onDon
     try {
       await aiStudioApi.editTask(task.id, { title: parsed.data.title, description: parsed.data.description ?? undefined, priority: parsed.data.priority, dueDate: parsed.data.dueDate ?? undefined });
       onDone();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="rounded-2xl border border-slate-200 p-4 space-y-3" aria-label="Edit task">
@@ -371,7 +371,7 @@ export const AssignTaskDialog: React.FC<{ role: AiStudioRole; projects: AiStudio
       if (created?.fieldsSaved === false && Object.keys(taskFieldsPayload(fields)).length) toast.warning('The task was assigned. Its type, estimate and details could not be saved yet: the database update for them has not been run.');
       notifyAiStudioChanged();
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <Dialog title="Assign a task" description="The person is notified at once." onClose={onClose} persistent={saving}>

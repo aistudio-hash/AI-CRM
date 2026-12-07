@@ -6,8 +6,9 @@ import { ApiError } from '../../lib/api/client';
 import { hrReviewsApi } from '../../lib/api/reportPerformance';
 import { btn, Card, Dialog, ErrorBanner, inputCls, Spinner } from '../team-member/pipeline/shared';
 import { timeLabel } from '../reports/reportUi';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
+const errText = (e: unknown) => userMessage(e);
 
 const DeptLine: React.FC<{ d: ConsolidatedDepartment; tone: 'good' | 'warn' }> = ({ d, tone }) => (
   <li className={`rounded-xl border px-3 py-2 text-sm ${tone === 'good' ? 'border-emerald-200 bg-emerald-50/50' : 'border-amber-200 bg-amber-50/50'}`}>

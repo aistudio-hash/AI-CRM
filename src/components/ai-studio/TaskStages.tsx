@@ -3,7 +3,7 @@ import { ArrowLeft, ArrowRight, Check, RotateCcw } from 'lucide-react';
 import type { AiStudioAssignees, AiStudioDevStage, AiStudioNextStage, AiStudioTaskDetail, AiStudioTypeRule } from '../../../shared/contracts';
 import { AI_STUDIO_DEV_STAGE_LABELS, AI_STUDIO_TASK_TYPE_LABELS, aiStudioTaskReassignSchema } from '../../../shared/validation';
 import { aiStudioApi } from '../../lib/api/aiStudio';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { toast } from '../../lib/feedback/feedbackStore';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, CardHead, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
@@ -68,7 +68,7 @@ export const StageActions: React.FC<{ task: AiStudioTaskDetail; onDone: () => vo
       setNote('');
       setRequestId(newRequestId());
       onDone();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(false); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(false); }
   };
   return (
     <div className="space-y-2" data-testid="stage-actions">
@@ -117,7 +117,7 @@ export const ReassignForm: React.FC<{ task: AiStudioTaskDetail; onCancel: () => 
       const done = await aiStudioApi.reassignTask(task.id, parsed.data);
       toast.success(`Reassigned to ${done.assigneeName}.`);
       onDone();
-    } catch (err) { setError(errorMessage(err)); setSaving(false); }
+    } catch (err) { setError(userMessage(err)); setSaving(false); }
   };
   return (
     <form onSubmit={submit} className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-4" data-testid="reassign-form">
@@ -156,7 +156,7 @@ export const TypeRulesCard: React.FC<{ canEdit: boolean }> = ({ canEdit }) => {
     try {
       await aiStudioApi.saveTypeRule(r.taskType, { [key]: !r[key] });
       rules.reload();
-    } catch (err) { setError(errorMessage(err)); } finally { setSaving(''); }
+    } catch (err) { setError(userMessage(err)); } finally { setSaving(''); }
   };
   const cols: { key: 'needsReview' | 'needsQa' | 'needsRelease' | 'needsApproval'; label: string }[] = [
     { key: 'needsReview', label: 'Code review' }, { key: 'needsQa', label: 'Testing' }, { key: 'needsRelease', label: 'Release' }, { key: 'needsApproval', label: 'Approver completes' }

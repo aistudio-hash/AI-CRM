@@ -12,8 +12,9 @@ import { confirmAction, toast } from '../feedback/AppFeedback';
 import { dismissToast } from '../../lib/feedback/feedbackStore';
 import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../team-member/pipeline/shared';
 import { HrPageHeader } from './hrUi';
+import { userMessage } from '../../lib/feedback/errors';
 
-const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
+const errText = (e: unknown, f: string) => userMessage(e, f);
 const hm = (min: number | null | undefined) => (min === null || min === undefined ? '–' : `${Math.floor(min / 60)}h ${String(min % 60).padStart(2, '0')}m`);
 const t = (iso: unknown) => (typeof iso === 'string' ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' }) : '–');
 const STORE = 'crm.attendanceStatement.filters';

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Camera, ChevronDown, Loader2, MapPin, RefreshCw, ScanText } from 'lucide-react';
 import { FIELD_VISIT_PHOTO_MAX_BYTES, fieldLeadQuickSchema, type FieldLeadQuickInput } from '../../../shared/validation';
-import { errorMessage } from '../../lib/api/client';
+import { userMessage } from '../../lib/feedback/errors';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { looksLike } from '../../lib/checklistUpload';
 import { uploadToTicket } from '../../lib/uploadToTicket';
@@ -83,7 +83,7 @@ export const QuickLeadForm: React.FC<{ onCancel: () => void; onSaved: () => void
       setErrors(e => ({ ...e, photoId: '' }));
       id = null;
     } catch (err) {
-      setPhotoError(errorMessage(err));
+      setPhotoError(userMessage(err));
       setPhoto(before);
       if (id) void fieldVisitApi.leadPhotoAbort(id).catch(() => undefined);
     }
@@ -157,7 +157,7 @@ export const QuickLeadForm: React.FC<{ onCancel: () => void; onSaved: () => void
       onSaved();
     } catch (err) {
       // the same request id is kept: sending again cannot make a second lead
-      setError(errorMessage(err));
+      setError(userMessage(err));
     } finally {
       guard.current = false;
       setBusy(false);
