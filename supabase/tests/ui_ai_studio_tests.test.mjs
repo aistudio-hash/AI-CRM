@@ -265,6 +265,24 @@ try {
     await mount('closed');
     check(await page.getByTestId('test-record').count() === 0 && await page.getByTestId('test-add').count() === 0
       && (await section.innerText()).includes('finished or cancelled'), `${label}: a finished task is read only`);
+    // ---- Phase 11: a cancelled task's window (readOnly) shows the tests and offers nothing
+    {
+      const acts = '[data-testid="test-add"], [data-testid="test-record"], [data-testid="test-record-task"], [data-testid="test-template"], [data-testid="test-from-criteria"], [data-testid="test-evidence-add"], [data-testid="task-tests"] button:text-is("Remove"), [data-testid="task-tests"] button:text-is("Edit")';
+      let offered = 0;
+      for (const m of ['assignee', 'qa']) {
+        mode = m;
+        await page.goto(base);
+        await page.evaluate(() => window.mountTests());
+        await page.getByTestId('task-tests').waitFor();
+        offered += await page.locator(acts).count();
+        await page.goto(base);
+        await page.evaluate(() => window.mountTests(true));
+        await page.getByTestId('task-tests').waitFor();
+        await page.waitForTimeout(200);
+        check(await page.locator(acts).count() === 0, `${label}: read only (${m}): the tests are shown, nothing is offered`, await page.locator(acts).evaluateAll(es => es.map(e => (e.getAttribute('data-testid') ?? '') + ':' + e.textContent.slice(0, 40))));
+      }
+      check(offered > 0, `${label}: (the same data offers something when the task is open)`);
+    }
     await mount('none');
     check(await page.getByTestId('task-tests').count() === 0, `${label}: before the migration nothing is shown`);
 
