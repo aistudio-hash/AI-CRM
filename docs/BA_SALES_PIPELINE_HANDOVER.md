@@ -57,6 +57,7 @@ research jobs, retry, pitch, research status, no daily limit). All checked as ap
 - A fresh run on QA client Zara's Fitness Studio took a UK account (@zarafitnessuk) as its Instagram: fixed on `claude/ba-research-instagram-city` (city must be named, else "possible profile, ask the client").
 - Google search by Playwright is **not possible**: Google showed its unusual-traffic CAPTCHA to the first logged-out headless search. Getting past it is forbidden (no CAPTCHA bypass, no stealth).
 - n8n "Client Growth Story Pages" gets richer data from paid Apify scrapers (Google Maps, Instagram past the login wall) and Claude with web search. The owner does not want to spend (7 Dec): no Apify, no paid LLM.
+- Fresh worker runs on 7 Dec (PC, with the city fix): Sabka Dentist got website, booking, WhatsApp, Instagram @sabkadentist (214K followers, 2,318 posts), Google listing link; competitors failed (map servers). P.C. Chandra: website checklist + 6 competitors, no Instagram or Google found. Cake of The Day: no website, Instagram only a possible match, no competitors. Texttures: website address dead, nothing else. No report has ratings, review text, products, prices or a written summary.
 - Not built yet: "research any business" (a BA cannot create a client; needs a table + migration). No Shejari or saree-shop client exists on staging.
 - n8n security: "Client Growth Story Pages" has the render server token hard-coded in its "Lead & Settings" node and it appeared in a session log on 7 Dec: the owner should rotate it and move it to an n8n credential.
 
