@@ -639,7 +639,12 @@ export const payoutController = {
 // Deleting a Task module task (Team Lead / Department Head / Operations Head; the database decides)
 export const workTasksController = {
   deletePreview: (async ctx => ok(await svc(ctx).workTasks.deletePreview(ctx.params.id))) as Handler,
-  remove: (async ctx => ok(await svc(ctx).workTasks.remove(ctx.params.id))) as Handler
+  remove: (async ctx => ok(await svc(ctx).workTasks.remove(ctx.params.id))) as Handler,
+  // Team Tasks management (20270416000100)
+  management: (async ctx => ok(await svc(ctx).workTasks.management(ctx.params.id))) as Handler,
+  addNote: (async ctx => ok(await svc(ctx).workTasks.addNote(ctx.params.id, ctx.req.body), 201)) as Handler,
+  reopen: (async ctx => ok(await svc(ctx).workTasks.reopen(ctx.params.id, ctx.req.body))) as Handler,
+  setDueDate: (async ctx => ok(await svc(ctx).workTasks.setDueDate(ctx.params.id, ctx.req.body))) as Handler
 };
 
 // Task daily reports (Team Member -> Team Lead) and performance approval (Team Member -> Team Lead -> Department Head)
