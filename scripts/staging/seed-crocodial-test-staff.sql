@@ -8,6 +8,8 @@
 --     (a domain that never receives mail; these accounts have no password and nobody signs in as them: they exist to be mapped to Crocodial users).
 --       Sales + Support: D Talk Corporation, Digitree Infotech, M Pillar Corporation, Wabastar, Wabastore, Whatsbox
 --       Both divisions:  International (a unified Sales-and-Support department: its staff sit in its General team; needs migration 20270401000100 to be mappable)
+--       AI Studio:       three Team Members in "AI Studio Team" (qa.crm.ai-studio.general.<n>@example.com), so testers can sign in to the AI Studio
+--                        member dashboard (they are for sign-in testing; AI Studio's real staff are not touched)
 --   * They are made through the CRM's own provisioning (auth.users with the provisioning claims), so each profile, team, division and department is the one
 --     the CRM would create. Nothing is changed for an existing user, team or department, and no lead, customer, payment or invoice is touched.
 --
@@ -64,7 +66,8 @@ begin
       ('wabastar', 'Wabastar', 'SALES'), ('wabastar', 'Wabastar', 'SUPPORT'),
       ('wabastore', 'Wabastore', 'SALES'), ('wabastore', 'Wabastore', 'SUPPORT'),
       ('whatsbox', 'Whatsbox', 'SALES'), ('whatsbox', 'Whatsbox', 'SUPPORT'),
-      ('international', 'International', 'GENERAL')) v(slug, dept_name, division) loop
+      ('international', 'International', 'GENERAL'),
+      ('ai-studio', 'AI Studio', 'GENERAL')) v(slug, dept_name, division) loop
     select id into v_dept from public.departments where slug = d.slug;
     if v_dept is null then
       raise notice 'skipped: no department with the slug % in this database', d.slug;
