@@ -659,3 +659,32 @@ API: `POST /ai-studio/tasks/:id/cancel` (`reason`, `expectedVersion`, `clientReq
 `expectedVersion`); `GET /ai-studio/tasks?status=CANCELLED`. Before the migration is run the screens offer no cancel and the two routes
 answer that it is not switched on yet. Tests: `supabase/tests/ai_studio_cancelled_tasks_test.sql`, `ai_studio_cancelled_tasks.test.ts`,
 `ui_ai_studio_cancel_task.test.mjs`, the "AI Studio Phase 8a" block of `api_integration.test.ts`.
+
+## The draft scorecard (AI Studio developer management, Phase 8b; migration 20270415002400)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §20 and the owner's decision D7 ("Stored as a draft; the current score keeps
+running until the Managing Director activates it").
+
+* **Nothing changes in performance**: performance records, their automatic score and their approval are as before. There is no approval or
+  switch-over in this phase.
+* **The policy**: in versions (`ai_studio_scorecard_policies`). Version 1 is the brief's weights as a draft: Delivery 25, Implementation quality 25,
+  Testing and reliability 20, Ownership 10, Team contribution 10, Documentation and reporting 10. Only the Managing Director changes the
+  draft: whole-number weights that add up to 100, the team contribution target per 30 days (default 8), a note; a change made on an old
+  revision is refused; every change is audited (`AI_STUDIO_SCORECARD_DRAFT_SAVED`).
+* **Side by side**: the *Scorecard (draft)* tab of the performance page (a Team Lead: their members; the Department Head and the Managing
+  Director: every Team Member or one Team Lead's). Per Team Member, for a period of up to 93 days (the last 30 by default): the current
+  automatic score, the draft's score, the difference, each category, and its evidence:
+  * Delivery: tasks completed in the period with a deadline, completed on or before it.
+  * Implementation quality: code reviews approved in the period, approved in the first round; tasks completed in the period, never reopened.
+  * Testing and reliability: QA approvals in the period, in the first round.
+  * Ownership: requested changes (code review or QA) in the period followed by a new round.
+  * Team contribution: reviews and QA decisions for others and other people's tasks worked on, against the target, at most 100.
+  * Documentation and reporting: the daily reports approved and the reporting consistency (the current score's own figures).
+* **Fairness**: a category without data is *No data*, left out and the others re-weighted, never counted as zero. Cancelled tasks are left
+  out. No activity tracking, commit counts or lines of code. The screen says the scores inform reviews and do not set pay or discipline.
+* **Not shown to Team Members** (their own approved records are D12, Phase 8c).
+
+API: `GET /ai-studio/scorecard`, `PATCH /ai-studio/scorecard/draft` (`weights`, `teamTarget`, `note`, `expectedRevision`), `GET
+/ai-studio/scorecard/preview?from&to&leadId`. Before the migration is run the tab says it is not switched on yet. Tests:
+`supabase/tests/ai_studio_scorecard_draft_test.sql`, `ai_studio_scorecard_draft.test.ts`, `ui_ai_studio_scorecard.test.mjs`, the "AI Studio
+Phase 8b" block of `api_integration.test.ts`.

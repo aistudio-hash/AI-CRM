@@ -17,6 +17,8 @@ import { lazyPage } from '../../lib/lazyPage';
 // (Phase 1b, AS-11) every page but the Overview is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
+// 20270415002400 (D7): the draft scorecard next to the performance records
+const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
@@ -111,7 +113,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       {page === 'reports' && <DepartmentReports key={key} role="ADMIN" />}
       {page === 'weekly' && <AdminWeeklyReports key={key} />}
       {page === 'performance' && (dept?.dbId
-        ? <PerformanceApprovals key={key} departmentId={dept.dbId} title="Performance" subtitle="AI Studio's Team Leads, and Team Members without a Team Lead, are decided here." />
+        ? <PerformanceWithScorecard key={key} role="ADMIN"><PerformanceApprovals departmentId={dept.dbId} title="Performance" subtitle="AI Studio's Team Leads, and Team Members without a Team Lead, are decided here." /></PerformanceWithScorecard>
         : <p role="status" className="p-8 text-sm text-slate-500">Loading the department…</p>)}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage onOpenItem={n => void openFromNotification(n)} />}

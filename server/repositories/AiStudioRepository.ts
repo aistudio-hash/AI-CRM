@@ -5,7 +5,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
-  AiStudioWorkSummaryPeriod
+  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -14,7 +14,7 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput,
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery,
-  AiStudioTaskCancelInput, AiStudioTaskRestoreInput } from '../../shared/validation.js';
+  AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioScorecardDraftInput, AiStudioScorecardPreviewQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -339,6 +339,26 @@ export class AiStudioRepository {
   // ---- the consolidated daily report (20270219000100): the database builds it from the task history and checks every id ----
   dailyReportOptions(date: string) { return this.rpc<AiStudioDailyReportOptions>('ai_studio_daily_report_options', { p_date: date }); }
   dailyReportPreview(date: string, taskIds: string[]) { return this.rpc<AiStudioDailyReportPreview>('ai_studio_daily_report_preview', { p_date: date, p_tasks: taskIds }); }
+  /** 20270415002400 (D7): the scorecard policies; null before that migration is run. */
+  async scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_policies');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioScorecardPolicies;
+  }
+  /** 20270415002400: the Managing Director changes the draft (the database decides). */
+  async saveScorecardDraft(i: AiStudioScorecardDraftInput): Promise<AiStudioScorecardPolicy> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_policy_save', {
+      p_weights: i.weights, p_team_target: i.teamTarget, p_note: i.note ?? null, p_expected_revision: i.expectedRevision ?? null
+    });
+    if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'The scorecard is not switched on yet. Ask the administrator to run the AI Studio scorecard migration.');
+    return unwrap({ data, error }) as AiStudioScorecardPolicy;
+  }
+  /** 20270415002400: the current score next to the draft's, per member in the reader's scope; null before that migration is run. */
+  async scorecardPreview(q: AiStudioScorecardPreviewQuery): Promise<AiStudioScorecardPreview | null> {
+    const { data, error } = await this.db.rpc('ai_studio_scorecard_preview', { p_from: q.from, p_to: q.to, p_lead: q.leadId ?? null, p_version: q.version ?? null });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioScorecardPreview;
+  }
   /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
     const { data, error } = await this.db.rpc('ai_studio_work_summary_period', { p_scope: q.scope, p_id: q.id ?? null, p_from: q.from, p_to: q.to });

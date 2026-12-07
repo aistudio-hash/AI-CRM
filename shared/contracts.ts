@@ -9774,3 +9774,30 @@ export interface AiStudioTaskCancelFields {
 }
 // eslint-disable-next-line @typescript-eslint/no-empty-interface
 export interface AiStudioTaskDetail extends AiStudioTaskCancelFields {}
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8b: the draft scorecard policy and its side-by-side preview (20270415002400, D7). Nothing here
+// changes a performance record or the current score.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_SCORECARD_KEYS = ['delivery', 'quality', 'testing', 'ownership', 'team', 'documentation'] as const;
+export type AiStudioScorecardKey = (typeof AI_STUDIO_SCORECARD_KEYS)[number];
+export type AiStudioScorecardWeights = Record<AiStudioScorecardKey, number>;
+export interface AiStudioScorecardCategory { key: AiStudioScorecardKey; label: string; counts: string }
+export interface AiStudioScorecardPolicy {
+  id: string; version: number; status: 'DRAFT' | 'APPROVED' | 'RETIRED'; weights: AiStudioScorecardWeights; rubric: { teamTargetPer30Days?: number };
+  note: string | null; revision: number; updatedAt: string; updatedByName: string | null; approvedAt: string | null; effectiveFrom: string | null;
+}
+export interface AiStudioScorecardPolicies { categories: AiStudioScorecardCategory[]; canEdit: boolean; policies: AiStudioScorecardPolicy[] }
+export interface AiStudioScorecardEvidence {
+  delivery: { onTime: number; completedWithDeadline: number };
+  quality: { firstRoundApprovals: number; codeApprovals: number; neverReopened: number; completed: number };
+  testing: { firstRoundQa: number; qaApprovals: number };
+  ownership: { followedUp: number; changesRequested: number };
+  team: { reviews: number; helpedTasks: number; target: number };
+  documentation: { approvalPct: number | null; consistencyPct: number | null; approved: number | null; submitted: number | null };
+}
+export interface AiStudioScorecardRow {
+  profileId: string; name: string; leadName: string | null; currentScore: number | null; draftScore: number | null;
+  values: Record<AiStudioScorecardKey, number | null>; evidence: AiStudioScorecardEvidence;
+}
+export interface AiStudioScorecardPreview { from: string; to: string; policy: AiStudioScorecardPolicy; categories: AiStudioScorecardCategory[]; people: AiStudioScorecardRow[] }

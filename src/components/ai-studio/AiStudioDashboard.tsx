@@ -21,6 +21,8 @@ import { AI_STUDIO_BASE, parseAiStudioPage, parseAiStudioRecord, type AiStudioPa
 // (Phase 1b) every page but the landing one (Home / Overview) is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
+// 20270415002400 (D7): the draft scorecard next to the performance records
+const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
 const AiStudioMyTasks = lazyPage(() => import('./AiStudioMyTasks'), 'AiStudioMyTasks');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const MemberProjects = lazyPage(() => import('./AiStudioProjects'), 'MemberProjects');
@@ -172,10 +174,10 @@ export const AiStudioDashboard: React.FC = () => {
       {page === 'daily-report' && (who === 'HEAD' ? <DepartmentReports key={key} role="HEAD" /> : <DailyReportsPage key={key} role={who} />)}
       {page === 'weekly-report' && who === 'LEAD' && <LeadWeeklyReport key={key} />}
       {page === 'performance' && who !== 'MEMBER' && (
-        <PerformanceApprovals title="Performance Management"
+        <PerformanceWithScorecard role={who}><PerformanceApprovals title="Performance Management"
           subtitle={who === 'LEAD'
             ? 'Your team members: their tasks and daily reports, your review of each report, and your evaluation of their performance.'
-            : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} />
+            : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} /></PerformanceWithScorecard>
       )}
       {page === 'raise-issue' && <IssuesRoute />}
       {page === 'chat' && <ChatRoute />}
