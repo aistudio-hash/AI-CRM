@@ -5336,3 +5336,236 @@ export const aiStudioCompletionDecisionSchema = z.object({
   }
 });
 export type AiStudioCompletionDecisionInput = z.infer<typeof aiStudioCompletionDecisionSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio Phase 6a (migration 20270415001700): release records (the database checks everything again)
+// ---------------------------------------------------------------------------
+/** POST /ai-studio/releases (create: projectId) and PATCH /ai-studio/releases/:id (change: expectedVersion) */
+export const aiStudioReleaseSchema = z.object({
+  projectId: uuidSchema.optional(),
+  version: z.string().trim().min(1, 'Enter the release version (up to 60 characters).').max(60, 'Enter the release version (up to 60 characters).'),
+  environment: z.enum(['DEVELOPMENT', 'TESTING', 'STAGING', 'PRODUCTION'], { errorMap: () => ({ message: 'Choose the environment: Development, Testing, Staging or Production.' }) }),
+  notes: z.string().trim().max(4000, 'The notes are at most 4000 characters.').optional(),
+  plannedDate: z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter the planned date as a date.')]).optional(),
+  responsibleId: z.union([z.literal(''), uuidSchema]).optional(),
+  knownLimitations: z.string().trim().max(2000, 'The known limitations are at most 2000 characters.').optional(),
+  rollbackReference: z.string().trim().max(500, 'The rollback reference is at most 500 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict();
+export type AiStudioReleaseInput = z.infer<typeof aiStudioReleaseSchema>;
+/** POST /ai-studio/releases/:id/items and .../items/remove */
+export const aiStudioReleaseItemSchema = z.object({
+  taskId: uuidSchema,
+  expectedVersion: z.coerce.number().int().min(1).optional()
+}).strict();
+export type AiStudioReleaseItemInput = z.infer<typeof aiStudioReleaseItemSchema>;
+/** POST /ai-studio/releases/:id/events: approved, attempted, succeeded, failed, verification pending, verified, rolled back */
+export const aiStudioReleaseEventSchema = z.object({
+  event: z.enum(['APPROVED', 'ATTEMPTED', 'SUCCEEDED', 'FAILED', 'VERIFICATION_PENDING', 'VERIFIED', 'ROLLED_BACK'],
+    { errorMap: () => ({ message: 'Choose what happened.' }) }),
+  note: z.string().trim().max(2000, 'The note is at most 2000 characters.').optional(),
+  deployedAt: z.string().datetime({ offset: true, message: 'Enter when it was deployed as a date and time.' }).optional(),
+  rollbackReference: z.string().trim().max(500, 'The rollback reference is at most 500 characters.').optional(),
+  expectedVersion: z.coerce.number().int().min(1).optional(),
+  clientRequestId: aiStudioRequestKey.optional()
+}).strict().superRefine((v, ctx) => {
+  if ((v.event === 'FAILED' || v.event === 'ROLLED_BACK') && (v.note ?? '').length < 5) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['note'], message: 'Say what happened (at least 5 characters).' });
+  }
+});
+export type AiStudioReleaseEventInput = z.infer<typeof aiStudioReleaseEventSchema>;
+
+// AI Studio Phase 7d (migration 20270415002200): work summaries for a period (read-only; the database decides who may read whose)
+/** GET /ai-studio/work-summaries?scope=PERSON|TEAM|PROJECT&id=&from=&to= : a person, a Team Lead's team or a project, at most 93 days */
+export const AI_STUDIO_SUMMARY_SCOPES = ['PERSON', 'TEAM', 'PROJECT'] as const;
+const summaryDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');
+export const aiStudioWorkSummaryQuerySchema = z.object({
+  scope: z.enum(AI_STUDIO_SUMMARY_SCOPES, { errorMap: () => ({ message: 'Choose a person, a team or a project.' }) }),
+  id: z.preprocess(v => (v === '' ? undefined : v), uuidSchema.optional()),
+  from: summaryDate,
+  to: summaryDate
+}).strict()
+  .refine(q => q.from <= q.to, { message: 'The period must start on or before its end.', path: ['to'] })
+  .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A summary covers at most 93 days.', path: ['to'] })
+  .refine(q => q.scope !== 'PROJECT' || !!q.id, { message: 'Choose the project.', path: ['id'] });
+export type AiStudioWorkSummaryQuery = z.infer<typeof aiStudioWorkSummaryQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8a: cancelling a task with a reason, and restoring it (20270415002300, D14). The database decides who may.
+// ---------------------------------------------------------------------------
+export const aiStudioTaskCancelSchema = z
+  .object({
+    reason: z.string().trim().min(3, 'Say why the task is cancelled (3 to 1000 characters).').max(1000, 'Say why the task is cancelled (3 to 1000 characters).'),
+    expectedVersion: z.coerce.number().int().min(1).optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioTaskCancelInput = z.infer<typeof aiStudioTaskCancelSchema>;
+export const aiStudioTaskRestoreSchema = z
+  .object({
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(1000, 'The note can have at most 1000 characters.').nullable().optional()),
+    expectedVersion: z.coerce.number().int().min(1).optional()
+  })
+  .strict();
+export type AiStudioTaskRestoreInput = z.infer<typeof aiStudioTaskRestoreSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8b: the draft scorecard policy (20270415002400, D7). Only the Managing Director changes it (the
+// database decides); the preview reads a period of at most 93 days.
+// ---------------------------------------------------------------------------
+const scorecardWeight = z.coerce.number({ invalid_type_error: 'Each weight is a whole number from 0 to 100.' })
+  .int('Each weight is a whole number from 0 to 100.').min(0, 'Each weight is a whole number from 0 to 100.').max(100, 'Each weight is a whole number from 0 to 100.');
+export const aiStudioScorecardDraftSchema = z
+  .object({
+    weights: z.object({ delivery: scorecardWeight, quality: scorecardWeight, testing: scorecardWeight, ownership: scorecardWeight, team: scorecardWeight, documentation: scorecardWeight }).strict(),
+    teamTarget: z.coerce.number().int('The team contribution target is 1 to 100 per 30 days.').min(1, 'The team contribution target is 1 to 100 per 30 days.').max(100, 'The team contribution target is 1 to 100 per 30 days.'),
+    note: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The note can have at most 2000 characters.').nullable().optional()),
+    expectedRevision: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(v => Object.values(v.weights).reduce((a, b) => a + b, 0) === 100, { message: 'The weights must add up to 100.', path: ['weights'] });
+export type AiStudioScorecardDraftInput = z.infer<typeof aiStudioScorecardDraftSchema>;
+const scorecardDate = z.string({ required_error: 'Choose the period.' }).regex(/^\d{4}-\d{2}-\d{2}$/, 'Give the date as YYYY-MM-DD.');
+export const aiStudioScorecardPreviewQuerySchema = z
+  .object({
+    from: scorecardDate,
+    to: scorecardDate,
+    leadId: z.preprocess(v => (v === '' ? undefined : v), uuidSchema.optional()),
+    version: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(q => q.from <= q.to, { message: 'The period must start on or before its end.', path: ['to'] })
+  .refine(q => (Date.parse(q.to) - Date.parse(q.from)) / 86400000 <= 92, { message: 'A preview covers at most 93 days.', path: ['to'] });
+export type AiStudioScorecardPreviewQuery = z.infer<typeof aiStudioScorecardPreviewQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8c: a Team Member's answer to their own approved performance record (20270415002500, D12).
+// ---------------------------------------------------------------------------
+export const aiStudioPerformanceAnswerSchema = z
+  .object({
+    decision: z.enum(['ACKNOWLEDGED', 'CORRECTION_REQUESTED'], { errorMap: () => ({ message: 'Acknowledge the record or ask for a correction.' }) }),
+    remarks: z.preprocess(v => (v === '' ? null : v), z.string().trim().max(2000, 'The remarks can have at most 2000 characters.').nullable().optional()),
+    version: z.coerce.number().int().min(1).optional()
+  })
+  .strict()
+  .refine(v => v.decision !== 'CORRECTION_REQUESTED' || (v.remarks ?? '').length >= 10,
+    { message: 'Say what should be corrected (10 to 2000 characters).', path: ['remarks'] });
+export type AiStudioPerformanceAnswerInput = z.infer<typeof aiStudioPerformanceAnswerSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 9a: one attention list of the command centre, a page at a time (20270415002600).
+// ---------------------------------------------------------------------------
+export const aiStudioAttentionQuerySchema = z
+  .object({
+    kind: z.enum(['OVERDUE_HIGH', 'BLOCKED', 'REVIEW_WAITING', 'QA_WAITING', 'RELEASE_APPROVAL', 'REPORT_RETURNED', 'OVER_CAPACITY'],
+      { errorMap: () => ({ message: 'Choose one of the attention lists.' }) }),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export type AiStudioAttentionQuery = z.infer<typeof aiStudioAttentionQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 10a: the handover at the end of a work session on a task (20270415002800, plan §25).
+// What was done and what is next, never a private reasoning transcript: only these fields are accepted (here and in the database).
+// ---------------------------------------------------------------------------
+const aiStudioHandoverText = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v),
+    z.string({ invalid_type_error: `Write the ${label} as text.` }).trim().max(max, `The ${label} is too long (at most ${max} characters).`).optional());
+export const AI_STUDIO_HANDOVER_FIELDS = ['plan', 'done', 'pending', 'files', 'decisions', 'tests', 'blockers'] as const;
+export const aiStudioHandoverSchema = z
+  .object({
+    agent: aiStudioHandoverText(100, 'agent'),
+    summary: z.string({ required_error: 'Write a summary of the session (10 to 2000 characters).' }).trim()
+      .min(10, 'Write a summary of the session (10 to 2000 characters).').max(2000, 'The summary is too long (at most 2000 characters).'),
+    plan: aiStudioHandoverText(2000, 'plan'),
+    done: aiStudioHandoverText(2000, 'done'),
+    pending: aiStudioHandoverText(2000, 'pending'),
+    files: aiStudioHandoverText(2000, 'files'),
+    decisions: aiStudioHandoverText(2000, 'decisions'),
+    tests: aiStudioHandoverText(2000, 'tests'),
+    blockers: aiStudioHandoverText(2000, 'blockers'),
+    nextStep: z.string({ required_error: 'Write the exact next step (3 to 1000 characters).' }).trim()
+      .min(3, 'Write the exact next step (3 to 1000 characters).').max(1000, 'Write the exact next step (3 to 1000 characters).'),
+    links: z.array(z.string().trim().max(500).regex(/^https?:\/\/[^\s<>"]+$/i, 'Each link starts with http:// or https:// (at most 500 characters).'))
+      .max(10, 'Give at most 10 links.').optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioHandoverInput = z.infer<typeof aiStudioHandoverSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 10b: the knowledge base (links, not copies) and learnings (20270415002900, plan §26).
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_KB_CATEGORIES = ['PROJECT_DOCS', 'ARCHITECTURE', 'CODING_STANDARDS', 'DATABASE', 'SECURITY', 'TESTING', 'TROUBLESHOOTING',
+  'KNOWN_ISSUES', 'ADRS', 'GUIDES', 'RUNBOOKS', 'LEARNINGS', 'AGENT_INSTRUCTIONS'] as const;
+export const AI_STUDIO_KB_CATEGORY_LABELS: Record<(typeof AI_STUDIO_KB_CATEGORIES)[number], string> = {
+  PROJECT_DOCS: 'Project documents', ARCHITECTURE: 'Architecture', CODING_STANDARDS: 'Coding standards', DATABASE: 'Database', SECURITY: 'Security',
+  TESTING: 'Testing', TROUBLESHOOTING: 'Troubleshooting', KNOWN_ISSUES: 'Known issues', ADRS: 'Decision records', GUIDES: 'Guides', RUNBOOKS: 'Runbooks',
+  LEARNINGS: 'Learnings', AGENT_INSTRUCTIONS: 'AI agent instructions'
+};
+const aiStudioKbOptional = (max: number, label: string) =>
+  z.preprocess(v => (typeof v === 'string' && v.trim() === '' ? undefined : v === null ? undefined : v),
+    z.string({ invalid_type_error: `Write the ${label} as text.` }).trim().max(max, `The ${label} is too long (at most ${max} characters).`).optional());
+export const aiStudioKbLinkSchema = z
+  .object({
+    title: z.string({ required_error: 'Give the link a title (3 to 200 characters).' }).trim()
+      .min(3, 'Give the link a title (3 to 200 characters).').max(200, 'Give the link a title (3 to 200 characters).'),
+    category: z.enum(AI_STUDIO_KB_CATEGORIES, { errorMap: () => ({ message: 'Choose one of the categories.' }) }),
+    url: aiStudioKbOptional(500, 'web address')
+      .refine(v => v === undefined || /^https?:\/\/[^\s<>"]+$/i.test(v), 'The web address starts with http:// or https:// (at most 500 characters).'),
+    repoPath: aiStudioKbOptional(300, 'repository path')
+      .refine(v => v === undefined || (/^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*\/?$/.test(v) && !/(^|\/)\.\.(\/|$)/.test(v)),
+        'Write the path from the top of the repository, like docs/engineering/DATABASE_GUIDE.md.'),
+    description: aiStudioKbOptional(1000, 'description'),
+    projectId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional())
+  })
+  .strict()
+  .refine(v => (v.url === undefined) !== (v.repoPath === undefined), { message: 'Give either a web address or a path in the repository.', path: ['url'] });
+export type AiStudioKbLinkInput = z.infer<typeof aiStudioKbLinkSchema>;
+export const aiStudioKbQuerySchema = z
+  .object({
+    q: z.string().trim().max(100, 'Search with at most 100 characters.').optional(),
+    category: z.enum(AI_STUDIO_KB_CATEGORIES, { errorMap: () => ({ message: 'Choose one of the categories.' }) }).optional(),
+    projectId: uuidSchema.optional(),
+    /** one link (a search result opens it) */
+    id: uuidSchema.optional(),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(100).default(30)
+  })
+  .strict();
+export type AiStudioKbQuery = z.infer<typeof aiStudioKbQuerySchema>;
+export const AI_STUDIO_LEARNING_TEXT_FIELDS = ['rootCause', 'files', 'decisions', 'lessons', 'prevention', 'tests', 'limitations'] as const;
+export const aiStudioLearningSchema = z
+  .object({
+    title: z.string({ required_error: 'Give the learning a title (5 to 200 characters).' }).trim()
+      .min(5, 'Give the learning a title (5 to 200 characters).').max(200, 'Give the learning a title (5 to 200 characters).'),
+    projectId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional()),
+    taskId: z.preprocess(v => (v === '' || v === null ? undefined : v), uuidSchema.optional()),
+    problem: z.string({ required_error: 'Describe the problem (10 to 4000 characters).' }).trim()
+      .min(10, 'Describe the problem (10 to 4000 characters).').max(4000, 'Describe the problem (10 to 4000 characters).'),
+    rootCause: aiStudioKbOptional(4000, 'root cause'),
+    solution: z.string({ required_error: 'Describe the solution (10 to 4000 characters).' }).trim()
+      .min(10, 'Describe the solution (10 to 4000 characters).').max(4000, 'Describe the solution (10 to 4000 characters).'),
+    files: aiStudioKbOptional(4000, 'files'),
+    decisions: aiStudioKbOptional(4000, 'decisions'),
+    lessons: aiStudioKbOptional(4000, 'lessons'),
+    prevention: aiStudioKbOptional(4000, 'prevention'),
+    tests: aiStudioKbOptional(4000, 'tests'),
+    limitations: aiStudioKbOptional(4000, 'limitations'),
+    version: z.coerce.number().int().min(1).optional(),
+    clientRequestId: z.string().regex(/^[A-Za-z0-9_-]{8,80}$/, 'The request key is malformed.').optional()
+  })
+  .strict();
+export type AiStudioLearningInput = z.infer<typeof aiStudioLearningSchema>;
+export const aiStudioLearningQuerySchema = z
+  .object({
+    q: z.string().trim().max(100, 'Search with at most 100 characters.').optional(),
+    projectId: uuidSchema.optional(),
+    taskId: uuidSchema.optional(),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export type AiStudioLearningQuery = z.infer<typeof aiStudioLearningQuerySchema>;

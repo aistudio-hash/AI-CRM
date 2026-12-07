@@ -1,21 +1,27 @@
 import { z } from 'zod';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
+  AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
-  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek
+  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek,
+  AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView
 } from '../../shared/contracts.js';
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
   aiStudioTaskCreateFullSchema, aiStudioTaskDetailsSchema, aiStudioTaskRefSchema, aiStudioProjectDetailsSchema,
-  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
-  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema,
+  aiStudioTaskMoveSchema, aiStudioTaskReassignSchema, aiStudioTaskCancelSchema, aiStudioTaskRestoreSchema, aiStudioTypeRuleSchema, AI_STUDIO_TASK_TYPES,
+  aiStudioTaskPersonSchema, aiStudioChecklistAddSchema, aiStudioChecklistSetSchema, aiStudioBlockerRaiseSchema, aiStudioBlockerResolveSchema, aiStudioTaskNoteSchema, aiStudioHandoverSchema, aiStudioKbLinkSchema, aiStudioKbQuerySchema, aiStudioLearningSchema, aiStudioLearningQuerySchema,
   aiStudioTaskLinkSchema, aiStudioSubtaskCreateSchema, aiStudioTaskParentSchema,
   aiStudioMilestoneSchema, aiStudioMilestoneStatusSchema, aiStudioSprintSchema, aiStudioSprintStartSchema, aiStudioSprintCloseSchema, aiStudioTaskPlanSchema, aiStudioBoardQuerySchema, aiStudioWorkloadQuerySchema, aiStudioWorkloadSettingsSchema, aiStudioBacklogAddSchema, aiStudioBacklogAssignSchema,
   aiStudioReviewSubmitSchema, aiStudioReviewDecisionSchema, aiStudioQaDecisionSchema, aiStudioCompletionRequestSchema, aiStudioCompletionDecisionSchema,
+  aiStudioReleaseSchema, aiStudioReleaseItemSchema, aiStudioReleaseEventSchema,
+  aiStudioWorkSummaryQuerySchema, aiStudioScorecardDraftSchema, aiStudioScorecardPreviewQuerySchema, aiStudioPerformanceAnswerSchema, aiStudioAttentionQuerySchema,
   aiStudioTestCaseAddSchema, aiStudioTestCaseUpdateSchema, aiStudioTestCaseRemoveSchema, aiStudioTestCasesFromTemplateSchema, aiStudioTestRunSchema, aiStudioTestTemplateSchema,
   aiStudioTaskEditSchema, aiStudioTasksQuerySchema, aiStudioTaskUpdateSchema, aiStudioWeeklyListQuerySchema, aiStudioWeeklyQuerySchema, aiStudioWeeklyReviewSchema, aiStudioWeeklySaveSchema, uuidSchema
 } from '../../shared/validation.js';
+import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { AiStudioRepository } from '../repositories/AiStudioRepository.js';
 
@@ -55,6 +61,9 @@ export class AiStudioService {
   /** null: the database has not run 20270414000200 (the screen then opens by uuid only). */
   resolveTask(ref: string): Promise<{ id: string } | null> { return this.repo.resolveTask(parse(aiStudioTaskRefSchema, ref)); }
   moveTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.moveTask(parse(uuidSchema, id), parse(aiStudioTaskMoveSchema, body)); }
+  // 20270415002300 (D14)
+  cancelTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.cancelTask(parse(uuidSchema, id), parse(aiStudioTaskCancelSchema, body)); }
+  restoreTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.restoreTask(parse(uuidSchema, id), parse(aiStudioTaskRestoreSchema, body ?? {})); }
   reassignTask(id: string, body: unknown): Promise<AiStudioTask> { return this.repo.reassignTask(parse(uuidSchema, id), parse(aiStudioTaskReassignSchema, body)); }
   typeRules(): Promise<AiStudioTypeRule[] | null> { return this.repo.typeRules(); }
   saveTypeRule(type: string, body: unknown): Promise<AiStudioTypeRule> {
@@ -75,6 +84,7 @@ export class AiStudioService {
     return this.repo.resolveBlocker(parse(uuidSchema, blockerId), parse(aiStudioBlockerResolveSchema, body ?? {}));
   }
   addTaskNote(id: string, body: unknown): Promise<AiStudioTaskNoteSaved> { return this.repo.addTaskNote(parse(uuidSchema, id), parse(aiStudioTaskNoteSchema, body)); }
+  addHandover(id: string, body: unknown): Promise<AiStudioHandoverSaved> { return this.repo.addHandover(parse(uuidSchema, id), parse(aiStudioHandoverSchema, body)); }
   tasksHelping(): Promise<AiStudioTask[] | null> { return this.repo.tasksHelping(); }
   linkTask(id: string, body: unknown): Promise<AiStudioTaskLinked> { return this.repo.linkTask(parse(uuidSchema, id), parse(aiStudioTaskLinkSchema, body)); }
   unlinkTask(linkId: string): Promise<{ removed: boolean }> { return this.repo.unlinkTask(parse(uuidSchema, linkId)); }
@@ -97,6 +107,20 @@ export class AiStudioService {
   submitReview(id: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.submitReview(parse(uuidSchema, id), parse(aiStudioReviewSubmitSchema, body)); }
   decideReview(reviewId: string, body: unknown): Promise<AiStudioTaskReviews> { return this.repo.decideReview(parse(uuidSchema, reviewId), parse(aiStudioReviewDecisionSchema, body)); }
   // Phase 5d (20270414001600): the QA decision, the completion and the definition of done (who decides and whether it is done: the database)
+  // 20270415001700: release records (who may do what is the database's)
+  releases(projectId: string): Promise<AiStudioProjectReleases | null> { return this.repo.releases(parse(uuidSchema, projectId)); }
+  createRelease(body: unknown): Promise<AiStudioRelease> {
+    const i = parse(aiStudioReleaseSchema, body);
+    if (!i.projectId) throw new AppError('VALIDATION_ERROR', 'Choose the project of the release.');
+    return this.repo.saveRelease(null, i);
+  }
+  updateRelease(id: string, body: unknown): Promise<AiStudioRelease> {
+    const i = parse(aiStudioReleaseSchema, body);
+    return this.repo.saveRelease(parse(uuidSchema, id), { ...i, projectId: undefined });
+  }
+  addReleaseItem(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.addReleaseItem(parse(uuidSchema, id), parse(aiStudioReleaseItemSchema, body)); }
+  removeReleaseItem(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.removeReleaseItem(parse(uuidSchema, id), parse(aiStudioReleaseItemSchema, body)); }
+  recordRelease(id: string, body: unknown): Promise<AiStudioRelease> { return this.repo.recordRelease(parse(uuidSchema, id), parse(aiStudioReleaseEventSchema, body)); }
   taskSignoff(id: string): Promise<AiStudioTaskSignoff | null> { return this.repo.taskSignoff(parse(uuidSchema, id)); }
   decideQa(id: string, body: unknown): Promise<AiStudioTaskSignoff> { return this.repo.decideQa(parse(uuidSchema, id), parse(aiStudioQaDecisionSchema, body)); }
   requestCompletion(id: string, body: unknown): Promise<AiStudioTaskSignoff> {
@@ -192,6 +216,31 @@ export class AiStudioService {
     const { reportDate, taskIds } = parse(aiStudioDailyReportPreviewSchema, body);
     return this.repo.dailyReportPreview(reportDate, taskIds);
   }
+  // 20270415002200: a work summary for a period (whose the caller may read is the database's); null before the migration
+  workSummary(query: unknown): Promise<AiStudioWorkSummaryPeriod | null> { return this.repo.workSummary(parse(aiStudioWorkSummaryQuerySchema, query)); }
+  // 20270415002400 (D7): the draft scorecard
+  scorecardPolicies(): Promise<AiStudioScorecardPolicies | null> { return this.repo.scorecardPolicies(); }
+  saveScorecardDraft(body: unknown): Promise<AiStudioScorecardPolicy> { return this.repo.saveScorecardDraft(parse(aiStudioScorecardDraftSchema, body)); }
+  // 20270415002500 (D12): My Performance
+  myPerformance(): Promise<AiStudioMyPerformance | null> { return this.repo.myPerformance(); }
+  answerPerformance(id: string, body: unknown): Promise<AiStudioPerformanceAnswered> { return this.repo.answerPerformance(parse(uuidSchema, id), parse(aiStudioPerformanceAnswerSchema, body)); }
+  // 20270415002600 (plan §24, D8): the Managing Director's command centre (the database refuses everyone else)
+  commandCentre(): Promise<AiStudioCommandCentre | null> { return this.repo.commandCentre(); }
+  // 20270415002900 (10b): the knowledge base and learnings; who sees and changes what is the database's
+  kbList(query: unknown): Promise<AiStudioPage<AiStudioKbLink> | null> { return this.repo.kbList(parse(aiStudioKbQuerySchema, query)); }
+  kbAdd(body: unknown): Promise<AiStudioKbSaved> { return this.repo.kbSave(null, parse(aiStudioKbLinkSchema, body)); }
+  kbChange(id: string, body: unknown): Promise<AiStudioKbSaved> { return this.repo.kbSave(parse(uuidSchema, id), parse(aiStudioKbLinkSchema, body)); }
+  kbArchive(id: string): Promise<AiStudioArchived> { return this.repo.kbArchive(parse(uuidSchema, id)); }
+  learnings(query: unknown): Promise<AiStudioPage<AiStudioLearningSummary> | null> { return this.repo.learnings(parse(aiStudioLearningQuerySchema, query)); }
+  learning(id: string): Promise<AiStudioLearning> { return this.repo.learning(parse(uuidSchema, id)); }
+  learningAdd(body: unknown): Promise<AiStudioLearningSaved> { return this.repo.learningSave(null, parse(aiStudioLearningSchema, body)); }
+  learningChange(id: string, body: unknown): Promise<AiStudioLearningSaved> { return this.repo.learningSave(parse(uuidSchema, id), parse(aiStudioLearningSchema, body)); }
+  learningArchive(id: string): Promise<AiStudioArchived> { return this.repo.learningArchive(parse(uuidSchema, id)); }
+  attention(query: unknown): Promise<AiStudioAttentionPage | null> { return this.repo.attention(parse(aiStudioAttentionQuerySchema, query)); }
+  // 20270415002700: its project and person views
+  projectView(id: string): Promise<AiStudioProjectView | null> { return this.repo.projectView(parse(uuidSchema, id)); }
+  personView(id: string): Promise<AiStudioPersonView | null> { return this.repo.personView(parse(uuidSchema, id)); }
+  scorecardPreview(query: unknown): Promise<AiStudioScorecardPreview | null> { return this.repo.scorecardPreview(parse(aiStudioScorecardPreviewQuerySchema, query)); }
   createDailyReport(body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(null, parse(aiStudioDailyReportSchema, body)); }
   updateDailyReport(id: string, body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(parse(uuidSchema, id), parse(aiStudioDailyReportSchema, body)); }
   /** A task's own part of the daily reports (for whoever may see the task). */

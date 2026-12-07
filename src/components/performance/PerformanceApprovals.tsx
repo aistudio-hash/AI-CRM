@@ -54,7 +54,9 @@ const HistoryList: React.FC<{ id: string }> = ({ id }) => {
   if (err) return <p role="alert" className="text-xs text-rose-700">{err}</p>;
   if (!rows) return <LoadingLine />;
   const word = { GENERATED: 'Generated', REFRESHED: 'Figures refreshed', APPROVED: 'Approved', RETURNED: 'Returned for correction', RESUBMITTED: 'Resubmitted',
-    UPDATED: 'Evaluation updated', REOPENED: 'Reopened for the Team Lead' } as const;
+    UPDATED: 'Evaluation updated', REOPENED: 'Reopened for the Team Lead',
+    // 20270415002500 (D12): an AI Studio Team Member's answer to their approved record
+    ACKNOWLEDGED: 'Acknowledged by the employee', CORRECTION_REQUESTED: 'Correction asked for by the employee' } as const;
   return (
     <ol className="space-y-1.5 text-xs" data-testid="record-history">
       {rows.map((h, i) => (

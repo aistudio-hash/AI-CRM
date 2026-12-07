@@ -1356,6 +1356,8 @@ export const aiStudioController = {
   saveProjectDetails: (async ctx => ok(await svc(ctx).aiStudio.saveProjectDetails(ctx.params.id, ctx.req.body))) as Handler,
   // 20270414000300: stages, reassigning, the rules per task type
   moveTask: (async ctx => ok(await svc(ctx).aiStudio.moveTask(ctx.params.id, ctx.req.body))) as Handler,
+  cancelTask: (async ctx => ok(await svc(ctx).aiStudio.cancelTask(ctx.params.id, ctx.req.body))) as Handler,
+  restoreTask: (async ctx => ok(await svc(ctx).aiStudio.restoreTask(ctx.params.id, ctx.req.body))) as Handler,
   reassignTask: (async ctx => ok(await svc(ctx).aiStudio.reassignTask(ctx.params.id, ctx.req.body))) as Handler,
   typeRules: (async ctx => ok(await svc(ctx).aiStudio.typeRules())) as Handler,
   saveTypeRule: (async ctx => ok(await svc(ctx).aiStudio.saveTypeRule(ctx.params.type, ctx.req.body))) as Handler,
@@ -1367,6 +1369,7 @@ export const aiStudioController = {
   raiseBlocker: (async ctx => ok(await svc(ctx).aiStudio.raiseBlocker(ctx.params.id, ctx.req.body))) as Handler,
   resolveBlocker: (async ctx => ok(await svc(ctx).aiStudio.resolveBlocker(ctx.params.blockerId, ctx.req.body))) as Handler,
   addTaskNote: (async ctx => ok(await svc(ctx).aiStudio.addTaskNote(ctx.params.id, ctx.req.body))) as Handler,
+  addHandover: (async ctx => ok(await svc(ctx).aiStudio.addHandover(ctx.params.id, ctx.req.body))) as Handler,
   tasksHelping: (async ctx => ok(await svc(ctx).aiStudio.tasksHelping())) as Handler,
   // 20270414000500: dependencies and subtasks
   linkTask: (async ctx => ok(await svc(ctx).aiStudio.linkTask(ctx.params.id, ctx.req.body), 201)) as Handler,
@@ -1388,6 +1391,13 @@ export const aiStudioController = {
   submitReview: (async ctx => { const r = await svc(ctx).aiStudio.submitReview(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   decideReview: (async ctx => ok(await svc(ctx).aiStudio.decideReview(ctx.params.reviewId, ctx.req.body))) as Handler,
   // 20270414001600: the QA decision, the completion and the definition of done
+  // 20270415001700: release records
+  releases: (async ctx => ok(await svc(ctx).aiStudio.releases(ctx.params.id))) as Handler,
+  createRelease: (async ctx => { const r = await svc(ctx).aiStudio.createRelease(ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
+  updateRelease: (async ctx => ok(await svc(ctx).aiStudio.updateRelease(ctx.params.id, ctx.req.body))) as Handler,
+  addReleaseItem: (async ctx => ok(await svc(ctx).aiStudio.addReleaseItem(ctx.params.id, ctx.req.body))) as Handler,
+  removeReleaseItem: (async ctx => ok(await svc(ctx).aiStudio.removeReleaseItem(ctx.params.id, ctx.req.body))) as Handler,
+  recordRelease: (async ctx => ok(await svc(ctx).aiStudio.recordRelease(ctx.params.id, ctx.req.body))) as Handler,
   taskSignoff: (async ctx => ok(await svc(ctx).aiStudio.taskSignoff(ctx.params.id))) as Handler,
   decideQa: (async ctx => { const r = await svc(ctx).aiStudio.decideQa(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
   requestCompletion: (async ctx => { const r = await svc(ctx).aiStudio.requestCompletion(ctx.params.id, ctx.req.body); return ok(r, r.duplicate ? 200 : 201); }) as Handler,
@@ -1438,6 +1448,30 @@ export const aiStudioController = {
   assignees: (async ctx => ok(await svc(ctx).aiStudio.assignees(ctx.params.id))) as Handler,
   dailyReportOptions: (async ctx => ok(await svc(ctx).aiStudio.dailyReportOptions(ctx.req.query))) as Handler,
   dailyReportPreview: (async ctx => ok(await svc(ctx).aiStudio.dailyReportPreview(ctx.req.body))) as Handler,
+  // 20270415002200: work summaries for a period
+  workSummary: (async ctx => ok(await svc(ctx).aiStudio.workSummary(ctx.req.query))) as Handler,
+  // 20270415002400 (D7): the draft scorecard
+  scorecardPolicies: (async ctx => ok(await svc(ctx).aiStudio.scorecardPolicies())) as Handler,
+  saveScorecardDraft: (async ctx => ok(await svc(ctx).aiStudio.saveScorecardDraft(ctx.req.body))) as Handler,
+  scorecardPreview: (async ctx => ok(await svc(ctx).aiStudio.scorecardPreview(ctx.req.query))) as Handler,
+  // 20270415002500 (D12): My Performance
+  myPerformance: (async ctx => ok(await svc(ctx).aiStudio.myPerformance())) as Handler,
+  answerPerformance: (async ctx => ok(await svc(ctx).aiStudio.answerPerformance(ctx.params.id, ctx.req.body))) as Handler,
+  // 20270415002600: the Managing Director's command centre
+  commandCentre: (async ctx => ok(await svc(ctx).aiStudio.commandCentre())) as Handler,
+  attention: (async ctx => ok(await svc(ctx).aiStudio.attention(ctx.req.query))) as Handler,
+  // 20270415002900 (10b): knowledge base and learnings
+  kbList: (async ctx => ok(await svc(ctx).aiStudio.kbList(ctx.req.query))) as Handler,
+  kbAdd: (async ctx => ok(await svc(ctx).aiStudio.kbAdd(ctx.req.body))) as Handler,
+  kbChange: (async ctx => ok(await svc(ctx).aiStudio.kbChange(ctx.params.id, ctx.req.body))) as Handler,
+  kbArchive: (async ctx => ok(await svc(ctx).aiStudio.kbArchive(ctx.params.id))) as Handler,
+  learnings: (async ctx => ok(await svc(ctx).aiStudio.learnings(ctx.req.query))) as Handler,
+  learning: (async ctx => ok(await svc(ctx).aiStudio.learning(ctx.params.id))) as Handler,
+  learningAdd: (async ctx => ok(await svc(ctx).aiStudio.learningAdd(ctx.req.body))) as Handler,
+  learningChange: (async ctx => ok(await svc(ctx).aiStudio.learningChange(ctx.params.id, ctx.req.body))) as Handler,
+  learningArchive: (async ctx => ok(await svc(ctx).aiStudio.learningArchive(ctx.params.id))) as Handler,
+  projectView: (async ctx => ok(await svc(ctx).aiStudio.projectView(ctx.params.id))) as Handler,
+  personView: (async ctx => ok(await svc(ctx).aiStudio.personView(ctx.params.id))) as Handler,
   createDailyReport: (async ctx => ok(await svc(ctx).aiStudio.createDailyReport(ctx.req.body), 201)) as Handler,
   updateDailyReport: (async ctx => ok(await svc(ctx).aiStudio.updateDailyReport(ctx.params.id, ctx.req.body))) as Handler,
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler

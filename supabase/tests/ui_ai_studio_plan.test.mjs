@@ -215,6 +215,23 @@ try {
     await page.getByTestId('task-plan').waitFor();
     const ro = await page.getByTestId('task-plan').innerText();
     check(await page.getByTestId('task-plan-sprint').count() === 0 && ro.includes('Design done') && ro.includes('Sprint 1'), `${label}: the assignee reads where the task is`, ro);
+    // ---- Phase 11: a cancelled task's window (readOnly) shows the plan and offers nothing
+    {
+      const acts = '[data-testid="task-plan-sprint"], [data-testid="task-plan-milestone"]';
+      let offered = 0;
+      for (const m of ['lead']) {
+        mode = m;
+        await page.goto(base);
+        await page.evaluate(() => window.mountTaskPlan());
+        await page.getByTestId('task-plan').waitFor();
+        offered += await page.locator(acts).count();
+        await page.goto(base);
+        await page.evaluate(() => window.mountTaskPlan(true));
+        await page.getByTestId('task-plan').waitFor();
+        check(await page.locator(acts).count() === 0, `${label}: read only (${m}): the plan is shown, nothing is offered`);
+      }
+      check(offered > 0, `${label}: (the same data offers something when the task is open)`);
+    }
     mode = 'none';
     await page.goto(base);
     await page.evaluate(() => window.mountTaskPlan());

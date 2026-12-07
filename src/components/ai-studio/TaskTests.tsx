@@ -13,6 +13,7 @@ import { newRequestId } from './taskFieldsDraft';
 import { isEvidence } from './evidenceText';
 import { EvidenceContext, RunEvidence } from './TestEvidence';
 import { dateTimeText } from './ui';
+import { noActions } from './taskCancelText';
 
 /**
  * Phase 5b (20270414001400): the test plan and its results in the task window. The assignee, the Team Lead who gave the task and its QA
@@ -329,7 +330,7 @@ const PlanTools: React.FC<{ tests: AiStudioTaskTests; taskType: AiStudioTaskType
   );
 };
 
-export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | null; version: number | null; onChanged?: () => void }> = ({ taskId, taskType, version, onChanged }) => {
+export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | null; version: number | null; onChanged?: () => void; readOnly?: boolean }> = ({ taskId, taskType, version, onChanged, readOnly }) => {
   const [tests, setTests] = useState<AiStudioTaskTests | null>(null);
   const [error, setError] = useState('');
   const [open, setOpen] = useState<Open>(null);
@@ -338,19 +339,19 @@ export const TaskTests: React.FC<{ taskId: string; taskType: AiStudioTaskType | 
   const load = useCallback(() => {
     let live = true;
     aiStudioApi.taskTests(taskId).then(
-      x => { if (live) { setTests(isTests(x) ? x : null); setError(''); } },
+      x => { if (live) { setTests(isTests(x) ? (readOnly ? noActions(x) : x) : null); setError(''); } },
       err => { if (live) setError(errorMessage(err)); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [taskId, readOnly]);
   // read again when the task changes (a move elsewhere in the window)
   useEffect(load, [load, version]);
   // 20270414001500: the evidence files (null on an older database: no files are offered); read again after every recorded result
   const [evidence, setEvidence] = useState<AiStudioTaskEvidence | null>(null);
   const loadEvidence = useCallback(() => {
     let live = true;
-    aiStudioApi.testEvidence(taskId).then(x => { if (live) setEvidence(isEvidence(x) ? x : null); }, () => { if (live) setEvidence(null); });
+    aiStudioApi.testEvidence(taskId).then(x => { if (live) setEvidence(isEvidence(x) ? (readOnly ? noActions(x) : x) : null); }, () => { if (live) setEvidence(null); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [taskId, readOnly]);
   const runCount = tests?.runCount ?? 0;
   useEffect(loadEvidence, [loadEvidence, version, runCount]);
   if (error) return <ErrorBanner message={error} onRetry={load} />;
