@@ -19,7 +19,9 @@ insert into staff_locale (profile_id, languages, country) values
   on conflict (profile_id) do update set languages = excluded.languages, country = excluded.country;
 create temp table pf (k text primary key, v text);
 grant all on pf to authenticated;
-insert into pf values ('last', (date_trunc('week', (now() at time zone 'Asia/Kolkata')::date)::date - 7)::text),
+-- 'last' is the week before last: demo_runtime_test.sql books demos for the same people at now() ± 90 minutes, so in the first hour of an
+-- India week some of them fall in the previous week and would change its counts. Two weeks back none can; it is still a past, FINAL week.
+insert into pf values ('last', (date_trunc('week', (now() at time zone 'Asia/Kolkata')::date)::date - 14)::text),
                       ('this', date_trunc('week', (now() at time zone 'Asia/Kolkata')::date)::date::text);
 -- last week: the Hindi telecaller booked 3 (2 completed with the authorised person, 1 client no-show); the second Hindi telecaller 1 completed
 set session_replication_role = replica;
@@ -90,9 +92,14 @@ select test.must_fail($$select demo_performance('EVERYONE')$$, 'only telecallers
 \echo '   Business Associates: completed, running long, hand-backs'
 select test.login('dm_dh');
 insert into pf select 'ba', demo_performance('BA', (select v::date from pf where k = 'this'), test.dept('dmp'), 0, 50)::text;
-select test.check((test.pf_row('ba', 'dm_ba_en') ->> 'runningLong')::int >= 1, 'a BA''s demos that ran long are counted');
-select test.check((test.pf_row('ba', 'dm_ba_hi') ->> 'handBacks')::int >= 1, 'and the demos they handed back');
-select test.check((test.pf_row('ba', 'dm_ba_hi') ->> 'completed')::int >= 1, 'and the demos they completed');
+-- demo_runtime_test.sql's demos are at now() ± 90 minutes: right after midnight on a Monday (India) some are in the previous week, so count both
+insert into pf select 'ba_prev', demo_performance('BA', (select v::date - 7 from pf where k = 'this'), test.dept('dmp'), 0, 50)::text;
+create or replace function test.pf_ba(p_name text, p_field text) returns integer language sql stable as $$
+  select coalesce((test.pf_row('ba', p_name) ->> p_field)::int, 0) + coalesce((test.pf_row('ba_prev', p_name) ->> p_field)::int, 0) $$;
+grant execute on all functions in schema test to anon, authenticated, service_role;
+select test.check(test.pf_ba('dm_ba_en', 'runningLong') >= 1, 'a BA''s demos that ran long are counted');
+select test.check(test.pf_ba('dm_ba_hi', 'handBacks') >= 1, 'and the demos they handed back');
+select test.check(test.pf_ba('dm_ba_hi', 'completed') >= 1, 'and the demos they completed');
 
 \echo '   the language gap report'
 select test.login('dm_tc2');
@@ -103,7 +110,7 @@ select test.login('dm_dh');
 select test.must_fail($$select demo_language_gap()$$, 'the gap report is for the MD, the CEO and HR', 'FORBIDDEN');
 reset role;
 -- a demo this week in Tamil that needed the telecaller to interpret (the client is the PF lead, in India)
-insert into pf select 'interp', test.pf_demo('PF interpreted', 'dm_tc', 9, 'SCHEDULED', false, null, false)::text;
+insert into pf select 'interp', test.pf_demo('PF interpreted', 'dm_tc', 16, 'SCHEDULED', false, null, false)::text;
 update ba_demos set interpreter_id = test.id('dm_tc'), language = 'ta', created_at = now() where id = (select v::uuid from pf where k = 'interp');
 select test.login('dm_ceo');
 insert into pf select 'gap', demo_language_gap(null, null, 0, 100)::text;
