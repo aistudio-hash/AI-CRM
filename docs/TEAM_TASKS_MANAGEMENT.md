@@ -25,7 +25,7 @@ Every action checks this inside its own database function; the screen only hides
 * `work_task_activity` (append-only: a signed-in user cannot edit or delete a row; RLS on, **no** direct grants; only the functions and the service role touch it): `COMMENT`, `FEEDBACK`, `CHANGES_REQUESTED`, `REOPENED`, `DUE_DATE_CHANGED`, with who, when, the text and before / after.
 * `work_task_management(task)` -> what the caller may do, the activity, the task's daily-report approvals (`task_daily_reports`, only those `private.tdr_can_view` lets the caller read).
 * `work_task_add_note(task, kind, body)` (3 to 2000 characters; the same message twice within 2 minutes is one entry), `work_task_reopen(task, reason, progress)`, `work_task_set_due_date(task, date, reason)`.
-  Each audits (`TASK_FEEDBACK`, `TASK_REOPENED`, `TASK_DUE_DATE_CHANGED`, ...) and notifies the assignee (`TASK_COMMENT`, `TASK_FEEDBACK`, `TASK_CHANGES_REQUESTED`, `TASK_REOPENED`, `TASK_DUE_DATE_CHANGED`; the last three urgent where noted above).
+  Each audits (`TASK_FEEDBACK`, `TASK_REOPENED`, `TASK_DUE_DATE_CHANGED`, ...) and tells the assignee: a comment, feedback or change request sends its own notice (`TASK_COMMENT`, `TASK_FEEDBACK`, `TASK_CHANGES_REQUESTED`, the last one urgent); a reopen and a new due date send nothing extra, because the existing trigger on `work_tasks` (`private.tg_work_tasks_notify_changes`) already sends `TASK_REOPENED` and `TASK_DEADLINE_CHANGED`. The reason is in the activity the employee can read.
   A comment also touches `work_tasks.updated_at` so an open list reloads.
 * The employee's update history (`work_task_updates`) is never touched: reopening changes the task row and adds an activity entry; the employee's next update continues the history.
 

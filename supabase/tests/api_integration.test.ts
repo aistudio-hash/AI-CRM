@@ -18096,7 +18096,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.progress === 99, 'team tasks: the Team Lead reopens a completed task', r);
     r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
     check(r.status === 200 && r.json.data.activity.map((a: any) => a.kind).join() === 'FEEDBACK,DUE_DATE_CHANGED,REOPENED', 'team tasks: the activity keeps every step, oldest first', r.json.data.activity);
-    const { rows: [after] } = await db.query(`select (select count(*) from public.notifications where recipient_id = $1 and type in ('TASK_FEEDBACK', 'TASK_DUE_DATE_CHANGED', 'TASK_REOPENED'))::int as told,
+    const { rows: [after] } = await db.query(`select (select count(*) from public.notifications where recipient_id = $1 and entity_id = $2 and type in ('TASK_FEEDBACK', 'TASK_DEADLINE_CHANGED', 'TASK_REOPENED'))::int as told,
       (select status from public.work_tasks where id = $2) as status`, [mem, wt.id]);
     check(after.told === 3 && after.status === 'IN_PROGRESS', 'team tasks: the employee is told of each action', after);
   } finally {

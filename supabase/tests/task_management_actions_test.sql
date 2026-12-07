@@ -105,7 +105,7 @@ select test.check((select status = 'IN_PROGRESS' and progress = 99 and completed
 select test.check((select count(*) = 2 and min(progress) = 50 and max(progress) = 100 from work_task_updates where task_id = (select v from tm where k = 'C')), 'the employee''s updates are all still there, none changed');
 select test.check((select data ->> 'fromStatus' = 'COMPLETED' and (data ->> 'fromProgress')::int = 100 and (data ->> 'toProgress')::int = 99 and actor_id = test.id('wkr_dhp') and note like 'The refund%'
                      from work_task_activity where task_id = (select v from tm where k = 'C') and kind = 'REOPENED'), 'the reopening is recorded with before and after, who and why');
-select test.check((select count(*) = 1 from notifications where recipient_id = test.id('tsk_m1') and type = 'TASK_REOPENED' and priority = 'urgent'), 'the employee is told, urgently');
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('tsk_m1') and type = 'TASK_REOPENED' and entity_id = (select v from tm where k = 'C')), 'the employee is told, once (the existing task trigger sends it; this function adds no second one)');
 select test.check((select count(*) = 1 from audit_logs where entity_id = (select v from tm where k = 'C') and action = 'TASK_REOPENED'), 'and it is audited');
 set role authenticated;
 select test.login('wkr_dhp');
@@ -124,7 +124,7 @@ reset role;
 select test.check((select due_date = current_date + 12 from work_tasks where id = (select v from tm where k = 'C')), 'the task has the new date');
 select test.check((select data ->> 'to' = (current_date + 12)::text and data ->> 'from' is not null and note = 'The client moved the meeting' from work_task_activity
                     where task_id = (select v from tm where k = 'C') and kind = 'DUE_DATE_CHANGED'), 'the change is recorded: from, to, why');
-select test.check((select count(*) = 1 from notifications where recipient_id = test.id('tsk_m1') and type = 'TASK_DUE_DATE_CHANGED'), 'the employee is told');
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('tsk_m1') and type = 'TASK_DEADLINE_CHANGED' and entity_id = (select v from tm where k = 'C')), 'the employee is told once, by the existing deadline notice');
 
 \echo '   7. the activity can never be changed or read directly'
 set role authenticated;

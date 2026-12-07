@@ -194,8 +194,7 @@ begin
           jsonb_build_object('fromStatus', v_from_status, 'fromProgress', v_from_progress, 'toStatus', 'IN_PROGRESS', 'toProgress', v_to));
   perform private.write_audit('TASK_REOPENED', 'work_task', t.id, t.department_id, t.team_id,
     jsonb_build_object('fromStatus', v_from_status, 'fromProgress', v_from_progress, 'toProgress', v_to, 'reason', left(v_reason, 200)));
-  perform private.notify_once(t.assignee_id, 'TASK_REOPENED', left(v_name, 40) || ' reopened: ' || left(t.title, 100), left(v_reason, 300), 'work_task', t.id,
-    jsonb_build_object('taskId', t.id), 'urgent');
+  -- No notice here: the trigger on work_tasks (private.tg_work_tasks_notify_changes) already tells the assignee and the person who gave the task. The reason is in the activity.
   return jsonb_build_object('taskId', t.id, 'status', 'IN_PROGRESS', 'progress', v_to);
 end $$;
 
@@ -232,9 +231,7 @@ begin
   insert into public.work_task_activity (task_id, kind, actor_id, actor_name, note, data)
   values (t.id, 'DUE_DATE_CHANGED', auth.uid(), v_name, v_reason, jsonb_build_object('from', v_old, 'to', p_due));
   perform private.write_audit('TASK_DUE_DATE_CHANGED', 'work_task', t.id, t.department_id, t.team_id, jsonb_build_object('from', v_old, 'to', p_due));
-  perform private.notify_once(t.assignee_id, 'TASK_DUE_DATE_CHANGED', left(v_name, 40) || ' changed the due date: ' || left(t.title, 100),
-    format('Now due %s%s', to_char(p_due, 'DD Mon YYYY'), case when v_reason is null then '' else ' · ' || left(v_reason, 200) end), 'work_task', t.id,
-    jsonb_build_object('taskId', t.id));
+  -- No notice here either: the same trigger sends TASK_DEADLINE_CHANGED (old and new date) to the assignee. The reason is in the activity.
   return jsonb_build_object('taskId', t.id, 'dueDate', p_due);
 end $$;
 
