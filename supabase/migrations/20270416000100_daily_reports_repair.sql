@@ -11,8 +11,8 @@
 --   * report tables (work_reports, work_report_events, work_report_packages, work_report_package_events, work_report_signals,
 --     daily_report_revisions, report_settings): created when missing; missing columns, constraints, indexes, triggers, RLS policies and
 --     grants added. Existing rows are kept; the one-time backfills of 20261217000100 / 20261221000100 run only when their columns are new here.
---   * report functions (98): the latest definition (create or replace); out-of-date overloads of the same names are dropped.
---   * helpers of other modules (31): created only if missing, never replaced.
+--   * report functions (99): the latest definition (create or replace); out-of-date overloads of the same names are dropped.
+--   * helpers of other modules (30): created only if missing, never replaced.
 --   * tables and columns of other modules that the reports read: checked first; if one is missing nothing is changed and the error names the
 --     migration file to run first.
 -- Visibility rules (unchanged, enforced in the database): a submitted daily report is visible at once, without any approval, to the author's
@@ -53,6 +53,11 @@ begin
       ('column', 'ai_studio_daily_reports', 'work_description', '20270302000100_ai_studio_hr_performance.sql'),
       ('column', 'ai_studio_daily_reports', 'hr_sent_at', '20270302000100_ai_studio_hr_performance.sql'),
       ('column', 'ai_studio_daily_reports', 'hr_sent_revision', '20270302000100_ai_studio_hr_performance.sql'),
+      ('column', 'ai_studio_projects', 'lead_id', '20270414000200_ai_studio_task_fields.sql'),
+      ('column', 'ai_studio_projects', 'start_date', '20270414000200_ai_studio_task_fields.sql'),
+      ('column', 'ai_studio_projects', 'priority', '20270414000200_ai_studio_task_fields.sql'),
+      ('column', 'ai_studio_report_tasks', 'role', '20270415002000_ai_studio_report_helping.sql'),
+      ('column', 'ai_studio_tasks', 'start_date', '20270414000200_ai_studio_task_fields.sql'),
       ('column', 'departments', 'facet_of', '20261124000100_wabatalk_support_department.sql'),
       ('column', 'departments', 'facet_division', '20261124000100_wabatalk_support_department.sql'),
       ('column', 'departments', 'unified_sales_support', '20270127000100_international_reseller_departments.sql'),
@@ -440,7 +445,6 @@ end $$;
 
 -- 3. Indexes
 CREATE INDEX IF NOT EXISTS ai_studio_daily_reports_author_date_idx ON public.ai_studio_daily_reports USING btree (author_id, report_date DESC);
-CREATE INDEX IF NOT EXISTS daily_report_revisions_report_idx ON public.daily_report_revisions USING btree (source, report_id, revision);
 CREATE INDEX IF NOT EXISTS work_report_events_report_idx ON public.work_report_events USING btree (report_id, id);
 CREATE INDEX IF NOT EXISTS work_report_package_events_idx ON public.work_report_package_events USING btree (package_id, id);
 do $$ begin
@@ -480,6 +484,7 @@ begin
         ('private', 'daily_report_people', 'private.daily_report_people()', '', 'TABLE(person_id uuid, level text, department_id uuid, team_id uuid, lead_id uuid)'),
         ('private', 'flag_weekly_for_edit', 'private.flag_weekly_for_edit(public.work_reports)', 'r public.work_reports', 'boolean'),
         ('private', 'function_label', 'private.function_label(text)', 'p_division text', 'text'),
+        ('private', 'head_covers', 'private.head_covers(uuid,uuid,uuid)', 'p_head uuid, p_department uuid, p_team uuid', 'boolean'),
         ('private', 'head_report_reviewer_ids', 'private.head_report_reviewer_ids(uuid,text)', 'p_department uuid, p_division text', 'SETOF uuid'),
         ('private', 'is_report_reviewer', 'private.is_report_reviewer(public.work_reports)', 'r public.work_reports', 'boolean'),
         ('private', 'like_pattern', 'private.like_pattern(text)', 'p text', 'text'),
@@ -554,9 +559,9 @@ begin
         ('public', 'work_report_save', 'public.work_report_save(uuid,text,date,text,date,date,jsonb)', 'p_id uuid, p_title text, p_report_date date, p_period_type text, p_period_start date, p_period_end date, p_content jsonb', 'jsonb'),
         ('public', 'work_report_submit', 'public.work_report_submit(uuid)', 'p_id uuid', 'jsonb'),
         ('public', 'work_report_weekly_review', 'public.work_report_weekly_review(uuid,text,text)', 'p_package uuid, p_decision text, p_comment text DEFAULT NULL::text', 'jsonb'),
-        ('public', 'work_report_weekly_save', 'public.work_report_weekly_save(date,text,text,text,text,boolean,text,text,text,text)', 'p_week_start date, p_title text, p_assigned_overview text, p_completed_overview text, p_remarks text, p_submit boolean, p_division text, p_pending_overview text, p_achievements text, p_challenges text', 'jsonb'),
         ('public', 'work_report_weekly_save', 'public.work_report_weekly_save(date,text,text,text,text,boolean)', 'p_week_start date, p_title text, p_assigned_overview text, p_completed_overview text, p_remarks text, p_submit boolean DEFAULT false', 'jsonb'),
         ('public', 'work_report_weekly_save', 'public.work_report_weekly_save(date,text,text,text,text,boolean,text)', 'p_week_start date, p_title text, p_assigned_overview text, p_completed_overview text, p_remarks text, p_submit boolean, p_division text', 'jsonb'),
+        ('public', 'work_report_weekly_save', 'public.work_report_weekly_save(date,text,text,text,text,boolean,text,text,text,text)', 'p_week_start date, p_title text, p_assigned_overview text, p_completed_overview text, p_remarks text, p_submit boolean, p_division text, p_pending_overview text, p_achievements text, p_challenges text', 'jsonb'),
         ('public', 'work_reports_context', 'public.work_reports_context()', '', 'jsonb'),
         ('public', 'work_reports_daily_summary', 'public.work_reports_daily_summary(date,uuid)', 'p_date date DEFAULT NULL::date, p_department uuid DEFAULT NULL::uuid', 'jsonb'),
         ('public', 'work_reports_department', 'public.work_reports_department(date,date)', 'p_from date, p_to date', 'jsonb'),
@@ -583,6 +588,47 @@ begin
 end $$;
 -- the bodies are checked when they run (as pg_dump does): some overloads call each other
 set local check_function_bodies = off;
+
+-- private.request_header(text): another module's helper (latest: 20261123000100_department_scopes.sql); created only if missing
+do $$ begin
+  if to_regprocedure('private.request_header(text)') is null then
+    execute $fn$CREATE OR REPLACE FUNCTION private.request_header(p_name text)
+ RETURNS text
+ LANGUAGE plpgsql
+ STABLE
+ SET search_path TO ''
+AS $function$
+begin
+  return nullif(btrim(current_setting('request.headers', true)::json ->> lower(p_name)), '');
+exception when others then
+  return null;
+end $function$;
+revoke all on function private.request_header(text) from public, anon, authenticated;
+grant execute on function private.request_header(text) to authenticated;
+grant execute on function private.request_header(text) to service_role;
+$fn$;
+  end if;
+end $$;
+
+-- private.requested_scope(): another module's helper (latest: 20261124000100_wabatalk_support_department.sql); created only if missing
+do $$ begin
+  if to_regprocedure('private.requested_scope()') is null then
+    execute $fn$CREATE OR REPLACE FUNCTION private.requested_scope()
+ RETURNS TABLE(department_id uuid, division text, is_facet boolean)
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce(d.facet_of, d.id), coalesce(d.facet_division, upper(private.request_header('x-active-division'))), d.facet_of is not null
+    from public.departments d
+   where d.id::text = lower(private.request_header('x-active-department'))
+$function$;
+revoke all on function private.requested_scope() from public, anon, authenticated;
+grant execute on function private.requested_scope() to authenticated;
+grant execute on function private.requested_scope() to service_role;
+$fn$;
+  end if;
+end $$;
 
 -- private.base_department(uuid): another module's helper (latest: 20261205000100_operations_head.sql); created only if missing
 do $$ begin
@@ -659,47 +705,6 @@ $fn$;
   end if;
 end $$;
 
--- private.request_header(text): another module's helper (latest: 20261123000100_department_scopes.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.request_header(text)') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.request_header(p_name text)
- RETURNS text
- LANGUAGE plpgsql
- STABLE
- SET search_path TO ''
-AS $function$
-begin
-  return nullif(btrim(current_setting('request.headers', true)::json ->> lower(p_name)), '');
-exception when others then
-  return null;
-end $function$;
-revoke all on function private.request_header(text) from public, anon, authenticated;
-grant execute on function private.request_header(text) to authenticated;
-grant execute on function private.request_header(text) to service_role;
-$fn$;
-  end if;
-end $$;
-
--- private.requested_scope(): another module's helper (latest: 20261124000100_wabatalk_support_department.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.requested_scope()') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.requested_scope()
- RETURNS TABLE(department_id uuid, division text, is_facet boolean)
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select coalesce(d.facet_of, d.id), coalesce(d.facet_division, upper(private.request_header('x-active-division'))), d.facet_of is not null
-    from public.departments d
-   where d.id::text = lower(private.request_header('x-active-department'))
-$function$;
-revoke all on function private.requested_scope() from public, anon, authenticated;
-grant execute on function private.requested_scope() to authenticated;
-grant execute on function private.requested_scope() to service_role;
-$fn$;
-  end if;
-end $$;
-
 -- private.active_department_id(): another module's helper (latest: 20261124000100_wabatalk_support_department.sql); created only if missing
 do $$ begin
   if to_regprocedure('private.active_department_id()') is null then
@@ -748,24 +753,6 @@ AS $function$
                   r.submitted_at)
 $function$;
 revoke all on function private.ai_report_first_submitted(public.ai_studio_daily_reports) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.ai_report_tasks(r public.ai_studio_daily_reports)
- RETURNS jsonb
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select case when r.project_id is null then
-    coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'project', pr.name) order by rt.position)
-                from public.ai_studio_report_tasks rt join public.ai_studio_tasks t on t.id = rt.task_id
-                left join public.ai_studio_projects pr on pr.id = t.project_id
-               where rt.report_id = r.id), '[]'::jsonb)
-  else
-    jsonb_build_array(jsonb_build_object('id', r.task_id, 'project', (select pr.name from public.ai_studio_projects pr where pr.id = r.project_id),
-      'title', coalesce((select t.title from public.ai_studio_tasks t where t.id = r.task_id), 'No specific task')))
-  end
-$function$;
-revoke all on function private.ai_report_tasks(public.ai_studio_daily_reports) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.prev_stage(p_key text, p_status text, p_by text DEFAULT NULL::text, p_at timestamp with time zone DEFAULT NULL::timestamp with time zone, p_comment text DEFAULT NULL::text, p_note text DEFAULT NULL::text)
  RETURNS jsonb
@@ -825,6 +812,24 @@ begin
   return jsonb_build_array(v_tl, v_dh, v_hr);
 end $function$;
 revoke all on function private.ai_report_stages(public.ai_studio_daily_reports) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.ai_report_tasks(r public.ai_studio_daily_reports)
+ RETURNS jsonb
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select case when r.project_id is null then
+    coalesce((select jsonb_agg(jsonb_build_object('id', t.id, 'title', t.title, 'project', pr.name) order by rt.position)
+                from public.ai_studio_report_tasks rt join public.ai_studio_tasks t on t.id = rt.task_id
+                left join public.ai_studio_projects pr on pr.id = t.project_id
+               where rt.report_id = r.id), '[]'::jsonb)
+  else
+    jsonb_build_array(jsonb_build_object('id', r.task_id, 'project', (select pr.name from public.ai_studio_projects pr where pr.id = r.project_id),
+      'title', coalesce((select t.title from public.ai_studio_tasks t where t.id = r.task_id), 'No specific task')))
+  end
+$function$;
+revoke all on function private.ai_report_tasks(public.ai_studio_daily_reports) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.ai_report_prev_row(r public.ai_studio_daily_reports)
  RETURNS jsonb
@@ -1009,10 +1014,7 @@ $fn$;
   end if;
 end $$;
 
--- private.head_covers(uuid,uuid,uuid): another module's helper (latest: 20261224000100_department_function_scopes.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.head_covers(uuid,uuid,uuid)') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.head_covers(p_head uuid, p_department uuid, p_team uuid)
+CREATE OR REPLACE FUNCTION private.head_covers(p_head uuid, p_department uuid, p_team uuid)
  RETURNS boolean
  LANGUAGE sql
  STABLE SECURITY DEFINER
@@ -1027,116 +1029,17 @@ AS $function$
                            or coalesce((select t.division::text from public.teams t where t.id = p_team), 'GENERAL') in ('GENERAL', s.division))))
 $function$;
 revoke all on function private.head_covers(uuid,uuid,uuid) from public, anon, authenticated;
-$fn$;
-  end if;
-end $$;
 
--- private.is_hr_reviewer(): another module's helper (latest: 20261222000100_hr_recruiter_role.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.is_hr_reviewer()') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.is_hr_reviewer()
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select exists (select 1 from public.profiles p join public.departments d on d.id = p.department_id
-                  where p.id = auth.uid() and p.status = 'ACTIVE' and d.slug = 'hr' and p.role <> 'SUPER_ADMIN' and coalesce(p.hr_sub_role, '') <> 'HR_RECRUITER')
-$function$;
-revoke all on function private.is_hr_reviewer() from public, anon, authenticated;
-grant execute on function private.is_hr_reviewer() to authenticated;
-$fn$;
-  end if;
-end $$;
-
-CREATE OR REPLACE FUNCTION private.sole_team_lead(p_team uuid)
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select case when count(*) = 1 then (array_agg(p.id))[1] end
-    from public.profiles p where p.team_id = p_team and p.role = 'TEAM_HEAD' and p.status = 'ACTIVE'
-$function$;
-revoke all on function private.sole_team_lead(uuid) from public, anon, authenticated;
-
--- private.direct_lead_of(uuid): another module's helper (latest: 20270107000100_ai_studio_members_without_team_lead.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.direct_lead_of(uuid)') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.direct_lead_of(p_member uuid)
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select case when m.manager_id is not null
-              then (select l.id from public.profiles l where l.id = m.manager_id and l.role = 'TEAM_HEAD' and l.status = 'ACTIVE' and l.team_id is not distinct from m.team_id)
-              when m.department_id is not distinct from private.ai_studio_department() then null
-              else private.sole_team_lead(m.team_id) end
-    from public.profiles m where m.id = p_member and m.role = 'TEAM_MEMBER' and m.team_id is not null
-$function$;
-revoke all on function private.direct_lead_of(uuid) from public, anon, authenticated;
-$fn$;
-  end if;
-end $$;
-
-CREATE OR REPLACE FUNCTION private.report_lead_of(r public.work_reports)
- RETURNS uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select coalesce(
-           (select l.id from public.profiles l where l.id = r.team_lead_id and l.role = 'TEAM_HEAD' and l.status = 'ACTIVE' and l.team_id is not distinct from r.team_id),
-           private.direct_lead_of(r.author_id))
-$function$;
-revoke all on function private.report_lead_of(public.work_reports) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.report_level()
+CREATE OR REPLACE FUNCTION private.report_division(r public.work_reports)
  RETURNS text
  LANGUAGE sql
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
-  select case
-    when p.role = 'SUPER_ADMIN' then 'SUPER_ADMIN'
-    when p.role = 'DEPARTMENT_HEAD' and p.is_operations_head then 'OPERATIONS_HEAD'
-    when p.role = 'DEPARTMENT_HEAD' then 'DEPARTMENT_HEAD'
-    when p.role = 'TEAM_HEAD' then 'TEAM_LEAD'
-    when p.role = 'TEAM_MEMBER' then 'MEMBER' end
-  from public.profiles p where p.id = auth.uid() and p.status = 'ACTIVE'
+  select case when r.kind = 'DEPARTMENT_HEAD' then private.scope_division_in(r.author_id, r.department_id)
+              else (select nullif(t.division::text, 'GENERAL') from public.teams t where t.id = r.team_id) end
 $function$;
-revoke all on function private.report_level() from public, anon, authenticated;
-grant execute on function private.report_level() to authenticated;
-
-CREATE OR REPLACE FUNCTION private.report_member_without_lead(r public.work_reports)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select r.kind = 'MEMBER' and r.team_lead_id is null and r.tl_status is null
-$function$;
-
--- private.scope_covers(uuid,uuid,text): another module's helper (latest: 20261224000100_department_function_scopes.sql); created only if missing
-do $$ begin
-  if to_regprocedure('private.scope_covers(uuid,uuid,text)') is null then
-    execute $fn$CREATE OR REPLACE FUNCTION private.scope_covers(p_profile uuid, p_department uuid, p_division text)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select exists (select 1 from private.scopes_of(p_profile) s
-                  where s.department_id = private.base_department(p_department)
-                    and (s.division is null or (p_division is not null and p_division <> 'GENERAL' and s.division = p_division)))
-$function$;
-revoke all on function private.scope_covers(uuid,uuid,text) from public, anon, authenticated;
-grant execute on function private.scope_covers(uuid,uuid,text) to authenticated;
-grant execute on function private.scope_covers(uuid,uuid,text) to service_role;
-$fn$;
-  end if;
-end $$;
+revoke all on function private.report_division(public.work_reports) from public, anon, authenticated;
 
 -- private.owner_of_department(uuid): another module's helper (latest: 20261211000100_employee_approval_hierarchy.sql); created only if missing
 do $$ begin
@@ -1157,6 +1060,26 @@ AS $function$
    limit 1
 $function$;
 revoke all on function private.owner_of_department(uuid) from public, anon, authenticated;
+$fn$;
+  end if;
+end $$;
+
+-- private.scope_covers(uuid,uuid,text): another module's helper (latest: 20261224000100_department_function_scopes.sql); created only if missing
+do $$ begin
+  if to_regprocedure('private.scope_covers(uuid,uuid,text)') is null then
+    execute $fn$CREATE OR REPLACE FUNCTION private.scope_covers(p_profile uuid, p_department uuid, p_division text)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select exists (select 1 from private.scopes_of(p_profile) s
+                  where s.department_id = private.base_department(p_department)
+                    and (s.division is null or (p_division is not null and p_division <> 'GENERAL' and s.division = p_division)))
+$function$;
+revoke all on function private.scope_covers(uuid,uuid,text) from public, anon, authenticated;
+grant execute on function private.scope_covers(uuid,uuid,text) to authenticated;
+grant execute on function private.scope_covers(uuid,uuid,text) to service_role;
 $fn$;
   end if;
 end $$;
@@ -1213,32 +1136,6 @@ AS $function$
 $function$;
 revoke all on function private.head_report_reviewer_ids(uuid,text) from public, anon, authenticated;
 
-CREATE OR REPLACE FUNCTION private.report_reviewer_ids(p_kind text, p_department uuid, p_team uuid)
- RETURNS SETOF uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select p.id from public.profiles p
-   where p.status = 'ACTIVE' and (
-        (p_kind = 'MEMBER' and p.role = 'TEAM_HEAD' and p.team_id is not null and p.team_id = p_team)
-     or (p_kind = 'TEAM_LEAD' and private.head_covers(p.id, p_department, p_team)))
-  union
-  select x from private.head_report_reviewer_ids(p_department, null) x where p_kind = 'DEPARTMENT_HEAD'
-$function$;
-revoke all on function private.report_reviewer_ids(text,uuid,uuid) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.report_division(r public.work_reports)
- RETURNS text
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select case when r.kind = 'DEPARTMENT_HEAD' then private.scope_division_in(r.author_id, r.department_id)
-              else (select nullif(t.division::text, 'GENERAL') from public.teams t where t.id = r.team_id) end
-$function$;
-revoke all on function private.report_division(public.work_reports) from public, anon, authenticated;
-
 CREATE OR REPLACE FUNCTION private.report_oh_ids(r public.work_reports)
  RETURNS SETOF uuid
  LANGUAGE sql
@@ -1248,36 +1145,6 @@ AS $function$
   select x from private.head_report_reviewer_ids(r.department_id, private.report_division(r)) x
 $function$;
 revoke all on function private.report_oh_ids(public.work_reports) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.report_reviewers_of(r public.work_reports)
- RETURNS SETOF uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select x from private.report_oh_ids(r) x where r.kind = 'DEPARTMENT_HEAD'
-  union
-  select y from private.report_reviewer_ids(r.kind, r.department_id, r.team_id) y where r.kind <> 'DEPARTMENT_HEAD'
-$function$;
-revoke all on function private.report_reviewers_of(public.work_reports) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.is_report_reviewer(r public.work_reports)
- RETURNS boolean
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select r.author_id is distinct from auth.uid()
-     and case when r.kind = 'MEMBER' then
-           private.report_lead_of(r) is not distinct from auth.uid()
-           -- (20270401000100) or a member with no Team Lead: the Department Head reviews it directly
-           or ((r.tl_status = 'APPROVED' or private.report_member_without_lead(r)) and private.head_covers(auth.uid(), r.department_id, r.team_id))
-         else
-           private.report_level() = 'SUPER_ADMIN'
-           or exists (select 1 from private.report_reviewers_of(r) x where x = auth.uid())
-         end
-$function$;
-revoke all on function private.is_report_reviewer(public.work_reports) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.package_hr_visible(p_status text)
  RETURNS boolean
@@ -1299,6 +1166,138 @@ AS $function$
                   where k.department_id = p_department and p_day between k.period_start and k.period_end and private.package_hr_visible(k.status))
 $function$;
 revoke all on function private.report_released_to_hr(uuid,date) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.report_level()
+ RETURNS text
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select case
+    when p.role = 'SUPER_ADMIN' then 'SUPER_ADMIN'
+    when p.role = 'DEPARTMENT_HEAD' and p.is_operations_head then 'OPERATIONS_HEAD'
+    when p.role = 'DEPARTMENT_HEAD' then 'DEPARTMENT_HEAD'
+    when p.role = 'TEAM_HEAD' then 'TEAM_LEAD'
+    when p.role = 'TEAM_MEMBER' then 'MEMBER' end
+  from public.profiles p where p.id = auth.uid() and p.status = 'ACTIVE'
+$function$;
+revoke all on function private.report_level() from public, anon, authenticated;
+grant execute on function private.report_level() to authenticated;
+
+CREATE OR REPLACE FUNCTION private.sole_team_lead(p_team uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select case when count(*) = 1 then (array_agg(p.id))[1] end
+    from public.profiles p where p.team_id = p_team and p.role = 'TEAM_HEAD' and p.status = 'ACTIVE'
+$function$;
+revoke all on function private.sole_team_lead(uuid) from public, anon, authenticated;
+
+-- private.direct_lead_of(uuid): another module's helper (latest: 20270107000100_ai_studio_members_without_team_lead.sql); created only if missing
+do $$ begin
+  if to_regprocedure('private.direct_lead_of(uuid)') is null then
+    execute $fn$CREATE OR REPLACE FUNCTION private.direct_lead_of(p_member uuid)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select case when m.manager_id is not null
+              then (select l.id from public.profiles l where l.id = m.manager_id and l.role = 'TEAM_HEAD' and l.status = 'ACTIVE' and l.team_id is not distinct from m.team_id)
+              when m.department_id is not distinct from private.ai_studio_department() then null
+              else private.sole_team_lead(m.team_id) end
+    from public.profiles m where m.id = p_member and m.role = 'TEAM_MEMBER' and m.team_id is not null
+$function$;
+revoke all on function private.direct_lead_of(uuid) from public, anon, authenticated;
+$fn$;
+  end if;
+end $$;
+
+CREATE OR REPLACE FUNCTION private.report_lead_of(r public.work_reports)
+ RETURNS uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select coalesce(
+           (select l.id from public.profiles l where l.id = r.team_lead_id and l.role = 'TEAM_HEAD' and l.status = 'ACTIVE' and l.team_id is not distinct from r.team_id),
+           private.direct_lead_of(r.author_id))
+$function$;
+revoke all on function private.report_lead_of(public.work_reports) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.report_reviewer_ids(p_kind text, p_department uuid, p_team uuid)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select p.id from public.profiles p
+   where p.status = 'ACTIVE' and (
+        (p_kind = 'MEMBER' and p.role = 'TEAM_HEAD' and p.team_id is not null and p.team_id = p_team)
+     or (p_kind = 'TEAM_LEAD' and private.head_covers(p.id, p_department, p_team)))
+  union
+  select x from private.head_report_reviewer_ids(p_department, null) x where p_kind = 'DEPARTMENT_HEAD'
+$function$;
+revoke all on function private.report_reviewer_ids(text,uuid,uuid) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.report_reviewers_of(r public.work_reports)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select x from private.report_oh_ids(r) x where r.kind = 'DEPARTMENT_HEAD'
+  union
+  select y from private.report_reviewer_ids(r.kind, r.department_id, r.team_id) y where r.kind <> 'DEPARTMENT_HEAD'
+$function$;
+revoke all on function private.report_reviewers_of(public.work_reports) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.report_member_without_lead(r public.work_reports)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select r.kind = 'MEMBER' and r.team_lead_id is null and r.tl_status is null
+$function$;
+
+CREATE OR REPLACE FUNCTION private.is_report_reviewer(r public.work_reports)
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select r.author_id is distinct from auth.uid()
+     and case when r.kind = 'MEMBER' then
+           private.report_lead_of(r) is not distinct from auth.uid()
+           -- (20270401000100) or a member with no Team Lead: the Department Head reviews it directly
+           or ((r.tl_status = 'APPROVED' or private.report_member_without_lead(r)) and private.head_covers(auth.uid(), r.department_id, r.team_id))
+         else
+           private.report_level() = 'SUPER_ADMIN'
+           or exists (select 1 from private.report_reviewers_of(r) x where x = auth.uid())
+         end
+$function$;
+revoke all on function private.is_report_reviewer(public.work_reports) from public, anon, authenticated;
+
+-- private.is_hr_reviewer(): another module's helper (latest: 20261222000100_hr_recruiter_role.sql); created only if missing
+do $$ begin
+  if to_regprocedure('private.is_hr_reviewer()') is null then
+    execute $fn$CREATE OR REPLACE FUNCTION private.is_hr_reviewer()
+ RETURNS boolean
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select exists (select 1 from public.profiles p join public.departments d on d.id = p.department_id
+                  where p.id = auth.uid() and p.status = 'ACTIVE' and d.slug = 'hr' and p.role <> 'SUPER_ADMIN' and coalesce(p.hr_sub_role, '') <> 'HR_RECRUITER')
+$function$;
+revoke all on function private.is_hr_reviewer() from public, anon, authenticated;
+grant execute on function private.is_hr_reviewer() to authenticated;
+$fn$;
+  end if;
+end $$;
 
 CREATE OR REPLACE FUNCTION private.can_view_report(r public.work_reports)
  RETURNS boolean
@@ -1457,22 +1456,6 @@ AS $function$
 $function$;
 revoke all on function private.daily_report_line(public.work_reports) from public, anon, authenticated;
 
-CREATE OR REPLACE FUNCTION private.report_scope_departments()
- RETURNS SETOF uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select d.id from public.departments d where d.facet_of is null and private.report_level() = 'SUPER_ADMIN'
-  union
-  select d.id from public.departments d
-   where d.facet_of is null and private.report_level() = 'OPERATIONS_HEAD'
-     and (private.owner_of_department(d.id) = auth.uid()
-          or exists (select 1 from (values (null::text), ('SALES'), ('SUPPORT')) v (dv)
-                      where auth.uid() in (select private.weekly_reviewer_ids(d.id, v.dv))))
-$function$;
-revoke all on function private.report_scope_departments() from public, anon, authenticated;
-
 -- private.team_in_division(uuid,text): another module's helper (latest: 20261224000100_department_function_scopes.sql); created only if missing
 do $$ begin
   if to_regprocedure('private.team_in_division(uuid,text)') is null then
@@ -1491,6 +1474,22 @@ grant execute on function private.team_in_division(uuid,text) to service_role;
 $fn$;
   end if;
 end $$;
+
+CREATE OR REPLACE FUNCTION private.report_scope_departments()
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select d.id from public.departments d where d.facet_of is null and private.report_level() = 'SUPER_ADMIN'
+  union
+  select d.id from public.departments d
+   where d.facet_of is null and private.report_level() = 'OPERATIONS_HEAD'
+     and (private.owner_of_department(d.id) = auth.uid()
+          or exists (select 1 from (values (null::text), ('SALES'), ('SUPPORT')) v (dv)
+                      where auth.uid() in (select private.weekly_reviewer_ids(d.id, v.dv))))
+$function$;
+revoke all on function private.report_scope_departments() from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.daily_report_people()
  RETURNS TABLE(person_id uuid, level text, department_id uuid, team_id uuid, lead_id uuid)
@@ -1535,6 +1534,34 @@ begin
   end if;
 end $function$;
 revoke all on function private.daily_report_people() from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.weekly_scope_heads(p_department uuid, p_division text)
+ RETURNS SETOF uuid
+ LANGUAGE sql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  select h.id from public.profiles h
+   where h.role = 'DEPARTMENT_HEAD' and not h.is_operations_head and h.status = 'ACTIVE'
+     and exists (select 1 from private.scopes_of(h.id) s
+                  where s.department_id = private.base_department(p_department)
+                    and (s.division is not distinct from p_division or (s.division is null and p_division is not null)))
+  union
+  select h.id from public.profiles h
+   where p_division is null and h.role = 'DEPARTMENT_HEAD' and not h.is_operations_head and h.status = 'ACTIVE'
+     and private.base_department(h.department_id) = private.base_department(p_department)
+$function$;
+revoke all on function private.weekly_scope_heads(uuid,text) from public, anon, authenticated;
+
+CREATE OR REPLACE FUNCTION private.function_label(p_division text)
+ RETURNS text
+ LANGUAGE sql
+ IMMUTABLE
+ SET search_path TO ''
+AS $function$
+  select case p_division when 'SALES' then 'Sales' when 'SUPPORT' then 'Support' else 'Whole department' end
+$function$;
+revoke all on function private.function_label(text) from public, anon, authenticated;
 
 -- private.scrub_audit_metadata(jsonb): another module's helper (latest: 20261106000100_security_hardening.sql); created only if missing
 do $$ begin
@@ -1597,45 +1624,6 @@ $fn$;
   end if;
 end $$;
 
-CREATE OR REPLACE FUNCTION private.package_event(p_package uuid, p_action text, p_from text, p_to text, p_comment text, p_revision integer)
- RETURNS void
- LANGUAGE sql
- SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  insert into public.work_report_package_events (package_id, actor_id, actor_name, action, from_status, to_status, comment, revision)
-  select p_package, p.id, p.full_name, p_action, p_from, p_to, p_comment, p_revision from public.profiles p where p.id = auth.uid()
-$function$;
-revoke all on function private.package_event(uuid,text,text,text,text,integer) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.weekly_scope_heads(p_department uuid, p_division text)
- RETURNS SETOF uuid
- LANGUAGE sql
- STABLE SECURITY DEFINER
- SET search_path TO ''
-AS $function$
-  select h.id from public.profiles h
-   where h.role = 'DEPARTMENT_HEAD' and not h.is_operations_head and h.status = 'ACTIVE'
-     and exists (select 1 from private.scopes_of(h.id) s
-                  where s.department_id = private.base_department(p_department)
-                    and (s.division is not distinct from p_division or (s.division is null and p_division is not null)))
-  union
-  select h.id from public.profiles h
-   where p_division is null and h.role = 'DEPARTMENT_HEAD' and not h.is_operations_head and h.status = 'ACTIVE'
-     and private.base_department(h.department_id) = private.base_department(p_department)
-$function$;
-revoke all on function private.weekly_scope_heads(uuid,text) from public, anon, authenticated;
-
-CREATE OR REPLACE FUNCTION private.function_label(p_division text)
- RETURNS text
- LANGUAGE sql
- IMMUTABLE
- SET search_path TO ''
-AS $function$
-  select case p_division when 'SALES' then 'Sales' when 'SUPPORT' then 'Support' else 'Whole department' end
-$function$;
-revoke all on function private.function_label(text) from public, anon, authenticated;
-
 -- private.notify(uuid,text,text,text,text,uuid,jsonb,text): another module's helper (latest: 20261006000200_authorization_helpers.sql); created only if missing
 do $$ begin
   if to_regprocedure('private.notify(uuid,text,text,text,text,uuid,jsonb,text)') is null then
@@ -1655,6 +1643,17 @@ grant execute on function private.notify(uuid,text,text,text,text,uuid,jsonb,tex
 $fn$;
   end if;
 end $$;
+
+CREATE OR REPLACE FUNCTION private.package_event(p_package uuid, p_action text, p_from text, p_to text, p_comment text, p_revision integer)
+ RETURNS void
+ LANGUAGE sql
+ SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+  insert into public.work_report_package_events (package_id, actor_id, actor_name, action, from_status, to_status, comment, revision)
+  select p_package, p.id, p.full_name, p_action, p_from, p_to, p_comment, p_revision from public.profiles p where p.id = auth.uid()
+$function$;
+revoke all on function private.package_event(uuid,text,text,text,text,integer) from public, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.flag_weekly_for_edit(r public.work_reports)
  RETURNS boolean

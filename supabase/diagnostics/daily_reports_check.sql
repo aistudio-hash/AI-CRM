@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Daily Reports: which database update is missing? (READ ONLY - changes nothing, safe on production)
 -- Paste into the Supabase SQL editor and run. Every row with ok = false names the migration that created that object.
--- The fix for every Daily Reports row is ONE file: supabase/migrations/20270407000100_daily_reports_repair.sql (safe to run twice; keeps
+-- The fix for every Daily Reports row is ONE file: supabase/migrations/20270416000100_daily_reports_repair.sql (safe to run twice; keeps
 -- every report). A row of ANOTHER module that is false (Operations Head departments, AI Studio) must be run first; the repair stops and names it.
 -- =============================================================================
 select x.feature, x.object, x.run_migration, x.ok

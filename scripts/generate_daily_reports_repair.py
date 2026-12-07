@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate supabase/migrations/20270407000100_daily_reports_repair.sql.
+"""Generate supabase/migrations/20270416000100_daily_reports_repair.sql.
 
 Why: the Daily Reports screens call ~30 database functions built up by 15 migrations (20261213000100 ... 20270401000100). A database that
 missed one of them answers "This feature needs a database update" (PGRST202 / 42883 / 42P01). Re-running the old files in order is not
@@ -13,7 +13,7 @@ defines) and writes ONE idempotent repair migration with the latest definition o
   * shared tables / columns of other modules: checked first; when one is missing the script stops and names the migration to run.
 
 Usage (local scratch PostgreSQL with every migration applied, see supabase/tests/run.sh):
-  PGHOST=localhost PGUSER=postgres PGPASSWORD=... python3 scripts/generate_daily_reports_repair.py full_db > supabase/migrations/20270407000100_daily_reports_repair.sql
+  PGHOST=localhost PGUSER=postgres PGPASSWORD=... python3 scripts/generate_daily_reports_repair.py full_db > supabase/migrations/20270416000100_daily_reports_repair.sql
 """
 import glob
 import os
@@ -24,7 +24,7 @@ import sys
 DB = sys.argv[1] if len(sys.argv) > 1 else 'full_db'
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MIG_DIR = os.path.join(ROOT, 'supabase', 'migrations')
-OUT_NAME = '20270407000100_daily_reports_repair.sql'
+OUT_NAME = '20270416000100_daily_reports_repair.sql'
 
 # The public functions the Daily Reports screens call (server/repositories/WorkReportRepository.ts, PreviousReportRepository.ts).
 ROOTS = [
@@ -136,9 +136,15 @@ def owner_file(key):
     return latest_file(r'function\s+' + ns + r'\.' + n + r'\s*\(')
 
 
+def defined_in_report(key):
+    ns, n = key.split('.')
+    return any(re.search(r'function\s+' + ns + r'\.' + n + r'\s*\(', mig_text[f], re.I) for f in REPORT_MIGRATIONS if f in mig_text)
+
+
 owned, shared = [], []
 for k in sorted(seen):
-    (owned if owner_file(k) in REPORT_MIGRATIONS and k not in NOT_OWNED else shared).append(k)
+    # report-owned: defined by a report migration (its latest definition on main is used, even if a later migration of another feature changed it)
+    (owned if defined_in_report(k) and k not in NOT_OWNED else shared).append(k)
 
 # order: SQL-language functions are checked when created, so a function comes after the functions and tables its body names
 order, done = [], set()

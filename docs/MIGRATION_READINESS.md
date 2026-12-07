@@ -19,7 +19,7 @@ Both migrations are safe to run again, delete nothing and send nothing. Run each
 ## Known case: Daily Reports -> Department Reports
 
 The Daily Reports screens need `20270326000100_daily_report_previous_reports.sql` and `20270401000100_daily_report_direct_visibility.sql` (and the
-report migrations before them). Run the single repair file `20270407000100_daily_reports_repair.sql` instead of the old files one by one: it brings
+report migrations before them). Run the single repair file `20270416000100_daily_reports_repair.sql` instead of the old files one by one: it brings
 every Daily Reports object to the current definition without overwriting other modules, keeps every report, and stops with the file to run first if
 another module's table is missing. Read-only check: `supabase/diagnostics/daily_reports_check.sql`. Details: `docs/DAILY_REPORTS_REPAIR.md`.
 

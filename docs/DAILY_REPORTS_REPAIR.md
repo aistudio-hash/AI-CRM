@@ -21,7 +21,7 @@ Running the old files one by one is not safe on a database that has newer, unrel
 migrations replaced (for example `private.scopes_of`), and the one-time backfill of `20261217000100` would now rewrite valid reports of Team
 Members who have no Team Lead (their `tl_status` is null since `20270401000100`).
 
-## The fix: `supabase/migrations/20270407000100_daily_reports_repair.sql`
+## The fix: `supabase/migrations/20270416000100_daily_reports_repair.sql`
 
 One file, safe to run twice, nothing deleted. It brings every Daily Reports object to the definition on `main`, whatever subset of the report
 migrations a database has run:
@@ -31,8 +31,8 @@ migrations a database has run:
 | Preflight | Checks the tables and columns of other modules the reports read (profiles, departments, teams, Operations Head departments, AI Studio, ...). If one is missing it stops **before changing anything** and names the migration file to run first. |
 | Report tables | `work_reports`, `work_report_events`, `work_report_packages`, `work_report_package_events`, `work_report_signals`, `daily_report_revisions`, `report_settings`: created when missing; missing columns, constraints, indexes and triggers added. Constraints are added `NOT VALID` and then validated, so an old row never blocks the run. |
 | Backfills | The two one-time backfills of `20261217000100` / `20261221000100` run only when their columns are added by this run. Existing reports are otherwise untouched. |
-| Report functions (98 names, 103 with overloads) | The latest definition (`create or replace`); out-of-date overloads of the same names are dropped so the API never finds two versions. |
-| Other modules' helpers (31) | Created only if missing, never replaced. |
+| Report functions (99 names, 104 with overloads) | The latest definition (`create or replace`); out-of-date overloads of the same names are dropped so the API never finds two versions. |
+| Other modules' helpers (30) | Created only if missing, never replaced. |
 | Security | RLS stays on; policies and grants as on `main`; functions callable by `authenticated` only (they check the caller); nothing for `anon`. |
 | End | `commit`, then `notify pgrst, 'reload schema'` so the API sees the functions at once. |
 
@@ -46,7 +46,7 @@ Regenerate it, do not edit it by hand, if a later migration changes a Daily Repo
 ## Run it on production
 
 1. (Read only) run `supabase/diagnostics/daily_reports_check.sql` and note the report count.
-2. Paste the whole of `supabase/migrations/20270407000100_daily_reports_repair.sql` into the Supabase SQL editor and run it once.
+2. Paste the whole of `supabase/migrations/20270416000100_daily_reports_repair.sql` into the Supabase SQL editor and run it once.
    * If it stops with "Daily Reports repair stopped before changing anything: run these migrations first ...", run the named file(s), then run
      the repair again.
 3. Verify (read only):

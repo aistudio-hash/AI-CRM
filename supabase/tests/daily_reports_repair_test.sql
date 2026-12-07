@@ -1,5 +1,5 @@
 -- =============================================================================
--- Daily Reports repair (migration 20270407000100): a database that missed the Daily Reports migrations is brought to the state main defines,
+-- Daily Reports repair (migration 20270416000100): a database that missed the Daily Reports migrations is brought to the state main defines,
 -- in one run, without losing a report; a missing table of another module stops it before anything changes; running it twice changes nothing.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -39,7 +39,7 @@ select test.check(to_regproc('public.daily_reports_hierarchy') is null, 'fixture
 alter table public.operations_head_departments rename to drr_ohd_away;
 -- run in a second connection, as the SQL editor does: it stops at the preflight (exit code 3) and prints which file to run
 \setenv PGDATABASE :DBNAME
-\! psql -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/20270407000100_daily_reports_repair.sql > /dev/null 2> /tmp/drr_preflight.txt; echo "exit=$?" >> /tmp/drr_preflight.txt
+\! psql -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/20270416000100_daily_reports_repair.sql > /dev/null 2> /tmp/drr_preflight.txt; echo "exit=$?" >> /tmp/drr_preflight.txt
 alter table public.drr_ohd_away rename to operations_head_departments;
 create temp table drr_preflight (line text);
 \copy drr_preflight from '/tmp/drr_preflight.txt'
@@ -51,8 +51,8 @@ select test.check(not exists (select 1 from information_schema.columns where tab
   'preflight: nothing was added when a prerequisite table is missing');
 
 -- 2. the repair, twice
-\i supabase/migrations/20270407000100_daily_reports_repair.sql
-\i supabase/migrations/20270407000100_daily_reports_repair.sql
+\i supabase/migrations/20270416000100_daily_reports_repair.sql
+\i supabase/migrations/20270416000100_daily_reports_repair.sql
 
 select test.check(to_regprocedure('public.daily_reports_hierarchy(date,date,uuid,uuid,text,text,text)') is not null, 'Department Reports function is back');
 select test.check(to_regprocedure('public.daily_report_view(uuid)') is not null, 'full report view is back');
