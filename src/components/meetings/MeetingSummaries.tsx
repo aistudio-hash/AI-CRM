@@ -346,7 +346,7 @@ const SummaryForm: React.FC<{
         <span className="text-slate-500">Meeting</span><span className="font-medium">{m.title} <span className="text-slate-400">· {m.reference}</span></span>
         <span className="text-slate-500">When</span><span>{when(m.startsAt, m.endsAt)}</span>
         <span className="text-slate-500">Department</span><span>{m.department ?? '—'}{m.team ? ` · ${m.team}` : ''}{m.division ? ` · ${m.division === 'SALES' ? 'Sales' : 'Support'}` : ''}</span>
-        <span className="text-slate-500">Host</span><span>{m.host?.name ?? '—'}{m.organiser && m.organiser.id !== m.host?.id ? ` · organised by ${m.organiser.name}` : ''}</span>
+        <span className="text-slate-500">Host</span><span>{m.host?.name ?? '—'}{m.organiser && m.organiser.id !== m.host?.id ? ` · organised by ${m.organiser.name}` : ''}{m.with ? ` · with ${m.with.name} (Managing Director)` : ''}</span>
         <span className="text-slate-500">Attended</span><span>{attended.map(a => a.name).join(', ') || '—'}</span>
         <span className="text-slate-500">Summary by</span><span>{s.owner ? `${s.owner.name} · ${relabelRoles(s.owner.roleLabel)}` : '—'}</span>
       </div>

@@ -7697,6 +7697,8 @@ export interface MeetingSummaryView {
     startsAt: string; endsAt: string; timezone: string;
     department: string | null; departmentId: string | null; division: string | null; team: string | null;
     host: MeetingSummaryPerson | null; organiser: MeetingSummaryPerson | null;
+    /** a meeting with the Managing Director (20270416000100): the Managing Director; the requester is `host` */
+    with?: MeetingSummaryPerson | null;
   };
   attendance: MeetingSummaryAttendee[];
   can: { confirmAttendance: boolean; edit: boolean; submit: boolean; amend: boolean; assignOwner: boolean; clarify: boolean; flag: boolean; reply: boolean; updateActions: boolean };
