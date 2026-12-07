@@ -612,7 +612,10 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
     const label = to === 'TEAM_HEAD' ? 'Team Lead' : 'Department Head';
     ask({
       title: `Make ${member.fullName} a ${label}?`,
-      message: 'Their dashboard and access change to match.',
+      // a Meta Verifier / Technical Consultant is a Team Member: as a Team Lead they open the Team Lead dashboard instead
+      message: `Their dashboard and access change to match${to === 'TEAM_HEAD' && (isMetaVerifier(member) || isTechnicalConsultant(member))
+        ? `: they stop being a ${isMetaVerifier(member) ? META_VERIFIER_LABEL : TECHNICAL_CONSULTANT_LABEL} and open the ${member.team?.division === 'SUPPORT' ? 'Support ' : ''}Team Lead dashboard. Their customers and history stay with them`
+        : ''}.`,
       confirmLabel: `Make ${label}`,
       run: () => doPromote(member, to, label)
     });

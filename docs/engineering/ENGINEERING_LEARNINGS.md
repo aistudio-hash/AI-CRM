@@ -125,6 +125,16 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Finding:** two third-party keys committed in September 2026 were removed from the files in November, with no record of rotation.
 - **Prevention:** a committed secret is rotated at the provider. Editing it out changes nothing.
 
+### L-33 A bare "You do not have permission" is often a missing grant, not a rule
+
+- **Problem:** the Managing Director could not open Governance → Audit logs on the live CRM. `audit_log_search` ran as the caller
+  (security invoker), and `audit_logs` has column-level grants; on a database whose grants differ, Postgres refuses with its own
+  `permission denied for table ...` (42501). `fromDatabaseError` turns a 42501 without our `FORBIDDEN: ...` text into the generic
+  message, so it looked like a role rule. (Verified on a scratch database: the old function fails that way, the new one does not.)
+- **Fix:** 20270417000100: the viewer functions are `security definer` and apply the same scope as the row-level policies, in the query.
+- **Prevention:** a read function that many roles call should not depend on the caller's table and column grants. When a refusal has no
+  reason text, look for a missing grant first.
+
 ## Process and tooling
 
 ### L-17 The unit suite was not in CI, and CI can be silently off

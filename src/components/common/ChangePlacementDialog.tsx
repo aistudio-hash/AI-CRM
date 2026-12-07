@@ -4,11 +4,20 @@ import { staffPlacementSchema } from '../../../shared/validation';
 import { usersApi } from '../../lib/api/endpoints';
 import { errorMessage } from '../../lib/api/client';
 import { toast } from '../../lib/feedback/feedbackStore';
-import { ROLE_LABELS } from '../../lib/auth/roleMapping';
+import { META_VERIFIER_LABEL, ROLE_LABELS, TECHNICAL_CONSULTANT_LABEL, defaultDashboardLabel, isMetaVerifier, isTechnicalConsultant } from '../../lib/auth/roleMapping';
 import { Dialog } from '../team-member/pipeline/shared';
 
 type PlacementRole = 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER';
-const ROLES: PlacementRole[] = ['TEAM_MEMBER', 'TEAM_HEAD', 'DEPARTMENT_HEAD'];
+/** What the dialog offers. A Meta Verifier and a Technical Consultant are not stored roles: each is a Team Member of a Support team with a flag
+ *  (profiles.is_meta_verifier / is_technical_consultant), set through its own checked function after the placement. */
+type PlacementChoice = PlacementRole | 'META_VERIFIER' | 'TECHNICAL_CONSULTANT';
+const CHOICES: PlacementChoice[] = ['TEAM_MEMBER', 'META_VERIFIER', 'TECHNICAL_CONSULTANT', 'TEAM_HEAD', 'DEPARTMENT_HEAD'];
+const SUPPORT_POSITIONS: ReadonlySet<PlacementChoice> = new Set(['META_VERIFIER', 'TECHNICAL_CONSULTANT']);
+const CHOICE_LABELS: Record<PlacementChoice, string> = {
+  ...ROLE_LABELS, META_VERIFIER: META_VERIFIER_LABEL, TECHNICAL_CONSULTANT: TECHNICAL_CONSULTANT_LABEL
+} as Record<PlacementChoice, string>;
+const supportPosition = (p: Profile): PlacementChoice | null =>
+  isMetaVerifier(p) ? 'META_VERIFIER' : isTechnicalConsultant(p) ? 'TECHNICAL_CONSULTANT' : null;
 const field = 'mt-1 w-full px-3 py-2 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500';
 
 /** The active Team Leads of a team (for "Reports to" and the successor of a Team Lead who leaves). */
@@ -40,8 +49,12 @@ export const ChangePlacementDialog: React.FC<{
   onClose: () => void;
   onChanged: () => void;
 }> = ({ member, teams, departmentId, onClose, onChanged }) => {
-  const startRole: PlacementRole = member.role === 'DEPARTMENT_HEAD' || member.role === 'TEAM_HEAD' ? member.role : 'TEAM_MEMBER';
-  const [role, setRole] = useState<PlacementRole>(startRole);
+  const startPosition = supportPosition(member);
+  const startChoice: PlacementChoice = member.role === 'DEPARTMENT_HEAD' || member.role === 'TEAM_HEAD' ? member.role : startPosition ?? 'TEAM_MEMBER';
+  const [choice, setChoice] = useState<PlacementChoice>(startChoice);
+  // the stored role: a Meta Verifier and a Technical Consultant are Team Members
+  const role: PlacementRole = SUPPORT_POSITIONS.has(choice) ? 'TEAM_MEMBER' : (choice as PlacementRole);
+  const wantsPosition = SUPPORT_POSITIONS.has(choice) ? choice : null;
   const [teamId, setTeamId] = useState(member.teamId ?? '');
   const [leadId, setLeadId] = useState(member.managerId ?? '');
   const [successorId, setSuccessorId] = useState('');
@@ -50,7 +63,9 @@ export const ChangePlacementDialog: React.FC<{
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const team = teams.find(t => t.id === teamId);
+  // a Meta Verifier / Technical Consultant works in a Support team: only those are offered
+  const teamChoices = wantsPosition ? teams.filter(t => t.division === 'SUPPORT') : teams;
+  const team = teamChoices.find(t => t.id === teamId);
   const isMember = role === 'TEAM_MEMBER';
   const isHead = role === 'DEPARTMENT_HEAD';
   const { leads, loading: leadsLoading, error: leadsError } = useTeamLeads(isMember ? teamId : null);
@@ -69,9 +84,21 @@ export const ChangePlacementDialog: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isMember, leadsLoading, leads]);
   useEffect(() => { if (!showSales) setSalesRole(''); }, [showSales]);
+  // switching to Meta Verifier / Technical Consultant: a team outside Support is no longer a choice
+  useEffect(() => { if (teamId && !teamChoices.some(t => t.id === teamId)) setTeamId(teamChoices.length === 1 ? teamChoices[0].id : ''); },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [wantsPosition]);
 
-  const unchanged = useMemo(() => role === member.role && (isHead || teamId === (member.teamId ?? ''))
+  // the placement itself (role, team, Team Lead, Sales role) and the Support position are saved separately
+  const placementUnchanged = useMemo(() => role === member.role && (isHead || teamId === (member.teamId ?? ''))
     && (!isMember || leadId === (member.managerId ?? '')) && (!showSales || salesRole === (member.salesSubRole ?? '')), [role, member, isHead, isMember, teamId, leadId, showSales, salesRole]);
+  const positionUnchanged = !isMember || wantsPosition === startPosition;
+  const unchanged = placementUnchanged && positionUnchanged;
+  // what the person opens after the change (the database decides it the same way: private.tg_profiles_default_dashboard)
+  const newDashboard = defaultDashboardLabel(role, isHead ? null : team?.division, member.department?.name, wantsPosition === 'TECHNICAL_CONSULTANT',
+    member.department?.slug, showSales && salesRole ? salesRole : null, isHead ? member.headDivision : null, wantsPosition === 'META_VERIFIER', false, member.hrSubRole);
+  // a Meta Verifier / Technical Consultant who becomes a Team Lead or Department Head stops being one (only a Team Member can be)
+  const losesPosition = startPosition && !isMember ? startPosition : null;
 
   const save = async () => {
     setError(null);
@@ -86,14 +113,25 @@ export const ChangePlacementDialog: React.FC<{
     });
     if (!parsed.success) { setError(parsed.error.issues[0]?.message || 'Please check the form.'); return; }
     if (leavesTeam && successors.length > 0 && !successorId) { setError('Choose the Team Lead their Team Members report to now.'); return; }
+    if (wantsPosition && team?.division !== 'SUPPORT') { setError(`A ${CHOICE_LABELS[wantsPosition]} works in a Support team: choose one.`); return; }
     setBusy(true);
+    let placed = false;
     try {
-      await usersApi.changePlacement(member.id, parsed.data);
-      toast.success(`${member.fullName} is now ${ROLE_LABELS[role]}${!isHead && team ? ` in ${team.name}` : ''}. Their dashboard switches when they are next on the CRM.`);
+      if (!placementUnchanged) { await usersApi.changePlacement(member.id, parsed.data); placed = true; }
+      if (isMember && !positionUnchanged) {
+        // one Support position at a time: the old one is removed first (the database refuses both together)
+        if (startPosition === 'META_VERIFIER') await usersApi.setMetaVerifier(member.id, false);
+        if (startPosition === 'TECHNICAL_CONSULTANT') await usersApi.setTechnicalConsultant(member.id, false);
+        if (wantsPosition === 'META_VERIFIER') await usersApi.setMetaVerifier(member.id, true);
+        if (wantsPosition === 'TECHNICAL_CONSULTANT') await usersApi.setTechnicalConsultant(member.id, true);
+      }
+      toast.success(`${member.fullName} is now ${CHOICE_LABELS[choice]}${!isHead && team ? ` in ${team.name}` : ''}. They open the ${newDashboard}; their dashboard switches by itself, and their customers and history stay with them.`);
       onChanged();
       onClose();
     } catch (e) {
-      setError(errorMessage(e));
+      // the placement may already be saved when the Support position is refused: say so, and refresh the list
+      setError(placed ? `The role and team were saved, but: ${errorMessage(e)}` : errorMessage(e));
+      if (placed) onChanged();
     } finally {
       setBusy(false);
     }
@@ -103,13 +141,13 @@ export const ChangePlacementDialog: React.FC<{
     <Dialog title={`Change role / team · ${member.fullName}`} description="Choose the new role, team and Team Lead. The change is saved in the team history and the audit log, and the person is told." onClose={onClose}>
       <div className="space-y-3" data-testid="change-placement-dialog">
         <p className="text-xs text-slate-600">
-          Now: <b>{ROLE_LABELS[member.role]}</b>{member.team ? ` · ${member.team.name}` : ''}{member.department ? ` · ${member.department.name}` : ''}
+          Now: <b>{startPosition ? CHOICE_LABELS[startPosition] : ROLE_LABELS[member.role]}</b>{member.team ? ` · ${member.team.name}` : ''}{member.department ? ` · ${member.department.name}` : ''}
         </p>
 
         <label className="block text-xs font-semibold text-slate-700">
           New role *
-          <select className={field} value={role} onChange={e => setRole(e.target.value as PlacementRole)} data-testid="placement-role">
-            {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+          <select className={field} value={choice} onChange={e => setChoice(e.target.value as PlacementChoice)} data-testid="placement-role">
+            {CHOICES.map(r => <option key={r} value={r}>{CHOICE_LABELS[r]}{SUPPORT_POSITIONS.has(r) ? ' (Support team)' : ''}</option>)}
           </select>
         </label>
 
@@ -118,7 +156,7 @@ export const ChangePlacementDialog: React.FC<{
             Team *
             <select className={field} value={teamId} onChange={e => setTeamId(e.target.value)} data-testid="placement-team">
               <option value="">Select team…</option>
-              {teams.map(t => <option key={t.id} value={t.id}>{t.name} ({t.division.toLowerCase()})</option>)}
+              {teamChoices.map(t => <option key={t.id} value={t.id}>{t.name} ({t.division.toLowerCase()})</option>)}
             </select>
           </label>
         )}
@@ -159,6 +197,21 @@ export const ChangePlacementDialog: React.FC<{
 
         {isHead && (
           <p className="text-xs text-slate-500">A Department Head belongs to no team. Set their Sales or Support side afterwards from the list.</p>
+        )}
+
+        {wantsPosition && !teamChoices.length && (
+          <p role="alert" className="text-xs font-semibold text-rose-600">This department has no Support team: a {CHOICE_LABELS[wantsPosition]} cannot be placed here.</p>
+        )}
+        {losesPosition && (
+          <p className="text-xs rounded-xl bg-amber-50 border border-amber-200 text-amber-800 px-3 py-2" data-testid="placement-loses-position">
+            {member.fullName} stops being a {CHOICE_LABELS[losesPosition]}: only a Team Member can be one. To keep them a {CHOICE_LABELS[losesPosition]},
+            choose {CHOICE_LABELS[losesPosition]} above.
+          </p>
+        )}
+        {!unchanged && (
+          <p className="text-xs text-slate-600" data-testid="placement-dashboard">
+            Their dashboard after the change: <b>{newDashboard}</b>. Their customers, reports and history stay with them.
+          </p>
         )}
 
         <label className="block text-xs font-semibold text-slate-700">
