@@ -57,12 +57,14 @@ research jobs, retry, pitch, research status, no daily limit). All checked as ap
 | # | What | Who |
 |---|---|---|
 | 1 | Fix GitHub billing (`aistudio-hash` → Settings → Billing & plans), then re-run CI on the latest `staging` commit and on open PRs. Everything merged on 7 Dec (#411, #473 to #477, #479) went in without CI | Owner |
-| 1a | Merge `claude/ba-handover-dec7` (this file) | Owner |
+| 1a | **Merge freeze (owner, 7 Dec):** nothing is merged into `staging` until the owner lifts it. Branches may still be pushed. Waiting: `claude/ba-handover-dec7` (this file) | Owner |
 | 2 | Read the Cloudflare `ai-crm` build log (Build ID `f038944d-7091-48cf-88c2-3a2d1487c4bf`) | Someone with Cloudflare access |
 | 3 | Delete the first Tavily key in the Tavily dashboard (its first 6 characters were printed in a session log on 5 Dec) | Owner |
 | 4 | Hosted research worker: repository secrets (`RESEARCH_SUPABASE_URL`, `RESEARCH_SUPABASE_SERVICE_ROLE_KEY`, `PRODUCTION_SUPABASE_HOST`, the three provider keys), the workflow file on `main`, and `RESEARCH_DISPATCH_TOKEN` + `RESEARCH_DISPATCH_REPO` on the staging site | Owner |
 | 5 | Remove the 18 QA clients when testing ends: `node --env-file=.env.local scripts/staging/ba-qa-clients.mjs --remove` | Owner / agent with OK |
 | 6 | Not yet tested end to end: QA Telecaller saves a lead → QA Business Associate gets it → demo booked and completed, both dashboards agree | Owner signs in, agent checks |
+
+Deferred by the owner (7 Dec): Lead Pipeline table keeps only "Open" per row and moves the other four actions into a "⋯" menu (cuts ~400px of sideways scroll).
 
 Possible follow-ups (each needs the owner's OK): Google Places on; save edited research documents in the CRM (migration); rename the
 "Scope of Project Pending" stage; Telecaller city / category fields (`docs/BA_TELECALLER_INTEGRATION.md`); fix the 9 unit tests already failing on staging.
