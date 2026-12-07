@@ -70,8 +70,9 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
   const n = (f: BaLeadFilter) => fc[f] ?? 0;
   const rows = data?.items ?? [];
   const filtered = !!(query || stage || filter !== 'ALL');
-  const actions = (c: BaContactRow) => (
-    <div className="flex flex-wrap gap-1.5" onClick={e => e.stopPropagation()}>
+  // the table keeps the buttons on one line (wrapped, they stacked and made every row ~230px tall); cards and the phone list wrap
+  const actions = (c: BaContactRow, oneLine = false) => (
+    <div className={`flex gap-1.5 ${oneLine ? 'flex-nowrap whitespace-nowrap' : 'flex-wrap'}`} onClick={e => e.stopPropagation()}>
       <button type="button" className={tcBtn.row} onClick={() => onOpen(c.id)} aria-label={`Open ${c.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button>
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => setLogFor(c)} aria-label={`Log contact with ${c.name}`}><PhoneCall className="w-3.5 h-3.5" aria-hidden="true" /> Log contact</button>}
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => go('demos', { contactId: c.id, newDemo: true })} aria-label={`Schedule a demo for ${c.name}`}><CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" /> Demo</button>}
@@ -183,7 +184,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{researchText(c)}</td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(c.nextFollowUp)}</td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{demoText(c)}</td>
-                      <td className="px-4 py-3">{actions(c)}</td>
+                      <td className="px-4 py-3">{actions(c, true)}</td>
                     </tr>
                   ))}
                 </tbody>
