@@ -18031,6 +18031,80 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
 }
 
+// --- Team Tasks: what the person who delegated a task can do with it (migration 20270416000100) ---
+{
+  const { rows: [aiTeam] } = await db.query(`select t.id, t.department_id from public.teams t where t.department_id = (select id from public.departments where slug = 'ai-studio') order by t.created_at limit 1`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const lead = await mkUser('ttLead', 'api.tt.lead@example.com', 'API TT Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const other = await mkUser('ttOther', 'api.tt.other@example.com', 'API TT Other Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const mem = await mkUser('ttMem', 'api.tt.mem@example.com', 'API TT Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: aiTeam.id });
+  await db.query(`update public.profiles set manager_id = $1 where id = $2`, [lead, mem]);
+  const { rows: [wt] } = await db.query(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, status, progress, due_date)
+    values ($1, $2, 'API TT work task', $3, $4, 'IN_PROGRESS', 40, current_date + 2) returning id`, [aiTeam.department_id, aiTeam.id, lead, mem]);
+  try {
+    let r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === true && r.json.data.canComment === true && r.json.data.canReopen === false && Array.isArray(r.json.data.activity) && Array.isArray(r.json.data.reports),
+      'team tasks: the Team Lead who gave a task is told what they may do with it', r);
+    r = await api('ttMem', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false && r.json.data.canComment === false, 'team tasks: the employee reads it and may not direct their own task', r);
+    r = await api('sa', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false, 'team tasks: the Super Admin reads it, read only', r);
+    r = await api('ttOther', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 404 || r.json.data?.canDirect === false, 'team tasks: another Team Lead cannot direct it', r);
+    r = await api(null, 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 401, 'team tasks: not signed in', r);
+    r = await api('ttLead', 'GET', '/work-tasks/not-a-uuid/management');
+    check(r.status === 400 || r.status === 422, 'team tasks: a malformed id is refused before the database', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === false, 'team tasks: feedback is saved', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === true, 'team tasks: the same message sent twice is one entry', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'SHOUT', body: 'Good start, keep it up' });
+    check(r.status === 400 || r.status === 422, 'team tasks: an unknown kind is refused by the service', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Fine text', authorId: sa.id });
+    check(r.status === 400 || r.status === 422, 'team tasks: the browser cannot name who wrote it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'ab' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a too short message is refused', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'I comment on my own task' });
+    check(r.status === 403, 'team tasks: the employee cannot write as a manager (403)', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot comment', r);
+    r = await api('sa', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Super admin is read only' });
+    check(r.status === 403, 'team tasks: the Super Admin cannot comment (read only)', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'It is not finished' });
+    check(r.status === 409, 'team tasks: an unfinished task cannot be reopened (409)', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01' });
+    check(r.status === 403, 'team tasks: the employee cannot move their own due date (403)', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2000-01-01' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a past due date is refused', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01', reason: 'The client moved the meeting' });
+    check(r.status === 200 && r.json.data.dueDate === '2099-01-01', 'team tasks: the Team Lead moves the due date', r);
+
+    await db.query(`update public.work_tasks set status = 'COMPLETED', progress = 100, completed_at = now() where id = $1`, [wt.id]);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing', progress: 100 });
+    check(r.status === 400 || r.status === 422, 'team tasks: a reopened task cannot be at 100%', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot reopen it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing' });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.progress === 99, 'team tasks: the Team Lead reopens a completed task', r);
+    r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.activity.map((a: any) => a.kind).join() === 'FEEDBACK,DUE_DATE_CHANGED,REOPENED', 'team tasks: the activity keeps every step, oldest first', r.json.data.activity);
+    const { rows: [after] } = await db.query(`select (select count(*) from public.notifications where recipient_id = $1 and type in ('TASK_FEEDBACK', 'TASK_DUE_DATE_CHANGED', 'TASK_REOPENED'))::int as told,
+      (select status from public.work_tasks where id = $2) as status`, [mem, wt.id]);
+    check(after.told === 3 && after.status === 'IN_PROGRESS', 'team tasks: the employee is told of each action', after);
+  } finally {
+    await db.query(`delete from public.work_tasks where id = $1`, [wt.id]);
+    void other;
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

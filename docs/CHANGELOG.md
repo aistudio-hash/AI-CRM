@@ -17,6 +17,11 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Team Tasks: details and management** (docs/TEAM_TASKS_MANAGEMENT.md). The CEO's *Tasks you assigned* cards open the task's details (progress, every
+  update with the status and progress before and after, completion details, the delegation chain, daily-report approvals) and the list has search, filters,
+  sorting and live refresh. The person who delegated a task (or someone above them) can comment, send feedback, request changes, reopen a finished task and
+  move its due date; the database decides who. Migration `20270416000100_team_task_management.sql`; works before it is run (the actions are hidden).
+
 * **Dashboard Explorer** (docs/DASHBOARD_EXPLORER.md). The Managing Director previews every position's real dashboard (34 positions: CEO, Sales,
   Support, HR, Accounts, AI Studio, AI Design Studio, unified and general teams) with demonstration data in an isolated, sandboxed frame. It has
   no network access and cannot read the Managing Director's session, and no employee account is used. The preview offers a permanent PREVIEW MODE
