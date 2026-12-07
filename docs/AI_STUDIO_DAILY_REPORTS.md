@@ -142,7 +142,7 @@ Changed functions (each a copy of its latest definition with only the marked lin
 `private.ai_studio_work_summary` (`byKind` added), `public.ai_studio_daily_report_options`, `public.ai_studio_daily_report_save`. Before the
 migration the API answers as before and the screen shows every entry as a progress update. Tests: `supabase/tests/ai_studio_report_activity_test.sql`,
 `ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
-The work on other people's tasks followed in Phase 7b (below); still to come (plan §19): ticket work, and summaries for a period.
+The work on other people's tasks followed in Phase 7b and ticket work in Phase 7c (below); still to come (plan §19): summaries for a period.
 
 ## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270415002000)
 
@@ -171,6 +171,33 @@ Changed functions (each a copy of its latest definition with only the marked lin
 of every kind; the older index covers progress entries only). Before the migration the API answers as before and nothing is marked.
 Tests: `supabase/tests/ai_studio_report_helping_test.sql`, `ai_studio_report_helping.test.ts`, `ui_ai_studio_report_helping.test.mjs`, the
 "AI Studio Phase 7b" block of `api_integration.test.ts`.
+
+## Ticket work (AI Studio developer management, Phase 7c; migration 20270415002100)
+
+A developer records the work on a ticket of the Developers team as a progress update (the Bugs section, "Add update"). That work now reaches
+their daily report (plan §19; D1 unchanged; D8: the Managing Director reads counts only):
+
+* **Which updates:** the person's own ticket progress updates of the report day (Indian time). They join the report by themselves: there is
+  nothing to pick, and the form shows them under "Ticket work", even when no task is picked. Other people's updates, comments and the
+  updates of another day are not included.
+* **Who reads what** (decided by the database for each reader):
+  * a reader on the Developers team (`private.is_developer`, the Bugs section's own rule) reads each update's ticket reference, the
+    status it moved to and the person's note;
+  * every other reader (a Team Lead who is not a developer, the Managing Director, HR) reads only "N ticket updates on M tickets" and
+    "The ticket details are for the Developers team only".
+  * Nothing else of a ticket is ever sent with a report: not its title, its reporter, its description or other people's comments.
+* **Submitted:** the report references exactly the updates shown (`ai_studio_report_ticket_events`). Each update has a stable identifier
+  (`dev_bug_events.uid`) that the preview lists with the task entries, so the "your tasks were updated" check also covers an update
+  recorded after the preview. A report with ticket work and no task may be submitted. A report submitted before the migration shows no
+  ticket work (nothing is added afterwards).
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `public.ai_studio_daily_report_preview`
+(`tickets`; the ticket updates' identifiers in `updateIds`), `public.ai_studio_daily_report_options` (`ticketUpdatesOnDate`),
+`public.ai_studio_daily_report_save`, `private.ai_studio_report_detail` (`tickets`). Added: `dev_bug_events.uid` (filled for every row),
+the indexes `dev_bug_events_uid_uidx` and `dev_bug_events_actor_progress_idx`, the table `ai_studio_report_ticket_events` (no grants),
+`private.ai_studio_report_ticket_events`, `private.ai_studio_report_tickets_view`. Before the migration the API answers as before and the
+form shows no ticket work. Tests: `supabase/tests/ai_studio_report_tickets_test.sql`, `ai_studio_report_tickets.test.ts`,
+`ui_ai_studio_report_tickets.test.mjs`, the "AI Studio Phase 7c" block of `api_integration.test.ts`.
 
 ## API (`/api/v1/ai-studio/...`)
 

@@ -42,6 +42,23 @@ export const helpingText = (assigneeName: string | null | undefined): string => 
 export const helpingSummaryText = (n: number | undefined): string | null =>
   n && n > 0 ? `Helped on ${n} task${n === 1 ? '' : 's'} of other people (not counted as completed or in progress)` : null;
 
+/**
+ * Phase 7c (20270415002100): the person's ticket work of the day. A reader outside the Developers team gets only the counts.
+ */
+const BUG_STATUS: Record<string, string> = {
+  PENDING: 'Pending', UNDER_REVIEW: 'Under review', IN_PROGRESS: 'In progress', TESTING: 'Testing', NEEDS_INFO: 'Pending information',
+  RESOLVED: 'Resolved', REJECTED: 'Rejected', CLOSED: 'Closed'
+};
+const bugStatus = (s: string) => BUG_STATUS[s] ?? s;
+/** "3 ticket updates on 2 tickets" */
+export const ticketCountText = (updates: number, tickets: number): string =>
+  `${updates} ticket update${updates === 1 ? '' : 's'} on ${tickets} ticket${tickets === 1 ? '' : 's'}`;
+/** "Pending → In progress", "Testing" (no change), "" (no status recorded) */
+export function ticketStatusText(from: string | null | undefined, to: string | null | undefined): string {
+  if (from && to && from !== to) return `${bugStatus(from)} → ${bugStatus(to)}`;
+  return to ? bugStatus(to) : from ? bugStatus(from) : '';
+}
+
 /** "3 progress updates · 1 stage move · 1 test result" (null: only progress updates, or an answer from before the migration) */
 export function kindsText(s: Pick<AiStudioReportWorkSummary, 'byKind'>): string | null {
   const by = s.byKind;

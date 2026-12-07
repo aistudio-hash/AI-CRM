@@ -6829,8 +6829,22 @@ export interface AiStudioDailyReportOptions {
   tasks: { id: string; title: string; projectId: string; projectName: string; status: AiStudioTaskStatus; progress: number; crossTeam: boolean; assignedByName: string | null; updatesOnDate: number;
     /** 20270415002000: someone else's task the person recorded work on that day, and whose it is (absent before the migration) */
     helping?: boolean; assigneeName?: string | null }[];
+  /** 20270415002100: the person's ticket updates of that day; they join the report by themselves (absent before the migration) */
+  ticketUpdatesOnDate?: number;
 }
-export interface AiStudioDailyReportPreview { date: string; work: AiStudioReportWorkTask[]; summary: AiStudioReportWorkSummary; updateIds: string[] }
+/**
+ * 20270415002100: the person's ticket work of a daily report (their own progress updates on Developers tickets that day). A reader on the
+ * Developers team gets each update's reference, status and note; any other reader (the Managing Director included, D8) only the counts.
+ */
+export interface AiStudioReportTicketEntry { id: string; at: string; reference: string; note: string | null; statusFrom: string | null; statusTo: string | null; progress: number | null }
+export interface AiStudioReportTickets { updates: number; tickets: number; visible: boolean; entries: AiStudioReportTicketEntry[] }
+export interface AiStudioDailyReportPreview {
+  date: string; work: AiStudioReportWorkTask[]; summary: AiStudioReportWorkSummary;
+  /** the task entries' identifiers, then (20270415002100) the ticket updates': what the submission compares */
+  updateIds: string[];
+  /** 20270415002100 (absent before the migration) */
+  tickets?: AiStudioReportTickets;
+}
 /** A task's own part of the daily reports that mention it (whoever may see the task, e.g. the Team Lead who gave it). */
 export interface AiStudioTaskReportEntry { reportId: string; reportDate: string; status: AiStudioReportStatus; authorName: string; submittedAt: string | null; entries: AiStudioReportWorkEntry[]; canOpen: boolean }
 
@@ -6848,6 +6862,8 @@ export interface AiStudioReportDetail extends AiStudioReportSummary {
   /** A consolidated report's tasks and their work (null for an older one-task report). */
   work?: AiStudioReportWorkTask[] | null;
   summary?: AiStudioReportWorkSummary | null;
+  /** 20270415002100: the ticket work, as the reader may read it (null for an older one-task report; absent before the migration) */
+  tickets?: AiStudioReportTickets | null;
   workCompleted: string | null;
   workInProgress: string | null;
   pendingWork: string | null;

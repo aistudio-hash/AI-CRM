@@ -10,8 +10,8 @@ import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { Card, fieldCls, ghostBtn, primaryBtn, textareaCls } from '../tasks/head/headParts';
 import { TaskDialog } from './AiStudioTasks';
 import { notifyAiStudioChanged } from './aiStudioEvents';
-import { ReportWorkView, WorkSummary } from './ReportWork';
-import { helpingText } from './reportEntryText';
+import { ReportWorkView, TicketWork, WorkSummary } from './ReportWork';
+import { helpingText, ticketCountText } from './reportEntryText';
 import { TaskStatusBadge, dateText, todayIso, useLoad } from './ui';
 
 /**
@@ -56,10 +56,13 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
   const [previewError, setPreviewError] = useState('');
   const [previewLoading, setPreviewLoading] = useState(false);
   const seq = useRef(0);
-  const key = `${date}|${selected.join(',')}|${previewVersion}`;
+  // 20270415002100: the person's ticket updates of the day join the report by themselves, so the preview is fetched for them too
+  const ticketCount = options.data?.ticketUpdatesOnDate ?? 0;
+  const wantsPreview = selected.length > 0 || ticketCount > 0;
+  const key = `${date}|${selected.join(',')}|${previewVersion}|${ticketCount}`;
   useEffect(() => {
     const mine = ++seq.current;
-    if (selected.length === 0) { setPreview(null); setPreviewError(''); setPreviewLoading(false); return; }
+    if (!wantsPreview) { setPreview(null); setPreviewError(''); setPreviewLoading(false); return; }
     setPreviewLoading(true);
     const t = window.setTimeout(() => {
       aiStudioApi.dailyReportPreview(date, selected)
@@ -103,14 +106,18 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
     const parsed = aiStudioDailyReportSchema.safeParse(body);
     if (!parsed.success) { setError(parsed.error.issues[0]?.message ?? 'Please check the form.'); return; }
     if (submit) {
-      if (selected.length > 0 && (previewLoading || !preview)) { setError('The report is still being prepared. Try again in a moment.'); return; }
-      const s = preview?.summary;
+      if (wantsPreview && (previewLoading || !preview)) { setError('The report is still being prepared. Try again in a moment.'); return; }
+      const s = selected.length > 0 ? preview?.summary : undefined;
+      const tk = preview?.tickets;
+      const details = s
+        ? [`${s.projects} project${s.projects === 1 ? '' : 's'}`, `${s.tasks} task${s.tasks === 1 ? '' : 's'}`, `${s.updates} recorded work update${s.updates === 1 ? '' : 's'}`, `${s.links} submitted link${s.links === 1 ? '' : 's'}`]
+        : ['No specific task: your description of the work'];
+      // 20270415002100: the ticket work joins the report by itself
+      if (tk && tk.updates > 0) details.push(ticketCountText(tk.updates, tk.tickets));
       const ok = await confirmAction({
         title: 'Submit Daily Report?',
         description: `It will be shared with ${ctx.data?.reviewer ?? 'your reviewer'} for review.`,
-        details: s
-          ? [`${s.projects} project${s.projects === 1 ? '' : 's'}`, `${s.tasks} task${s.tasks === 1 ? '' : 's'}`, `${s.updates} recorded work update${s.updates === 1 ? '' : 's'}`, `${s.links} submitted link${s.links === 1 ? '' : 's'}`]
-          : ['No specific task: your description of the work'],
+        details,
         confirmLabel: 'Confirm submission',
         cancelLabel: 'Review report'
       });
@@ -209,7 +216,7 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
       </Card>
 
       {/* 3. Automatically fetched work */}
-      {selected.length > 0 && (
+      {wantsPreview && (
         <Card className="p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-sm font-extrabold text-slate-900">Your work on {dateText(date)}</h3>
@@ -219,7 +226,8 @@ export const DailyReportForm: React.FC<{ existing?: AiStudioReportDetail; onDone
           {previewLoading && !preview && <Spinner label="Fetching your task updates…" />}
           {preview && (
             <div className={previewLoading ? 'opacity-60' : ''} aria-busy={previewLoading}>
-              <ReportWorkView work={preview.work} onOpenTask={setOpenTask} />
+              {selected.length > 0 && <ReportWorkView work={preview.work} onOpenTask={setOpenTask} />}
+              {preview.tickets && preview.tickets.updates > 0 && <div className={selected.length > 0 ? 'mt-4' : ''}><TicketWork t={preview.tickets} /></div>}
             </div>
           )}
         </Card>
