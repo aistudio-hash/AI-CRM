@@ -202,7 +202,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'demos' && <DemoSchedulePage key={key} go={go} initialContactId={target.contactId} openNew={!!target.newDemo} />}
           {page === 'scope' && <ScopePage key={key} go={go} initialContactId={target.contactId} initialScopeId={target.scopeId} />}
           {page === 'digital-profile' && <DigitalProfilePage key={key} go={go} initialContactId={target.contactId} />}
-          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} />}
+          {page === 'research' && <ResearchWorkspacePage key={key} go={go} initialContactId={target.contactId} restoreLast={target.n === 0} />}
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
           {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} />}

@@ -1,17 +1,18 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-react';
-import type { BaContactDetail, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
+import { ArrowLeft, Download, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-react';
+import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
 import { buildPitch, pitchText } from '../../lib/baPitch';
-import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, trustedReport, workerOfflineSuspected } from '../../lib/baResearch';
+import { buildResearchDoc, type ResearchDoc } from '../../lib/baResearchDoc';
+import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TemperatureBadge, dateTimeText, tcBtn, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 
-const TABS = ['Business overview', 'Website', 'Instagram & social', 'Google reviews', 'Competitors', 'Digital strengths', 'Digital gaps', 'Missing or unverified', 'Recommended products', 'Sales pitch', 'Research sources'] as const;
+const TABS = ['Business overview', 'Website', 'Instagram & social', 'Google reviews', 'Competitors', 'Digital strengths', 'Digital gaps', 'Missing or unverified', 'Recommended products', 'Sales pitch', 'Research sources', 'Edit & download PDF'] as const;
 type Tab = (typeof TABS)[number];
 
 const JOB_TEXT: Record<BaResearchJobStatus, string> = { QUEUED: 'Queued', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', PARTIAL: 'Partially completed', FAILED: 'Failed', CANCELLED: 'Cancelled' };
@@ -117,7 +118,82 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
   );
 };
 
-/** Competitors from the stored lookup (free open map data) and how their websites compare with the client's. Nothing here is filled in from guesses. */
+/**
+ * The whole research as an editable document, downloaded as a PDF. It starts from the stored report (and the saved pitch); edits stay in this browser
+ * tab until the report changes, and are not stored in the CRM. "Rebuild from the research" starts again from the report.
+ */
+const DocTab: React.FC<{ contactId: string; reportId: string; report: BaResearchReport; contact: BaContactDetail | null; researchedAt: string }> = ({ contactId, reportId, report, contact, researchedAt }) => {
+  const draftKey = `ba.research.doc.${contactId}.${reportId}`;
+  const [doc, setDoc] = useState<ResearchDoc | null>(null);
+  const [fresh, setFresh] = useState<ResearchDoc | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const show = (pitch: string | null) => {
+      if (!live) return;
+      const built = buildResearchDoc(report, { name: contact?.name ?? '', company: contact?.company ?? null, address: contact?.address ?? null, phone: contact?.phone ?? null, category: contact?.category ?? null }, researchedAt, pitch);
+      setFresh(built);
+      let draft: ResearchDoc | null = null;
+      try { const raw = window.sessionStorage.getItem(draftKey); if (raw) draft = JSON.parse(raw) as ResearchDoc; } catch { draft = null; }
+      setDoc(draft && Array.isArray(draft.sections) ? draft : built);
+    };
+    businessAssociateApi.researchPitch(contactId).then(p => show(p?.body ?? pitchText(buildPitch(report))), () => show(pitchText(buildPitch(report))));
+    return () => { live = false; };
+  }, [contactId, reportId, report, contact, researchedAt, draftKey]);
+  if (!doc || !fresh) return <Spinner label="Preparing the document…" />;
+  const change = (next: ResearchDoc) => { setDoc(next); setNote(null); try { window.sessionStorage.setItem(draftKey, JSON.stringify(next)); } catch { /* storage blocked: the edit stays on screen only */ } };
+  const setSection = (i: number, patch: Partial<ResearchDoc['sections'][number]>) => change({ ...doc, sections: doc.sections.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
+  const edited = JSON.stringify(doc) !== JSON.stringify(fresh);
+  const download = async () => {
+    setBusy(true); setErr(null); setNote(null);
+    try {
+      const f = await businessAssociateApi.researchPdf(contactId, { title: doc.title, subtitle: doc.subtitle || null, sections: doc.sections.filter(x => x.heading.trim() || x.body.trim()) });
+      const bytes = Uint8Array.from(atob(f.base64), ch => ch.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = f.fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 10000);
+      setNote(`Downloaded ${f.fileName}.`);
+    } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
+  };
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-slate-600">Edit any part of the research below, then download it as a PDF. Lines that start with "- " become bullet points. Your edits stay in this browser tab; they are not saved in the CRM.</p>
+      <label className="block text-xs font-medium text-slate-600">Title
+        <input className={`${tcInput} mt-1`} maxLength={200} value={doc.title} onChange={e => change({ ...doc, title: e.target.value })} />
+      </label>
+      <label className="block text-xs font-medium text-slate-600">Subtitle
+        <input className={`${tcInput} mt-1`} maxLength={300} value={doc.subtitle} onChange={e => change({ ...doc, subtitle: e.target.value })} />
+      </label>
+      {doc.sections.map((x, i) => (
+        <div key={i} className="rounded-xl border border-slate-200 p-3 space-y-2">
+          <div className="flex items-center gap-2">
+            <input aria-label={`Heading of section ${i + 1}`} className={`${tcInput} font-semibold`} maxLength={200} value={x.heading} onChange={e => setSection(i, { heading: e.target.value })} />
+            <button type="button" className={tcBtn.row} onClick={() => change({ ...doc, sections: doc.sections.filter((_, j) => j !== i) })} aria-label={`Remove the section ${x.heading || i + 1}`}>Remove</button>
+          </div>
+          <textarea aria-label={`Text of ${x.heading || `section ${i + 1}`}`} value={x.body} onChange={e => setSection(i, { body: e.target.value })} rows={Math.min(14, Math.max(3, x.body.split('\n').length + 1))} maxLength={20000} className="w-full rounded-xl border border-slate-300 p-3 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+      ))}
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={tcBtn.primary} disabled={busy || !doc.title.trim() || doc.sections.length === 0} onClick={() => void download()}><Download className="w-4 h-4" aria-hidden="true" /> {busy ? 'Making the PDF…' : 'Download PDF'}</button>
+        {doc.sections.length < 30 && <button type="button" className={tcBtn.secondary} onClick={() => change({ ...doc, sections: [...doc.sections, { heading: 'Notes', body: '' }] })}>Add a section</button>}
+        {edited && <button type="button" className={tcBtn.secondary} onClick={() => { setDoc(fresh); setNote('Rebuilt from the research.'); try { window.sessionStorage.removeItem(draftKey); } catch { /* nothing to clear */ } }}>Rebuild from the research</button>}
+        {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
+      </div>
+    </div>
+  );
+};
+
+/** Google's attribution for Places details shown without a map: the text "Google Maps", unchanged, untranslated, on one line (Google's policy). */
+const GoogleMapsAttribution: React.FC = () => (
+  <p className="text-xs text-slate-500">Details from <span translate="no" className="whitespace-nowrap font-normal text-[12px] text-[#5E5E5E]" style={{ fontFamily: 'Roboto, sans-serif' }}>Google Maps</span>, read live when this page opened; the CRM does not store them.</p>
+);
+
+/** Competitors from the stored lookup (Google Maps or free open map data) and how their websites compare with the client's. Nothing here is filled in from guesses. */
 const CompetitorsTab: React.FC<{ report: BaResearchReport }> = ({ report }) => {
   const section = report.competitors;
   if (!section) return <Pending />;
@@ -153,7 +229,44 @@ const CompetitorsTab: React.FC<{ report: BaResearchReport }> = ({ report }) => {
           </ul>
         </details>
       )}
-      <p className="text-xs text-slate-500">Businesses come from free open map data (OpenStreetMap), so the list can be incomplete. "Requires manual confirmation" means no website is listed for that business or it could not be read, not that it has none.</p>
+      {usesGooglePlaces(report) ? <GoogleMapsAttribution /> : <p className="text-xs text-slate-500">Businesses come from free open map data (OpenStreetMap), so the list can be incomplete. "Requires manual confirmation" means no website is listed for that business or it could not be read, not that it has none.</p>}
+    </div>
+  );
+};
+
+/** Business Research opened from the menu: the Business Associate's clients, searchable, each opening its research in one click. */
+const ClientPicker: React.FC<{ go: BaNavigate }> = ({ go }) => {
+  const [search, setSearch] = useState('');
+  const [rows, setRows] = useState<BaContactRow[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    const t = window.setTimeout(() => {
+      setError(null);
+      businessAssociateApi.contacts({ search: search.trim() || undefined, pageSize: 100 }).then(l => { if (live) { setRows(l.items); setTotal(l.total); } }, e => { if (live) { setError(errorMessage(e)); setRows([]); } });
+    }, search ? 300 : 0);
+    return () => { live = false; window.clearTimeout(t); };
+  }, [search]);
+  return (
+    <div className="space-y-4">
+      <PageTitle title="Business Research" subtitle="Choose a client to see, run or download their research." />
+      <input className={`${tcInput} max-w-md`} type="search" aria-label="Search clients" placeholder="Search by name, business or phone" value={search} onChange={e => setSearch(e.target.value)} />
+      {error && <ErrorBanner message={error} />}
+      {rows && total > rows.length && <p className="text-xs text-slate-500">Showing {rows.length} of {total} clients. Search to find the others.</p>}
+      {rows === null ? <Spinner label="Loading your clients…" /> : rows.length === 0 ? <EmptyState title={search ? 'No client matches this search' : 'No clients assigned to you yet'}>Clients appear here once a Telecaller hands a lead to you.</EmptyState> : (
+        <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+          {rows.map(r => (
+            <li key={r.id}>
+              <button type="button" onClick={() => go('research', { contactId: r.id })} className="w-full h-full text-left rounded-xl border border-slate-200 bg-white p-4 hover:border-blue-300 hover:shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500">
+                <span className="block font-semibold text-slate-900">{r.company || r.name}</span>
+                <span className="block text-xs text-slate-500 mt-0.5">{[r.company ? r.name : null, r.category, r.location].filter(Boolean).join(' · ') || '\u00a0'}</span>
+                <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset ${r.researchedAt ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{r.researchedAt ? `Researched ${dateTimeText(r.researchedAt)}` : 'Not researched yet'}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 };
@@ -162,8 +275,9 @@ const CompetitorsTab: React.FC<{ report: BaResearchReport }> = ({ report }) => {
  * Business research workspace of one client. The research runs in a separate worker (a program on a computer with a browser); this page only asks for it,
  * shows its real stage while it runs and reads the stored report. Every figure comes from a stored finding with its source; nothing is invented.
  */
-export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?: string }> = ({ go, initialContactId: opened }) => {
-  const contactId = opened ?? rememberedContact();
+export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?: string; restoreLast?: boolean }> = ({ go, initialContactId: opened, restoreLast }) => {
+  // a reload keeps the client that was open; the menu always starts from the client list
+  const contactId = opened ?? (restoreLast ? rememberedContact() : undefined);
   useEffect(() => { if (opened) { try { window.sessionStorage.setItem(REMEMBER_KEY, opened); } catch { /* storage blocked: only the reload memory is lost */ } } }, [opened]);
 
   const [contact, setContact] = useState<BaContactDetail | null>(null);
@@ -175,6 +289,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   const [now, setNow] = useState(() => Date.now());
   const [site, setSite] = useState<string | null>(null);   // the website box; null: not edited, shows the one on the client's profile
   const timer = useRef<number | undefined>(undefined);
+  const [google, setGoogle] = useState<BaResearchGoogle | null>(null);   // live Google Maps details of the places the report names (never stored)
 
   const loadStatus = useCallback(() => {
     if (!contactId) return;
@@ -187,6 +302,15 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
     loadStatus();
   }, [contactId, loadStatus]);
   useEffect(load, [load]);
+
+  const reportId = status?.report?.id ?? null;
+  const needsGoogle = usesGooglePlaces(status?.report?.report ?? null);
+  useEffect(() => {
+    if (!contactId || !reportId || !needsGoogle) { setGoogle(null); return; }
+    let live = true;
+    businessAssociateApi.researchGoogle(contactId).then(g => { if (live) setGoogle(g); }, () => { if (live) setGoogle({ configured: false, places: {} }); });
+    return () => { live = false; };
+  }, [contactId, reportId, needsGoogle]);
 
   // The worker runs outside this page, so while a job is active the page asks again every 5 seconds (and stops as soon as it ends).
   const running = active(status?.job);
@@ -203,7 +327,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   };
 
   const siteValue = site ?? contact?.profile?.website ?? '';
-  // The website typed here is saved on the client's profile (the field the Scope of Project uses) before the research starts; empty: the research
+  // The website typed here is saved on the client's profile before the research starts; empty: the research
   // looks the business up on the free map by name and city.
   const startResearch = () => act(async () => {
     const typed = siteValue.trim();
@@ -217,18 +341,10 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
     return businessAssociateApi.requestResearch(contactId as string);
   });
 
-  if (!contactId) {
-    return (
-      <div className="space-y-4">
-        <PageTitle title="Business Research" subtitle="Open a client first: the research is opened from a lead." />
-        <EmptyState title="No client selected">Open a client from Lead Pipeline and choose Business research.</EmptyState>
-        <button type="button" className={tcBtn.primary} onClick={() => go('tasks')}>Go to Lead Pipeline</button>
-      </div>
-    );
-  }
+  if (!contactId) return <ClientPicker go={go} />;
 
   const job = status?.job ?? null;
-  const report = trustedReport(status?.report?.report ?? null);
+  const report = withGoogleDetails(trustedReport(status?.report?.report ?? null), google);
   const findings = report?.findings ?? [];
   const cards = summaryCards(report, status?.report ? dateTimeText(status.report.createdAt) : null);
   const comp = completeness(report);
@@ -241,7 +357,10 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
 
   return (
     <div className="space-y-5">
-      <button type="button" className={tcBtn.secondary} onClick={() => go('tasks', { contactId })}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to the client</button>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={tcBtn.secondary} onClick={() => go('tasks', { contactId })}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to the client</button>
+        <button type="button" className={tcBtn.secondary} onClick={() => go('research')}>Research another client</button>
+      </div>
       <PageTitle
         title={contact ? `Business Research: ${contact.company || contact.name}` : 'Business Research'}
         subtitle={contact?.address || undefined}
@@ -268,6 +387,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
         {running
           ? <button type="button" className={tcBtn.secondary} disabled={busy} onClick={() => void act(() => businessAssociateApi.cancelResearch(contactId))}><XCircle className="w-4 h-4" aria-hidden="true" /> Cancel research</button>
           : <div className="flex flex-wrap gap-2">
+            {report && <button type="button" className={tcBtn.secondary} onClick={() => setTab('Edit & download PDF')}><Download className="w-4 h-4" aria-hidden="true" /> Edit & download PDF</button>}
             {failed.length > 0 && <button type="button" className={tcBtn.secondary} disabled={busy || notSetUp} onClick={() => void act(() => businessAssociateApi.retryResearch(contactId))}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry failed checks ({failed.length})</button>}
             <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
               {busy ? <><RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> Starting…</> : <><Microscope className="w-4 h-4" aria-hidden="true" /> {report ? 'Refresh research' : 'Generate Full Business Research'}</>}
@@ -314,19 +434,20 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
         {tab === 'Instagram & social' && (
           <div className="space-y-3 text-sm">
             <FindingList rows={findings.filter(f => f.key === 'instagram' || f.key === 'social_activity')} />
-            {report && <p className="text-xs text-slate-500">Only the Instagram account the client's website links to is opened, and only what Instagram shows a visitor who is not logged in. Nothing is searched, so "Requires manual confirmation" means no link was found: ask the client for the handle.</p>}
+            {report && <p className="text-xs text-slate-500">The Instagram account the client's website links to is opened, or, when it links to none, one found by a web search whose name matches the business (marked as found by search: confirm it with the client). Only what Instagram shows a visitor who is not logged in is read. "Requires manual confirmation" means no account was found: ask the client for the handle.</p>}
           </div>
         )}
         {tab === 'Google reviews' && (
           <div className="space-y-3 text-sm">
             <FindingList rows={findings.filter(f => f.key === 'google_listing')} />
+            {report?.business?.googlePlaceId && <GoogleMapsAttribution />}
             {report?.reviews && (
               <p className="flex flex-wrap items-center gap-2"><StateBadge state={report.reviews.state} /><span className="text-slate-600">{report.reviews.detail ?? 'No rating is stated on the client website. Ask the client or check the listing by hand.'}</span></p>
             )}
             {report && (
               <div className="space-y-2">
                 {googleReviewsLink(report) && <a href={googleReviewsLink(report)!} target="_blank" rel="noopener noreferrer" className={`${tcBtn.secondary} inline-flex`}>Open Google Reviews <ExternalLink className="w-4 h-4" aria-hidden="true" /></a>}
-                <p className="text-xs text-slate-500">Requires manual verification: the rating, the review count and the reviews are read by you on Google. Google's terms do not allow automated copying of its listings, so the CRM does not store them. This button opens the listing the client's website links to, or the official Google Maps search for the business name and city. Check that the address, phone number and branch match the client before you use any figure.</p>
+                {!report.business?.googlePlaceId && <p className="text-xs text-slate-500">Requires manual verification: the rating, the review count and the reviews are read by you on Google. Google's terms do not allow automated copying of its listings, so the CRM does not store them. This button opens the listing the client's website links to, or the official Google Maps search for the business name and city. Check that the address, phone number and branch match the client before you use any figure.</p>}
               </div>
             )}
           </div>
@@ -343,7 +464,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           <>
             {!report ? <Pending /> : unverified.length === 0 ? <p className="text-sm text-slate-600">Every check reached a result.</p> : <FindingList rows={unverified} />}
             {report && report.toConfirm.length > 0 && <p className="text-sm text-slate-700">Confirm with the client: {report.toConfirm.map(findingLabel).join(', ')}.</p>}
-            {report && <p className="text-xs text-slate-500">Google rating and review count are always checked by hand: Google's terms do not allow the CRM to copy them (see "Google reviews").</p>}
+            {report && !report.business?.googlePlaceId && <p className="text-xs text-slate-500">Google rating and review count are checked by hand when the client's Google listing was not found (see "Google reviews").</p>}
           </>
         )}
         {tab === 'Recommended products' && (!report ? <Pending /> : <div className="space-y-4">{report.recommendations.length === 0 ? <p className="text-sm text-slate-600">No Amuwa service is recommended from the verified findings.</p> : (
@@ -367,6 +488,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
               <ul className="space-y-2">{report.suggestions!.map(s => <li key={s.serviceCode} className="rounded-xl border border-dashed border-slate-300 p-3 text-sm"><span className="font-bold text-slate-900">{s.serviceName}</span> <span className="text-xs font-semibold text-slate-500">Suggestion</span><span className="block text-slate-600">{s.why}</span></li>)}</ul>
             </div>
           )}</div>)}
+        {tab === 'Edit & download PDF' && (report && status?.report ? <DocTab contactId={contactId} reportId={status.report.id} report={report} contact={contact} researchedAt={dateTimeText(status.report.createdAt)} /> : <Pending />)}
         {tab === 'Sales pitch' && (report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
         {tab === 'Research sources' && (sources.length === 0 ? <Pending /> : (
           <ul className="divide-y divide-slate-100 text-sm">

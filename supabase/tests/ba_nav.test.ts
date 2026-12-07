@@ -56,6 +56,9 @@ check(JSON.stringify(tabsOf(se, 'field-visits')) === JSON.stringify(['Overview',
 check(JSON.stringify(tabsOf(ba, 'field-visits')) === JSON.stringify(tabsOf(se, 'field-visits')), 'a Business Associate has the same Field visits tabs');
 check(pathOfPage(se, 'fv-added') === 'field-visits/added' && pageFromPath(se, ['field-visits', 'added'], 'home') === 'fv-added', 'Leads I added has an address (project 2)');
 check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'All I can see']), 'Quotations for a Business Associate: Mine, All I can see');
+check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'research') === 'research' && pageFromPath(ba, ['research'], 'home') === 'research',
+  'Business research is in the Business Associate menu, at its old address');
+check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
 check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial: My calls, My leads');
 
 // old addresses

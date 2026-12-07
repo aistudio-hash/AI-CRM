@@ -68,14 +68,7 @@ export class BusinessAssociateRepository {
     return this.rpc<BaDemo>('ba_demo_status', { p_id: id, p_status: status, p_feedback: feedback ?? null, p_follow_up: followUp ?? null });
   }
 
-  // client research (web)
-  researchBegin(contactId: string, force: boolean) { return this.rpc<ResearchBegin>('ba_research_begin', { p_contact: contactId, p_force: force }); }
-  researchRecord(contactId: string, key: string, r: { provider: string; suggestions: unknown; sources: unknown; usage: unknown; tavilyExhausted: boolean }) {
-    return this.rpc<BaClientResearch>('ba_research_record', {
-      p_contact: contactId, p_key: key, p_provider: r.provider, p_suggestions: r.suggestions, p_sources: r.sources, p_usage: r.usage, p_tavily_exhausted: r.tavilyExhausted
-    });
-  }
-  researchPauseTavily(contactId: string) { return this.rpc<null>('ba_research_pause_tavily', { p_contact: contactId }); }
+  // client research (web): the last stored result, read only (the web research itself now runs in the research worker)
   researchLatest(contactId: string) { return this.rpc<BaClientResearch | null>('ba_research_latest', { p_contact: contactId }); }
 
   // Digital Profile (website and social checks)
@@ -119,16 +112,6 @@ export interface DigitalProfileBegin {
   scopeWebsite: string | null;
   researchWebsite: string | null;
   researchSources: { url: string; title?: string }[];
-}
-export interface ResearchBegin {
-  cached: BaClientResearch | null;
-  key?: string;
-  business?: string;
-  city?: string | null;
-  businessCategory?: string | null;
-  website?: string | null;
-  industry?: string | null;
-  tavilyPaused?: boolean;
 }
 export interface ScopeContext {
   contactId: string;

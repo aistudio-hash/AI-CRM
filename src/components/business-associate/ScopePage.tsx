@@ -9,7 +9,6 @@ import { Card, CardHead } from '../tasks/head/headParts';
 import { ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, dateText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
-import { ClientResearchPanel } from './ClientResearchPanel';
 import { DocBadge, notifyBaChanged, openFile, useContactOptions } from './ui';
 
 export const ScopePage: React.FC<{ go: BaNavigate; initialContactId?: string; initialScopeId?: string }> = ({ go, initialContactId, initialScopeId }) => {
@@ -217,8 +216,8 @@ const ScopeEditor: React.FC<{ id: string; go: BaNavigate; onClose: () => void; o
       )}
 
       <SectionCard title="A. Client and business profile" busy={busy} canAi={false}>
-        <ClientResearchPanel contactId={doc.contactId} inputs={inputs} disabled={ro} onApply={v => setInputs(x => ({ ...x, ...v }))} />
-        <p className="text-xs text-slate-600">Website and social checks for this client: <button type="button" className="text-blue-600 underline" onClick={() => go('digital-profile', { contactId: doc.contactId })}>open the Digital Profile</button>.</p>
+        {/* the web research of this client is its own page now (the research worker, docs/BA_SALES_PIPELINE_HANDOVER.md) */}
+        <p className="text-xs text-slate-600">Research on this client: <button type="button" className="text-blue-600 underline" onClick={() => go('research', { contactId: doc.contactId })}>open Business Research</button>; website and social checks: <button type="button" className="text-blue-600 underline" onClick={() => go('digital-profile', { contactId: doc.contactId })}>open the Digital Profile</button>.</p>
         <Field label="Document title" htmlFor="sc-title"><input id="sc-title" className={tcInput} disabled={ro} maxLength={200} value={title} onChange={e => setTitle(e.target.value)} /></Field>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <Field label="Client name" htmlFor="sc-cname"><input id="sc-cname" className={`${tcInput} bg-slate-50`} readOnly value={doc.client?.name || ''} /></Field>
