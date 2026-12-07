@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarClock, ClipboardList, FileSignature, FileText, PlusCircle } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileSignature, FileText, Microscope, PlusCircle } from 'lucide-react';
 import { BA_STAGE_LABELS, type BaDashboardMetrics, type BaHome, type SubscriptionList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, pipelineApi } from '../../lib/api/endpoints';
@@ -78,7 +78,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const first = (profile?.fullName || '').split(' ')[0];
   return (
     <div className="space-y-6">
-      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and project scopes." actions={<HomeClock />} />
+      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos, project scopes and business research." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
       <TodayPanel businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} metrics={metrics} onOpen={open} />
@@ -200,6 +200,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('quotation')}><FileText className="w-4 h-4" aria-hidden="true" /> Generate Quotation</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('demos', { newDemo: true })}><CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule Demo</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('scope')}><FileSignature className="w-4 h-4" aria-hidden="true" /> Generate Scope of Project</button>
+                  <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('research')}><Microscope className="w-4 h-4" aria-hidden="true" /> Business Research</button>
                 </div>
               </Card>
               <MemberAnalyticsWidgets leadSources={leadSources} totalLeads={kpis.totalLeads} />

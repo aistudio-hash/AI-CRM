@@ -290,17 +290,17 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
 
   return (
     <div className="space-y-5">
-      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Assigned Leads</button>
+      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Lead Pipeline</button>
       <PageTitle
         title={c.name}
         subtitle={[c.company, c.leadSource && `Source: ${c.leadSource}`, c.telecaller && `Handed over by ${c.telecaller}`].filter(Boolean).join(' · ')}
         actions={
           <>
-            {!c.converted && <button type="button" className={tcBtn.primary} onClick={() => setLogging(true)}><PhoneCall className="w-4 h-4" aria-hidden="true" /> Log contact</button>}
-            <button type="button" className={tcBtn.secondary} onClick={() => go('quotation', { contactId: c.id })}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Quotation</button>
+            <button type="button" className={tcBtn.primary} onClick={() => go('research', { contactId: c.id })}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
+            {!c.converted && <button type="button" className={tcBtn.secondary} onClick={() => setLogging(true)}><PhoneCall className="w-4 h-4" aria-hidden="true" /> Log contact</button>}
             <button type="button" className={tcBtn.secondary} onClick={() => go('demos', { contactId: c.id, newDemo: true })}><CalendarPlus className="w-4 h-4" aria-hidden="true" /> Schedule demo</button>
+            <button type="button" className={tcBtn.secondary} onClick={() => go('quotation', { contactId: c.id })}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Quotation</button>
             <button type="button" className={tcBtn.secondary} onClick={() => go('digital-profile', { contactId: c.id })}><Globe className="w-4 h-4" aria-hidden="true" /> Digital profile</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => go('research', { contactId: c.id })}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
             <button type="button" className={tcBtn.secondary} onClick={() => go('scope', { contactId: c.id })}><FileSignature className="w-4 h-4" aria-hidden="true" /> Scope of Project</button>
           </>
         }
@@ -322,7 +322,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
               <Fact label="Assigned">{`${dateText(c.assignedAt)} to ${c.businessAssociate || 'you'}`}</Fact>
               <Fact label="Telecaller">{c.telecaller}</Fact>
               <Fact label="Last contacted">{c.lastContactedAt ? dateTimeText(c.lastContactedAt) : 'Not yet'}</Fact>
-              <Fact label="Business research">{c.researchedAt ? `Done ${dateText(c.researchedAt)}` : 'Not yet'}</Fact>
+              <Fact label="Business research"><button type="button" className="text-blue-600 hover:underline font-medium" onClick={() => go('research', { contactId: c.id })}>{c.researchedAt ? `Done ${dateText(c.researchedAt)}: open` : 'Not yet: start research'}</button></Fact>
               <div className="sm:col-span-2"><Fact label="Hand-over note">{c.handoverNote}</Fact></div>
               <div className="sm:col-span-2"><Fact label="Lead notes">{c.notes}</Fact></div>
             </dl>
@@ -406,6 +406,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
               </ul>
             )}
           </Section>
+
         </div>
       </div>
     </div>

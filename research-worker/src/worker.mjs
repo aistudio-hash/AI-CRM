@@ -4,12 +4,15 @@ import { pathToFileURL } from 'node:url';
 import { analyzeSiteFull } from './analyze.mjs';
 import { findCompetitors, newMapCache } from './competitors.mjs';
 import { findBusiness } from './discover.mjs';
-import { geoapifyNearby } from './geoapify.mjs';
+import { geoapify } from './geoapify.mjs';
 import { assertPublicUrl } from './guard.mjs';
 import { runJob } from './run.mjs';
 import { egressLaunchArgs, registerEgress, startEgressProxy } from './egress.mjs';
 import { readGoogleListing } from './google.mjs';
 import { readInstagram } from './social.mjs';
+import { googlePlaceListing, placesClient } from './places.mjs';
+import { freeAllowances, quotaBook } from './quota.mjs';
+import { searchClient, searchInstagram, searchWebsite } from './search.mjs';
 
 const POLL_MS = 10_000;
 /** Google's Maps Platform terms forbid scraping and storing Maps content, so the logged-out Maps reader is OFF unless the owner sets RESEARCH_GOOGLE_MAPS_READ=1. */
@@ -22,6 +25,15 @@ export const savedReportFor = rpc => async job => {
   if (!UUID.test(String(job?.contactId ?? ''))) return null;
   const r = (await rpc.get(`ba_research_reports?contact_id=eq.${job.contactId}&order=created_at.desc&limit=1&select=contact_id,job_id,created_at,report`, 'ba_research_reports'))?.[0];
   return r ? { contactId: r.contact_id, jobId: r.job_id, createdAt: r.created_at, report: r.report } : null;
+};
+/**
+ * Competitors: Google Places nearby (when its key is set and its free allowance lasts), else the free OpenStreetMap servers, else Geoapify.
+ * Places items carry only a link built from the place ID once stored (run.mjs drops their names), so the CRM shows them live from Google.
+ */
+export const competitorFinder = ({ places, osm }) => async j => {
+  const items = places ? await places.nearby({ business: j.business, category: j.category, city: j.city, near: j.near ?? null }).catch(() => null) : null;
+  if (items?.length) return { state: 'VERIFIED_PRESENT', detail: `${Math.min(items.length, 6)} nearby businesses of the same kind from Google Maps.`, items: items.slice(0, 6), source: { url: 'https://www.google.com/maps', provider: 'google_places', checkedAt: new Date().toISOString() } };
+  return osm(j);
 };
 const SITE_LIMIT_MS = 90_000;   // hard stop for ONE website check (a job opens the client's site and up to 4 competitors), on top of the per-page limits inside analyzeSite
 
@@ -68,9 +80,14 @@ async function main() {
   const { chromium } = await import('playwright-core');
   const { recommend } = await import('./generated/recommend.mjs').catch(() => { throw new Error('Run "npm run build" first: the recommendation rules are not built yet.'); });
   const rpc = createRpc({ url, key });
-  const mapCache = newMapCache(), fallback = geoapifyNearby(process.env.GEOAPIFY_API_KEY);   // fallback: null unless a free Geoapify key is set
+  const mapCache = newMapCache(), geo = geoapify(process.env.GEOAPIFY_API_KEY), fallback = geo?.nearby ?? null;   // null unless a free Geoapify key is set
+  // Google Places and web search: off until their keys are set; each request first counts against that provider's free monthly allowance.
+  const quota = quotaBook({ caps: freeAllowances(process.env), file: new URL('../.provider-usage.json', import.meta.url) });
+  const places = placesClient(process.env.GOOGLE_PLACES_API_KEY?.trim(), { quota });
+  const search = searchClient({ keys: { tavily: process.env.TAVILY_API_KEY?.trim(), exa: process.env.EXA_API_KEY?.trim() }, order: (process.env.RESEARCH_SEARCH_ORDER || 'tavily,exa').split(',').map(x => x.trim()), quota });
   const worker = `local-${process.pid}`;
   const log = (...a) => console.log(new Date().toISOString(), ...a);
+  log('Providers:', places ? 'Google Places on' : 'Google Places off (no key)', '|', search ? 'web search on' : 'web search off (no key)', '|', geo ? 'Geoapify on' : 'Geoapify off (no key)');
   const tooLong = () => ({ findings: [{ key: 'website', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The check took too long.', checkedAt: new Date().toISOString() }], links: [], rating: null });
   const run = async (job, browser) => {
     const catalogue = await rpc.get('crm_services?select=code,name', 'crm_services');
@@ -80,11 +97,14 @@ async function main() {
       finish: (id, status, report, error) => rpc('ba_research_finish', { p_job: id, p_status: status, p_report: report, p_error: error }),
       analyze: u => withTimeLimit(analyzeSiteFull(browser, u, { guard: assertPublicUrl }), SITE_LIMIT_MS, tooLong),
       readInstagram: h => withTimeLimit(readInstagram(browser, h, { guard: assertPublicUrl }), SITE_LIMIT_MS, () => ({ key: 'instagram', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The Instagram check took too long.', checkedAt: new Date().toISOString() })),
-      readGoogle: !googleMapsReadEnabled(process.env) ? undefined : q => withTimeLimit(readGoogleListing(browser, q, { guard: assertPublicUrl }), SITE_LIMIT_MS, () => ({
+      readGoogle: places ? j => googlePlaceListing(places, j) : !googleMapsReadEnabled(process.env) ? undefined : q => withTimeLimit(readGoogleListing(browser, q, { guard: assertPublicUrl }), SITE_LIMIT_MS, () => ({
         finding: { key: 'google_listing', state: 'UNABLE_TO_VERIFY', evidenceUrl: null, detail: 'The Google check took too long.', checkedAt: new Date().toISOString() },
         reviews: { state: 'UNABLE_TO_VERIFY', origin: 'google', rating: null, count: null, evidenceUrl: null, detail: 'The Google check took too long.', checkedAt: new Date().toISOString() } })),
-      findBusiness: j => findBusiness({ business: j.business, city: j.city }),
-      discover: j => findCompetitors({ category: j.category, city: j.city, ownName: j.business, mapTag: j.mapTag ?? null, cache: mapCache, fallback }),
+      findBusiness: j => findBusiness({ business: j.business, city: j.city }, { fallback: geo?.business ?? null }),
+      findPlace: places ? j => googlePlaceListing(places, j) : undefined,
+      searchWebsite: search ? j => searchWebsite(search, j) : undefined,
+      searchInstagram: search ? j => searchInstagram(search, j) : undefined,
+      discover: competitorFinder({ places, osm: j => findCompetitors({ category: j.category, city: j.city, ownName: j.business, mapTag: j.mapTag ?? null, cache: mapCache, fallback }) }),
       catalogue, recommend,
       savedFor: reuseEnabled(process.env) ? savedReportFor(rpc) : undefined,
     });

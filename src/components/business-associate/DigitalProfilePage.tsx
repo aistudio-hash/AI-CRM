@@ -17,7 +17,7 @@ const STATUS_STYLE: Record<DpStatus, string> = {
   NOT_FOUND: 'bg-amber-50 text-amber-800 ring-amber-200',
   UNKNOWN: 'bg-slate-100 text-slate-600 ring-slate-200'
 };
-const WEBSITE_SOURCE = { TYPED: 'Typed by you', SCOPE_PROFILE: 'From the Scope profile', RESEARCH: 'Found in research' } as const;
+const WEBSITE_SOURCE = { TYPED: 'Typed by you', SCOPE_PROFILE: 'From the client profile', RESEARCH: 'Found in research' } as const;
 const PLATFORM: Record<DpPlatform, string> = { INSTAGRAM: 'Instagram', FACEBOOK: 'Facebook', LINKEDIN: 'LinkedIn', YOUTUBE: 'YouTube', X: 'X (Twitter)', PINTEREST: 'Pinterest' };
 // The database function is missing until the migration has been run (the old-database case).
 const NOT_SET_UP = /ba_digital_profile|schema cache|could not find the function/i;
@@ -48,7 +48,7 @@ const CheckRow: React.FC<{ c: DpCheck }> = ({ c }) => {
 
 /**
  * Digital Profile of one client: what the website and social links show. Every finding has its source and time; "Not found on the home page"
- * only means that one page was read and did not show it. Nothing here is written by an AI, and nothing is copied into the Scope automatically.
+ * only means that one page was read and did not show it. Nothing here is written by an AI, and nothing is copied anywhere automatically.
  */
 const REMEMBER_KEY = 'ba.digitalProfile.contact';
 // The address does not carry the client, so a page reload would forget it: remember it for this browser tab only.
@@ -118,9 +118,8 @@ export const DigitalProfilePage: React.FC<{ go: BaNavigate; initialContactId?: s
       {notSetUp && <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">The Digital Profile is not set up on this database yet. Ask the owner to run the latest migration; the rest of the dashboard is not affected.</div>}
 
       {research?.suggestions.summary && (
-        <Block title="Business summary" note="From the last web research (Scope of Project). Read-only here.">
+        <Block title="Business summary" note="From the last web research. Read-only here.">
           <p className="text-sm text-slate-800">{research.suggestions.summary}</p>
-          <button type="button" className={tcBtn.link} onClick={() => go('scope', { contactId: initialContactId })}>Open Scope of Project to use its suggestions</button>
         </Block>
       )}
 
