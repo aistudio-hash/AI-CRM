@@ -54,7 +54,7 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const withDemos = o.businessAssociate || o.showDemos;
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
-        { workspaces: [home, pipeline, demos(false), crocodial, one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, pipeline, demos(false), one('research', 'research'), crocodial, one('my-tasks', 'work-tasks')] },
         { label: 'Selling', workspaces: [quotations(true), one('project-scope', 'scope'), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
@@ -76,7 +76,9 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
     // a Sales Executive's old "Quotation" (their hand-over quotations) is part of Quotations
     aliases: withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
     extraPages: [
-      { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' }, { page: 'research', segment: 'research' },
+      { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' },
+      // a Business Associate has Business research in the menu; a Sales Executive reaches it from a client
+      ...(o.businessAssociate ? [] : [{ page: 'research' as const, segment: 'research' }]),
       { page: 'income', segment: 'income' }
     ]
   };
