@@ -68,7 +68,7 @@ update ai_studio_tasks set due_date = current_date - 2 where id = test.wltask('W
 update ai_studio_tasks set assigned_by = test.id('wl_lead2') where id = test.wltask('WL Other lead''s');  -- given by another Team Lead
 update ai_studio_tasks set progress = 50, dev_stage = 'IN_DEVELOPMENT' where id = test.wltask('WL T1');
 update ai_studio_tasks set dev_stage = 'DONE' where id = test.wltask('WL Done');
-update ai_studio_tasks set dev_stage = 'CANCELLED' where id = test.wltask('WL Cancelled');
+update ai_studio_tasks set status = 'CANCELLED', dev_stage = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Not needed any more' where id = test.wltask('WL Cancelled');
 insert into ai_studio_task_blockers (task_id, category, description, raised_by) values (test.wltask('WL T2'), 'ACCESS', 'No access to the server', test.id('wl_mem'));
 
 \echo '   who sees whom'

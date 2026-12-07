@@ -6612,7 +6612,7 @@ export interface AdsOverview {
 export const AI_STUDIO_SLUG = 'ai-studio';
 export const AI_STUDIO_PROJECT_STATUSES = ['ACTIVE', 'ON_HOLD', 'COMPLETED', 'ARCHIVED'] as const;
 export type AiStudioProjectStatus = (typeof AI_STUDIO_PROJECT_STATUSES)[number];
-export const AI_STUDIO_TASK_STATUSES = ['ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED'] as const;
+export const AI_STUDIO_TASK_STATUSES = ['ASSIGNED', 'IN_PROGRESS', 'ON_HOLD', 'COMPLETED', 'CANCELLED'] as const;  // CANCELLED: 20270415002300 (D14)
 export type AiStudioTaskStatus = (typeof AI_STUDIO_TASK_STATUSES)[number];
 export const AI_STUDIO_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'URGENT'] as const;
 export type AiStudioPriority = (typeof AI_STUDIO_PRIORITIES)[number];
@@ -9759,3 +9759,18 @@ export interface AiStudioWorkSummaryPeriod {
   totals: { people: number; entries: number; completed: number; tasksWorked: number; byKind: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
             approvedReports: number | null; ticketUpdates: number | null };
 }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 8a: cancelled tasks (20270415002300, D14). Optional: a database that has not run the migration
+// does not send them (and no task is cancelled).
+// ---------------------------------------------------------------------------
+export interface AiStudioTaskCancelled { at: string; reason: string; byName: string | null }
+export interface AiStudioTaskCancelFields {
+  /** the task's editors may cancel it with a reason (not a completed task) */
+  canCancel?: boolean;
+  /** a cancelled task: the same people restore it to the stage it had */
+  canRestore?: boolean;
+  cancelled?: AiStudioTaskCancelled | null;
+}
+// eslint-disable-next-line @typescript-eslint/no-empty-interface
+export interface AiStudioTaskDetail extends AiStudioTaskCancelFields {}

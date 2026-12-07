@@ -17725,6 +17725,65 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'AI Studio work summaries API: an unknown scope is refused', r);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 8a (migration 20270415002300, D14): cancelling a task with a reason, and restoring it
+// ---------------------------------------------------------------------------
+{
+  const crm = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crm, assigneeId: m1, title: 'Phase 8a task to cancel', taskType: 'FEATURE', dueDate: '2099-08-01',
+    acceptanceCriteria: ['It exports'], clientRequestId: 'api-8a-create-00001' });
+  check(r.status === 201, 'AI Studio cancel API: a task to cancel', r);
+  const t8a = r.json.data.id as string;
+  const v8a = r.json.data.version as number;
+  r = await api('ail1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.canCancel === true && r.json.data.canRestore === false && r.json.data.cancelled === null, 'AI Studio cancel API: the Team Lead who gave it may cancel it', r);
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.canCancel === false, 'AI Studio cancel API: the assignee may not', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'I do not want it' });
+  check(r.status === 403, 'AI Studio cancel API: the assignee is refused', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: ' no ' });
+  check(r.status === 422, 'AI Studio cancel API: a reason of at least 3 characters', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', status: 'CANCELLED' });
+  check(r.status === 422, 'AI Studio cancel API: nothing but the reason, the version and the request key', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client', expectedVersion: v8a + 100 });
+  check(r.status === 409, 'AI Studio cancel API: an old version is refused', r);
+  r = await api('ail2', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 403 || r.status === 404, 'AI Studio cancel API: another Team Lead is refused', r);
+  r = await api('a', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 403, 'AI Studio cancel API: another department is refused', r);
+  r = await api(null, 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Dropped by the client' });
+  check(r.status === 401, 'AI Studio cancel API: not for visitors', r);
+  const ask8a = { reason: '  Dropped by the client  ', expectedVersion: v8a, clientRequestId: 'api-8a-cancel-00001' };
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, ask8a);
+  check(r.status === 200 && r.json.data.status === 'CANCELLED' && r.json.data.devStage === 'CANCELLED', 'AI Studio cancel API: cancelled', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, ask8a);
+  check(r.status === 200 && r.json.data.duplicate === true, 'AI Studio cancel API: the same request again is made once', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/cancel`, { reason: 'Again' });
+  check(r.status === 409, 'AI Studio cancel API: a cancelled task is not cancelled twice', r);
+  check((await db.query(`select count(*)::int n from public.notifications where entity_id = $1 and recipient_id = $2 and type = 'AI_STUDIO_TASK_CANCELLED'`, [t8a, m1])).rows[0].n === 1,
+    'AI Studio cancel API: the assignee is told once');
+  r = await api('aim1', 'GET', `/ai-studio/tasks/${t8a}`);
+  check(r.status === 200 && r.json.data.cancelled?.reason === 'Dropped by the client' && r.json.data.cancelled?.byName === 'AI Lead One'
+    && r.json.data.canRestore === false && r.json.data.canUpdate === false && r.json.data.nextStages.length === 0
+    && r.json.data.history.some((h: { kind: string; details?: { action?: string } }) => h.kind === 'CANCELLED' && h.details?.action === 'CANCELLED'),
+    'AI Studio cancel API: the assignee reads why, and can change nothing', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/move`, { stage: 'PLANNING' });
+  check(r.status === 422 && /Cancelled/.test(r.json?.error?.message ?? ''), 'AI Studio cancel API: a cancelled task is not moved', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&pageSize=100');
+  check(r.status === 200 && !r.json.data.items.some((t: { id: string }) => t.id === t8a), 'AI Studio cancel API: left out of the task list', r);
+  r = await api('aim1', 'GET', '/ai-studio/tasks?scope=mine&status=CANCELLED&pageSize=100');
+  check(r.status === 200 && r.json.data.items.some((t: { id: string; status: string }) => t.id === t8a && t.status === 'CANCELLED'), 'AI Studio cancel API: and found with the Cancelled filter', r);
+  r = await api('aim1', 'POST', `/ai-studio/tasks/${t8a}/restore`, {});
+  check(r.status === 403, 'AI Studio cancel API: the assignee does not restore it', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/restore`, { note: 'The client wants it after all.' });
+  check(r.status === 200 && r.json.data.status === 'ASSIGNED' && r.json.data.devStage === 'ASSIGNED', 'AI Studio cancel API: restored to the stage it had', r);
+  r = await api('ail1', 'POST', `/ai-studio/tasks/${t8a}/restore`, {});
+  check(r.status === 409, 'AI Studio cancel API: a task that is not cancelled is not restored', r);
+  check((await db.query(`select count(*)::int n from public.audit_logs where entity_id = $1 and action in ('AI_STUDIO_TASK_CANCELLED', 'AI_STUDIO_TASK_RESTORED')`, [t8a])).rows[0].n === 2,
+    'AI Studio cancel API: both are in the audit log');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

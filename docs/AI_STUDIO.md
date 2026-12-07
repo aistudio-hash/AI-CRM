@@ -631,3 +631,31 @@ allows DONE").
 Audit: `AI_STUDIO_TASK_STAGE_CHANGED` (with the release). Notice: `AI_STUDIO_TASK_STAGE` ("Deployed: …", "Rolled back: …"). Tests:
 `supabase/tests/ai_studio_release_effects_test.sql`, `ai_studio_releases.test.ts`, `ui_ai_studio_releases.test.mjs`, the "AI Studio Phase 6b" block
 of `api_integration.test.ts` (the Phase 2b and 5d blocks now complete a task with a verified Production release).
+
+## Cancelled tasks (AI Studio developer management, Phase 8a; migration 20270415002300)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §9.1 and the owner's decision D14 ("Add Cancelled": deleting loses history;
+Delete stays for a task created by mistake).
+
+* **Who cancels**: the person who gave the task, the assignee's Team Lead, the Department Head or the Managing Director (the people who may
+  change the task), never the assignee alone. A reason is required (3 to 1000 characters). *Cancel task* is in the task window when the
+  database says so (`canCancel`).
+* **Not cancelled**: a completed task (reopen it first), a task with open subtasks (complete or cancel them first), a task in a release that
+  is planned, approved, deploying or failed. A second request with the same key is made once; an old version is refused.
+* **What it does**: the task gets the status and the stage *Cancelled*, who cancelled it, when and why; one history line (with the stage it
+  had); the audit trail (`AI_STUDIO_TASK_CANCELLED`); a notice to the assignee, the person who gave it (not the canceller) and the assignees of
+  tasks that wait for it (`AI_STUDIO_TASK_CANCELLED`).
+* **A cancelled task** is not open, overdue, due or waited for, and is left out of every count: Home, the overview, people, projects,
+  deadlines, workload and capacity, the weekly figures, AI Studio's performance, a ticket's linked work, the board. The task lists leave it
+  out unless the *Cancelled* filter is chosen. Its window shows when, by whom and why. A daily report may still name it on a date before it
+  was cancelled. Reports, history and approved records already written are not changed.
+* **Nothing on it changes** until it is restored: the database refuses every change of the task and of what hangs off it (history,
+  checklist, people, blockers, links, reviews, tests, evidence, release items), whichever function makes it: "This task was cancelled.
+  Restore it before changing it." (Known limit: the sections of its window still show their buttons; the refusal is that message.)
+* **Restore**: the same people, with an optional note; it goes back to the stage it had (a task cancelled when on hold is on hold again).
+  Audit `AI_STUDIO_TASK_RESTORED`; notice `AI_STUDIO_TASK_RESTORED`.
+
+API: `POST /ai-studio/tasks/:id/cancel` (`reason`, `expectedVersion`, `clientRequestId`), `POST /ai-studio/tasks/:id/restore` (`note`,
+`expectedVersion`); `GET /ai-studio/tasks?status=CANCELLED`. Before the migration is run the screens offer no cancel and the two routes
+answer that it is not switched on yet. Tests: `supabase/tests/ai_studio_cancelled_tasks_test.sql`, `ai_studio_cancelled_tasks.test.ts`,
+`ui_ai_studio_cancel_task.test.mjs`, the "AI Studio Phase 8a" block of `api_integration.test.ts`.

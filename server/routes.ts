@@ -445,6 +445,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/tasks/:id', handler: aiStudio.task },
   { method: 'PATCH', path: '/ai-studio/tasks/:id/details', handler: aiStudio.saveTaskDetails },
   { method: 'POST', path: '/ai-studio/tasks/:id/move', handler: aiStudio.moveTask },
+  // 20270415002300 (D14): cancel with a reason, restore
+  { method: 'POST', path: '/ai-studio/tasks/:id/cancel', handler: aiStudio.cancelTask },
+  { method: 'POST', path: '/ai-studio/tasks/:id/restore', handler: aiStudio.restoreTask },
   { method: 'POST', path: '/ai-studio/tasks/:id/reassign', handler: aiStudio.reassignTask },
   { method: 'GET', path: '/ai-studio/type-rules', handler: aiStudio.typeRules },
   { method: 'PATCH', path: '/ai-studio/type-rules/:type', handler: aiStudio.saveTypeRule, options: S },

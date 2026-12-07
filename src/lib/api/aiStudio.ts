@@ -10,7 +10,7 @@ import type {
   AiStudioSummaryScope, AiStudioWorkSummaryPeriod
 } from '../../../shared/contracts';
 import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
-import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
+import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
   AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
@@ -71,6 +71,8 @@ export const aiStudioApi = {
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
   /** 20270414000300: the next stage (the database decides who may), with the version and a request key. */
   moveTask: (id: string, m: AiStudioTaskMoveInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/move`, m),
+  cancelTask: (id: string, c: AiStudioTaskCancelInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/cancel`, c),
+  restoreTask: (id: string, r: AiStudioTaskRestoreInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/restore`, r),
   /** 20270414000300: to another person, with a reason. */
   reassignTask: (id: string, r: AiStudioTaskReassignInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/reassign`, r),
   /** 20270414000300: the rules per task type; null on an older database. */
