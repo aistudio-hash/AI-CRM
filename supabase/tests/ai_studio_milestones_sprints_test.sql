@@ -202,7 +202,7 @@ select test.check((ai_studio_milestone_set_status(test.pnms('PN Design done'), '
 -- every task finished: T1 and T2 done, T4 cancelled
 reset role;
 update ai_studio_tasks set dev_stage = 'DONE', progress = 100 where id in (test.pntask('PN T1'), test.pntask('PN T2'));
-update ai_studio_tasks set dev_stage = 'CANCELLED' where id = test.pntask('PN T4');
+update ai_studio_tasks set status = 'CANCELLED', dev_stage = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Not needed any more' where id = test.pntask('PN T4');
 set role authenticated;
 select test.login('pn_lead');
 select test.check((ai_studio_milestone_set_status(test.pnms('PN Design done'), 'DONE', test.pnmsv('PN Design done'), null) ->> 'overrideReason') is null,

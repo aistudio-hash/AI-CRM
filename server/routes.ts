@@ -445,6 +445,9 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/tasks/:id', handler: aiStudio.task },
   { method: 'PATCH', path: '/ai-studio/tasks/:id/details', handler: aiStudio.saveTaskDetails },
   { method: 'POST', path: '/ai-studio/tasks/:id/move', handler: aiStudio.moveTask },
+  // 20270415002300 (D14): cancel with a reason, restore
+  { method: 'POST', path: '/ai-studio/tasks/:id/cancel', handler: aiStudio.cancelTask },
+  { method: 'POST', path: '/ai-studio/tasks/:id/restore', handler: aiStudio.restoreTask },
   { method: 'POST', path: '/ai-studio/tasks/:id/reassign', handler: aiStudio.reassignTask },
   { method: 'GET', path: '/ai-studio/type-rules', handler: aiStudio.typeRules },
   { method: 'PATCH', path: '/ai-studio/type-rules/:type', handler: aiStudio.saveTypeRule, options: S },
@@ -456,6 +459,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/blockers', handler: aiStudio.raiseBlocker },
   { method: 'POST', path: '/ai-studio/blockers/:blockerId/resolve', handler: aiStudio.resolveBlocker },
   { method: 'POST', path: '/ai-studio/tasks/:id/notes', handler: aiStudio.addTaskNote },
+  { method: 'POST', path: '/ai-studio/tasks/:id/handover', handler: aiStudio.addHandover },
   { method: 'GET', path: '/ai-studio/tasks-helping', handler: aiStudio.tasksHelping },
   { method: 'POST', path: '/ai-studio/tasks/:id/links', handler: aiStudio.linkTask },
   { method: 'DELETE', path: '/ai-studio/links/:linkId', handler: aiStudio.unlinkTask },
@@ -476,6 +480,13 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ai-studio/tasks/:id/qa-decision', handler: aiStudio.decideQa },
   { method: 'POST', path: '/ai-studio/tasks/:id/completion', handler: aiStudio.requestCompletion },
   { method: 'POST', path: '/ai-studio/completions/:reviewId/decision', handler: aiStudio.decideCompletion },
+  // 20270415001700: release records (typed in by people)
+  { method: 'GET', path: '/ai-studio/projects/:id/releases', handler: aiStudio.releases },
+  { method: 'POST', path: '/ai-studio/releases', handler: aiStudio.createRelease },
+  { method: 'PATCH', path: '/ai-studio/releases/:id', handler: aiStudio.updateRelease },
+  { method: 'POST', path: '/ai-studio/releases/:id/items', handler: aiStudio.addReleaseItem },
+  { method: 'POST', path: '/ai-studio/releases/:id/items/remove', handler: aiStudio.removeReleaseItem },
+  { method: 'POST', path: '/ai-studio/releases/:id/events', handler: aiStudio.recordRelease },
   { method: 'GET', path: '/ai-studio/tasks/:id/tests', handler: aiStudio.taskTests },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-cases', handler: aiStudio.addTestCase },
   { method: 'POST', path: '/ai-studio/tasks/:id/test-cases/from-template', handler: aiStudio.testCasesFromTemplate },
@@ -525,6 +536,30 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/ai-studio/tasks/:id/reports', handler: aiStudio.taskReports },
   { method: 'GET', path: '/ai-studio/daily-reports/options', handler: aiStudio.dailyReportOptions },
   { method: 'POST', path: '/ai-studio/daily-reports/preview', handler: aiStudio.dailyReportPreview },
+  // 20270415002200: work summaries for a period
+  { method: 'GET', path: '/ai-studio/work-summaries', handler: aiStudio.workSummary },
+  // 20270415002400 (D7): the draft scorecard policy and its side-by-side preview
+  { method: 'GET', path: '/ai-studio/scorecard', handler: aiStudio.scorecardPolicies },
+  { method: 'PATCH', path: '/ai-studio/scorecard/draft', handler: aiStudio.saveScorecardDraft },
+  { method: 'GET', path: '/ai-studio/scorecard/preview', handler: aiStudio.scorecardPreview },
+  // 20270415002500 (D12): an AI Studio Team Member's own approved performance records, and their answer to each
+  { method: 'GET', path: '/ai-studio/my-performance', handler: aiStudio.myPerformance },
+  { method: 'POST', path: '/ai-studio/my-performance/:id/answer', handler: aiStudio.answerPerformance },
+  // 20270415002600 (plan §24, D8): the Managing Director's command centre
+  { method: 'GET', path: '/ai-studio/command-centre', handler: aiStudio.commandCentre },
+  { method: 'GET', path: '/ai-studio/command-centre/attention', handler: aiStudio.attention },
+  { method: 'GET', path: '/ai-studio/knowledge/links', handler: aiStudio.kbList },
+  { method: 'POST', path: '/ai-studio/knowledge/links', handler: aiStudio.kbAdd },
+  { method: 'PATCH', path: '/ai-studio/knowledge/links/:id', handler: aiStudio.kbChange },
+  { method: 'POST', path: '/ai-studio/knowledge/links/:id/archive', handler: aiStudio.kbArchive },
+  { method: 'GET', path: '/ai-studio/knowledge/learnings', handler: aiStudio.learnings },
+  { method: 'POST', path: '/ai-studio/knowledge/learnings', handler: aiStudio.learningAdd },
+  { method: 'GET', path: '/ai-studio/knowledge/learnings/:id', handler: aiStudio.learning },
+  { method: 'PATCH', path: '/ai-studio/knowledge/learnings/:id', handler: aiStudio.learningChange },
+  { method: 'POST', path: '/ai-studio/knowledge/learnings/:id/archive', handler: aiStudio.learningArchive },
+  // 20270415002700: the project and person views of the command centre
+  { method: 'GET', path: '/ai-studio/command-centre/projects/:id', handler: aiStudio.projectView },
+  { method: 'GET', path: '/ai-studio/command-centre/people/:id', handler: aiStudio.personView },
   { method: 'POST', path: '/ai-studio/daily-reports', handler: aiStudio.createDailyReport },
   { method: 'PATCH', path: '/ai-studio/daily-reports/:id', handler: aiStudio.updateDailyReport },
   // Work reports (Team Member -> Team Lead -> Department Head -> Operations Head); the fixed paths come before /work-reports/:id

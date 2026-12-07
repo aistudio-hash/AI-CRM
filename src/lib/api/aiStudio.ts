@@ -1,14 +1,20 @@
+import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView } from '../../../shared/contracts';
+import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
-  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
+  AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked, AiStudioHandoverSaved, AiStudioKbLink, AiStudioPage, AiStudioLearningSummary, AiStudioLearning, AiStudioKbSaved, AiStudioLearningSaved, AiStudioArchived,
   AiStudioPlan, AiStudioMilestone, AiStudioSprint, AiStudioTaskPlan, AiStudioBoard, AiStudioCapacity, AiStudioTaskReviews, AiStudioTaskSignoff, AiStudioTaskTests, AiStudioTestTemplate, AiStudioTestTemplates,
   AiStudioTaskEvidence, AiStudioEvidenceUploadTicket, ClientDocumentUrl,
+  AiStudioProjectReleases, AiStudioRelease,
   AiStudioDailyReportOptions,
   AiStudioHrAccess,
   AiStudioHrPerformance, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
-  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek
+  AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyStatus, AiStudioWeeklyWeek,
+  AiStudioSummaryScope, AiStudioWorkSummaryPeriod
 } from '../../../shared/contracts';
-import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
-  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
+import type { AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput } from '../../../shared/validation';
+import type { AiStudioProjectDetailsInput, AiStudioTaskDetailsInput, AiStudioTaskFieldsInput, AiStudioTaskMoveInput, AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput,
+  AiStudioBlockerRaiseInput, AiStudioTaskNoteInput, AiStudioHandoverInput, AiStudioKbLinkInput, AiStudioLearningInput, AiStudioTaskPersonInput, AiStudioTaskLinkInput,
   AiStudioMilestoneInput, AiStudioMilestoneStatusInput, AiStudioSprintInput, AiStudioSprintCloseInput, AiStudioTaskPlanInput, AiStudioBacklogAddInput,
   AiStudioReviewSubmitInput, AiStudioReviewDecisionInput, AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioTestCaseAddInput, AiStudioTestCaseUpdateInput, AiStudioTestRunInput, AiStudioTestTemplateInput } from '../../../shared/validation';
@@ -68,6 +74,8 @@ export const aiStudioApi = {
   resolveTask: (ref: string) => api.get<{ id: string } | null>(`/ai-studio/tasks/resolve/${encodeURIComponent(ref)}`),
   /** 20270414000300: the next stage (the database decides who may), with the version and a request key. */
   moveTask: (id: string, m: AiStudioTaskMoveInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/move`, m),
+  cancelTask: (id: string, c: AiStudioTaskCancelInput) => api.post<AiStudioTask & { duplicate?: boolean }>(`/ai-studio/tasks/${id}/cancel`, c),
+  restoreTask: (id: string, r: AiStudioTaskRestoreInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/restore`, r),
   /** 20270414000300: to another person, with a reason. */
   reassignTask: (id: string, r: AiStudioTaskReassignInput) => api.post<AiStudioTask>(`/ai-studio/tasks/${id}/reassign`, r),
   /** 20270414000300: the rules per task type; null on an older database. */
@@ -84,6 +92,7 @@ export const aiStudioApi = {
   raiseBlocker: (id: string, b: AiStudioBlockerRaiseInput) => api.post<AiStudioBlocker>(`/ai-studio/tasks/${id}/blockers`, b),
   resolveBlocker: (blockerId: string, resolution: string | null) => api.post<AiStudioBlocker>(`/ai-studio/blockers/${blockerId}/resolve`, { resolution }),
   addTaskNote: (id: string, n: AiStudioTaskNoteInput) => api.post<AiStudioTaskNoteSaved>(`/ai-studio/tasks/${id}/notes`, n),
+  addHandover: (id: string, h: AiStudioHandoverInput) => api.post<AiStudioHandoverSaved>(`/ai-studio/tasks/${id}/handover`, h),
   /** 20270414000400: the tasks the caller helps on; null on an older database. */
   tasksHelping: () => api.get<AiStudioTask[] | null>('/ai-studio/tasks-helping'),
   /** 20270414000500: dependencies between tasks, and subtasks (a subtask is a task with the parent's project). */
@@ -113,6 +122,13 @@ export const aiStudioApi = {
   taskReviews: (id: string) => api.get<AiStudioTaskReviews | null>(`/ai-studio/tasks/${id}/reviews`),
   submitReview: (id: string, body: AiStudioReviewSubmitInput) => api.post<AiStudioTaskReviews>(`/ai-studio/tasks/${id}/reviews`, body),
   decideReview: (reviewId: string, body: AiStudioReviewDecisionInput) => api.post<AiStudioTaskReviews>(`/ai-studio/reviews/${reviewId}/decision`, body),
+  // 20270415001700: release records (null before the migration)
+  releases: (projectId: string) => api.get<AiStudioProjectReleases | null>(`/ai-studio/projects/${projectId}/releases`),
+  createRelease: (body: AiStudioReleaseInput) => api.post<AiStudioRelease>('/ai-studio/releases', body),
+  updateRelease: (id: string, body: AiStudioReleaseInput) => api.patch<AiStudioRelease>(`/ai-studio/releases/${id}`, body),
+  addReleaseItem: (id: string, body: AiStudioReleaseItemInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/items`, body),
+  removeReleaseItem: (id: string, body: AiStudioReleaseItemInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/items/remove`, body),
+  recordRelease: (id: string, body: AiStudioReleaseEventInput) => api.post<AiStudioRelease>(`/ai-studio/releases/${id}/events`, body),
   // 20270414001600: the QA decision, the completion and the definition of done (null before the migration)
   taskSignoff: (id: string) => api.get<AiStudioTaskSignoff | null>(`/ai-studio/tasks/${id}/signoff`),
   decideQa: (id: string, body: AiStudioQaDecisionInput) => api.post<AiStudioTaskSignoff>(`/ai-studio/tasks/${id}/qa-decision`, body),
@@ -171,6 +187,42 @@ export const aiStudioApi = {
   weeklyReview: (id: string, decision: 'ACKNOWLEDGE' | 'RETURN', comment?: string) => api.post<AiStudioWeeklyReport>(`/ai-studio/weekly-reports/${id}/review`, { decision, comment }),
   dailyReportOptions: (date: string) => api.get<AiStudioDailyReportOptions>('/ai-studio/daily-reports/options', { date }),
   dailyReportPreview: (reportDate: string, taskIds: string[]) => api.post<AiStudioDailyReportPreview>('/ai-studio/daily-reports/preview', { reportDate, taskIds }),
+  /** 20270415002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
+  workSummary: (q: { scope: AiStudioSummaryScope; id?: string; from: string; to: string }) =>
+    api.get<AiStudioWorkSummaryPeriod | null>('/ai-studio/work-summaries', { scope: q.scope, ...(q.id ? { id: q.id } : {}), from: q.from, to: q.to }),
+  // 20270415002600 (plan §24, D8): the Managing Director's command centre (null before its migration)
+  commandCentre: () => api.get<AiStudioCommandCentre | null>('/ai-studio/command-centre'),
+  attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
+    api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
+  // 20270415002900 (plan §26): the knowledge base's links and the learnings (a list is null before its migration)
+  kbLinks: (q: { q?: string; category?: string; projectId?: string; id?: string; offset?: number; limit?: number } = {}) =>
+    api.get<AiStudioPage<AiStudioKbLink> | null>('/ai-studio/knowledge/links', {
+      ...(q.q ? { q: q.q } : {}), ...(q.id ? { id: q.id } : {}), ...(q.category ? { category: q.category } : {}), ...(q.projectId ? { projectId: q.projectId } : {}),
+      offset: String(q.offset ?? 0), limit: String(q.limit ?? 30)
+    }),
+  kbAdd: (l: AiStudioKbLinkInput) => api.post<AiStudioKbSaved>('/ai-studio/knowledge/links', l),
+  kbChange: (id: string, l: AiStudioKbLinkInput) => api.patch<AiStudioKbSaved>(`/ai-studio/knowledge/links/${id}`, l),
+  kbArchive: (id: string) => api.post<AiStudioArchived>(`/ai-studio/knowledge/links/${id}/archive`),
+  learnings: (q: { q?: string; projectId?: string; taskId?: string; offset?: number; limit?: number } = {}) =>
+    api.get<AiStudioPage<AiStudioLearningSummary> | null>('/ai-studio/knowledge/learnings', {
+      ...(q.q ? { q: q.q } : {}), ...(q.projectId ? { projectId: q.projectId } : {}), ...(q.taskId ? { taskId: q.taskId } : {}),
+      offset: String(q.offset ?? 0), limit: String(q.limit ?? 20)
+    }),
+  learning: (id: string) => api.get<AiStudioLearning>(`/ai-studio/knowledge/learnings/${id}`),
+  learningAdd: (l: AiStudioLearningInput) => api.post<AiStudioLearningSaved>('/ai-studio/knowledge/learnings', l),
+  learningChange: (id: string, l: AiStudioLearningInput) => api.patch<AiStudioLearningSaved>(`/ai-studio/knowledge/learnings/${id}`, l),
+  learningArchive: (id: string) => api.post<AiStudioArchived>(`/ai-studio/knowledge/learnings/${id}/archive`),
+  // 20270415002700: the command centre's project and person views (null before its migration)
+  projectView: (id: string) => api.get<AiStudioProjectView | null>(`/ai-studio/command-centre/projects/${id}`),
+  personView: (id: string) => api.get<AiStudioPersonView | null>(`/ai-studio/command-centre/people/${id}`),
+  // 20270415002500 (D12): My Performance (null before its migration)
+  myPerformance: () => api.get<AiStudioMyPerformance | null>('/ai-studio/my-performance'),
+  answerPerformance: (id: string, a: AiStudioPerformanceAnswerInput) => api.post<AiStudioPerformanceAnswered>(`/ai-studio/my-performance/${id}/answer`, a),
+  // 20270415002400 (D7): the draft scorecard (null before its migration)
+  scorecard: () => api.get<AiStudioScorecardPolicies | null>('/ai-studio/scorecard'),
+  saveScorecardDraft: (d: AiStudioScorecardDraftInput) => api.patch<AiStudioScorecardPolicy>('/ai-studio/scorecard/draft', d),
+  scorecardPreview: (q: { from: string; to: string; leadId?: string }) =>
+    api.get<AiStudioScorecardPreview | null>('/ai-studio/scorecard/preview', { from: q.from, to: q.to, ...(q.leadId ? { leadId: q.leadId } : {}) }),
   createDailyReport: (r: AiStudioDailyReportForm) => api.post<AiStudioReportDetail>('/ai-studio/daily-reports', r),
   updateDailyReport: (id: string, r: AiStudioDailyReportForm) => api.patch<AiStudioReportDetail>(`/ai-studio/daily-reports/${id}`, r),
   taskReports: (taskId: string) => api.get<AiStudioTaskReportEntry[]>(`/ai-studio/tasks/${taskId}/reports`),

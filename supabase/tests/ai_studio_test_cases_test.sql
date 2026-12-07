@@ -257,7 +257,7 @@ set role authenticated;
 
 \echo '   a finished or cancelled task'
 reset role;
-update ai_studio_tasks set dev_stage = 'CANCELLED' where title = 'TC Closed';
+update ai_studio_tasks set status = 'CANCELLED', dev_stage = 'CANCELLED', cancelled_at = now(), cancel_reason = 'Not needed any more' where title = 'TC Closed';
 set role authenticated;
 select test.login('tc_mem');
 select test.check(not (ai_studio_task_tests(test.tcid('TC Closed')) ->> 'canPlan')::boolean and not (ai_studio_task_tests(test.tcid('TC Closed')) ->> 'canRun')::boolean

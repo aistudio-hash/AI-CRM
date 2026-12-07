@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, CalendarRange, ClipboardList, FileText, FolderKanban, Home, LayoutDashboard, LineChart, ListChecks, ListTodo, Users } from 'lucide-react';
+import { Bell, BookOpen, CalendarRange, ClipboardList, FileText, FolderKanban, Home, LayoutDashboard, LineChart, ListChecks, ListTodo, Users } from 'lucide-react';
 import type { AiStudioOverview } from '../../../shared/contracts';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -21,6 +21,11 @@ import { AI_STUDIO_BASE, parseAiStudioPage, parseAiStudioRecord, type AiStudioPa
 // (Phase 1b) every page but the landing one (Home / Overview) is downloaded when it is first opened
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
+// 20270415002400 (D7): the draft scorecard next to the performance records
+const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
+// 20270415002500 (D12): a Team Member's own approved performance records
+const MyPerformance = lazyPage(() => import('./MyPerformance'), 'MyPerformance');
+const KnowledgeBase = lazyPage(() => import('./KnowledgeBase'), 'KnowledgeBase');
 const AiStudioMyTasks = lazyPage(() => import('./AiStudioMyTasks'), 'AiStudioMyTasks');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const MemberProjects = lazyPage(() => import('./AiStudioProjects'), 'MemberProjects');
@@ -70,7 +75,7 @@ export const AiStudioDashboard: React.FC = () => {
   // (the database refuses them too)
   // the Weekly Report is the Team Lead's (20270308000100: Team Lead -> the Super Admin); anyone else who opens its address gets the Overview
   // My Tasks is the Team Member's and Team Lead's (the Department Head has the department's Tasks)
-  const page: AiStudioPage = (rawPage === 'performance' && who === 'MEMBER') || (rawPage === 'weekly-report' && who !== 'LEAD') || (rawPage === 'my-tasks' && who === 'HEAD') ? 'overview' : rawPage;
+  const page: AiStudioPage = (rawPage === 'performance' && who === 'MEMBER') || (rawPage === 'my-performance' && who !== 'MEMBER') || (rawPage === 'weekly-report' && who !== 'LEAD') || (rawPage === 'my-tasks' && who === 'HEAD') ? 'overview' : rawPage;
   // a notification opens the item again even when its page is already on screen
   const [nonce, setNonce] = useState(0);
 
@@ -92,7 +97,7 @@ export const AiStudioDashboard: React.FC = () => {
   useOpenChatRequest(useCallback(() => setPage('chat'), []));
   useOpenIssuesRequest(useCallback(() => setPage('raise-issue'), []));
   // a task notification opens it in My Tasks (the Department Head: Tasks); TaskList opens the pending task itself
-  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); go(d.kind === 'task' ? (who === 'HEAD' ? 'tasks' : 'my-tasks') : d.kind === 'project' ? 'projects' : d.kind === 'weekly' ? 'weekly-report' : 'daily-report'); }, [go, who]));
+  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); go(d.kind === 'task' ? (who === 'HEAD' ? 'tasks' : 'my-tasks') : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly-report' : d.kind === 'kb-link' || d.kind === 'kb-learning' ? 'knowledge' : 'daily-report'); }, [go, who]));
 
   const items = [
     { id: 'overview', label: who === 'HEAD' ? 'Overview' : 'Home', icon: who === 'HEAD' ? LayoutDashboard : Home },
@@ -102,7 +107,8 @@ export const AiStudioDashboard: React.FC = () => {
           { id: 'tasks', label: 'Tasks', icon: ListChecks },
           { id: 'team', label: 'Team Management', icon: Users },
           { id: 'daily-report', label: 'Daily Reports', icon: FileText, badge: waiting },
-          { id: 'performance', label: 'Performance Management', icon: LineChart }
+          { id: 'performance', label: 'Performance Management', icon: LineChart },
+          { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen }
         ]
       : [
           { id: 'my-tasks', label: 'My Tasks', icon: ListTodo },
@@ -111,7 +117,9 @@ export const AiStudioDashboard: React.FC = () => {
           // its own side-panel entry for the Team Lead (not a tab of Daily Report); the Team Member has none
           // (20270308000100) the Team Lead's weekly team report for the Super Admin
           ...(who === 'LEAD' ? [{ id: 'weekly-report', label: 'Weekly Report', icon: CalendarRange }] : []),
-          ...(who === 'LEAD' ? [{ id: 'performance', label: 'Performance Management', icon: LineChart }] : [])
+          ...(who === 'LEAD' ? [{ id: 'performance', label: 'Performance Management', icon: LineChart }] : []),
+          ...(who === 'MEMBER' ? [{ id: 'my-performance', label: 'My Performance', icon: LineChart }] : []),
+          { id: 'knowledge', label: 'Knowledge Base', icon: BookOpen }
         ]),
     { ...ISSUES_NAV },
     { ...CHAT_NAV, badge: chatUnread },
@@ -119,7 +127,7 @@ export const AiStudioDashboard: React.FC = () => {
   ];
   // Attendance and Meeting Request come first (the shell adds them); then the AI Studio work; then the shared sections, as in the other dashboards
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance'] : ['overview', 'my-tasks', 'projects', 'daily-report'] },
+    { ids: who === 'HEAD' ? ['overview', 'projects', 'tasks', 'team', 'daily-report', 'performance', 'knowledge'] : who === 'LEAD' ? ['overview', 'my-tasks', 'projects', 'daily-report', 'weekly-report', 'performance', 'knowledge'] : ['overview', 'my-tasks', 'projects', 'daily-report', 'my-performance', 'knowledge'] },
     { label: 'Team', ids: ['raise-issue', 'chat', 'notifications'] }
   ]);
   const displayName = profile?.fullName || user?.name || 'AI Studio';
@@ -172,11 +180,13 @@ export const AiStudioDashboard: React.FC = () => {
       {page === 'daily-report' && (who === 'HEAD' ? <DepartmentReports key={key} role="HEAD" /> : <DailyReportsPage key={key} role={who} />)}
       {page === 'weekly-report' && who === 'LEAD' && <LeadWeeklyReport key={key} />}
       {page === 'performance' && who !== 'MEMBER' && (
-        <PerformanceApprovals title="Performance Management"
+        <PerformanceWithScorecard role={who}><PerformanceApprovals title="Performance Management"
           subtitle={who === 'LEAD'
             ? 'Your team members: their tasks and daily reports, your review of each report, and your evaluation of their performance.'
-            : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} />
+            : 'AI Studio: every Team Lead and team member, the Team Leads\' evaluations of their members, and your evaluation of each Team Lead.'} /></PerformanceWithScorecard>
       )}
+      {page === 'my-performance' && who === 'MEMBER' && <MyPerformance key={key} />}
+      {page === 'knowledge' && <KnowledgeBase key={key} />}
       {page === 'raise-issue' && <IssuesRoute />}
       {page === 'chat' && <ChatRoute />}
       {page === 'notifications' && <NotificationsPage onOpenItem={n => void openFromNotification(n)} />}
