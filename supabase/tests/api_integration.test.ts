@@ -17875,6 +17875,38 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.performance_records where id = any($1::uuid[])`, [[mine, pending, theirs]]);
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 9a (migration 20270415002600, plan §24, D8): the Managing Director's command centre
+// ---------------------------------------------------------------------------
+{
+  const proj = (await db.query(`insert into public.ai_studio_projects (name) values ('API CC Project') returning id`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  const task = (await db.query(
+    `insert into public.ai_studio_tasks (project_id, title, assignee_id, priority, due_date) values ($1, 'API CC overdue', $2, 'URGENT', current_date - 3) returning id`,
+    [proj, m1])).rows[0].id as string;
+  let r = await api('sa', 'GET', '/ai-studio/command-centre');
+  check(r.status === 200 && typeof r.json.data.tasks.open === 'number' && Object.keys(r.json.data.tickets).sort().join(',') === 'escalated,open,pastReplyTarget,untriaged,urgent'
+    && r.json.data.attention.length === 7, 'AI Studio command centre API: the Managing Director reads the department in numbers (tickets as numbers, D8)', r);
+  const count = r.json.data.attention.find((a: { kind: string }) => a.kind === 'OVERDUE_HIGH').count as number;
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH&limit=50');
+  check(r.status === 200 && r.json.data.total === count && r.json.data.items.some((i: { id: string }) => i.id === task),
+    'AI Studio command centre API: the list is as long as its count and holds the overdue Urgent task', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=TICKETS');
+  check(r.status === 422, 'AI Studio command centre API: no ticket list (D8)', r);
+  r = await api('sa', 'GET', '/ai-studio/command-centre/attention?kind=BLOCKED&limit=51');
+  check(r.status === 422, 'AI Studio command centre API: at most 50 at a time', r);
+  r = await api('ail1', 'GET', '/ai-studio/command-centre');
+  check(r.status === 403, 'AI Studio command centre API: not a Team Lead', r);
+  r = await api('aim1', 'GET', '/ai-studio/command-centre/attention?kind=OVERDUE_HIGH');
+  check(r.status === 403, 'AI Studio command centre API: not a Team Member', r);
+  r = await api('a', 'GET', '/ai-studio/command-centre');
+  check(r.status === 403, 'AI Studio command centre API: not another department', r);
+  r = await api(null, 'GET', '/ai-studio/command-centre');
+  check(r.status === 401, 'AI Studio command centre API: not for visitors', r);
+  await db.query(`delete from public.ai_studio_tasks where id = $1`, [task]);
+  await db.query(`delete from public.ai_studio_projects where id = $1`, [proj]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

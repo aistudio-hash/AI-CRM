@@ -1,5 +1,5 @@
 import React, { Suspense, useCallback, useEffect, useState } from 'react';
-import { ArrowLeft, Bell, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, UserCheck, Users } from 'lucide-react';
+import { ArrowLeft, Bell, CalendarRange, FileText, FolderKanban, Gauge, LayoutDashboard, ListChecks, Radar, UserCheck, Users } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useDepartments } from '../../context/DepartmentContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -19,6 +19,8 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const PerformanceApprovals = lazyPage(() => import('../performance/PerformanceApprovals'), 'PerformanceApprovals');
 // 20270415002400 (D7): the draft scorecard next to the performance records
 const PerformanceWithScorecard = lazyPage(() => import('./ScorecardDraft'), 'PerformanceWithScorecard');
+// 20270415002600 (plan §24): the Managing Director's Engineering Command Centre, the workspace's landing page
+const CommandCentre = lazyPage(() => import('./CommandCentre'), 'CommandCentre');
 const AiStudioPeoplePage = lazyPage(() => import('./AiStudioPeople'), 'AiStudioPeoplePage');
 const DepartmentTasks = lazyPage(() => import('./AiStudioProjects'), 'DepartmentTasks');
 const ProjectManagement = lazyPage(() => import('./AiStudioProjects'), 'ProjectManagement');
@@ -27,7 +29,7 @@ const AdminWeeklyReports = lazyPage(() => import('./AiStudioWeekly'), 'AdminWeek
 
 const AttendancePage = React.lazy(() => import('../attendance/AttendancePage'));
 
-const AI_STUDIO_WORKSPACE_PAGES = ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'chat', 'notifications'] as const;
+const AI_STUDIO_WORKSPACE_PAGES = ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance', 'chat', 'notifications'] as const;
 type Page = (typeof AI_STUDIO_WORKSPACE_PAGES)[number];
 
 /** Reports waiting for the Super Admin's final decision (the badge of Daily Reports). */
@@ -57,13 +59,14 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
   const { unreadCount } = useNotifications();
   const chatUnread = useChatNavBadge();
   const awaiting = useAwaitingFinal();
-  const [page, setPage] = useRememberedPage<Page>('ai-studio-workspace', 'overview', AI_STUDIO_WORKSPACE_PAGES);
+  const [page, setPage] = useRememberedPage<Page>('ai-studio-workspace', 'command', AI_STUDIO_WORKSPACE_PAGES);
   const [nonce, setNonce] = useState(0);
   const dept = departments.find(d => d.id === 'ai-studio');
   useOpenChatRequest(useCallback(() => setPage('chat'), []));
-  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); setPage(d.kind === 'task' ? 'tasks' : d.kind === 'project' ? 'projects' : d.kind === 'weekly' ? 'weekly' : 'reports'); }, []));
+  useOpenAiStudioRequest(useCallback(d => { setNonce(n => n + 1); setPage(d.kind === 'task' ? 'tasks' : d.kind === 'project' || d.kind === 'releases' ? 'projects' : d.kind === 'weekly' ? 'weekly' : 'reports'); }, []));
 
   const items = [
+    { id: 'command', label: 'Command Centre', icon: Radar },
     { id: 'overview', label: 'Overview', icon: LayoutDashboard },
     { id: 'projects', label: 'Projects', icon: FolderKanban },
     { id: 'leads', label: 'Team Leads', icon: UserCheck },
@@ -78,7 +81,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
     { id: 'notifications', label: 'Notification Center', icon: Bell, badge: unreadCount }
   ];
   const groups: ShellNavGroup[] = groupNavItems(items, [
-    { ids: ['overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance'] },
+    { ids: ['command', 'overview', 'projects', 'leads', 'members', 'tasks', 'reports', 'weekly', 'performance'] },
     { label: 'Communication', ids: ['chat', 'notifications'] }
   ]);
   const key = `${page}-${nonce}`;
@@ -105,6 +108,7 @@ export const AiStudioWorkspace: React.FC<{ onExit: () => void }> = ({ onExit }) 
       wide
       flush={page === 'chat'}
     >
+      {page === 'command' && <CommandCentre key={key} />}
       {page === 'overview' && <AiStudioOverviewPage go={p => setPage(p === 'projects' ? 'projects' : p === 'team' ? 'members' : 'reports')} />}
       {page === 'projects' && <ProjectManagement key={key} role="ADMIN" />}
       {page === 'leads' && <AiStudioPeoplePage kind="LEAD" departmentSlug="ai-studio" />}

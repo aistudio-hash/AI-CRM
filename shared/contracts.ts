@@ -9819,3 +9819,36 @@ export interface AiStudioMyPerformanceRecord {
 }
 export interface AiStudioMyPerformance { records: AiStudioMyPerformanceRecord[] }
 export interface AiStudioPerformanceAnswered extends AiStudioPerformanceAnswer { recordId: string; version: number; duplicate: boolean }
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 9a: the Managing Director's command centre (20270415002600, plan §24, D8): the department in
+// numbers (tickets as counts only) and the attention lists, each count the size of its list.
+// ---------------------------------------------------------------------------
+export const AI_STUDIO_ATTENTION_KINDS = ['OVERDUE_HIGH', 'BLOCKED', 'REVIEW_WAITING', 'QA_WAITING', 'RELEASE_APPROVAL', 'REPORT_RETURNED', 'OVER_CAPACITY'] as const;
+export type AiStudioAttentionKind = (typeof AI_STUDIO_ATTENTION_KINDS)[number];
+export interface AiStudioCommandCentre {
+  today: string;
+  weekStart: string;
+  projects: { active: number; onHold: number };
+  tasks: { open: number; byStage: Partial<Record<string, number>>; overdue: number; onHold: number; unassigned: number; blocked: number };
+  /** D8: numbers only, never a title or a reference */
+  tickets: { open: number; urgent: number; untriaged: number; pastReplyTarget: number; escalated: number };
+  approvals: { codeReviews: number; completions: number; productionReleases: number; reportsAwaitingFinal: number };
+  week: { done: number; due: number; dueDone: number; milestonesDue: number; milestonesDone: number; trend: { weekStart: string; done: number }[] };
+  attention: { kind: AiStudioAttentionKind; count: number }[];
+}
+interface AiStudioAttentionTaskItem {
+  entity: 'task'; id: string; taskKey: string | null; title: string; priority: string; devStage: string; dueDate: string | null;
+  project: string | null; assignee: string | null;
+}
+export type AiStudioAttentionItem =
+  | (AiStudioAttentionTaskItem & { kind: 'OVERDUE_HIGH'; overdueDays: number })
+  | (AiStudioAttentionTaskItem & { kind: 'BLOCKED'; since: string; category: string; blockers: number })
+  | (AiStudioAttentionTaskItem & { kind: 'REVIEW_WAITING'; since: string; reviewKind: 'CODE' | 'COMPLETION'; round: number })
+  | (AiStudioAttentionTaskItem & { kind: 'QA_WAITING'; since: string })
+  | { kind: 'RELEASE_APPROVAL'; entity: 'release'; id: string; projectId: string; project: string; version: string; environment: string;
+      plannedDate: string | null; since: string; responsible: string | null }
+  | { kind: 'REPORT_RETURNED'; entity: 'report'; id: string; reportDate: string; status: string; since: string; author: string | null }
+  | { kind: 'OVER_CAPACITY'; entity: 'person'; id: string; name: string; role: string; from: string; to: string; effortHours: number;
+      capacityHours: number; dueInWindow: number; leaveDays: number };
+export interface AiStudioAttentionPage { kind: AiStudioAttentionKind; total: number; offset: number; items: AiStudioAttentionItem[]; nextOffset: number | null }

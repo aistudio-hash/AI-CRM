@@ -709,3 +709,29 @@ API: `GET /ai-studio/my-performance`, `POST /ai-studio/my-performance/:id/answer
 run the page says it is not switched on yet. Tests: `supabase/tests/ai_studio_my_performance_test.sql`, `ai_studio_my_performance.test.ts`,
 `ui_ai_studio_my_performance.test.mjs`, the "AI Studio Phase 8c" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the new
 menu entry.
+
+## The Engineering Command Centre (AI Studio developer management, Phase 9a; migration 20270415002600)
+
+Plan: `docs/architecture/AI_STUDIO_DEVELOPER_MANAGEMENT_PLAN.md` §24 and the owner's decision D8 ("the Managing Director sees counts only" of
+tickets).
+
+* **Who**: the Managing Director (and a Department Head of AI Studio, should there be one). It is the first entry of the AI Studio workspace
+  and the page it opens on; the Overview stays the next entry. Team Leads, Team Members and other departments are refused by the database.
+* **The numbers** (one call, `ai_studio_command_centre()`): active projects (and on hold); open tasks, by stage, overdue, blocked, on hold,
+  without an assignee; tickets **as numbers only** (open, urgent, not triaged, past the reply target, escalated; the same figures as the
+  reply-target card, never a title or a reference, D8); what waits for a decision (code reviews, completion approvals, Production releases,
+  daily reports for the final approval); this week (done, due and done of those due, milestones) and the completed tasks of the last six weeks.
+* **Needs attention** (seven lists, each opened on its own, 20 at a time with *Show more*, `ai_studio_attention(kind, offset, limit)`):
+  overdue High and Urgent tasks; tasks blocked for more than 2 working days (a blocker raised before then and not resolved); code reviews
+  and completion approvals waiting more than a working day; tasks in Testing for more than a working day; Production releases still
+  Planned (waiting for their approval, D5); daily reports returned and not sent again; people whose estimated work due in the next two
+  weeks is more than their working hours (the workload rule of Phase 4c). Working days follow the office calendar. Cancelled tasks are in
+  none of them. **Every count is the size of its list**: both read the same database function with the same kind (tested list by list,
+  page by page). A task opens the task; a release opens its project's releases; a report opens the report; a person over capacity shows the
+  figures (nothing to open).
+* Nothing is written; reading it is not audited (no ticket content is read).
+
+API: `GET /ai-studio/command-centre`, `GET /ai-studio/command-centre/attention?kind&offset&limit`. Before the migration is run the page says
+it is not switched on yet. Tests: `supabase/tests/ai_studio_command_centre_test.sql`, `ai_studio_command_centre.test.ts`,
+`ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9a" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the
+workspace to open on the command centre. Not built yet (Phase 9b): the project view and the person view of §24.

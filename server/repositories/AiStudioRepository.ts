@@ -6,7 +6,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
   AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
-  AiStudioMyPerformance, AiStudioPerformanceAnswered
+  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -16,7 +16,7 @@ import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTas
   AiStudioQaDecisionInput, AiStudioCompletionRequestInput, AiStudioCompletionDecisionInput,
   AiStudioReleaseInput, AiStudioReleaseItemInput, AiStudioReleaseEventInput, AiStudioWorkSummaryQuery,
   AiStudioTaskCancelInput, AiStudioTaskRestoreInput, AiStudioScorecardDraftInput, AiStudioScorecardPreviewQuery,
-  AiStudioPerformanceAnswerInput } from '../../shared/validation.js';
+  AiStudioPerformanceAnswerInput, AiStudioAttentionQuery } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { unwrap } from './base.js';
 
@@ -372,6 +372,18 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_performance_acknowledge', { p_record: id, p_decision: i.decision, p_remarks: i.remarks ?? null, p_version: i.version ?? null });
     if (error && isMissingFunction(error)) throw new AppError('SERVICE_UNAVAILABLE', 'My Performance is not switched on yet. Ask the administrator to run the AI Studio My Performance migration.');
     return unwrap({ data, error }) as AiStudioPerformanceAnswered;
+  }
+  /** 20270415002600 (plan §24, D8): the Managing Director's command centre; null before that migration is run. */
+  async commandCentre(): Promise<AiStudioCommandCentre | null> {
+    const { data, error } = await this.db.rpc('ai_studio_command_centre');
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioCommandCentre;
+  }
+  /** 20270415002600: one attention list, a page at a time; null before that migration is run. */
+  async attention(q: AiStudioAttentionQuery): Promise<AiStudioAttentionPage | null> {
+    const { data, error } = await this.db.rpc('ai_studio_attention', { p_kind: q.kind, p_offset: q.offset, p_limit: q.limit });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioAttentionPage;
   }
   /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {

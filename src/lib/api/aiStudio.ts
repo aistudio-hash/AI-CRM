@@ -1,4 +1,5 @@
-import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered } from '../../../shared/contracts';
+import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind } from '../../../shared/contracts';
 import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
@@ -188,6 +189,10 @@ export const aiStudioApi = {
   /** 20270415002200: a work summary for a period (a person, a Team Lead's team, a project); null on an older database */
   workSummary: (q: { scope: AiStudioSummaryScope; id?: string; from: string; to: string }) =>
     api.get<AiStudioWorkSummaryPeriod | null>('/ai-studio/work-summaries', { scope: q.scope, ...(q.id ? { id: q.id } : {}), from: q.from, to: q.to }),
+  // 20270415002600 (plan §24, D8): the Managing Director's command centre (null before its migration)
+  commandCentre: () => api.get<AiStudioCommandCentre | null>('/ai-studio/command-centre'),
+  attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
+    api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
   // 20270415002500 (D12): My Performance (null before its migration)
   myPerformance: () => api.get<AiStudioMyPerformance | null>('/ai-studio/my-performance'),
   answerPerformance: (id: string, a: AiStudioPerformanceAnswerInput) => api.post<AiStudioPerformanceAnswered>(`/ai-studio/my-performance/${id}/answer`, a),

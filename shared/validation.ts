@@ -5421,3 +5421,16 @@ export const aiStudioPerformanceAnswerSchema = z
   .refine(v => v.decision !== 'CORRECTION_REQUESTED' || (v.remarks ?? '').length >= 10,
     { message: 'Say what should be corrected (10 to 2000 characters).', path: ['remarks'] });
 export type AiStudioPerformanceAnswerInput = z.infer<typeof aiStudioPerformanceAnswerSchema>;
+
+// ---------------------------------------------------------------------------
+// AI Studio developer management, Phase 9a: one attention list of the command centre, a page at a time (20270415002600).
+// ---------------------------------------------------------------------------
+export const aiStudioAttentionQuerySchema = z
+  .object({
+    kind: z.enum(['OVERDUE_HIGH', 'BLOCKED', 'REVIEW_WAITING', 'QA_WAITING', 'RELEASE_APPROVAL', 'REPORT_RETURNED', 'OVER_CAPACITY'],
+      { errorMap: () => ({ message: 'Choose one of the attention lists.' }) }),
+    offset: z.coerce.number().int().min(0).max(10000).default(0),
+    limit: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export type AiStudioAttentionQuery = z.infer<typeof aiStudioAttentionQuerySchema>;
