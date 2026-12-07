@@ -57,6 +57,7 @@ research jobs, retry, pitch, research status, no daily limit). All checked as ap
 | # | What | Who |
 |---|---|---|
 | 1 | Fix GitHub billing (`aistudio-hash` → Settings → Billing & plans), then re-run CI on the latest `staging` commit and on open PRs. Everything merged on 7 Dec (#411, #473 to #477, #479) went in without CI | Owner |
+| 1a | Merge the open BA pull requests: `claude/ba-handover-dec7` (this file) and `claude/ba-pipeline-compact-rows` (Lead Pipeline table rows were ~230px tall because the 5 action buttons wrapped; now one line, ~60px) | Owner |
 | 2 | Read the Cloudflare `ai-crm` build log (Build ID `f038944d-7091-48cf-88c2-3a2d1487c4bf`) | Someone with Cloudflare access |
 | 3 | Delete the first Tavily key in the Tavily dashboard (its first 6 characters were printed in a session log on 5 Dec) | Owner |
 | 4 | Hosted research worker: repository secrets (`RESEARCH_SUPABASE_URL`, `RESEARCH_SUPABASE_SERVICE_ROLE_KEY`, `PRODUCTION_SUPABASE_HOST`, the three provider keys), the workflow file on `main`, and `RESEARCH_DISPATCH_TOKEN` + `RESEARCH_DISPATCH_REPO` on the staging site | Owner |
