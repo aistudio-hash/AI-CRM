@@ -124,6 +124,11 @@ check(categoryFilters('Retail') === null && categoryFilters('Other') === null, '
   check(x.state === 'UNABLE_TO_VERIFY' && /busy/.test(x.detail), 'the fallback has nothing either: the plain reason, nothing invented', x);
   x = await findCompetitors({ ...base, fetchImpl: reply([el(5, { name: 'Bright Dental', amenity: 'dentist' })]), fallback: alt });
   check(x.source.provider === 'openstreetmap' && asked === 1, 'the fallback is never asked when the free servers answer');
+  asked = 0;
+  x = await findCompetitors({ ...base, fetchImpl: reply([]), fallback: alt });
+  check(x.state === 'VERIFIED_PRESENT' && /geoapify/.test(x.source.provider) && asked === 1, 'the free servers answer with nobody of this trade: Geoapify is asked', x);
+  x = await findCompetitors({ ...base, fetchImpl: reply([]), fallback: async () => null });
+  check(x.state === 'NO_VERIFIED_RESULT' && /does not mean there are none/.test(x.detail), 'nobody on either map: the plain "none found", nothing invented', x);
   const cache = newMapCache(); let calls = 0;
   const counted = async (url, init) => { calls++; return reply([el(6, { name: 'Bright Dental', amenity: 'dentist' })])(url, init); };
   await findCompetitors({ ...base, fetchImpl: counted, cache });

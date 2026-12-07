@@ -1,0 +1,268 @@
+# Engineering learnings
+
+Things that went wrong, or were discovered the hard way, in this repository: what happened, why, what fixed it, and how not to
+repeat it. Only verified entries. Add to it after any significant change that teaches something reusable
+([DEVELOPMENT_WORKFLOW.md](DEVELOPMENT_WORKFLOW.md) §9); correct an entry that turns out wrong.
+
+Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anything) / **Fix** / **Prevention** / **Proof**.
+
+## Database and scale
+
+### L-01 One slow dashboard function took the whole API down at scale
+
+- **Problem:** in a local load test with 100,000 customers the API stopped answering from 50 simultaneous people: every route returned 503 after exactly 10 seconds.
+- **Where:** `dashboard_scope_overview` and `private.scope_customers / scope_tickets / scope_tasks / scope_people`.
+- **Cause:** the scope functions evaluated `private.my_role()`, `private.my_department_id()` and `private.lead_sees(...)` **once per row**, and the overview called `scope_customers` ten times. One call ran over two minutes (92 s for a single pass as a Department Head). Each call held one of PostgREST's ten connections, so a few heads opening their dashboard starved every other request. Nothing looked slow on the small real data.
+- **Fix:** scalar sub-selects so per-person questions run once per call; the Team Lead rule written as a set (`private.my_direct_people()`); the overview decides the scope once and reuses the ids. Migration `20270408000200`.
+- **Result:** over 120 s → 2.1 s (Department Head), 1.1 s (Team Lead). Load test: no errors up to 200 people.
+- **Prevention:** [DATABASE_GUIDE.md](DATABASE_GUIDE.md) §5. Time every list, counter and permission helper on scale data **as a Department Head and a Team Lead**, not only as the Super Admin. Treat a multi-second function as an availability risk.
+- **Proof:** `supabase/tests/dashboard_scope_overview_fast_test.sql`; `docs/architecture/CAPACITY_AND_LOAD_TESTING.md` §2.
+
+### L-02 A list with joined details computed the details for every match
+
+- **Problem:** `GET /pipeline/customers` took 2.2 s per page at 32,000 leads, while the same filter and sort alone took 40 ms.
+- **Where:** `server/repositories/PipelineRepository.ts` (`list`).
+- **Cause:** PostgREST turns embedded relations (`owner:profiles(...)`, `services:customer_services(...)`) into lateral joins placed **before** the `ORDER BY ... LIMIT`. PostgreSQL then computes them, under row-level security, for all 32,000 rows to return 25.
+- **Fix:** select the ids of the page (same filters, order, range, exact count), then read the details `in (ids)` and put them back in order. One more round trip.
+- **Prevention:** any PostgREST list that embeds relations over a table that grows uses the two-step form. To see what PostgREST really sends: `log_min_duration_statement` on a scratch server.
+- **Proof:** `npm run test:api` (the list's checks are unchanged); the load test before and after.
+
+### L-03 A lookup function per stored row in a status page
+
+- **Problem:** the Super Admin's Crocodial sync status took 102 s on 2,000,000 calls; at about 150,000 it would pass the 8-second limit and stop opening.
+- **Where:** `croc_sync_status` calling `private.croc_person_at(connection, user, time)` for every call, follow-up and lead.
+- **Fix:** the helper's rule written in place as `not exists (...)` against the mappings, computed once for all connections; the per-user list and the total share one pass. Migration `20270408000100`. 102 s → 2.2 s.
+- **What did not work at first:** replacing the function call with `not exists` *inside the correlated sub-queries* only got to 11.5 s, because each still ran per connection with a poor plan. Moving the work into common table expressions grouped by connection got to 2.2 s.
+- **Proof:** `supabase/tests/crocodial_sync_status_fast_test.sql`.
+
+### L-04 Joining before paging, and the planner reading a whole table
+
+- **Problem:** the Crocodial calls list took 0.5 to 1.5 s on 2,000,000 calls; a Team Member's own list took 460 ms for a few thousand calls.
+- **Cause:** (1) every call of the period was joined to its lead, link, customer and tag before counting and taking 20; (2) inside the function the planner chose a hash join that read all calls, because it could not estimate how few people the caller sees.
+- **Fix:** count and sort the calls alone, join the details for the page; read calls per person through the existing index with `cross join lateral (... offset 0)`. Migration `20270407000200`. Team Member 459 → 54 ms.
+- **Honest limit:** the whole-history view for the Super Admin barely improved (5.4 → 4.4 s) because the total is exact.
+- **Prevention:** look at the plan **inside** the function with `auto_explain`; a query that is fast when typed can be slow inside `plpgsql`.
+
+### L-05 A "due" interval equal to the scheduler's tick skips every second run
+
+- **Problem:** the Crocodial sync, set to hourly, ran about every two hours (inferred from the code; reproduced in a test).
+- **Where:** `croc_sync_due` and `server/crocodial/sync.ts`.
+- **Cause:** a run stamps `last_run_at` a few seconds **after** its tick. At the next tick, exactly one interval later, the stamp is a few seconds younger than the interval, so the connection is "not due".
+- **Fix:** ask for the setting less half a tick (`dueInterval`).
+- **Prevention:** whenever a job's "run again after X" equals its trigger period, subtract a margin, and test the boundary.
+- **Proof:** `supabase/tests/crocodial_sync_order_test.sql`, `crocodial_sync.test.ts`.
+
+### L-06 `create index if not exists` matches the name, not the definition
+
+- **Problem:** two migrations meant to replace an index with a better one and did nothing, for months.
+- **Where:** `crocodial_ext_calls_lead` in `20270304000100` and `20270322000100`.
+- **Cause:** they reused the existing index's name; "if not exists" saw the name and skipped.
+- **Fix:** a new name, then drop the old (`20270407000100`). A test asserts the definition, not just the existence.
+- **Prevention:** a changed index gets a new name. Assert `indexdef` in the test.
+
+### L-07 Indexes that look like duplicates may differ in direction
+
+- **Problem:** an earlier audit listed two "exact duplicate" indexes; a script built to drop four found only one that really was.
+- **Cause:** the comparison ignored sort direction (`indoption`). `(conversation_id, seq desc)` is not `(conversation_id, seq)`.
+- **Fix:** the migration compares keys, operator classes, direction, expressions and condition in the catalog before dropping, and drops only the plain copy of a constraint's index.
+- **Prevention:** never drop an index on a name or column-list match. [DATABASE_GUIDE.md](DATABASE_GUIDE.md) §7.
+
+### L-08 Finding the latest definition of a function
+
+- **Problem:** reading an old definition and "fixing" behaviour that was already changed.
+- **Cause:** 361 migrations redefine functions repeatedly; later files write `CREATE OR REPLACE FUNCTION` in upper case, so a lower-case `grep` stops at an old one. Also, 36 timestamp prefixes are shared by two or more files; order between them is by the full file name.
+- **Prevention:** `grep -in`, read the last match; or ask a scratch database (`pg_get_functiondef`). Give a new migration a timestamp later than everything on `staging` and `main`.
+
+## API and frontend
+
+### L-09 Work after a write was holding the answer
+
+- **Problem:** every successful save under `/pipeline/customers/*` waited for the e-mail and WhatsApp dispatch (two or more database calls plus sending, up to 14 s of budget).
+- **Fix:** `afterResponse(c, ...)` (Cloudflare `waitUntil`). Kept waiting only where the person pressed a button to send and looks at the result.
+- **Prevention:** anything that is not part of the answer goes after it, and must be recoverable by the scheduled dispatch.
+
+### L-10 The same list downloaded once per mounted hook
+
+- **Problem:** `useTickets` (13 call sites) and `useWorkTasks` (21) each downloaded up to 6,000 rows, at sign-in and on every live change; marking one ticket read re-downloaded everything.
+- **Fix:** `sharedLoad` shares a download that is under way; read markers are re-read on their own; one load at a time per hook.
+- **What to watch:** a reload after the person's own change must not join a download that started before the change (`fresh`).
+- **Prevention:** a hook that downloads a list is a shared resource; a dashboard that needs a number asks for the number.
+
+### L-11 Older answers overwriting newer ones
+
+- **Problem:** six list screens could show the result for "ab" after the result for "abc".
+- **Fix:** `useLatestRequest` (`src/lib/latestRequest.ts`); debounce typing.
+- **Prevention:** every list that reloads on a filter uses it.
+
+### L-12 Lazy loading: where it helps and where it hurts
+
+- **Finding:** role dashboards imported every page statically: 428 to 771 KB gzip before a landing screen. `lazyPage` for menu pages brought it to 332 to 529 KB.
+- **What did not work:** making sections *inside* a page lazy (two loading flashes); making the landing page lazy (the first screen waits twice). Both were reverted.
+- **Not solved:** the 307 KB shell. Its shared chunk is mostly Zod, icons and the API layer, used everywhere.
+
+### L-13 The shared-browser leak was in storage, not in the API
+
+- **Problem:** after sign-out the previous person's lead names and numbers were still in `localStorage` and in memory.
+- **Fix:** `forgetCachedLeads()` on sign-out.
+- **Prevention:** business data is not stored in the browser; anything kept in memory is dropped on sign-out. [CODE_PATTERNS.md](CODE_PATTERNS.md) §1.8.
+
+## Security
+
+### L-14 "Optional until configured" is "open"
+
+- **Problem:** the lead webhook accepted anybody's request while `WEBHOOK_SECRET` was unset, writing with the server's key.
+- **Fix:** refuse (503) with no secret; `WEBHOOK_ALLOW_UNSIGNED=true` as the explicit opt-out.
+- **Prevention:** an inbound endpoint with no secret configured refuses. [SECURITY_GUIDE.md](SECURITY_GUIDE.md) §4.
+
+### L-15 A signed state is not a session
+
+- **Problem:** "Connect Google Calendar": the callback has no CRM login, and the signed state named only the employee, so a link sent to a colleague attached the colleague's calendar.
+- **Fix:** bind the state to the browser that started it (a random value in an HttpOnly cookie sent only to the callback; its hash in the state).
+- **Prevention:** any flow that returns from a third party without the CRM's token must prove it is the same browser.
+
+### L-16 A removed secret is still in history
+
+- **Finding:** two third-party keys committed in September 2026 were removed from the files in November, with no record of rotation.
+- **Prevention:** a committed secret is rotated at the provider. Editing it out changes nothing.
+
+## Process and tooling
+
+### L-17 The unit suite was not in CI, and CI can be silently off
+
+- **Finding:** `npm run test:unit` was not run by GitHub Actions, so twelve failing tests sat on `staging` (first counted as eight: see L-22). Separately, for a period every Actions job was refused for a billing reason, so no check ran at all and the nightly backup was refused too.
+- **Fix:** the twelve were fixed and a "Unit and browser tests" job added to `.github/workflows/ci.yml` (batch 6). It fails when a browser test reports `SKIPPED`, so a missing Chromium cannot pass silently.
+- **Prevention:** run the suites locally anyway; when checks fail instantly with no log, read the annotations; do not assume "CI is red" means the code is wrong, or "CI passed" means anything ran.
+
+### L-18 Telling your failures from the ones already there
+
+- **Method:** run the failing test on an untouched copy of `staging` (`git worktree add`), or with the `staging` versions of the files you touched. Used several times here; it avoided both blaming and hiding.
+- **Also found:** one browser test fails only after 18:30 UTC, when India's date has moved on. A test that passes in the morning and fails at night is about time.
+
+### L-19 A pull request can be merged while you are still adding to it
+
+- **Problem:** more commits were made on a branch whose pull request had just been merged; the push was skipped, and the merged pull request's description was overwritten with text about the new work (restored at once).
+- **Prevention:** before pushing or editing a pull request, check its state. If it was merged, start again from `staging` and open a new one.
+
+### L-20 Tools that bite
+
+- `supabase/tests/run.sh` is read by bash while it runs: editing it mid-run changes that run.
+- SQL tests depend on the suite's order; one can fail when re-run alone on a used database.
+- Some suites leave tables in `public`: a whole-schema assertion has to run right after the migrations.
+- `npm audit fix --omit=dev` removes development dependencies from `node_modules`; run `npm install` after.
+- Browser tests time out on a busy machine: do not run them alongside a load test or the database suite if it can be avoided.
+
+### L-21 What could not be learned from the repository
+
+The live system was never reachable during this work. Not known, and not to be assumed: production's data volumes, response times,
+the server's configuration and location, which Crocodial accounts are enabled, whether the testing environment is really separate,
+whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists how each can be verified.
+
+### L-22 Why the unit tests were red, and how a crash hid from the count
+
+- **Problem:** twelve unit and browser tests failed on `staging`; an earlier count said eight.
+- **Cause of the miscount:** the count grepped for failure lines. A test that crashes (an uncaught `TypeError`, a Playwright timeout) prints no "FAILED" line, so four were missed. Count the tests that printed **no pass line** instead ([TESTING_GUIDE.md](TESTING_GUIDE.md) §6).
+- **Cause of the failures:** none was a product fault. Seven were tests left behind when a feature changed (new statuses, a page, a column added by a later `alter table`, a notification type with no category, a changed condition); two were fake APIs that answered every unknown route with `[]`, so a component that expected an object crashed when a new call was added to the screen; one compared with the UTC date instead of India's; one waited for a text that is on the page twice; one lacked a build define.
+- **Prevention:** when a feature changes behaviour on purpose, change its tests in the same pull request. A browser-test fake that does not know a route should answer with the real shape (or fail loudly), not with an empty list. Dates in tests use `officeToday()`, never `new Date().toISOString().slice(0, 10)`. Wait for the visible element (`locator('visible=true')`) when a screen renders both a table and phone cards.
+
+### L-23 Lower-casing one side of a comparison
+
+- **Problem:** the "Crocodial status" filter of the leads list and of the calls list offered statuses such as "Follow-Up" and then found nothing for them.
+- **Where:** `server/repositories/PipelineRepository.ts` (`crocStatuses`), `croc_calls_search` (`20270402000100` onwards).
+- **Cause:** the chosen statuses were lower-cased, the stored ones were not (Crocodial's own case is kept). Every test used lower-case statuses, so it never showed. The status mapping table does lower-case its keys, which made "statuses are lower case" look like a rule; it was a rule of that table only.
+- **Fix:** compare `lower(stored) = any(lowered choices)` in SQL (`20270409000100`); in the PostgREST list, match each choice as given and lower-cased.
+- **Prevention:** normalise **both** sides or neither. Test with data in the shape the outside system really sends (mixed case, spaces), not the tidy shape of the fixtures.
+
+### L-24 A proposed fix can be worse than the problem
+
+- **Finding:** the audit proposed restarting interrupted Crocodial pulls from page 1 (CROC-05). Reading the run limits showed that a top-up longer than ten pages would then restart every run and never finish, and a full read of a large account would never mark anything missing. Re-reading one page back covers the same risk without either failure.
+- **Prevention:** before implementing a proposal from the register, check it against the limits it runs under (page caps, time budgets, the size of the largest account). The register records the reasoning of the day, not a decision.
+
+### L-25 One UPDATE over several rows, with a trigger that looks at the other rows
+
+- **Problem:** `daily_report_submit_fix_test.sql` failed on one full run and passed on the next, with the same code ("no Team Lead is set for the member of a two-lead team").
+- **Cause:** the test moved two Team Leads and a member into a team in **one** `update`. `private.tg_profiles_manager_guard` gives a member joining a team its sole Team Lead (`private.sole_team_lead`). Rows are updated in physical order, so when the member's row came after exactly one of the leads, that lead was its "sole" lead. Nothing in the product is wrong.
+- **Fix:** two statements, leads first (batch 7).
+- **Prevention:** when a row trigger reads other rows of the same table, set up test data in the order the real workflow uses, one statement per step. A SQL test that fails once and passes on a re-run is order or time, never "flaky" without a cause.
+
+
+### L-26 A test runner trusts whatever server the environment names
+
+- **Finding (6 Dec 2026, CI audit):** `run.sh`, `run-api.sh`, `run-worker.sh` and the e2e runners drop and create a database on whatever
+  `PGHOST` names, and create roles and change role grants, which are server-wide. `TEST_DB` reaches `psql -d`, which also accepts a whole
+  connection string. One wrong environment variable (or a tunnel on `localhost`) and a test run changes a real server's roles.
+- **Fix:** `supabase/tests/test_db_guard.sh`, called first by every such runner; tests in `test_db_guard_test.sh`, including that each
+  runner refuses a remote host.
+- **Trap found on the way:** "the server has `supabase_admin`" looked like the obvious sign of a real Supabase server, but
+  `scripts/ops/restore-drill.sh` creates that role (without login) on scratch servers, which would then refuse every suite. The guard
+  looks for a Supabase role that **can log in**, the CRM in the `postgres` database, or the `_supabase` database.
+- **Prevention:** a new script that drops, truncates or creates roles calls the guard first. Check a "sign" against every script that
+  builds a scratch server before relying on it.
+
+### L-27 Skipping CI work without breaking required checks
+
+- **Rule:** select work with a job's `if:` (a skipped job counts as passed for a required check), never with the workflow's `paths:` (a
+  workflow that does not start never reports, and a required check waits for ever). `ci.yml` selects only the database suite, only on pull
+  requests (`scripts/ci/database-suite-needed.sh`); pushes to `staging` and `main` run everything.
+- **Traps:** the `job` context (a service container's port) cannot be used in a job's `env:`, only in steps; and `vars` in `runs-on`
+  is valid even though older linters (the WebAssembly `actionlint` on npm) call it undefined.
+
+### L-28 `watchPosition` reports passing errors between fixes (verified, Chromium)
+
+- **What:** while `navigator.geolocation.watchPosition` runs, Chromium calls the error callback with `POSITION_UNAVAILABLE` after a
+  position change, and a watch with a `timeout` reports `TIMEOUT` whenever a fix is late; the watch keeps running and later fixes still
+  arrive. Code that stopped on the first error took one reading instead of five (found by `ui_office_locations.test.mjs`).
+- **Rule:** stop a watch only on `PERMISSION_DENIED` or at your own deadline; remember the last other error and report it only if no
+  reading arrived (`captureReadings` in `src/lib/officeLocations.ts`). `getCurrentPosition` (the punch card) is not affected.
+
+### L-29 Measuring a security-definer function: three ways to get a wrong number
+
+- **Finding (6 Dec 2026, batch 9, `chat_unread_summary`):** the first profile of the chat access check said 6 s for 2,000 chats, then 1 ms.
+  Both were wrong.
+  - Run `set role authenticated` and then select from a table to feed the function, and **row security on that table** runs its own
+    policy per row (here `chat_access` again). The function itself is security definer and reads without it. Profile the inner calls as the
+    owner, with only `request.jwt.claims` set.
+  - `select count(*) from (select f(x) ...)` **does not call `f`**: the planner drops an output column nobody reads. Use `count(f(x))`.
+  - A fixed cost per call hides on small data: the first set-based version asked `direct_lead_of` for every Team Member on every call, so
+    on the 570-person test database it was slower than the old body (60 ms against 20 ms) while over 100 times faster at scale. Time both
+    sizes.
+- **Also:** the cost of the old body in an equivalence test is people × chats × 3 ms; a test that compares every person on a few hundred
+  chats took 13 minutes. Choose the people whose answer can differ (here: the departments that have chats, one head each) and say why.
+
+### L-30 A re-run of an older migration narrows a check list a later one widened (verified, scratch database)
+
+- **What:** SQL tests re-apply their own migration so they test its definitions even when a later migration redefined them. A migration
+  that writes `drop constraint if exists ...; add constraint ... check (kind in (...))` puts back its own, shorter list. Once rows hold a
+  value only the later migration allows (Phase 3b's `TASK_LINKED` history entries), re-running the older file fails with "check constraint
+  ... is violated by some row". Run in date order once, as the owner does, it never shows.
+- **Rule:** replace a check list only while it lacks the newest value this migration adds:
+  `if not exists (select 1 from pg_constraint where conrelid = '<table>'::regclass and conname = '<name>' and pg_get_constraintdef(oid) like '%NEWEST%') then drop ...; add ...; end if;`
+  in a `do $$ ... $$` block (`20270414000600_dev_ticket_triage.sql`, `20270414000700_dev_ticket_task_links.sql`). A test that needs a later
+  migration's definitions re-applies that later file, not the older one.
+- **Known limit:** migrations from before this rule still drop and re-add their lists, so on a long-lived scratch database that already holds
+  newer values (`crm_dev`), their tests fail for this reason; the full suite on a fresh database is the check.
+
+### L-31 A redefinition copied from an older body undoes the change in between, and the tests do not see it (verified, scratch database)
+
+- **What:** two AI Studio migrations redefined a function from a body older than the latest one: `20270415002000` (Phase 7b) took
+  `private.ai_studio_report_row` from `20270219000100` and dropped the `sentToHrAt` and `tlReviewedAt` keys that `20270302000100` had added;
+  `20270415002300` (Phase 8a) took `private.tg_ai_studio_task_stage` from `20270414000300` and brought back the rule that a typed task whose
+  type needs no approver may be completed from the progress form, which `20270414001600` (Phase 5d) had replaced with the sign-off.
+- **Why the SQL suite missed both:** each test re-applies its own migration first (L-30), so the test of the middle migration ran against
+  its own body and passed, and no later test checked the behaviour. Only the API suite, which runs against all migrations in date order,
+  caught the first one ("the Team Lead approves (final); it is sent to HR"). The second showed only when a check was written for it.
+- **Rule:** before redefining a function, take the body from the **latest** definition (`AGENTS.md` §3), and diff yours against it: every
+  hunk should be your change. The test of a migration that redefines a function also checks what the function did before (one check is
+  enough), so that a body copied from the wrong file fails there.
+- **Check used:** for every function a branch redefines, compare the JSON keys, `raise exception` messages and `private.*` calls of each
+  definition with the previous one, and read every difference that is lost. On the AI Studio stack it found these two and three intended
+  changes (a reworded message, 5d's sign-off message, `ai_studio_on_task` in place of `ai_studio_can_see_task`).
+
+### L-32 A test that measures "last week" shares people with a suite that books things "now" (verified, scratch database)
+
+- **What:** `demo_performance_test.sql` counted the demos of last week for `dm_tc`. `demo_runtime_test.sql`, which runs earlier, books demos
+  for the same people at `now()` ± 90 minutes. In the first hour or so of an India week (just after Monday 00:00 IST) some of those fall in
+  the previous week, so "2 of 3 booked" became 2 of 5 and the database suite failed on `staging` and on every branch. Re-running the same
+  file on the database it left behind reproduced it; mid-week it always passed.
+- **Rule:** a test that checks exact counts for a past period uses a period no other suite's "now" can reach (here the week before last), or
+  its own people. A test that relies on another suite's "now" data counts it across both sides of the boundary it may straddle.
+- **Also:** time-of-day failures look like flakes. Note the India time of a failure (`TZ=Asia/Kolkata date`) before re-running.

@@ -108,6 +108,8 @@ import { TrainingService } from './TrainingService.js';
 import { TelecallerService } from './TelecallerService.js';
 import { AiStudioService } from './AiStudioService.js';
 import { AiStudioRepository } from '../repositories/AiStudioRepository.js';
+import { AiStudioEvidenceService } from './AiStudioEvidenceService.js';
+import { AiStudioEvidenceRepository } from '../repositories/AiStudioEvidenceRepository.js';
 import { LeadUploadService } from './LeadUploadService.js';
 import { LeadUploadRepository } from '../repositories/LeadUploadRepository.js';
 import { FieldVisitService } from './FieldVisitService.js';
@@ -144,6 +146,7 @@ export function createServices(db: SupabaseClient) {
     training: new TrainingService(new TrainingRepository(db)),
     fieldVisit: new FieldVisitService(new FieldVisitRepository(db), new StorageRepository()),
     aiStudio: new AiStudioService(new AiStudioRepository(db)),
+    aiStudioEvidence: new AiStudioEvidenceService(new AiStudioEvidenceRepository(db), new StorageRepository()),
     telecaller: new TelecallerService(new TelecallerRepository(db), new StorageRepository()),
     leadUploads: new LeadUploadService(new LeadUploadRepository(db)),
     salesHead: new SalesHeadService(new SalesHeadRepository(db), new StorageRepository()),

@@ -15,6 +15,11 @@ import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, Tr
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
+import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
+import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
+import type { FieldLeadQuickInput } from '../../../shared/validation';
+import type { StaffPlacementResult } from '../../../shared/contracts';
+import type { StaffPlacementInput } from '../../../shared/validation';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -24,7 +29,7 @@ import type {
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
-  BaAssignee, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
+  BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
   DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
@@ -655,6 +660,8 @@ export const usersApi = {
   applyDepartmentAccess: (id: string, pairs: { departmentId: string; division: HeadDivision }[]) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access/apply`, { pairs }),
   setDepartmentAccess: (id: string, body: { departmentId: string; division: HeadDivision; granted: boolean }) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access`, body),
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
+  /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
+  changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 
@@ -756,6 +763,13 @@ export const fieldVisitApi = {
   photoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/photos/${photoId}/complete`, {}),
   photoAbort: (photoId: string) => api.post<null>(`/field-visits/photos/${photoId}/abort`, {}),
   photoUrl: (photoId: string) => api.get<ClientDocumentUrl>(`/field-visits/photos/${photoId}/url`, { action: 'view' }),
+  // quick field lead capture (20270412000100): the card or banner photo first, then the lead
+  leadPhotoBegin: (body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<LeadVisitPhotoTicket>('/field-visits/lead-photos', body),
+  leadPhotoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/lead-photos/${photoId}/complete`, {}),
+  leadPhotoAbort: (photoId: string) => api.post<null>(`/field-visits/lead-photos/${photoId}/abort`, {}),
+  quickLead: (body: FieldLeadQuickInput) => api.post<FieldLeadQuickResult>('/field-visits/quick-leads', body),
+  myAddedLeads: (q: { status?: 'PENDING' | 'ASSIGNED' | 'ALL'; page?: number; pageSize?: number } = {}) => api.get<FieldLeadMyAddedList>('/field-visits/my-added-leads', q),
+  leadPhotoUrl: (leadId: string) => api.get<ClientDocumentUrl>(`/field-visits/quick-leads/${leadId}/photo-url`),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
   cancelAssignment: (leadId: string) => api.delete<{ id: string; leadId: string }>(`/field-visits/assignments/${leadId}`),
@@ -874,6 +888,8 @@ export const businessAssociateApi = {
   addNote: (id: string, note: string) => api.post<{ ok: true }>(`/ba/contacts/${id}/notes`, { note }),
   logContact: (id: string, channel: string, note?: string) => api.post<BaContactDetail>(`/ba/contacts/${id}/contact-log`, { channel, note: note || undefined }),
   reassign: (id: string, assigneeId: string, reason?: string) => api.post<{ contactId: string }>(`/ba/contacts/${id}/reassign`, { assigneeId, reason: reason || undefined }),
+  // the open hand-overs Sales Executives still hold, for the managers who may move them (20270411000200)
+  heldBySalesExecutives: () => api.get<BaHeldHandover[]>('/ba/held-by-sales-executives'),
   prices: () => api.get<ServicePrice[]>('/ba/prices'),
   savePrice: (code: string, body: { unitLabel: string; unitPrice: number; gstRate: number; maxDiscountPct: number; isActive: boolean }) => api.post<{ serviceCode: string }>(`/ba/prices/${code}`, body),
   quotations: (contactId?: string) => api.get<BaQuotationRow[]>('/ba/quotations', { contactId }),
@@ -895,7 +911,6 @@ export const businessAssociateApi = {
   saveScope: (id: string, body: { title?: string; inputs?: Record<string, string>; content?: Record<string, unknown>; reviewed?: boolean }) => api.patch<BaScope>(`/ba/scope/${id}`, body),
   aiScope: (id: string, body: { section?: string; instructions?: string }) => api.post<BaScope>(`/ba/scope/${id}/ai`, body),
   research: (contactId: string) => api.get<BaClientResearch | null>(`/ba/contacts/${contactId}/research`),
-  runResearch: (contactId: string, force = false) => api.post<BaClientResearch>(`/ba/contacts/${contactId}/research`, force ? { force: true } : {}),
   digitalProfile: (contactId: string) => api.get<BaDigitalProfile | null>(`/ba/contacts/${contactId}/digital-profile`),
   runDigitalProfile: (contactId: string, website?: string) => api.post<BaDigitalProfile>(`/ba/contacts/${contactId}/digital-profile`, website ? { website } : {}),
   researchStatus: (contactId: string) => api.get<BaResearchStatus>(`/ba/contacts/${contactId}/research-job`),
@@ -904,6 +919,8 @@ export const businessAssociateApi = {
   cancelResearch: (contactId: string) => api.delete<BaResearchJob>(`/ba/contacts/${contactId}/research-job`),
   researchPitch: (contactId: string) => api.get<BaResearchPitch | null>(`/ba/contacts/${contactId}/research-pitch`),
   saveResearchPitch: (contactId: string, reportId: string | null, body: string) => api.patch<BaResearchPitch>(`/ba/contacts/${contactId}/research-pitch`, { reportId, body }),
+  researchPdf: (contactId: string, doc: { title: string; subtitle?: string | null; sections: { heading: string; body: string }[] }) => api.post<BaResearchPdf>(`/ba/contacts/${contactId}/research-pdf`, doc),
+  researchGoogle: (contactId: string) => api.get<BaResearchGoogle>(`/ba/contacts/${contactId}/research-google`),
   reviewScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/review`),
   finalizeScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/finalize`),
   scopeFile: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/ba/scope/${id}/file`, { action }),
@@ -1296,6 +1313,9 @@ export const crocodialApi = {
   setLeadImport: (connectionId: string, departmentId: string, mode: 'OFF' | 'PREVIEW' | 'IMPORT') => api.post<{ mode: string }>(`/crocodial/connections/${connectionId}/lead-import`, { departmentId, mode }),
   /** Map a Crocodial status to a lead tag (tagId), to Ignore (ignore: true) or to nothing (null, false: the mapping is removed). Always send both. */
   setStatusMappingTag: (connectionId: string, status: string, tagId: string | null, ignore: boolean) => api.post<{ status: string; tagId: string | null; ignored: boolean }>(`/crocodial/connections/${connectionId}/status-mappings`, { status, tagId, ignore }),
+  // Demo Ready -> Business Associate (20270413000100)
+  demoReady: (connectionId: string) => api.get<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`),
+  setDemoReady: (connectionId: string, body: { mode: CrocodialDemoReadyMode; statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`, body),
   resolveLeadLink: (id: string, action: 'LINK' | 'IGNORE' | 'RETRY' | 'RELEASE_OVERRIDE', customerId?: string) => api.post<{ id: string; status: string }>(`/crocodial/lead-links/${id}/resolve`, customerId ? { action, customerId } : { action }),
   leadActivity: (customerId: string) => api.get<CrocodialLeadActivity>(`/crocodial/lead-activity/${customerId}`),
   teamLeads: (q: { departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamLeads>('/crocodial/team-leads', { ...q }),

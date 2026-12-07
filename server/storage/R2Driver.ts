@@ -51,7 +51,8 @@ export class R2Driver implements StorageDriver {
   async inspect(bucket: string, path: string, mimeType: string): Promise<InspectResult> {
     let head: Response;
     try {
-      head = await fetch(this.url('HEAD', bucket, path, INTERNAL_URL_SECONDS), { method: 'HEAD' });
+      // every call to R2 has a deadline (as PUT and GET already had): a storage call that never answers must not hold the request
+      head = await fetch(this.url('HEAD', bucket, path, INTERNAL_URL_SECONDS), { method: 'HEAD', signal: AbortSignal.timeout(20_000) });
     } catch (e) {
       console.error('[r2] HEAD failed', (e as Error).message);
       throw new AppError('SERVICE_UNAVAILABLE', 'File storage is not available right now. Please try again.');
@@ -64,7 +65,13 @@ export class R2Driver implements StorageDriver {
     const size = Number(head.headers.get('content-length') ?? 0);
     const etag = (head.headers.get('etag') || '').replace(/^"|"$/g, '') || null;
     const contentType = head.headers.get('content-type');
-    const first = await fetch(this.url('GET', bucket, path, INTERNAL_URL_SECONDS), { headers: { Range: 'bytes=0-1023' } });
+    let first: Response;
+    try {
+      first = await fetch(this.url('GET', bucket, path, INTERNAL_URL_SECONDS), { headers: { Range: 'bytes=0-1023' }, signal: AbortSignal.timeout(20_000) });
+    } catch (e) {
+      console.error('[r2] range GET failed', (e as Error).message);
+      throw new AppError('SERVICE_UNAVAILABLE', 'File storage is not available right now. Please try again.');
+    }
     if (!first.ok && first.status !== 206) throw new AppError('SERVICE_UNAVAILABLE', 'File storage is not available right now. Please try again.');
     const bytes = Buffer.from(await first.arrayBuffer()).subarray(0, 1024);
     return { exists: true, size, etag, contentType, matches: matchesSignature(bytes, mimeType) };
@@ -113,7 +120,7 @@ export class R2Driver implements StorageDriver {
     let ok = true;
     for (const path of paths) {
       try {
-        const res = await fetch(this.url('DELETE', bucket, path, INTERNAL_URL_SECONDS), { method: 'DELETE' });
+        const res = await fetch(this.url('DELETE', bucket, path, INTERNAL_URL_SECONDS), { method: 'DELETE', signal: AbortSignal.timeout(20_000) });
         if (!res.ok && res.status !== 404) {
           console.error('[r2] DELETE failed', { path, status: res.status });
           ok = false;

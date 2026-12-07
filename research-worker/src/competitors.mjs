@@ -54,6 +54,21 @@ const CATEGORIES = [
   [/garage|car repair|mechanic|auto/i, ['shop=car_repair']],
 ];
 
+// Trade words in a business's own name -> a category the lookup above knows. Used before a broad CRM category, so a dental clinic filed
+// under "Healthcare" is compared with dentists (not hospitals) and a bakery filed under "Restaurant / Food" with bakeries.
+const NAME_TRADES = [
+  [/dent/i, 'Dental clinic'],
+  [/bakery|bakers|\bcakes?\b|patisserie/i, 'Bakery'],
+  [/salon|saloon|parlou?r|barber/i, 'Beauty salon'],
+  [/\bgym|gymnas|fitness/i, 'Fitness gym'],
+  [/jewel/i, 'Jewellery'],
+  [/supermarket|hypermarket|grocery|kirana/i, 'Supermarket'],
+  [/school/i, 'School'],
+  [/rheumat|arthritis|orthop|physio/i, 'Clinic'],
+];
+/** The trade a business name states, as a category ('Dental clinic', 'Bakery', ...), or null when the name says none. */
+export const tradeFromName = name => NAME_TRADES.find(([re]) => re.test(String(name ?? '')))?.[1] ?? null;
+
 /** Map tags for a category text, or null when it is empty or not one we can look up. */
 export function categoryFilters(category) {
   const t = String(category ?? '').trim();
@@ -73,7 +88,7 @@ const safeText = s => String(s ?? '').replace(/[^\p{L}\p{N} .'-]/gu, ' ').replac
 
 /** findCompetitors({ category, city, ownName, limit, fetchImpl, now }) -> { state, detail, source, items:[{ name, website, phone, sourceUrl }] } */
 /** findCompetitors({ category, city, ownName, mapTag }): mapTag (e.g. "shop=bakery", from the business's own map listing) is used when the category is too general to look up ("Retail"). */
-/** fallback (optional, geoapify.mjs): asked only when the free OpenStreetMap servers fail. cache (optional, newMapCache()): answers kept for a day. */
+/** fallback (optional, geoapify.mjs): asked when the free OpenStreetMap servers fail or find no one of this trade. cache (optional, newMapCache()): answers kept for a day. */
 export async function findCompetitors({ category, city, ownName, mapTag = null, limit = 6, fetchImpl = fetch, now = () => new Date().toISOString(), fallback = null, cache = null }) {
   const empty = (state, detail, url = ENDPOINTS[0]) => ({ state, detail, items: [], source: { url, provider: 'openstreetmap', checkedAt: now() } });
   // the business's own map listing says best what it is (a bakery filed under "Restaurant / Food" is compared with bakeries); else the category on file
@@ -93,7 +108,7 @@ export async function findCompetitors({ category, city, ownName, mapTag = null, 
   // the free servers failed: the fallback provider when one is set up, else the reason
   const failed = async reason => {
     let alt = null;
-    try { alt = fallback ? await fallback({ category, city: place, ownName }) : null; } catch { alt = null; }
+    try { alt = fallback ? await fallback({ category, city: place, ownName, filters }) : null; } catch { alt = null; }
     if (!alt?.length) return empty('UNABLE_TO_VERIFY', reason);
     used = 'https://www.geoapify.com/';
     return listResult(alt, 'geoapify (OpenStreetMap data)');
@@ -133,8 +148,12 @@ export async function findCompetitors({ category, city, ownName, mapTag = null, 
     if (!saved) remember(cache, key, { data, used });
   } catch { return failed('The free map service could not be reached. Try again later.'); }
 
-  return listResult((data?.elements ?? []).map(e => ({ name: String(e.tags?.name ?? '').trim(), tags: keptTags(e.tags), website: webAddress(e.tags?.website ?? e.tags?.['contact:website']),
+  const found = listResult((data?.elements ?? []).map(e => ({ name: String(e.tags?.name ?? '').trim(), tags: keptTags(e.tags), website: webAddress(e.tags?.website ?? e.tags?.['contact:website']),
     phone: (e.tags?.phone ?? e.tags?.['contact:phone'] ?? null), sourceUrl: `https://www.openstreetmap.org/${e.type}/${e.id}` })), 'openstreetmap');
+  if (found.state !== 'NO_VERIFIED_RESULT' || !fallback) return found;
+  // the free servers answered with nobody of this trade: Geoapify's map categories may still find some; else the plain "none found"
+  const alt = await failed(found.detail);
+  return alt.state === 'VERIFIED_PRESENT' ? alt : found;
 }
 
 const COLUMNS = ['website', 'booking', 'whatsapp', 'chat', 'mobile'];

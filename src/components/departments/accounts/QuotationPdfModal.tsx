@@ -73,7 +73,7 @@ export const QuotationPdfModal: React.FC<QuotationPdfModalProps> = ({
         </div>
 
         {/* Scrollable Document Body */}
-        <div className="overflow-y-auto p-8 sm:p-12 space-y-8 bg-[#FAFAFA] font-sans text-slate-800" ref={printRef}>
+        <div className="overflow-y-auto p-8 sm:p-12 space-y-8 theme-light bg-[#FAFAFA] font-sans text-slate-800" ref={printRef}>
           
           {/* Quotation Document Canvas */}
           <div className="bg-white p-8 sm:p-12 rounded-2xl border border-slate-200 shadow-sm space-y-8 print:p-0 print:border-none print:shadow-none">

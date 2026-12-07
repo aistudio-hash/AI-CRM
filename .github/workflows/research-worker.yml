@@ -9,7 +9,10 @@ name: Research worker
 #   RESEARCH_SUPABASE_URL                the STAGING project URL (never production: the worker refuses the production host)
 #   RESEARCH_SUPABASE_SERVICE_ROLE_KEY   the STAGING service-role key
 #   PRODUCTION_SUPABASE_HOST             the production database host, which the worker refuses to touch
-#   GEOAPIFY_API_KEY                     optional: a free-plan Geoapify key, used only when the free OpenStreetMap servers fail
+#   GEOAPIFY_API_KEY                     optional: a free-plan Geoapify key: the client's listing and competitors when the free OpenStreetMap servers fail or find none
+#   GOOGLE_PLACES_API_KEY                optional: Google Places API (New) key: the client's Google listing and nearby competitors (free monthly allowance only)
+#   TAVILY_API_KEY / EXA_API_KEY         optional: free web search for the website and Instagram (Tavily first, Exa Lite when Tavily is used up)
+#   The free-allowance counter does not survive between hosted runs: set a daily quota cap on the Places API in the Google Cloud console.
 # Note: GitHub starts a workflow_dispatch workflow only from a file on the default branch (main), so this works once the file is on main.
 
 on:
@@ -31,6 +34,9 @@ jobs:
       SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.RESEARCH_SUPABASE_SERVICE_ROLE_KEY }}
       PRODUCTION_SUPABASE_HOST: ${{ secrets.PRODUCTION_SUPABASE_HOST }}
       GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+      GOOGLE_PLACES_API_KEY: ${{ secrets.GOOGLE_PLACES_API_KEY }}
+      TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+      EXA_API_KEY: ${{ secrets.EXA_API_KEY }}
     steps:
       - name: Check the configuration
         id: cfg

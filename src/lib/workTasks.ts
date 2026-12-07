@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
+import { sharedLoad } from './sharedLoad';
 import { api } from './api/client';
 import type { TaskDeletePreview, TaskDeleteResult } from '../../shared/contracts';
 
@@ -142,7 +143,12 @@ async function rpc<T>(fn: string, args: Record<string, unknown>): Promise<T> {
 
 /** Dispatched after a task is deleted in this tab, so every task list and dashboard count on the page reloads. */
 export const WORK_TASKS_CHANGED_EVENT = 'crm:work-tasks-changed';
-export const notifyWorkTasksChanged = () => window.dispatchEvent(new Event(WORK_TASKS_CHANGED_EVENT));
+/** Bumped whenever this tab changed a task: a download that started before the change is never reused for a reload after it. */
+let changeCount = 0;
+export const notifyWorkTasksChanged = () => {
+  changeCount += 1;
+  window.dispatchEvent(new Event(WORK_TASKS_CHANGED_EVENT));
+};
 
 export const workTasksApi = {
   assignToTeamLead: (input: { assigneeId: string; title: string; description?: string; priority: TaskPriority; dueDate?: string | null }) =>
@@ -270,6 +276,24 @@ export interface WorkTaskData {
 }
 
 /** Loads every task / update / person the signed-in user may see and keeps it live. */
+/** One download of everything the task screens show: the tasks, their updates, the people and teams, and which tasks the caller may delete. */
+async function fetchWorkTasks() {
+  const supabase = getSupabase()!;
+  const [t, u, p, tm] = await Promise.all([
+    supabase.from('work_tasks').select('*').order('created_at', { ascending: false }).limit(1000),
+    supabase.from('work_task_updates').select('*').order('created_at', { ascending: false }).limit(2000),
+    supabase.from('profiles').select('id, full_name, role, team_id, department_id, status, position').order('full_name'),
+    supabase.from('teams').select('id, name, division')
+  ]);
+  // which cards get a Delete option: one call for the whole list; before the migration runs (or on any error) no card has one
+  let deletable: string[] = [];
+  if (!t.error && (t.data || []).length) {
+    const d = await supabase.rpc('work_tasks_deletable', { p_ids: (t.data || []).map((x: any) => x.id) });
+    deletable = d.error ? [] : ((d.data as string[] | null) ?? []);
+  }
+  return { t, u, p, tm, deletable };
+}
+
 export function useWorkTasks(): WorkTaskData {
   const [tasks, setTasks] = useState<WorkTask[]>([]);
   const [updates, setUpdates] = useState<WorkTaskUpdate[]>([]);
@@ -279,30 +303,22 @@ export function useWorkTasks(): WorkTaskData {
   const [error, setError] = useState<string | null>(null);
   const [deletable, setDeletable] = useState<Set<string>>(() => new Set());
 
-  const reload = useCallback(async () => {
-    const supabase = getSupabase();
-    if (!supabase) {
+  const load = useCallback(async (fresh: boolean) => {
+    if (!getSupabase()) {
       setError('The CRM is not connected to its database.');
       setLoading(false);
       return;
     }
-    const [t, u, p, tm] = await Promise.all([
-      supabase.from('work_tasks').select('*').order('created_at', { ascending: false }).limit(1000),
-      supabase.from('work_task_updates').select('*').order('created_at', { ascending: false }).limit(2000),
-      supabase.from('profiles').select('id, full_name, role, team_id, department_id, status, position').order('full_name'),
-      supabase.from('teams').select('id, name, division')
-    ]);
+    // shared with every other task list of this tab that asks at the same moment (src/lib/sharedLoad.ts), unless this reload follows the
+    // person's own change
+    if (fresh) changeCount += 1;
+    const { t, u, p, tm, deletable: canDelete } = await sharedLoad(`work-tasks:${changeCount}`, fetchWorkTasks);
     const firstError = t.error || u.error || p.error || tm.error;
     if (firstError) setError(cleanError(firstError.message));
     else setError(null);
     if (!t.error) {
-      const loaded = (t.data || []).map(toTask);
-      setTasks(loaded);
-      // which cards get a Delete option: one call for the whole list; before the migration runs (or on any error) no card has one
-      if (loaded.length) {
-        const d = await supabase.rpc('work_tasks_deletable', { p_ids: loaded.map(x => x.id) });
-        setDeletable(new Set(d.error ? [] : ((d.data as string[] | null) ?? [])));
-      } else setDeletable(new Set());
+      setTasks((t.data || []).map(toTask));
+      setDeletable(new Set(canDelete));
     }
     if (!u.error) setUpdates((u.data || []).map(toUpdate));
     if (!p.error)
@@ -320,13 +336,16 @@ export function useWorkTasks(): WorkTaskData {
     if (!tm.error) setTeams((tm.data || []).map((r: any) => ({ id: r.id, name: r.name, division: r.division ?? null })));
     setLoading(false);
   }, []);
+  // what the screens call after an action of the person's own: always a new download, so the change is on screen
+  const reload = useCallback(() => load(true), [load]);
 
   useEffect(() => {
-    void reload();
+    // mounting and a live change may share the download another task list of this tab has under way
+    void load(false);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const refresh = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => void reload(), 250);
+      timer = setTimeout(() => void load(false), 250);
     };
     // one channel per tab for the task tables, shared with every other task list on the page
     const stop = listenToTables(['work_tasks', 'work_task_updates'], refresh);
@@ -337,7 +356,7 @@ export function useWorkTasks(): WorkTaskData {
       stop();
       window.removeEventListener(WORK_TASKS_CHANGED_EVENT, refresh);
     };
-  }, [reload]);
+  }, [load]);
 
   return { tasks, updates, people, teams, loading, error, reload, deletable };
 }

@@ -30,4 +30,16 @@ let called = false;
 r = await findBusiness({ business: 'Kayani Bakery', city: '' }, { fetchImpl: async () => { called = true; return answer([])(); } });
 check(r === null && !called, 'no city on file: nothing is looked up');
 
+// ---- Geoapify when Nominatim has no listing of this business
+{
+  let asked = 0;
+  const geo = async ({ business, city }) => { asked++; return { name: business, address: `${city}`, website: 'https://kayani.example/', instagram: null, sourceUrl: 'https://www.openstreetmap.org/node/9', mapTag: 'shop=bakery' }; };
+  r = await findBusiness({ business: 'Kayani Bakery', city: 'Pune' }, { fetchImpl: answer([hit('Kayani Bakery', { website: 'https://kayani.example' })]), fallback: geo });
+  check(r?.website === 'https://kayani.example' && asked === 0, 'Nominatim found the listing: Geoapify is not asked');
+  r = await findBusiness({ business: 'Kayani Bakery', city: 'Pune' }, { fetchImpl: answer([]), fallback: geo });
+  check(r?.sourceUrl === 'https://www.openstreetmap.org/node/9' && asked === 1, 'Nominatim found nothing: the Geoapify listing is used');
+  r = await findBusiness({ business: 'Kayani Bakery', city: 'Pune' }, { fetchImpl: async () => { throw new Error('down'); }, fallback: async () => null });
+  check(r === null, 'neither map has it: not found, never a guess');
+}
+
 console.log(`${passed} discovery checks passed`);

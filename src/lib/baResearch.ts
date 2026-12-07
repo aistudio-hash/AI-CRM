@@ -1,4 +1,4 @@
-import type { BaResearchJob, BaResearchReport, ResearchCompetitor, ResearchFindingKey, ResearchState } from '../../shared/contracts';
+import type { BaResearchGoogle, BaResearchJob, BaResearchReport, ResearchCompetitor, ResearchFindingKey, ResearchState } from '../../shared/contracts';
 
 /** Wording of a research state. "Not detected" only ever means "not seen where we looked"; it never says the client has none. */
 export const STATE_TEXT: Record<ResearchState, string> = {
@@ -138,6 +138,34 @@ export function googleReviewsLink(report: BaResearchReport | null): string | nul
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([name, report.business?.city].filter(Boolean).join(' '))}`;
 }
 
+/** The place ID in a Google Maps link the research worker built from Google Places (only place IDs are stored), or null. */
+export function placeIdOf(url: string | null | undefined): string | null {
+  const m = /^https:\/\/www\.google\.com\/maps\/place\/\?q=place_id:([A-Za-z0-9_-]{10,300})$/.exec(String(url ?? ''));
+  return m ? m[1] : null;
+}
+/** Does this report name places by Google place ID (their details are shown live, with "Google Maps" attribution)? */
+export function usesGooglePlaces(report: BaResearchReport | null): boolean {
+  const c = report?.competitors;
+  return !!report && (!!report.business?.googlePlaceId || [...(c?.items ?? []), ...(c?.rejected ?? []), ...(c?.reference ?? [])].some(x => !!placeIdOf(x.sourceUrl)));
+}
+/**
+ * The report for display with Google's live details filled in: the names of businesses found on Google Maps (stored by place ID only) and the
+ * client's Google rating and review count. Nothing here is saved. A place Google did not answer for is shown as "Google Maps listing".
+ */
+export function withGoogleDetails(report: BaResearchReport | null, google: BaResearchGoogle | null): BaResearchReport | null {
+  if (!report || !usesGooglePlaces(report)) return report;
+  const places = google?.places ?? {};
+  const named = <T extends { name: string; sourceUrl: string | null }>(x: T): T => { const id = placeIdOf(x.sourceUrl); return id && !x.name ? { ...x, name: places[id]?.name || 'Google Maps listing' } : x; };
+  const c = report.competitors;
+  const competitors = c ? { ...c, items: c.items.map(named), rejected: c.rejected?.map(named), reference: c.reference?.map(named) } : c;
+  const own = report.business?.googlePlaceId ? places[report.business.googlePlaceId] : undefined;
+  const reviews = own && report.reviews && (own.rating !== null || own.reviewCount !== null)
+    ? { ...report.reviews, state: 'VERIFIED_PRESENT' as const, origin: 'google' as const, rating: own.rating, count: own.reviewCount, evidenceUrl: own.mapsUrl,
+        detail: `${own.rating !== null ? `${own.rating} stars` : 'No rating yet'}${own.reviewCount !== null ? ` from ${own.reviewCount.toLocaleString('en-IN')} reviews` : ''} on Google Maps${own.name ? ` (${own.name}${own.address ? `, ${own.address}` : ''})` : ''}, read live just now.` }
+    : report.reviews;
+  return { ...report, competitors, reviews };
+}
+
 /** Everything read from the client's website, or reached through a link on it (Instagram, Google listing). */
 const FROM_SITE = new Set<ResearchFindingKey>(['website', 'booking', 'whatsapp', 'chat', 'ecommerce', 'contact_form', 'mobile', 'ads_pixel', 'instagram', 'google_listing', 'social_activity']);
 
@@ -149,7 +177,7 @@ const FROM_SITE = new Set<ResearchFindingKey>(['website', 'booking', 'whatsapp',
 export function trustedReport(report: BaResearchReport | null): BaResearchReport | null {
   if (!report || report.identity?.confidence !== 'UNCERTAIN') return report;
   if (report.findings.find(f => f.key === 'website')?.state !== 'VERIFIED_PRESENT') return report;
-  const findings = report.findings.map(f => (FROM_SITE.has(f.key) && f.state !== 'REQUIRES_CONFIRMATION'
+  const findings = report.findings.map(f => (FROM_SITE.has(f.key) && f.state !== 'REQUIRES_CONFIRMATION' && !(f.key === 'google_listing' && placeIdOf(f.evidenceUrl))
     ? { ...f, state: 'REQUIRES_CONFIRMATION' as const, detail: `Seen on a website not confirmed as this business: ${f.detail ?? STATE_TEXT[f.state]}` }
     : f));
   const reviews = report.reviews?.origin === 'website' ? { ...report.reviews, state: 'REQUIRES_CONFIRMATION' as const, rating: null, count: null } : report.reviews;

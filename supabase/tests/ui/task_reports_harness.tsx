@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { TaskReports } from '../../../src/components/reports/TaskReports';
 import { PerformanceApprovals } from '../../../src/components/performance/PerformanceApprovals';
 import { ReportForm } from '../../../src/components/ai-studio/AiStudioReports';
+import { officeToday } from '../../../src/lib/officeTime';
 import { SuperAdminPerformance } from '../../../src/components/superadmin/performance/SuperAdminPerformance';
 import { DepartmentContext } from '../../../src/context/DepartmentContext';
 import { ReportForm as AdsReportForm } from '../../../src/components/ai-design-studio/AdsReports';
@@ -18,7 +19,8 @@ import './withAppFeedback';
  */
 const w = window as any;
 w.__calls = [];
-const TODAY = new Date().toISOString().slice(0, 10);
+// the office day, as the app decides it (India): the UTC date is already tomorrow there from 18:30 UTC, and the test then failed every evening
+const TODAY = officeToday();
 const tasks = [
   { id: '11111111-1111-4111-8111-111111111111', title: 'Update the account list', status: 'IN_PROGRESS', priority: 'HIGH', dueDate: '2099-01-01', progress: 10, description: null, assignedAt: TODAY, lastReportDate: null, reportedToday: false },
   { id: '22222222-2222-4222-8222-222222222222', title: 'Overdue paperwork', status: 'ASSIGNED', priority: 'MEDIUM', dueDate: '2020-01-01', progress: 0, description: null, assignedAt: '2019-12-01', lastReportDate: null, reportedToday: false }

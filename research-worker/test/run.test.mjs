@@ -1,6 +1,6 @@
 // The job runner: real stages in order, stops at once when the job is cancelled, never stores a "gap" for a check that could not be made,
 // and ends every job with a stored result or a plain failure. All outside calls are stand-ins here; the browser part is tested in analyze.test.mjs.
-import { mergeFindings, RETRY_STAGES, runJob, STAGES } from '../src/run.mjs';
+import { mergeFindings, outcome, RETRY_STAGES, runJob, STAGES } from '../src/run.mjs';
 
 let passed = 0;
 const check = (ok, label, extra) => { if (!ok) { console.error('FAILED:', label, extra === undefined ? '' : JSON.stringify(extra)); process.exit(1); } passed++; console.log('ok -', label); };
@@ -28,15 +28,17 @@ const harness = (over = {}) => {
   return { deps, log };
 };
 
+const ENDED = s => s === 'COMPLETED' || s === 'PARTIAL';   // the job ended with a stored result
+
 // ---- a normal run
 let { deps, log } = harness();
 let out = await runJob(JOB, deps);
-check(out === 'PARTIAL', 'a run ends as Partial while social, reviews and competitors are not researched yet', out);
+check(ENDED(out), 'a run ends with a stored result', out);
 check(JSON.stringify(log.progress.map(p => p.stage)) === JSON.stringify([...STAGES, STAGES.at(-1)]), 'the real stages are reported in order, the last one once more when it is finished', log.progress.map(p => p.stage));
 check(log.progress[1].done[0] === STAGES[0] && log.progress.at(-1).done.length === STAGES.length, 'each report lists the stages already finished, all of them before the result is stored', log.progress);
 check(log.analyzed[0] === 'https://smile.example' && log.analyzed.length === 2 && log.analyzed[1] === 'https://dixit.example/', 'the client website gets https:// and is analysed; only competitors with a website are analysed too', log.analyzed);
 const fin = log.finish[0];
-check(fin.status === 'PARTIAL' && /not researched in this version/i.test(fin.error) && /Instagram/.test(fin.error) && /reviews/i.test(fin.error) && !/competitors/i.test(fin.error), 'the result says plainly what was not researched', fin.error);
+check(fin.status === outcome(fin.report).status && (fin.status === 'COMPLETED' ? fin.error === null : /did not answer/.test(fin.error)), 'the status follows what really failed, and a partial result says what', fin);
 check(fin.report.business.name === 'Smile Clinic' && fin.report.findings.length === 5 && fin.report.recommendations.length === 1 && fin.report.toConfirm[0] === 'chat', 'the report holds findings, recommendations and what to confirm', fin.report);
 check(fin.report.sources[0].url === 'https://smile.example/' && fin.report.sources[0].provider === 'chromium', 'the website is listed as a source with its address', fin.report.sources);
 check(['CONFIRMED', 'LIKELY', 'UNCERTAIN'].includes(fin.report.identity?.confidence) && fin.report.identity.evidence.length > 0, 'the report says how sure it is that the website is this business, with the evidence', fin.report.identity);
@@ -67,7 +69,7 @@ check(!log.instagram && rr.findings.find(x => x.key === 'instagram').state === '
 
 ({ deps, log } = harness({ links: ['https://www.instagram.com/smile.clinic/'], instagramThrows: true }));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.finish[0].report.findings.find(x => x.key === 'instagram').state === 'UNABLE_TO_VERIFY', 'an Instagram reading that crashes is Unable to verify and never stops the job');
+check(ENDED(out) && log.finish[0].report.findings.find(x => x.key === 'instagram').state === 'UNABLE_TO_VERIFY', 'an Instagram reading that crashes is Unable to verify and never stops the job');
 
 ({ deps, log } = harness({ links: ['https://www.instagram.com/smile.clinic/'], instagram: { key: 'instagram', state: 'ACCESS_RESTRICTED', evidenceUrl: 'https://www.instagram.com/smile.clinic/', detail: 'Instagram asks for a login before it shows this profile.', checkedAt: NOW() } }));
 await runJob(JOB, deps);
@@ -78,7 +80,7 @@ check(log.finish[0].report.findings.find(x => x.key === 'instagram').state === '
 ({ deps, log } = harness({ google: { finding: { key: 'google_listing', state: 'VERIFIED_PRESENT', evidenceUrl: 'https://www.google.com/maps/place/Smile', detail: 'x', checkedAt: NOW() }, reviews: { state: 'VERIFIED_PRESENT', origin: 'google', rating: 4.6, count: null, evidenceUrl: null, detail: 'x', checkedAt: NOW() } } }));
 out = await runJob(JOB, deps);
 rr = log.finish[0].report;
-check(out === 'PARTIAL' && JSON.stringify(log.google) === JSON.stringify([{ business: 'Smile Clinic', city: 'Pune', category: 'Dental' }]), 'Google is searched once, with the business name, city and category', log.google);
+check(ENDED(out) && JSON.stringify(log.google) === JSON.stringify([{ business: 'Smile Clinic', city: 'Pune', category: 'Dental' }]), 'Google is searched once, with the business name, city and category', log.google);
 check(rr.findings.find(x => x.key === 'google_listing').state === 'VERIFIED_PRESENT' && /google\.com\/maps/.test(rr.findings.find(x => x.key === 'google_listing').evidenceUrl) && rr.reviews.origin === 'google' && rr.reviews.rating === 4.6 && rr.sources.some(x => /google\.com\/maps/.test(x.url)), 'a listing read on Google replaces the website-derived result, its rating is stored as from Google and its address is a source', rr.reviews);
 ({ deps, log } = harness({ google: { finding: { key: 'google_listing', state: 'ACCESS_RESTRICTED', evidenceUrl: 'https://www.google.com/maps/place/Smile', detail: 'Google showed a CAPTCHA.', checkedAt: NOW() }, reviews: { state: 'ACCESS_RESTRICTED', origin: 'google', rating: null, count: null, evidenceUrl: null, detail: 'Google showed a CAPTCHA.', checkedAt: NOW() } } }));
 await runJob(JOB, deps);
@@ -93,15 +95,15 @@ await runJob(JOB, deps);
 check(log.finish[0].report.findings.find(x => x.key === 'google_listing').state === 'NO_VERIFIED_RESULT', 'with nothing on the website, a search that found no listing is No verified result found');
 ({ deps, log } = harness({ googleThrows: true }));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.finish[0].report.findings.find(x => x.key === 'google_listing').state === 'REQUIRES_CONFIRMATION', 'a Google reading that crashes never stops the job; the website-derived result stands');
+check(ENDED(out) && log.finish[0].report.findings.find(x => x.key === 'google_listing').state === 'REQUIRES_CONFIRMATION', 'a Google reading that crashes never stops the job; the website-derived result stands');
 
 // ---- competitor problems never fail the job
 ({ deps, log } = harness({ analyzeThrowsFor: 'https://dixit.example/' }));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.finish[0].report.competitors.items[0].signals.website === 'UNABLE_TO_VERIFY', 'one competitor site that cannot be checked is Unable to verify; the rest of the research stands', log.finish[0].report.competitors);
+check(ENDED(out) && log.finish[0].report.competitors.items[0].signals.website === 'UNABLE_TO_VERIFY', 'one competitor site that cannot be checked is Unable to verify; the rest of the research stands', log.finish[0].report.competitors);
 ({ deps, log } = harness({ discoverThrows: true }));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.finish[0].report.competitors.state === 'UNABLE_TO_VERIFY' && log.finish[0].report.competitors.items.length === 0, 'a failed competitor lookup is Unable to verify and does not stop the report');
+check(out === 'PARTIAL' && /competitors/.test(log.finish[0].error) && log.finish[0].report.competitors.state === 'UNABLE_TO_VERIFY' && log.finish[0].report.competitors.items.length === 0, 'a failed competitor lookup is Unable to verify and does not stop the report');
 ({ deps, log } = harness({ competitors: { state: 'REQUIRES_CONFIRMATION', detail: 'Add the city.', items: [], source: COMP.source } }));
 await runJob(JOB, deps);
 check(log.finish[0].report.competitors.state === 'REQUIRES_CONFIRMATION' && !log.finish[0].report.sources.some(s => s.provider === 'openstreetmap'), 'a lookup that could not be made is not listed as a source');
@@ -143,14 +145,14 @@ let lookedUp = 0;
 const listed = { name: 'Smile Clinic', address: 'Smile Clinic, FC Road, Pune', website: 'https://found.example/', instagram: 'smile.found', sourceUrl: 'https://www.openstreetmap.org/node/9' };
 out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => { lookedUp++; return listed; } });
 let mapRep = log.finish[0].report;
-check(out === 'PARTIAL' && log.analyzed[0] === 'https://found.example/' && /OpenStreetMap listing/.test(mapRep.findings.find(x => x.key === 'website').detail) && mapRep.business.website === 'https://found.example/' && mapRep.business.mapListing?.url === listed.sourceUrl && mapRep.sources.some(s => s.url === listed.sourceUrl) && log.instagram?.[0] === 'smile.found', 'a website found on the map is read and recorded with its listing as a source; the listed Instagram is read', mapRep.business);
+check(ENDED(out) && log.analyzed[0] === 'https://found.example/' && /OpenStreetMap listing/.test(mapRep.findings.find(x => x.key === 'website').detail) && mapRep.business.website === 'https://found.example/' && mapRep.business.mapListing?.url === listed.sourceUrl && mapRep.sources.some(s => s.url === listed.sourceUrl) && log.instagram?.[0] === 'smile.found', 'a website found on the map is read and recorded with its listing as a source; the listed Instagram is read', mapRep.business);
 ({ deps, log } = harness());
 out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => ({ ...listed, website: null, instagram: null }) });
 mapRep = log.finish[0].report;
 check(log.analyzed.length === 1 && log.analyzed[0] !== 'https://found.example/' && /Listed on OpenStreetMap \(Smile Clinic, FC Road, Pune\) without a website/.test(mapRep.findings.find(x => x.key === 'website').detail) && mapRep.findings.find(x => x.key === 'website').state === 'REQUIRES_CONFIRMATION', 'a listing without a website says so and leaves the website to confirm with the client (a missing map tag is not proof)', mapRep.findings.find(x => x.key === 'website'));
 ({ deps, log } = harness());
 out = await runJob({ ...JOB, scopeWebsite: null }, { ...deps, findBusiness: async () => { throw new Error('boom'); } });
-check(out === 'PARTIAL' && /none was found on the free map/.test(log.finish[0].report.findings.find(x => x.key === 'website').detail), 'a failed map lookup never stops the job: no website, ask the client', log.finish[0].report.findings[0]);
+check(ENDED(out) && /none was found on the free map/.test(log.finish[0].report.findings.find(x => x.key === 'website').detail), 'a failed map lookup never stops the job: no website, ask the client', log.finish[0].report.findings[0]);
 ({ deps, log } = harness());
 out = await runJob(JOB, { ...deps, findBusiness: async () => { lookedUp++; return listed; } });
 check(lookedUp === 1 && log.analyzed[0] === 'https://smile.example', 'a website on file is used as it is: no map lookup', { lookedUp, analyzed: log.analyzed });
@@ -165,13 +167,13 @@ check(log.analyzed[0] === 'https://smile.example' && !log.analyzed.includes('htt
 ({ deps, log } = harness());
 let seenCategory;
 out = await runJob({ ...JOB, category: 'Bakery' }, { ...deps, recommend: (findings, cat, category) => { seenCategory = category; return deps.recommend(findings, cat); } });
-check(out === 'PARTIAL' && seenCategory === 'Bakery', 'the client category reaches the recommendation rules', seenCategory);
+check(ENDED(out) && seenCategory === 'Bakery', 'the client category reaches the recommendation rules', seenCategory);
 
 // ---- a crash reading the client's website (e.g. a script redirect mid-read) marks the website unable to verify; the job still ends with a result
 ({ deps, log } = harness({ analyzeThrows: true }));
 out = await runJob(JOB, deps);
 const crashedSite = log.finish[0].report?.findings.find(x => x.key === 'website');
-check(out === 'PARTIAL' && crashedSite?.state === 'UNABLE_TO_VERIFY' && !/boom|internal/.test(crashedSite.detail), 'a website crash is Unable to verify in plain words, not a failed job', log.finish[0]);
+check(ENDED(out) && crashedSite?.state === 'UNABLE_TO_VERIFY' && !/boom|internal/.test(crashedSite.detail), 'a website crash is Unable to verify in plain words, not a failed job', log.finish[0]);
 
 // =============================== retry of failed checks ===============================
 const sig = (website, booking = 'REQUIRES_CONFIRMATION', whatsapp = 'REQUIRES_CONFIRMATION', chat = 'REQUIRES_CONFIRMATION', mobile = 'REQUIRES_CONFIRMATION') => ({ website, booking, whatsapp, chat, mobile });
@@ -201,7 +203,7 @@ check(mergeFindings([f('chat', 'UNABLE_TO_VERIFY', { detail: 'old' })], [f('chat
 ({ deps, log } = harness());
 out = await runJob(RJOB(), deps);
 const rep = log.finish[0].report;
-check(out === 'PARTIAL' && JSON.stringify(log.analyzed) === JSON.stringify(['https://smile.example', 'https://a.example']) && !log.discovered, 'only the client site and the competitor that failed are opened again; competitors that were fine and the lookup are not repeated', { analyzed: log.analyzed, discovered: log.discovered });
+check(ENDED(out) && JSON.stringify(log.analyzed) === JSON.stringify(['https://smile.example', 'https://a.example']) && !log.discovered, 'only the client site and the competitor that failed are opened again; competitors that were fine and the lookup are not repeated', { analyzed: log.analyzed, discovered: log.discovered });
 check(JSON.stringify(log.progress.map(p => p.stage)) === JSON.stringify([...RETRY_STAGES, RETRY_STAGES.at(-1)]), 'a retry reports its own real stages', log.progress.map(p => p.stage));
 check(rep.findings.find(x => x.key === 'website').state === 'VERIFIED_PRESENT' && rep.findings.find(x => x.key === 'booking')?.state === 'NOT_DETECTED' && rep.findings.find(x => x.key === 'instagram').state === 'ACCESS_RESTRICTED', 'the retried site now has its findings; others stay', rep.findings.map(x => `${x.key}:${x.state}`));
 const [ra, rb, rc] = rep.competitors.items;
@@ -209,7 +211,7 @@ check(ra.signals.website === 'VERIFIED_PRESENT' && ra.signals.booking === 'NOT_D
 check(JSON.stringify(rb) === JSON.stringify(PREV().competitors.items[1]) && JSON.stringify(rc) === JSON.stringify(PREV().competitors.items[2]), 'the other competitors are unchanged, down to the time they were checked');
 check(rep.recommendations.length === 1 && rep.business.name === 'Smile Clinic', 'recommendations are worked out again from the merged findings, and the business is kept');
 check(rep.sources.some(x => x.url === 'https://b.example/') && rep.sources.some(x => x.url === 'https://smile.example/') && rep.sources.some(x => x.url === 'https://a.example/') && new Set(rep.sources.map(x => x.url)).size === rep.sources.length, 'earlier sources are kept, new ones added, none twice', rep.sources.map(x => x.url));
-check(/not researched in this version/i.test(log.finish[0].error) && log.finish[0].status === 'PARTIAL', 'the result still says what is not researched');
+check(log.finish[0].status === outcome(log.finish[0].report).status, 'a retry ends with the status of what really failed');
 
 // ---- a retry of an Instagram reading that failed (the handle was kept in the report)
 ({ deps, log } = harness());
@@ -233,7 +235,7 @@ check(!log.google, 'a CAPTCHA or consent wall is not retried');
 // ---- a retry that fails again keeps the earlier results
 ({ deps, log } = harness({ analyzeThrows: true }));
 out = await runJob(RJOB(), deps);
-check(out === 'PARTIAL' && log.finish[0].report.findings.find(x => x.key === 'website').state === 'UNABLE_TO_VERIFY' && log.finish[0].report.competitors.items[1].signals.booking === 'VERIFIED_PRESENT', 'when the retry fails again nothing already verified is lost, and the job still ends with a stored result', log.finish[0]);
+check(ENDED(out) && log.finish[0].report.findings.find(x => x.key === 'website').state === 'UNABLE_TO_VERIFY' && log.finish[0].report.competitors.items[1].signals.booking === 'VERIFIED_PRESENT', 'when the retry fails again nothing already verified is lost, and the job still ends with a stored result', log.finish[0]);
 
 // ---- a competitor that fails again shows the latest reason
 ({ deps, log } = harness({ unableFor: 'https://a.example' }));
@@ -250,7 +252,7 @@ check(log.discovered === 1 && JSON.stringify(log.analyzed) === JSON.stringify(['
 ({ deps, log } = harness());
 const fine = { ...PREV(), findings: [f('website', 'VERIFIED_PRESENT'), f('booking', 'NOT_DETECTED')], competitors: undefined };
 out = await runJob(RJOB(fine), deps);
-check(out === 'PARTIAL' && log.analyzed.length === 0 && !log.discovered && JSON.stringify(log.finish[0].report.findings) === JSON.stringify(fine.findings) && log.finish[0].report.competitors === undefined, 'with nothing to retry nothing is opened and the report is kept as it was (a retry does not invent a competitor section)');
+check(ENDED(out) && log.analyzed.length === 0 && !log.discovered && JSON.stringify(log.finish[0].report.findings) === JSON.stringify(fine.findings) && log.finish[0].report.competitors === undefined, 'with nothing to retry nothing is opened and the report is kept as it was (a retry does not invent a competitor section)');
 
 // ---- cancelled, crashed, or no saved report
 ({ deps, log } = harness({ progressOk: n => n < 2 }));
@@ -260,7 +262,7 @@ check(out === 'CANCELLED' && log.finish.length === 0 && log.analyzed.length === 
 check(await runJob(RJOB(), deps) === 'CANCELLED', 'a retry cancelled while it ran ends quietly');
 ({ deps, log } = harness());
 out = await runJob({ ...JOB, retry: true, previous: null }, deps);
-check(out === 'PARTIAL' && JSON.stringify(log.progress.map(p => p.stage).slice(0, STAGES.length)) === JSON.stringify(STAGES), 'a retry with no saved report to build on runs as a normal full run');
+check(ENDED(out) && JSON.stringify(log.progress.map(p => p.stage).slice(0, STAGES.length)) === JSON.stringify(STAGES), 'a retry with no saved report to build on runs as a normal full run');
 
 // ---- competitors are screened with the Customer Qualification rules (fashion has them)
 const SAREE = { ...JOB, business: 'Shejari', category: 'Saree shop', city: 'Dadar, Mumbai', scopeWebsite: 'shejari.example' };
@@ -271,7 +273,7 @@ const aboutAnalyze = log => async u => { log.analyzed.push(u); return { findings
 ({ deps, log } = harness({ competitors: { ...FASH, items: [...FASH.items, mapItem(4, 'Pooja Collection', { shop: 'clothes' }, 'https://pooja.example/')] } }));
 out = await runJob(SAREE, { ...deps, analyze: aboutAnalyze(log) });
 const sec = log.finish[0].report.competitors;
-check(out === 'PARTIAL' && sec.items.map(i => i.name).sort().join() === 'Pooja Collection,Yeola Paithani' && sec.items.every(i => i.relevance === 'direct'), 'only competitors that sell what the client sells are listed, marked as direct, and a business whose own site shows sarees is promoted', sec.items.map(i => i.name));
+check(ENDED(out) && sec.items.map(i => i.name).sort().join() === 'Pooja Collection,Yeola Paithani' && sec.items.every(i => i.relevance === 'direct'), 'only competitors that sell what the client sells are listed, marked as direct, and a business whose own site shows sarees is promoted', sec.items.map(i => i.name));
 check(log.analyzed.filter(u => u === 'https://raj.example/').length === 1, 'a listing whose goods are unknown from its tags has its website read once (to judge it, and not again for the comparison)', log.analyzed);
 check(sec.rejected.some(x => x.name === 'Raj Footwear' && x.code === 'niche_mismatch' && x.reason && x.sourceUrl) && sec.reference.some(x => x.name === 'Manyavar'), 'a rejected business keeps its reason and source, and a chain is a reference, not a competitor', sec);
 check(sec.screening.applied === true && sec.checkedAt === NOW(), 'the section says the screening was applied and when the lookup was made');
@@ -304,7 +306,7 @@ const withSaved = (saved, over = {}) => { const h = harness(over); h.deps.savedF
 
 ({ deps, log } = withSaved(SAVED()));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && !log.analyzed.length && !log.discovered && !log.instagram && log.finish.length === 1, 'a fresh saved report of the same client is reused: nothing is researched again', { analyzed: log.analyzed, discovered: log.discovered });
+check(ENDED(out) && !log.analyzed.length && !log.discovered && !log.instagram && log.finish.length === 1, 'a fresh saved report of the same client is reused: nothing is researched again', { analyzed: log.analyzed, discovered: log.discovered });
 check(log.finish[0].report.reusedFrom?.jobId === 'old' && log.finish[0].report.findings.length === 3 && log.finish[0].report.reusedFrom.refreshed.length === 0, 'the stored report says which report it reuses and that nothing was refreshed', log.finish[0].report.reusedFrom);
 
 ({ deps, log } = withSaved(SAVED({ jobId: 'mid', report: { ...SAVED().report, reusedFrom: { jobId: 'orig', savedAt: ISO(5), refreshed: [] } } })));
@@ -328,12 +330,12 @@ check(r2.findings.find(x => x.key === 'website').state === 'UNABLE_TO_VERIFY' &&
 
 ({ deps, log } = withSaved(SAVED({ contactId: 'someone-else' })));
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.analyzed.length === 2 && log.discovered === 1 && !log.finish[0].report.reusedFrom, 'a report of another client is ignored: a full run happens', { analyzed: log.analyzed });
+check(ENDED(out) && log.analyzed.length === 2 && log.discovered === 1 && !log.finish[0].report.reusedFrom, 'a report of another client is ignored: a full run happens', { analyzed: log.analyzed });
 
 ({ deps, log } = harness());
 deps.savedFor = async () => { throw new Error('db down'); };
 out = await runJob(JOB, deps);
-check(out === 'PARTIAL' && log.analyzed.length === 2 && !log.finish[0].report.reusedFrom, 'if the saved report cannot be fetched, a full run happens');
+check(ENDED(out) && log.analyzed.length === 2 && !log.finish[0].report.reusedFrom, 'if the saved report cannot be fetched, a full run happens');
 check(log.finish[0].report.business.website === 'smile.example', 'a full run records the website it researched');
 
 // ---- a website that is not this business: its pages never become recommendations
@@ -345,4 +347,13 @@ check(log.finish[0].report.business.website === 'smile.example', 'a full run rec
   check(r2.recommendations.length === 0 && r2.toConfirm[0] === "website", "but no recommendation is built on them, and the website is the first thing to confirm", { recs: r2.recommendations, toConfirm: r2.toConfirm });
   check(log.finish[0].report.recommendations.length === 1 && log.finish[0].report.identity.confidence !== "UNCERTAIN", "a website that names the business keeps its recommendations");
 }
+// ---- COMPLETED vs PARTIAL (outcome)
+{
+  const f = (key, state) => ({ key, state });
+  const ok = outcome({ findings: [f('website', 'VERIFIED_PRESENT'), f('instagram', 'REQUIRES_CONFIRMATION'), f('booking', 'NOT_DETECTED')], reviews: { state: 'REQUIRES_CONFIRMATION' }, competitors: { state: 'NO_VERIFIED_RESULT' } });
+  check(ok.status === 'COMPLETED' && ok.note === null, 'nothing failed: Completed, even when some things were not found or are to confirm (they stay in the report)', ok);
+  const bad = outcome({ findings: [f('website', 'UNABLE_TO_VERIFY'), f('booking', 'UNABLE_TO_VERIFY'), f('instagram', 'ACCESS_RESTRICTED')], competitors: { state: 'UNABLE_TO_VERIFY' } });
+  check(bad.status === 'PARTIAL' && /the website/.test(bad.note) && /competitors/.test(bad.note) && !/Instagram/.test(bad.note), 'a site or service that did not answer: Partial, naming what (a platform that refuses access is not a failure)', bad);
+}
+
 console.log(`${passed} runner checks passed`);

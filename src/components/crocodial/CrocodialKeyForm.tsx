@@ -7,7 +7,7 @@ import { confirmAction } from '../feedback/AppFeedback';
 import { btn } from '../team-member/pipeline/shared';
 
 const errText = (e: unknown) => (e instanceof ApiError || e instanceof Error ? e.message : 'Something went wrong. Please try again.');
-const primary = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[#2F5BEA] text-white text-xs font-bold hover:bg-[#2549c4] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2F5BEA] focus-visible:ring-offset-2 transition-colors';
+const primary = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 transition-colors';
 
 /**
  * A connection's Crocodial key (20270307000100): pasted into a password field and sent once to the server, which tests it with one live read
@@ -69,7 +69,7 @@ export const CrocodialKeyForm: React.FC<{
           : keySource === 'SERVER_SETTING' ? <span>The key is a server setting (set by the Managing Director).</span>
           : <span>No key yet. Create one in Crocodial (Setup → Outbound API, with “Allow changes” off) and paste it here.</span>}
         {health === 'KEY_UNREADABLE' ? <span className="rounded-full bg-amber-50 px-2 py-0.5 font-semibold text-amber-800">Key needs to be entered again</span> : null}
-        {!showField ? <button type="button" className="font-semibold text-[#2F5BEA] hover:underline disabled:opacity-50" disabled={busy} onClick={() => { setOpen(true); setResult(''); setError(''); }}>Replace key</button> : null}
+        {!showField ? <button type="button" className="font-semibold text-blue-600 hover:underline disabled:opacity-50" disabled={busy} onClick={() => { setOpen(true); setResult(''); setError(''); }}>Replace key</button> : null}
         {stored ? <button type="button" className={btn.danger} disabled={busy} onClick={() => void disconnect()}>Disconnect</button> : null}
       </div>
       {showField ? (
@@ -77,7 +77,7 @@ export const CrocodialKeyForm: React.FC<{
           <div className="min-w-0 flex-1 basis-48">
             <label htmlFor={fieldId} className="block text-xs font-medium text-slate-600 mb-1">Crocodial key</label>
             <input id={fieldId} type="password" autoComplete="off" spellCheck={false} value={key} onChange={e => setKey(e.target.value)} maxLength={5000}
-              className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-[#2F5BEA]/40" />
+              className="w-full min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-600/40" />
           </div>
           <button type="submit" className={primary} disabled={busy}>{busy ? 'Testing…' : 'Test and save'}</button>
           {open ? <button type="button" className={btn.secondary} disabled={busy} onClick={() => { setOpen(false); setKey(''); setError(''); }}>Cancel</button> : null}

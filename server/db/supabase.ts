@@ -12,12 +12,20 @@ const SERVER_AUTH_OPTIONS = { persistSession: false, autoRefreshToken: false, de
  */
 const USER_QUERY_TIMEOUT_MS = Number(process.env.USER_QUERY_TIMEOUT_MS) > 0 ? Number(process.env.USER_QUERY_TIMEOUT_MS) : 20_000;
 /** fetch with a deadline (keeps a caller's own abort signal working too). */
-export const fetchWithTimeout: typeof fetch = (input, init) => {
-  const deadline = AbortSignal.timeout(USER_QUERY_TIMEOUT_MS);
+const fetchWithin = (ms: number): typeof fetch => (input, init) => {
+  const deadline = AbortSignal.timeout(ms);
   const own = init?.signal;
   const signal = own && typeof (AbortSignal as any).any === 'function' ? (AbortSignal as any).any([own, deadline]) : own ?? deadline;
   return fetch(input, { ...init, signal });
 };
+export const fetchWithTimeout: typeof fetch = fetchWithin(USER_QUERY_TIMEOUT_MS);
+/**
+ * The server's own calls (the scheduled dispatchers, the Crocodial sync, security events, Auth administration) had no deadline at all: one
+ * call that never answered held its request, or a whole scheduled run, until the platform killed it. They get a longer one than a person's
+ * query, because a batch of a sync or a dispatcher may legitimately take longer than a screen should wait.
+ */
+const SERVICE_QUERY_TIMEOUT_MS = Number(process.env.SERVICE_QUERY_TIMEOUT_MS) > 0 ? Number(process.env.SERVICE_QUERY_TIMEOUT_MS) : 60_000;
+const fetchForService: typeof fetch = fetchWithin(SERVICE_QUERY_TIMEOUT_MS);
 
 export function createUserClient(accessToken: string): SupabaseClient {
   const env = getEnv();
@@ -44,7 +52,7 @@ let anonClient: SupabaseClient | null = null;
 export function getAnonClient(): SupabaseClient {
   if (!anonClient) {
     const env = getEnv();
-    anonClient = createClient(env.supabaseUrl, env.supabaseAnonKey, { auth: SERVER_AUTH_OPTIONS });
+    anonClient = createClient(env.supabaseUrl, env.supabaseAnonKey, { auth: SERVER_AUTH_OPTIONS, global: { fetch: fetchWithTimeout } });
   }
   return anonClient;
 }
@@ -61,7 +69,7 @@ export function getServiceClient(): SupabaseClient {
     throw new AppError('SERVICE_UNAVAILABLE', 'User administration is not configured on the server.');
   }
   if (!serviceClient) {
-    serviceClient = createClient(env.supabaseUrl, env.supabaseServiceRoleKey, { auth: SERVER_AUTH_OPTIONS });
+    serviceClient = createClient(env.supabaseUrl, env.supabaseServiceRoleKey, { auth: SERVER_AUTH_OPTIONS, global: { fetch: fetchForService } });
   }
   return serviceClient;
 }

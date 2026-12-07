@@ -9,6 +9,7 @@
 # Usage: PGHOST=... PGPORT=... PGUSER=postgres POSTGREST_BIN=... supabase/tests/e2e/run-daily-report-hierarchy.sh [screenshot-dir]
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+. supabase/tests/test_db_guard.sh && test_db_guard   # refuses any server but a throw-away local one
 OUT="${1:-$(mktemp -d)}"; mkdir -p "$OUT"
 export PGDATABASE="${TEST_DB:-crm_e2e_daily_hierarchy}"
 export JWT_SECRET="local-test-secret-that-is-at-least-32-chars"

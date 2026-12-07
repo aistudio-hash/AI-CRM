@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
-  Building2, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock3, CornerDownLeft, FileText, FolderKanban, LayoutGrid, LifeBuoy, Megaphone, Network, Search, Target, User, X
+  BookOpen, Building2, CalendarDays, ChevronLeft, ChevronRight, ClipboardList, Clock3, CornerDownLeft, FileText, FolderKanban, LayoutGrid, LifeBuoy, Lightbulb, Megaphone, Network, Search, Target, User, X
 } from 'lucide-react';
 import type { SearchRecordCard, SearchRecordType, SearchResponse } from '../../../shared/contracts';
 import { api, ApiError } from '../../lib/api/client';
@@ -31,7 +31,10 @@ export const KIND: Record<Kind, { label: string; one: string; icon: React.Elemen
   // AI Studio (20270221000100): opened on the AI Studio pages, which check access again
   ai_studio_task: { label: 'AI Studio tasks', one: 'Task', icon: ClipboardList },
   ai_studio_project: { label: 'AI Studio projects', one: 'Project', icon: FolderKanban },
-  ai_studio_report: { label: 'AI Studio daily reports', one: 'Daily report', icon: FileText }
+  ai_studio_report: { label: 'AI Studio daily reports', one: 'Daily report', icon: FileText },
+  // 20270415003000: the knowledge base, opened on its page (a document's address is never taken from search)
+  ai_studio_doc: { label: 'Knowledge base documents', one: 'Document', icon: BookOpen },
+  ai_studio_learning: { label: 'Knowledge base learnings', one: 'Learning', icon: Lightbulb }
 };
 const PANEL_TYPES = new Set<Kind>(['employee', 'customer', 'lead', 'ticket', 'department']);
 const OPEN_RECORD_EVENT = 'crm:open-record';
@@ -44,6 +47,8 @@ export function openSearchRecord(type: Kind, id: string) {
   if (type === 'ai_studio_task') { openAiStudio({ kind: 'task', id }); return; }
   if (type === 'ai_studio_report') { openAiStudio({ kind: 'report', id }); return; }
   if (type === 'ai_studio_project') { openAiStudio({ kind: 'project', id }); return; }
+  if (type === 'ai_studio_doc') { openAiStudio({ kind: 'kb-link', id }); return; }
+  if (type === 'ai_studio_learning') { openAiStudio({ kind: 'kb-learning', id }); return; }
   if (!PANEL_TYPES.has(type)) return;
   const url = new URL(window.location.href);
   url.searchParams.set('open', RECORD_PARAM);

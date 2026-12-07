@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight, Search, Users } from 'lucide-react';
 import type { CrocodialLeads } from '../../../shared/contracts';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
+import { useLatestRequest } from '../../lib/latestRequest';
 
 /**
  * "My Crocodial leads": the leads Crocodial assigns to the signed-in person's mapped Crocodial user (read-only; croc_leads decides whose
@@ -28,12 +29,15 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
     const t = setTimeout(() => { setSearch(typed.trim()); setPage(1); }, 300);
     return () => clearTimeout(t);
   }, [typed]);
+  const latest = useLatestRequest();
   const load = useCallback(() => {
+    // only the newest request may fill the list: an older answer that arrives late is dropped
+    const isCurrent = latest();
     setLoading(true);
     setError('');
     crocodialApi.leads({ profileId, search: search || undefined, filter, page, pageSize: PAGE })
-      .then(setData).catch(e => setError(errText(e))).finally(() => setLoading(false));
-  }, [profileId, search, filter, page]);
+      .then(d => { if (isCurrent()) setData(d); }).catch(e => { if (isCurrent()) setError(errText(e)); }).finally(() => { if (isCurrent()) setLoading(false); });
+  }, [profileId, search, filter, page, latest]);
   useEffect(load, [load]);
 
   // on a home page: nothing at all until the database says the person is connected (no error box for everyone else, nor before the

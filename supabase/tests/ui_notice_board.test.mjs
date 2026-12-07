@@ -281,6 +281,8 @@ try {
   check(supportSent.audienceType === 'SUPPORT' && supportSent.employeeIds.length === 1, 'the request: Support, one department, the ticked team member', supportSent);
   await page.click('[data-testid="my-notices"] [data-testid="notice-card"]:has-text("Sales targets for December")');
   await page.waitForSelector('[data-testid="notice-dialog"]');
+  // who the notice was for is filled in after the dialog opens: wait for it (at most 5 s), then check
+  await page.waitForFunction(() => /Sales: Wabastore/.test(document.querySelector('[data-testid="notice-dialog"]')?.innerText ?? ''), null, { timeout: 5000 }).catch(() => {});
   check(/Sales: Wabastore \(all Sales employees\)/.test(await page.innerText('[data-testid="notice-dialog"]')), 'the publisher sees who a Sales notice was for');
   // the Sales member sees the Sales notice and not the Support one; the Support member the other way round (same page: the same notices)
   for (const [who, sees, not] of [['member', 'Sales targets for December', 'Support shift change'], ['support', 'Support shift change', 'Sales targets for December']]) {
