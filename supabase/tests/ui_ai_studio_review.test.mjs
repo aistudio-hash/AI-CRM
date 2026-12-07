@@ -170,6 +170,24 @@ try {
 
     if (label === 'phone') check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), 'phone: the section fits the screen without scrolling sideways');
 
+    // ---- Phase 11: a cancelled task's window (readOnly) shows the code review and offers nothing
+    {
+      const acts = '[data-testid="review-submit"], [data-testid="review-decide-form"], [data-testid="review-submit-form"]';
+      let offered = 0;
+      for (const m of ['assignee', 'reviewer']) {
+        mode = m;
+        await page.goto(base);
+        await page.evaluate(() => window.mountReview());
+        await page.getByTestId('task-review').waitFor();
+        offered += await page.locator(acts).count();
+        await page.goto(base);
+        await page.evaluate(() => window.mountReview(true));
+        await page.getByTestId('task-review').waitFor();
+        check(await page.locator(acts).count() === 0, `${label}: read only (${m}): the code review is shown, nothing is offered`);
+      }
+      check(offered > 0, `${label}: (the same data offers something when the task is open)`);
+    }
+
     // ---- nothing to show
     await mount('notype');
     await page.waitForTimeout(200);

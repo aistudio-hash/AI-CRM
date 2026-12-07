@@ -8,23 +8,24 @@ import { toast } from '../../lib/feedback/feedbackStore';
 import { fieldCls } from '../tasks/head/headParts';
 import { MILESTONE_STATUS_LABEL, SPRINT_STATUS_LABEL } from './planText';
 import { dateText } from './ui';
+import { noActions } from './taskCancelText';
 
 /**
  * Phase 4a (20270414000900): the task's milestone and sprint in the task window. Everyone who opens the task reads them; the planners
  * (the Managing Director, the Department Head, the project's lead) choose them here. The database answers null before the migration:
  * then nothing is shown. An unexpected answer shows nothing rather than breaking the window.
  */
-export const TaskPlan: React.FC<{ taskId: string; onChanged?: () => void }> = ({ taskId, onChanged }) => {
+export const TaskPlan: React.FC<{ taskId: string; onChanged?: () => void; readOnly?: boolean }> = ({ taskId, onChanged, readOnly }) => {
   const [plan, setPlan] = useState<AiStudioTaskPlan | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     let live = true;
     aiStudioApi.taskPlan(taskId).then(
-      x => { if (live) setPlan(x && typeof x === 'object' && 'canPlan' in x && Array.isArray(x.milestones) && Array.isArray(x.sprints) ? x : null); },
+      x => { if (live) setPlan(x && typeof x === 'object' && 'canPlan' in x && Array.isArray(x.milestones) && Array.isArray(x.sprints) ? (readOnly ? noActions(x) : x) : null); },
       () => { if (live) setPlan(null); });
     return () => { live = false; };
-  }, [taskId]);
+  }, [taskId, readOnly]);
   if (!plan || (!plan.canPlan && !plan.milestone && !plan.sprint)) return null;
   const save = async (change: { milestoneId?: string | null; sprintId?: string | null }) => {
     const parsed = aiStudioTaskPlanSchema.safeParse(change);
