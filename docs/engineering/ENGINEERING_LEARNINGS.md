@@ -266,3 +266,11 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** a test that checks exact counts for a past period uses a period no other suite's "now" can reach (here the week before last), or
   its own people. A test that relies on another suite's "now" data counts it across both sides of the boundary it may straddle.
 - **Also:** time-of-day failures look like flakes. Note the India time of a failure (`TZ=Asia/Kolkata date`) before re-running.
+
+### L-33 A browser test that reads `innerText` sees the text as drawn, not as written (verified, `ui_team_tasks.test.mjs`)
+
+- **What:** four checks of the Team Tasks browser test failed on the first run although the screen was right: a badge written `Overdue`, a label `Work started` and a
+  pill `Latest` are drawn in capitals by Tailwind's `uppercase`, and Playwright's `innerText` applies `text-transform`.
+- **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
+  style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
+

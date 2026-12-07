@@ -1253,6 +1253,11 @@ export const routes: RouteDef[] = [
   // Deleting an assigned Task module task (the database checks the caller's role and scope)
   { method: 'GET', path: '/work-tasks/:id/delete-preview', handler: workTasks.deletePreview },
   { method: 'DELETE', path: '/work-tasks/:id', handler: workTasks.remove, options: S },
+  // Team Tasks: what the person who delegated a task can do with it (the database checks the caller)
+  { method: 'GET', path: '/work-tasks/:id/management', handler: workTasks.management },
+  { method: 'POST', path: '/work-tasks/:id/notes', handler: workTasks.addNote, options: S },
+  { method: 'POST', path: '/work-tasks/:id/reopen', handler: workTasks.reopen, options: S },
+  { method: 'POST', path: '/work-tasks/:id/due-date', handler: workTasks.setDueDate, options: S },
   // Task daily reports and performance approval; the fixed paths come before /task-reports/:id
   { method: 'GET', path: '/task-reports/my-tasks', handler: taskReports.myTasks },
   { method: 'GET', path: '/task-reports', handler: taskReports.list },

@@ -4369,6 +4369,18 @@ export interface BaResearchReport {
   /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
   toConfirm: ResearchFindingKey[];
   sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+  /** n8n research only (server/ba/n8nResearch.ts): the written summary, its strengths and opportunities, and ratings found on any listing site, each with its source. */
+  summary?: ResearchNarrative;
+}
+export interface ResearchNarrativePoint { title: string; detail: string; sourceUrl: string | null }
+export interface ResearchNarrative {
+  headline: string;
+  text: string;
+  researchedWith: string;
+  strengths: ResearchNarrativePoint[];
+  opportunities: ResearchNarrativePoint[];
+  unknowns: ResearchNarrativePoint[];
+  ratings: { site: string; rating: number | null; reviews: number | null; sourceUrl: string; checkedOn: string; branch: string | null }[];
 }
 export interface BaResearchReportRow {
   id: string;
@@ -9941,3 +9953,33 @@ export interface StaffPlacementResult {
   membersMoved: number;
   pendingReportsMoved: number;
 }
+
+// ---------------------------------------------------------------------------
+// Team Tasks: what the person who delegated a task can do with it (20270416000100)
+// ---------------------------------------------------------------------------
+export const TASK_NOTE_KINDS = ['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'] as const;
+export type TaskNoteKind = (typeof TASK_NOTE_KINDS)[number];
+export interface TaskActivityEntry {
+  id: number;
+  kind: TaskNoteKind | 'REOPENED' | 'DUE_DATE_CHANGED';
+  at: string;
+  actorId: string | null;
+  actorName: string | null;
+  note: string | null;
+  /** REOPENED: fromStatus, fromProgress, toStatus, toProgress. DUE_DATE_CHANGED: from, to. */
+  data: Record<string, unknown>;
+}
+/** The existing approval step on a task: a Team Member's daily report is approved or returned by their Team Lead. */
+export interface TaskReportApproval {
+  id: string; reportDate: string; progress: number; status: 'PENDING' | 'APPROVED' | 'RETURNED';
+  reviewedByName: string | null; reviewedAt: string | null; reviewRemarks: string | null;
+}
+/** GET /work-tasks/:id/management: what the signed-in person may do with the task, its activity, and its daily-report approvals. */
+export interface TaskManagement {
+  canDirect: boolean; canComment: boolean; canRequestChanges: boolean; canReopen: boolean; canChangeDueDate: boolean;
+  activity: TaskActivityEntry[];
+  reports: TaskReportApproval[];
+}
+export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boolean }
+export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
+export interface TaskDueDateResult { taskId: string; dueDate: string }
