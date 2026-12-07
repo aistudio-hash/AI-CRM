@@ -717,6 +717,9 @@ export const routes: RouteDef[] = [
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200): the static paths come before /meetings/:id
   { method: 'GET', path: '/meetings/summaries', handler: meetings.summaries },
   { method: 'GET', path: '/meetings/summaries/actions', handler: meetings.myActions },
+  // each summary to the Managing Director by e-mail and WhatsApp: settings and the recent messages (Managing Director only; 20270418000100)
+  { method: 'GET', path: '/meetings/summaries/md-messages', handler: meetings.summaryMdMessages },
+  { method: 'POST', path: '/meetings/summaries/md-messages', handler: meetings.summaryMdMessagesSave, options: S },
   { method: 'POST', path: '/meetings/summary-actions/:id', handler: meetings.summaryActionUpdate, options: S },
   { method: 'GET', path: '/meetings/reports/overview', handler: meetings.reportsOverview },
   { method: 'GET', path: '/meetings/reports/actions', handler: meetings.reportActions },

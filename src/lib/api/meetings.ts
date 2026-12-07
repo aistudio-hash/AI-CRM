@@ -5,6 +5,8 @@ import type {
   MeetingSummaryView, MyMeetingAction
 } from '../../../shared/contracts';
 import { api } from './client';
+import type { MeetingSummaryMdSettings } from '../../../shared/contracts';
+import type { MeetingSummaryMdSettingsInput } from '../../../shared/validation';
 
 export interface NewMeeting {
   title: string;
@@ -92,7 +94,10 @@ export const meetingsApi = {
     api.get<MeetingReportList>('/meetings/reports', { ...f, attention: f.attention ? 'true' : undefined }),
   report: (id: string) => api.get<MeetingSummaryView>(`/meetings/reports/${id}`),
   reportActions: (f: MeetingReportFilters & { status?: 'OPEN' | 'OVERDUE' | 'DONE' | 'ALL'; offset?: number; limit?: number }) =>
-    api.get<MeetingReportActionList>('/meetings/reports/actions', f)
+    api.get<MeetingReportActionList>('/meetings/reports/actions', f),
+  // each summary to the Managing Director by e-mail and WhatsApp (20270418000100)
+  mdMessages: () => api.get<MeetingSummaryMdSettings>('/meetings/summaries/md-messages'),
+  saveMdMessages: (b: MeetingSummaryMdSettingsInput) => api.post<MeetingSummaryMdSettings>('/meetings/summaries/md-messages', b)
 };
 
 /** What the summary form sends (the same shape the server validates). */
