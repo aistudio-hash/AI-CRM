@@ -2,7 +2,7 @@
 // cancelled task (who may cancel or restore, and when, is the database's: supabase/tests/ai_studio_cancelled_tasks_test.sql).
 import { aiStudioTaskCancelSchema, aiStudioTaskRestoreSchema, aiStudioTasksQuerySchema } from '../../shared/validation.js';
 import { AI_STUDIO_TASK_STATUSES } from '../../shared/contracts.js';
-import { cancelHistoryLabel, cancelReasonError, cancelledByText } from '../../src/components/ai-studio/taskCancelText.js';
+import { cancelHistoryLabel, cancelReasonError, cancelledByText, noActions } from '../../src/components/ai-studio/taskCancelText.js';
 
 let passed = 0;
 const check = (ok: unknown, name: string, extra?: unknown) => {
@@ -45,5 +45,14 @@ check(cancelHistoryLabel({ action: 'CANCELLED' }, 'BACKLOG', 'CANCELLED') === 'C
 const day = (iso: string) => iso.slice(0, 10);
 check(cancelledByText('2026-12-05T06:30:00Z', 'Zoya Lead', day) === 'Cancelled on 2026-12-05 by Zoya Lead' && cancelledByText('2026-12-05T06:30:00Z', null, day) === 'Cancelled on 2026-12-05',
   'who cancelled it, when known');
+
+// Phase 11: the sections of a cancelled task's window offer nothing (every "can..." flag off, at any depth; nothing else changed)
+const section = { taskId: 't1', canSubmit: true, canDecide: true, rounds: [{ id: 'r1', canDecide: true, note: 'can stay' }], runs: [{ canAddTo: true, files: [{ canAdd: true }] }],
+  count: 2, cancel: true, canonical: true, canLabel: 'not a flag' };
+const ro = noActions(section);
+check(!ro.canSubmit && !ro.canDecide && !ro.rounds[0].canDecide && !ro.runs[0].canAddTo && !ro.runs[0].files[0].canAdd, 'a cancelled task\'s section: every action flag off, at any depth');
+check(ro.taskId === 't1' && ro.count === 2 && ro.rounds[0].note === 'can stay' && ro.cancel === true && ro.canonical === true && ro.canLabel === 'not a flag'
+  && section.canSubmit === true, 'nothing else changes (not even a word starting "can" that is not a flag), and the original is untouched');
+check(noActions(null) === null && JSON.stringify(noActions([1, 'x'])) === '[1,"x"]', 'empty and plain values pass through');
 
 console.log(`=== ${passed} AI STUDIO CANCELLED TASKS UNIT CHECKS PASSED ===`);

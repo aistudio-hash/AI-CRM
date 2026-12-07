@@ -651,7 +651,8 @@ Delete stays for a task created by mistake).
   was cancelled. Reports, history and approved records already written are not changed.
 * **Nothing on it changes** until it is restored: the database refuses every change of the task and of what hangs off it (history,
   checklist, people, blockers, links, reviews, tests, evidence, release items), whichever function makes it: "This task was cancelled.
-  Restore it before changing it." (Known limit: the sections of its window still show their buttons; the refusal is that message.)
+  Restore it before changing it." Its window shows what was done and offers nothing but restoring: the task detail turns every action off,
+  and (Phase 11) so do the code review, tests and evidence, sign-off and plan sections for what they read (`noActions`).
 * **Restore**: the same people, with an optional note; it goes back to the stage it had (a task cancelled when on hold is on hold again).
   Audit `AI_STUDIO_TASK_RESTORED`; notice `AI_STUDIO_TASK_RESTORED`.
 
@@ -783,8 +784,35 @@ Managing Director's workspace, the Department Head's, Team Lead's and Team Membe
   lead, its assignees, the Department Head, the Managing Director). Anyone in AI Studio adds; the author changes or removes their own, a Team
   Lead, the Department Head or the Managing Director any (a seeded link: only they). Removing archives; nothing is deleted. Another
   department is refused.
-* Not built yet: the knowledge base in the CRM's global search (§26; `global_search` is shared by every page, so it is a separate change).
+* **In the CRM's search (Phase 10c; migration 20270415003000).** Ctrl / Cmd + K finds the knowledge base's documents (by title, description,
+  path or address) and learnings (by title, problem, solution, lessons or task key) for the people who may read them, with the same rules
+  (`private.search_ai_studio_knowledge`; nothing archived; a project's entry only for those who see the project; nothing for another
+  department). They are the last two groups, after every earlier one. A result is a kind and an id only: a document opens the Knowledge Base
+  on that one document (read again by its id, so the server checks it again; *Show all documents* goes back to the list), a learning opens
+  on the Learnings tab with its window open. One that is gone says so. Tests: `ai_studio_knowledge_search_test.sql`,
+  `ai_studio_knowledge_search.test.ts`, `ui_ai_studio_knowledge_search.test.mjs`, the "AI Studio Phase 10c" block of `api_integration.test.ts`.
 * API: `GET/POST /ai-studio/knowledge/links`, `PATCH /ai-studio/knowledge/links/:id`, `POST /ai-studio/knowledge/links/:id/archive`,
   `GET/POST /ai-studio/knowledge/learnings`, `GET/PATCH /ai-studio/knowledge/learnings/:id`, `POST /ai-studio/knowledge/learnings/:id/archive`.
   Tests: `supabase/tests/ai_studio_knowledge_test.sql`, `ai_studio_knowledge.test.ts`, `ui_ai_studio_knowledge.test.mjs`, the "AI Studio
   Phase 10b" block of `api_integration.test.ts`.
+
+## Screen widths and the cancelled task's window (AI Studio developer management, Phase 11)
+
+* **Every page of every role, at every width of the plan (§28).** `ui_ai_studio_widths.test.mjs` opens each page of the AI Studio menus of the
+  Department Head, the Team Lead, the Team Member and the Managing Director's workspace, in the real dashboards, at 1280, 768, 430, 390, 360
+  and 320 px: the page opens, nothing is wider than the screen and there is no script error (when something is too wide it names the
+  innermost element that sticks out). The API answers empty lists or "not found", so what is measured is the shell, the menus, the titles,
+  the filters, the empty states and the error banners; each page's own browser test covers its full data. Found and fixed: the status filter
+  of the Managing Director's *Weekly Reports* was 12 px wider than a 320 px screen (its longest choice set its width).
+* **A cancelled task's sections** (code review, tests and evidence, sign-off, plan) show what was done and offer no button; before, they
+  offered buttons the database then refused. Nothing changed in the database.
+
+## Who sees which task, worked out once per call (AI Studio developer management, Phase 11b; migration 20270415003100)
+
+The task lists (My Tasks, ongoing, Team tasks), the overview, the project list and AI Studio's part of global search used to check
+`private.ai_studio_can_see_task` row by row. At 50,000 tasks that took up to 15 seconds for a Team Lead (register entry AS-14).
+`private.ai_studio_task_scope()` now answers once per call: the caller's role and, for a Team Lead, the members they directly lead and the
+projects whose backlog they see. Each function compares the task's columns with that. **The rule is unchanged** and who sees what is the
+same; `ai_studio_can_see_task` stays for the places that check one task. The previous bodies are kept and compared in
+`supabase/tests/ai_studio_task_visibility_fast_test.sql`. The numbers are in `docs/architecture/PERFORMANCE_BASELINE.md` §3.7.
+

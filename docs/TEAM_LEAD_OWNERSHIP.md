@@ -135,7 +135,7 @@ Tests: `supabase/tests/task_skip_level_test.sql`.
 
 ## Choosing the Team Lead, and changing a person's role or team (Managing Director / CEO)
 
-Migration: `20270415003000_staff_placement_change.sql` (run it in the Supabase SQL editor; safe to run twice).
+Migration: `20270415003200_staff_placement_change.sql` (run it in the Supabase SQL editor; safe to run twice).
 
 **Reports to, when adding a Team Member.** Team Members → Add Team Member has a **Reports to (Team Lead)** list for a new Team Member.
 It lists the active Team Leads of the chosen team. The Managing Director, a CEO and a Department Head see it; a Team Lead's new member goes

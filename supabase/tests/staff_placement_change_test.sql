@@ -1,5 +1,5 @@
 -- =============================================================================
--- Change a person's role, team and Team Lead (migration 20270415003000_staff_placement_change): Managing Director and CEO only.
+-- Change a person's role, team and Team Lead (migration 20270415003200_staff_placement_change): Managing Director and CEO only.
 -- Synthetic departments spc-a (Sales + Support teams, no Department Head), spc-b (Sales, Department Head spc_dh) and spc-c (the CEO's home).
 -- The CEO oversees spc-a (and their home spc-c), not spc-b. Uses the rls_test helpers and 'sa'.
 -- Every call is made as the signed-in person.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- staff placement change (Managing Director / CEO)'
 reset role;
-\i supabase/migrations/20270415003000_staff_placement_change.sql
-\i supabase/migrations/20270415003000_staff_placement_change.sql
+\i supabase/migrations/20270415003200_staff_placement_change.sql
+\i supabase/migrations/20270415003200_staff_placement_change.sql
 
 delete from public.customers where name like 'SPC %';
 delete from auth.users where email like 'spc.%@example.com';
