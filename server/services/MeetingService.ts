@@ -15,7 +15,7 @@ import { assertSuperAdmin } from '../authz/policies.js';
 import { automationSettings } from '../automations/config.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
-import { authorizeUrl, googleConfig } from '../meetings/google.js';
+import { authorizeUrl, browserNonceCookie, googleConfig, newBrowserNonce } from '../meetings/google.js';
 import { disconnectGoogle } from '../meetings/connect.js';
 import { isValidTimeZone } from '../meetings/slots.js';
 import { googleBusy, meetingsQuietly } from '../meetings/worker.js';
@@ -193,10 +193,13 @@ export class MeetingService {
     return { configured: !!googleConfig(process.env, appUrl()), ...s };
   }
   /** The Google sign-in address for this employee (the browser goes there; Google comes back to /integrations/google/callback). */
-  googleConnect(actor: Actor): { url: string } {
+  googleConnect(actor: Actor): { url: string; cookie: string } {
     const cfg = googleConfig(process.env, appUrl());
     if (!cfg) throw new AppError('SERVICE_UNAVAILABLE', 'Google Calendar is not set up on the server yet. Ask the administrator (see the Meetings guide).');
-    return { url: authorizeUrl(cfg, actor.id, actor.email) };
+    // the sign-in is tied to this browser: it keeps a random value in a cookie that only Google's return address receives, and the
+    // link carries the value's hash (server/meetings/google.ts, signState)
+    const nonce = newBrowserNonce();
+    return { url: authorizeUrl(cfg, actor.id, actor.email, nonce), cookie: browserNonceCookie(nonce, cfg) };
   }
   async googleDisconnect(actor: Actor): Promise<GoogleCalendarStatus> {
     await disconnectGoogle(actor.id);

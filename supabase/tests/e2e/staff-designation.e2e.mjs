@@ -7,6 +7,7 @@
 import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 import pg from 'pg';
+import { openPage } from './menuMap.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -45,11 +46,10 @@ const login = async (email, viewport = { width: 1440, height: 900 }) => {
   await p.getByRole('button', { name: 'Not now' }).click({ timeout: 2000 }).catch(() => undefined);
   return p;
 };
+// the new menus: supabase/tests/e2e/menuMap.mjs turns an old entry into its workspace and tab (and opens the phone menu itself)
 const nav = async (p, label) => {
   current = p;
-  const btn = p.locator('nav button').filter({ hasText: new RegExp(`^\\s*${label}(\\s*\\d+)?\\s*$`) }).first();
-  if (!(await btn.isVisible())) await p.getByLabel('Toggle menu').first().click().catch(() => undefined);   // phones: open the menu first
-  await btn.click();
+  await openPage(p, label);
   await p.waitForTimeout(600);
 };
 const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelector(sel, { timeout: t }).catch(() => fail(m)); };

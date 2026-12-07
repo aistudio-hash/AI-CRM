@@ -7,7 +7,7 @@
  * Crocodial has no demo data and sends no webhooks: it is read by polling, and rows are stored once per (connection, Crocodial id).
  */
 
-export type CrocodialFieldType = 'id' | 'text' | 'phone' | 'enum' | 'boolean' | 'integer' | 'timestamptz';
+export type CrocodialFieldType = 'id' | 'text' | 'phone' | 'enum' | 'boolean' | 'integer' | 'numeric' | 'timestamptz' | 'json';
 /** What a field is used for: who did it, which lead, its status, its time, or a plain value. */
 export type CrocodialFieldRole = 'record-id' | 'employee' | 'lead' | 'status' | 'datetime' | 'value';
 
@@ -55,7 +55,19 @@ export const CROCODIAL_LEAD_FIELDS: readonly CrocodialField[] = [
   { source: 'next_followup_at', store: 'nextFollowupAt', column: 'next_followup_at', type: 'timestamptz', role: 'datetime' },
   { source: 'last_interaction_at', store: 'lastInteractionAt', column: 'last_interaction_at', type: 'timestamptz', role: 'datetime' },
   { source: 'created_at', store: 'createdAt', column: 'external_created_at', type: 'timestamptz', role: 'datetime' },
-  { source: 'updated_at', store: 'updatedAt', column: 'external_updated_at', type: 'timestamptz', role: 'datetime' }
+  { source: 'updated_at', store: 'updatedAt', column: 'external_updated_at', type: 'timestamptz', role: 'datetime' },
+  // (20270304000100) kept for matching Crocodial leads to CRM leads and for the lead page; read defensively (a field of another shape is dropped).
+  // custom_fields keeps only the keys the Super Admin allowed for the connection (crocodial_connections.custom_field_keys).
+  { source: 'email', store: 'email', column: 'email', type: 'text', role: 'value' },
+  { source: 'interest', store: 'interest', column: 'interest', type: 'text', role: 'value' },
+  { source: 'budget', store: 'budget', column: 'budget', type: 'numeric', role: 'value' },
+  { source: 'deal_value', store: 'dealValue', column: 'deal_value', type: 'numeric', role: 'value' },
+  { source: 'products', store: 'products', column: 'products', type: 'text', role: 'value' },
+  { source: 'import_batch_id', store: 'importBatch', column: 'import_batch_ext', type: 'text', role: 'value' },
+  { source: 'call_due_at', store: 'callDueAt', column: 'call_due_at', type: 'timestamptz', role: 'datetime' },
+  { source: 'expected_close_at', store: 'expectedCloseAt', column: 'expected_close_at', type: 'timestamptz', role: 'datetime' },
+  { source: 'ai_call_status', store: 'aiCallStatus', column: 'ai_call_status', type: 'text', role: 'status' },
+  { source: 'custom_fields', store: 'customFields', column: 'custom_fields', type: 'json', role: 'value' }
 ];
 
 /** Follow-ups → public.crocodial_ext_followups */

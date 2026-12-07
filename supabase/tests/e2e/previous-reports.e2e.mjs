@@ -57,8 +57,10 @@ const navTo = async (p, label) => {
   current = p;
   // the phone layout keeps the menu behind a button
   const menu = p.getByRole('button', { name: /open menu|menu/i }).first();
-  if (!(await p.locator('nav button').filter({ hasText: label }).first().isVisible().catch(() => false)) && await menu.isVisible().catch(() => false)) await menu.click();
-  await p.locator('nav button').filter({ hasText: label }).first().click();
+  // the side menu only (the phone tab bar is a second navigation)
+  const side = p.locator('nav:not([aria-label="Quick navigation"]) button');
+  if (!(await side.filter({ hasText: label }).first().isVisible().catch(() => false)) && await menu.isVisible().catch(() => false)) await menu.click();
+  await side.filter({ hasText: label }).first().click();
 };
 const cellStatus = (p, id, key) => p.locator(`[data-testid="prev-row"][data-id="${id}"] [data-testid="prev-cell-${key}"]`).getAttribute('data-status');
 
@@ -74,10 +76,10 @@ ok('fixture: Rahul (Sales Team Member) has a completed task; Lead Person is his 
 // ------------------------------------------------------------------ 1. the member submits a new daily report in the browser
 const member = await login('rahul@amuwa.com');
 const lead = await login('lead@amuwa.com');
-await navTo(member, /Reports/);
+await navTo(member, /Daily reports?/i);
 await wait(member, '[data-testid="reports-workspace"]', 'the Daily Reports page did not open');
 await expect(await tab(member, /^Daily Report$/).isVisible() && await tab(member, /^Previous Reports/).isVisible(), 'the Team Member has the Daily Report and Previous Reports tabs (in the existing Daily Reports page)');
-await navTo(lead, /Reports/);
+await navTo(lead, /Daily reports?/i);
 await wait(lead, '[data-testid="reports-workspace"]', 'the Team Lead\'s Daily Reports page did not open');
 const leadTabs = (await lead.getByRole('tab').allInnerTexts()).map(t => t.replace(/\s*\d+$/, '').trim());
 await expect(leadTabs.slice(0, 3).join('|') === 'My Daily Reports|Previous Reports|Team Member Reports', 'the Team Lead has My Daily Reports, Previous Reports, Team Member Reports', leadTabs);
@@ -154,7 +156,7 @@ await member.screenshot({ path: `${OUT}/previous-3-approved.png`, fullPage: true
 
 // ------------------------------------------------------------------ 5. edit the APPROVED report (on a phone): the approval does not carry over
 const phone = await login('rahul@amuwa.com', PHONE);
-await navTo(phone, /Reports/);
+await navTo(phone, /Daily reports?/i);
 await wait(phone, '[data-testid="reports-workspace"]', 'the Daily Reports page did not open on the phone');
 await tab(phone, /^Previous Reports/).click();
 await wait(phone, `[data-testid="prev-card"][data-id="${reportId}"]`, 'the phone shows the reports as cards');

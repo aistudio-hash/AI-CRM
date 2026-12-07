@@ -42,3 +42,15 @@ export function pickNotificationToChime(items: Notification[], seen: ReadonlySet
   }
   return pick;
 }
+
+/** Notifications that mean the person's own role, team or Team Lead changed (staff_change_placement, assign_member_to_team_lead, the profiles trigger). */
+export const PLACEMENT_CHANGE_TYPES: ReadonlySet<string> = new Set(['ROLE_CHANGED', 'TEAM_ASSIGNED']);
+
+/**
+ * Did the person's role or team change since the last read? Only rows not seen before in this session count (the first read fills `seen`,
+ * so a change made before sign-in, already reflected in the profile just loaded, never triggers a reload). The dashboard then reloads the
+ * profile and switches to the new dashboard without signing out.
+ */
+export function hasNewPlacementChange(items: Notification[], seen: ReadonlySet<string>): boolean {
+  return items.some(n => !seen.has(n.id) && PLACEMENT_CHANGE_TYPES.has(n.type));
+}

@@ -1,7 +1,8 @@
 # Knowledge transfer guide
 
 For a developer (or an AI coding agent) taking over the CRM: where things are, how a request flows, how to change something safely, and
-where the 1.1.0 features live. Read `AGENTS.md` first: it has the rules every change follows.
+where the 1.1.0 features live. Read `AGENTS.md` first: it has the rules every change follows. The fuller, current knowledge base
+(architecture map, patterns, database, security, performance, testing, business rules) is `docs/engineering/README.md`.
 
 ## 1. The system in one page
 
@@ -20,16 +21,16 @@ function is still the security check.
 
 ## 2. How to make a change
 
-1. Branch from the latest `main`: `claude/<name>` or `codex/<name>`. Never commit to `main`.
+1. Branch from the latest `staging`: `claude/<name>` or `codex/<name>`. Never commit to `main` or `staging` (`AGENTS.md` §1).
 2. Read the area first:
    * the screen, the route, the service, the repository;
    * the database function (`grep` it in `supabase/migrations/`; the latest definition wins);
    * its tests and its `docs/*.md`.
-3. Database change: write a **new** migration named with a timestamp after the latest on `main`. It must be safe to run twice and must
-   not use temporary tables. Never edit a migration that is on `main`.
+3. Database change: write a **new** migration named with a timestamp after the latest on `staging` and `main`. It must be safe to run
+   twice and must not use temporary tables. Never edit a migration that is on `staging` or `main`.
 4. Add tests: SQL for permissions and rules, a browser test for a screen.
-5. Run every check (`TESTING_CHECKLIST.md` §1), merge `origin/main` (a merge, not a rebase), then push and open a PR that lists the
-   migrations to run.
+5. Run every check (`TESTING_CHECKLIST.md` §1), merge `origin/staging` (a merge, not a rebase), then push and open a PR **into `staging`**
+   that lists the migrations to run.
 
 **Common traps:**
 

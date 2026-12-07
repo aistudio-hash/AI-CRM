@@ -87,8 +87,15 @@ const { withPlatformHeaders, handleRequest, runScheduledDispatch, crocodialSyncD
 
   // the real lead webhook through the adapter: no body is "missing JSON body", exactly as on Vercel
   const { default: webhookHandler } = await import('../../api/webhook.js');
-  r = await runNodeStyleHandler(webhookHandler, new Request('https://crm.example/api/webhooks/wabastore/whatsapp', { method: 'POST' }));
+  // (a sender with the configured secret: since December 2026 the webhook refuses every request while no secret is set)
+  const hadSecret = process.env.WEBHOOK_SECRET;
+  process.env.WEBHOOK_SECRET = 'adapter-test-secret-0123456789';
+  r = await runNodeStyleHandler(webhookHandler, new Request('https://crm.example/api/webhooks/wabastore/whatsapp', { method: 'POST', headers: { 'x-webhook-secret': 'adapter-test-secret-0123456789' } }));
   check(r.status === 400 && /missing JSON body/.test((await r.json()).error), 'the lead webhook: an empty POST is "Invalid or missing JSON body"');
+  delete process.env.WEBHOOK_SECRET;
+  r = await runNodeStyleHandler(webhookHandler, new Request('https://crm.example/api/webhooks/wabastore/whatsapp', { method: 'POST' }));
+  check(r.status === 503, 'the lead webhook with no secret configured refuses the request (503), through the adapter too');
+  if (hadSecret !== undefined) process.env.WEBHOOK_SECRET = hadSecret;
   r = await runNodeStyleHandler(webhookHandler, new Request('https://crm.example/api/webhook?hub.challenge=abc123'));
   check(r.status === 200 && (await r.text()) === 'abc123', 'the lead webhook: the Meta subscription handshake echoes the challenge');
 }

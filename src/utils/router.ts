@@ -24,7 +24,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a. /support-member/dashboard/:memberId[/:page]
-  const smMatch = path.match(/^\/support-member\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const smMatch = path.match(/^\/support-member\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (smMatch) {
     return {
       path,
@@ -34,7 +34,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2. /support-lead/dashboard/:leadId[/:page] - Support Team Lead only
-  const slMatch = path.match(/^\/support-lead\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const slMatch = path.match(/^\/support-lead\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (slMatch) {
     return {
       path,
@@ -62,7 +62,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2b. /telecaller/dashboard/:id[/:page] - Sales Telecallers only
-  const tcMatch = path.match(/^\/telecaller\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const tcMatch = path.match(/^\/telecaller\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (tcMatch) {
     return {
       path,
@@ -72,7 +72,7 @@ export const parseCurrentRoute = (): ParsedRoute => {
   }
 
   // 1a2b2. /business-associate/dashboard/:id[/:page] - Sales Business Associates only
-  const baMatch = path.match(/^\/business-associate\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  const baMatch = path.match(/^\/business-associate\/dashboard\/([^/]+)(?:\/[^/]+(?:\/[^/]+)?)?$/);
   if (baMatch) {
     return {
       path,
@@ -91,8 +91,8 @@ export const parseCurrentRoute = (): ParsedRoute => {
     };
   }
 
-  // 1a2b4. /ai-studio/dashboard/:id[/:page] - AI Studio employees only
-  const aiMatch = path.match(/^\/ai-studio\/dashboard\/([^/]+)(?:\/[^/]+)?$/);
+  // 1a2b4. /ai-studio/dashboard/:id[/:page[/:record]] - AI Studio employees only (the record, e.g. a task: Phase 1b)
+  const aiMatch = path.match(/^\/ai-studio\/dashboard\/([^/]+)(?:\/[^/]+){0,2}$/);
   if (aiMatch) {
     return { path, type: 'ai-studio', paramId: aiMatch[1] };
   }

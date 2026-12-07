@@ -1,4 +1,4 @@
-import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, StaffPlacementResult } from '../../shared/contracts.js';
 import {
   departmentAccessApplySchema,
   departmentAccessSchema,
@@ -6,6 +6,7 @@ import {
   headDivisionSchema,
   operationsHeadSchema,
   salesSubRoleSchema,
+  staffPlacementSchema,
   userAssignSchema,
   technicalConsultantSchema,
   metaVerifierSchema,
@@ -99,7 +100,7 @@ export class UserService {
       if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales role.');
       if (!input.teamId || (await this.profiles.teamDivision(input.teamId)) !== 'SALES') throw new AppError('VALIDATION_ERROR', 'A Sales role can only be given to a member of a Sales team.');
     }
-    const { details, salesSubRole, aiStudioProjectIds, aiStudioLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
+    const { details, salesSubRole, aiStudioProjectIds, aiStudioLeadId, teamLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
     void _departmentIds;
     // A Meta Verifier who verifies for several departments: the Super Admin (or the Operations Head who owns them) gives them in the same step; the database
     // re-checks who may, and the account is not left half-made if it refuses.
@@ -108,6 +109,13 @@ export class UserService {
       throw new AppError('FORBIDDEN', 'Only the Super Admin or an Operations Head can give a Meta Verifier other departments.');
     }
     if (operationsHead && actor.role !== 'SUPER_ADMIN') throw new AppError('FORBIDDEN', 'Only the Super Admin can make an Operations Head.');
+    // "Reports to": checked before the account exists, so a wrong Team Lead never leaves a half-made account (the database checks again)
+    if (teamLeadId && actor.role !== 'TEAM_HEAD') {
+      const lead = await this.profiles.findById(teamLeadId).catch(() => null);
+      if (!lead || lead.role !== 'TEAM_HEAD' || lead.status !== 'ACTIVE' || lead.teamId !== input.teamId) {
+        throw new AppError('VALIDATION_ERROR', 'Choose an active Team Lead of the chosen team.');
+      }
+    }
     // Whole departments are set by operations_head_assign_new; (department, function) pairs are for the older request shape and for a Department Head.
     const additionalAccess = wholeDepartments ? undefined : requestedAccess;
     if (wholeDepartments) {
@@ -168,6 +176,16 @@ export class UserService {
         throw err;
       }
     }
+    // a Team Lead's own new member reports to them already; anyone else names the Team Lead
+    if (teamLeadId && actor.role !== 'TEAM_HEAD') {
+      try {
+        await this.profiles.assignDirectLead(id, teamLeadId);
+      } catch (err) {
+        // Never leave a Team Member under another Team Lead than the one that was asked for.
+        await this.authAdmin.deleteUser(id).catch(() => undefined);
+        throw err;
+      }
+    }
     if (salesSubRole) {
       try {
         await this.profiles.setSalesSubRole(id, salesSubRole);
@@ -222,6 +240,17 @@ export class UserService {
     await this.refuseSuperAdminTarget(userId);
     await this.profiles.assign(userId, input.role, input.departmentId, input.teamId);
     return this.profiles.findById(userId);
+  }
+
+  /** Managing Director / CEO: change a person's role, team, Team Lead and Sales role in one step. The database decides who may and where. */
+  async changePlacement(actor: Actor, id: string, body: unknown): Promise<StaffPlacementResult> {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD') {
+      throw new AppError('FORBIDDEN', 'Only the Managing Director or a CEO can change a person\'s role or team.');
+    }
+    const userId = parse(uuidSchema, id);
+    const input = parse(staffPlacementSchema, body);
+    await this.refuseSuperAdminTarget(userId);
+    return this.profiles.changePlacement(userId, input);
   }
 
   /** Give a Sales team member a Sales role (Telecaller, ...) or clear it. The database lets only the Super Admin and the Department Head of that department do it. */

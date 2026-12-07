@@ -70,6 +70,8 @@ async function runLegacy(now: Date | undefined, push: 'on' | 'off'): Promise<Rem
  *  - mtg_oversight_run (20270208000200): the Managing Director's meeting reminders (15 minutes before and at the start by default). It
  *    needs this 5-minute run: the meetings dispatch runs only twice a day. Meeting notices queued by a booking, move or cancellation
  *    (a database trigger) also go out with this run's outbox.
+ *  - dev_bug_sla_run (20270414000800): developer tickets past their reply target (working time, D6) go to the developer-team lead and
+ *    the ticket's primary contact once; past the escalation time, the Managing Director is told how many (never which, D8).
  * A function that does not exist yet (its migration not run) is skipped; a failure of one never stops the reminders.
  */
 export async function runScheduledNotifications(now: Date | undefined, push: boolean): Promise<{ generated: number; jobsCreated: number; noDevice: number }> {
@@ -90,6 +92,13 @@ export async function runScheduledNotifications(now: Date | undefined, push: boo
     if (!isMissingFunction(mtg.error)) console.error('[reminders] mtg_oversight_run failed:', mtg.error.message);
   } else {
     totals.generated += Number((mtg.data as { reminders?: number } | null)?.reminders) || 0;
+  }
+  const sla = await getServiceClient().rpc('dev_bug_sla_run', now ? { p_now: now.toISOString() } : {});
+  if (sla.error) {
+    if (!isMissingFunction(sla.error)) console.error('[reminders] dev_bug_sla_run failed:', sla.error.message);
+  } else {
+    const r = (sla.data ?? {}) as { replyMissed?: number; escalated?: number } | null;
+    totals.generated += (Number(r?.replyMissed) || 0) + (Number(r?.escalated) || 0);
   }
   return totals;
 }

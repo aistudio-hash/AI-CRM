@@ -6,6 +6,7 @@ import { pipelineApi } from '../../lib/api/endpoints';
 import { rupees, PaymentStatusBadge } from '../payments/PaymentBits';
 import { PageTitle } from '../layout/shell';
 import { Card, fieldCls, ghostBtn, LoadingLine, Tabs } from '../tasks/head/headParts';
+import { useLatestRequest } from '../../lib/latestRequest';
 
 const PAGE_SIZE = 20;
 type Tab = PipelineStage | 'WITH_ACCOUNTS';
@@ -40,20 +41,25 @@ export const TeamCustomers: React.FC = () => {
     return () => clearTimeout(t);
   }, [typed]);
 
+  const latest = useLatestRequest();
   const load = useCallback(() => {
+    // only the newest request may fill the list: an older answer that arrives late is dropped
+    const isCurrent = latest();
     setRows(null);
     pipelineApi.list({ stage: stage === 'WITH_ACCOUNTS' ? 'LEAD' : stage, accounts: stage === 'WITH_ACCOUNTS' ? 'WITH_ACCOUNTS' : undefined, page, pageSize: PAGE_SIZE, search: search || undefined }).then(
       r => {
+        if (!isCurrent()) return;
         setRows(r.items);
         setTotal(r.total);
         setError(null);
       },
       e => {
+        if (!isCurrent()) return;
         setError(errorMessage(e));
         setRows([]);
       }
     );
-  }, [stage, page, search]);
+  }, [stage, page, search, latest]);
   useEffect(load, [load]);
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));

@@ -122,6 +122,111 @@ not work done that day.
 * Links are http(s) only: the database checks them when they are saved, and the screen checks again before a link becomes clickable. They
   open in a new tab with `rel="noopener noreferrer nofollow"`. Nothing is fetched from them.
 
+## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270415001900)
+
+Since the development stages, code review, tests, QA and blockers (Phases 2 to 6), much of a developer's work is recorded as history entries
+other than progress updates. A daily report now shows them as it shows the progress updates (plan §19; the approval chain is unchanged, D1):
+
+* **Which entries:** the person's own entries of the day on the tasks they pick, of the kinds progress, stage moved, review (a code review
+  submission or decision, a completion request), test result, QA decision, blocker (raised or resolved), handover, reopened and contribution
+  (`private.ai_studio_report_entry_kinds`). Changes to the task (assigned, edited, reassigned, cancelled) and other people's entries are not
+  the person's work and are not shown.
+* **Labelled:** each entry says what it is ("Stage moved · Planning → In development", "Review · In development → Code review", "Test result"),
+  so a review step is never read as finished code. A progress update reads as before ("In progress · 60%").
+* **Counted:** the summary adds the work updates by kind ("Work updates: 2 progress updates · 1 stage move · 1 test result"); the total
+  "Work updates" counts them all.
+* **Submitted:** the report references exactly the entries shown, and the "your tasks were updated" check compares the same list. A report
+  submitted before the migration keeps the progress entries it referenced.
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `private.ai_studio_report_work`,
+`private.ai_studio_work_summary` (`byKind` added), `public.ai_studio_daily_report_options`, `public.ai_studio_daily_report_save`. Before the
+migration the API answers as before and the screen shows every entry as a progress update. Tests: `supabase/tests/ai_studio_report_activity_test.sql`,
+`ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
+The work on other people's tasks followed in Phase 7b, ticket work in Phase 7c and summaries for a period in Phase 7d (below).
+
+## Work on other people's tasks (AI Studio developer management, Phase 7b; migration 20270415002000)
+
+People record work on tasks that are not theirs: a contributor's note, a code review decision, a test result, a QA decision, a completion
+approval. The daily report now includes it, so a reviewer's or a Team Lead's day of reviews can be reported (plan §19; D1 unchanged):
+
+* **Which tasks are offered:** as before, the person's own tasks open on the date; and also **each task of someone else on which the person
+  recorded work that day** (an entry of a kind listed in Phase 7a, written by the person) **and may still open** (`private.ai_studio_on_task`:
+  the people who see the task, and the people on it). A task of someone else on which the person only changed something (edited it) is not
+  offered, nor one the person can no longer open. Nothing is offered that was not recorded.
+* **Marked:** in the form and in the report such a task says "Helping · <name>'s task" (whose task it is now).
+* **Only the person's own entries:** as in Phase 7a, the report shows the entries the person wrote, never the assignee's.
+* **Never the person's completion:** approving someone else's completion moves their task to Done; it does not count as the person's
+  completed task. A helped task is left out of completed, in progress, on hold and "without update" in the summary and the report list's
+  counts; the summary says "Helped on N tasks of other people".
+* **Kept as submitted:** a submitted report stores, per task, whether it was the person's own or one they helped on
+  (`ai_studio_report_tasks.role`), so a later reassignment does not change what the report said. Every report from before the migration
+  has only own tasks (`OWN`, the column's default).
+* **Who reads:** unchanged. The task's own list of reports (`ai_studio_task_reports`) now also lists a helper's submitted report that
+  includes the task, with the helper's entries; whoever may open the task already reads those entries in its history.
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `private.ai_studio_checked_tasks`,
+`private.ai_studio_report_work` (`helping`, `assigneeName`), `private.ai_studio_work_summary` (`helping`), `private.ai_studio_report_row`,
+`public.ai_studio_daily_report_options` (`helping`, `assigneeName`), `public.ai_studio_daily_report_save`. Added:
+`private.ai_studio_helped_tasks`, `ai_studio_report_tasks.role`, the index `ai_studio_task_updates_author_at_idx` (a person's entries of a day
+of every kind; the older index covers progress entries only). Before the migration the API answers as before and nothing is marked.
+Tests: `supabase/tests/ai_studio_report_helping_test.sql`, `ai_studio_report_helping.test.ts`, `ui_ai_studio_report_helping.test.mjs`, the
+"AI Studio Phase 7b" block of `api_integration.test.ts`.
+
+## Ticket work (AI Studio developer management, Phase 7c; migration 20270415002100)
+
+A developer records the work on a ticket of the Developers team as a progress update (the Bugs section, "Add update"). That work now reaches
+their daily report (plan §19; D1 unchanged; D8: the Managing Director reads counts only):
+
+* **Which updates:** the person's own ticket progress updates of the report day (Indian time). They join the report by themselves: there is
+  nothing to pick, and the form shows them under "Ticket work", even when no task is picked. Other people's updates, comments and the
+  updates of another day are not included.
+* **Who reads what** (decided by the database for each reader):
+  * a reader on the Developers team (`private.is_developer`, the Bugs section's own rule) reads each update's ticket reference, the
+    status it moved to and the person's note;
+  * every other reader (a Team Lead who is not a developer, the Managing Director, HR) reads only "N ticket updates on M tickets" and
+    "The ticket details are for the Developers team only".
+  * Nothing else of a ticket is ever sent with a report: not its title, its reporter, its description or other people's comments.
+* **Submitted:** the report references exactly the updates shown (`ai_studio_report_ticket_events`). Each update has a stable identifier
+  (`dev_bug_events.uid`) that the preview lists with the task entries, so the "your tasks were updated" check also covers an update
+  recorded after the preview. A report with ticket work and no task may be submitted. A report submitted before the migration shows no
+  ticket work (nothing is added afterwards).
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `public.ai_studio_daily_report_preview`
+(`tickets`; the ticket updates' identifiers in `updateIds`), `public.ai_studio_daily_report_options` (`ticketUpdatesOnDate`),
+`public.ai_studio_daily_report_save`, `private.ai_studio_report_detail` (`tickets`). Added: `dev_bug_events.uid` (filled for every row),
+the indexes `dev_bug_events_uid_uidx` and `dev_bug_events_actor_progress_idx`, the table `ai_studio_report_ticket_events` (no grants),
+`private.ai_studio_report_ticket_events`, `private.ai_studio_report_tickets_view`. Before the migration the API answers as before and the
+form shows no ticket work. Tests: `supabase/tests/ai_studio_report_tickets_test.sql`, `ai_studio_report_tickets.test.ts`,
+`ui_ai_studio_report_tickets.test.mjs`, the "AI Studio Phase 7c" block of `api_integration.test.ts`.
+
+## Work summaries for a period (AI Studio developer management, Phase 7d; migration 20270415002200)
+
+A read-only summary of the work recorded in a period (plan §19; D1: the daily and weekly reports and their approval are unchanged; D8:
+tickets as counts only). It is counted from what is already recorded, in one query; nothing is stored and nothing is scored.
+
+* **Where:** the *Work Summary* tab of the Daily Report page (Team Member, Team Lead), and the *Work Summaries* tab of the department's
+  Daily Reports page (Department Head, Managing Director). The period defaults to the last seven days; it may cover up to 93 days and
+  may not end in the future (checked on the screen, in the API and in the database).
+* **What, per person:** the work entries of the kinds a daily report shows (Phase 7a), by kind; the tasks worked on and, among them, other
+  people's tasks helped on (Phase 7b); the tasks completed (their own); the daily reports submitted, approved, waiting, returned and rejected;
+  the ticket progress updates and the tickets they were on (counts only, never a reference).
+* **Scopes and who may read** (decided by the database; anything else is "not found"):
+
+  | Scope | Who |
+  |---|---|
+  | a person | the person; their Team Lead; the Department Head and the Managing Director (AI Studio's people) |
+  | a team (a Team Lead and the members they lead) | that Team Lead; the Department Head and the Managing Director, any team |
+  | a project | a Team Lead on the project or its lead; the Department Head and the Managing Director |
+
+  A Team Member reads only their own summary (a team or a project: "forbidden").
+* **A project's summary** counts only the work on the project's tasks, for its members and anyone who recorded work on its tasks in the
+  period; it has no reports and no tickets (those belong to a person, not a project). A Team Lead on a project therefore reads those counts
+  for everyone who worked on it, including people outside their team (owner's call to confirm).
+
+Added: `public.ai_studio_work_summary_period(p_scope, p_id, p_from, p_to)`. Before the migration the API answers `null` and the tab says
+summaries are not switched on yet. Tests: `supabase/tests/ai_studio_work_summaries_test.sql`, `ai_studio_work_summaries.test.ts`,
+`ui_ai_studio_work_summaries.test.mjs`, the "AI Studio Phase 7d" block of `api_integration.test.ts`.
+
 ## API (`/api/v1/ai-studio/...`)
 
 | Method and path | Body / query | Function |
@@ -131,6 +236,7 @@ not work done that day.
 | `POST daily-reports` | `{ reportDate, taskIds, workCompleted?, pendingWork?, blockers?, tomorrowPlan?, remarks?, submit, expectedUpdateIds? }` (strict: no task text, links or files) | `ai_studio_daily_report_save` |
 | `PATCH daily-reports/:id` | same | `ai_studio_daily_report_save` |
 | `GET tasks/:id/reports` | | `ai_studio_task_reports` |
+| `GET work-summaries` | `?scope=PERSON\|TEAM\|PROJECT&id=&from=YYYY-MM-DD&to=YYYY-MM-DD` (Phase 7d) | `ai_studio_work_summary_period` |
 | `GET reports` | adds `blockers=true\|false` and `crossTeam=true\|false` | `ai_studio_reports_page` |
 
 The older `ai_studio_reports_list` and `/reports` (one-task) endpoints still work.
@@ -218,8 +324,8 @@ The `links` and `tomorrow_plan` columns can stay; they are unused by the old cod
 
 ## Known limits
 
-* **Performance Management** counts an employee's reports per task through the older reports' `task_id`
-  (`performance_member_work`). Consolidated reports are not counted there yet.
+* **Performance Management** counts consolidated reports since `20270221000100` (`performance_member_work` reads
+  `ai_studio_report_tasks`). This line said otherwise until the 2026-12 audit (AS-10).
 * **Older history entries** have no link list. Only each task's latest entry was filled with the task's current links, which were true at
   that entry. Earlier link lists were never recorded, so they cannot be shown.
 * **Working hours** are not recorded anywhere in AI Studio, so the report shows none. Progress or task counts are not hours.

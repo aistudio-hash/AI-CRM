@@ -4,20 +4,22 @@ import { Lead, TeamMemberActivity, FollowUpTask } from '../../types/crm';
 import { teamMemberStore } from '../../services/teamMemberStore';
 import { useAuth } from '../../context/AuthContext';
 import { memberTitle } from '../../lib/auth/roleMapping';
-import { MemberTasksView } from '../tasks/MemberTasksView';
 import { MemberAnalyticsWidgets } from './MemberAnalyticsWidgets';
 import { MemberFollowUpsTable } from './MemberFollowUpsTable';
 import { MemberRightSidebar } from './MemberRightSidebar';
 import { HomeClock } from './HomeClock';
-import { MemberCustomersDashboard } from './MemberCustomersDashboard';
-import { MemberCalendarDashboard } from './MemberCalendarDashboard';
-import { MemberInvoicesDashboard } from './MemberInvoicesDashboard';
-import { MemberSettingsDashboard } from './MemberSettingsDashboard';
-import { NotificationsPage } from '../notifications/NotificationsPage';
-import { DeliveryQueue } from '../delivery/DeliveryQueue';
 import { CrocodialActivityPanel } from '../crocodial/CrocodialActivity';
 import { CrocodialLeadsPanel } from '../crocodial/CrocodialLeads';
 import { showDetails } from '../feedback/AppFeedback';
+import { lazyPage } from '../../lib/lazyPage';
+// Pages opened from the menu: their code is downloaded when the page is first opened, not with the dashboard (src/lib/lazyPage.tsx).
+const MemberTasksView = lazyPage(() => import('../tasks/MemberTasksView'), 'MemberTasksView');
+const MemberCustomersDashboard = lazyPage(() => import('./MemberCustomersDashboard'), 'MemberCustomersDashboard');
+const MemberCalendarDashboard = lazyPage(() => import('./MemberCalendarDashboard'), 'MemberCalendarDashboard');
+const MemberInvoicesDashboard = lazyPage(() => import('./MemberInvoicesDashboard'), 'MemberInvoicesDashboard');
+const MemberSettingsDashboard = lazyPage(() => import('./MemberSettingsDashboard'), 'MemberSettingsDashboard');
+const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
+const DeliveryQueue = lazyPage(() => import('../delivery/DeliveryQueue'), 'DeliveryQueue');
 
 /** The member pages that are not the lead pipeline: one implementation, used by the Team Member dashboard and by the unified Business Associate dashboard. */
 export type MemberSection = 'home' | 'work-tasks' | 'tasks' | 'customers' | 'calendar' | 'invoices' | 'settings' | 'delivery' | 'notifications';

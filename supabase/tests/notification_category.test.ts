@@ -21,9 +21,23 @@ const expect: [string, string | null, string][] = [
   ['CHAT_COVER_REPLY', 'chat', 'Chat'], ['CHAT_UNANSWERED', 'chat', 'Chat'], ['CLIENT_MESSAGE_ESCALATED', 'chat', 'Chat'],
   ['TICKET_FROM_CLIENT', 'support_ticket', 'Tickets'], ['ATTENDANCE_REMINDER', 'attendance', 'Attendance'], ['LEAVE_AWAITING_HR', null, 'Leave'],
   ['INVOICE_PAID', null, 'Accounts'], ['ONBOARDING_VERIFIED', null, 'Onboarding'], ['LEAD_ASSIGNED', null, 'Sales'], ['CUSTOMER_ASSIGNED', null, 'Customers'],
-  ['RECRUITER_NEW_APPLICATION', null, 'HR'], ['REPORT_SUBMITTED', null, 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
+  ['RECRUITER_NEW_APPLICATION', null, 'HR'], ['REPORT_SUBMITTED', null, 'Reports'],
+  // the daily report seen at once by every higher authority (20270401000100)
+  ['DAILY_REPORT_SUBMITTED', 'work_report', 'Reports'], ['DAILY_REPORT_UPDATED', 'work_report', 'Reports'], ['ANNOUNCEMENT', null, 'Announcements'],
   // HR dashboard upgrade, Phase 3: the review meeting invitation is a meeting; a review waiting for a time is HR's
-  ['PERFORMANCE_REVIEW_MEETING', 'meeting', 'Meetings'], ['PERFORMANCE_REVIEW_MEETING', null, 'Meetings'], ['PERFORMANCE_REVIEW_PENDING', 'telecaller_performance', 'HR']
+  ['PERFORMANCE_REVIEW_MEETING', 'meeting', 'Meetings'], ['PERFORMANCE_REVIEW_MEETING', null, 'Meetings'], ['PERFORMANCE_REVIEW_PENDING', 'telecaller_performance', 'HR'],
+  // AI Studio Phase 4a (20270414000900): a milestone someone is made responsible for is project work
+  ['AI_STUDIO_MILESTONE', 'ai_studio_milestone', 'Tasks'],
+  // AI Studio Phase 5a (20270414001300): a code review asked for, and decided
+  ['AI_STUDIO_REVIEW_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_REVIEW_DECIDED', 'ai_studio_task', 'Tasks'],
+  // AI Studio Phase 5b (20270414001400): a test failed or blocked, recorded by someone else
+  ['AI_STUDIO_TEST_FAILED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_TEST_BLOCKED', 'ai_studio_task', 'Tasks'],
+  // AI Studio Phase 5d (20270414001600): QA asked for and decided, a completion asked for and decided
+  ['AI_STUDIO_QA_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_QA_DECIDED', 'ai_studio_task', 'Tasks'],
+  ['AI_STUDIO_COMPLETION_REQUESTED', 'ai_studio_task', 'Tasks'], ['AI_STUDIO_COMPLETION_DECIDED', 'ai_studio_task', 'Tasks'],
+  // AI Studio Phase 6a (20270415001700): a release someone is responsible for, approved, failed or rolled back
+  ['AI_STUDIO_RELEASE_RESPONSIBLE', 'ai_studio_release', 'Tasks'], ['AI_STUDIO_RELEASE_APPROVED', 'ai_studio_release', 'Tasks'],
+  ['AI_STUDIO_RELEASE_PROBLEM', 'ai_studio_release', 'Tasks']
 ];
 for (const [type, entity, want] of expect) check(categoryOf(type, entity) === want, `${type} is "${want}"`, categoryOf(type, entity));
 check(categoryOf('SOMETHING_NEW', null) === 'Other' && categoryOf('SOMETHING_NEW', 'meeting') === 'Meetings' && categoryOf('SOMETHING_NEW', 'work_task') === 'Tasks',

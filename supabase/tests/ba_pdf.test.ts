@@ -1,7 +1,7 @@
 /** The Business Associate's PDFs: real, deterministic, paginated, safe with odd text, and no invented company details. */
 import fs from 'node:fs';
 import { PDFDocument } from 'pdf-lib';
-import { renderQuotationPdf, renderScopePdf } from '../../server/ba/pdf.js';
+import { renderQuotationPdf, renderResearchPdf, renderScopePdf } from '../../server/ba/pdf.js';
 import type { BaQuotation, BaScope } from '../../shared/contracts.js';
 
 let passed = 0;
@@ -59,4 +59,16 @@ check(Buffer.compare(Buffer.from(b), Buffer.from(await renderScopePdf(scope))) =
 const sparse = await renderScopePdf({ ...scope, content: { projectScope: { overview: 'Only an overview' } } });
 check((await PDFDocument.load(sparse)).getPageCount() === 1, 'a sparse scope prints only what exists (no empty headings invented)');
 if (process.env.SAMPLE_DIR) fs.writeFileSync(`${process.env.SAMPLE_DIR}/sample-scope.pdf`, b);
+// The edited business research (renderResearchPdf): text the Business Associate typed, so any character must be safe.
+{
+  const r = await renderResearchPdf({ title: 'Business Research: Café ₹ Rao — दंत 😀', subtitle: 'Pune', issuedAt: '2026-12-05T10:00:00.000Z', sections: [
+    { heading: 'Website', body: 'Checked the home page.\n- Booking: Not detected\n- WhatsApp: Verified present\n\nA paragraph after the list.' },
+    { heading: '', body: '' },
+    { heading: 'Notes', body: Array.from({ length: 120 }, (_, i) => `- Point ${i + 1} written by the Business Associate`).join('\n') }
+  ] });
+  check(Buffer.from(r).subarray(0, 5).toString() === '%PDF-', 'a research PDF is a real PDF even with rupee signs, Devanagari and emoji in the text');
+  const rd = await PDFDocument.load(r);
+  check(rd.getPageCount() >= 2 && /Business Research/.test(rd.getTitle() || ''), 'a long research document runs onto more pages, titled with the research', { pages: rd.getPageCount(), title: rd.getTitle() });
+  if (process.env.SAMPLE_DIR) fs.writeFileSync(`${process.env.SAMPLE_DIR}/sample-research.pdf`, r);
+}
 console.log(`=== ${passed} BUSINESS ASSOCIATE PDF CHECKS PASSED ===`);

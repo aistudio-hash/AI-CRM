@@ -193,3 +193,96 @@ Clicking the alert, in the bell or on a phone or laptop, opens **Attendance → 
 The screen also shows the totals, a department-wise summary, and a date picker for earlier days.
 
 Tests: `supabase/tests/sa_attendance_alert_test.sql`, `supabase/tests/ui_notice_board.test.mjs` (the alert's click and the overview).
+
+## Office locations (migration 20270411000100)
+
+The first step of the office geofence plan (`docs/architecture/ATTENDANCE_GEOFENCE_AND_REMOTE_WORK_PLAN.md`, phase 2). It keeps a register
+of the company's offices and their map pins. **Offices are not used by Punch In / Punch Out yet**: `attendance_settings.geofence_mode` is
+`OFF`, and the punch functions do not read the offices. Nothing changes for employees.
+
+**Where.** Attendance → **Offices** (HR and the Super Admin only). The tab says the office check is off.
+
+**Who.**
+
+| | Sees offices, history, tests a location | Adds, edits, sets or confirms a pin, switches on or off |
+| --- | --- | --- |
+| Super Admin (Managing Director) | yes | yes |
+| HR Department Head | yes | yes |
+| Other HR staff | yes | no |
+| HR recruiters, everyone else, clients | no | no |
+
+The database decides (`private.is_hr_staff()` to read, `private.is_hr_leadership()` to change); the tables have row-level security on and no
+grants, so the functions are the only way in.
+
+**An office.** Code (unique, cannot be changed later), name, address, kind (office or temporary business location), the pin (latitude,
+longitude), the radius (100 m by default, 25 to 1000) and the accepted accuracy (50 m by default, 10 to 200).
+
+**The pin and its confirmation.**
+
+1. Someone sets the pin, either at the office (the phone takes five readings over about 30 seconds; only readings within 20 m count, and the
+   pin is their accuracy-weighted average, at least three readings) or by typing coordinates checked on a map, with where they come from.
+2. A **different** authorised person confirms it: on site (their reading must be inside the radius) or by map review with a note of at
+   least 10 characters. The person who set the pin cannot confirm it.
+3. Only then can the office be switched on, with a reason.
+
+Moving the pin, or changing the radius or the accepted accuracy of a confirmed office, puts it back to "waiting for confirmation" and
+switches it off. Every change is kept in `office_location_history` (before and after) and in the audit log (`OFFICE_LOCATION_*`).
+
+**The seeded offices.** Ulwe (Office No. 1107, Shagun Insignia, Plot 195, Sector 19) and Pune (Office No. 202, NV Business Centre,
+Somatane Phata) are added from public map listings, **waiting for confirmation and switched off**. Someone has to confirm each pin on site
+or on the map before either can be used.
+
+**Distances and verdicts** are computed in the database (haversine, no Google Maps call). For a reading `d` metres from the pin with
+accuracy `a`, radius `R` and accepted accuracy `U`: outside if `d − a > R`; not precise enough if `a > U`; within if `d + a ≤ R`; otherwise
+too close to the edge to decide. The screen shows the same verdict for explanation only; the browser's numbers are never trusted.
+
+**Location** is read only when an authorised person presses a button on this tab. A test reading is not stored; a confirmation on site keeps
+only its distance from the pin and its accuracy.
+
+Functions: `office_locations_list`, `office_location_history`, `office_location_test` (saves nothing), `office_location_save`,
+`office_location_set_pin`, `office_location_verify`, `office_location_set_active`. The screen calls them directly (as the rest of the
+attendance module does), not through the API.
+
+Tests: `supabase/tests/attendance_office_locations_test.sql`, `supabase/tests/office_geo.test.ts`, `supabase/tests/ui_office_locations.test.mjs`.
+
+## Work arrangements (migration 20270415000100)
+
+Phase 3 of the office geofence plan. It records **where each employee is meant to work**. **Arrangements are not used by Punch In /
+Punch Out yet**: nothing changes for employees. Anyone without one is "not configured", punches exactly as today, and is never marked absent
+for it.
+
+**Where.** Attendance → **Work arrangements** (company HR and the Super Admin).
+
+**Who.** Company HR staff (the HR department, not recruiters) and the Super Admin see and set arrangements (`private.is_hr_staff()`).
+A Department HR, such as HR (Digitree), cannot (owner's decision: company HR only). Nobody sets their own: another HR member does.
+
+| Arrangement | Meaning |
+| --- | --- |
+| One office | Works from one office. |
+| Several offices | Works from any of the chosen offices. |
+| Hybrid | At the office on some weekdays, from home on the weekdays chosen. |
+| Work from home | Every day from home. No office. |
+| Field | Field Sales. Follows the office rule at an optional home office unless field duty is granted for the day (a later phase). "May punch out in the field" is a standing permission for named field staff. |
+
+**Rules.**
+
+* **Nobody is set automatically.** The list opens on the people who are not configured. The Digitree → Pune suggestion only filters the
+  list and fills in the bulk form; HR ticks each person.
+* **A change starts on a date**, from today up to a year ahead. The version in force is closed the day before; a version that had not
+  started yet is marked replaced. Nothing is deleted and past days are never rewritten. **History** shows every version, who set it and why.
+* **Remove the arrangement** makes a person "not configured" again from a date.
+* **Bulk:** tick people, choose the arrangement, press **Check** (shows each person's current arrangement and the result, and saves
+  nothing), then **Save**. A batch is all or nothing: if anyone cannot be included, nobody is changed. A retried batch is not applied twice.
+* An office that is not confirmed and switched on (Offices tab) is shown as "Not checked yet". Until it is, its people count as not
+  configured for checks.
+* Per-person enforcement is always "shadow", and checking the location of people who work from home is off (owner's decisions). The
+  screen cannot change either.
+
+Every version and every batch is in the audit log (`ATTENDANCE_POLICY_SET`, `ATTENDANCE_POLICY_CLEARED`, `ATTENDANCE_POLICY_BULK_SET`).
+
+Functions: `attendance_policies_list`, `attendance_policy_history`, `attendance_policy_set`, `attendance_policy_clear`,
+`attendance_policies_bulk_set`. The screen calls them directly, as the rest of the attendance module does. `private.attendance_policy_for(profile, day)`
+works out the mode for a day (office, remote or not configured) for the punch check of phase 4.
+
+Tests: `supabase/tests/attendance_work_arrangements_test.sql`, `supabase/tests/work_arrangement_rules.test.ts`,
+`supabase/tests/ui_work_arrangements.test.mjs`.

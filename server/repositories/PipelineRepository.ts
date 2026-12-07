@@ -65,6 +65,48 @@ const SORTS: Record<PipelineListQuery['sort'], { column: string; ascending: bool
 
 /** The start of the India day after `day` (YYYY-MM-DD): the exclusive end of a date range. */
 const nextDayIst = (day: string) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return `${d.toISOString().slice(0, 10)}T00:00:00+05:30`; };
+const startOfDayIst = (day: string) => `${day}T00:00:00+05:30`;
+/** The day the payment filters compare due dates with (the list has always used the UTC date). */
+const paymentToday = () => new Date().toISOString().slice(0, 10);
+// Statuses are stored as Crocodial sends them ("Follow-Up") and the screen offers those stored values, so each is matched as given; the
+// lower-case form is kept as well, so a caller that sends "interested" for a stored "interested" still matches as before. (Lower-casing
+// only made every status with a capital letter match nothing.)
+const crocStatusValues = (statuses: string[]) => [...new Set(statuses.flatMap(s => [s, s.toLowerCase()]))];
+/** The queue filters (onboarding, consultant, hand-over) read customer_onboarding: public.lead_tag_counts does not handle them. */
+const QUEUE_FILTERS = ['onboarding', 'review', 'forwarded', 'intake', 'addons', 'handover', 'handoverMine'] as const;
+export type TagCountFilterQuery = Omit<PipelineListQuery, 'page' | 'pageSize' | 'leadTagId' | 'leadTagIds'>;
+
+/**
+ * (20270410000100) The list's filters as public.lead_tag_counts takes them: the same values the list query below uses (search pattern,
+ * India-day timestamps, the payment day, the division's teams). null when a queue filter is set: those are counted tag by tag.
+ */
+export function tagCountFilters(q: TagCountFilterQuery, actorId: string, teamIds?: string[], today = paymentToday()): Record<string, unknown> | null {
+  if (QUEUE_FILTERS.some(k => q[k])) return null;
+  const p: Record<string, unknown> = { stage: q.stage };
+  if (q.mine) p.mineId = actorId;
+  if (q.ownerId) p.ownerId = q.ownerId;
+  if (q.departmentId && q.division) {
+    if (!teamIds) return null;
+    p.teamIds = teamIds;
+  } else if (q.departmentId) p.departmentId = q.departmentId;
+  if (q.search) p.searchPattern = likePattern(q.search);
+  if (q.service) p.service = q.service;
+  if (q.source) p.source = q.source;
+  if (q.leadStatus) p.leadStatus = q.leadStatus;
+  if (q.leadStatuses?.length) p.leadStatuses = q.leadStatuses;
+  if (q.crocStatuses?.length) p.crocStatuses = crocStatusValues(q.crocStatuses);
+  if (q.crocConnectionId) p.crocConnectionId = q.crocConnectionId;
+  if (q.crocBranchId) p.crocBranchId = q.crocBranchId;
+  if (q.createdFrom) p.createdFrom = startOfDayIst(q.createdFrom);
+  if (q.createdTo) p.createdTo = nextDayIst(q.createdTo);
+  if (q.teamId) p.teamId = q.teamId;
+  if (q.noFollowUp) p.noFollowUp = true;
+  if (q.followUpFrom) p.followUpFrom = q.followUpFrom;
+  if (q.followUpTo) p.followUpTo = q.followUpTo;
+  if (q.payment) { p.payment = q.payment; p.today = today; }
+  if (q.accounts) p.accounts = q.accounts;
+  return p;
+}
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 const one = <T>(v: T | T[] | null | undefined): T | null => (Array.isArray(v) ? v[0] ?? null : v ?? null);
 
@@ -288,22 +330,50 @@ export class PipelineRepository {
     return (unwrap(await this.db.rpc('lead_crocodial_statuses')) ?? []) as { status: string; leads: number }[];
   }
 
-  async list(q: PipelineListQuery, actorId: string): Promise<Paginated<PipelineCustomer>> {
-    let columns = BASE_COLUMNS;
+  /**
+   * (20270410000100) Per tag, how many leads match the list's filters, from one query (public.lead_tag_counts, read as the caller: row
+   * security decides what is counted, as for the list). null when a queue filter is set, or before the migration: count tag by tag then.
+   */
+  async tagCountsGrouped(q: TagCountFilterQuery, actorId: string, tagIds: string[], teamIds?: string[]): Promise<Record<string, number> | null> {
+    const p = tagCountFilters(q, actorId, teamIds);
+    if (!p) return null;
+    const { data, error } = await this.db.rpc('lead_tag_counts', { p_tags: tagIds, p });
+    if (error) {
+      if (error.code === 'PGRST202' || error.code === '42883' || /Could not find the function/i.test(error.message || '')) return null;
+      return unwrap({ data: null, error }) as never;
+    }
+    const counts = (data ?? {}) as Record<string, number | string>;
+    return Object.fromEntries(tagIds.map(id => [id, Number(counts[id] ?? 0)]));
+  }
+
+  /** The teams of one division of a department (the sub-department scope of the list). */
+  async divisionTeamIds(departmentId: string, division: string): Promise<string[]> {
+    return (unwrap(await this.db.from('teams').select('id').eq('department_id', departmentId).eq('division', division)) as { id: string }[]).map(t => t.id);
+  }
+
+  /**
+   * `only`: the caller wants just the number of rows that match (the per-tag counts): no row and no joined detail is fetched, only the
+   * exact count, with exactly the same filters as the list. `teamIds`: the division's teams when the caller already looked them up.
+   */
+  async list(q: PipelineListQuery, actorId: string, only?: { count: true; teamIds?: string[] }): Promise<Paginated<PipelineCustomer>> {
+    // The page is chosen first, by id only (filters, order, range, exact total), and the details are then read for the rows of that page.
+    // Asked for in one request, the database fetched the owner, the creator, the services and the onboarding row of EVERY matching
+    // customer before it could sort and keep 25 of them: about 2 seconds for a list of 32,000 leads, against about 0.1 seconds this way.
+    let columns = 'id';
     if (q.service) columns += ', service_filter:customer_services!inner(service_code)';
     const needsOnboarding = q.onboarding || q.review || q.forwarded || q.intake || q.addons || q.handover || q.handoverMine;
     if (needsOnboarding) {
       columns += ', onboarding_filter:customer_onboarding!inner(onboarding_state, review_state, get_started, with_consultant, consultant_started_at, addon_request_status, handover_stage, team_lead_id, team_member_id)';
     }
 
-    let query = this.db.from('customers').select(columns, { count: 'exact' }).eq('lifecycle_stage', q.stage);
+    let query = this.db.from('customers').select(columns, { count: 'exact', head: !!only }).eq('lifecycle_stage', q.stage);
     if (q.mine) query = query.eq('owner_id', actorId);
     if (q.ownerId) query = query.eq('owner_id', q.ownerId);
     // Sub-department scope (e.g. Wabastore Sales): the teams of that division in the department. Never matched by name.
     if (q.departmentId && q.division) {
-      const teams = unwrap(await this.db.from('teams').select('id').eq('department_id', q.departmentId).eq('division', q.division)) as { id: string }[];
-      if (!teams.length) return { items: [], page: q.page, pageSize: q.pageSize, total: 0 };
-      query = query.in('team_id', teams.map(t => t.id));
+      const teamIds = only?.teamIds ?? (await this.divisionTeamIds(q.departmentId, q.division));
+      if (!teamIds.length) return { items: [], page: q.page, pageSize: q.pageSize, total: 0 };
+      query = query.in('team_id', teamIds);
     } else if (q.departmentId) {
       query = query.eq('department_id', q.departmentId);
     }
@@ -315,19 +385,20 @@ export class PipelineRepository {
     // (20270322000100) several tags (OR), several "Counts as" stages, the original Crocodial status, created dates, one team
     if (q.leadTagIds?.length) query = query.in('lead_tag_id', q.leadTagIds);
     if (q.leadStatuses?.length) query = query.in('lead_status', q.leadStatuses);
-    if (q.crocStatuses?.length) query = query.in('crocodial_status', q.crocStatuses.map(s => s.toLowerCase()));
+    // matched as stored and in lower case (crocStatusValues)
+    if (q.crocStatuses?.length) query = query.in('crocodial_status', crocStatusValues(q.crocStatuses));
     // (20270402000100) the Crocodial Admin account / branch of the lead (computed columns that answer only for a lead the caller can read)
     if (q.crocConnectionId) query = query.eq('crocodial_connection', q.crocConnectionId);
     if (q.crocBranchId) query = query.eq('crocodial_branch', q.crocBranchId);
-    if (q.createdFrom) query = query.gte('created_at', `${q.createdFrom}T00:00:00+05:30`);
+    if (q.createdFrom) query = query.gte('created_at', startOfDayIst(q.createdFrom));
     if (q.createdTo) query = query.lt('created_at', nextDayIst(q.createdTo));
     if (q.teamId) query = query.eq('team_id', q.teamId);
     if (q.noFollowUp) query = query.is('next_follow_up_at', null);
     if (q.followUpFrom) query = query.gte('next_follow_up_at', q.followUpFrom);
     if (q.followUpTo) query = query.lt('next_follow_up_at', q.followUpTo);
 
-    const today = new Date().toISOString().slice(0, 10);
-    // Same predicates as customer_pipeline_counts(); fully paid is never part paid or overdue.
+    const today = paymentToday();
+    // Same predicates as customer_pipeline_counts() and public.lead_tag_counts; fully paid is never part paid or overdue.
     if (q.payment === 'AWAITING') query = query.eq('fully_paid', false).eq('amount_received', 0).gte('payment_due_date', today);
     if (q.payment === 'PART_PAID') query = query.eq('fully_paid', false).gt('amount_received', 0).gte('payment_due_date', today);
     if (q.payment === 'OVERDUE') query = query.eq('fully_paid', false).lt('payment_due_date', today);
@@ -357,12 +428,22 @@ export class PipelineRepository {
     if (q.handover) query = query.eq('onboarding_filter.handover_stage', q.handover);
     if (q.handoverMine) query = query.eq(q.handoverMine === 'TEAM_LEAD' ? 'onboarding_filter.team_lead_id' : 'onboarding_filter.team_member_id', actorId);
 
+    if (only) {
+      const { error, count } = await query;
+      unwrap({ data: null, error });
+      return { items: [], page: q.page, pageSize: q.pageSize, total: count ?? 0 };
+    }
     const sort = SORTS[q.sort];
     const { data, error, count } = await query
       .order(sort.column, { ascending: sort.ascending, nullsFirst: false })
       .order('id')
       .range(...pageRange(q));
-    const rows = unwrap({ data, error }) as any[];
+    const ids = (unwrap({ data, error }) as unknown as { id: string }[]).map(r => r.id);
+    if (!ids.length) return { items: [], page: q.page, pageSize: q.pageSize, total: count ?? 0 };
+    // the details of the page's rows, read as the caller (row security applies again), put back in the page's order
+    const detail = unwrap(await this.db.from('customers').select(BASE_COLUMNS).in('id', ids)) as any[];
+    const byId = new Map(detail.map(r => [r.id as string, r]));
+    const rows = ids.map(id => byId.get(id)).filter(Boolean);
     return { items: rows.map(mapPipelineCustomer), page: q.page, pageSize: q.pageSize, total: count ?? rows.length };
   }
 

@@ -49,9 +49,16 @@ const wait = async (p, sel, m, t = 20000) => { current = p; await p.waitForSelec
 // an opened report box has loaded once its Work Completed field is there
 const loaded = async (p, m) => { current = p; await p.waitForFunction(() => [...document.querySelectorAll('[data-testid="daily-report-detail"]')].every(e => e.querySelector('[data-testid="detail-work-completed"]')), null, { timeout: 20000 }).catch(() => fail(m)); };
 const live = async (p, fn, m, t = 25000, arg) => { current = p; await p.waitForFunction(fn, arg, { timeout: t }).catch(() => fail(`not shown: ${m}`)); };
+// the new menus: "Daily reports" is its own entry, or the Daily reports tab of "Reports and income" (Sales and Department Heads)
+const reportsEntry = p => p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/i }).first();
+const openDaily = async p => {
+  if (await reportsEntry(p).count()) return reportsEntry(p).click();
+  await p.locator('nav:not([aria-label="Quick navigation"]) button').filter({ hasText: /^\s*Reports and income(\s*\d+)?\s*$/ }).first().click();
+  await p.getByRole('tablist', { name: 'Reports and income sections' }).getByRole('tab', { name: 'Daily reports', exact: true }).click();
+};
 const openReports = async p => {
   current = p;
-  await p.locator('nav button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/ }).first().click();
+  await openDaily(p);
   await wait(p, '[data-testid="reports-workspace"]', 'the Reports page did not open');
 };
 const tab = (p, name) => p.getByRole('tab', { name });
@@ -260,7 +267,7 @@ const phone = await login(OPS, { width: 390, height: 844 }, 'text=Choose a depar
 await phone.getByText('Open dashboard').first().click();
 await phone.getByLabel('Toggle menu').first().waitFor({ state: 'visible', timeout: 20000 }).catch(() => fail('the Operations Head dashboard did not open on a phone'));
 await phone.getByLabel('Toggle menu').first().click();   // phones: the menu opens first
-await phone.locator('nav button').filter({ hasText: /^\s*(Daily )?Reports(\s*\d+)?\s*$/ }).first().click();
+await openDaily(phone);
 await wait(phone, '[data-testid="section-team-members"]', 'the sections did not show on a phone');
 await phone.getByRole('button', { name: 'View Neha Shah\'s daily report' }).click();
 await wait(phone, '[data-testid="daily-report-detail"]', 'the report did not open on a phone');

@@ -409,27 +409,42 @@ try {
   const base_ = { role: 'DEPARTMENT_HEAD', department: { slug: 'wabastore', name: 'Wabastore' }, departmentId: 'd1', headDivision: 'SALES', isOperationsHead: false };
   page = await dash(base_);
   const nav = () => page.getByRole('navigation');
-  check(await nav().getByRole('button', { name: 'Leads', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Customers', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Invoices', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Team Attendance', exact: true }).isVisible(),
-    'a Sales Department Head\'s navigation has Leads, Customers, Invoices and Team Attendance');
-  check(await nav().getByRole('button', { name: 'Assign Task', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Work Updates', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Team Members & Access', exact: true }).isVisible(),
-    'the existing pages are still in the navigation');
+  // project 4 (approved proposal): workspaces with tabs; a page is opened by its workspace, then its tab
+  const ws = name => nav().getByRole('button', { name, exact: true });
+  const openTab = async (workspace, tab) => { await ws(workspace).click(); await page.getByRole('tablist', { name: `${workspace} sections` }).getByRole('tab', { name: tab, exact: true }).click(); };
+  check(await ws('Customers').isVisible() && await ws('Billing and renewals').isVisible() && await ws('Team tasks').isVisible() && await ws('Reports and income').isVisible()
+    && await ws('Sales settings').isVisible(), 'a Sales-side (no Support side) head\'s navigation: Customers, Billing, Team tasks, Reports and income, Sales settings');
+  check(await ws('Leads').count() === 0 && await ws('Assign Task').count() === 0, 'the old single entries are tabs now');
   await page.getByTestId('dept-stats').waitFor();
   check(await page.getByTestId('ov-employees').isVisible(), 'the Overview now starts with the department statistics');
-  await nav().getByRole('button', { name: 'Team Attendance', exact: true }).click();
-  await page.getByRole('heading', { name: 'Team Attendance' }).waitFor();
-  await nav().getByRole('button', { name: 'Leads', exact: true }).click();
+  await openTab('Customers', 'Leads');
   await page.getByRole('heading', { name: 'Leads', exact: true }).waitFor();
-  await nav().getByRole('button', { name: 'Customers', exact: true }).click();
+  await openTab('Customers', 'Customers');
   await page.getByRole('heading', { name: 'Customers', exact: true }).waitFor();
-  await nav().getByRole('button', { name: 'Invoices', exact: true }).click();
+  await ws('Billing and renewals').click();
   await page.getByRole('heading', { name: 'Invoices', exact: true }).waitFor();
-  check(true, 'each new page opens from the navigation');
+  await openTab('Team tasks', 'Daily tasks');
+  await openTab('Sales settings', 'Service prices');
+  check(true, 'each page opens from its workspace and tab');
   await page.close();
   page = await dash({ ...base_, headDivision: 'SUPPORT' });
-  check(await nav().getByRole('button', { name: 'Leads', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Invoices', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Team Attendance', exact: true }).isVisible(), 'a Support-side head has Leads (with Add lead), Invoices and Team Attendance too');
+  // project 4: the Support Department Head has the new menu (design Appendix A): workspaces with tabs; Leads, Invoices and Team attendance are tabs
+  check(await nav().getByRole('button', { name: 'Customers', exact: true }).isVisible()
+    && await nav().getByRole('button', { name: 'Billing and renewals', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Telecaller Sheets', exact: true }).count() === 0,
+    'a Support-side head has the Support workspaces, and no Sales pages');
+  await nav().getByRole('button', { name: 'Customers', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Customers sections' }).getByRole('tab', { name: 'Leads' }).click();
+  await page.getByRole('heading', { name: 'Leads', exact: true }).waitFor();
+  await nav().getByRole('button', { name: 'Billing and renewals', exact: true }).click();
+  await page.getByRole('heading', { name: 'Invoices', exact: true }).waitFor();
+  // (Team attendance is a tab of Team, whose first page needs the department provider this harness does not mount: support_nav.test.ts checks its place)
+  check(true, 'a Support-side head reaches Leads (with Add lead) and Invoices through the workspace tabs');
   await page.close();
   page = await dash({ ...base_, department: { slug: 'accounts', name: 'Accounts' }, headDivision: null });
-  check(await nav().getByRole('button', { name: 'Leads', exact: true }).count() === 0 && await nav().getByRole('button', { name: 'Invoices', exact: true }).count() === 0, 'the Accounts head\'s navigation is unchanged apart from Team Attendance: no Leads and no Invoices page (they have their own)');
+  check(await nav().getByRole('button', { name: 'Payments', exact: true }).isVisible() && await nav().getByRole('button', { name: 'Billing and renewals', exact: true }).count() === 0
+    && await nav().getByRole('button', { name: 'Sales settings', exact: true }).count() === 0, 'the Accounts head: Payments, and no Leads, Invoices or Sales pages (they have their own)');
+  await page.getByRole('tablist', { name: 'Payments sections' }).waitFor();
+  check(await page.getByRole('tablist', { name: 'Payments sections' }).getByRole('tab', { name: 'Confirmations', selected: true }).isVisible(), 'and opens on Payments › Confirmations, as before');
   await page.close();
 
   // the Overview's "Add lead" opens the same form
@@ -438,9 +453,9 @@ try {
   await page.getByRole('button', { name: 'Add lead' }).click();
   await page.getByRole('heading', { name: 'Lead owner' }).waitFor();
   check(await page.getByLabel('Customer Name *').isVisible(), 'the Overview\'s Add lead opens the lead form on the Leads page');
-  await nav().getByRole('button', { name: 'Customers', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Customers sections' }).getByRole('tab', { name: 'Customers', exact: true }).click();
   await page.getByRole('heading', { name: 'Customers', exact: true }).waitFor();
-  await nav().getByRole('button', { name: 'Leads', exact: true }).click();
+  await page.getByRole('tablist', { name: 'Customers sections' }).getByRole('tab', { name: 'Leads', exact: true }).click();
   await page.getByTestId('add-lead').waitFor();
   check(await page.getByRole('heading', { name: 'Lead owner' }).count() === 0, 'and coming back to Leads later starts on the list, not on the form');
   await page.close();

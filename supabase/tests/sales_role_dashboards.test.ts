@@ -7,7 +7,7 @@ import { PATHS, parseSalesHeadPage, parseSalesHeadPerson } from '../../src/compo
 import { ROLE_CONFIG, exportFileName, exportRows, formatMetric, rollUp, weekStart } from '../../src/components/sales-head/roles/salesRoleView.js';
 import { CROCODIAL_CALL_FIELDS, CROCODIAL_CALL_FIGURES, CROCODIAL_CALL_TYPES, CROCODIAL_FIELDS, callDuration, callTypeLabel, connectedLabel } from '../../shared/crocodialFields.js';
 import { TO_STORE } from '../../server/crocodial/sync.js';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 let passed = 0;
 const check = (ok: boolean, name: string, extra?: unknown) => {
@@ -31,7 +31,8 @@ check(parseSalesHeadPage(`${base}/performance`) === 'performance' && parseSalesH
 // 36: + lead-tags (20270305000100) and crocodial-setup (20270307000100)
 check(parseSalesHeadPage(`${base}/crocodial/setup`) === 'crocodial-setup', 'the CEO\'s Crocodial Integration has its own address');
 // 38: + employee-reviews and telecaller-performance (HR dashboard upgrade, docs/hr-dashboard-upgrade.md)
-check(Object.keys(PATHS).length === 41 && PATHS['demo-performance'] === 'demo-performance' && PATHS['demo-setup'] === 'demo-setup' && PATHS.quotations === 'quotations' && PATHS['telecaller-performance'] === 'telecaller-performance' && PATHS.telecallers === 'telecallers' && PATHS['my-income'] === 'my-income' && PATHS.income === 'income', 'the role-wise and income pages were added; Department Income keeps its address', Object.keys(PATHS).length);
+// 42: + unified-supervision (International and Reseller supervision, 20270328000100, a561100f, 3 Dec 2026)
+check(Object.keys(PATHS).length === 42 && PATHS['unified-supervision'] === 'international-reseller' && PATHS['demo-performance'] === 'demo-performance' && PATHS['demo-setup'] === 'demo-setup' && PATHS.quotations === 'quotations' && PATHS['telecaller-performance'] === 'telecaller-performance' && PATHS.telecallers === 'telecallers' && PATHS['my-income'] === 'my-income' && PATHS.income === 'income', 'the role-wise and income pages were added; Department Income keeps its address', Object.keys(PATHS).length);
 
 // what the browser may send
 check(salesRoleSchema.safeParse('TELECALLER').success && salesRoleSchema.safeParse('BUSINESS_ASSOCIATE').success && !salesRoleSchema.safeParse('INFLUENCER').success,
@@ -97,7 +98,11 @@ for (const [resource, def] of Object.entries(CROCODIAL_FIELDS)) {
   check(JSON.stringify(keys.sort()) === JSON.stringify(def.fields.map(f => f.store).sort()), `${resource}: the sync and the field map list the same fields`, keys);
   const sql = readFileSync('supabase/migrations/20270115000200_crocodial_sync.sql', 'utf8');
   const table = sql.slice(sql.indexOf(`create table if not exists public.${def.table} (`), sql.indexOf(');', sql.indexOf(`public.${def.table} (`)));
-  check(def.fields.every(f => new RegExp(`\\b${f.column}\\b`).test(table)), `${resource}: every mapped column exists in ${def.table}`);
+  // a column is created with the table, or added later by `alter table ... add column if not exists` (e.g. 20270304000100 for leads)
+  const added = readdirSync('supabase/migrations').filter(f => f.endsWith('.sql')).map(f => readFileSync(`supabase/migrations/${f}`, 'utf8'))
+    .flatMap(s => [...s.matchAll(new RegExp(`alter table public\\.${def.table} add column if not exists (\\w+)`, 'g'))].map(m => m[1]));
+  const missing = def.fields.filter(f => !new RegExp(`\\b${f.column}\\b`).test(table) && !added.includes(f.column)).map(f => f.column);
+  check(missing.length === 0, `${resource}: every mapped column exists in ${def.table}`, missing);
 }
 const callCheck = readFileSync('supabase/migrations/20270115000200_crocodial_sync.sql', 'utf8').match(/call_type in \(([^)]*)\)/)?.[1] ?? '';
 check(CROCODIAL_CALL_TYPES.every(t => callCheck.includes(`'${t}'`)) && callCheck.split(',').length === CROCODIAL_CALL_TYPES.length, 'the call types are the ones the table allows');
