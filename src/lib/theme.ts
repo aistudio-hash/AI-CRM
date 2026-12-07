@@ -11,7 +11,7 @@ import { flushSync } from 'react-dom';
  * so one person's choice never changes another's on a shared computer, and the last choice made here (`amuwa_theme_mode`) is used
  * before anyone is signed in (the sign-in screen, the first paint). Nothing is stored on the server.
  */
-export type ThemeId = 'light' | 'classic' | 'forest' | 'royal' | 'dark' | 'midnight' | 'charcoal' | 'plum';
+export type ThemeId = 'light' | 'classic' | 'forest' | 'royal' | 'blush' | 'dark' | 'midnight' | 'charcoal' | 'plum';
 export type ThemeScheme = 'light' | 'dark';
 
 export interface ThemeInfo {
@@ -31,6 +31,7 @@ export const THEMES: ThemeInfo[] = [
   { id: 'classic', name: 'Classic Navy', scheme: 'light', swatch: ['#F4F6FA', '#0B1836', '#2556F0'], bar: '#0B1836' },
   { id: 'forest', name: 'Forest Green', scheme: 'light', swatch: ['#F5F7F3', '#15291F', '#3C7A4E'], bar: '#15291F' },
   { id: 'royal', name: 'Royal Purple', scheme: 'light', lightNav: true, swatch: ['#F7F5FC', '#FBFAFF', '#7C3AED'], bar: '#FBFAFF' },
+  { id: 'blush', name: 'Blush Pink', scheme: 'light', lightNav: true, swatch: ['#FCD1DE', '#FFF4F7', '#D9729A'], bar: '#FFF4F7' },
   { id: 'dark', name: 'Premium Blue', scheme: 'dark', swatch: ['#0B1220', '#101B30', '#2563EB'], bar: '#101B30' },
   { id: 'midnight', name: 'Midnight Green', scheme: 'dark', swatch: ['#0B120E', '#0E1A12', '#2F8F55'], bar: '#0E1A12' },
   { id: 'charcoal', name: 'Charcoal Orange', scheme: 'dark', swatch: ['#111111', '#161616', '#FF8237'], bar: '#161616' },

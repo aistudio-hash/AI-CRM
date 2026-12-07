@@ -86,6 +86,18 @@ const THEMES = {
     ink: { 500: '#7C3AED', 600: '#6D28D9', 700: '#5B21B6' },
     nav: { active: '#EDE9FE', hover: '#F5F3FF', count: '#DDD6FE', line: '#E6E1F2', text: '#1C1926', brand: '#7C3AED' }
   },
+  // Blush Pink: baby pink page and active entry, light blush sidebar, dusty rose buttons (a deeper dusty rose, so white text on them reads),
+  // the pinks of the palette (rose pink to raspberry) as the second colour
+  blush: {
+    slate: { 50: '#FCD1DE', 100: '#FDEBF1', 200: '#F6D7E1', 300: '#EBC1CF', 400: '#A8939B', 500: '#7A6570', 600: '#5F4E56', 700: '#47393F', 800: '#33282D', 900: '#24191E', 950: '#170F13' },
+    blue: { 50: '#FDF1F5', 100: '#FBE3EB', 200: '#F8CCDA', 300: '#F4B2C6', 400: '#F196B4', 500: '#D9729A', 600: '#B84A70', 700: '#A03F62', 800: '#833552', 900: '#6A2C44', 950: '#41172A' },
+    navy: { 50: '#FFFFFF', 100: '#24191E', 200: '#5A4750', 300: '#7A6570', 400: '#A08A93', 500: '#C2ADB5', 600: '#E6C9D3', 700: '#F6D7E1', 800: '#33282D', 900: '#FFF4F7', 950: '#24191E' },
+    cyan: { 50: '#FFF1F6', 100: '#FDE2EC', 200: '#FCC1D5', 300: '#FBB3CB', 400: '#F77DAB', 500: '#F7669D', 600: '#E3407C', 700: '#D62B6B', 800: '#A9225A', 900: '#7F1B45', 950: '#4F0F2A' },
+    accent: '#D9729A',
+    ink: { 500: '#B84A70', 600: '#A84366', 700: '#8E3757' },
+    accentInk: { 500: '#C2336E', 600: '#B02A62', 700: '#951F52' },
+    nav: { active: '#FCD1DE', hover: '#FDE7EE', count: '#F8C0D1', line: '#F6D7E1', text: '#24191E', brand: '#B84A70' }
+  },
   // Premium Blue: deep navy page, dark navy sidebar, blue-grey cards, royal blue buttons, soft blue highlights
   dark: {
     dark: true,
