@@ -122,6 +122,28 @@ not work done that day.
 * Links are http(s) only: the database checks them when they are saved, and the screen checks again before a link becomes clickable. They
   open in a new tab with `rel="noopener noreferrer nofollow"`. Nothing is fetched from them.
 
+## Every kind of work, labelled (AI Studio developer management, Phase 7a; migration 20270415001900)
+
+Since the development stages, code review, tests, QA and blockers (Phases 2 to 6), much of a developer's work is recorded as history entries
+other than progress updates. A daily report now shows them as it shows the progress updates (plan §19; the approval chain is unchanged, D1):
+
+* **Which entries:** the person's own entries of the day on the tasks they pick, of the kinds progress, stage moved, review (a code review
+  submission or decision, a completion request), test result, QA decision, blocker (raised or resolved), handover, reopened and contribution
+  (`private.ai_studio_report_entry_kinds`). Changes to the task (assigned, edited, reassigned, cancelled) and other people's entries are not
+  the person's work and are not shown.
+* **Labelled:** each entry says what it is ("Stage moved · Planning → In development", "Review · In development → Code review", "Test result"),
+  so a review step is never read as finished code. A progress update reads as before ("In progress · 60%").
+* **Counted:** the summary adds the work updates by kind ("Work updates: 2 progress updates · 1 stage move · 1 test result"); the total
+  "Work updates" counts them all.
+* **Submitted:** the report references exactly the entries shown, and the "your tasks were updated" check compares the same list. A report
+  submitted before the migration keeps the progress entries it referenced.
+
+Changed functions (each a copy of its latest definition with only the marked lines changed): `private.ai_studio_report_work`,
+`private.ai_studio_work_summary` (`byKind` added), `public.ai_studio_daily_report_options`, `public.ai_studio_daily_report_save`. Before the
+migration the API answers as before and the screen shows every entry as a progress update. Tests: `supabase/tests/ai_studio_report_activity_test.sql`,
+`ai_studio_report_activity.test.ts`, `ui_ai_studio_report_activity.test.mjs`, the "AI Studio Phase 7a" block of `api_integration.test.ts`.
+Still to come (plan §19): the work a person recorded on other people's tasks (reviews, QA), ticket work, and summaries for a period.
+
 ## API (`/api/v1/ai-studio/...`)
 
 | Method and path | Body / query | Function |

@@ -6782,7 +6782,13 @@ export interface AiStudioReportHistoryEntry {
   createdAt: string;
 }
 /** 20270219000100: one history entry of a task, as a report shows it (read from the task's history, never copied). */
-export interface AiStudioReportWorkEntry { id: string; at: string; status: AiStudioTaskStatus; progress: number; note: string | null }
+export interface AiStudioReportWorkEntry {
+  id: string; at: string; status: AiStudioTaskStatus; progress: number; note: string | null;
+  /** 20270415001900: what kind of work the entry is, and the stages of a move (absent before the migration: a progress update) */
+  kind?: AiStudioTaskUpdateKindForReport; stageFrom?: string | null; stageTo?: string | null;
+}
+/** 20270415001900: the kinds of history entry a daily report shows (private.ai_studio_report_entry_kinds) */
+export type AiStudioTaskUpdateKindForReport = 'PROGRESS' | 'STAGE' | 'REVIEW' | 'TEST' | 'QA' | 'BLOCKER' | 'HANDOVER' | 'REOPENED' | 'CONTRIBUTION';
 /** One task of a consolidated report: the day's entries and the state the day ended with. */
 export interface AiStudioReportWorkTask {
   taskId: string;
@@ -6807,7 +6813,11 @@ export interface AiStudioReportWorkTask {
   currentStatus: AiStudioTaskStatus;
   currentProgress: number;
 }
-export interface AiStudioReportWorkSummary { projects: number; tasks: number; completed: number; inProgress: number; onHold: number; crossTeam: number; updates: number; links: number; withoutUpdate: number }
+export interface AiStudioReportWorkSummary {
+  projects: number; tasks: number; completed: number; inProgress: number; onHold: number; crossTeam: number; updates: number; links: number; withoutUpdate: number;
+  /** 20270415001900: the work updates by kind (absent before the migration) */
+  byKind?: Partial<Record<AiStudioTaskUpdateKindForReport, number>>;
+}
 export interface AiStudioDailyReportOptions {
   date: string;
   existingReportId: string | null;

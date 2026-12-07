@@ -17585,6 +17585,33 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---------------------------------------------------------------------------
+// AI Studio Phase 7a (migration 20270415001900): the daily report shows every kind of work the person recorded, each with its kind
+// ---------------------------------------------------------------------------
+{
+  const crmId = (await db.query(`select id from public.ai_studio_projects where name = 'AI CRM'`)).rows[0].id as string;
+  const m1 = (await db.query(`select id from public.profiles where email = 'ai.m1@amuwa.com'`)).rows[0].id as string;
+  let r = await api('ail1', 'POST', '/ai-studio/tasks', { projectId: crmId, assigneeId: m1, title: 'Phase 7a report task', taskType: 'FEATURE', dueDate: '2099-08-03',
+    clientRequestId: 'api-7a-task-000001' });
+  check(r.status === 201, 'AI Studio report activity API: a feature for the member', r);
+  const t7a = r.json.data.id as string;
+  for (const stage of ['PLANNING', 'IN_DEVELOPMENT']) {
+    r = await api('aim1', 'POST', `/ai-studio/tasks/${t7a}/move`, { stage });
+    check(r.status === 200, `AI Studio report activity API: the member moves it to ${stage}`, r);
+  }
+  const today = (await api('aim1', 'GET', '/ai-studio/reports/context')).json.data.today as string;
+  r = await api('aim1', 'GET', `/ai-studio/daily-reports/options?date=${today}`);
+  check(r.status === 200 && r.json.data.tasks.find((t: { id: string }) => t.id === t7a)?.updatesOnDate === 2,
+    'AI Studio report activity API: the two moves are counted as work of the day (the lead\'s assignment is not)', r);
+  r = await api('aim1', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7a] });
+  const entries = r.json.data?.work?.[0]?.entries as { kind: string; stageFrom: string; stageTo: string }[] | undefined;
+  check(r.status === 200 && entries?.length === 2 && entries.every(e => e.kind === 'STAGE') && entries[1].stageFrom === 'PLANNING' && entries[1].stageTo === 'IN_DEVELOPMENT'
+    && r.json.data.summary.byKind?.STAGE === 2 && r.json.data.updateIds.length === 2,
+    'AI Studio report activity API: the preview lists them with their kind and stages, counted by kind', r);
+  r = await api('aim2', 'POST', '/ai-studio/daily-reports/preview', { reportDate: today, taskIds: [t7a] });
+  check(r.status === 422, 'AI Studio report activity API: another member cannot pull this task into their report', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
