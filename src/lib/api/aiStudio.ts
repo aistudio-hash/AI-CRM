@@ -1,5 +1,5 @@
 import type { AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
-  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind } from '../../../shared/contracts';
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioAttentionKind, AiStudioProjectView, AiStudioPersonView } from '../../../shared/contracts';
 import type { AiStudioScorecardDraftInput, AiStudioPerformanceAnswerInput } from '../../../shared/validation';
 import type {
   AiStudioTaskDeleteResult, AiStudioAssignees, AiStudioTaskCreated, AiStudioTaskTicket, AiStudioProjectDetailsSaved, AiStudioTypeRule, AiStudioBlocker, AiStudioChecklistItem, AiStudioTaskPersonChange, AiStudioTaskNoteSaved, AiStudioTaskLinked,
@@ -193,6 +193,9 @@ export const aiStudioApi = {
   commandCentre: () => api.get<AiStudioCommandCentre | null>('/ai-studio/command-centre'),
   attention: (kind: AiStudioAttentionKind, offset = 0, limit = 20) =>
     api.get<AiStudioAttentionPage | null>('/ai-studio/command-centre/attention', { kind, offset: String(offset), limit: String(limit) }),
+  // 20270415002700: the command centre's project and person views (null before its migration)
+  projectView: (id: string) => api.get<AiStudioProjectView | null>(`/ai-studio/command-centre/projects/${id}`),
+  personView: (id: string) => api.get<AiStudioPersonView | null>(`/ai-studio/command-centre/people/${id}`),
   // 20270415002500 (D12): My Performance (null before its migration)
   myPerformance: () => api.get<AiStudioMyPerformance | null>('/ai-studio/my-performance'),
   answerPerformance: (id: string, a: AiStudioPerformanceAnswerInput) => api.post<AiStudioPerformanceAnswered>(`/ai-studio/my-performance/${id}/answer`, a),

@@ -9851,4 +9851,28 @@ export type AiStudioAttentionItem =
   | { kind: 'REPORT_RETURNED'; entity: 'report'; id: string; reportDate: string; status: string; since: string; author: string | null }
   | { kind: 'OVER_CAPACITY'; entity: 'person'; id: string; name: string; role: string; from: string; to: string; effortHours: number;
       capacityHours: number; dueInWindow: number; leaveDays: number };
+// Phase 9b (20270415002700, plan §24, D8): the project view and the person view of the command centre (tickets as numbers only)
+interface AiStudioViewTask { id: string; taskKey: string | null; title: string; devStage: string; assignee?: string | null }
+export interface AiStudioProjectView {
+  project: { id: string; name: string; code: string | null; status: string; priority: string | null; description: string | null; businessObjective: string | null;
+             startDate: string | null; deadlineAt: string | null; repositoryLinks: { label?: string; url: string }[]; owner: string | null; lead: string | null };
+  people: { id: string; name: string; role: string }[];
+  tasks: { open: number; completed: number; cancelled: number; overdue: number; blocked: number; waitingOnOthers: number; byStage: Partial<Record<string, number>> };
+  overdue: (AiStudioViewTask & { priority: string; dueDate: string })[];
+  blocked: (AiStudioViewTask & { since: string; category: string })[];
+  milestones: { id: string; title: string; targetDate: string | null; status: string; late: boolean }[];
+  releases: { id: string; version: string; environment: string; status: string; plannedDate: string | null; deployedAt: string | null }[];
+  tickets: { open: number; urgent: number };
+}
+export interface AiStudioPersonView {
+  person: { id: string; name: string; role: string; position: string | null; status: string; lead: string | null };
+  projects: { id: string; name: string; status: string }[];
+  tasks: { open: number; overdue: number; onHold: number; blocked: number; byStage: Partial<Record<string, number>> };
+  openTasks: (AiStudioViewTask & { priority: string; dueDate: string | null; project: string | null; overdue: boolean | null })[];
+  last30Days: { completed: number; codeReviews: number; qaDecisions: number; blockersRaised: number; ticketUpdates: number;
+                dailyReports: { submitted: number; approved: number; returned: number; pending: number }; weeklyReports: number | null };
+  waitingForThem: { codeReviews: number; reportsToReview: number | null };
+  capacity: { open: number; effortHours: number; capacityHours: number; dueInWindow: number; leaveDays: number; load: string; workingDays: number };
+  performance: { id: string; periodStart: string; periodEnd: string; score: number | null; rating: number | null }[];
+}
 export interface AiStudioAttentionPage { kind: AiStudioAttentionKind; total: number; offset: number; items: AiStudioAttentionItem[]; nextOffset: number | null }

@@ -734,4 +734,19 @@ tickets).
 API: `GET /ai-studio/command-centre`, `GET /ai-studio/command-centre/attention?kind&offset&limit`. Before the migration is run the page says
 it is not switched on yet. Tests: `supabase/tests/ai_studio_command_centre_test.sql`, `ai_studio_command_centre.test.ts`,
 `ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9a" block of `api_integration.test.ts`; `e2e/ai-studio.e2e.mjs` expects the
-workspace to open on the command centre. Not built yet (Phase 9b): the project view and the person view of §24.
+workspace to open on the command centre.
+
+**Project and person views (Phase 9b; migration 20270415002700).** From the command centre's *Projects and people* card (any project, any
+Team Lead or Team Member of AI Studio), or from a person in the *Over capacity* list:
+
+* **A project** (`ai_studio_project_view`): status, code, owner, lead, dates, objective, documentation and repository links; its people; open
+  tasks by stage (cancelled ones counted apart), overdue, blocked, waiting on another task; the first 10 overdue and blocked tasks (each opens
+  the task); milestones (a late one marked); the last 5 releases; its tickets as **numbers only** (open, urgent; D8).
+* **A person** (`ai_studio_person_view`, AI Studio only: anyone else is "not found"): role, Team Lead, projects; open tasks by stage, overdue,
+  on hold, blocked, the first 10 open ones; the last 30 days in numbers (tasks completed, code reviews and QA decisions made, blockers raised,
+  ticket progress updates as a **count**, daily reports by status, weekly reports for a Team Lead); what waits for them (code reviews where
+  they are the named reviewer, daily reports to review); capacity for the next two weeks; their last 6 approved performance records.
+  Attendance stays on the Attendance page.
+* The Managing Director (and a Department Head) only; read only. API: `GET /ai-studio/command-centre/projects/:id`,
+  `GET /ai-studio/command-centre/people/:id`. Tests: `supabase/tests/ai_studio_views_test.sql`, the 9b checks of
+  `ai_studio_command_centre.test.ts` and `ui_ai_studio_command_centre.test.mjs`, the "AI Studio Phase 9b" block of `api_integration.test.ts`.

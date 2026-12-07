@@ -547,6 +547,9 @@ export const routes: RouteDef[] = [
   // 20270415002600 (plan §24, D8): the Managing Director's command centre
   { method: 'GET', path: '/ai-studio/command-centre', handler: aiStudio.commandCentre },
   { method: 'GET', path: '/ai-studio/command-centre/attention', handler: aiStudio.attention },
+  // 20270415002700: the project and person views of the command centre
+  { method: 'GET', path: '/ai-studio/command-centre/projects/:id', handler: aiStudio.projectView },
+  { method: 'GET', path: '/ai-studio/command-centre/people/:id', handler: aiStudio.personView },
   { method: 'POST', path: '/ai-studio/daily-reports', handler: aiStudio.createDailyReport },
   { method: 'PATCH', path: '/ai-studio/daily-reports/:id', handler: aiStudio.updateDailyReport },
   // Work reports (Team Member -> Team Lead -> Department Head -> Operations Head); the fixed paths come before /work-reports/:id

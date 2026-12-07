@@ -6,7 +6,7 @@ import type {
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioHrAccess, AiStudioHrPerformance, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry, AiStudioWeeklyReport, AiStudioWeeklyWeek,
   AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview, AiStudioMyPerformance, AiStudioPerformanceAnswered,
-  AiStudioCommandCentre, AiStudioAttentionPage
+  AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView
 } from '../../shared/contracts.js';
 import {
   aiStudioDailyReportOptionsQuerySchema, aiStudioDailyReportPreviewSchema, aiStudioHrPerformanceQuerySchema, aiStudioHrViewerSchema, aiStudioDailyReportSchema, aiStudioAssignLeadSchema, aiStudioProjectAssignSchema, aiStudioReportLeadEditSchema, aiStudioProjectSchema, aiStudioSetLeadSchema, aiStudioReportReviewSchema, aiStudioReportSchema, aiStudioReportsQuerySchema, aiStudioTaskCreateSchema,
@@ -226,6 +226,9 @@ export class AiStudioService {
   // 20270415002600 (plan §24, D8): the Managing Director's command centre (the database refuses everyone else)
   commandCentre(): Promise<AiStudioCommandCentre | null> { return this.repo.commandCentre(); }
   attention(query: unknown): Promise<AiStudioAttentionPage | null> { return this.repo.attention(parse(aiStudioAttentionQuerySchema, query)); }
+  // 20270415002700: its project and person views
+  projectView(id: string): Promise<AiStudioProjectView | null> { return this.repo.projectView(parse(uuidSchema, id)); }
+  personView(id: string): Promise<AiStudioPersonView | null> { return this.repo.personView(parse(uuidSchema, id)); }
   scorecardPreview(query: unknown): Promise<AiStudioScorecardPreview | null> { return this.repo.scorecardPreview(parse(aiStudioScorecardPreviewQuerySchema, query)); }
   createDailyReport(body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(null, parse(aiStudioDailyReportSchema, body)); }
   updateDailyReport(id: string, body: unknown): Promise<AiStudioReportDetail> { return this.repo.saveDailyReport(parse(uuidSchema, id), parse(aiStudioDailyReportSchema, body)); }

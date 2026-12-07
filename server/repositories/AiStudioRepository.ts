@@ -6,7 +6,7 @@ import type { AiStudioHrAccess, AiStudioHrPerformance, AiStudioWeeklyReport, AiS
   AiStudioDailyReportOptions, AiStudioDailyReportPreview, AiStudioDeadlines, AiStudioHome, AiStudioOverview, AiStudioPerson, AiStudioProject, AiStudioReportContext, AiStudioReportDetail,
   AiStudioReportPage, AiStudioTask, AiStudioTaskDetail, AiStudioTaskPage, AiStudioTaskReportEntry,
   AiStudioWorkSummaryPeriod, AiStudioScorecardPolicies, AiStudioScorecardPolicy, AiStudioScorecardPreview,
-  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage
+  AiStudioMyPerformance, AiStudioPerformanceAnswered, AiStudioCommandCentre, AiStudioAttentionPage, AiStudioProjectView, AiStudioPersonView
 } from '../../shared/contracts.js';
 import type { AiStudioDailyReportInput, AiStudioProjectDetailsInput, AiStudioTaskCreateFullInput, AiStudioTaskDetailsInput, AiStudioTaskMoveInput, AiStudioTaskReassignInput, AiStudioTypeRuleInput, AiStudioBlockerRaiseInput, AiStudioBlockerResolveInput, AiStudioChecklistAddInput, AiStudioTaskNoteInput, AiStudioTaskPersonInput,
   AiStudioTaskLinkInput, AiStudioSubtaskCreateInput,
@@ -384,6 +384,17 @@ export class AiStudioRepository {
     const { data, error } = await this.db.rpc('ai_studio_attention', { p_kind: q.kind, p_offset: q.offset, p_limit: q.limit });
     if (error && isMissingFunction(error)) return null;
     return unwrap({ data, error }) as AiStudioAttentionPage;
+  }
+  /** 20270415002700 (9b): a project's view and a person's view; null before that migration is run. */
+  async projectView(id: string): Promise<AiStudioProjectView | null> {
+    const { data, error } = await this.db.rpc('ai_studio_project_view', { p_project: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioProjectView;
+  }
+  async personView(id: string): Promise<AiStudioPersonView | null> {
+    const { data, error } = await this.db.rpc('ai_studio_person_view', { p_person: id });
+    if (error && isMissingFunction(error)) return null;
+    return unwrap({ data, error }) as AiStudioPersonView;
   }
   /** 20270415002200: a work summary for a period; null before that migration is run (the screen says so). */
   async workSummary(q: AiStudioWorkSummaryQuery): Promise<AiStudioWorkSummaryPeriod | null> {
