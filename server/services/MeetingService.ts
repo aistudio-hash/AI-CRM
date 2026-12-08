@@ -149,7 +149,7 @@ export class MeetingService {
   async submitSummary(id: string, body: unknown): Promise<MeetingSummaryView> {
     const i = parse(meetingSummarySubmitSchema, body);
     const view = await this.repo.saveSummary(parse(uuidSchema, id), i.summary, true, i.version, i.changeNote ?? null);
-    // the Managing Director's e-mail and WhatsApp of this summary go out now (best effort; the 5-minute run retries)
+    // the Managing Director's WhatsApp of this summary goes out now (best effort; the 5-minute run retries)
     await mdSummaryMessagesQuietly();
     return view;
   }

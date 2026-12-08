@@ -85,11 +85,11 @@ export class MeetingRepository {
     return this.rpc<MeetingReportList>('mms_reports', { p: filters, p_limit: limit, p_offset: offset });
   }
   report(id: string) { return this.rpc<MeetingSummaryView>('mms_report', { p_meeting: id }); }
-  // the Managing Director's e-mail / WhatsApp of each summary (20270418000100)
+  // the Managing Director's WhatsApp of each summary (20270418000100)
   mdMessageSettings() { return this.rpc<MeetingSummaryMdSettings>('mms_md_settings', {}); }
   setMdMessageSettings(i: MeetingSummaryMdSettingsInput) {
     return this.rpc<MeetingSummaryMdSettings>('mms_md_set_settings', {
-      p_email_enabled: i.emailEnabled, p_whatsapp_enabled: i.whatsappEnabled, p_template_name: i.templateName || null,
+      p_whatsapp_enabled: i.whatsappEnabled, p_template_name: i.templateName || null,
       p_template_language: i.templateLanguage, p_template_approved: i.templateApproved
     });
   }

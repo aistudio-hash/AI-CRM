@@ -1,25 +1,23 @@
 -- =============================================================================
--- The Managing Director gets each meeting summary by e-mail and WhatsApp, as well as in the bell.
+-- The Managing Director gets each meeting summary by WhatsApp, as well as in the bell.
 --
 -- Until now a submitted or amended summary reached the Managing Director (every active SUPER_ADMIN) only as an in-app notification
--- (mms_save: MEETING_SUMMARY_SUBMITTED / _REVISED) and a push where they allowed it. This adds, for every submission and every amendment:
---   * one e-mail with the whole summary (from the revision's snapshot: what was submitted, not what changed later), and
---   * one WhatsApp message (a short notice through Wabastore, with an approved template) to the mobile number on their CRM profile.
+-- (mms_save: MEETING_SUMMARY_SUBMITTED / _REVISED) and a push where they allowed it. This adds, for every submission and every amendment,
+-- one WhatsApp message (a short notice through Wabastore, with an approved template) to the mobile number on their CRM profile.
+-- (No e-mail: the owner asked for WhatsApp only.)
 --
 -- How (the same outbox as the lead welcome WhatsApp, 20270104000200):
---   * a trigger on meeting_summary_revisions queues one row per Managing Director and channel (never to the person who wrote it);
---     mms_save is not changed;
+--   * a trigger on meeting_summary_revisions queues one row per Managing Director (never to the person who wrote it); mms_save is not changed;
 --   * the server claims due rows (mms_md_claim, service role only), sends, and records the answer (mms_md_finish); a retry waits 10, then
---     30 minutes, and a third failure is final; an attempt whose answer was never recorded is not repeated for WhatsApp (it may have gone);
---   * settings (Managing Director only): e-mail on/off, WhatsApp on/off, the template's name and language, "the template is approved".
---     WhatsApp waits (stays queued) until the template is approved; nothing is lost while it waits.
+--     30 minutes, and a third failure is final; a live attempt whose answer was never recorded is not repeated (it may have gone);
+--   * settings (Managing Director only): WhatsApp on/off, the template's name and language, "the template is approved".
+--     Messages wait (stay queued) until the template is approved; nothing is lost while it waits.
 --
 -- Additive and safe to run twice. New tables only; no existing table, column or function is changed.
 -- =============================================================================
 
 create table if not exists public.meeting_summary_md_settings (
   id boolean primary key default true check (id),
-  email_enabled boolean not null default true,
   whatsapp_enabled boolean not null default true,
   template_name text check (template_name is null or template_name ~ '^[a-z0-9_]{1,100}$'),
   template_language text not null default 'en' check (template_language ~ '^[a-z]{2}(_[A-Z]{2})?$'),
@@ -37,7 +35,7 @@ create table if not exists public.meeting_summary_md_dispatches (
   summary_id uuid not null references public.meeting_summaries (id) on delete cascade,
   meeting_id uuid not null references public.meetings (id) on delete cascade,
   recipient_id uuid not null references public.profiles (id) on delete cascade,
-  channel text not null check (channel in ('EMAIL', 'WHATSAPP')),
+  channel text not null default 'WHATSAPP' check (channel = 'WHATSAPP'),
   -- one message per revision, Managing Director and channel, ever
   dedupe_key text not null unique,
   status text not null default 'PENDING' check (status in ('PENDING', 'PROCESSING', 'DRY_RUN', 'SENT', 'RETRY', 'FAILED', 'SKIPPED')),
@@ -59,14 +57,13 @@ alter table public.meeting_summary_md_dispatches enable row level security;
 revoke all on public.meeting_summary_md_dispatches from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
--- Queue: one e-mail and one WhatsApp per Managing Director for each submitted / amended revision
+-- Queue: one WhatsApp per Managing Director for each submitted / amended revision
 -- ---------------------------------------------------------------------------
 create or replace function private.tg_mms_md_enqueue()
 returns trigger language plpgsql security definer set search_path = '' as $$
 declare
   s public.meeting_summaries;
   r record;
-  c text;
 begin
   select * into s from public.meeting_summaries where id = new.summary_id;
   if s.id is null then
@@ -74,11 +71,9 @@ begin
   end if;
   for r in select p.id from public.profiles p
             where p.role = 'SUPER_ADMIN' and p.status = 'ACTIVE' and p.id is distinct from new.actor_id loop
-    foreach c in array array['EMAIL', 'WHATSAPP'] loop
-      insert into public.meeting_summary_md_dispatches (revision_id, summary_id, meeting_id, recipient_id, channel, dedupe_key)
-      values (new.id, s.id, s.meeting_id, r.id, c, 'MMSMD|' || new.id || '|' || r.id || '|' || c)
-      on conflict (dedupe_key) do nothing;
-    end loop;
+    insert into public.meeting_summary_md_dispatches (revision_id, summary_id, meeting_id, recipient_id, channel, dedupe_key)
+    values (new.id, s.id, s.meeting_id, r.id, 'WHATSAPP', 'MMSMD|' || new.id || '|' || r.id || '|WHATSAPP')
+    on conflict (dedupe_key) do nothing;
   end loop;
   return new;
 end $$;
@@ -110,11 +105,10 @@ begin
   end if;
   select * into st from public.meeting_summary_md_settings where id;
 
-  -- an attempt whose answer was never recorded (the server stopped): an e-mail is tried again (the e-mail log refuses a duplicate with the
-  -- same key); a live WhatsApp is not, as it may have been sent
+  -- a live attempt whose answer was never recorded (the server stopped) is not repeated: it may have been sent
   update public.meeting_summary_md_dispatches
-     set status = case when channel = 'WHATSAPP' and p_mode = 'live' then 'FAILED' else 'RETRY' end,
-         detail = case when channel = 'WHATSAPP' and p_mode = 'live'
+     set status = case when p_mode = 'live' then 'FAILED' else 'RETRY' end,
+         detail = case when p_mode = 'live'
                        then 'The result of the last attempt was not recorded (the server stopped). It was not repeated so it is not sent twice.'
                        else detail end,
          locked_until = null, updated_at = v_now
@@ -128,21 +122,18 @@ begin
      for update skip locked
   loop
     select * into p from public.profiles where id = d.recipient_id;
-    v_to := case when d.channel = 'EMAIL' then nullif(btrim(coalesce(p.email, '')), '')
-                 else '+91' || private.mobile10(p.phone) end;
+    v_to := '+91' || private.mobile10(p.phone);
     v_why := case
       when p.id is null or p.status <> 'ACTIVE' or p.role <> 'SUPER_ADMIN' then 'The recipient is no longer an active Managing Director.'
-      when d.channel = 'EMAIL' and not coalesce(st.email_enabled, true) then 'E-mail for meeting summaries is switched off.'
-      when d.channel = 'WHATSAPP' and not coalesce(st.whatsapp_enabled, true) then 'WhatsApp for meeting summaries is switched off.'
-      when v_to is null then case when d.channel = 'EMAIL' then 'The Managing Director''s profile has no e-mail address.'
-                                  else 'The Managing Director''s profile has no valid Indian mobile number.' end
+      when not coalesce(st.whatsapp_enabled, true) then 'WhatsApp for meeting summaries is switched off.'
+      when v_to is null then 'The Managing Director''s profile has no valid Indian mobile number.'
     end;
     if v_why is not null then
       update public.meeting_summary_md_dispatches set status = 'SKIPPED', detail = v_why, locked_until = null, updated_at = v_now where id = d.id;
       continue;
     end if;
     -- WhatsApp waits (stays queued) until the template is approved
-    if d.channel = 'WHATSAPP' and p_mode = 'live' and (not coalesce(st.template_approved, false) or st.template_name is null) then
+    if p_mode = 'live' and (not coalesce(st.template_approved, false) or st.template_name is null) then
       continue;
     end if;
 
@@ -222,9 +213,9 @@ begin
   end if;
   select * into st from public.meeting_summary_md_settings where id;
   return jsonb_build_object(
-    'emailEnabled', coalesce(st.email_enabled, true), 'whatsappEnabled', coalesce(st.whatsapp_enabled, true),
+    'whatsappEnabled', coalesce(st.whatsapp_enabled, true),
     'templateName', st.template_name, 'templateLanguage', coalesce(st.template_language, 'en'), 'templateApproved', coalesce(st.template_approved, false),
-    'email', me.email, 'mobile', private.mobile10(me.phone),
+    'mobile', private.mobile10(me.phone),
     'recent', coalesce((select jsonb_agg(x.j order by x.created_at desc) from (
         select d.created_at, jsonb_build_object('id', d.id, 'channel', d.channel, 'status', d.status, 'detail', d.detail, 'attempts', d.attempts,
                  'createdAt', d.created_at, 'sentAt', d.sent_at, 'meetingTitle', m.title, 'recipient', p.full_name) as j
@@ -236,7 +227,7 @@ end $$;
 revoke all on function public.mms_md_settings() from public, anon;
 grant execute on function public.mms_md_settings() to authenticated;
 
-create or replace function public.mms_md_set_settings(p_email_enabled boolean, p_whatsapp_enabled boolean, p_template_name text,
+create or replace function public.mms_md_set_settings(p_whatsapp_enabled boolean, p_template_name text,
   p_template_language text, p_template_approved boolean)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -259,16 +250,16 @@ begin
   end if;
   insert into public.meeting_summary_md_settings (id) values (true) on conflict (id) do nothing;
   update public.meeting_summary_md_settings
-     set email_enabled = coalesce(p_email_enabled, email_enabled), whatsapp_enabled = coalesce(p_whatsapp_enabled, whatsapp_enabled),
+     set whatsapp_enabled = coalesce(p_whatsapp_enabled, whatsapp_enabled),
          template_name = v_name, template_language = v_lang, template_approved = coalesce(p_template_approved, false),
          updated_by = me.id, updated_at = now()
    where id;
   perform private.write_audit('MEETING_SUMMARY_MD_SETTINGS_SET', 'profile', me.id, null, null, jsonb_build_object(
-    'emailEnabled', p_email_enabled, 'whatsappEnabled', p_whatsapp_enabled, 'templateName', v_name, 'templateLanguage', v_lang,
+    'whatsappEnabled', p_whatsapp_enabled, 'templateName', v_name, 'templateLanguage', v_lang,
     'templateApproved', coalesce(p_template_approved, false)));
   return public.mms_md_settings();
 end $$;
-revoke all on function public.mms_md_set_settings(boolean, boolean, text, text, boolean) from public, anon;
-grant execute on function public.mms_md_set_settings(boolean, boolean, text, text, boolean) to authenticated;
+revoke all on function public.mms_md_set_settings(boolean, text, text, boolean) from public, anon;
+grant execute on function public.mms_md_set_settings(boolean, text, text, boolean) to authenticated;
 
 notify pgrst, 'reload schema';

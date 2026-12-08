@@ -95,7 +95,7 @@ export const meetingsApi = {
   report: (id: string) => api.get<MeetingSummaryView>(`/meetings/reports/${id}`),
   reportActions: (f: MeetingReportFilters & { status?: 'OPEN' | 'OVERDUE' | 'DONE' | 'ALL'; offset?: number; limit?: number }) =>
     api.get<MeetingReportActionList>('/meetings/reports/actions', f),
-  // each summary to the Managing Director by e-mail and WhatsApp (20270418000100)
+  // each summary to the Managing Director by WhatsApp (20270418000100)
   mdMessages: () => api.get<MeetingSummaryMdSettings>('/meetings/summaries/md-messages'),
   saveMdMessages: (b: MeetingSummaryMdSettingsInput) => api.post<MeetingSummaryMdSettings>('/meetings/summaries/md-messages', b)
 };

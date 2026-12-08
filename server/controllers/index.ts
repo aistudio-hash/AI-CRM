@@ -295,7 +295,7 @@ export const meetingsController = {
   summaries: (async ctx => ok(await svc(ctx).meetings.summaries(ctx.req.query))) as Handler,
   myActions: (async ctx => ok(await svc(ctx).meetings.myActions())) as Handler,
   reportsOverview: (async ctx => ok(await svc(ctx).meetings.reportsOverview(ctx.actor, ctx.req.query))) as Handler,
-  // the Managing Director's e-mail / WhatsApp of each summary (20270418000100)
+  // the Managing Director's WhatsApp of each summary (20270418000100)
   summaryMdMessages: (async ctx => ok(await svc(ctx).meetings.mdMessageSettings(ctx.actor))) as Handler,
   summaryMdMessagesSave: (async ctx => ok(await svc(ctx).meetings.setMdMessageSettings(ctx.actor, ctx.req.body))) as Handler,
   reports: (async ctx => ok(await svc(ctx).meetings.reports(ctx.actor, ctx.req.query))) as Handler,

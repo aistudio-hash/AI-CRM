@@ -315,7 +315,7 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'unanswered chat reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminded: 0, skipped: 'FAILED' };
   });
-  // meeting summaries to the Managing Director by e-mail and WhatsApp (20270418000100): what the send after the save did not finish, and
+  // meeting summaries to the Managing Director by WhatsApp (20270418000100): what the send after the save did not finish, and
   // the retries. One database call when nothing is due; never stops the reminders.
   const mdSummaries = await runMdSummaryMessages({ limit: 5, budgetMs: 6_000 }).catch(() => ({ error: 'FAILED' }));
   return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries }));
@@ -376,7 +376,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   // Attendance: the place name of punches that have coordinates and no name yet (one lookup a second, as the free geocoder asks). Never throws.
   // Meetings: reminders (24 h / 1 h before), the Google Calendar sync of every changed meeting, and the e-mails to guests. Idempotent.
   const meetings = await runMeetingsDispatch({ budgetMs: 15_000 }).catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
-  // Meeting summaries to the Managing Director by e-mail and WhatsApp: anything still waiting. Never throws.
+  // Meeting summaries to the Managing Director by WhatsApp: anything still waiting. Never throws.
   const mdSummaries = await runMdSummaryMessages({ budgetMs: 10_000 });
   const attendancePlaces = await resolveAttendancePlaces({ limit: 10, budgetMs: 15_000 });
   // Quotations sent to clients that are past their validity become EXPIRED (20270315000100). Idempotent; never fails the run.

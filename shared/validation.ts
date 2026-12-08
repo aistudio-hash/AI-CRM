@@ -5611,9 +5611,8 @@ export const taskDueDateSchema = z
   .strict();
 export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
 
-// ---- Meeting summaries to the Managing Director by e-mail and WhatsApp (20270418000100) ----
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
 export const meetingSummaryMdSettingsSchema = z.object({
-  emailEnabled: z.boolean(),
   whatsappEnabled: z.boolean(),
   templateName: z.string().trim().max(100).regex(/^[a-z0-9_]*$/, 'The template name has only lower-case letters, digits and underscores, as in Wabastore.').optional().nullable(),
   templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'Enter the template language as in Wabastore, e.g. en or en_US.').default('en'),
