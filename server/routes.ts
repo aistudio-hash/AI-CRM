@@ -104,6 +104,11 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/users/:id/offboard', handler: users.offboard, options: S },
   { method: 'GET', path: '/reassignment-queue', handler: users.reassignmentQueue },
   { method: 'POST', path: '/reassignment-queue/:id/resolve', handler: users.reassignmentResolve, options: S },
+  // Delete CRM Profile (20270418000100): HR (named for Team Members), Department HR (own department) and the Super Admin; the database decides
+  { method: 'GET', path: '/crm-profiles/delete-access', handler: users.crmDeleteAccess },
+  { method: 'GET', path: '/crm-profiles/deleted', handler: users.crmDeletedList },
+  { method: 'GET', path: '/crm-profiles/:id/delete-preview', handler: users.crmDeletePreview },
+  { method: 'POST', path: '/crm-profiles/:id/delete', handler: users.crmDelete, options: S },
   { method: 'POST', path: '/users/:id/verifier-departments', handler: users.setVerifierDepartments, options: S },
   { method: 'POST', path: '/users/:id/department-access', handler: users.setDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/department-access/apply', handler: users.applyDepartmentAccess, options: S },

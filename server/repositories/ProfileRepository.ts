@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role, StaffPlacementResult } from '../../shared/contracts.js';
 import type { StaffPlacementInput } from '../../shared/validation.js';
+import type { CrmDeleteAccess, CrmDeletePreview, CrmDeleteResult, DeletedCrmProfileList, DeletedCrmProfilesQuery } from '../../shared/crmProfileDeletion.js';
 import type { UserListQuery } from '../../shared/validation.js';
 import { compact, likePattern, pageRange, unwrap, unwrapOne } from './base.js';
 
@@ -108,6 +109,23 @@ export class ProfileRepository {
 
   async offboard(id: string, replacementId: string | null, status: string, reason: string | null): Promise<OffboardingResult> {
     return unwrap(await this.db.rpc('offboard_employee', { p_profile: id, p_replacement: replacementId, p_status: status, p_reason: reason })) as OffboardingResult;
+  }
+
+  // Delete CRM Profile (20270418000100): each call is one database function run with the caller's JWT; the database decides who may.
+  async crmDeleteAccess(): Promise<CrmDeleteAccess> {
+    return unwrap(await this.db.rpc('crm_delete_access', {})) as CrmDeleteAccess;
+  }
+
+  async crmDeletePreview(id: string): Promise<CrmDeletePreview> {
+    return unwrap(await this.db.rpc('crm_profile_delete_preview', { p_profile: id })) as CrmDeletePreview;
+  }
+
+  async crmDelete(id: string, reason: string): Promise<CrmDeleteResult> {
+    return unwrap(await this.db.rpc('crm_profile_delete', { p_profile: id, p_reason: reason })) as CrmDeleteResult;
+  }
+
+  async crmDeletedList(filters: DeletedCrmProfilesQuery): Promise<DeletedCrmProfileList> {
+    return unwrap(await this.db.rpc('crm_deleted_profiles_list', { p_filters: filters })) as DeletedCrmProfileList;
   }
 
   async reassignmentQueue(): Promise<ReassignmentItem[]> {

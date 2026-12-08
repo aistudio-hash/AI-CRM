@@ -306,3 +306,12 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
 - **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
   new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
+
+### L-36 A permission that only some roles hold can be undone by an older, wider action (verified, `delete_crm_profile_test.sql`)
+
+- **What:** Delete CRM (`20270418000100`) is for the Super Admin and authorised HR only, and it closes the account with the existing status
+  `REVOKED`. The existing status change (`set_user_status`, the "Restore" in Team Members & Access) is open to a person's managers, so a
+  Department Head could have restored a profile HR had just deleted: the new rule would have been one click deep.
+- **Rule:** when a new, narrower permission reuses an existing state, look for every action that can leave that state and give it the same
+  rule (here a `before update of status` trigger on `profiles` that only the deleting authority passes; sessions without a signed-in person,
+  such as the SQL editor, are not blocked). Test the reverse action by a role that may do the forward one elsewhere.
