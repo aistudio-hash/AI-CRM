@@ -337,8 +337,10 @@ try {
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1);
     check(window_last(await page.evaluate(() => window.__gstQueries)).from === '2026-11-05', 'the date range is sent');
     await page.click('button:has-text("Clear filters")');
+    // the date-filtered list also has one row: wait for the cleared list before searching
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 3);
     await page.fill('input[aria-label^="Search by client"]', 'chetan');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1 && document.querySelector('[data-testid="gst-row"]').textContent.includes('Chetan'));
     check((await page.textContent('[data-testid="gst-row"]')).includes('Chetan') && (await page.textContent('[data-testid="gst-row"]')).includes('Not given'), 'the client search, and an invoice without GSTIN says so');
     await page.fill('input[aria-label^="Search by client"]', 'nobody');
     await page.waitForSelector('text=No invoice matches these filters');
