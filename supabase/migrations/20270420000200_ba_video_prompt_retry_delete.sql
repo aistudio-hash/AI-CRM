@@ -1,4 +1,4 @@
--- Business Associate research: saved "Business Journey Video" prompts, part 2 (8 Dec 2026). Builds on 20270418000200_ba_video_prompts.sql (run it first).
+-- Business Associate research: saved "Business Journey Video" prompts, part 2 (8 Dec 2026). Builds on 20270420000100_ba_video_prompts.sql (run it first).
 -- 1. A retried save no longer makes a second version: the browser sends one request key per prompt text, and a save that repeats a key the client
 --    already has returns that saved version instead of inserting (a slow connection, a double click, or a reply lost after the row was written).
 -- 2. The Business Associate the client is assigned to may delete a saved version (the same rule as saving). Safe to run twice.

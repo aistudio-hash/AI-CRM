@@ -1,14 +1,18 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertTriangle, ArrowDownUp, CalendarDays, CheckCircle2, Clock3, Flag, Play, RefreshCw, Trash2, X } from 'lucide-react';
-import { notifyWorkTasksChanged, workTasksApi, type TaskDetailsData, type TaskStatus, type TaskTimelineItem, type TaskUpdateRecord } from '../../lib/workTasks';
+import { AlertTriangle, ArrowDownUp, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, Clock3, Flag, Play, RefreshCw, Trash2, X } from 'lucide-react';
+import { localDateKey, notifyWorkTasksChanged, workTasksApi, type TaskDetailsData, type TaskNode, type TaskStatus, type TaskTimelineItem } from '../../lib/workTasks';
+import { listenToTables } from '../../lib/realtimeShared';
+import { lockScroll } from '../../lib/scrollLock';
 import { notifyWorkUpdatesChanged } from '../../lib/workUpdates';
 import { fmtDate, fmtDateTime, PriorityPill, ProgressBar, STATUS_UI, StatusPill } from './TaskParts';
 import { Avatar } from './PeoplePicker';
 import { FollowUpButton, RequestStatusPill, RequestUpdate, ResponseDetails } from './WorkUpdates';
 import { WorkUpdateForm } from './WorkUpdateForm';
 import { ago } from './taskView';
-import type { TaskDeletePreview } from '../../../shared/contracts';
+import type { TaskActivityEntry, TaskDeletePreview, TaskManagement } from '../../../shared/contracts';
+import { ACTIVITY_LABEL, NoteList, TaskManagePanel } from './TaskManagePanel';
+import { completionUpdate, deadlineState, deadlineText, linkParts, linksIn, ROLE_LABEL, withPrevious, workStartedAt, type DeadlineState, type HistoryEntry } from './teamTaskView';
 import { confirmTaskDeletion, countLine } from '../../lib/taskDeletion';
 import { toast } from '../../lib/feedback/feedbackStore';
 
@@ -41,18 +45,25 @@ const Fact: React.FC<{ label: string; children: React.ReactNode }> = ({ label, c
   </div>
 );
 
+/** Text with the web links in it made openable (http and https only). */
+const Linked: React.FC<{ text: string }> = ({ text }) => (
+  <>{linkParts(text).map((p, i) => p.href
+    ? <a key={i} href={p.href} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 underline underline-offset-2 hover:text-blue-900">{p.text}</a>
+    : <React.Fragment key={i}>{p.text}</React.Fragment>)}</>
+);
+
 const Block: React.FC<{ label: string; text: string | null; tone?: string }> = ({ label, text, tone }) =>
   text ? (
     <div>
       <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</div>
-      <p className={`whitespace-pre-line break-words text-[13px] ${tone ?? 'text-slate-800'}`}>{text}</p>
+      <p className={`whitespace-pre-line break-words text-[13px] ${tone ?? 'text-slate-800'}`}><Linked text={text} /></p>
     </div>
   ) : null;
 
 const statusLabel = (s: string | null | undefined) => (s && s in STATUS_UI ? STATUS_UI[s as TaskStatus].label : '-');
 
 /** One entry of the history: what the employee reported at that time. Nothing here is edited or removed. */
-const UpdateCard: React.FC<{ u: TaskUpdateRecord; latest: boolean }> = ({ u, latest }) => (
+const UpdateCard: React.FC<{ u: HistoryEntry; latest: boolean }> = ({ u, latest }) => (
   <li className={`rounded-xl border p-3.5 ${latest ? 'border-blue-200 bg-blue-50/30' : 'border-slate-200 bg-white'}`} data-testid="update-record">
     <div className="flex flex-wrap items-center gap-2">
       <Avatar name={u.authorName ?? '?'} id={u.authorId ?? undefined} size="sm" />
@@ -65,6 +76,11 @@ const UpdateCard: React.FC<{ u: TaskUpdateRecord; latest: boolean }> = ({ u, lat
         <span className="text-xs font-bold text-slate-800">{u.progress}%</span>
       </span>
     </div>
+    <p className="mt-2 text-[11px] text-slate-600" data-testid="update-change">
+      Status: <strong>{statusLabel(u.previousStatus)}</strong> → <strong>{statusLabel(u.status)}</strong>
+      <span className="mx-1.5 text-slate-300" aria-hidden="true">|</span>
+      Progress: <strong>{u.previousProgress}%</strong> → <strong>{u.progress}%</strong>
+    </p>
     <div className="mt-2.5 grid grid-cols-1 gap-x-6 gap-y-2.5 sm:grid-cols-2">
       <Block label="Work completed" text={u.workCompleted} />
       <Block label="Remaining work" text={u.remainingWork} />
@@ -79,7 +95,7 @@ const UpdateCard: React.FC<{ u: TaskUpdateRecord; latest: boolean }> = ({ u, lat
 interface TimelineRow { key: string; label: string; at: string; actor: string | null; detail: string | null; tone: string }
 
 /** The activity timeline, from what the database reports: creation, assignment, each update (and the status change it made), requests and answers. */
-export function timelineRows(items: TaskTimelineItem[]): TimelineRow[] {
+export function timelineRows(items: TaskTimelineItem[], activity: TaskActivityEntry[] = []): TimelineRow[] {
   const rows: TimelineRow[] = [];
   items.forEach((e, i) => {
     const key = `${i}-${e.kind}`;
@@ -96,8 +112,38 @@ export function timelineRows(items: TaskTimelineItem[]): TimelineRow[] {
     else if (e.kind === 'WORK_UPDATE_FOLLOW_UP') rows.push({ key, label: 'Reminder sent', at: e.at, actor: e.actorName, detail: e.note, tone: 'bg-violet-300' });
     else if (e.kind === 'WORK_UPDATE_RESPONDED') rows.push({ key, label: 'Update request answered', at: e.at, actor: e.actorName, detail: e.note, tone: 'bg-emerald-400' });
   });
-  return rows;
+  // what the person who delegated the task did: comments, feedback, change requests, a reopening, a new due date
+  for (const a of activity) {
+    const d = a.data as Record<string, unknown>;
+    const detail = a.kind === 'REOPENED' ? `${statusLabel(String(d.fromStatus ?? ''))} (${String(d.fromProgress ?? '')}%) → ${statusLabel(String(d.toStatus ?? ''))} (${String(d.toProgress ?? '')}%)${a.note ? ` · ${a.note}` : ''}`
+      : a.kind === 'DUE_DATE_CHANGED' ? `${fmtDate((d.from as string | null) ?? null)} → ${fmtDate((d.to as string | null) ?? null)}${a.note ? ` · ${a.note}` : ''}`
+      : a.note;
+    rows.push({ key: `act-${a.id}`, label: ACTIVITY_LABEL[a.kind], at: a.at, actor: a.actorName, detail, tone: a.kind === 'REOPENED' ? 'bg-rose-500' : a.kind === 'CHANGES_REQUESTED' ? 'bg-amber-500' : 'bg-sky-500' });
+  }
+  return activity.length ? rows.map((r, i) => ({ r, i })).sort((a, b) => a.r.at.localeCompare(b.r.at) || a.i - b.i).map(x => x.r) : rows;
 }
+
+const DEADLINE_TONE: Record<DeadlineState['kind'], string> = {
+  NO_DATE: 'text-slate-500', ON_TRACK: 'text-emerald-700', OVERDUE: 'font-semibold text-rose-700', COMPLETED_ON_TIME: 'text-emerald-700', COMPLETED_LATE: 'font-semibold text-amber-800'
+};
+
+/** The delegation chain below the opened task. Each person can be opened to see their own work and updates. */
+const ChainRow: React.FC<{ node: TaskNode; depth: number; current: string; onOpen: (id: string) => void }> = ({ node, depth, current, onOpen }) => (
+  <li style={{ paddingLeft: depth ? 14 : 0 }}>
+    <button type="button" onClick={() => onOpen(node.id)} disabled={node.id === current} data-testid="chain-node"
+      className="flex w-full items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-left text-xs hover:bg-slate-50 disabled:border-blue-200 disabled:bg-blue-50/40">
+      <Avatar name={node.assignee.name} id={node.assignee.id} size="sm" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold text-slate-900">{node.assignee.name}</span>
+        <span className="block truncate text-[11px] text-slate-500">{ROLE_LABEL[node.assignee.role] ?? node.assignee.role}{node.team ? ` · ${node.team}` : ''}</span>
+      </span>
+      <StatusPill status={node.status} />
+      <span className="w-9 text-right font-bold text-slate-800">{node.progress}%</span>
+      {node.id !== current && <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />}
+    </button>
+    {(node.children ?? []).length > 0 && <ul className="mt-1.5 space-y-1.5">{(node.children ?? []).map(c => <ChainRow key={c.id} node={c} depth={depth + 1} current={current} onOpen={onOpen} />)}</ul>}
+  </li>
+);
 
 const goTo = (id: string) => requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
 
@@ -106,8 +152,13 @@ const goTo = (id: string) => requestAnimationFrame(() => document.getElementById
  * work update history, the update requests and the activity timeline, and the actions this person may take. Everything comes from one database call that only
  * answers for people who may already read the task, and says what the signed-in person may do (update it, ask for an update, answer a request).
  */
-export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChanged?: () => void }> = ({ taskId, onClose, onChanged }) => {
+export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChanged?: () => void }> = ({ taskId: openedId, onClose, onChanged }) => {
+  // a person in the delegation chain can be opened from inside the panel; "Back" returns to the task that was opened from the list
+  const [taskId, setTaskId] = useState(openedId);
+  useEffect(() => setTaskId(openedId), [openedId]);
   const [data, setData] = useState<TaskDetailsData | null>(null);
+  const [mgmt, setMgmt] = useState<TaskManagement | null>(null);
+  const [chain, setChain] = useState<TaskNode | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [form, setForm] = useState<FormStatus | null>(null);
@@ -121,31 +172,48 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
 
   const load = useCallback(async () => {
     try {
-      // the Delete check never holds up the task itself: the details show at once, the button follows when the server answers
+      // the Delete check, the management panel and the chain never hold up the task itself: the details show at once, they follow when the server answers
       void workTasksApi.deletePreview(taskId).then(setDeletion);
-      setData(await workTasksApi.details(taskId));
+      void workTasksApi.management(taskId).then(setMgmt);
+      const d = await workTasksApi.details(taskId);
+      setData(d);
       setError(null);
+      // a Team Member has nobody below them: the chain is asked for only when the assignee can have people under them
+      if (d.task.assignee?.role === 'TEAM_MEMBER') setChain(null);
+      else void workTasksApi.hierarchy(taskId).then(setChain, () => setChain(null));
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load the task.');
     }
   }, [taskId]);
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => { setData(null); setMgmt(null); setChain(null); setForm(null); setRespondId(null); setNotice(null); void load(); }, [load]);
+  // the employee's update, a reopening or a new date made by anyone shows up here without a reload (the tables the task lists already listen to);
+  // bursts make one reload, and the form being typed in is never reset by it
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(() => void load(), 300); };
+    const stop = listenToTables(['work_tasks', 'work_task_updates'], refresh);
+    return () => { clearTimeout(timer); stop(); };
+  }, [load]);
 
-  // a real overlay: the page behind does not scroll, Escape closes, focus moves in and returns to the card
+  // a real overlay: the page behind does not scroll, Escape closes, focus moves in and returns to the card.
+  // The page lock is the shared, counted one (src/lib/scrollLock.ts), never body.style.overflow written here: the app also locks the page for any full-screen pop-up
+  // (overlayScrollLock.ts), and two holders that each save and restore the value left the page locked after this panel closed. onClose is read through a ref so a
+  // parent that passes a new function on every render does not unlock, relock and move the focus each time.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    panel.current?.focus();
+    const release = lockScroll();
+    panel.current?.focus({ preventScroll: true });
     // Escape inside a confirmation dialog closes only that dialog
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[data-testid="app-dialog-layer"]') && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[data-testid="app-dialog-layer"]') && closeRef.current();
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      opener?.focus?.();
+      release();
+      opener?.focus?.({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   const changed = (message?: string) => {
     if (message) setNotice(message);
@@ -157,13 +225,19 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
   };
 
   const t = data?.task;
-  const updates = useMemo(() => {
-    const list = [...(data?.updates ?? [])]; // newest first from the database
-    return newestFirst ? list : list.reverse();
-  }, [data, newestFirst]);
   const latest = data?.updates[0];
   const expected = data?.updates.find(u => u.expectedCompletion)?.expectedCompletion ?? null;
-  const rows = useMemo(() => timelineRows(data?.timeline ?? []), [data]);
+  const rows = useMemo(() => timelineRows(data?.timeline ?? [], mgmt?.activity ?? []), [data, mgmt]);
+  const today = localDateKey();
+  const history = useMemo(() => withPrevious(data?.updates ?? []), [data]);
+  const startedAt = useMemo(() => workStartedAt(data?.updates ?? []), [data]);
+  const updates = useMemo(() => {
+    const list = [...history]; // oldest first, each with the status and progress it replaced
+    return newestFirst ? list.reverse() : list;
+  }, [history, newestFirst]);
+  const final = data && data.task ? completionUpdate(data.updates, data.task.status) : null;
+  const deadline = t ? deadlineState(t, today) : null;
+  const notes = (mgmt?.activity ?? []).filter(a => a.kind === 'COMMENT' || a.kind === 'FEEDBACK' || a.kind === 'CHANGES_REQUESTED');
   const respondable = data?.requests.find(r => r.status === 'PENDING' && r.canRespond) ?? null;
   const pending = data?.requests.find(r => r.status === 'PENDING') ?? null;
 
@@ -199,14 +273,15 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
   const openForm = (s: FormStatus) => { setForm(s); setNotice(null); goTo('ws-updates'); };
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex md:items-center md:justify-center" role="presentation">
+    <div className="fixed inset-0 z-[60] flex h-[100dvh] md:items-center md:justify-center" role="presentation">
       <div className="absolute inset-0 bg-slate-900/50" onClick={onClose} aria-hidden="true" />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={t?.title ?? 'Task'} tabIndex={-1} data-testid="task-workspace"
-        className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 outline-none md:h-[92vh] md:w-[94vw] md:max-w-[1500px] md:rounded-2xl md:shadow-2xl">
+        className="relative flex h-full max-h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-slate-50 outline-none md:h-[92dvh] md:w-[94vw] md:max-w-[1500px] md:rounded-2xl md:shadow-2xl">
         {/* ---------------- header ---------------- */}
         <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
+              {taskId !== openedId && <button type="button" className="mb-1.5 inline-flex items-center gap-1 text-xs font-bold text-blue-700 hover:underline" onClick={() => setTaskId(openedId)} data-testid="chain-back"><ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to the task you opened</button>}
               <div className="flex flex-wrap items-center gap-2">
                 {t && <span className="rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-600" title={t.id}>ID {t.id.slice(0, 8).toUpperCase()}</span>}
                 {t && <StatusPill status={t.status} />}
@@ -241,7 +316,7 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
         </header>
 
         {/* ---------------- body ---------------- */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6" data-testid="workspace-body">
+        <div className="min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [-webkit-overflow-scrolling:touch] [overflow-wrap:anywhere] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]" data-testid="workspace-body">
           {error && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
               <span>{error}</span>
@@ -260,12 +335,15 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
                   {t.assignmentNote && <div className="mt-3"><Block label="Instructions" text={t.assignmentNote} /></div>}
                   <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3.5 border-t border-slate-100 pt-4 md:grid-cols-3">
                     <Fact label="Assigned to">{t.assignee ? <>{t.assignee.name}{t.assignee.designation ? <span className="block text-[11px] text-slate-500">{t.assignee.designation}</span> : null}</> : '-'}</Fact>
+                    <Fact label="Level">{t.assignee ? (ROLE_LABEL[chain?.assignee.role ?? ''] ?? ROLE_LABEL[t.assignee.role] ?? t.assignee.role) : '-'}</Fact>
                     <Fact label="Assigned by">{t.assignedBy ? <>{t.assignedBy.name}{t.assignedBy.designation ? <span className="block text-[11px] text-slate-500">{t.assignedBy.designation}</span> : null}</> : '-'}</Fact>
                     <Fact label="Department">{[t.assignee?.department, t.assignee?.team].filter(Boolean).join(' · ') || '-'}</Fact>
                     <Fact label="Related customer">{t.customer ? <>{t.customer.name} <span className="font-mono text-[11px] text-slate-400">{t.customer.code}</span></> : '-'}</Fact>
                     <Fact label="Created">{fmtDate(t.createdAt)}</Fact>
                     <Fact label="Assigned">{fmtDate(data.timeline.find(e => e.kind === 'TASK_ASSIGNED')?.at ?? t.createdAt)}</Fact>
+                    <Fact label="Work started">{startedAt ? fmtDate(startedAt) : 'Not started yet'}</Fact>
                     <Fact label="Due date"><span className={t.overdue ? 'font-semibold text-rose-700' : ''}>{fmtDate(t.dueDate)}</span></Fact>
+                    <Fact label="Completed">{t.completedAt ? fmtDateTime(t.completedAt) : '-'}</Fact>
                     <Fact label="Progress">{t.progress}%</Fact>
                     <Fact label="Latest update">{t.lastUpdateAt ? fmtDateTime(t.lastUpdateAt) : 'No update yet'}</Fact>
                   </dl>
@@ -281,10 +359,48 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
                     <Fact label="Last progress update">{latest ? <>{fmtDateTime(latest.at)}<span className="block text-[11px] text-slate-500">{ago(latest.at)}</span></> : 'None yet'}</Fact>
                     <Fact label="Expected completion">{expected ? fmtDate(expected) : 'Not given'}</Fact>
                     <Fact label="Updates submitted">{data.updates.length}</Fact>
+                    <Fact label="Deadline">{deadline && <span className={DEADLINE_TONE[deadline.kind]} data-testid="deadline-state">{deadlineText(deadline)}</span>}</Fact>
+                    <Fact label="Remaining work">{t.status === 'COMPLETED' ? 'None: the task is completed' : latest?.remainingWork ? <Linked text={latest.remainingWork} /> : <span className="text-slate-500">Not reported</span>}</Fact>
                   </dl>
                   {t.blocked && latest?.blockers && <p className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900"><strong>Blocked:</strong> {latest.blockers}</p>}
                   {data.updates.length === 0 && <p className="mt-3 text-xs text-slate-500">No update has been submitted, so progress is still {t.progress}%.</p>}
                 </Section>
+
+                {final && (
+                  <Section id="ws-completion" title="Completion details" hint="From the employee's final update.">
+                    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 md:grid-cols-4" data-testid="completion-details">
+                      <Fact label="Completed on">{fmtDateTime(t.completedAt ?? final.at)}</Fact>
+                      <Fact label="Completed by">{final.authorName ?? t.assignee?.name ?? '-'}</Fact>
+                      <Fact label="Final progress">{final.progress}%</Fact>
+                      <Fact label="Result">{deadline ? <span className={DEADLINE_TONE[deadline.kind]}>{deadlineText(deadline)}</span> : '-'}</Fact>
+                    </dl>
+                    <div className="mt-3.5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-3.5 sm:grid-cols-2">
+                      <Block label="Work completed" text={final.workCompleted ?? final.note} />
+                      <Block label="Final remarks" text={final.nextSteps} />
+                      <Block label="Remaining work" text={final.remainingWork} />
+                      <Block label="Issues faced" text={final.blockers} tone="text-rose-700" />
+                    </div>
+                    <div className="mt-3.5 border-t border-slate-100 pt-3.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Deliverables</div>
+                      {linksIn(final.workCompleted, final.remainingWork, final.nextSteps, final.blockers, final.note).length
+                        ? <ul className="mt-1 space-y-0.5 text-[13px]">{linksIn(final.workCompleted, final.remainingWork, final.nextSteps, final.blockers, final.note).map(h => (
+                            <li key={h} className="break-all"><a href={h} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 underline underline-offset-2">{h}</a></li>))}</ul>
+                        : <p className="text-xs text-slate-500">No link was given. Files cannot be attached to an update; the employee can paste a link in the update.</p>}
+                    </div>
+                    {mgmt && mgmt.reports.length > 0 && (
+                      <p className="mt-3.5 border-t border-slate-100 pt-3.5 text-xs text-slate-600" data-testid="completion-approval">
+                        Approval of the daily reports on this task: {(['APPROVED', 'PENDING', 'RETURNED'] as const).map(k => [k, mgmt.reports.filter(r => r.status === k).length] as const).filter(([, n]) => n > 0)
+                          .map(([k, n]) => `${n} ${k === 'APPROVED' ? 'approved' : k === 'PENDING' ? 'waiting for approval' : 'returned for correction'}`).join(', ')}.
+                      </p>
+                    )}
+                  </Section>
+                )}
+
+                {mgmt?.canDirect && (
+                  <Section id="ws-manage" title="Manage this task" hint="You gave this task, or you are above the person who did. The employee is told about each action.">
+                    <TaskManagePanel taskId={t.id} mgmt={mgmt} status={t.status} progress={t.progress} dueDate={t.dueDate} today={today} onDone={m => changed(m)} />
+                  </Section>
+                )}
 
                 <Section id="ws-updates" title={`Work updates (${data.updates.length})`} hint="Every update is kept. Earlier ones are never changed."
                   aside={data.updates.length > 1 ? (
@@ -324,9 +440,33 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
                     </ul>
                   )}
                 </Section>
+
+                {notes.length > 0 && (
+                  <Section id="ws-notes" title={`Comments and feedback (${notes.length})`} hint="Written by the person who gave the task. Kept with the task; never edited.">
+                    <NoteList entries={notes} />
+                  </Section>
+                )}
               </div>
 
-              <aside className="min-w-0">
+              <aside className="min-w-0 space-y-5">
+                {chain && (chain.children ?? []).length > 0 && (
+                  <Section title="Who has this task" hint="Open anyone to see their own progress and updates.">
+                    <ul className="space-y-1.5" aria-label="Delegation chain"><ChainRow node={chain} depth={0} current={taskId} onOpen={setTaskId} /></ul>
+                  </Section>
+                )}
+                {mgmt && mgmt.reports.length > 0 && (
+                  <Section title={`Daily report approvals (${mgmt.reports.length})`} hint="Each daily report on this task is approved or returned by the Team Lead.">
+                    <ul className="space-y-2" aria-label="Daily report approvals" data-testid="report-approvals">
+                      {mgmt.reports.map(r => (
+                        <li key={r.id} className="rounded-lg border border-slate-200 bg-white p-2.5 text-xs">
+                          <div className="flex flex-wrap items-center gap-2"><span className="font-semibold text-slate-900">{fmtDate(r.reportDate)}</span><span className="text-slate-600">{r.progress}%</span>
+                            <span className={`ml-auto rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${r.status === 'APPROVED' ? 'bg-emerald-50 text-emerald-700' : r.status === 'RETURNED' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{r.status === 'PENDING' ? 'Waiting' : r.status === 'APPROVED' ? 'Approved' : 'Returned'}</span></div>
+                          {(r.reviewedByName || r.reviewRemarks) && <p className="mt-1 text-slate-500">{r.reviewedByName ? `${r.reviewedByName}${r.reviewedAt ? `, ${fmtDateTime(r.reviewedAt)}` : ''}` : ''}{r.reviewRemarks ? ` · ${r.reviewRemarks}` : ''}</p>}
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                )}
                 <Section title="Activity timeline">
                   <ol className="space-y-3.5 border-l-2 border-slate-100 pl-4" aria-label="Activity timeline">
                     {rows.map(e => (

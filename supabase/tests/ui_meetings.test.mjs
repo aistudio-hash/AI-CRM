@@ -160,6 +160,24 @@ try {
   check(await page.getByRole('button', { name: /Reschedule/ }).isVisible() && await page.getByRole('button', { name: /Cancel/ }).first().isVisible(), 'the host can reschedule or cancel');
   await page.keyboard.press('Escape');
 
+  // a meeting with the Managing Director: booked on the Managing Director's time, but the employee who asked for it is shown as its host (20270416000100)
+  state.meetings.push(meeting({ id: 'dddddddd-0000-4000-8000-000000000009', title: 'Crocodial and sales', kind: 'CEO_MEETING', kindLabel: 'Meeting with the Managing Director',
+    hostId: CEO.id, hostName: CEO.name, createdBy: COL.id, createdByName: COL.name, createdByDepartment: 'Wabastore', createdByDesignation: 'Team Member',
+    canManage: false, startsAt: at(istDate, '13:00'), endsAt: at(istDate, '13:15'), attendees: [{ id: 'att-1', profileId: COL.id, name: COL.name, email: COL.email, phone: null, role: 'REQUIRED', response: 'ACCEPTED' }] }));
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('crm:meetings-changed')));
+  await page.getByRole('button', { name: /Crocodial and sales/ }).waitFor();
+  check(/Ravi Colleague/.test(await page.getByRole('button', { name: /Crocodial and sales/ }).innerText()), 'the calendar row names the requester, not the Managing Director', await page.getByRole('button', { name: /Crocodial and sales/ }).innerText());
+  await page.getByRole('button', { name: /Crocodial and sales/ }).click();
+  const md = page.getByRole('dialog', { name: 'Crocodial and sales' });
+  await md.waitFor();
+  const mdText = await md.innerText();
+  check(/Host\s*Ravi Colleague · Wabastore · Team Member/.test(mdText) && /With\s*Meera CEO · Managing Director/.test(mdText)
+        && /Meera CEO \(Managing Director\)/.test(mdText) && /Ravi Colleague \(host\)/.test(mdText) && !/Meera CEO \(host\)/.test(mdText),
+    'the details name the requester as host and the Managing Director as "with"', mdText);
+  await page.keyboard.press('Escape');
+  state.meetings.pop();
+  await page.evaluate(() => window.dispatchEvent(new CustomEvent('crm:meetings-changed')));
+
   // 2. a request for the CEO's time: an employee sees no management buttons, the Super Admin (CEO) decides
   state.approvals[0].canDecide = false; state.approvals[0].canManage = false; state.approvals[0].canWithdraw = true;
   await page.getByRole('tab', { name: 'My requests to the Managing Director' }).click();

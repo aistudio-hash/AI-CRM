@@ -4444,7 +4444,7 @@ export interface BaResearchPitch {
   updatedAt: string;
   updatedBy: string | null;
 }
-// ---- BA "Personalized Business Journey Video" prompts (20270418000200): every save is a version; written in the browser from the stored report ----
+// ---- BA "Personalized Business Journey Video" prompts (20270420000100): every save is a version; written in the browser from the stored report ----
 export interface BaVideoPrompt {
   id: string;
   contactId: string;
@@ -7763,6 +7763,8 @@ export interface MeetingSummaryView {
     startsAt: string; endsAt: string; timezone: string;
     department: string | null; departmentId: string | null; division: string | null; team: string | null;
     host: MeetingSummaryPerson | null; organiser: MeetingSummaryPerson | null;
+    /** a meeting with the Managing Director (20270416000100): the Managing Director; the requester is `host` */
+    with?: MeetingSummaryPerson | null;
   };
   attendance: MeetingSummaryAttendee[];
   can: { confirmAttendance: boolean; edit: boolean; submit: boolean; amend: boolean; assignOwner: boolean; clarify: boolean; flag: boolean; reply: boolean; updateActions: boolean };
@@ -9665,6 +9667,9 @@ export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
   leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+  /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
+  temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 
@@ -10004,4 +10009,182 @@ export interface StaffPlacementResult {
   /** Team Members of a former Team Lead moved to the successor (or left waiting for a Team Lead). */
   membersMoved: number;
   pendingReportsMoved: number;
+}
+
+// ---------------------------------------------------------------------------
+// Team Tasks: what the person who delegated a task can do with it (20270416000100)
+// ---------------------------------------------------------------------------
+export const TASK_NOTE_KINDS = ['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'] as const;
+export type TaskNoteKind = (typeof TASK_NOTE_KINDS)[number];
+export interface TaskActivityEntry {
+  id: number;
+  kind: TaskNoteKind | 'REOPENED' | 'DUE_DATE_CHANGED';
+  at: string;
+  actorId: string | null;
+  actorName: string | null;
+  note: string | null;
+  /** REOPENED: fromStatus, fromProgress, toStatus, toProgress. DUE_DATE_CHANGED: from, to. */
+  data: Record<string, unknown>;
+}
+/** The existing approval step on a task: a Team Member's daily report is approved or returned by their Team Lead. */
+export interface TaskReportApproval {
+  id: string; reportDate: string; progress: number; status: 'PENDING' | 'APPROVED' | 'RETURNED';
+  reviewedByName: string | null; reviewedAt: string | null; reviewRemarks: string | null;
+}
+/** GET /work-tasks/:id/management: what the signed-in person may do with the task, its activity, and its daily-report approvals. */
+export interface TaskManagement {
+  canDirect: boolean; canComment: boolean; canRequestChanges: boolean; canReopen: boolean; canChangeDueDate: boolean;
+  activity: TaskActivityEntry[];
+  reports: TaskReportApproval[];
+}
+export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boolean }
+export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
+export interface TaskDueDateResult { taskId: string; dueDate: string }
+
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
+export interface MeetingSummaryMdMessage {
+  id: string;
+  channel: 'WHATSAPP';
+  status: 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'SENT' | 'RETRY' | 'FAILED' | 'SKIPPED';
+  detail: string | null;
+  attempts: number;
+  createdAt: string;
+  sentAt: string | null;
+  meetingTitle: string;
+  recipient: string;
+}
+export interface MeetingSummaryMdSettings {
+  whatsappEnabled: boolean;
+  templateName: string | null;
+  templateLanguage: string;
+  templateApproved: boolean;
+  /** Where the messages go: the mobile number on the Managing Director's own profile. */
+  mobile: string | null;
+  recent: MeetingSummaryMdMessage[];
+}
+
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100)
+// ---------------------------------------------------------------------------
+export type AvailabilityKind = 'AVAILABLE' | 'BLOCKED' | 'BREAK' | 'MEETING';
+export interface BaAvailabilityBlock {
+  id: string;
+  kind: AvailabilityKind;
+  recurring: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  weekday: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+export interface BaAvailability {
+  baId: string;
+  name: string;
+  timezone: string;
+  editable: boolean;
+  from: string;
+  to: string;
+  defaultHours: boolean;
+  weekly: { weekday: number; start: string; end: string }[];
+  blocks: BaAvailabilityBlock[];
+  demos: { id: string; startsAt: string; endsAt: string; status: string; title: string; client: string; contactId: string }[];
+  meetings: { id: string; startsAt: string; endsAt: string; title: string }[];
+  leave: { start: string; end: string }[];
+  holidays: string[];
+  demoMinutes: number[];
+}
+export interface DemoAllocation {
+  demoId: string;
+  recorded: boolean;
+  at?: string;
+  bookedFrom?: 'TELECALLER' | 'SALES_EXECUTIVE' | 'BUSINESS_ASSOCIATE' | 'OTHER';
+  bookedBy?: string | null;
+  businessAssociate: string | null;
+  reason: string;
+  candidateCount?: number;
+  candidates?: { baId: string; name: string; free: boolean; chosen: boolean; languageRank: number; categoryDemos: number; weekLoad: number; upcoming: number }[] | null;
+}
+export type DemoLifecycle = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'FOLLOW_UP_REQUIRED' | 'CONVERTED' | 'NOT_INTERESTED' | 'RESCHEDULED' | 'CANCELLED' | 'CUSTOMER_DID_NOT_ATTEND';
+export interface LeadOrigin { kind: 'TELECALLER' | 'FIELD_VISIT' | 'OTHER'; label: string; by: { id: string; name: string } | null }
+export interface BaDemoBoardItem {
+  id: string;
+  contactId: string;
+  leadId: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'SCHEDULED' | 'RESCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  lifecycle: DemoLifecycle;
+  demoStatus: string | null;
+  mode: 'ONLINE' | 'IN_PERSON';
+  location: string | null;
+  language: string | null;
+  service: string | null;
+  meetingLink: string | null;
+  rescheduleCount: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  feedback: string | null;
+  client: { name: string; company: string | null; phone: string | null; category: string | null; temperature: 'HOT' | 'WARM' | 'COLD' | null; callStatus: string | null;
+            nextFollowUpAt: string | null; stage: string; language: string | null };
+  requirements: string | null;
+  origin: LeadOrigin;
+  fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
+  crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
+  allocationReason: string | null;
+}
+export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
+export interface BaDemoBoard {
+  filter: BaDemoBoardFilter;
+  page: number;
+  pageSize: number;
+  total: number;
+  cards: { total: number; today: number; upcoming: number; completed: number; pending: number; rescheduled: number; cancelled: number; converted: number;
+           telecaller: number; fieldVisit: number; hot: number; warm: number; cold: number };
+  items: BaDemoBoardItem[];
+}
+export interface CrocCall { at: string; type: string | null; connected: boolean | null; seconds: number | null; by: string; byMe: boolean }
+export interface BaContactCrocodial {
+  linked: boolean;
+  externalLeadId?: number;
+  externalStatus?: string | null;
+  lastSyncAt?: string | null;
+  calls?: { total: number; connected: number; missed: number; talkSeconds: number; lastCallAt: string | null };
+  callHistory?: CrocCall[];
+  remarks?: { at: string; text: string; by: string }[];
+  followups?: { scheduledAt: string | null; done: boolean | null; note: string | null }[];
+}
+export interface BaAssignedCalls {
+  from: string;
+  to: string;
+  linkedClients: number;
+  totals: { total: number; connected: number; missed: number; talkSeconds: number; mine: number; others: number };
+  followupsDue: number;
+  demos: { scheduled: number; completed: number; pending: number };
+  total: number;
+  page: number;
+  pageSize: number;
+  items: (CrocCall & { contactId: string; client: string })[];
+}
+export interface LeadDemoStatus {
+  leadId: string;
+  temperature: 'HOT' | 'WARM' | 'COLD' | null;
+  demoStatus: string | null;
+  stage?: string;
+  businessAssociate: { id: string; name: string } | null;
+  demo: (PipelineDemo & { lifecycle: DemoLifecycle; allocationReason: string | null }) | null;
+}
+export interface LeadDuplicate {
+  duplicate: boolean;
+  leadId?: string | null;
+  name?: string;
+  company?: string | null;
+  canOpen?: boolean;
+  stage?: string;
+  source?: string | null;
+  owner?: string | null;
+  hasBusinessAssociate?: boolean;
 }

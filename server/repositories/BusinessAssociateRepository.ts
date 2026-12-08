@@ -88,7 +88,7 @@ export class BusinessAssociateRepository {
     const args = { p_contact: contactId, p_report: reportId, p_language: language, p_settings: settings, p_body: body };
     if (!requestKey) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
     const r = await this.db.rpc('ba_video_prompt_save', { ...args, p_request_key: requestKey });
-    // before 20270418000300 runs the keyed save does not exist: save without the retry guard
+    // before 20270420000200 runs the keyed save does not exist: save without the retry guard
     if (r.error && (r.error.code === 'PGRST202' || /Could not find the function/i.test(r.error.message || ''))) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
     return unwrap(r) as BaVideoPrompt;
   }

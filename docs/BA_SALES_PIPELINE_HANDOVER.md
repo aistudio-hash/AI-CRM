@@ -6,9 +6,10 @@ The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design i
 ## Current: BA research cost guard and Business Journey Video (8 Dec 2026)
 - **State:** on `claude/ba-research-mobile-cards`. Competitor research is commit `0028b09e`; the ₹5 budget guard and the video prompt are
   commit `23d64e72`; the save retry guard, Delete and "always pitch AIQR" are uncommitted. How both work: `docs/BA_RESEARCH_N8N.md` "Budget guard" and "Personalized Business Journey Video".
-- **Migrations to run by hand:** `20270418000200_ba_video_prompts.sql` (saved video prompts; renamed from `…000100` because staging took that
-  timestamp, safe to run again) and `20270418000300_ba_video_prompt_retry_delete.sql` (a retried save returns the saved version instead of adding
-  one; the assigned BA deletes a version). Before `…000300` saves still work without the retry guard, and Delete says the database needs an update.
+- **Migrations to run by hand:** `20270420000100_ba_video_prompts.sql` (saved video prompts) and `20270420000200_ba_video_prompt_retry_delete.sql`
+  (a retried save returns the saved version instead of adding one; the assigned BA deletes a version). Renumbered twice because staging took
+  earlier numbers; already run on the test database under the old names, and safe to run again. Before `…000200` saves still work without the
+  retry guard, and Delete says the database needs an update.
 - **n8n:** `MZFBkFUUx36PTbSy` (57 nodes with the new IF "Budget allows the writer?"), unpublished, manual runs only. Rollback: n8n version history.
 - **Always pitched (owner, 8 Dec 2026):** AIQR on every report, then other catalogue products up to 5 in all, as "Also pitch" beside the
   evidence-based recommendations (`server/ba/researchRecommend.ts` `ALSO_PITCH`). They go into the pitch, the PDF and the video (AIQR first of the

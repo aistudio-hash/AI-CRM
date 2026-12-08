@@ -159,7 +159,7 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
     let live = true;
     setSettings(defaultVideoSettings(report)); setText(''); setGenerated(''); setErr(null); setNote(null);
     businessAssociateApi.videoPrompts(contactId).then(h => { if (live) setHistory(h); },
-      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270418000200). You can still generate, edit and copy them.' : errorMessage(e)); } });
+      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270420000100). You can still generate, edit and copy them.' : errorMessage(e)); } });
     return () => { live = false; };
   }, [contactId, reportId]); // eslint-disable-line react-hooks/exhaustive-deps
   const edited = text !== generated;
@@ -168,7 +168,7 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
   const set = (patch: Partial<VideoSettings>) => { const s = { ...settings, ...patch }; setSettings(s); if (text && !edited) generate(s); };
   const toggle = (key: 'facts' | 'opportunities' | 'competitors' | 'products', id: string) =>
     set({ [key]: settings[key].includes(id) ? settings[key].filter(x => x !== id) : [...settings[key], id] } as Partial<VideoSettings>);
-  // one key per prompt text and settings: a retry after a lost reply or a second click returns the version already saved (20270418000300)
+  // one key per prompt text and settings: a retry after a lost reply or a second click returns the version already saved (20270420000200)
   const saveKey = useRef('');
   useEffect(() => { saveKey.current = crypto.randomUUID(); }, [text, settings]);
   const reloadHistory = () => businessAssociateApi.videoPrompts(contactId).then(setHistory);

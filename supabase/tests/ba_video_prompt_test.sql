@@ -1,5 +1,5 @@
 -- =============================================================================
--- Business Associate research: saved "Business Journey Video" prompts (migration 20270418000200). Only the Business Associate the client is
+-- Business Associate research: saved "Business Journey Video" prompts (migration 20270420000100). Only the Business Associate the client is
 -- assigned to saves; readers of the research read; every save is a new version (newest first); a report of another client, empty or oversized
 -- text and bad settings are refused; the migration is safe to run twice. Runs after the research pitch suite (uses "Hot Customer" (BA Beta)).
 -- =============================================================================
@@ -40,9 +40,9 @@ set role authenticated;
 select test.login('ba_b');
 select test.must_fail($$select * from public.ba_video_prompts$$, 'the table is not readable directly', 'permission denied');
 
-\echo '   a retried save does not add a version; delete (20270418000300)'
+\echo '   a retried save does not add a version; delete (20270420000200)'
 reset role;
-\i supabase/migrations/20270418000300_ba_video_prompt_retry_delete.sql
+\i supabase/migrations/20270420000200_ba_video_prompt_retry_delete.sql
 set role authenticated;
 select test.login('ba_b');
 select (ba_video_prompt_save(test.bac('Hot Customer'), :'rep1', 'hinglish', '{}'::jsonb, 'Retried', '11111111-1111-4111-8111-111111111111'::uuid)) ->> 'id' as keyed1 \gset
@@ -63,8 +63,8 @@ select ba_video_prompt_delete((ba_video_prompt_list(test.bac('Hot Customer')) ->
 
 \echo '   the migrations are safe to run twice'
 reset role;
-\i supabase/migrations/20270418000200_ba_video_prompts.sql
-\i supabase/migrations/20270418000300_ba_video_prompt_retry_delete.sql
+\i supabase/migrations/20270420000100_ba_video_prompts.sql
+\i supabase/migrations/20270420000200_ba_video_prompt_retry_delete.sql
 select test.check((select count(*) from public.ba_video_prompts) = 2, 'running the migrations again keeps the saved prompts');
 delete from public.ba_video_prompts;
 delete from public.ba_research_reports;

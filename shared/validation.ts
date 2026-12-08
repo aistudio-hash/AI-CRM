@@ -2002,13 +2002,13 @@ export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(),
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 /** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
 export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
-/** A saved "Business Journey Video" prompt (20270418000200): the text, its language and the settings it was generated with. */
+/** A saved "Business Journey Video" prompt (20270420000100): the text, its language and the settings it was generated with. */
 export const baVideoPromptSchema = z.object({
   reportId: z.string().uuid().nullable(),
   language: z.string().trim().min(1, 'Choose the language of the video.').max(40),
   settings: z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 20000, 'The video settings are too long.'),
   body: z.string().trim().min(1, 'The video prompt is empty. Generate it from the research first.').max(40000, 'The video prompt is too long (at most 40,000 characters).'),
-  /** one key per prompt text (20270418000300): a retried save with the same key returns the saved version instead of adding another */
+  /** one key per prompt text (20270420000200): a retried save with the same key returns the saved version instead of adding another */
   requestKey: z.string().uuid().optional()
 }).strict();
 /** The Business Associate's edited business research, downloaded as a PDF. Nothing is stored; the database still checks the client is theirs. */
@@ -5594,3 +5594,86 @@ export const staffPlacementSchema = z
   .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', { message: 'Only a Team Member reports to a Team Lead.', path: ['teamLeadId'] })
   .refine(u => !u.salesSubRole || u.role === 'TEAM_MEMBER', { message: 'A Sales role is given to a Team Member of a Sales team.', path: ['salesSubRole'] });
 export type StaffPlacementInput = z.infer<typeof staffPlacementSchema>;
+
+// ---------------------------------------------------------------------------
+// Team Tasks: comment, feedback, request changes, reopen, new due date (20270416000100). The database decides who may do it.
+// ---------------------------------------------------------------------------
+export const taskNoteSchema = z
+  .object({
+    kind: z.enum(['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'], { message: 'Choose comment, feedback or request changes.' }),
+    body: z.string().trim().min(3, 'Write at least 3 characters.').max(2000, 'Keep it under 2000 characters.')
+  })
+  .strict();
+export type TaskNoteInput = z.infer<typeof taskNoteSchema>;
+export const taskReopenSchema = z
+  .object({
+    reason: z.string().trim().min(5, 'Say why the task is reopened (at least 5 characters).').max(2000, 'Keep the reason under 2000 characters.'),
+    progress: z.number().int('Progress is a whole number.').min(0, 'Progress is 0 to 99%.').max(99, 'Progress of a reopened task is 0 to 99%.').nullable().optional()
+  })
+  .strict();
+export type TaskReopenInput = z.infer<typeof taskReopenSchema>;
+export const taskDueDateSchema = z
+  .object({
+    dueDate: isoDate,
+    reason: optionalText(500)
+  })
+  .strict();
+export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
+
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
+export const meetingSummaryMdSettingsSchema = z.object({
+  whatsappEnabled: z.boolean(),
+  templateName: z.string().trim().max(100).regex(/^[a-z0-9_]*$/, 'The template name has only lower-case letters, digits and underscores, as in Wabastore.').optional().nullable(),
+  templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'Enter the template language as in Wabastore, e.g. en or en_US.').default('en'),
+  templateApproved: z.boolean()
+}).refine(v => !v.templateApproved || !!v.templateName, { message: 'Enter the template name before marking it approved.', path: ['templateName'] });
+export type MeetingSummaryMdSettingsInput = z.infer<typeof meetingSummaryMdSettingsSchema>;
+
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100). The database decides who may read or change what.
+// ---------------------------------------------------------------------------
+const availHhmm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Enter a time as HH:MM.');
+export const baAvailabilityQuerySchema = z
+  .object({ from: isoDate, to: isoDate, baId: uuidSchema.optional() })
+  .strict()
+  .refine(q => q.to >= q.from, { message: 'The end date is before the start date.', path: ['to'] });
+export const baWeeklyHoursSchema = z
+  .object({
+    hours: z
+      .array(z.object({ weekday: z.number().int().min(0).max(6), start: availHhmm, end: z.union([availHhmm, z.literal('24:00')]) }).strict()
+        .refine(p => p.end === '24:00' || p.end > p.start, { message: 'Each period ends after it starts.', path: ['end'] }))
+      .max(28, 'At most 28 periods.')
+  })
+  .strict();
+export const baAvailabilityBlockSchema = z.discriminatedUnion('recurring', [
+  z.object({
+    recurring: z.literal(false),
+    kind: z.enum(['AVAILABLE', 'BLOCKED', 'BREAK', 'MEETING'], { message: 'Choose available, blocked, break or meeting.' }),
+    startsAt: z.string().datetime({ offset: true, message: 'Choose the start.' }),
+    endsAt: z.string().datetime({ offset: true, message: 'Choose the end.' }),
+    note: optionalText(300)
+  }).strict(),
+  z.object({
+    recurring: z.literal(true),
+    kind: z.enum(['BLOCKED', 'BREAK', 'MEETING'], { message: 'Weekly time is blocked, a break or a meeting.' }),
+    weekday: z.number().int().min(0).max(6),
+    startTime: availHhmm,
+    endTime: availHhmm,
+    validFrom: isoDate.nullable().optional(),
+    validUntil: isoDate.nullable().optional(),
+    note: optionalText(300)
+  }).strict()
+]);
+export type BaAvailabilityBlockInput = z.infer<typeof baAvailabilityBlockSchema>;
+export const baDemoBoardQuerySchema = z
+  .object({
+    filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export const baAssignedCallsQuerySchema = z
+  .object({ from: isoDate, to: isoDate, page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();
+export const leadDuplicateQuerySchema = z.object({ phone: z.string().trim().min(6, 'Enter the phone number.').max(40) }).strict();
