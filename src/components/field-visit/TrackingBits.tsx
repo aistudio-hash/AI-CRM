@@ -14,9 +14,9 @@ export const FRESHNESS_LABEL: Record<Freshness, string> = {
 };
 const FRESHNESS_TONE: Record<Freshness, Tone> = { LIVE: 'green', STALE: 'orange', OFFLINE: 'red', ENDED: 'slate', WAITING: 'indigo', NOT_SHARED: 'slate' };
 const FRESHNESS_HINT: Record<Freshness, string> = {
-  LIVE: 'A position arrived in the last 2 minutes.',
-  STALE: 'The last position is more than 2 minutes old, or the phone reported a location problem since.',
-  OFFLINE: 'No position for more than 10 minutes: the browser may be closed, the phone locked or offline.',
+  LIVE: 'A position arrived recently (within 2 minutes, or 1.5 times the ping interval when that is longer).',
+  STALE: 'The last position is older than that, or the phone reported a location problem since.',
+  OFFLINE: 'No position for a long time (10 minutes, or 3 times the ping interval when that is longer): the browser may be closed, the phone locked or offline.',
   ENDED: 'Location sharing has ended for this visit.',
   WAITING: 'Sharing has started; the phone has not sent a position yet.',
   NOT_SHARED: 'The employee has not shared a live location for this visit.'
