@@ -73,10 +73,38 @@ node "Guard: busy or duplicate?" is kept as written. The live workflow changes o
   - The CRM's `address` is kept by "Check the request" and used for the map centre.
 - **Live test 2 (8 Dec 2026, runs 5576–5578, after the fixes and the import into `MZFBkFUUx36PTbSy`):**
   - Cost and time: 37–43 s and about ₹5.1–6.6 per report (3–4 web searches).
-  - Relevance: all 9 competitors share the client's specialisation (3 salons, 3 dental clinics, 3 bakeries); 5 of the 9 are also named on cited pages.
+  - Relevance: all 9 competitors share the client's specialisation (3 salons, 3 dental clinics, 3 bakeries); 4 of the 9 are also named on cited pages (salon 0, dental 2, bakery 2), the rest come from the map only.
   - Channels: one competitor website was read (Smile Invent Dental Clinic: booking, WhatsApp, Instagram, Google listing). Others had no website found.
   - Ratings and followers: no competitor came with a cited Google rating or Instagram follower count, so nothing is compared on those.
 - **Known limit:** a contact without an address in the CRM is searched around the city centre. Its competitors are then in the city, not necessarily near the client.
+
+## Budget guard: at most ₹5 a report (8 Dec 2026)
+Owner's rule: a regular report stays within ₹5; Haiku writes the report (accuracy before polished prose); no Gemini, Google Places or new provider.
+Every paid call is reserved **before** it runs (engine `n8n/ba-research/engine.mjs`, `COST`):
+- **Prices:** Haiku 5.5 $0.10 / $0.50 per million tokens (5x above 100,000 prompt tokens), web search $10 per 1,000, at ₹90 = $1 on purpose (above
+  the market rate, for exchange and billing variation). One constant: a price change is one edit.
+- **Searches ("Make the search questions"):** at most 4 in all. Client website known: 1 for the client (its site is read directly), 3 for
+  competitors; otherwise 2 and 2. Each search is reserved with its fee, 20,000 input tokens (the measured maximum was about 18,000) and the call's
+  whole `max_tokens` (2,500), plus the writer's worst case; while that is over ₹5, the competitors' third search goes first, then the client's
+  second, never below 1 each. The HTTP node sends exactly `max_uses` and `max_tokens` from the plan (no default of 3).
+- **Writer ("Build the brief" → IF "Budget allows the writer?"):** what the searches really cost (their usage) plus the writer's worst case
+  (its prompt, about 3 characters a token, at the cache-write price, and all 6,000 output tokens). Over ₹5: no AI call, the report is written from
+  templates with the same checked facts. Haiku only; no server-side fallback model (it could bill another model).
+- **No retries:** the paid nodes have no retry; a failed writer gives the template report instead of a failed run (research runs once per client).
+- **Cost record:** every report carries `cost` (searches allowed and used, models, tokens per stage, ₹ for searches, reading and writing, total,
+  within budget). It is an estimate from the token counts the API returns; the billed amount is in the Anthropic console. The research page shows
+  one line of it in the Overview.
+- **Known limit:** a search's tokens are estimated, not capped (the API caps searches and output, not the size of search results). If they run
+  over, the writer is skipped, so only the searches themselves can overshoot.
+
+## Personalized Business Journey Video (8 Dec 2026)
+A card on the Business Research page writes a prompt for a video tool from the stored report (`src/lib/baVideoPrompt.ts`, a fixed template):
+8 scenes in the agreed balance, verified cited facts only, "not seen" as an opportunity, Confirmed competitors by default, 2-3 products from the
+report's recommendations, and the anti-fabrication rules. Hinglish by default; English, Hindi, Marathi, Gujarati or another language (other than
+Hinglish and English, the prompt tells the video tool to write the voiceover in that language from an English draft). Generating, changing the
+language and regenerating run no research and cost nothing; nothing is sent to the client. Saving keeps every version
+(`ba_video_prompt_save` / `ba_video_prompt_list`, migration `20270418000100_ba_video_prompts.sql`); before that migration runs, the card still
+generates, edits and copies.
 
 ## Cost
 Claude Haiku 5.5 (web search) + Claude Sonnet 5.5 (writing); Google Places stays disabled; Geoapify free tier. One measured run of the

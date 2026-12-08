@@ -18,7 +18,9 @@ try {
   nearby = nearbyResult(j, $('Plan nearby businesses').first().json, $('Geoapify: nearby businesses').first().json, store, Date.now());
 } catch (e) { nearby = { places: [], source: 'none', reason: 'nearby step did not run', credits: 0 } }
 // 2026-11-14: two questions, one item each (own, rival): the next HTTP Request node sends both to Claude at the same time
-return searchPrompts({ ...j, nearby: nearby.places }).map((q) => ({ json: { ...q, nearby } }));`,
+// BA 2026-12-08: the searches are reserved against the Rs 5 budget before they are sent (at most 4, never 0 per question)
+const plan = searchBudgetPlan(j);
+return searchPrompts({ ...j, nearby: nearby.places }, plan).map((q) => ({ json: { ...q, nearby, plan } }));`,
   'Search the web': `
 // the answers of both questions, in the order they were asked, merged into one search result
 const out = parseSearchResponses($input.all().map((i) => i.json || {}), $('Check the request').first().json.job, new Date().toISOString());
@@ -53,13 +55,19 @@ return [{ json: { audit: auditFromFetched(c.job, c.structured, $('Website facts'
   'Build the brief': `
 const c = $('Collect the search results').first().json;
 const a = $('Audit the sites').first().json || {};
-return [{ json: buildBrief(c.job, c.structured, $('Website facts').first().json.facts, a.audit) }];`,
+// BA 2026-12-08: the writer runs only if what the searches cost plus its worst case fits the Rs 5 budget; otherwise local: true (templates)
+const usage = ($('Search the web').first().json || {}).usage || {};
+return [{ json: writerDecision(buildBrief(c.job, c.structured, $('Website facts').first().json.facts, a.audit), usage) }];`,
   'Check the report': `
 const c = $('Collect the search results').first().json;
 const search = $('Search the web').first().json || {};
 const a = $('Audit the sites').first().json || {};
-const out = assembleReport(c.job, c.structured, $('Website facts').first().json.facts, $input.first().json || {}, Boolean(search.searchUsed), search, a.audit || null);
-return [{ json: out.ok ? { ok: true, resultJson: out.resultJson } : out }];`,
+const inp = $input.first().json || {};
+let out = assembleReport(c.job, c.structured, $('Website facts').first().json.facts, inp, Boolean(search.searchUsed), search, a.audit || null);
+let writer = inp.local === true ? 'template (budget)' : 'claude-haiku-5-5';
+// BA 2026-12-08: research runs once per client and its searches are paid, so a failed writer gives the template report, never a lost run
+if (!out.ok && inp.local !== true) { writer = 'template (writer failed: ' + out.reason + ')'; out = assembleReport(c.job, c.structured, $('Website facts').first().json.facts, { local: true }, Boolean(search.searchUsed), search, a.audit || null); }
+return [{ json: out.ok ? { ok: true, resultJson: out.resultJson, writer } : out }];`,
   'Plain words and fill-up': `
 const inp = $input.first().json;
 if (!inp.ok) return [{ json: inp }];
@@ -68,6 +76,13 @@ const rep = plainWords(JSON.parse(inp.resultJson));
 let places = [];
 try { const mk = $('Make the search questions').first().json; places = (mk && mk.nearby && mk.nearby.places) || []; } catch (e) { places = []; }
 rep.nearby = nearbyForReport(places);
+// BA 2026-12-08: what this report cost, from the token counts the API returned (an estimate; the bill is in the Anthropic console)
+try {
+  let wu = null;
+  try { const w = $('Claude: write the report').first().json; wu = (w && w.body && w.body.usage) || null; } catch (e) { wu = null; }
+  if (/^template/.test(inp.writer || '') && !/failed/.test(inp.writer || '')) wu = null;
+  rep.cost = costRecord($('Make the search questions').first().json.plan, ($('Search the web').first().json || {}).usage || {}, wu, inp.writer || 'unknown');
+} catch (e) { rep.cost = null; }
 return [{ json: { ok: true, resultJson: JSON.stringify(rep) } }];`,
 }
 

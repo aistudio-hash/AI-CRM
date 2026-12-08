@@ -117,4 +117,9 @@ const unsure = mapN8nReport({ ...salonRaw, identity: { status: 'unclear' } }, { 
 check((unsure.competitors?.advantages ?? []).length > 0 && unsure.competitors!.advantages!.every(a => a.kind === 'ask'), 'a website not confirmed as this business: every advantage is a question for the client, never a gap');
 check(!JSON.stringify(s1).includes('"subjects"'), 'the raw audit is still not stored');
 
+// the cost record (budget guard, 8 Dec 2026): kept when present, absent on older reports
+const costed = mapN8nReport({ ...salonRaw, cost: { totalInr: 3.41, budgetInr: 5, reservedInr: 4.98, inrPerUsd: 90, withinBudget: true, searches: 3, searchesAllowed: 4, writer: 'claude-haiku-5-5', models: ['claude-haiku-5-5 (web search)'], search: { inputTokens: 50000, outputTokens: 2500, searchInr: 2.7, readingInr: 0.56 }, writing: null } }, { businessName: 'The White Door', city: 'Mumbai', category: 'Salon' }, cat2, NOW);
+check(costed.cost?.totalInr === 3.41 && costed.cost.searches === 3 && costed.cost.writing === null && costed.cost.withinBudget, 'the report keeps the research cost record');
+check(s1.cost === undefined, 'a report without a cost record maps as before');
+
 console.log(`${passed} n8n research checks passed`);

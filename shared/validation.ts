@@ -2002,6 +2002,13 @@ export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(),
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 /** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
 export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
+/** A saved "Business Journey Video" prompt (20270418000100): the text, its language and the settings it was generated with. */
+export const baVideoPromptSchema = z.object({
+  reportId: z.string().uuid().nullable(),
+  language: z.string().trim().min(1, 'Choose the language of the video.').max(40),
+  settings: z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 20000, 'The video settings are too long.'),
+  body: z.string().trim().min(1, 'The video prompt is empty. Generate it from the research first.').max(40000, 'The video prompt is too long (at most 40,000 characters).')
+}).strict();
 /** The Business Associate's edited business research, downloaded as a PDF. Nothing is stored; the database still checks the client is theirs. */
 export const baResearchPdfSchema = z.object({
   title: z.string().trim().min(1, 'Give the document a title.').max(200),

@@ -4404,6 +4404,15 @@ export interface BaResearchReport {
   sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
   /** n8n research only (server/ba/n8nResearch.ts): the written summary, its strengths and opportunities, and ratings found on any listing site, each with its source. */
   summary?: ResearchNarrative;
+  /** n8n research only (8 Dec 2026): what the report cost, estimated from the API's token counts (the bill is in the Anthropic console). */
+  cost?: ResearchCost;
+}
+/** BA research cost record (n8n budget guard, Rs 5 a report). */
+export interface ResearchCost {
+  totalInr: number; budgetInr: number | null; reservedInr: number | null; inrPerUsd: number | null; withinBudget: boolean;
+  searches: number; searchesAllowed: number | null; writer: string | null; models: string[];
+  search: { inputTokens: number; outputTokens: number; searchInr: number; readingInr: number };
+  writing: { inputTokens: number; outputTokens: number; cacheWriteTokens: number; inr: number } | null;
 }
 export interface ResearchNarrativePoint { title: string; detail: string; sourceUrl: string | null }
 export interface ResearchNarrative {
@@ -4433,6 +4442,17 @@ export interface BaResearchPitch {
   body: string;
   updatedAt: string;
   updatedBy: string | null;
+}
+// ---- BA "Personalized Business Journey Video" prompts (20270418000100): every save is a version; written in the browser from the stored report ----
+export interface BaVideoPrompt {
+  id: string;
+  contactId: string;
+  reportId: string | null;
+  language: string;
+  settings: Record<string, unknown>;
+  body: string;
+  createdAt: string;
+  createdBy: string | null;
 }
 /** A PDF made on request and not stored: the file name and its bytes (base64). */
 /** Google Maps details of the places a research report names, fetched live (not stored). Shown with "Google Maps" attribution. */

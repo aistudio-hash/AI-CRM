@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Building2, ChevronDown, Download, ExternalLink, FileDown, Globe, Instagram, Lightbulb, Link2, MapPin, MessageSquare, Microscope, RefreshCw, Users, XCircle } from 'lucide-react';
-import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
+import { ArrowLeft, Building2, ChevronDown, Download, ExternalLink, FileDown, Film, Globe, Instagram, Lightbulb, Link2, MapPin, MessageSquare, Microscope, RefreshCw, Users, XCircle } from 'lucide-react';
+import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, BaVideoPrompt, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
 import { clientLacks } from '../../../shared/baCompetitors';
 import { buildPitch, pitchText } from '../../lib/baPitch';
+import { buildVideoPrompt, defaultVideoSettings, VIDEO_LANGUAGES, videoOptions, type VideoLanguage, type VideoSettings } from '../../lib/baVideoPrompt';
 import { buildResearchDoc, type ResearchDoc } from '../../lib/baResearchDoc';
 import { comparisonTable, competitorAdvantagesOf, competitorInsights, completeness, failedChecks, findingLabel, STATE_TEXT, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
@@ -135,6 +136,122 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
         {dirty && !note && <span className="text-xs text-amber-800">Unsaved changes</span>}
         {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
       </div>
+    </div>
+  );
+};
+
+/**
+ * "Personalized Business Journey Video": a prompt for a video tool, written here from the stored report by a fixed template (src/lib/baVideoPrompt.ts).
+ * Generating, changing the language and regenerating run no research and cost nothing; nothing is sent to the customer. Each save is a new version.
+ */
+const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResearchReport }> = ({ contactId, reportId, report }) => {
+  const options = videoOptions(report);
+  const [settings, setSettings] = useState<VideoSettings>(() => defaultVideoSettings(report));
+  const [text, setText] = useState('');
+  const [generated, setGenerated] = useState('');   // the last text the template wrote; a different text in the box is the BA's edit
+  const [history, setHistory] = useState<BaVideoPrompt[] | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setSettings(defaultVideoSettings(report)); setText(''); setGenerated(''); setErr(null); setNote(null);
+    businessAssociateApi.videoPrompts(contactId).then(h => { if (live) setHistory(h); },
+      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270418000100). You can still generate, edit and copy them.' : errorMessage(e)); } });
+    return () => { live = false; };
+  }, [contactId, reportId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const edited = text !== generated;
+  const generate = (s = settings) => { const t = buildVideoPrompt(report, s); setText(t); setGenerated(t); setNote(null); };
+  // a setting change rewrites the prompt at once unless the BA has edited the text by hand (then Regenerate applies it)
+  const set = (patch: Partial<VideoSettings>) => { const s = { ...settings, ...patch }; setSettings(s); if (text && !edited) generate(s); };
+  const toggle = (key: 'facts' | 'opportunities' | 'competitors' | 'products', id: string) =>
+    set({ [key]: settings[key].includes(id) ? settings[key].filter(x => x !== id) : [...settings[key], id] } as Partial<VideoSettings>);
+  const save = async () => {
+    setSaving(true); setErr(null); setNote(null);
+    try {
+      const v = await businessAssociateApi.saveVideoPrompt(contactId, { reportId, language: settings.language === 'other' ? (settings.customLanguage.trim() || 'other') : settings.language, settings: { ...settings }, body: text });
+      setHistory(h => [v, ...(h ?? [])].slice(0, 20)); setNote('Saved in the CRM as a new version.');
+    } catch (e) { setErr(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
+  const open = (v: BaVideoPrompt) => {
+    const base = defaultVideoSettings(report);
+    setSettings({ ...base, ...(v.settings as Partial<VideoSettings>) }); setText(v.body); setGenerated(''); setShowHistory(false);
+    setNote(`Opened the version saved ${dateTimeText(v.createdAt)}${v.reportId && v.reportId !== reportId ? ' (written from earlier research)' : ''}.`);
+  };
+  const box = 'rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full';
+  const pickList = (title: string, key: 'facts' | 'opportunities' | 'competitors' | 'products', rows: { id: string; label: string; detail: string; confidence?: string }[], empty: string) => (
+    <fieldset className="space-y-1">
+      <legend className="font-semibold text-slate-900">{title}</legend>
+      {rows.length === 0 ? <p className="text-slate-500">{empty}</p> : rows.map(r => (
+        <label key={r.id} className="flex items-start gap-2 py-0.5">
+          <input type="checkbox" className="mt-1" checked={settings[key].includes(r.id)} onChange={() => toggle(key, r.id)} />
+          <span><span className="font-medium">{r.label}</span>{r.confidence && <span className="text-xs text-slate-500"> ({r.confidence.toLowerCase()})</span>}{r.detail && <span className="text-slate-600">: {r.detail}</span>}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-slate-600">A prompt for a video tool, written from this research only: verified facts with sources, nothing invented. Generating, changing the language and regenerating cost nothing and run no research. Nothing is sent to the client.</p>
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1"><span className="font-medium text-slate-700">Language</span>
+          <select className={box} value={settings.language} onChange={e => set({ language: e.target.value as VideoLanguage })}>{VIDEO_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select></label>
+        {settings.language === 'other' && <label className="space-y-1"><span className="font-medium text-slate-700">Which language</span>
+          <input className={box} value={settings.customLanguage} maxLength={40} onChange={e => set({ customLanguage: e.target.value })} placeholder="e.g. Tamil" /></label>}
+        <label className="space-y-1"><span className="font-medium text-slate-700">Duration (seconds)</span>
+          <input type="number" className={box} min={30} max={300} step={5} value={settings.durationSec} onChange={e => set({ durationSec: Number(e.target.value) || 100 })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Branding</span>
+          <select className={box} value={settings.branding} onChange={e => set({ branding: e.target.value as VideoSettings['branding'] })}><option value="minimal">Minimal (logo in the last scene only)</option><option value="moderate">Moderate (name and end card)</option></select></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Style</span>
+          <input className={box} value={settings.style} maxLength={200} onChange={e => set({ style: e.target.value })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Voiceover</span>
+          <input className={box} value={settings.voiceover} maxLength={200} onChange={e => set({ voiceover: e.target.value })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Tone</span>
+          <input className={box} value={settings.tone} maxLength={200} onChange={e => set({ tone: e.target.value })} /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Opening line (optional)</span>
+          <input className={box} value={settings.intro} maxLength={400} onChange={e => set({ intro: e.target.value })} placeholder="Leave empty for the standard opening" /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Call to action (optional)</span>
+          <input className={box} value={settings.cta} maxLength={300} onChange={e => set({ cta: e.target.value })} placeholder="Leave empty for a demo invitation" /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Extra requirements (optional)</span>
+          <textarea className={box} rows={2} value={settings.requirements} maxLength={2000} onChange={e => set({ requirements: e.target.value })} /></label>
+      </div>
+      <details className="rounded-xl border border-slate-200 p-3">
+        <summary className="cursor-pointer font-semibold text-slate-900">What the video may use</summary>
+        <div className="mt-3 space-y-3">
+          {pickList('Verified findings', 'facts', options.facts, 'No verified, cited facts: the video states none.')}
+          {pickList('Opportunities (not seen in the research)', 'opportunities', options.opportunities, 'None.')}
+          {pickList('Competitors to name', 'competitors', options.competitors, 'No competitor with a source: none is named.')}
+          {pickList('Amuwa products (2-3)', 'products', options.products, 'No product recommended by the research.')}
+        </div>
+      </details>
+      <div className="flex flex-wrap items-center gap-2">
+        {!text ? <button type="button" className={tcBtn.primary} onClick={() => generate()}>Generate Cinematic Video Prompt</button>
+          : <button type="button" className={tcBtn.secondary} onClick={() => { generate(); setNote(edited ? 'Regenerated: your hand edits were replaced. Not saved yet.' : 'Regenerated.'); }}>Regenerate</button>}
+        {history && history.length > 0 && <button type="button" className={tcBtn.secondary} aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>Previous prompts ({history.length})</button>}
+      </div>
+      {showHistory && history && (
+        <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
+          {history.map(v => (
+            <li key={v.id} className="p-3 flex flex-wrap items-center gap-2">
+              <span className="flex-1 min-w-0">{dateTimeText(v.createdAt)} · {v.language}{v.createdBy ? ` · ${v.createdBy}` : ''}{v.reportId !== reportId ? ' · earlier research' : ''}</span>
+              <button type="button" className={tcBtn.secondary} onClick={() => open(v)}>Open</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {text && <>
+        <textarea aria-label="Video prompt" value={text} onChange={e => { setText(e.target.value); setNote(null); }} rows={24} maxLength={40000} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={tcBtn.primary} disabled={saving || !text.trim()} onClick={() => void save()}>{saving ? 'Saving…' : 'Save prompt'}</button>
+          <button type="button" className={tcBtn.secondary} onClick={copy}>Copy prompt</button>
+          {edited && generated && !note && <span className="text-xs text-amber-800">Edited by hand: setting changes apply when you press Regenerate</span>}
+          {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
+        </div>
+        <p className="text-xs text-slate-500">Review it before use. Every scene's people and places are illustrative. Do not send the video to the client before it is reviewed and approved.</p>
+      </>}
     </div>
   );
 };
@@ -520,6 +637,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
         <div className="space-y-3">
           {card('overview', 'Overview', <Building2 className={ico} />, report?.summary?.headline || (report ? `${comp.resolved} of ${comp.total} checks done` : 'Not researched yet'), 'neutral', <>
             {report?.summary && <NarrativeBlock summary={report.summary} />}
+            {report?.cost && <p className="text-xs text-slate-500">Research cost (estimate from the token counts): ₹{report.cost.totalInr.toFixed(2)} · {report.cost.searches} web {report.cost.searches === 1 ? 'search' : 'searches'} · report written by {report.cost.writer ?? 'unknown'}</p>}
             {contact && (
               <dl className="text-sm divide-y divide-slate-100">
                 {([['Business', contact.company || contact.name], ['Category', contact.category || report?.business?.category], ['City', report?.business?.city], ['Address', contact.address], ['On the free map', report?.business?.mapListing ? (report.business.mapListing.address ?? 'Listed') : null], ['Phone (from the lead)', contact.phone], ['Lead temperature', contact.leadTemperature]] as const)
@@ -570,6 +688,8 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           </>)}
           {card('pitch', 'Sales pitch', <MessageSquare className={ico} />, report ? 'Ready to edit, save and copy' : 'Not researched yet', 'neutral',
             report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
+          {card('video', 'Personalized Business Journey Video', <Film className={ico} />, report ? 'Generate a cinematic video prompt (Hinglish by default)' : 'Not researched yet', 'neutral',
+            report && status?.report ? <VideoTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
           {card('sources', 'Sources', <Link2 className={ico} />, sources.length ? `${sources.length} ${sources.length === 1 ? 'link' : 'links'} checked` : 'None yet', 'neutral', sources.length === 0 ? <Pending /> : (
             <ul className="divide-y divide-slate-100 text-sm">
               {sources.map((x, i) => <li key={`${x.url}|${i}`} className="py-2"><a href={safeUrl(x.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline break-all">{x.label}</a><span className="block text-xs text-slate-500">{x.note}</span></li>)}

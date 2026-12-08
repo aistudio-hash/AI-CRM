@@ -1163,6 +1163,8 @@ export const routes: RouteDef[] = [
   { method: 'DELETE', path: '/ba/contacts/:id/research-job', handler: ba.cancelResearch, options: S },
   { method: 'GET', path: '/ba/contacts/:id/research-pitch', handler: ba.researchPitch },
   { method: 'PATCH', path: '/ba/contacts/:id/research-pitch', handler: ba.saveResearchPitch, options: S },
+  { method: 'GET', path: '/ba/contacts/:id/video-prompts', handler: ba.videoPrompts },
+  { method: 'POST', path: '/ba/contacts/:id/video-prompts', handler: ba.saveVideoPrompt, options: S },
   { method: 'POST', path: '/ba/contacts/:id/research-pdf', handler: ba.researchPdf, options: S },
   { method: 'GET', path: '/ba/contacts/:id/research-google', handler: ba.researchGoogle },
   { method: 'POST', path: '/ba/contacts/:id/notes', handler: ba.addNote },

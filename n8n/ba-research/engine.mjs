@@ -670,7 +670,9 @@ export function baSpecialtyOf(type, text) {
 export const baSpecialtyMatch = (a, b) => (!a || !b ? 'unknown' : b.ids.includes(a.id) || a.ids.includes(b.id) ? 'same' : b.groups.includes(a.group) || a.groups.includes(b.group) ? 'group' : 'different')
 
 /** The map place (OpenStreetMap, via Geoapify) with this name, if the nearby list has it. */
-const baMapMatch = (nearby, name) => (Array.isArray(nearby) ? nearby : []).find((x) => x && x.name && (matchEntity(name, x.name) || matchEntity(x.name, name))) || null
+// Paid test 5586 (8 Dec 2026): a loose name match tied the map's "S Salon" and "Hair Dresser" near the city centre to salons on cited pages in
+// Malad and Colaba. A map place is that business only when the distinctive words of both names (trade and generic words removed) are the same.
+const baMapMatch = (nearby, name, type) => { const k = baNameKey(type, name); return k ? (Array.isArray(nearby) ? nearby : []).find((x) => x && x.name && baNameKey(type, x.name) === k) || null : null }
 
 const BA_LEVEL = { Confirmed: 3, Likely: 2, Unverified: 1 }
 const BA_SPEC_RANK = { same: 3, group: 2, unknown: 1, different: 0 }
@@ -716,7 +718,7 @@ function baScreen(all, job, own) {
   for (const c of (Array.isArray(all) ? all : []).filter((x) => x && x.name && !baIsSelf(job, x.name))) {
     // its own name says most (listing pages are full of words like "restaurants in Pune"); the page text only when the name says nothing
     const theirs = baSpecialtyOf(job.businessType, c.name) || baSpecialtyOf(job.businessType, [c.name, ...(c.docs || []).map((d) => d.text)].join(' '))
-    const m = baMapMatch(job.nearby, c.name)
+    const m = baMapMatch(job.nearby, c.name, job.businessType)
     const tier = locationTier(job, [c.branch, c.area, c.where].filter(Boolean).join(' '))
     const match = baSpecialtyMatch(own, theirs)
     if (isNationalRival(c) || NEARBY_CHAINS.test(c.name)) { out.national.push({ ...c, bucket: 'national' }); continue }
@@ -741,7 +743,7 @@ export function selectBa(all, niche, job, opts) {
   const own = baOwnSpecialty(job, opts && opts.ownText)
   const fashion = Boolean(taxonomyFor(job))
   const sel = fashion ? selectCompetitors(all, niche, job, opts) : baScreen(all, job, own)
-  if (fashion) sel.direct = sel.direct.map((c) => { const m = baMapMatch(job.nearby, c.name); const tier = c.relevance && c.relevance.locationLabel; return { ...c, ba: { level: tier === 'same area' || tier === 'nearby area' || (m && m.distance != null && m.distance <= 5000) ? 'Confirmed' : 'Likely', evidence: ['named on a cited page (' + (c.platform || 'web') + ')', c.relevance && c.relevance.reason, m && m.distance != null ? 'on OpenStreetMap, about ' + baKm(m.distance) + ' away' : tier].filter(Boolean), specialty: (c.niche && c.niche.primaryLabel) || '', match: 'same', distance: m ? m.distance : null, band: m ? m.band || null : null, mapUrl: m ? m.sourceUrl : '' } } })
+  if (fashion) sel.direct = sel.direct.map((c) => { const m = baMapMatch(job.nearby, c.name, job.businessType); const tier = c.relevance && c.relevance.locationLabel; return { ...c, ba: { level: tier === 'same area' || tier === 'nearby area' || (m && m.distance != null && m.distance <= 5000) ? 'Confirmed' : 'Likely', evidence: ['named on a cited page (' + (c.platform || 'web') + ')', c.relevance && c.relevance.reason, m && m.distance != null ? 'on OpenStreetMap, about ' + baKm(m.distance) + ' away' : tier].filter(Boolean), specialty: (c.niche && c.niche.primaryLabel) || '', match: 'same', distance: m ? m.distance : null, band: m ? m.band || null : null, mapUrl: m ? m.sourceUrl : '' } } })
   const named = [...(Array.isArray(all) ? all : []), ...sel.direct]
   const unverified = [], mapLikely = []
   let n = 0
@@ -1011,9 +1013,61 @@ export function searchPrompt(j) {
  * Difference from the single prompt: search 3 no longer has to choose between "second try at the owner" and "rivals' Instagram";
  * both can happen, so a business that is hard to find still gets its competitors' details (at most 1 extra search, about $0.01).
  */
+// BA 2026-12-08: at most Rs 5 a report (owner). Every paid call is reserved before it runs: the searches in "Make the search questions",
+// the writer in "Build the brief" (from what the searches really cost). Prices: Anthropic pricing, Dec 2026 (Haiku 5.5 $0.10 / $0.50
+// per million tokens, 5x above 100,000 prompt tokens; web search $10 per 1,000). Rs 90 = $1 on purpose, above the market rate.
+export const COST = { budgetInr: 5, inrPerUsd: 90, searchUsd: 0.01, inUsd: 0.1, inUsdLong: 0.5, outUsd: 0.5, longFrom: 100000, searchInBase: 3000, searchInPerUse: 20000, searchMaxOut: 2500, writerModel: 'claude-haiku-5-5', writerMaxOut: 6000, writerMinIn: 10000 }
+const round2 = (n) => Math.round(n * 100) / 100
+/** Haiku tokens in US$: input above 100,000 at the long rate (counted on the total, which over-counts), cache writes at 1.25x, reads at 0.1x. */
+export function haikuUsd(u) {
+  const inp = (u.input || 0) + 1.25 * (u.cacheWrite || 0) + 0.1 * (u.cacheRead || 0)
+  const long = Math.max(0, inp - COST.longFrom)
+  return ((inp - long) * COST.inUsd + long * COST.inUsdLong + (u.output || 0) * COST.outUsd) / 1e6
+}
+export const searchReserveInr = (uses) => (uses * COST.searchUsd + haikuUsd({ input: COST.searchInBase + uses * COST.searchInPerUse, output: COST.searchMaxOut })) * COST.inrPerUsd
+/** The writer's worst case: its prompt (about 3 characters a token, written to the cache) and its whole max_tokens. */
+export const writerReserveInr = (chars = 0) => haikuUsd({ cacheWrite: Math.max(COST.writerMinIn, Math.ceil(chars / 3)), output: COST.writerMaxOut }) * COST.inrPerUsd
+/** How many web searches each question may use: 4 at most, 1 for the client when its website is known (the site is read directly), then fewer until the reservation fits. Never 0: each question keeps 1. */
+export function searchBudgetPlan(j) {
+  const p = j.website ? { own: 1, rival: 3 } : { own: 2, rival: 2 }
+  const total = () => searchReserveInr(p.own) + searchReserveInr(p.rival) + writerReserveInr()
+  while (total() > COST.budgetInr) {
+    if (p.rival > 2) p.rival--
+    else if (p.own > 1) p.own--
+    else if (p.rival > 1) p.rival--
+    else break
+  }
+  return { own: p.own, rival: p.rival, budgetInr: COST.budgetInr, inrPerUsd: COST.inrPerUsd, reservedInr: round2(total()) }
+}
+/** What the searches cost, from the usage the API returned (not an invoice). */
+export const searchSpentInr = (u = {}) => ((u.searches || 0) * COST.searchUsd + haikuUsd({ input: u.inputTokens, output: u.outputTokens, cacheWrite: u.cacheWriteTokens, cacheRead: u.cacheReadTokens })) * COST.inrPerUsd
+/** The writer runs only when what was spent plus its worst case stays within the budget; otherwise the report is written from templates (same checked facts). */
+export function writerDecision(brief, searchUsage) {
+  const spent = searchSpentInr(searchUsage)
+  const reserve = writerReserveInr((brief.system || '').length + (brief.user || '').length)
+  const ok = spent + reserve <= COST.budgetInr
+  return { ...brief, model: COST.writerModel, maxTokens: COST.writerMaxOut, local: !ok, budget: { budgetInr: COST.budgetInr, spentInr: round2(spent), writerReserveInr: round2(reserve), writer: ok ? COST.writerModel : 'template' } }
+}
+/** The cost record kept with the report: searches, models, tokens, Rs per stage. Estimated from the API's token counts; the bill is in the Anthropic console. */
+export function costRecord(plan, su = {}, wu = null, writer = 'template') {
+  const s = { searches: su.searches || 0, inputTokens: su.inputTokens || 0, outputTokens: su.outputTokens || 0, cacheWriteTokens: su.cacheWriteTokens || 0, cacheReadTokens: su.cacheReadTokens || 0 }
+  const searchInr = s.searches * COST.searchUsd * COST.inrPerUsd
+  const readingInr = searchSpentInr(su) - searchInr
+  const w = wu ? { inputTokens: wu.input_tokens || 0, outputTokens: wu.output_tokens || 0, cacheWriteTokens: wu.cache_creation_input_tokens || 0, cacheReadTokens: wu.cache_read_input_tokens || 0 } : null
+  const writingInr = w ? haikuUsd({ input: w.inputTokens, output: w.outputTokens, cacheWrite: w.cacheWriteTokens, cacheRead: w.cacheReadTokens }) * COST.inrPerUsd : 0
+  const total = searchInr + readingInr + writingInr
+  return {
+    estimate: true, budgetInr: COST.budgetInr, inrPerUsd: COST.inrPerUsd, reservedInr: plan ? plan.reservedInr : null,
+    searchesAllowed: plan ? plan.own + plan.rival : null, searches: s.searches,
+    models: ['claude-haiku-5-5 (web search)', w ? COST.writerModel + ' (report)' : 'templates (report, no AI call)'], writer,
+    search: { ...s, searchInr: round2(searchInr), readingInr: round2(readingInr) }, writing: w ? { ...w, inr: round2(writingInr) } : null,
+    totalInr: round2(total), withinBudget: total <= COST.budgetInr,
+  }
+}
+
 // BA 2026-12-08: the rival question may use a 3rd search, only when the first two found too little (owner's approval, about Rs 1)
 export const SEARCH_USES = { own: 2, rival: 3 }
-export function searchPrompts(j) {
+export function searchPrompts(j, uses = SEARCH_USES) {
   const kind = kindOf(j)
   const where = j.city || 'the same city'
   const b2b = (j.businessModel || []).some((m) => m === 'Manufacturer' || m === 'Wholesaler')
@@ -1025,9 +1079,9 @@ export function searchPrompts(j) {
   // citation, so every number on them was rightly thrown away. Say plainly that only the search's own citations count.
   const cite = 'Write ONE fact per line, in the shape below. Every [OWN] and [RIVAL] line must carry a web search citation of the page its number comes from (quote the page\'s own words so the citation is attached). Typing a link or "Source: ..." yourself is NOT a citation and the line is thrown away; if you cannot cite it, leave the line out. Never guess, estimate or round.'
   const own = [
-    'Use web search for PUBLIC facts about this business in India. Use at most 2 searches, none repeated, and no others:',
+    'Use web search for PUBLIC facts about this business in India. Use at most ' + uses.own + (uses.own === 1 ? ' search' : ' searches, none repeated,') + ' and no others:',
     '1. ' + j.businessName + ' ' + (HINT_WORD[j.businessType] ? HINT_WORD[j.businessType] + ' ' : '') + (j.city || '') + ' (find the business itself and check it is the right one: its website, its listings such as Google and Justdial, and its Instagram and Facebook; if several businesses share a similar name, say so)',
-    '2. ONLY IF search 1 did not show a page of this business itself (no listing, no Instagram, no website): a second try at finding it, with its name plus ' + (HINT_WORD[j.businessType] || 'shop') + ' brand Instagram and the area. OTHERWISE do not search again.',
+    uses.own < 2 ? '' : '2. ONLY IF search 1 did not show a page of this business itself (no listing, no Instagram, no website): a second try at finding it, with its name plus ' + (HINT_WORD[j.businessType] || 'shop') + ' brand Instagram and the area. OTHERWISE do not search again.',
     j.website ? 'Website given by the owner: ' + j.website : '',
     normalizeHandle(j.instagram) ? 'Instagram given by the owner: @' + normalizeHandle(j.instagram) + ' (check that this profile is really this business)' : '',
     (j.businessModel || []).length ? 'It is a ' + j.businessModel.join(' and ').toLowerCase() + '.' : '',
@@ -1037,12 +1091,12 @@ export function searchPrompts(j) {
     'Cover: its official website, every listing (' + (b2b ? 'IndiaMART, TradeIndia, Justdial, ' : 'Zomato, Swiggy, Justdial, Practo, Google, ') + 'Facebook) and its Instagram. Keep each branch on its own line. Do not report other businesses here.',
   ].filter(Boolean).join('\n')
   const rival = [
-    'Use web search for PUBLIC facts about OTHER businesses near this one in India. The business being compared is "' + j.businessName + '" in ' + where + ': never search for its name and never report it. Use searches 1 and 2 below, none repeated; search 3 only under its condition; no others:',
+    'Use web search for PUBLIC facts about OTHER businesses near this one in India. The business being compared is "' + j.businessName + '" in ' + where + ': never search for its name and never report it. ' + (uses.rival >= 3 ? 'Use searches 1 and 2 below, none repeated; search 3 only under its condition; no others:' : uses.rival === 2 ? 'Use searches 1 and 2 below, none repeated, and no others:' : 'Use search 1 below only, and no others:'),
     mapNames.length
       ? '1. ' + mapNames.map((n) => '"' + n + '"').join(' OR ') + ' ' + area + ' ' + (HINT_WORD[j.businessType] || (j.businessType === 'food' ? 'restaurant' : 'shop')) + ' rating reviews (these are businesses of the same kind that map data places near this one, NOT verified: find each one\'s own listing such as Justdial, Google or Magicpin, its rating and what it sells; report a business only with a cited page, and write [NOTFOUND] for a name you cannot find; kind: ' + kind + ')'
       : '1. best ' + what + (b2b ? ' suppliers' : '') + ' in ' + where + ' rating reviews (other businesses that sell what this one sells, near it; prefer independent local shops over national chains and mall brand stores; kind: ' + kind + ')',
-    '2. the names of the 2 best-rated independent local businesses from search 1 that sell the same things in the same area (skip national chains and other trades; name fewer if fewer qualify), together, plus "Instagram" (to read their Instagram followers and find their own website)',
-    '3. ONLY IF searches 1 and 2 together gave fewer than 2 other businesses of the same kind with a cited page, or none of them with its own website, Instagram or Google listing: the nearest remaining names, together, plus "' + area + '" (to find their Google listing, Instagram and website). OTHERWISE do not search again.',
+    uses.rival < 2 ? '' : '2. the names of the 2 best-rated independent local businesses from search 1 that sell the same things in the same area (skip national chains and other trades; name fewer if fewer qualify), together, plus "Instagram" (to read their Instagram followers and find their own website)',
+    uses.rival < 3 ? '' : '3. ONLY IF searches 1 and 2 together gave fewer than 2 other businesses of the same kind with a cited page, or none of them with its own website, Instagram or Google listing: the nearest remaining names, together, plus "' + area + '" (to find their Google listing, Instagram and website). OTHERWISE do not search again.',
     (j.businessModel || []).length ? 'The business being compared is a ' + j.businessModel.join(' and ').toLowerCase() + '.' : '',
     nearbyPromptLine(j.nearby).replace('Search 2 looks up', 'Search 1 looks up').replace('for search 3', 'for search 2'), // the searches are numbered 1 and 2 in this question
     cite,
@@ -1051,7 +1105,7 @@ export function searchPrompts(j) {
     '[NOTFOUND] what you looked for and did not find',
     'Cover up to 3 other businesses in the same trade in ' + where + '. Keep each branch on its own line. Never put two businesses on one line.',
   ].filter(Boolean).join('\n')
-  return [{ role: 'own', prompt: own, maxUses: SEARCH_USES.own }, { role: 'rival', prompt: rival, maxUses: SEARCH_USES.rival }]
+  return [{ role: 'own', prompt: own, maxUses: uses.own, maxTokens: COST.searchMaxOut }, { role: 'rival', prompt: rival, maxUses: uses.rival, maxTokens: COST.searchMaxOut }]
 }
 
 // ---- nearby businesses from map data (Geoapify Places, 2026-11-10) ----

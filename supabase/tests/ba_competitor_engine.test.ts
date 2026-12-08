@@ -3,7 +3,7 @@
 // no network, no search, no Claude, no n8n run.
 import { readFileSync } from 'node:fs';
 // @ts-expect-error the engine is plain JavaScript (it runs inside n8n Code nodes)
-import { AUDIT, baIsSelf, baSpecialtyOf, nearbyBands, nearbyCenterFromGeocode, nearbyGeocodePlan, nearbyPlacesPlan, runAudit, searchPrompts, selectBa } from '../../n8n/ba-research/engine.mjs';
+import { AUDIT, COST, baIsSelf, costRecord, searchBudgetPlan, searchReserveInr, writerDecision, writerReserveInr, baSpecialtyOf, nearbyBands, nearbyCenterFromGeocode, nearbyGeocodePlan, nearbyPlacesPlan, runAudit, searchPrompts, selectBa } from '../../n8n/ba-research/engine.mjs';
 // @ts-expect-error plain JavaScript build script
 import { buildWorkflow } from '../../scripts/build-ba-research-workflow.mjs';
 
@@ -78,6 +78,16 @@ const barber = selectBa([], { primaryNiche: 'not_applicable' }, { ...salonJob, n
 check(names(barber.direct).includes('Styloriaa Unisex Salon') && !names(barber.direct).includes("Sarfarosh Men's Saloon"), 'the best 3 map places are taken, not the first 3: a unisex salon before a men\'s barber', barber.direct);
 const cityOnly = selectBa([cited('C1', 'Pearl Dental Studio', 'dental clinic', { branch: '', area: '', where: 'Pearl Dental Studio' })], { primaryNiche: 'not_applicable' }, { ...dentalJob, nearby: [place('Pearl Dental Studio', 600, { kinds: ['healthcare.dentist'], fromCity: true } as Partial<Place>)] }, { ownSeen: true });
 check(cityOnly.direct[0].ba.level === 'Likely' && /from the city centre/.test(cityOnly.direct[0].ba.evidence.join(' ')), 'with only the city known, a distance is "from the city centre" and does not make a competitor Confirmed', cityOnly.direct[0].ba);
+// paid test 5586: map places near the city centre were tied to same-trade salons on cited pages in other areas
+const far = selectBa([
+  cited('C1', 'Stylorria Unisex Salon', 'unisex salon', { branch: 'Malad West', area: 'Malad West', where: 'Stylorria Unisex Salon Malad West Mumbai' }),
+  cited('C2', 'Welldone Hair Dressers', 'hair salon', { branch: 'Colaba', area: 'Colaba', where: 'Welldone Hair Dressers Colaba Mumbai' }),
+  cited('C3', 'Styloria Unisex Salon', 'unisex salon', { branch: 'Borivali West', area: 'Borivali West', where: 'Styloria Unisex Salon Borivali Mumbai' })
+], { primaryNiche: 'not_applicable' }, { ...salonJob, nearby: [place('Hair Dresser', 1473, { kinds: ['service.beauty.hairdresser'] }), place('Styloriaa Unisex Salon', 2248, { kinds: ['service.beauty.hairdresser'] }), place('S Salon', 2260, { kinds: ['service.beauty.hairdresser'] })] }, { ownSeen: true });
+const cite = (n: string) => far.direct.find((c: { name: string }) => c.name === n);
+check(['Stylorria Unisex Salon', 'Welldone Hair Dressers', 'Styloria Unisex Salon'].every(n => !cite(n) || (cite(n).ba.distance == null && !cite(n).ba.mapUrl)), 'a cited salon elsewhere is never given a map place of another name ("S Salon", the generic "Hair Dresser", "Styloriaa")', far.direct.map((c: { name: string; ba: unknown }) => [c.name, c.ba]));
+const same = selectBa([cited('C1', 'Bright Teeth Dental Clinic', 'dental clinic')], { primaryNiche: 'not_applicable' }, dentalJob, { ownSeen: true });
+check(same.direct.find((c: { name: string }) => c.name === 'Bright Teeth Dental Clinic')?.ba.distance === 900, 'the same distinctive name ("Bright Teeth") still finds its map place');
 const dentalPlan = nearbyPlacesPlan({ ...khannaJob, location: { lat: 19.07, lng: 72.88 } }, null, {}, Date.parse(NOW));
 check(/categories=healthcare\.dentist&/.test(dentalPlan.url), 'the map is asked for dentists for a dental clinic, not every clinic', dentalPlan.url);
 check(/text=12%20Hill%20Road%2C%20Mumbai/.test(nearbyGeocodePlan({ ...khannaJob, address: '12 Hill Road' }).url), 'the CRM address centres the map on the client');
@@ -101,9 +111,36 @@ check(st(a3, 'channel.whatsapp') === 'NOT_AVAILABLE' && st(a3, 'channel.booking'
 check(AUDIT.limits.maxAccepted === 3, 'all three competitor websites are audited');
 
 // ---- the search question: a third competitor search only when the first two are not enough
-const rivalQ = searchPrompts({ businessName: 'The White Door', businessType: 'salon', city: 'Mumbai', nearby: salonJob.nearby }).find((q: { role: string }) => q.role === 'rival');
+const rivalQ = searchPrompts({ businessName: 'The White Door', businessType: 'salon', city: 'Mumbai', nearby: salonJob.nearby }, { own: 2, rival: 3 }).find((q: { role: string }) => q.role === 'rival');
 check(rivalQ.maxUses === 3 && /3\. ONLY IF searches 1 and 2/.test(rivalQ.prompt) && /OTHERWISE do not search again/.test(rivalQ.prompt), 'the rival question allows a 3rd search only under its condition');
 check(/Google Maps listing \(rating and number of reviews\)/.test(rivalQ.prompt) && /followers, posts/.test(rivalQ.prompt), 'it asks for each rival\'s Google listing and Instagram, cited');
+
+// ---- the Rs 5 budget (8 Dec 2026): every paid call is reserved before it runs
+type Plan = { own: number; rival: number; reservedInr: number };
+const withSite: Plan = searchBudgetPlan({ businessName: 'The White Door', website: 'https://thewhitedoor.in' });
+const noSite: Plan = searchBudgetPlan({ businessName: 'Sweet County' });
+check(withSite.own === 1 && withSite.own + withSite.rival <= 4 && withSite.rival >= 2, 'website known: 1 search for the client, the rest for competitors, at most 4', withSite);
+check(noSite.own === 2 && noSite.rival === 2, 'no website: 2 searches each', noSite);
+for (const p of [withSite, noSite]) check(p.reservedInr <= COST.budgetInr && p.own >= 1 && p.rival >= 1, 'the reservation (searches, their tokens and the writer) fits Rs 5 and no question gets 0 searches', p);
+check(Math.abs(searchReserveInr(1) - (0.01 + (23000 * 0.1 + 2500 * 0.5) / 1e6) * 90) < 1e-9, 'a search is reserved with its fee, 20,000 input tokens and the whole max_tokens, at Rs 90 = $1');
+const qs = searchPrompts({ businessName: 'The White Door', businessType: 'salon', city: 'Mumbai', nearby: salonJob.nearby }, { own: 1, rival: 2 });
+const ownQ = qs.find((q: { role: string }) => q.role === 'own'), rival2 = qs.find((q: { role: string }) => q.role === 'rival');
+check(ownQ.maxUses === 1 && !/2. ONLY IF/.test(ownQ.prompt) && /at most 1 search /.test(ownQ.prompt), 'own question with 1 search: no second try offered', ownQ.prompt.slice(0, 200));
+check(rival2.maxUses === 2 && !/3. ONLY IF/.test(rival2.prompt) && /^2. /m.test(rival2.prompt) && qs.every((q: { maxTokens: number }) => q.maxTokens === COST.searchMaxOut), 'rival question with 2 searches: no third offered, output capped');
+const brief = { system: 'x'.repeat(6000), user: 'y'.repeat(15000) };
+const cheap = writerDecision(brief, { searches: 3, inputTokens: 50000, outputTokens: 2500 });
+const dear = writerDecision(brief, { searches: 4, inputTokens: 140000, outputTokens: 5000 });
+check(cheap.local === false && cheap.model === 'claude-haiku-5-5' && cheap.maxTokens === COST.writerMaxOut, 'searches within budget: Haiku writes the report', cheap.budget);
+check(dear.local === true && dear.budget.writer === 'template', 'searches cost too much: no writer call, the report comes from templates', dear.budget);
+check(writerReserveInr(60000) > writerReserveInr(0), 'a longer brief reserves more for the writer');
+const cr = costRecord(withSite, { searches: 3, inputTokens: 50000, outputTokens: 2500 }, { input_tokens: 4000, output_tokens: 2000, cache_creation_input_tokens: 1600 }, 'claude-haiku-5-5');
+check(cr.searches === 3 && cr.search.searchInr === 2.7 && cr.writing && cr.writing.outputTokens === 2000 && Math.abs(cr.totalInr - (2.7 + cr.search.readingInr + cr.writing.inr)) <= 0.02 && cr.estimate === true && cr.withinBudget, 'the cost record: searches, tokens and Rs per stage', cr);
+check(costRecord(withSite, {}, null, 'template (budget)').writing === null, 'no writer call: no writing cost');
+const wfNodes = JSON.parse(readFileSync('docs/n8n/amuwa-crm-ba-business-research.workflow.json', 'utf8'));
+const body = (n: string) => wfNodes.nodes.find((x: { name: string }) => x.name === n).parameters.jsonBody as string;
+check(body('Claude: search the web').includes('max_uses: $json.maxUses,') && body('Claude: search the web').includes('max_tokens: $json.maxTokens'), 'the search call takes its limits from the plan (no "|| 3")');
+check(body('Claude: write the report').includes('model: $json.model, max_tokens: $json.maxTokens') && !/fallbacks/.test(body('Claude: write the report')) && !/fallbacks/.test(body('Claude: write the report')), 'the writer call takes model and max_tokens from the guard; no fallback model');
+check(JSON.stringify(wfNodes.connections['Build the brief']).includes('Budget allows the writer?') && wfNodes.connections['Budget allows the writer?'].main[1][0].node === 'Check the report', 'over budget, the writer is skipped');
 
 // ---- the n8n import file is the engine's output (run node scripts/build-ba-research-workflow.mjs after changing the engine)
 const wfText = readFileSync('docs/n8n/amuwa-crm-ba-business-research.workflow.json', 'utf8');

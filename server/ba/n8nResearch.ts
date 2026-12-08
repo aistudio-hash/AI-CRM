@@ -6,7 +6,7 @@
  * The PC research worker (research-worker/) is kept for later, but is no longer started from here.
  */
 
-import type { BaResearchReport, ResearchCompareKey, ResearchCompetitor, ResearchFinding, ResearchFindingKey, ResearchState } from '../../shared/contracts.js';
+import type { BaResearchReport, ResearchCompareKey, ResearchCost, ResearchCompetitor, ResearchFinding, ResearchFindingKey, ResearchState } from '../../shared/contracts.js';
 import { competitorAdvantages } from '../../shared/baCompetitors.js';
 import { recommend } from './researchRecommend.js';
 
@@ -246,6 +246,21 @@ export function mapN8nReport(raw: unknown, job: N8nJobEcho, catalogue: { code: s
       opportunities: [...arr(rep.weaknesses), ...arr(rep.opportunities)].map(point).filter(p => p.title).slice(0, 10),
       unknowns: arr(rep.unknowns).map(point).filter(p => p.title).slice(0, 8),
       ratings
-    }
+    },
+    ...researchCost(rep.cost)
   };
+}
+
+/** The n8n cost record (8 Dec 2026): an estimate from the API's token counts, kept for the owner's cost checks. Absent on older reports. */
+function researchCost(v: unknown): { cost?: ResearchCost } {
+  const c = o(v), s = o(c.search), w = o(c.writing);
+  const total = num(c.totalInr);
+  if (total === null) return {};
+  const n = (x: unknown) => num(x) ?? 0;
+  return { cost: {
+    totalInr: total, budgetInr: num(c.budgetInr), reservedInr: num(c.reservedInr), inrPerUsd: num(c.inrPerUsd), withinBudget: c.withinBudget === true,
+    searches: n(c.searches), searchesAllowed: num(c.searchesAllowed), writer: str(c.writer, 120) || null, models: (Array.isArray(c.models) ? c.models : []).map(m => str(m, 80)).filter(Boolean).slice(0, 4),
+    search: { inputTokens: n(s.inputTokens), outputTokens: n(s.outputTokens), searchInr: n(s.searchInr), readingInr: n(s.readingInr) },
+    writing: c.writing ? { inputTokens: n(w.inputTokens), outputTokens: n(w.outputTokens), cacheWriteTokens: n(w.cacheWriteTokens), inr: n(w.inr) } : null
+  } };
 }
