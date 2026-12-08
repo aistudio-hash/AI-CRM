@@ -464,6 +464,8 @@ select test.check(hr_review_confirm(test.cyc('rv_late'), 'Confirmed after the ex
 select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 15, null, 'Too late to extend now')$$, 'a confirmed employee can no longer be extended', 'already confirmed');
 reset role;
 select test.check((select count(*) = 1 from hr_email_events where kind = 'CONFIRMATION_EMPLOYEE' and cycle_id = test.cyc('rv_late')), 'and exactly one confirmation e-mail is queued');
+-- later suites re-run the older migration that holds the shorter list of e-mail kinds: the queued extension e-mails (test data) are removed so it still applies
+delete from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE';
 
 \echo '   attendance day engine and holidays'
 delete from office_holidays where day in (date '2026-11-02');
