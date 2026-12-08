@@ -86,4 +86,13 @@ check(comp.some(s => s.title === 'Compared with nearby businesses' && /1 of 1 co
   check(doc.sections.find(x => x.heading === 'Competitors')!.body === 'Competitors were not researched.', 'no competitor lookup stored: the section says so instead of inventing businesses');
   check(!buildResearchDoc(report(), { name: 'X', company: null, address: null, phone: null, category: null }, null, null).sections.some(x => x.heading === 'Sales pitch'), 'no pitch: no empty pitch section');
 }
+// AIQR and the other products pitched to every client: their own section, their questions and demos join the plan, and the PDF lists them
+{
+  const withQr = report({ suggestions: [{ serviceCode: 'AI_QR', serviceName: 'AIQR', label: 'SUGGESTION', why: 'One AIQR code opens Google reviews, WhatsApp and payment.', benefit: 'More reviews.', discoveryQuestion: 'How do you ask for reviews today?', demoFeature: 'Scan a sample AIQR.' }] });
+  const ps = buildPitch(withQr);
+  const also = ps.find(x => x.title === 'Also worth offering');
+  check(!!also && also.lines[0].startsWith('AIQR: One AIQR code') && ps.find(x => x.title === 'Questions to ask')!.lines.includes('How do you ask for reviews today?') && ps.find(x => x.title === 'Recommended demo order')!.lines.some(l => l.endsWith('Scan a sample AIQR.')), 'AIQR is pitched with its question and demo', ps);
+  const d = buildResearchDoc(withQr, { name: 'X', company: null, address: null, phone: null, category: null }, null, null);
+  check(d.sections.some(x => x.heading.startsWith('Also worth offering') && x.body.includes('AIQR')), 'the PDF lists AIQR under "Also worth offering"');
+}
 console.log(`${passed} sales pitch checks passed`);

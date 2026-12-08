@@ -24,17 +24,21 @@ export function buildPitch(report: BaResearchReport | null): PitchSection[] {
     lines: recs.length ? recs.map(r => `${r.serviceName}: ${r.finding} ${r.why} ${r.benefit}`) : ['No Amuwa service is recommended from the verified findings. Start by asking how the business gets and handles enquiries today.']
   });
 
+  // pitched to every client (AIQR always): what the product does, never a claim about the client
+  const also = report.suggestions ?? [];
+  if (also.length) out.push({ title: 'Also worth offering', lines: also.map(s => s.discoveryQuestion ? [`${s.serviceName}: ${s.why}`, s.benefit].filter(Boolean).join(' ') : `${s.serviceName}: offered to every client; show what it does and ask how they handle it today.`) });
+
   const insights = competitorInsights(report);
   if (insights.length) out.push({ title: 'Compared with nearby businesses', lines: insights });
 
   const once = (xs: string[]) => [...new Set(xs.filter(Boolean))];
-  const questions = once(recs.map(r => r.discoveryQuestion));
+  const questions = once([...recs.map(r => r.discoveryQuestion), ...also.map(s => s.discoveryQuestion ?? '')]);
   if (questions.length) out.push({ title: 'Questions to ask', lines: questions });
-  const demos = once(recs.map(r => r.demoFeature));
+  const demos = once([...recs.map(r => r.demoFeature), ...also.map(s => s.demoFeature ?? '')]);
   if (demos.length) out.push({ title: 'Recommended demo order', lines: demos.map((d, i) => `${i + 1}. ${d}`) });
   if (report.toConfirm.length) out.push({ title: 'Confirm with the client', lines: [`I could not verify these, so I will ask rather than assume: ${report.toConfirm.map(findingLabel).join(', ')}.`] });
   // General preparation, not claims about this client: answers point back to the client's own words and to the official price list, never to invented figures.
-  if (recs.length) out.push({ title: 'Possible objections', lines: [
+  if (recs.length || also.length) out.push({ title: 'Possible objections', lines: [
     '"We already handle this ourselves." Ask how it works today and how much time it takes; show only the part that would save them that time.',
     '"What does it cost?" Quote only from the current Amuwa price list or the quotation; never estimate a price or a result.',
     '"Not now." Agree what they want to see first and a date to talk again.'
