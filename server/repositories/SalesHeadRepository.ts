@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  SalesForwardAssignee, SalesForwardResult, SalesIncome, SalesLeadAssignee, SalesReceivedSheet, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList
+  SalesForwardAssignee, SalesForwardResult, SalesIncome, SalesLeadAssignee, SalesReceivedSheet, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOhLeadFilterOptions, SalesOhLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList
 } from '../../shared/contracts.js';
 import { getServiceClient } from '../db/supabase.js';
 import { unwrap } from './base.js';
@@ -39,6 +39,14 @@ export class SalesHeadRepository {
   leads(i: { search?: string; filter: string; assigneeId?: string; sort: string; dir: string; page: number; pageSize: number }) {
     return this.rpc<SalesLeadList>('sales_leads_list', {
       p_search: i.search || null, p_filter: i.filter, p_assignee: i.assigneeId ?? null, p_sort: i.sort, p_dir: i.dir, p_page: i.page, p_page_size: i.pageSize
+    });
+  }
+  // Operations Head: the Lead List by employee (20270422000200)
+  ohLeadFilterOptions() { return this.rpc<SalesOhLeadFilterOptions>('sales_oh_lead_filter_options'); }
+  ohLeads(i: { departmentId?: string; scope: string; personId?: string; search?: string; filter: string; sort: string; dir: string; page: number; pageSize: number }) {
+    return this.rpc<SalesOhLeadList>('sales_oh_leads_list', {
+      p_department: i.departmentId ?? null, p_scope: i.scope, p_person: i.personId ?? null, p_search: i.search || null, p_filter: i.filter, p_sort: i.sort, p_dir: i.dir,
+      p_page: i.page, p_page_size: i.pageSize
     });
   }
   lead(id: string) { return this.rpc<SalesLeadDetail>('sales_lead_get', { p_id: id }); }

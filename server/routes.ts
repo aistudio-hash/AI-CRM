@@ -1086,6 +1086,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-head/received-sheets/:id/assignees', handler: salesHead.forwardAssignees },
   { method: 'POST', path: '/sales-head/received-sheets/:id/forward', handler: salesHead.forward, options: S },
   { method: 'GET', path: '/sales-head/leads', handler: salesHead.leads },
+  { method: 'GET', path: '/sales-head/oh-lead-filter', handler: salesHead.ohLeadFilterOptions },
+  { method: 'GET', path: '/sales-head/oh-leads', handler: salesHead.ohLeads },
   { method: 'GET', path: '/sales-head/leads/:id', handler: salesHead.lead },
   { method: 'POST', path: '/sales-head/leads/:id/assign', handler: salesHead.assignInbound, options: S },
   { method: 'GET', path: '/sales-head/tasks', handler: salesHead.tasks },

@@ -4619,6 +4619,19 @@ export interface SalesLeadList {
   counts: { all: number; hot: number; warm: number; cold: number; unassigned: number; assigned: number; followUp: number; converted: number };
   items: SalesLeadRow[];
 }
+// ---- Sales Operations Head: leads by employee (migration 20270422000200) ----
+export type SalesOhLeadScope = 'ALL' | 'MINE' | 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'TEAM_MEMBER';
+/** What the filter bar offers (public.sales_oh_lead_filter_options): the Sales departments the Operations Head supervises and, for each, its active people by designation. */
+export interface SalesOhLeadFilterOptions {
+  /** the supervised Sales department that is open in the header (null when the open one is not a Sales department of theirs) */
+  activeDepartmentId: string | null;
+  departments: { id: string; name: string; slug: string }[];
+  people: { id: string; name: string; designation: Exclude<SalesOhLeadScope, 'ALL' | 'MINE'>; departmentId: string; team: string | null; subRole: string | null }[];
+}
+/** The Lead List answer for an employee view: the usual list, with the department and employee view it was read for. The counts are those of that view. */
+export interface SalesOhLeadList extends SalesLeadList {
+  scope: { departmentId: string; scope: SalesOhLeadScope; personId: string | null };
+}
 export interface SalesLeadDetail extends SalesLeadRow {
   details: Record<string, unknown> | null;
   history: { at: string; type: string; note: string | null }[];
