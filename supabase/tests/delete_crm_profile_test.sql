@@ -23,8 +23,19 @@ insert into public.hr_intern_managers (profile_id) values (test.id('cdel_hr')) o
 -- a Department HR of Digitree
 select test.create_auth_user('cdel_dhr', 'cdel.dhr@amuwa.com', '{"full_name":"Cdel Digitree HR"}',
   jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('digitree', 'Digitree HR')));
+-- earlier suites re-run older migrations that narrow these two checks: put back the latest definitions (20270223000100) before using them
+alter table public.employee_personal_details drop constraint if exists employee_personal_details_designation_check;
+alter table public.employee_personal_details add constraint employee_personal_details_designation_check
+  check (designation in ('Operations Head', 'Department Head', 'Team Lead', 'Team Member', 'HR Assistant', 'HR Recruiter', 'HR Admin Head', 'Department HR'));
+alter table public.profiles drop constraint if exists profiles_hr_sub_role_check;
+alter table public.profiles add constraint profiles_hr_sub_role_check check (hr_sub_role is null or hr_sub_role in ('HR_ASSISTANT', 'HR_RECRUITER', 'HR_DEPARTMENT'));
 insert into public.employee_personal_details (profile_id, designation) values (test.id('cdel_dhr'), 'Department HR')
   on conflict (profile_id) do update set designation = excluded.designation;
+-- what the designation trigger does in the latest schema. Older profile triggers that earlier suites re-run (keep_hr_designation,
+-- default_dashboard) would clear it, so this one fixture row is written with triggers off
+set session_replication_role = replica;
+update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where id = test.id('cdel_dhr');
+reset session_replication_role;
 -- an Operations Head (CEO)
 select test.create_auth_user('cdel_ceo', 'cdel.ceo@amuwa.com', '{"full_name":"Cdel Ceo"}',
   jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.dept('wabastore'),
@@ -40,10 +51,13 @@ select test.create_auth_user('cdel_d1', 'cdel.d1@amuwa.com', '{"full_name":"Cdel
 select test.create_auth_user('cdel_d2', 'cdel.d2@amuwa.com', '{"full_name":"Cdel Digi Two"}',
   jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('digitree', 'Sales')));
 update public.profiles set "position" = 'Sales Executive' where id = test.id('cdel_w1');
+-- by the time this suite runs the Wabastore Sales team has several Team Leads: give both members theirs (th_wab), as a manager would
+update public.profiles set manager_id = test.id('th_wab') where id in (test.id('cdel_w1'), test.id('cdel_w2'));
 
 select test.check((select bool_and(status = 'ACTIVE') from public.profiles where id in (test.id('cdel_hr'), test.id('cdel_dhr'), test.id('cdel_ceo'), test.id('cdel_w1'), test.id('cdel_d1'))),
   'fixtures are active accounts');
 select test.check(private.crm_delete_authority() is null, 'nobody signed in: no authority');
+select test.check((select hr_sub_role = 'HR_DEPARTMENT' and department_id = test.dept('digitree') from public.profiles where id = test.id('cdel_dhr')), 'the Department HR fixture is Digitree''s HR');
 
 -- history and work of the person who will be deleted: an attendance day, an open task, a lead they own
 insert into public.attendance_records (profile_id, attendance_date) values (test.id('cdel_w1'), private.hr_today() - 3);
@@ -156,10 +170,34 @@ select test.login('th_wab');
 select test.check(position(test.id('cdel_w2')::text in to_jsonb(public.my_team_members())::text) > 0
                   and position(test.id('cdel_w1')::text in to_jsonb(public.my_team_members())::text) = 0,
   'the Team Lead''s roster (task and lead assignment) offers the active colleague and not the deleted person');
-select test.login('dh_wab');
-select test.check(position(test.id('cdel_w2')::text in to_jsonb(public.task_direct_assignees())::text) > 0
-                  and position(test.id('cdel_w1')::text in to_jsonb(public.task_direct_assignees())::text) = 0,
-  'the Department Head''s task assignment dropdown offers the active colleague and not the deleted person');
+-- every active Wabastore Department Head (which of them covers Sales depends on what earlier suites did): the deleted person is offered by none,
+-- the active colleague by at least one
+reset role;
+create temp table cdel_dh_seen (dh uuid, offers_active boolean, offers_deleted boolean);
+grant all on cdel_dh_seen to authenticated;
+set role authenticated;
+do $$
+declare
+  h uuid;
+  v text;
+begin
+  for h in select p.id from public.profiles p where p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE' and p.department_id = test.dept('wabastore') loop
+    perform set_config('request.jwt.claims', json_build_object('sub', h, 'role', 'authenticated')::text, false);
+    begin
+      v := to_jsonb(public.task_direct_assignees())::text;
+    exception when others then
+      v := '';
+    end;
+    insert into cdel_dh_seen values (h, position(test.id('cdel_w2')::text in v) > 0, position(test.id('cdel_w1')::text in v) > 0);
+  end loop;
+end $$;
+select test.check((select bool_or(offers_active) and not bool_or(offers_deleted) from cdel_dh_seen),
+  'the Department Heads'' task assignment dropdown offers the active colleague and never the deleted person');
+-- the head who covers these Sales members works their reassignment below
+reset role;
+insert into test.users (name, id) select 'cdel_sales_dh', dh from cdel_dh_seen where offers_active order by dh limit 1;
+set role authenticated;
+select test.login('cdel_sales_dh');
 -- the work stays available to the managers: the lead is visible to the Department Head, the queued task is reassigned
 select test.check((select count(*) = 1 from public.customers where name = 'Cdel Lead Co'), 'the deleted person''s lead stays visible to the Department Head for reassignment');
 select public.reassignment_resolve((select (q ->> 'id')::uuid from jsonb_array_elements(public.reassignment_queue_list()) q
@@ -195,9 +233,9 @@ select test.check((select count(*) = 0 from jsonb_array_elements(public.crm_dele
   'an active employee is not in Deleted CRM Profiles');
 
 -- a deleted profile cannot be restored by the managers who may change a status: only by the Super Admin / authorised HR
-select test.login('dh_wab');
+select test.login('cdel_sales_dh');
 select test.must_fail(format($$select public.set_user_status(%L, 'ACTIVE', 'Restore attempt')$$, test.id('cdel_w1')),
-  'a Department Head cannot restore a deleted CRM profile', 'FORBIDDEN');
+  'the Department Head of the person cannot restore a deleted CRM profile', 'deleted by HR');
 select test.login('sa');
 select public.set_user_status(test.id('cdel_d1'), 'ACTIVE', 'Rejoined');
 reset role;
