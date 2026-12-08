@@ -4302,7 +4302,8 @@ export interface ResearchRecommendation {
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 /** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
-export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+/** Pitched to every client apart from the recommendations (AIQR always): the talking points say what the product does, never what the client lacks. The optional fields came 8 Dec 2026 (older reports have `why` only). */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string; problem?: string; benefit?: string; discoveryQuestion?: string; demoFeature?: string; note?: string }
 export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
 export interface BaResearchJob {
   id: string;
@@ -4332,7 +4333,34 @@ export interface ResearchCompetitor {
   relevance?: 'direct' | 'adjacent';
   reason?: string | null;
   checkedAt: string;
+  // ---- BA competitor research (8 Dec 2026): every field optional, so reports stored before it still read ----
+  /** The other compared features; missing on older reports (read as "to confirm"). */
+  moreSignals?: Partial<Record<'ecommerce' | 'instagram' | 'google_listing', ResearchState>>;
+  /** The page each verified feature was seen on. */
+  signalEvidence?: Partial<Record<ResearchCompareKey, string>>;
+  /** How sure the research is that this is a real nearby competitor, and why. */
+  confidence?: 'CONFIRMED' | 'LIKELY' | 'UNVERIFIED';
+  confidenceEvidence?: string[];
+  distanceM?: number | null;
+  specialty?: string | null;
+  instagram?: { handle: string | null; url: string | null; followers: number | null; followersText: string | null; posts: number | null } | null;
+  google?: { url: string | null; rating: number | null; reviews: number | null } | null;
 }
+/** Every feature the competitor comparison looks at. */
+export type ResearchCompareKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'ecommerce' | 'instagram' | 'google_listing' | 'mobile';
+/** What a competitor shows that this client does not (gap: checked on both sides) or may not (ask: the client's side could not be checked). */
+export interface ResearchCompetitorAdvantage {
+  key: ResearchCompareKey | 'google_rating' | 'instagram_followers';
+  kind: 'gap' | 'ask';
+  label: string;
+  competitors: string[];
+  evidence: { name: string; url: string | null; detail: string | null }[];
+  serviceCode: string | null;
+  serviceName: string | null;
+  question: string;
+}
+/** A nearby business on the open map that no web page confirmed: listed, never compared. */
+export interface ResearchNearbyPlace { name: string; distanceM: number | null; sourceUrl: string | null; website: string | null; confidence: 'LIKELY' | 'UNVERIFIED'; evidence: string[] }
 /** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
 export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
 export interface ResearchCompetitorSection {
@@ -4346,6 +4374,12 @@ export interface ResearchCompetitorSection {
   rejected?: ResearchRejectedCompetitor[];
   /** Big chains: shown as a reference, never as a local competitor. */
   reference?: ResearchRejectedCompetitor[];
+  /** BA competitor research: what competitors show that the client lacks or may lack, each with a product and a question. */
+  advantages?: ResearchCompetitorAdvantage[];
+  /** Nearby on the open map, not confirmed by any page: listed, never compared. */
+  nearby?: ResearchNearbyPlace[];
+  /** The client's specialisation the competitors were matched against. */
+  ownSpecialty?: string | null;
 }
 /** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
 export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string;
@@ -4357,13 +4391,13 @@ export interface BaResearchReport {
     /** The business's Google Maps listing (Places API place ID). Its details are shown live, never stored. */ googlePlaceId?: string | null };
   /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
   reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
-  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  /** Products pitched to every client with no finding behind them (AIQR always, then others up to 5 products in all), kept apart from the recommendations. */
   suggestions?: ResearchSuggestion[];
   identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
   competitors?: ResearchCompetitorSection;
   reviews?: ResearchReviews;
   /** The Instagram handle the client's website links to (null when none was found). */
-  social?: { instagramHandle: string | null };
+  social?: { instagramHandle: string | null; /** From a cited Instagram page only (n8n research). */ instagramFollowers?: number | null };
   findings: ResearchFinding[];
   recommendations: ResearchRecommendation[];
   /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
@@ -4371,6 +4405,15 @@ export interface BaResearchReport {
   sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
   /** n8n research only (server/ba/n8nResearch.ts): the written summary, its strengths and opportunities, and ratings found on any listing site, each with its source. */
   summary?: ResearchNarrative;
+  /** n8n research only (8 Dec 2026): what the report cost, estimated from the API's token counts (the bill is in the Anthropic console). */
+  cost?: ResearchCost;
+}
+/** BA research cost record (n8n budget guard, Rs 5 a report). */
+export interface ResearchCost {
+  totalInr: number; budgetInr: number | null; reservedInr: number | null; inrPerUsd: number | null; withinBudget: boolean;
+  searches: number; searchesAllowed: number | null; writer: string | null; models: string[];
+  search: { inputTokens: number; outputTokens: number; searchInr: number; readingInr: number };
+  writing: { inputTokens: number; outputTokens: number; cacheWriteTokens: number; inr: number } | null;
 }
 export interface ResearchNarrativePoint { title: string; detail: string; sourceUrl: string | null }
 export interface ResearchNarrative {
@@ -4400,6 +4443,17 @@ export interface BaResearchPitch {
   body: string;
   updatedAt: string;
   updatedBy: string | null;
+}
+// ---- BA "Personalized Business Journey Video" prompts (20270420000100): every save is a version; written in the browser from the stored report ----
+export interface BaVideoPrompt {
+  id: string;
+  contactId: string;
+  reportId: string | null;
+  language: string;
+  settings: Record<string, unknown>;
+  body: string;
+  createdAt: string;
+  createdBy: string | null;
 }
 /** A PDF made on request and not stored: the file name and its bytes (base64). */
 /** Google Maps details of the places a research report names, fetched live (not stored). Shown with "Google Maps" attribution. */
@@ -5842,7 +5896,7 @@ export interface VisitTrackingState {
   issueAt: string | null;
   lastLocation: TrackedPosition | null;
   points: number;
-  /** How often the phone sends a position, in seconds (setting; absent on a database without migration 20270420000100). */
+  /** How often the phone sends a position, in seconds (setting; absent on a database without migration 20270421000100). */
   pingIntervalSeconds?: number;
   /** Only in answers to a batch of positions: how many were stored (the rest were too close in time, or outside the visit). */
   saved?: number;
