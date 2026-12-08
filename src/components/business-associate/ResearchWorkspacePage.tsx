@@ -715,7 +715,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           </>)}
           {card('pitch', 'Sales pitch', <MessageSquare className={ico} />, report ? 'Ready to edit, save and copy' : 'Not researched yet', 'neutral',
             report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
-          {card('video', 'Personalized Business Journey Video', <Film className={ico} />, report ? 'Generate a cinematic video prompt (Hinglish by default)' : 'Not researched yet', 'neutral',
+          {card('video', 'Personalized Business Journey Video', <Film className={ico} />, report ? 'Generate a cinematic video prompt, in Hinglish by default' : 'Not researched yet', 'neutral',
             report && status?.report ? <VideoTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
           {card('sources', 'Sources', <Link2 className={ico} />, sources.length ? `${sources.length} ${sources.length === 1 ? 'link' : 'links'} checked` : 'None yet', 'neutral', sources.length === 0 ? <Pending /> : (
             <ul className="divide-y divide-slate-100 text-sm">

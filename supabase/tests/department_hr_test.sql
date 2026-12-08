@@ -11,6 +11,8 @@ reset role;
 \i supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql
 -- ... and the HR-only confirmation (20270321000100) that replaces some of those functions, so the latest definitions are tested
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
 select set_config('request.jwt.claims', '', false);
 
 select test.check((select division = 'GENERAL' from teams where id = test.team('digitree', 'Digitree HR')), 'Digitree has its own General "Digitree HR" team');
