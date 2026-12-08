@@ -39,6 +39,7 @@ const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), '
 const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
 const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
 const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
+const MyAppointmentsPage = lazyPage(() => import('../demo-pipeline/MyAppointmentsPage'), 'MyAppointmentsPage');
 const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
 const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
@@ -90,11 +91,15 @@ export const BusinessAssociateDashboard: React.FC = () => {
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, [menu, fullMenu, metricsKnown]);
-  // once it is known that this person has no Demos, an address inside Demos opens Home
+  // once it is known that this person has no hand-over, the address is read again with their menu: /demos is their Appointo (My
+  // appointments, Appointo V1); a Business Associate page inside it opens Home
   useEffect(() => {
     if (!metricsKnown) return;
-    const p = resolvePage(menu, page, 'home');
-    if (p !== page) { setState({ page: p }); navigateTo(BA_BASE(userId)); }
+    if (resolvePage(menu, page, 'home') === page) return;
+    const p = parseBaPage(window.location.pathname, menu).page;
+    const path = pathOfPage(menu, p);
+    setState({ page: p });
+    navigateTo(path && p !== 'home' ? `${BA_BASE(userId)}/${path}` : BA_BASE(userId));
   }, [metricsKnown, menu]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { counts: pipelineCounts } = usePipelineCounts();
@@ -212,6 +217,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
           {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
           {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
+          {page === 'appointments' && <MyAppointmentsPage key={key} />}
           {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
           {page === 'work-reports' && <ReportsRoute />}

@@ -85,6 +85,9 @@ try {
   check(await page.getByText('You interpret').first().isVisible(), 'nobody speaks Tamil: the telecaller sees they interpret');
   check(await noSideways(page), 'the dialog does not scroll sideways at 390 px');
   await page.getByText('Wed 02 Dec, 06:00').click();
+  // Appointo V1: nobody speaks the language, so the booker confirms they will interpret before the button works
+  check(await page.getByRole('button', { name: 'Book demo', exact: true }).isDisabled(), 'Book demo waits for the interpreter confirmation');
+  await page.getByTestId('demo-interpret-confirm').check();
   // two taps in the same instant (before React re-renders the button as busy)
   await page.evaluate(() => { const b = [...document.querySelectorAll('[role="dialog"] button, dialog button')].find(x => x.textContent.trim() === 'Book demo') ?? [...document.querySelectorAll('button')].filter(x => x.textContent.trim() === 'Book demo').pop(); b.click(); b.click(); });
   await page.getByText(/just taken/).waitFor();
@@ -92,10 +95,12 @@ try {
   await page.getByText('Wed 02 Dec, 08:00').waitFor();
   check(!(await page.getByText('Wed 02 Dec, 06:00').count()), 'a time just taken shows fresh times');
   await page.getByText('Wed 02 Dec, 08:00').click();
+  check(!(await page.getByTestId('demo-interpret-confirm').isChecked()), 'a new time asks for the confirmation again');
+  await page.getByTestId('demo-interpret-confirm').check();
   await page.getByRole('button', { name: 'Book demo', exact: true }).click();
   await page.getByTestId('demo-booked').waitFor();
   const books = calls.filter(c => c.p.endsWith('/book'));
-  check(books.length === 2 && books[0].body.idempotencyKey !== books[1].body.idempotencyKey && books[1].body.startsAt === "2026-12-02T08:00:00.000Z", 'the new booking has its own key and the new time', books.map(b => b.body));
+  check(books.length === 2 && books[0].body.idempotencyKey !== books[1].body.idempotencyKey && books[1].body.startsAt === "2026-12-02T08:00:00.000Z" && books.every(x => x.body.interpreterConfirmed === true), 'the new booking has its own key and the new time, and says the booker interprets', books.map(b => b.body));
   check(/Bina BA/.test(await page.getByTestId('demo-booked').innerText()) && /interpreter/.test(await page.getByTestId('demo-booked').innerText()), 'the telecaller sees the BA and that they interpret');
   await page.reload();
   await page.evaluate(() => window.mount('mine'));
