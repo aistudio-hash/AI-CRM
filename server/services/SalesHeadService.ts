@@ -1,9 +1,9 @@
 import { createHash } from 'node:crypto';
 import type {
-  SalesForwardAssignee, SalesForwardResult, SalesIncome, SalesLeadAssignee, SalesReceivedSheet, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList
+  SalesForwardAssignee, SalesForwardResult, SalesIncome, SalesLeadAssignee, SalesReceivedSheet, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOhLeadFilterOptions, SalesOhLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList
 } from '../../shared/contracts.js';
 import {
-  TELECALLER_SHEET_MAX_BYTES, salesInboundAssignSchema, salesSheetForwardSchema, salesIncomeQuerySchema, salesLeadSheetSchema, salesLeadsQuerySchema, salesReportsQuerySchema,
+  TELECALLER_SHEET_MAX_BYTES, salesInboundAssignSchema, salesSheetForwardSchema, salesIncomeQuerySchema, salesLeadSheetSchema, salesLeadsQuerySchema, salesOhLeadsQuerySchema, salesReportsQuerySchema,
   salesRoleListQuerySchema, salesRolePersonQuerySchema, salesRoleSchema,
   salesTaskCreateSchema, salesTasksQuerySchema, telecallerSheetSourceSchema, uuidSchema
 } from '../../shared/validation.js';
@@ -67,6 +67,9 @@ export class SalesHeadService {
   }
 
   leads(query: unknown): Promise<SalesLeadList> { return this.repo.leads(parse(salesLeadsQuerySchema, query)); }
+  /** Operations Head: the people and departments of the employee filter, and the Lead List by employee (20270422000200). The database checks the caller, the department and the person. */
+  ohLeadFilterOptions(): Promise<SalesOhLeadFilterOptions> { return this.repo.ohLeadFilterOptions(); }
+  ohLeads(query: unknown): Promise<SalesOhLeadList> { return this.repo.ohLeads(parse(salesOhLeadsQuerySchema, query)); }
   lead(id: string): Promise<SalesLeadDetail> {
     if (!id || id.length > 80) throw new AppError('VALIDATION_ERROR', 'Lead not found.');
     return this.repo.lead(id);

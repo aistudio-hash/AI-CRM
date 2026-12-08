@@ -38,7 +38,7 @@ import type {
   HeadDivision,
   MyDepartmentScopes,
   DepartmentAccessInfo, DepartmentHeadAccess, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem,
-  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
+  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOhLeadFilterOptions, SalesOhLeadList, SalesOhLeadScope, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
   TelecallerAssignee,
   TelecallerContact,
   TelecallerContactList,
@@ -736,6 +736,9 @@ export const salesHeadApi = {
   forwardAssignees: (sheetId: string) => api.get<SalesForwardAssignee[]>(`/sales-head/received-sheets/${sheetId}/assignees`),
   forwardSheet: (sheetId: string, assigneeId: string, count?: number) => api.post<SalesForwardResult>(`/sales-head/received-sheets/${sheetId}/forward`, count ? { assigneeId, count } : { assigneeId }),
   leads: (q: { search?: string; filter?: string; assigneeId?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesLeadList>('/sales-head/leads', q),
+  // Operations Head: the Lead List by employee (20270422000200)
+  ohLeadFilterOptions: () => api.get<SalesOhLeadFilterOptions>('/sales-head/oh-lead-filter'),
+  ohLeads: (q: { departmentId?: string; scope?: SalesOhLeadScope; personId?: string; search?: string; filter?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesOhLeadList>('/sales-head/oh-leads', q),
   lead: (id: string) => api.get<SalesLeadDetail>(`/sales-head/leads/${encodeURIComponent(id)}`),
   assignInbound: (id: string, assigneeId: string) => api.post<{ customerId: string; assignee: string }>(`/sales-head/leads/${encodeURIComponent(id)}/assign`, { assigneeId }),
   tasks: (q: { filter?: string; search?: string; assigneeId?: string; page?: number; pageSize?: number }) => api.get<SalesTaskList>('/sales-head/tasks', q),

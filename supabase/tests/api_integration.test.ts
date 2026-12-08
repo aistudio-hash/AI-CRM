@@ -18323,6 +18323,62 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
 }
 
+// ---------------------------------------------------------------------------
+// Sales Operations Head: leads by employee (20270422000200)
+// ---------------------------------------------------------------------------
+{
+  const ohDept = (await db.query(`select department_id from public.profiles where id = $1`, [salesHeadId])).rows[0].department_id as string;
+  const otherDept = (await db.query(`select id from public.departments where id <> $1 and facet_of is null order by slug limit 1`, [ohDept])).rows[0].id as string;
+  const foreignMember = (await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id <> $1 and status = 'ACTIVE' limit 1`, [ohDept])).rows[0].id as string;
+  r = await api('sa', 'POST', '/users', { email: 'api.oh.leads@amuwa.com', fullName: 'API OH Leads', password: 'Sup3rSecret!', role: 'DEPARTMENT_HEAD', departmentId: ohDept, headDivision: 'SALES', operationsHead: true });
+  check(r.status === 201 && r.json.data.isOperationsHead === true, 'OH lead filter API: a Sales Operations Head is created', r);
+  const ohId = r.json.data.id as string;
+  tokens.set('ohl', tokenFor(ohId));
+  const before = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  const owner = async (id: string) => (await db.query(`select owner_id from public.customers where id = $1`, [id])).rows[0]?.owner_id;
+  r = await api('ohl', 'GET', '/sales-head/oh-lead-filter');
+  check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === ohDept) && r.json.data.people.some((p: any) => p.id === memberA && p.designation === 'TEAM_MEMBER' && p.departmentId === ohDept)
+    && r.json.data.people.some((p: any) => p.id === salesHeadId && p.designation === 'DEPARTMENT_HEAD') && !r.json.data.people.some((p: any) => p.id === ohId || p.id === foreignMember),
+    'OH lead filter API: the departments and the people by designation come from the database (not the Operations Head, not another department)', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&pageSize=100`);
+  const allTotal = r.json?.data?.total;
+  check(r.status === 200 && allTotal >= 1 && r.json.data.counts.all === allTotal && r.json.data.scope.scope === 'ALL', 'OH lead filter API: All Department Leads, with the counts of that view', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&pageSize=100`);
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.total < allTotal && r.json.data.items.every((l: any) => l.assigneeId === memberA) && r.json.data.counts.all === r.json.data.total,
+    'OH lead filter API: a Team Member\'s leads only, and the counts follow the choice', r);
+  const memberTotal = r.json?.data?.total;
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&filter=HOT&pageSize=100`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === memberA && l.temperature === 'HOT') && r.json.data.counts.all === memberTotal,
+    'OH lead filter API: the status filter and the employee filter work together', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=MINE`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === ohId), 'OH lead filter API: My Leads are the Operations Head\'s own', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?scope=TEAM_LEAD`);
+  check(r.status === 200 && r.json.data.scope.departmentId === ohDept, 'OH lead filter API: no department given means the one that is open', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=EVERYONE`);
+  check(r.status === 422, 'OH lead filter API: an unknown employee view is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&personId=${memberA}`);
+  check(r.status === 422, 'OH lead filter API: a person cannot be combined with All Department Leads', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&filter=NOPE`);
+  check(r.status === 422, 'OH lead filter API: an unknown status filter is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${otherDept}&scope=ALL`);
+  check(r.status === 403, 'OH lead filter API: a department the Operations Head does not supervise is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${foreignMember}`);
+  check(r.status === 404, 'OH lead filter API: a person of another department is not found', r);
+  for (const who of ['sh', 'a', 'dh']) {
+    r = await api(who, 'GET', '/sales-head/oh-lead-filter');
+    check(r.status === 403, `OH lead filter API: ${who === 'sh' ? 'a Sales Department Head' : who === 'a' ? 'a Team Member' : 'another Department Head'} has no Operations Head filter`, r);
+    r = await api(who, 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL`);
+    check(r.status === 403, `OH lead filter API: nor the list (${who})`, r);
+  }
+  r = await api(null, 'GET', '/sales-head/oh-leads?scope=ALL');
+  check(r.status === 401, 'OH lead filter API: nobody signed out', r);
+  const after = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  check(after.c === before.c && after.a === before.a, 'OH lead filter API: filtering created no lead and no record', { before, after });
+  const someLead = (await db.query(`select id, owner_id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' limit 1`, [memberA])).rows[0];
+  await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}`);
+  check(someLead && (await owner(someLead.id)) === memberA, 'OH lead filter API: filtering re-owned nothing', someLead);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

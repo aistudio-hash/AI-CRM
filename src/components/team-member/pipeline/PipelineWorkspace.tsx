@@ -32,11 +32,14 @@ export const PipelineWorkspace: React.FC<{
   /** Business Associate: the Leads list has the five filters (All Leads, My Leads, Department Leads, To Accounts, Returned by Accounts). */
   leadFilters?: boolean;
   onNavigate: (section: PipelineSection) => void;
-}> = ({ section, counts, startWithAdd, resetKey, ownOnly, leadFilters, onNavigate }) => {
+  /** Told whether the list (true) or a form / record (false) is open, so a page can show list-only controls (the Operations Head's employee filter) only on the list. */
+  onListChange?: (onList: boolean) => void;
+}> = ({ section, counts, startWithAdd, resetKey, ownOnly, leadFilters, onNavigate, onListChange }) => {
   const [page, setPage] = useState<Page>(startWithAdd ? { kind: 'add-lead' } : { kind: 'list' });
   // a Department Head has no team: their lead form asks who owns the lead (Myself first)
   const isHead = useAuth().profile?.role === 'DEPARTMENT_HEAD';
   const [pendingOpen, setPendingOpen] = useState<string | null>(null);
+  useEffect(() => onListChange?.(page.kind === 'list'), [page.kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Switching section resets to its list unless a cross-section open is pending.
   useEffect(() => {
