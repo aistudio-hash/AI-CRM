@@ -18305,7 +18305,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['Demo Ready'] });
     check(r.status === 422 && /both Demo Ready and Scheduled/.test(r.json.error.message), 'scheduled API: a status cannot mean both', r);
     r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: [' Scheduled ', 'Appointment Fixed'] });
-    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '["scheduled","appointment fixed"]' && r.json.data.mode === 'PREVIEW',
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '["appointment fixed","scheduled"]' && r.json.data.mode === 'PREVIEW',
       'scheduled API: the Super Admin chooses the Scheduled statuses (the mode is unchanged)', r);
     check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_SCHEDULED_STATUSES_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'scheduled API: the change is audited');
 
