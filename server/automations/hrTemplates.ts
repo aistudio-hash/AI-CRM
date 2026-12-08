@@ -178,6 +178,17 @@ ${hrSignatureRegards}`;
     case 'INTERNSHIP_COMPLETED':
       ({ subject, html } = renderInternshipEmail(kind, name, p));
       break;
+    // HR extended the probation (20270422000300): to the employee only, with the revised date; the reason stays inside HR
+    case 'PROBATION_EXTENDED_EMPLOYEE': {
+      const contact = p.hrEmail ? `${p.hrName || 'HR Team'} (${p.hrEmail})` : (p.hrName || 'the HR Team');
+      subject = 'Your probation period has been extended – Amuwa Corporation';
+      html = `<p>Dear ${esc(name)},</p>
+<p>Your probation period at Amuwa Corporation has been extended. Your revised probation end date is <b>${esc(longDate(p.probationEndDate))}</b> (previously ${esc(longDate(p.previousDueDate))}).</p>
+${details([['Employee Name', name], ['Department', p.department || 'Not recorded'], ['Date of Joining', longDate(p.joiningDate)], ['Previous Probation End Date', longDate(p.previousDueDate)], ['Revised Probation End Date', longDate(p.probationEndDate)]])}
+<p>Your employment will be reviewed for confirmation again on or after the revised date. For any questions, please contact ${esc(contact)}.</p>
+${hrSignatureRegards}`;
+      break;
+    }
     default:
       throw new Error(`Unknown HR e-mail kind ${String(kind)}`);
   }

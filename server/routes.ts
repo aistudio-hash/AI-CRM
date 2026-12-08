@@ -965,6 +965,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/reviews/:id/reassign', handler: hrUpgrade.reassign, options: S },
   { method: 'POST', path: '/hr/reviews/:id/start', handler: hrUpgrade.start, options: S },
   { method: 'POST', path: '/hr/reviews/:id/confirm', handler: hrUpgrade.confirm, options: S },
+  { method: 'POST', path: '/hr/reviews/:id/extend', handler: hrUpgrade.extend, options: S },
   { method: 'POST', path: '/hr/reviews/:id/decide', handler: hrUpgrade.decide, options: S },
   // Intern management (20270320000100): fixed paths before /hr/internships/:key
   { method: 'GET', path: '/hr/internships/access', handler: internships.access },

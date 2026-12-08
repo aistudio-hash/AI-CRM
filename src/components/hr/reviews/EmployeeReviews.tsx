@@ -7,6 +7,7 @@ import { btn, ErrorBanner, inputCls, selectCls, Spinner } from '../../team-membe
 import { HrPageHeader } from '../hrUi';
 import { configIssueText, daysText, fmtDate, openReview, OverallStatus, ReportStatus, StatCard } from './reviewUi';
 import { useLatestRequest } from '../../../lib/latestRequest';
+import { ExtendCell, ExtendModal, type ExtendInput } from './ExtendProbation';
 
 type Filters = Record<string, string | undefined>;
 const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
@@ -17,6 +18,8 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
  * Employee Confirmations are approved by HR only (20270321000100): no Department Head / CEO columns, and a Confirm button per row that confirms
  * the existing record in the database (Pending and Overdue alike). Since 20270420000100 every HR team member (not only the HR head) may confirm;
  * `canConfirm` below comes from the database. Internship reviews keep their three reports.
+ * The Extend column (20270422000300) sits before Confirm: the same people (`canConfirm` is also the gate of Extend, and the database checks it again)
+ * may extend an open probation by 15/30/60/90 days or to a chosen date; the employee is e-mailed and the record shows "Probation Extended".
  */
 export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initialFilters?: Filters }> = ({ type, initialFilters }) => {
   const [filters, setFilters] = useState<Filters>(initialFilters ?? {});
@@ -51,6 +54,16 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
   // shown only when the database says so (20270321000100 run, and the viewer is an HR decision-maker); every press is checked again there
   const canConfirm = !intern && data?.canConfirm === true;
   const [confirming, setConfirming] = useState<string | null>(null);
+  const [extending, setExtending] = useState<ReviewRow | null>(null);
+  const extend = async (r: ReviewRow, input: ExtendInput) => {
+    // a failure is thrown back to the modal, which stays open and shows the server's message
+    const res = await hrReviewsApi.extend(r.id, input);
+    setExtending(null);
+    if (res.duplicate) toast.info(`${r.employeeName}'s probation was already extended.`);
+    else toast.success(`${r.employeeName}'s probation is extended to ${fmtDate(res.dueDate)}.${res.notice ? ` ${res.notice}` : ''}`);
+    window.dispatchEvent(new Event('crm:hr-review-changed'));
+    await load();
+  };
   const confirm = async (r: ReviewRow) => {
     if (confirming) return;
     const late = r.status === 'PENDING' && r.daysLeft < 0 ? -r.daysLeft : 0;
@@ -126,13 +139,14 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
       ) : (
         <>
           <ul className="sm:hidden space-y-2" data-testid="review-list-mobile">
-            {data.rows.map(r => <MobileRow key={r.id} r={r} confirmCell={intern ? null : <ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} />} />)}
+            {data.rows.map(r => <MobileRow key={r.id} r={r} confirmCell={intern ? null : <ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} />}
+              extendCell={intern ? null : <ExtendCell r={r} canExtend={canConfirm} disabled={!!confirming} onExtend={setExtending} />} />)}
           </ul>
           <div className="hidden sm:block overflow-x-auto rounded-2xl border border-slate-200 bg-white">
             <table className="min-w-full text-xs" data-testid="review-table">
               <thead className="bg-slate-50 text-slate-600"><tr>
                 {(intern ? ['Employee', 'Department', 'Designation', 'Type', 'Joining', 'Completion', 'Remaining', 'Department Head', 'CEO', 'HR', 'Status', '']
-                  : ['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Confirm']).map(h =>
+                  : ['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Extend', 'Confirm']).map(h =>
                   <th key={h} scope="col" className="px-3 py-2 text-left font-semibold whitespace-nowrap">{h}</th>)}
               </tr></thead>
               <tbody>{data.rows.map(r => (
@@ -149,13 +163,15 @@ export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initi
                   {intern && <td className="px-3 py-2"><ReportStatus status={r.hr.status} /></td>}
                   <td className="px-3 py-2"><OverallStatus status={intern ? r.overall : confirmationStatus(r)} /></td>
                   {intern ? <td className="px-3 py-2"><button type="button" className={btn.secondary} onClick={() => openReview(r.id)}>View details</button></td>
-                    : <td className="px-3 py-2"><ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} /></td>}
+                    : <><td className="px-3 py-2"><ExtendCell r={r} canExtend={canConfirm} disabled={!!confirming} onExtend={setExtending} /></td>
+                      <td className="px-3 py-2"><ConfirmCell r={r} canConfirm={canConfirm} busy={confirming === r.id} disabled={!!confirming} onConfirm={confirm} /></td></>}
                 </tr>))}
               </tbody>
             </table>
           </div>
         </>
       )}
+      {extending && data && <ExtendModal r={extending} today={data.today} onClose={() => setExtending(null)} onSubmit={extend} />}
     </div>
   );
 };
@@ -164,12 +180,17 @@ const confirmed = (r: ReviewRow) => r.status === 'CONFIRMING' || r.status === 'A
 
 /** The same "due within 10 days" window as the card of that name: from here on HR may confirm. Earlier records read "Not yet due". */
 const CONFIRM_WINDOW_DAYS = 10;
-/** Who may be confirmed now: an open record that is overdue, pending (review started or due within the window) or on hold. Upcoming ones are not due yet. */
+/** Who may be confirmed now: an open record that is overdue, pending (review started or due within the window), on hold or already extended by HR (HR may confirm it early). Other upcoming ones are not due yet. */
 const dueForConfirmation = (r: ReviewRow) =>
-  (r.status === 'PENDING' || r.status === 'ON_HOLD') && (r.status === 'ON_HOLD' || r.overall !== 'UPCOMING' || r.daysLeft <= CONFIRM_WINDOW_DAYS);
+  (r.status === 'PENDING' || r.status === 'ON_HOLD') && (r.status === 'ON_HOLD' || r.extensionCount > 0 || r.overall !== 'UPCOMING' || r.daysLeft <= CONFIRM_WINDOW_DAYS);
 
 /** The Status column for Employee Confirmations: Confirmed (also while the e-mail is still queued, it is HR's decision that counts), Overdue, Pending, Upcoming. */
-const confirmationStatus = (r: ReviewRow) => (confirmed(r) ? 'APPROVED' : r.overall === 'AWAITING_HR_DECISION' || r.overall === 'IN_REVIEW' ? 'PENDING' : r.overall);
+const confirmationStatus = (r: ReviewRow) => {
+  if (confirmed(r)) return 'APPROVED';
+  // HR extended the probation: "Probation Extended" until the revised date passes (then it is Overdue again, as before) or HR confirms
+  if (r.extensionCount > 0 && (r.status === 'PENDING' || r.status === 'ON_HOLD') && r.overall !== 'OVERDUE') return 'PROBATION_EXTENDED';
+  return r.overall === 'AWAITING_HR_DECISION' || r.overall === 'IN_REVIEW' ? 'PENDING' : r.overall;
+};
 
 /** Remaining: days left / overdue while open; "Completed" once confirmed, with when, by whom and how late that was (history is kept, the due date is not moved). */
 const RemainingCell: React.FC<{ r: ReviewRow }> = ({ r }) => {
@@ -219,7 +240,7 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
   );
 };
 
-const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode }> = ({ r, confirmCell }) => (
+const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode; extendCell?: React.ReactNode }> = ({ r, confirmCell, extendCell }) => (
   <li className="rounded-2xl border border-slate-200 bg-white p-3 space-y-2">
     <button type="button" onClick={() => openReview(r.id)} className="w-full text-left space-y-1">
       <div className="flex items-start justify-between gap-2"><p className="font-bold text-slate-900 text-sm">{r.employeeName}</p><OverallStatus status={confirmCell ? confirmationStatus(r) : r.overall} /></div>
@@ -227,7 +248,7 @@ const MobileRow: React.FC<{ r: ReviewRow; confirmCell: React.ReactNode }> = ({ r
       <p className="text-xs text-slate-700">Due {fmtDate(r.dueDate)} · {confirmCell ? <RemainingCell r={r} /> : daysText(r)}</p>
       {!confirmCell && <div className="flex flex-wrap gap-1 text-[11px] text-slate-600">DH <ReportStatus status={r.dh.status} /> CEO <ReportStatus status={r.ceo.status} /> HR <ReportStatus status={r.hr.status} /></div>}
     </button>
-    {confirmCell && <div className="flex justify-end">{confirmCell}</div>}
+    {confirmCell && <div className="flex justify-end gap-2">{extendCell}{confirmCell}</div>}
   </li>
 );
 

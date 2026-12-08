@@ -39,6 +39,7 @@ const internRow = () => ({ ...baseRow(), cycleType: 'INTERNSHIP', periodMonths: 
   ceo: { reviewer: person('c1', 'Kiran CEO'), status: 'NOT_STARTED' } });
 let mode = 'hr';
 let canConfirmFlag = true;
+let extendFails = false;
 let calls = [];
 let row;
 let evals;
@@ -84,6 +85,15 @@ function api(req, res, body) {
     row = { ...row, status: 'CONFIRMING', overall: 'CONFIRMING', decision: 'CONFIRM', hr: { ...row.hr, status: 'CONFIRMED' }, confirmedAt: '2027-03-18T06:00:00Z',
       confirmedBy: person('r1', 'Payal HR'), confirmedDaysLate: 4 };
     return ok(res, detail());
+  }
+  if (p === `/hr/reviews/${ID}/extend` && req.method === 'POST') {
+    if (extendFails) return fail(res, 409, 'CONFLICT', 'The probation end date changed to 20 Mar 2027 since you opened this. Reload the page and try again.');
+    if (!(row.status === 'PENDING' || row.status === 'ON_HOLD')) return fail(res, 409, 'CONFLICT', 'This employee is already confirmed, so the probation can no longer be extended.');
+    const end = new Date(Date.UTC(2027, 2, 14 + (body.days ?? 0)));
+    const dueDate = body.newDate ?? end.toISOString().slice(0, 10);
+    const left = Math.round((Date.parse(`${dueDate}T00:00:00Z`) - Date.parse('2027-03-10T00:00:00Z')) / 86400000);
+    row = { ...row, dueDate, daysLeft: left, round: row.round + 1, extensionCount: row.extensionCount + 1, status: 'PENDING', reviewStarted: false, overall: left < 0 ? 'OVERDUE' : 'UPCOMING' };
+    return ok(res, { ...detail(), duplicate: false, notice: 'E-mails are in dry-run mode on the server, so the extension e-mail was not really sent.' });
   }
   if (p === `/hr/reviews/${ID}/decide`) {
     row = { ...row, status: 'ON_HOLD', overall: 'ON_HOLD', decision: 'HOLD' };
@@ -134,8 +144,8 @@ try {
     if (label === 'desktop') {
       await page.getByTestId('review-table').waitFor();
       const heads = await page.getByTestId('review-table').locator('thead th').allInnerTexts();
-      check(JSON.stringify(heads.map(h => h.trim())) === JSON.stringify(['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Confirm']),
-        `${label}: the columns are Employee ... Remaining, Status, Confirm (no HR, Department Head or CEO column)`, heads);
+      check(JSON.stringify(heads.map(h => h.trim())) === JSON.stringify(['Employee', 'Department', 'Designation', 'Type', 'Joining Date', 'Confirmation Date', 'Remaining', 'Status', 'Extend', 'Confirm']),
+        `${label}: the columns are Employee ... Remaining, Status, Extend, Confirm (Extend right before Confirm; no HR, Department Head or CEO column)`, heads);
       check(/4 days overdue/.test(await page.getByTestId('review-table').innerText()), `${label}: the overdue row says how late it is`);
     } else {
       await page.getByTestId('review-list-mobile').waitFor();
@@ -192,6 +202,67 @@ try {
     check(await page.getByTestId('confirm-employee').count() === 0, `${label}: someone who is not authorized to confirm sees no Confirm button`);
     check(await page.getByTestId('confirm-no-access').count() > 0 && await page.getByTestId('confirm-no-access').first().innerText() === 'No access', `${label}: and the Confirm column says "No access" instead of a bare dash`);
     canConfirmFlag = true;
+
+    // ---- Extend (20270422000300): a column before Confirm, a modal with the duration choices, the revised date, a reason; the row then shows "Probation Extended"
+    extendFails = false; canConfirmFlag = true; calls = [];
+    row = { ...baseRow(), daysLeft: 4, overall: 'AWAITING_HR_DECISION' };
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await list.getByTestId('extend-employee').waitFor();
+    check(await list.getByTestId('extend-employee').count() === 1 && await list.getByTestId('confirm-employee').count() === 1, `${label}: an unconfirmed employee has both an Extend and a Confirm button`);
+    await list.getByTestId('extend-employee').click();
+    const modal = page.getByTestId('extend-modal');
+    await modal.waitFor();
+    const mt = await modal.innerText();
+    check(/Asha Verma/.test(mt) && /EMP-0042/.test(mt) && /14 Sept? 2026|14 Sep 2026/.test(mt) && /14 Mar 2027/.test(mt), `${label}: the modal shows the employee, joining date and current end date`, mt);
+    const opts = await modal.getByTestId('extend-duration').locator('option').allInnerTexts();
+    check(JSON.stringify(opts) === JSON.stringify(['15 days', '30 days', '60 days', '90 days', 'Custom date']), `${label}: the duration choices are 15/30/60/90 days and a custom date`, opts);
+    check(/13 Apr 2027/.test(await modal.getByTestId('extend-revised-end').innerText()), `${label}: the revised end date is calculated (14 Mar + 30 days = 13 Apr 2027)`);
+    await modal.getByTestId('extend-duration').selectOption('60');
+    check(/13 May 2027/.test(await modal.getByTestId('extend-revised-end').innerText()), `${label}: it follows the chosen duration (60 days = 13 May 2027)`);
+    check(await modal.getByTestId('extend-confirm').isDisabled(), `${label}: Confirm Extension stays disabled until a reason is given`);
+    await modal.getByTestId('extend-reason').fill('abc');
+    check(await modal.getByTestId('extend-confirm').isDisabled(), `${label}: a too-short reason is not enough`);
+    await modal.getByRole('button', { name: 'Cancel' }).click();
+    await modal.waitFor({ state: 'detached' });
+    check(calls.filter(c => c.path.endsWith('/extend')).length === 0, `${label}: Cancel sends nothing`);
+    // a failure keeps the modal open and shows the server's message
+    extendFails = true;
+    await list.getByTestId('extend-employee').click();
+    await modal.waitFor();
+    await modal.getByTestId('extend-reason').fill('Targets not met; agreed a plan');
+    await modal.getByTestId('extend-confirm').click();
+    await modal.getByTestId('extend-error').waitFor();
+    check(/changed to 20 Mar 2027/.test(await modal.getByTestId('extend-error').innerText()) && await modal.getByTestId('extend-confirm').isEnabled(), `${label}: a refused extension keeps the modal open with the server's message`);
+    extendFails = false;
+    await modal.getByTestId('extend-duration').selectOption('custom');
+    check(await modal.getByTestId('extend-confirm').isDisabled(), `${label}: a custom extension needs a date`);
+    await modal.getByTestId('extend-custom-date').fill('2027-03-05');
+    check(await modal.getByTestId('extend-confirm').isDisabled(), `${label}: a date before the current end is not accepted`);
+    await modal.getByTestId('extend-custom-date').fill('2027-04-30');
+    check(/30 Apr 2027/.test(await modal.getByTestId('extend-revised-end').innerText()), `${label}: a custom date is shown as the revised end date`);
+    await modal.getByTestId('extend-confirm').click();
+    await modal.waitFor({ state: 'detached' });
+    const ext = calls.filter(c => c.path === `/hr/reviews/${ID}/extend` && c.method === 'POST').at(-1);
+    check(ext.body.newDate === '2027-04-30' && ext.body.expectedEnd === '2027-03-14' && ext.body.days === undefined && /Targets not met/.test(ext.body.reason), `${label}: the request carries the date, the reason and the end date the screen showed`, ext.body);
+    await page.getByText(/Asha Verma's probation is extended to 30 Apr 2027/).first().waitFor();
+    const afterExt = await list.innerText();
+    check(/30 Apr 2027/.test(afterExt) && /Probation Extended/.test(afterExt) && /was 14 Mar 2027/.test(afterExt) && !/overdue/i.test(afterExt), `${label}: the row shows the revised date, "Probation Extended" and no overdue mark`, afterExt);
+    check(await list.getByTestId('confirm-employee').count() === 1, `${label}: the employee stays eligible for Confirm after an extension`);
+    check(calls.filter(c => c.path === '/hr/reviews').length >= 2, `${label}: the list was reloaded from the server after extending`);
+    // a viewer who may not confirm cannot extend either
+    canConfirmFlag = false;
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await list.getByTestId('extend-no-access').first().waitFor();
+    check(await page.getByTestId('extend-employee').count() === 0, `${label}: an unauthorized viewer sees no Extend button ("No access")`);
+    canConfirmFlag = true;
+    // a confirmed employee has no Extend
+    row = { ...baseRow(), status: 'CONFIRMING', overall: 'CONFIRMING', confirmedAt: '2027-03-18T06:00:00Z', confirmedBy: person('r1', 'Payal HR'), confirmedDaysLate: 4 };
+    await page.goto(base);
+    await page.evaluate(() => window.mountHr('PROBATION'));
+    await list.getByTestId('confirmed-label').waitFor();
+    check(await page.getByTestId('extend-employee').count() === 0, `${label}: a confirmed employee cannot be extended`);
 
     // the review page: HR's approval only, and HR's decision
     row = { ...baseRow(), daysLeft: 4, overall: 'AWAITING_HR_DECISION' };

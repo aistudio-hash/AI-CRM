@@ -1,5 +1,5 @@
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../shared/hrUpgrade.js';
-import { attendanceExportSchema, attendanceStatementSchema, biometricIdSchema, holidayQuerySchema, holidaySchema, reviewConfirmSchema, reviewDecisionSchema, reviewEvaluationSchema, reviewListQuerySchema, reviewReassignSchema,
+import { attendanceExportSchema, attendanceStatementSchema, biometricIdSchema, holidayQuerySchema, holidaySchema, reviewConfirmSchema, reviewDecisionSchema, reviewEvaluationSchema, reviewExtendSchema, reviewListQuerySchema, reviewReassignSchema,
   reviewReturnSchema, tcCancelSchema, tcListQuerySchema, tcPlanCloseSchema, tcPlanCreateSchema, tcPlanUpdateSchema, tcPolicySchema, tcProfileQuerySchema, tcRecalcSchema, tcReportSchema,
   tcReviewListQuerySchema, tcScheduleSchema, tcTargetSchema, tcTargetUpdateSchema } from '../../shared/hrUpgrade.js';
 import { uuidSchema } from '../../shared/validation.js';
@@ -48,6 +48,23 @@ export class HrUpgradeService {
     }
     const fresh = await this.repo.review(cycleId);
     return notice ? { ...fresh, notice } : fresh;
+  }
+  /**
+   * HR's Extend button. The database extends the probation (new date, history, audit) and queues one e-mail to the employee with the revised date; the
+   * e-mail is sent right here, through the same sender as the confirmation e-mail. A repeated press changes nothing and sends nothing.
+   */
+  async extendEmployee(id: string, body: unknown): Promise<ReviewDetail & { duplicate?: boolean }> {
+    const cycleId = parse(uuidSchema, id);
+    const i = parse(reviewExtendSchema, body ?? {});
+    const detail = await this.repo.extendCycle(cycleId, i.days ?? null, i.newDate ?? null, i.reason, i.expectedEnd ?? null);
+    if (detail.duplicate) return detail;
+    let notice: string | undefined;
+    try {
+      notice = (await this.sendCycle(cycleId)).note?.replace('the confirmation e-mail', 'the extension e-mail');
+    } catch {
+      notice = 'The extension e-mail could not be sent just now. It stays queued and goes out with the next automatic run.';
+    }
+    return notice ? { ...detail, notice } : detail;
   }
   /** The final decision. A confirmation queues the existing confirmation e-mails; they are sent right here, as Confirm always did. */
   async decide(id: string, body: unknown): Promise<ReviewDetail> {

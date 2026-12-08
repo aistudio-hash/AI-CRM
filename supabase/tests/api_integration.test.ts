@@ -14675,6 +14675,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
                                           (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'CONFIRMATION_EMPLOYEE') as mails
                                      from public.hr_probation_cycles c where id = $1`, [cyc])).rows[0];
     check(['CONFIRMING', 'APPROVED'].includes(saved.status) && saved.at && saved.n === 1 && saved.mails === 1, 'reviews API: saved once, with the time, one decision and one confirmation e-mail', saved);
+    // HR's Extend button (20270422000300): a second employee, overdue by 20 days
+    await db.query(`delete from public.hr_probation_cycles where employee_key = $1::text`, [promoId]);
+    const ext = (await db.query(
+      `insert into public.hr_probation_cycles (employee_key, profile_id, employee_name, employee_email, employee_code, department_id, department_name, joining_date, probation_end, original_end)
+       select $1::text, p.id, p.full_name, p.email, 'EMP-EXT', p.department_id, d.name, (private.hr_today() - 200), (private.hr_today() - 20), (private.hr_today() - 20)
+         from public.profiles p join public.departments d on d.id = p.department_id where p.id = $1::uuid returning id, probation_end::text as pend`, [promoId])).rows[0];
+    try {
+      const body = { days: 30, reason: 'Targets missed; agreed an improvement plan', expectedEnd: ext.pend };
+      r = await api('a', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 404 || r.status === 403, 'extend API: the employee cannot extend a probation (not their own, not anyone\'s)', r);
+      r = await api('dh', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 403, 'extend API: the Department Head cannot extend', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { reason: 'No duration given here' });
+      check(r.status === 422, 'extend API: a duration or a date is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, newDate: '2099-01-01', reason: 'Both given here' });
+      check(r.status === 422, 'extend API: not both a duration and a date', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, reason: 'abc' });
+      check(r.status === 422, 'extend API: a reason is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 400, reason: 'Far too long an extension' });
+      check(r.status === 422, 'extend API: more than 365 days is refused before the database', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { ...body, expectedEnd: due.d });
+      check(r.status === 409, 'extend API: a stale screen (the end date moved) is refused', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.extensionCount === 1 && r.json.data.round === 2 && r.json.data.status === 'PENDING' && r.json.data.daysLeft === 10 && r.json.data.overall !== 'OVERDUE'
+            && r.json.data.extensions.length === 1 && r.json.data.extensions[0].by?.name, 'extend API: HR extends 30 days; the end date, round, history and approver are saved and the Overdue state is gone', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.duplicate === true && r.json.data.extensionCount === 1, 'extend API: the same request again changes nothing', r);
+      const saved2 = (await db.query(`select (select count(*)::int from public.hr_review_extensions x where x.cycle_id = c.id) as hist,
+                                             (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'PROBATION_EXTENDED_EMPLOYEE') as mails,
+                                             (select count(*)::int from public.audit_logs a where a.action = 'EMPLOYEE_PROBATION_EXTENDED' and a.entity_id = c.id) as audits,
+                                             (c.probation_end - c.original_end) as moved
+                                        from public.hr_probation_cycles c where c.id = $1`, [ext.id])).rows[0];
+      check(saved2.hist === 1 && saved2.mails === 1 && saved2.audits === 1 && saved2.moved === 30, 'extend API: one history row, one e-mail queued, one audit entry; the original end date is kept', saved2);
+      r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+      check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === ext.id), 'extend API: the extended employee left the Overdue list', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/confirm`, { note: 'Confirmed after the extension' });
+      check(r.status === 200 && r.json.data.status === 'CONFIRMING', 'extend API: Confirm still works after an extension', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 15, reason: 'Too late to extend now' });
+      check(r.status === 409, 'extend API: a confirmed employee cannot be extended', r);
+    } finally {
+      await db.query(`delete from public.hr_probation_cycles where id = $1`, [ext.id]);
+    }
     // holidays
     r = await api('a', 'POST', '/hr/holidays', { day: '2027-01-26', name: 'Republic Day' });
     check(r.status === 403, 'reviews API: only HR manages the holiday calendar', r);

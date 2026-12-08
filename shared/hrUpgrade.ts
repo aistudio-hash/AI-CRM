@@ -145,6 +145,15 @@ export const reviewReassignSchema = z.object({ role: z.enum(['DH', 'CEO', 'HR'])
 // HR-only confirmation (20270321000100): HR's Confirm button on Employee Confirmations. An optional note; the database decides who may.
 export const reviewConfirmSchema = z.object({ note: text(500).optional() }).strict();
 
+// HR's Extend button on Employee Confirmations (20270422000300): a number of days (15/30/60/90 or another) OR a revised end date, plus the reason.
+// expectedEnd is the end date the screen showed, so a stale screen or a double press cannot extend twice.
+export const reviewExtendSchema = z.object({
+  days: z.number().int().min(1).max(365).optional(),
+  newDate: isoDate.optional(),
+  reason: text(1000).min(5, 'Give the reason for the extension.'),
+  expectedEnd: isoDate.optional()
+}).strict().refine(v => (v.days === undefined) !== (v.newDate === undefined), { message: 'Choose an extension (15, 30, 60 or 90 days) or a revised end date.' });
+
 export const reviewDecisionSchema = z.object({
   decision: z.enum(['CONFIRM', 'EXTEND', 'NOT_CONFIRM', 'HOLD', 'COMPLETE', 'CONVERT', 'NOT_CONTINUE']),
   reason: text(4000).min(10, 'Give the reasons for the decision.'),
