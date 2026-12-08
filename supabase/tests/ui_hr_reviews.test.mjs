@@ -190,6 +190,7 @@ try {
     await page.evaluate(() => window.mountHr('PROBATION'));
     await page.getByTestId(label === 'desktop' ? 'review-table' : 'review-list-mobile').waitFor();
     check(await page.getByTestId('confirm-employee').count() === 0, `${label}: someone who is not authorized to confirm sees no Confirm button`);
+    check(await page.getByTestId('confirm-no-access').count() > 0 && await page.getByTestId('confirm-no-access').first().innerText() === 'No access', `${label}: and the Confirm column says "No access" instead of a bare dash`);
     canConfirmFlag = true;
 
     // the review page: HR's approval only, and HR's decision
