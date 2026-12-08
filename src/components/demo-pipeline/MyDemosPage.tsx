@@ -10,6 +10,7 @@ import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TELECALLER_CHANGED, tcSelect } from '../telecaller/ui';
 import { languageName } from './locales';
+import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
 
 /**
  * My Demos (Telecaller): every lead of this Telecaller that has a demo status, read from the same lead / contact / demo rows the Business
@@ -53,6 +54,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
     <div className="space-y-5">
       <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
       <TelecallerDemoCards metrics={metrics} />
+      <SchedulingRequestsPanel onBooked={load} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">

@@ -128,6 +128,51 @@ Plan from current staging, using an isolated feature branch (proposed `feature/a
 
 Unverified: current deployed database functions/migration history; connected Google Calendar behavior and credential policy; Crocodial webhook capability and actual polling interval; effective RLS of alternate presenter and field creator; complete set of demo writers/locks, buffer semantics and status refresh coverage; live regression/test results. Resolve before release. This spec does not modify code, branches, database or deployment.
 
+## 12. Crocodial "Scheduled" disposition → automatic booking (mandatory addition, 8 December 2026)
+
+**Requirement.** When a Telecaller sets a Crocodial lead to a "Scheduled" disposition, the CRM books the demo itself through Appointo; the
+Telecaller does not book it again. Nothing is invented: a lead without a date and time or a product waits as "Pending scheduling details"
+with a way to complete it, and a time that is not free is not booked (the next free times are offered instead).
+
+**What Crocodial offers (verified 8 December 2026).** No public API documentation was found (web search). What the repository knows from
+the Outbound API it already reads (`docs/CROCODIAL_INTEGRATION.md`, `server/crocodial/sync.ts`):
+
+| Need | Crocodial | Used as |
+| --- | --- | --- |
+| Custom dispositions | A lead's `status` is the disposition, per account (custom statuses exist: the status mapping lists those seen) | The trigger: a change **into** a chosen status |
+| Appointment date and time | No appointment field. A lead's `next_followup_at` and the follow-ups (`scheduled_at`, `done`) | The latest open follow-up in the future, else `next_followup_at` in the future; else missing |
+| Product | `products` (free text); `custom_fields` only for keys an account configured | Matched to exactly one CRM product by code or name; else the lead's only product in the CRM; else missing |
+| Language | No native field | The CRM lead's language, else a `language` custom field, else none (the usual language rules apply) |
+| Webhooks | **None** (the repository documents polling only) | The existing incremental sync; the booking happens on the sync after the change, **not instantly** |
+
+**Design (reuses, adds no second booking path).**
+* Settings: the existing Demo Ready settings of the account get a second list, "statuses that mean Scheduled", under the same Off / Preview /
+  On and the same managers (`croc_demo_ready_schedule_set`, audited). A status cannot mean both.
+* Detection: the existing Demo Ready trigger records the change in `crocodial_status_transitions`, now with `kind = 'SCHEDULED'`.
+* Reconciliation: the existing LINKED Crocodial link finds the CRM lead (no lead is created here); waiting and the 3-day limit as Demo Ready.
+* Booking: after the Demo Ready step of each sync, `croc_schedule_prepare` settles what it can and returns the requests ready to book with
+  their candidate Business Associates; the Worker reads their Google busy times (unreadable = busy); `croc_schedule_book` books **as the
+  lead's Telecaller** through the same `demo_book`: hybrid allocation, availability, product skill, language / interpreter, workload,
+  department, row locks, Google Meet through the existing meeting, notifications to the Business Associate, and the CRM's records.
+* Idempotency: one booking key per transition (`croc-sched-<id>`); a settled request returns its result; a lead with a demo coming up is
+  "already booked"; `demo_book` refuses a second live demo.
+* Ownership: `customers.owner_id`, `ba_contacts.assigned_to` and the other ownership columns are only changed as a booking by hand changes them.
+* Telecaller: notified when booked (`DEMO_AUTO_BOOKED`) and once when details are missing (`DEMO_SCHEDULING_DETAILS`); My Demos lists
+  the requests still open, with what is missing or the free times, and "Book now" opens the usual booking.
+
+**Mandatory end-to-end cases** (database test `appointo_crocodial_scheduled_test.sql`, API block, unit and browser tests):
+
+| ID | Case | Expected |
+| --- | --- | --- |
+| CS01 | Off (default) / a non-manager sets the statuses | Nothing recorded / refused |
+| CS02 | Scheduled with time, product, language | Booked at that time, for that product, eligible BA, booked by the Telecaller, on the BA's calendar, both notified, audited |
+| CS03 | The same change synced again / the booking retried / Scheduled again while booked | One demo |
+| CS04 | No time or no product | Pending scheduling details, nothing booked, one notice; booked by a later sync once Crocodial has them |
+| CS05 | The time is taken (CRM or Google) | Not booked; the next free times recorded and shown |
+| CS06 | Lead not owned by a Telecaller / not linked / Preview | Not booked; no lead created; Preview only describes |
+| CS07 | Another Telecaller | Does not see the request |
+| CS08 | Before the migration | The sync and the screens work as before |
+
 ## 11. Source references
 
 Baseline repository files (read during earlier inspection; refresh before implementation):

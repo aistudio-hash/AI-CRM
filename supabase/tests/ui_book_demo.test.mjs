@@ -56,6 +56,12 @@ async function api(route) {
     demoStatus: 'DEMO_SCHEDULED', demoStatusChangedAt: '2026-11-29T10:00:00Z', businessAssociate: { id: 'ba', name: 'Bina BA' }, followUpDate: null, lastUpdated: '2026-11-29T10:00:00Z',
     demo: { id: 'd-1', title: 'Demo', status: 'SCHEDULED', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T06:45:00Z', mode: 'ONLINE', location: 'Google Meet', meetingLink: null, rescheduleCount: 0, noShow: null, feedback: null,
       followUpNotes: null, updatedAt: '2026-11-29T10:00:00Z', service: 'Starter package', language: 'ta', clientLocalStart: 'Wed 02 Dec 2026, 10:00 AM', youInterpret: true } }] });
+  // Appointo (20270422000200): leads marked Scheduled in Crocodial that the sync could not book on its own
+  if (p === '/demo-pipeline/scheduling-requests') return ok([
+    { id: 2, leadId: 'lead-1', leadName: 'Gupta', company: 'Gupta Sweets', status: 'scheduled', outcome: 'PENDING_DETAILS', observedAt: '2026-11-29T10:00:00Z', missing: ['TIME'],
+      detail: 'Pending scheduling details', requestedAt: null, serviceCode: 'STARTER', language: null, timezone: 'Asia/Kolkata', alternatives: [] },
+    { id: 1, leadId: 'lead-2', leadName: 'Rao', company: 'Rao Textiles', status: 'scheduled', outcome: 'SLOT_UNAVAILABLE', observedAt: '2026-11-29T09:00:00Z', missing: [],
+      detail: 'Not free', requestedAt: '2026-12-02T06:00:00Z', serviceCode: 'STARTER', language: 'hi', timezone: 'Asia/Kolkata', alternatives: [slot('07', false), slot('08', false)] }]);
   if (p === '/telecaller/demo-metrics') return ok({ totalLeads: 3, myDemos: 1, demosRequired: 0, demosScheduled: 1, demosCompleted: 0, demosCancelled: 0 });
   return route.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `unexpected ${p}` } }) });
 }
@@ -107,6 +113,15 @@ try {
   await page.getByText('Gupta Sweets · Starter package').waitFor();
   check(await page.getByText(/you interpret/).isVisible(), 'My Demos lists the booking in the client\'s time');
   check(await noSideways(page), 'My Demos does not scroll sideways at 390 px');
+  // the Scheduled leads the sync could not book: what is missing, the free times, and Book now opens the usual booking
+  await page.getByTestId('scheduling-requests').waitFor();
+  const req = await page.getByTestId('scheduling-requests').innerText();
+  check(/Waiting for the date and time/.test(req), 'a Scheduled lead without a time says what is missing', req);
+  check(/is not free/.test(req) && /Wed 02 Dec, 07:00 · Wed 02 Dec, 08:00/.test(req), 'a time that was not free shows the next free times', req);
+  check(await noSideways(page), 'the Scheduled requests do not scroll sideways at 390 px');
+  await page.getByRole('button', { name: 'Book the demo for Gupta Sweets' }).click();
+  await page.getByLabel("Client's time zone").waitFor();
+  check(calls.some(c => c.p === '/demo-pipeline/leads/lead-1'), 'Book now opens the usual booking for that lead');
   check(errors.length === 0, 'no page errors', errors);
 } finally {
   await browser.close();

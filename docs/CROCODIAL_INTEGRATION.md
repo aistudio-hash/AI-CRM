@@ -1007,6 +1007,34 @@ Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.
   * the "Crocodial Demo Ready" block of `api_integration.test.ts`
   * `ui_demo_ready.test.mjs`
 
+## "Scheduled" → automatic demo booking in Appointo (migration `20270422000200`)
+
+Design: `docs/superpowers/specs/2026-12-08-appointo-design.md` §12. **Built switched off** (no status chosen).
+
+* **Where:** the same "Demo Ready → Business Associate" panel, "Crocodial statuses that mean Scheduled". Same managers, same Off /
+  Preview / On. A status cannot mean both Demo Ready and Scheduled. Audited as `CROCODIAL_SCHEDULED_STATUSES_SET`.
+* **Not instant:** Crocodial has no webhooks. The change is seen by the next incremental sync, then booked in the same run.
+* **What is read from Crocodial, never invented:** the time is the latest open follow-up in the future, else the lead's
+  `next_followup_at` in the future. The product is the `products` text (or a `product` custom field) matching exactly one CRM product,
+  else the lead's only CRM product. The language is the CRM lead's, else a `language` custom field.
+* **Acting on it** (`scheduledBookings` after `demoReadyHandovers`):
+  * The CRM lead comes from the LINKED link, as for Demo Ready.
+  * The owner must be an active Telecaller.
+  * Missing details: the outcome is "Pending scheduling details". The Telecaller is told once and the request is looked at again every
+    15 minutes for 7 days.
+  * Otherwise the Worker reads the candidates' Google busy times and `croc_schedule_book` books as the Telecaller through `demo_book`.
+  * A time that is not free: the outcome is "Time not free", with the next three free times. Nothing is booked.
+  * Preview only says what would happen.
+* **No duplicates:** one booking key per change, a settled change returns its result, a lead with a demo coming up is "already booked".
+* **Known limit:** after "Time not free", a new follow-up time alone does not start a new attempt; only a new change into a Scheduled
+  status does. The Telecaller books from My Demos (the free times are shown), or moves the lead out of Scheduled and back.
+* **Telecaller:** notified on booking; My Demos lists what is left to complete, with "Book now".
+* **Tests:**
+  * `appointo_crocodial_scheduled_test.sql`
+  * the "scheduled" checks of `crocodial_sync.test.ts`
+  * the "Appointo: Crocodial Scheduled" block of `api_integration.test.ts`
+  * `ui_book_demo.test.mjs`
+
 ## Demos (CRM): a Telecaller's demos are counted (migration `20270416000100`)
 
 Asked by the owner on 7 December 2026: the Crocodial page's **Demos (CRM)** read 0 / 0 for the connected employees, who are mostly

@@ -23,7 +23,11 @@ export const DEMO_READY_OUTCOME: Record<CrocodialDemoReadyOutcome, string> = {
   NOT_A_LEAD: 'Not a lead any more',
   NO_CRM_LEAD: 'No CRM lead',
   SWITCHED_OFF: 'Switched off',
-  FAILED: 'Failed'
+  FAILED: 'Failed',
+  BOOKED: 'Demo booked',
+  PENDING_DETAILS: 'Pending scheduling details',
+  SLOT_UNAVAILABLE: 'Time not free',
+  ALREADY_BOOKED: 'Demo already booked'
 };
 
 /**
@@ -36,6 +40,8 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
   const [d, setD] = useState<CrocodialDemoReady | null>(null);
   const [mode, setMode] = useState<CrocodialDemoReadyMode>('OFF');
   const [statuses, setStatuses] = useState<string[]>([]);
+  const [scheduled, setScheduled] = useState<string[]>([]);
+  const [typedSched, setTypedSched] = useState('');
   const [typed, setTyped] = useState('');
   const [error, setError] = useState('');
   const [missing, setMissing] = useState(false);
@@ -44,7 +50,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
 
   const load = useCallback(() => {
     setError('');
-    crocodialApi.demoReady(connectionId).then(r => { setD(r); setMode(r.mode); setStatuses(r.statuses); setMissing(false); }, e => {
+    crocodialApi.demoReady(connectionId).then(r => { setD(r); setMode(r.mode); setStatuses(r.statuses); setScheduled(r.scheduleStatuses ?? []); setMissing(false); }, e => {
       // before the migration is run the server has no such function
       if (e instanceof ApiError && (e.status === 404 || /croc_demo_ready_get|function/i.test(e.message))) setMissing(true);
       else setError(errText(e));
@@ -59,6 +65,36 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
     if (s.length > 120) { setError('A status can be at most 120 characters.'); return; }
     if (!statuses.includes(s)) setStatuses(v => [...v, s]);
     setTyped('');
+  };
+  const addScheduled = () => {
+    const s = typedSched.trim().toLowerCase();
+    if (!s) return;
+    if (s.length > 120) { setError('A status can be at most 120 characters.'); return; }
+    if (!scheduled.includes(s)) setScheduled(v => [...v, s]);
+    setTypedSched('');
+  };
+  /** Appointo (20270422000200): the statuses that mean Scheduled. They follow the same Off / Preview / On as the hand-over above. */
+  const saveScheduled = async () => {
+    if (busy) return;
+    setError(''); setFlash('');
+    const both = scheduled.filter(s => statuses.includes(s));
+    if (both.length) { setError(`A status cannot mean both Demo Ready and Scheduled: ${both.join(', ')}.`); return; }
+    if (scheduled.length && d?.mode === 'ON' && !(await confirmAction({
+      title: 'Book demos automatically for these statuses?',
+      description: 'From now on, when a Telecaller moves a lead into one of these statuses in Crocodial, the CRM books the demo at the follow-up date and time saved in Crocodial, for the product written there, with the usual Business Associate allocation. A lead without a date, a time or a product waits for the Telecaller to complete it. A time is never invented.',
+      details: [`Statuses: ${scheduled.join(', ')}`],
+      confirmLabel: 'Save'
+    }))) return;
+    setBusy(true);
+    try {
+      const r = await crocodialApi.setScheduleStatuses(connectionId, { statuses: scheduled });
+      setD(r); setScheduled(r.scheduleStatuses ?? []);
+      setFlash(scheduled.length ? 'Scheduled statuses saved.' : 'Automatic booking from Crocodial switched off.');
+    } catch (e) {
+      setError(errText(e));
+    } finally {
+      setBusy(false);
+    }
   };
   const save = async () => {
     if (busy) return;
@@ -83,6 +119,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
   };
 
   const choices = Array.from(new Set([...(d?.statusesSeen ?? []), ...statuses])).sort();
+  const schedChoices = Array.from(new Set([...(d?.statusesSeen ?? []), ...scheduled])).sort();
   const groupName = `demo-ready-mode-${connectionId}`;
   return (
     <div className="rounded-lg border border-slate-200" data-testid="croc-demo-ready">
@@ -133,19 +170,46 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
                 <button type="button" className={`${btn.primary} min-h-[44px]`} onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
               </div>
 
+              {d.scheduleStatuses !== undefined ? (
+                <fieldset className="rounded-lg border border-slate-200 p-2" data-testid="croc-scheduled-statuses">
+                  <legend className="text-xs font-bold text-slate-700 px-1">Crocodial statuses that mean Scheduled (book the demo automatically)</legend>
+                  <p className="text-xs text-slate-500 mb-1">
+                    The demo is booked in Appointo at the follow-up date and time saved in Crocodial, for the product written there, as the Telecaller would book it.
+                    Uses the Off / Preview / On above. Checked on each Crocodial sync, not instantly.
+                  </p>
+                  {schedChoices.length === 0 ? <p className="text-xs text-slate-500">No status has been seen on this account yet. Type one below.</p> : (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1">
+                      {schedChoices.map(s => (
+                        <label key={s} className="inline-flex items-center gap-1.5 min-h-[44px]">
+                          <input type="checkbox" checked={scheduled.includes(s)} onChange={() => setScheduled(v => (v.includes(s) ? v.filter(x => x !== s) : [...v, s]))} disabled={busy || statuses.includes(s)} /> {s}
+                        </label>
+                      ))}
+                    </div>
+                  )}
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    <label className="sr-only" htmlFor={`sched-add-${connectionId}`}>Another Scheduled status</label>
+                    <input id={`sched-add-${connectionId}`} className={`${inputCls} max-w-xs`} value={typedSched} maxLength={120} placeholder="Another status"
+                      onChange={e => setTypedSched(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addScheduled(); } }} />
+                    <button type="button" className={`${btn.secondary} min-h-[44px]`} onClick={addScheduled} disabled={busy || !typedSched.trim()}>Add</button>
+                    <button type="button" className={`${btn.primary} min-h-[44px]`} onClick={() => void saveScheduled()} disabled={busy}>{busy ? 'Saving…' : 'Save Scheduled statuses'}</button>
+                  </div>
+                </fieldset>
+              ) : null}
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Last 30 days">
-                {(['HANDED_OVER', 'PREVIEW', 'PENDING', 'NO_CRM_LEAD', 'NOT_TELECALLER', 'NO_BA', 'NOT_A_LEAD', 'FAILED'] as CrocodialDemoReadyOutcome[]).map(k => (
+                {(['HANDED_OVER', 'PREVIEW', 'PENDING', 'NO_CRM_LEAD', 'NOT_TELECALLER', 'NO_BA', 'NOT_A_LEAD', 'FAILED',
+                   ...(d.scheduleStatuses?.length ? ['BOOKED', 'PENDING_DETAILS', 'SLOT_UNAVAILABLE'] : [])] as CrocodialDemoReadyOutcome[]).map(k => (
                   <div key={k} className="rounded-lg bg-slate-50 px-2 py-1.5"><p className="text-[11px] text-slate-500">{DEMO_READY_OUTCOME[k]}</p><p className="font-bold tabular-nums">{d.counts[k] ?? 0}</p></div>
                 ))}
               </div>
               <div>
-                <p className="text-xs font-bold text-slate-700 mb-1">Latest changes into Demo Ready</p>
+                <p className="text-xs font-bold text-slate-700 mb-1">Latest changes into Demo Ready{d.scheduleStatuses?.length ? ' or Scheduled' : ''}</p>
                 {d.recent.length === 0 ? <p className="text-xs text-slate-500">None yet.</p> : (
                   <ul className="divide-y divide-slate-100" data-testid="demo-ready-recent">
                     {d.recent.map(t => (
                       <li key={t.id} className="py-2">
                         <p className="font-semibold text-slate-800 break-words">{t.leadName ?? `Crocodial lead ${t.externalLeadId}`} <span className="font-normal text-slate-500">· {DEMO_READY_OUTCOME[t.outcome]}</span></p>
-                        <p className="text-xs text-slate-500 break-words">{t.fromStatus ?? 'new'} → {t.toStatus} · {when(t.observedAt)}{t.mode === 'PREVIEW' ? ' · seen in Preview' : ''}{t.detail ? ` · ${t.detail}` : ''}</p>
+                        <p className="text-xs text-slate-500 break-words">{t.fromStatus ?? 'new'} → {t.toStatus} · {when(t.observedAt)}{t.kind === 'SCHEDULED' ? ' · Scheduled' : ''}{t.mode === 'PREVIEW' ? ' · seen in Preview' : ''}{t.detail ? ` · ${t.detail}` : ''}</p>
                       </li>
                     ))}
                   </ul>

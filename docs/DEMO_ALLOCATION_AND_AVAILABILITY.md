@@ -199,3 +199,10 @@ presenter access and its end, reassignment, Crocodial wake-up, refusals for othe
 Known limits (Appointo V1): an alternate presenter's pages are not woken by a Crocodial call-only import (Realtime delivers a
 `ba_contacts` row only to whoever may read it under RLS, which is the client's Business Associate); they refresh on focus or reload. The
 failing-calendar-is-busy rule has no unit test (it needs a fake Google and a service client); it is one line in `googleBusy`.
+
+### Appointo: booked from a Crocodial "Scheduled" status (migration `20270422000200`)
+
+A lead whose Telecaller sets a chosen "Scheduled" status in Crocodial is booked by the sync through the same `demo_book`, as that Telecaller,
+at the follow-up time saved in Crocodial. Every rule above applies (allocation, availability, skills, language, workload, department, locks).
+Missing details or a time that is not free are never guessed or forced: the Telecaller completes them from My Demos. Details:
+`docs/CROCODIAL_INTEGRATION.md` ("Scheduled → automatic demo booking").
