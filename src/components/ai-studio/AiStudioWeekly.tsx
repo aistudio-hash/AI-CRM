@@ -123,8 +123,9 @@ export const LeadWeeklyReport: React.FC = () => {
           <h1 className="text-xl font-bold text-slate-900">Weekly Report</h1>
           <p className="text-xs text-slate-500 mt-0.5">Your team&apos;s week, for the Super Admin (AI Studio&apos;s Department Head). The figures come from the week&apos;s approved daily reports and tasks.</p>
         </div>
-        <label className="text-xs font-semibold text-slate-600">Week
-          <select className={`${fieldCls} !w-auto ml-2`} value={week} onChange={e => setWeek(e.target.value)} data-testid="weekly-week">
+        <label className="min-w-0 max-w-full text-xs font-semibold text-slate-600">Week
+          {/* full width on a phone, where a select as wide as its longest option label (wider with some fonts) made the whole page wider than the screen; compact beside the label from "sm" up */}
+          <select className={`${fieldCls} mt-1 min-w-0 max-w-full sm:mt-0 sm:ml-2 sm:!w-auto`} value={week} onChange={e => setWeek(e.target.value)} data-testid="weekly-week">
             {weeks.map(w => <option key={w} value={w}>{weekLabel(w)}</option>)}
           </select>
         </label>

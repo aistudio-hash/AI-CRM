@@ -2,7 +2,7 @@
  * Business Associate research screen helpers (src/lib/baResearch.ts): the wording of each research state, the completeness figure and the top summary cards.
  * A card shows a value only when a stored finding backs it; "not researched" is never turned into "none".
  */
-import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, workerOfflineSuspected } from '../../src/lib/baResearch.js';
+import { comparisonTable, competitorAdvantagesOf, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, workerOfflineSuspected } from '../../src/lib/baResearch.js';
 import type { BaResearchReport, ResearchCompetitor, ResearchFinding } from '../../shared/contracts.js';
 
 let passed = 0;
@@ -67,8 +67,8 @@ check(summaryCards(report(own, { competitors: { state: 'NO_VERIFIED_RESULT', det
 check(summaryCards(report(own, { competitors: { state: 'REQUIRES_CONFIRMATION', detail: 'x', items: [] } })).find(x => x.label === 'Competitors identified')?.value === 'Requires manual confirmation', 'a lookup that could not be made shows its state');
 
 const table = comparisonTable(withComp);
-check(table?.rows.length === 4 && table.rows[0].isClient && table.rows[0].name === 'This client' && table.columns.map(c => c.key).join() === 'website,booking,whatsapp,chat,mobile', 'the table has the client first, then each competitor, with the five comparison columns', table?.rows.map(r => r.name));
-check(table?.rows[0].cells.join() === 'VERIFIED_PRESENT,NOT_DETECTED,VERIFIED_PRESENT,NOT_DETECTED,REQUIRES_CONFIRMATION' && table.rows[3].cells.every(c => c === 'REQUIRES_CONFIRMATION' || c === 'VERIFIED_PRESENT') === true, 'cells carry the stored state; a column nobody checked is to confirm', table?.rows[0].cells);
+check(table?.rows.length === 4 && table.rows[0].isClient && table.rows[0].name === 'This client' && table.columns.map(c => c.key).join() === 'website,booking,whatsapp,chat,ecommerce,instagram,google_listing,mobile', 'the table has the client first, then each competitor, with the eight comparison columns', table?.rows.map(r => r.name));
+check(table?.rows[0].cells.join() === 'VERIFIED_PRESENT,NOT_DETECTED,VERIFIED_PRESENT,NOT_DETECTED,REQUIRES_CONFIRMATION,REQUIRES_CONFIRMATION,REQUIRES_CONFIRMATION,REQUIRES_CONFIRMATION' && table.rows[3].cells.every(c => c === 'REQUIRES_CONFIRMATION' || c === 'VERIFIED_PRESENT') === true, 'cells carry the stored state; a column nobody checked is to confirm', table?.rows[0].cells);
 const withNote = comparisonTable(report(own, { competitors: { state: 'VERIFIED_PRESENT', detail: null, items: [{ ...comp('Gone Dental', 'https://g.example', { website: 'UNABLE_TO_VERIFY' }), note: 'The address was not found.' }, comp('Fine Dental', 'https://f.example', { website: 'VERIFIED_PRESENT' })] } }));
 check(withNote?.rows[1].note === 'The address was not found.' && withNote.rows[2].note === null && withNote.rows[0].note === null, 'a competitor row carries the reason its site could not be checked; other rows have none', withNote?.rows.map(r => r.note));
 check(comparisonTable(null) === null && comparisonTable(report(own)) === null && comparisonTable(report(own, { competitors: { state: 'REQUIRES_CONFIRMATION', detail: 'x', items: [] } })) === null, 'no stored competitors: no table');
@@ -101,5 +101,16 @@ check(summaryCards(mixed).find(x => x.label === 'Competitors identified')?.value
 const mixedInsight = competitorInsights(mixed);
 check(mixedInsight.length === 1 && /2 of 2/.test(mixedInsight[0]), 'a pitch sentence about competitors is built from direct competitors only', mixedInsight);
 check(comparisonTable(mixed)!.rows.some(r => r.name === 'Related Boutique (related business)') && comparisonTable(mixed)!.rows.some(r => r.name === 'Direct A'), 'a related business stays in the table but is labelled as related');
+
+// ---- BA competitor research (8 Dec 2026): what competitors have, from reports old and new
+const oldAdv = competitorAdvantagesOf(withComp);
+check(oldAdv.length === 1 && oldAdv[0].key === 'booking' && oldAdv[0].kind === 'gap' && oldAdv[0].competitors.join() === 'Dixit Dental,Alt Dental', 'a report stored before the change (no new columns) still gives its verified gap, and no crash', oldAdv);
+const igComp = { ...comp('Insta Dental', 'https://i.example', { booking: 'VERIFIED_PRESENT' }), moreSignals: { instagram: 'VERIFIED_PRESENT' as const }, signalEvidence: { instagram: 'https://www.instagram.com/insta/' } };
+const askAdv = competitorAdvantagesOf(report([...own, f('instagram', 'REQUIRES_CONFIRMATION')], { competitors: { state: 'VERIFIED_PRESENT', detail: null, items: [igComp] } }));
+check(askAdv.find(a => a.key === 'instagram')?.kind === 'ask' && askAdv.find(a => a.key === 'instagram')?.evidence[0].url === 'https://www.instagram.com/insta/', 'Instagram the client may have: "ask the client", never a gap', askAdv);
+check(askAdv[0].kind === 'gap', 'verified gaps come before the questions');
+const unverifiedOnly = competitorAdvantagesOf(report(own, { competitors: { state: 'VERIFIED_PRESENT', detail: null, items: [{ ...comp('Map Only', 'https://m.example', { booking: 'VERIFIED_PRESENT' }), confidence: 'UNVERIFIED' as const }] } }));
+check(unverifiedOnly.length === 0, 'an unverified map listing is never used as a competitor advantage');
+check(competitorAdvantagesOf(null).length === 0, 'no report: nothing');
 
 console.log(`${passed} research view checks passed`);

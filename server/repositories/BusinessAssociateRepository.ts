@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -83,6 +83,16 @@ export class BusinessAssociateRepository {
   researchStatus(contactId: string) { return this.rpc<BaResearchStatus>('ba_research_status', { p_contact: contactId }); }
   researchPitch(contactId: string) { return this.rpc<BaResearchPitch | null>('ba_research_pitch_get', { p_contact: contactId }); }
   saveResearchPitch(contactId: string, reportId: string | null, body: string) { return this.rpc<BaResearchPitch>('ba_research_pitch_save', { p_contact: contactId, p_report: reportId, p_body: body }); }
+  videoPrompts(contactId: string) { return this.rpc<BaVideoPrompt[]>('ba_video_prompt_list', { p_contact: contactId }); }
+  async saveVideoPrompt(contactId: string, reportId: string | null, language: string, settings: Record<string, unknown>, body: string, requestKey?: string) {
+    const args = { p_contact: contactId, p_report: reportId, p_language: language, p_settings: settings, p_body: body };
+    if (!requestKey) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
+    const r = await this.db.rpc('ba_video_prompt_save', { ...args, p_request_key: requestKey });
+    // before 20270420000200 runs the keyed save does not exist: save without the retry guard
+    if (r.error && (r.error.code === 'PGRST202' || /Could not find the function/i.test(r.error.message || ''))) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
+    return unwrap(r) as BaVideoPrompt;
+  }
+  deleteVideoPrompt(id: string) { return this.rpc<null>('ba_video_prompt_delete', { p_id: id }); }
 
   scopeContext(contactId: string) { return this.rpc<ScopeContext>('ba_scope_context', { p_contact: contactId }); }
   scopes(contactId: string) { return this.rpc<BaScopeRow[]>('ba_scope_list', { p_contact: contactId }); }

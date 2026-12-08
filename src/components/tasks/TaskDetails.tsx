@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { AlertTriangle, ArrowDownUp, ArrowLeft, CalendarDays, CheckCircle2, ChevronRight, Clock3, Flag, Play, RefreshCw, Trash2, X } from 'lucide-react';
 import { localDateKey, notifyWorkTasksChanged, workTasksApi, type TaskDetailsData, type TaskNode, type TaskStatus, type TaskTimelineItem } from '../../lib/workTasks';
 import { listenToTables } from '../../lib/realtimeShared';
+import { lockScroll } from '../../lib/scrollLock';
 import { notifyWorkUpdatesChanged } from '../../lib/workUpdates';
 import { fmtDate, fmtDateTime, PriorityPill, ProgressBar, STATUS_UI, StatusPill } from './TaskParts';
 import { Avatar } from './PeoplePicker';
@@ -194,21 +195,25 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
     return () => { clearTimeout(timer); stop(); };
   }, [load]);
 
-  // a real overlay: the page behind does not scroll, Escape closes, focus moves in and returns to the card
+  // a real overlay: the page behind does not scroll, Escape closes, focus moves in and returns to the card.
+  // The page lock is the shared, counted one (src/lib/scrollLock.ts), never body.style.overflow written here: the app also locks the page for any full-screen pop-up
+  // (overlayScrollLock.ts), and two holders that each save and restore the value left the page locked after this panel closed. onClose is read through a ref so a
+  // parent that passes a new function on every render does not unlock, relock and move the focus each time.
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
   useEffect(() => {
     const opener = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    panel.current?.focus();
+    const release = lockScroll();
+    panel.current?.focus({ preventScroll: true });
     // Escape inside a confirmation dialog closes only that dialog
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[data-testid="app-dialog-layer"]') && onClose();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !document.querySelector('[data-testid="app-dialog-layer"]') && closeRef.current();
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = overflow;
-      opener?.focus?.();
+      release();
+      opener?.focus?.({ preventScroll: true });
     };
-  }, [onClose]);
+  }, []);
 
   const changed = (message?: string) => {
     if (message) setNotice(message);
@@ -268,10 +273,10 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
   const openForm = (s: FormStatus) => { setForm(s); setNotice(null); goTo('ws-updates'); };
 
   return createPortal(
-    <div className="fixed inset-0 z-[60] flex md:items-center md:justify-center" role="presentation">
+    <div className="fixed inset-0 z-[60] flex h-[100dvh] md:items-center md:justify-center" role="presentation">
       <div className="absolute inset-0 bg-slate-900/50" onClick={onClose} aria-hidden="true" />
       <div ref={panel} role="dialog" aria-modal="true" aria-label={t?.title ?? 'Task'} tabIndex={-1} data-testid="task-workspace"
-        className="relative flex h-full w-full flex-col overflow-hidden bg-slate-50 outline-none md:h-[92vh] md:w-[94vw] md:max-w-[1500px] md:rounded-2xl md:shadow-2xl">
+        className="relative flex h-full max-h-full min-h-0 w-full min-w-0 flex-col overflow-hidden bg-slate-50 outline-none md:h-[92dvh] md:w-[94vw] md:max-w-[1500px] md:rounded-2xl md:shadow-2xl">
         {/* ---------------- header ---------------- */}
         <header className="shrink-0 border-b border-slate-200 bg-white px-4 py-3.5 sm:px-6">
           <div className="flex items-start justify-between gap-3">
@@ -311,7 +316,7 @@ export const TaskDetails: React.FC<{ taskId: string; onClose: () => void; onChan
         </header>
 
         {/* ---------------- body ---------------- */}
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4 sm:p-6" data-testid="workspace-body">
+        <div className="min-h-0 min-w-0 flex-1 touch-pan-y overflow-y-auto overflow-x-hidden overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [-webkit-overflow-scrolling:touch] [overflow-wrap:anywhere] sm:p-6 sm:pb-[max(1.5rem,env(safe-area-inset-bottom))]" data-testid="workspace-body">
           {error && (
             <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700" role="alert">
               <span>{error}</span>

@@ -6,7 +6,8 @@
  * The PC research worker (research-worker/) is kept for later, but is no longer started from here.
  */
 
-import type { BaResearchReport, ResearchCompetitor, ResearchFinding, ResearchFindingKey, ResearchState } from '../../shared/contracts.js';
+import type { BaResearchReport, ResearchCompareKey, ResearchCost, ResearchCompetitor, ResearchFinding, ResearchFindingKey, ResearchState } from '../../shared/contracts.js';
+import { competitorAdvantages } from '../../shared/baCompetitors.js';
 import { recommend } from './researchRecommend.js';
 
 export interface N8nResearchConfig { webhookUrl: string; secret: string; callbackUrl: string }
@@ -70,6 +71,27 @@ const FEATURES: [string, ResearchFindingKey][] = [['whatsapp', 'whatsapp'], ['bo
 // "unknown" is to confirm with the client, not a failed check: n8n has no partial retry, so the page must not offer "Retry failed checks" for it
 const FEATURE_STATE: Record<string, ResearchState> = { seen: 'VERIFIED_PRESENT', not_seen: 'NOT_DETECTED', unknown: 'REQUIRES_CONFIRMATION' };
 
+// the audit's channel checks (n8n/ba-research/engine.mjs BA_CHANNELS) by the finding they answer
+const CHANNEL_OF: Partial<Record<ResearchFindingKey, string>> = { booking: 'channel.booking', whatsapp: 'channel.whatsapp', chat: 'channel.chat', ecommerce: 'channel.shop' };
+// an audit status as a research state; NOT_AVAILABLE / NOT_CHECKED (thin page, robots.txt, no answer) are never "not detected"
+const AUDIT_STATE: Record<string, ResearchState> = { PASS: 'VERIFIED_PRESENT', NOT_FOUND: 'NOT_DETECTED', FAIL: 'NOT_DETECTED', WARNING: 'REQUIRES_CONFIRMATION', NOT_AVAILABLE: 'UNABLE_TO_VERIFY', NOT_CHECKED: 'REQUIRES_CONFIRMATION' };
+type AuditCheck = { state: ResearchState; url: string | null; observed: string; explanation: string };
+type AuditSubject = Map<string, AuditCheck> & { siteUrl?: string | null; reachable?: boolean; reason?: string };
+
+/** The audit's subjects by id ("own", then the competitors' ids), each a map of check id -> state. Empty for reports without an audit. */
+function auditSubjects(raw: unknown): Map<string, AuditSubject> {
+  const out = new Map<string, AuditSubject>();
+  for (const s of arr(o(raw).subjects)) {
+    const m: AuditSubject = new Map();
+    for (const c of arr(s.checks)) { const st = AUDIT_STATE[str(c.status, 20)]; if (st) m.set(str(c.id, 40), { state: st, url: url(c.sourceUrl), observed: str(c.observed, 120), explanation: str(c.explanation, 200) }); }
+    m.siteUrl = url(s.siteUrl); m.reachable = s.reachable === true; m.reason = str(s.notCheckedReason, 200) || m.get('site')?.explanation || '';
+    out.set(str(s.id, 20), m);
+  }
+  return out;
+}
+
+const LEVEL: Record<string, ResearchCompetitor['confidence']> = { Confirmed: 'CONFIRMED', Likely: 'LIKELY', Unverified: 'UNVERIFIED' };
+
 export interface N8nJobEcho { businessName?: string; city?: string; website?: string; category?: string }
 
 /** Maps the n8n report (the Customer Qualification research JSON) onto BaResearchReport. Recommendations come from the CRM's own rules and catalogue. */
@@ -86,9 +108,22 @@ export function mapN8nReport(raw: unknown, job: N8nJobEcho, catalogue: { code: s
   else if (siteStatus === 'unreachable' || siteStatus === 'error') add('website', 'UNABLE_TO_VERIFY', siteUrl, str(site.failure) || 'The website could not be read.');
   else if (siteUrl) add('website', 'REQUIRES_CONFIRMATION', siteUrl, 'A website was found but could not be confirmed as this business.');
   else add('website', 'NO_VERIFIED_RESULT', null, 'No website of the business was found in the web search results.');
+  // the website audit (BA engine, 8 Dec 2026): up to 3 pages of the client and of each competitor, the channels seen on them
+  const audit = auditSubjects(rep.audit);
+  const ownAudit = audit.get('own');
   if (checked && siteUrl) {
     const f = o(site.features);
-    for (const [from, key] of FEATURES) { const st = FEATURE_STATE[str(f[from], 20)]; if (st) add(key, st, siteUrl, st === 'NOT_DETECTED' ? 'Not seen on the homepage.' : st === 'VERIFIED_PRESENT' ? 'Seen on the homepage.' : 'Could not be checked on the homepage.'); }
+    for (const [from, key] of FEATURES) {
+      const st = FEATURE_STATE[str(f[from], 20)];
+      const a = ownAudit && CHANNEL_OF[key] ? ownAudit.get(CHANNEL_OF[key]) : undefined;
+      // seen on any page read wins; "not seen" needs the homepage check (or, with none, the audit) to have looked
+      if (a?.state === 'VERIFIED_PRESENT') add(key, 'VERIFIED_PRESENT', a.url ?? siteUrl, `Seen on the website${a.observed ? ` (${a.observed})` : ''}.`);
+      else if (st) add(key, st, siteUrl, st === 'NOT_DETECTED' ? `Not seen on ${a?.state === 'NOT_DETECTED' ? 'the pages read' : 'the homepage'}.` : st === 'VERIFIED_PRESENT' ? 'Seen on the homepage.' : 'Could not be checked on the homepage.');
+      else if (a) add(key, a.state, siteUrl, a.state === 'NOT_DETECTED' ? 'Not seen on the pages read.' : 'Could not be checked on the website.');
+    }
+    // chat: only the audit looks for chat widgets
+    const chat = ownAudit?.get('channel.chat');
+    if (chat) add('chat', chat.state, chat.url ?? siteUrl, chat.state === 'VERIFIED_PRESENT' ? `Seen on the website${chat.observed ? ` (${chat.observed})` : ''}.` : chat.state === 'NOT_DETECTED' ? 'No chat widget seen on the pages read.' : 'Could not be checked on the website.');
   }
 
   // Instagram: an account the client's website links to is theirs; one found only by search is to confirm with the client
@@ -111,20 +146,65 @@ export function mapN8nReport(raw: unknown, job: N8nJobEcho, catalogue: { code: s
     ? { state: 'VERIFIED_PRESENT' as const, origin: 'google' as const, rating: num(g.rating), count: num(g.reviews), evidenceUrl: url(g.sourceUrl), detail: `${num(g.rating)} / 5${num(g.reviews) !== null ? `, ${num(g.reviews)} reviews` : ''} (last checked ${str(g.checkedOn, 10) || at.slice(0, 10)}).`, checkedAt: at }
     : undefined;
 
-  // competitors: named by the research (direct, then related), then same-kind businesses nearby on the open map (not judged as rivals)
-  const rival = (c: Obj, relevance?: 'direct' | 'adjacent'): ResearchCompetitor | null => {
+  // competitors: screened by the n8n engine (direct, then related), each with its own website audit and the cited Instagram / Google pages.
+  // A side that could not be checked stays "to confirm"; nothing is marked missing without a check that looked.
+  const rival = (c: Obj, relevance: 'direct' | 'adjacent'): ResearchCompetitor | null => {
     const name = str(c.name, 80) || str(c.listingName, 80);
     if (!name) return null;
     const website = url(c.website) ?? url(c.siteUrl);
+    const a = audit.get(str(c.id, 20)), ba = o(c.ba), cig = o(c.instagram), cg = o(c.google);
     const unchecked: ResearchState = 'REQUIRES_CONFIRMATION';
-    return { name, website, phone: null, sourceUrl: url(c.sourceUrl) ?? url(c.url), relevance, reason: str(c.compare, 200) || str(c.theyHave, 200) || null,
-      signals: { website: website ? 'VERIFIED_PRESENT' : unchecked, booking: unchecked, whatsapp: unchecked, chat: unchecked, mobile: unchecked }, checkedAt: at };
+    const evidence: NonNullable<ResearchCompetitor['signalEvidence']> = {};
+    const from = (id: string, key: ResearchCompareKey): ResearchState => {
+      const x = a?.get(id);
+      if (!x) return unchecked;
+      if (x.state === 'VERIFIED_PRESENT' && x.url) evidence[key] = x.url;
+      return x.state;
+    };
+    // the website: read (present), refused or unreachable (not a verdict), none found by the research (no verified result)
+    let siteState: ResearchState = website ? 'VERIFIED_PRESENT' : unchecked;
+    let note: string | null = null;
+    if (a) {
+      if (!website) siteState = 'NO_VERIFIED_RESULT';
+      else if (a.reachable) { siteState = 'VERIFIED_PRESENT'; evidence.website = website; }
+      else { siteState = /robots|allow/i.test(a.reason ?? '') ? 'ACCESS_RESTRICTED' : 'UNABLE_TO_VERIFY'; note = a.reason || 'The website could not be read.'; }
+    }
+    const igUrl = url(cig.url) ?? url(c.instagramUrl);
+    const igLink = a?.get('link.instagram');
+    const instagram: ResearchState = igUrl ? 'VERIFIED_PRESENT' : igLink?.state === 'VERIFIED_PRESENT' ? 'VERIFIED_PRESENT' : unchecked;
+    if (instagram === 'VERIFIED_PRESENT') evidence.instagram = igUrl ?? igLink?.url ?? undefined;
+    const gUrl = url(cg.url) ?? (str(c.platform, 20) === 'Google' ? url(c.sourceUrl) : null);
+    const gLink = a?.get('link.google');
+    const google: ResearchState = gUrl ? 'VERIFIED_PRESENT' : gLink?.state === 'VERIFIED_PRESENT' ? 'VERIFIED_PRESENT' : unchecked;
+    if (google === 'VERIFIED_PRESENT') evidence.google_listing = gUrl ?? gLink?.url ?? undefined;
+    const viewport = a?.get('mobile.viewport');
+    const followers = num(c.instagramFollowers) ?? num(cig.followers);
+    return {
+      name, website, phone: null, sourceUrl: url(c.sourceUrl) ?? url(c.url) ?? url(ba.mapUrl), relevance,
+      reason: str(ba.reason, 200) || str(c.compare, 200) || str(c.theyHave, 200) || null, note,
+      signals: { website: siteState, booking: website && a ? from('channel.booking', 'booking') : unchecked, whatsapp: website && a ? from('channel.whatsapp', 'whatsapp') : unchecked,
+        chat: website && a ? from('channel.chat', 'chat') : unchecked, mobile: website && viewport ? (viewport.state === 'VERIFIED_PRESENT' ? 'VERIFIED_PRESENT' : viewport.state === 'NOT_DETECTED' ? 'NOT_DETECTED' : unchecked) : unchecked },
+      moreSignals: { ecommerce: website && a ? from('channel.shop', 'ecommerce') : unchecked, instagram, google_listing: google },
+      signalEvidence: evidence,
+      ...(LEVEL[str(ba.level, 20)] ? { confidence: LEVEL[str(ba.level, 20)] } : {}),
+      confidenceEvidence: Array.isArray(ba.evidence) ? ba.evidence.map(e => str(e, 160)).filter(Boolean).slice(0, 5) : [],
+      distanceM: num(ba.distance), specialty: str(ba.specialty, 60) || null,
+      instagram: igUrl || followers !== null ? { handle: str(cig.handle, 40) || null, url: igUrl, followers, followersText: str(c.instagramFollowersText, 40) || str(cig.followersText, 40) || null, posts: num(cig.posts) } : null,
+      google: gUrl || num(cg.rating) !== null ? { url: gUrl, rating: num(cg.rating), reviews: num(cg.reviews) } : null,
+      checkedAt: at
+    };
   };
   const seen = new Set<string>();
-  const items = [...arr(rep.competitors).map(c => rival(c, 'direct')), ...arr(rep.adjacentCompetitors).map(c => rival(c, 'adjacent')),
-    ...arr(rep.nearby).map(c => { const r = rival(c); if (r) r.reason = `Same kind of business nearby on OpenStreetMap${num(c.distance) !== null ? `, about ${num(c.distance)} m away` : ''}.`; return r; })]
+  const items = [...arr(rep.competitors).map(c => rival(c, 'direct')), ...arr(rep.adjacentCompetitors).map(c => rival(c, 'adjacent'))]
     .filter((x): x is ResearchCompetitor => !!x && !seen.has(x.name.toLowerCase()) && !!seen.add(x.name.toLowerCase())).slice(0, 10);
   const listOf = (v: unknown) => arr(v).map(c => ({ name: str(c.name, 80), reason: str(c.reason, 200) || null, sourceUrl: url(c.sourceUrl) ?? url(c.url) })).filter(c => c.name).slice(0, 10);
+  // the open map's nearby places no page confirmed: listed, never compared (older engine: the plain "nearby" list, all unverified)
+  const nearbyRaw = Array.isArray(rep.unverifiedNearby) ? arr(rep.unverifiedNearby) : arr(rep.nearby);
+  const nearby = nearbyRaw.map(c => ({ name: str(c.name, 80), distanceM: num(c.distance), sourceUrl: url(c.sourceUrl), website: url(c.website),
+    confidence: str(c.level, 20) === 'Likely' ? 'LIKELY' as const : 'UNVERIFIED' as const,
+    evidence: Array.isArray(c.evidence) ? c.evidence.map(e => str(e, 160)).filter(Boolean).slice(0, 4) : [`Same kind of business on OpenStreetMap${num(c.distance) !== null ? `, about ${num(c.distance)} m away` : ''}; not confirmed by any web page.`] }))
+    .filter(c => c.name && !seen.has(c.name.toLowerCase())).slice(0, 6);
+  const audited = items.some(i => i.moreSignals && audit.has('own'));
 
   // identity
   const id = o(rep.identity), idStatus = str(id.status, 30);
@@ -139,17 +219,26 @@ export function mapN8nReport(raw: unknown, job: N8nJobEcho, catalogue: { code: s
 
   const category = job.category?.trim() || null;
   const { recommendations, toConfirm, suggestions } = recommend(findings, catalogue, category);
+  const ownSpecialty = str(rep.ownSpecialty, 60) || null;
+  const competitors: NonNullable<BaResearchReport['competitors']> = {
+    state: items.length ? 'VERIFIED_PRESENT' : 'NO_VERIFIED_RESULT', checkedAt: at, items,
+    detail: !items.length ? 'No competitor in the same trade and area could be confirmed.'
+      : audited ? `Screened for the same trade${ownSpecialty ? ` (${ownSpecialty.toLowerCase()})` : ''} and area; each website was read where one was found. A feature that could not be checked stays "to confirm".`
+      : 'Named by the web research. Their channels were not checked: confirm before comparing.',
+    screening: { applied: items.length > 0, note: str(o(rep.outcome).note, 300) || undefined, ...(ownSpecialty ? { ownNiche: ownSpecialty } : {}) },
+    rejected: listOf(rep.rejectedCompetitors), reference: listOf(rep.nationalBrands), nearby, ownSpecialty
+  };
+  // the client's Instagram followers count only when the account is confirmed (linked from its website) and the number is cited
+  const ownFollowers = handle && (ig.linkedFromWebsite === true || str(ig.handleSource) === 'website') && url(ig.sourceUrl) ? num(ig.followers) : null;
+  const social = { instagramHandle: handle, ...(ownFollowers !== null ? { instagramFollowers: ownFollowers } : {}) };
+  // a website not confirmed as this business proves nothing about the client: every advantage is then a question, not a gap
+  competitors.advantages = competitorAdvantages({ findings, competitors, reviews, social }, catalogue).map(a => (confidence === 'UNCERTAIN' ? { ...a, kind: 'ask' as const } : a));
   return {
     business: { name: str(job.businessName, 120), category, city: str(job.city, 80) || null, website: siteUrl },
     identity: { confidence, evidence: idNotes.length ? idNotes : [confidence === 'UNCERTAIN' ? 'The business was not clearly found online: check the findings with the client.' : 'The business was found in the web search results.'] },
-    competitors: {
-      state: items.length ? 'VERIFIED_PRESENT' : 'NO_VERIFIED_RESULT', checkedAt: at, items,
-      detail: items.length ? 'Named by the web research, then nearby businesses of the same kind from OpenStreetMap. Their channels were not checked: confirm before comparing.' : 'No competitor was found in the research.',
-      screening: { applied: arr(rep.competitors).length + arr(rep.adjacentCompetitors).length > 0, note: str(o(rep.outcome).note, 300) || undefined },
-      rejected: listOf(rep.rejectedCompetitors), reference: listOf(rep.nationalBrands)
-    },
+    competitors,
     ...(reviews ? { reviews } : {}),
-    social: { instagramHandle: handle },
+    social,
     findings, recommendations, toConfirm, suggestions, sources,
     summary: {
       headline: str(rep.headline, 160), text: str(rep.summary, 1200), researchedWith: str(rep.researchedWith, 120) || 'n8n web research',
@@ -157,6 +246,21 @@ export function mapN8nReport(raw: unknown, job: N8nJobEcho, catalogue: { code: s
       opportunities: [...arr(rep.weaknesses), ...arr(rep.opportunities)].map(point).filter(p => p.title).slice(0, 10),
       unknowns: arr(rep.unknowns).map(point).filter(p => p.title).slice(0, 8),
       ratings
-    }
+    },
+    ...researchCost(rep.cost)
   };
+}
+
+/** The n8n cost record (8 Dec 2026): an estimate from the API's token counts, kept for the owner's cost checks. Absent on older reports. */
+function researchCost(v: unknown): { cost?: ResearchCost } {
+  const c = o(v), s = o(c.search), w = o(c.writing);
+  const total = num(c.totalInr);
+  if (total === null) return {};
+  const n = (x: unknown) => num(x) ?? 0;
+  return { cost: {
+    totalInr: total, budgetInr: num(c.budgetInr), reservedInr: num(c.reservedInr), inrPerUsd: num(c.inrPerUsd), withinBudget: c.withinBudget === true,
+    searches: n(c.searches), searchesAllowed: num(c.searchesAllowed), writer: str(c.writer, 120) || null, models: (Array.isArray(c.models) ? c.models : []).map(m => str(m, 80)).filter(Boolean).slice(0, 4),
+    search: { inputTokens: n(s.inputTokens), outputTokens: n(s.outputTokens), searchInr: n(s.searchInr), readingInr: n(s.readingInr) },
+    writing: c.writing ? { inputTokens: n(w.inputTokens), outputTokens: n(w.outputTokens), cacheWriteTokens: n(w.cacheWriteTokens), inr: n(w.inr) } : null
+  } };
 }
