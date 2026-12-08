@@ -262,6 +262,11 @@ begin
     end if;
     v_tried := v_tried || v_pick.ba_id;
   end loop;
+  -- appointo: a guard: when someone speaks the language only speakers are candidates (a busy speaker makes the time taken), so a presenter who
+  -- does not speak it means nobody does; the booker interprets only if they confirmed, whatever changes in the candidate rules later
+  if p_language is not null and not v_speaks and not coalesce(p_interpreter_confirmed, false) then
+    raise exception 'VALIDATION_ERROR: No Business Associate who speaks the client''s language is free at that time. Confirm that you will interpret, or choose another time.' using errcode = 'P0001';
+  end if;
   select * into v_ba_row from public.profiles where id = v_ba;
   select * into c from public.ba_contacts where lead_id = l.id for update;
   -- what the choice was made from, before this booking changes the figures

@@ -177,6 +177,10 @@ select test.check(private.demo_ba_free(test.id('apt_ba2'), test.apt_at('13:00'),
 select test.login('apt_tc');
 select test.must_fail(format('select demo_book(test.apt_lead(''APT Tamil''), %L, ''hi'', ''Asia/Kolkata'', test.apt_at(''16:00'', 2), ''key-apt-new-0001'')', :'apt_svc'),
   'a key already used for another lead is refused, not answered with the other lead''s demo', 'key was used');
+-- only ba1 speaks English: when ba1 is busy the time is refused; it is never given to a non-speaker with the booker as an unconfirmed interpreter
+select test.must_fail(format('select demo_book(test.apt_lead(''APT Tamil''), %L, ''en'', ''Asia/Kolkata'', test.apt_at(''16:00'', 2), ''key-apt-en-00001'', %L::jsonb)', :'apt_svc',
+  jsonb_build_object(test.id('apt_ba1')::text, jsonb_build_array(jsonb_build_object('start', test.apt_at('15:00', 2), 'end', test.apt_at('18:00', 2))))),
+  'the only speaker is busy: the time is refused, not given to a non-speaker with an interpreter', 'just taken');
 select test.must_fail(format('select demo_book(test.apt_lead(''APT Tamil''), %L, ''ta'', ''Asia/Kolkata'', test.apt_at(''16:00'', 2), ''key-apt-ta-00001'')', :'apt_svc'),
   'nobody speaks Tamil: not booked unless an interpreter is confirmed', 'interpret');
 insert into apt select 'ta', demo_book(test.apt_lead('APT Tamil'), :'apt_svc', 'ta', 'Asia/Kolkata', test.apt_at('16:00', 2), 'key-apt-ta-00002', '{}'::jsonb, null, true)::text;
