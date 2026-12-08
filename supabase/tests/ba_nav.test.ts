@@ -50,7 +50,8 @@ check(!se.groups.some(g => g.workspaces.some(w => w.id === 'demos')), 'no Demos 
 
 // the merged workspaces
 const tabsOf = (m: typeof ba, id: string) => m.groups.flatMap(g => g.workspaces).find(w => w.id === id)?.tabs.map(t => t.label) ?? [];
-check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board']), 'Demos: To schedule, Scheduled, Done, All handovers, Board', tabsOf(ba, 'demos'));
+check(JSON.stringify(tabsOf(ba, 'demos')) === JSON.stringify(['To schedule', 'Scheduled', 'Done', 'All handovers', 'Board', 'Dashboard']), 'Demos: To schedule, Scheduled, Done, All handovers, Board, Dashboard', tabsOf(ba, 'demos'));
+check(!tabsOf(seHeld, 'demos').includes('Dashboard'), 'the demo dashboard is for Business Associates only (demos are booked with them)');
 check(JSON.stringify(tabsOf(ba, 'pipeline')) === JSON.stringify(['Leads', 'Potential customers', 'Onboarding', 'Payment status']), 'Sales pipeline: Leads, Potential customers, Onboarding, Payment status');
 check(JSON.stringify(tabsOf(se, 'field-visits')) === JSON.stringify(['Overview', 'Leads I added', 'Assigned', 'My visits', 'History']), 'Field visits: Overview, Leads I added, Assigned, My visits, History', tabsOf(se, 'field-visits'));
 check(JSON.stringify(tabsOf(ba, 'field-visits')) === JSON.stringify(tabsOf(se, 'field-visits')), 'a Business Associate has the same Field visits tabs');
@@ -59,7 +60,15 @@ check(JSON.stringify(tabsOf(ba, 'quotations')) === JSON.stringify(['Mine', 'All 
 check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'research') === 'research' && pageFromPath(ba, ['research'], 'home') === 'research',
   'Business research is in the Business Associate menu, at its old address');
 check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
-check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial: My calls, My leads');
+check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, My leads, Assigned clients', tabsOf(ba, 'crocodial'));
+check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial for a Sales Executive: My calls, My leads');
+// My availability (migration 20270419000100): a Business Associate's own calendar, in the Me group
+check(workspaceOfPage(ba, 'availability')?.id === 'availability' && pathOfPage(ba, 'availability') === 'availability' && pageFromPath(ba, ['availability'], 'home') === 'availability',
+  'My availability is in the Business Associate menu at /availability');
+check(ba.groups.find(g => g.label === 'Me')?.workspaces[0]?.id === 'availability', 'My availability heads the Me group');
+check(resolvePage(se, 'availability', 'home') === 'home' && resolvePage(seHeld, 'availability', 'home') === 'home' && resolvePage(se, 'demo-board', 'home') === 'home'
+  && resolvePage(se, 'crocodial-assigned', 'home') === 'home', 'a Sales Executive has no availability calendar, demo dashboard or assigned-client calls');
+check(pathOfPage(ba, 'demo-board') === 'demos/dashboard' && pathOfPage(ba, 'crocodial-assigned') === 'crocodial/assigned-clients', 'the new tabs have addresses');
 
 // old addresses
 const segs = (s: string) => s.split('/');

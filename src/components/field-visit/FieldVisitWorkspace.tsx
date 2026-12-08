@@ -31,6 +31,7 @@ import {
   type VisitLead
 } from './FieldVisitDialogs';
 import { VisitTrackingPanel } from './VisitTrackingPanel';
+import { BookDemoDialog } from '../demo-pipeline/BookDemo';
 
 /**
  * Field Visit, inside the Sales member's own dashboard (Sales Team Member, Telecaller, Business Associate): ten pages under one sidebar group.
@@ -416,6 +417,11 @@ const Overview: React.FC<{ tick: number; dialogs: Dialogs; initialFilter?: Field
 };
 
 /** Leads I added (project 2): the leads this person captured with the quick Add Lead, waiting for assignment or already assigned. */
+const TEMPERATURE_LABEL = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' } as const;
+const DEMO_LABEL: Record<string, string> = {
+  SCHEDULED: 'scheduled', IN_PROGRESS: 'in progress', COMPLETED: 'completed', FOLLOW_UP_REQUIRED: 'done, follow-up required', CONVERTED: 'done, converted',
+  NOT_INTERESTED: 'done, not interested', RESCHEDULED: 'rescheduled', CANCELLED: 'cancelled', CUSTOMER_DID_NOT_ATTEND: 'missed by the customer'
+};
 const ADDED_FILTERS: { id: 'PENDING' | 'ASSIGNED' | 'ALL'; label: string }[] = [
   { id: 'PENDING', label: 'Waiting' }, { id: 'ASSIGNED', label: 'Assigned' }, { id: 'ALL', label: 'All' }
 ];
@@ -424,8 +430,11 @@ const LeadsIAdded: React.FC<{ tick: number; onAdd: () => void }> = ({ tick, onAd
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [photoError, setPhotoError] = useState<string | null>(null);
+  const [booking, setBooking] = useState<string | null>(null);
   useEffect(() => setPage(1), [status, pageSize]);
   const { data, loading, error, reload } = useLoad(() => fieldVisitApi.myAddedLeads({ status, page, pageSize }), [status, page, pageSize], tick);
+  // the Business Associate's outcome (completed, moved, cancelled) and the Telecaller's status changes show here without a refresh
+  useEffect(() => { try { return listenToTables(['ba_demos', 'ba_contacts', 'customers'], reload); } catch { return undefined; } }, [reload]);
   const openPhoto = async (leadId: string) => {
     setPhotoError(null);
     // open the tab first (a browser blocks a window opened after an await), then point it at the short-lived link
@@ -476,12 +485,27 @@ const LeadsIAdded: React.FC<{ tick: number; onAdd: () => void }> = ({ tick, onAd
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       Added {dateTimeText(r.createdAt)}{r.location === 'UNAVAILABLE' ? ' · location not available' : r.location === 'CAPTURED' ? ' · location captured' : ''}
                     </div>
+                    {(r.temperature || r.demo || r.businessAssociate) && (
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1 text-[11px]" data-testid="fv-added-demo">
+                        {r.temperature && <Pill tone={r.temperature === 'HOT' ? 'orange' : r.temperature === 'WARM' ? 'indigo' : 'slate'}>{TEMPERATURE_LABEL[r.temperature]}</Pill>}
+                        {r.demo && <Pill tone={r.demo.status === 'CANCELLED' ? 'slate' : r.demo.status === 'COMPLETED' ? 'green' : 'indigo'}>Demo {DEMO_LABEL[r.demo.lifecycle] ?? r.demo.lifecycle.toLowerCase()} · {dateTimeText(r.demo.startsAt)}</Pill>}
+                        {r.businessAssociate && <span className="text-slate-500">Business Associate: {r.businessAssociate}</span>}
+                      </div>
+                    )}
                   </div>
-                  {r.hasPhoto && (
-                    <button type="button" className={`${btn.secondary} min-h-[44px]`} onClick={() => void openPhoto(r.leadId)} aria-label={`View the photo of ${r.name}`}>
-                      View photo
-                    </button>
-                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {/* a field lead gets one upcoming demo; the database refuses a second and picks the Business Associate */}
+                    {!(r.demo && (r.demo.status === 'SCHEDULED' || r.demo.status === 'RESCHEDULED')) && r.stage === 'LEAD' && (
+                      <button type="button" className={`${btn.secondary} min-h-[44px]`} onClick={() => setBooking(r.leadId)} aria-label={`Schedule a demo for ${r.name}`}>
+                        Schedule demo
+                      </button>
+                    )}
+                    {r.hasPhoto && (
+                      <button type="button" className={`${btn.secondary} min-h-[44px]`} onClick={() => void openPhoto(r.leadId)} aria-label={`View the photo of ${r.name}`}>
+                        View photo
+                      </button>
+                    )}
+                  </div>
                 </li>
               ))}
             </ul>
@@ -489,6 +513,7 @@ const LeadsIAdded: React.FC<{ tick: number; onAdd: () => void }> = ({ tick, onAd
           </>
         ) : null}
       </Card>
+      {booking && <BookDemoDialog leadId={booking} onClose={() => { setBooking(null); reload(); }} />}
     </div>
   );
 };

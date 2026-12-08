@@ -283,3 +283,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** when a new, narrower permission reuses an existing state, look for every action that can leave that state and give it the same
   rule (here a `before update of status` trigger on `profiles` that only the deleting authority passes; sessions without a signed-in person,
   such as the SQL editor, are not blocked). Test the reverse action by a role that may do the forward one elsewhere.
+
+### L-35 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+
+- **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
+  after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate
+  query returned only that person, and "the Department Head sees every candidate" failed: the record said one candidate where there were three.
+- **Rule:** whatever explains a decision (candidates, ranks, "why") is computed in the same transaction **before** the rows the decision
+  writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
+- **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
+  new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).

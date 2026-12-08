@@ -5610,3 +5610,52 @@ export const taskDueDateSchema = z
   })
   .strict();
 export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
+
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100). The database decides who may read or change what.
+// ---------------------------------------------------------------------------
+const availHhmm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Enter a time as HH:MM.');
+export const baAvailabilityQuerySchema = z
+  .object({ from: isoDate, to: isoDate, baId: uuidSchema.optional() })
+  .strict()
+  .refine(q => q.to >= q.from, { message: 'The end date is before the start date.', path: ['to'] });
+export const baWeeklyHoursSchema = z
+  .object({
+    hours: z
+      .array(z.object({ weekday: z.number().int().min(0).max(6), start: availHhmm, end: z.union([availHhmm, z.literal('24:00')]) }).strict()
+        .refine(p => p.end === '24:00' || p.end > p.start, { message: 'Each period ends after it starts.', path: ['end'] }))
+      .max(28, 'At most 28 periods.')
+  })
+  .strict();
+export const baAvailabilityBlockSchema = z.discriminatedUnion('recurring', [
+  z.object({
+    recurring: z.literal(false),
+    kind: z.enum(['AVAILABLE', 'BLOCKED', 'BREAK', 'MEETING'], { message: 'Choose available, blocked, break or meeting.' }),
+    startsAt: z.string().datetime({ offset: true, message: 'Choose the start.' }),
+    endsAt: z.string().datetime({ offset: true, message: 'Choose the end.' }),
+    note: optionalText(300)
+  }).strict(),
+  z.object({
+    recurring: z.literal(true),
+    kind: z.enum(['BLOCKED', 'BREAK', 'MEETING'], { message: 'Weekly time is blocked, a break or a meeting.' }),
+    weekday: z.number().int().min(0).max(6),
+    startTime: availHhmm,
+    endTime: availHhmm,
+    validFrom: isoDate.nullable().optional(),
+    validUntil: isoDate.nullable().optional(),
+    note: optionalText(300)
+  }).strict()
+]);
+export type BaAvailabilityBlockInput = z.infer<typeof baAvailabilityBlockSchema>;
+export const baDemoBoardQuerySchema = z
+  .object({
+    filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export const baAssignedCallsQuerySchema = z
+  .object({ from: isoDate, to: isoDate, page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();
+export const leadDuplicateQuerySchema = z.object({ phone: z.string().trim().min(6, 'Enter the phone number.').max(40) }).strict();
