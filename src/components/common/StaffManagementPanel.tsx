@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AI_DESIGN_STUDIO_SLUG } from '../../../shared/contracts';
 import {
   UserPlus, Users, CheckCircle2, AlertTriangle, ShieldCheck, Copy,
-  RefreshCw, Ban, PauseCircle, PlayCircle, LayoutDashboard, ArrowUpCircle, Trash2, Lock, ChevronLeft, ChevronRight, Repeat
+  RefreshCw, Ban, PauseCircle, PlayCircle, LayoutDashboard, ArrowUpCircle, Trash2, Lock, ChevronLeft, ChevronRight, Repeat, UserX
 } from 'lucide-react';
 import { HEAD_DIVISIONS, HEAD_DIVISION_LABELS, SALES_EXECUTIVE_LABEL, SALES_ROLE_DEFINITIONS, SALES_SUB_ROLES, SALES_SUB_ROLE_LABELS, type DepartmentHeadAccess, type HeadDivision, type Profile, type Role, type SalesSubRole, type Team, type TeamDivision } from '../../../shared/contracts';
 import { BLOOD_GROUPS, DEPARTMENT_HR_DESIGNATION, DEPARTMENT_HR_OPTIONS, DESIGNATIONS, HR_DESIGNATIONS, HR_DESIGNATION_ROLE, designationProblem, isHrDesignation, userCreateSchema, type HrDesignation } from '../../../shared/validation';
@@ -16,6 +16,9 @@ import { OperationsDepartmentsField } from './OperationsDepartmentsField';
 import { ProjectPicker } from '../ai-studio/ProjectPicker';
 import { VerifierDepartmentsDialog } from '../scope/VerifierDepartmentsDialog';
 import { OffboardingDialog } from '../scope/OffboardingDialog';
+import { DeleteCrmButton, DeleteCrmDialog } from '../hr/crmProfiles/DeleteCrmDialog';
+import { DeletedCrmProfiles } from '../hr/crmProfiles/DeletedCrmProfiles';
+import { CRM_PROFILE_DELETED_EVENT, useCrmDeleteAccess } from '../../lib/crmDeleteAccess';
 import { ChangePlacementDialog, useTeamLeads } from './ChangePlacementDialog';
 import { ReassignmentQueuePanel } from '../scope/ReassignmentQueuePanel';
 import { buildHeadAssignment, type AssignableDepartment, type AssignableTeam, type HeadFunction } from '../../lib/scope/headAssignment';
@@ -156,6 +159,12 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
   const [accessFor, setAccessFor] = useState<Profile | null>(null);
   const [verifierFor, setVerifierFor] = useState<Profile | null>(null);
   const [offboardFor, setOffboardFor] = useState<Profile | null>(null);
+  // Delete CRM (20270418000100): only for those the database allows (Super Admin, authorised HR, a Department HR in their department).
+  // Operations Heads, Department Heads and Team Leads get allowed = false, so neither the button nor the Deleted CRM Profiles tab is shown to them.
+  const crmAccess = useCrmDeleteAccess(profile?.id, view !== 'add');
+  const canDeleteCrm = !!crmAccess?.allowed;
+  const [deleteCrmFor, setDeleteCrmFor] = useState<Profile | null>(null);
+  const [crmTab, setCrmTab] = useState<'active' | 'deleted'>('active');
   // Managing Director / CEO: change a person's role, team and Team Lead
   const [placementFor, setPlacementFor] = useState<Profile | null>(null);
   // Search and filters of the member list (role and status; the department is the one chosen for the panel).
@@ -304,6 +313,14 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
 
   // Back to page 1 when the list changes scope.
   useEffect(() => setPage(1), [scope, departmentId, searchApplied, roleFilter, statusFilter]);
+  useEffect(() => {
+    const on = () => void loadMembers();
+    window.addEventListener(CRM_PROFILE_DELETED_EVENT, on);
+    return () => window.removeEventListener(CRM_PROFILE_DELETED_EVENT, on);
+  }, [loadMembers]);
+  /** May the signed-in person delete this member's CRM profile? Mirrors the database rule only to decide what is shown; the database decides. */
+  const mayDeleteCrm = (m: Profile) => canDeleteCrm && m.id !== profile?.id && m.role !== 'SUPER_ADMIN' && (m.status === 'ACTIVE' || m.status === 'SUSPENDED')
+    && (crmAccess?.scope === 'ALL' || (m.departmentId === crmAccess?.departmentId && (m.role === 'TEAM_HEAD' || m.role === 'TEAM_MEMBER')));
 
   const assignable = useMemo<AssignableDepartment[]>(
     () => allDepartments.filter(d => d.dbId).map(d => ({ id: d.dbId as string, name: d.name, slug: d.id, facetOf: d.facetOf, facetDivision: d.facetDivision })),
@@ -731,7 +748,19 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+      {canDeleteCrm && view !== 'add' && (
+        <div role="tablist" aria-label="Team Members" className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" data-testid="staff-crm-tabs">
+          {([['active', 'Active Employees', Users], ['deleted', 'Deleted CRM Profiles', UserX]] as const).map(([id, label, Icon]) => (
+            <button key={id} type="button" role="tab" aria-selected={crmTab === id} onClick={() => setCrmTab(id)} data-testid={`staff-tab-${id}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${crmTab === id ? (id === 'deleted' ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white') : 'text-slate-600 hover:bg-slate-100'}`}>
+              <Icon className="w-3.5 h-3.5" aria-hidden="true" /> {label}
+            </button>
+          ))}
+        </div>
+      )}
+      {canDeleteCrm && view !== 'add' && crmTab === 'deleted' && <DeletedCrmProfiles departmentId={crmAccess?.scope === 'ALL' ? departmentId : undefined} />}
+
+      <div className={`${canDeleteCrm && view !== 'add' && crmTab === 'deleted' ? 'hidden ' : ''}grid grid-cols-1 lg:grid-cols-5 gap-6 items-start`}>
         {/* Create member form */}
         {showForm && <form onSubmit={handleCreate} className={`${view === 'add' ? 'lg:col-span-5 w-full max-w-3xl' : 'lg:col-span-2'} bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3.5`}>
           <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
@@ -1193,6 +1222,9 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
                             {isMetaVerifier(m) ? 'Make team member' : 'Make Meta Verifier'}
                           </button>
                         )}
+                        {mayDeleteCrm(m) && (
+                          <span className="mt-1 mr-2 inline-block"><DeleteCrmButton name={m.fullName} compact testId={`delete-crm-${m.id}`} onClick={() => setDeleteCrmFor(m)} /></span>
+                        )}
                         {act && m.status === 'ACTIVE' && m.id !== profile?.id && m.role !== 'SUPER_ADMIN' && (
                           <button type="button" onClick={() => setOffboardFor(m)} className="mt-1 mr-2 text-[11px] font-semibold text-rose-600 hover:text-rose-700" aria-label={`Offboard: ${m.fullName}`}>
                             Offboard
@@ -1340,6 +1372,7 @@ export const StaffManagementPanel: React.FC<StaffManagementPanelProps> = ({ depa
         <ChangePlacementDialog member={placementFor} teams={teams} departmentId={departmentId} onClose={() => setPlacementFor(null)} onChanged={() => { void loadMembers(); }} />
       )}
       {offboardFor && <OffboardingDialog member={offboardFor} onClose={() => { setOffboardFor(null); void loadMembers(); }} />}
+      {deleteCrmFor && <DeleteCrmDialog person={{ id: deleteCrmFor.id, name: deleteCrmFor.fullName }} onClose={() => setDeleteCrmFor(null)} />}
       {verifierFor && <VerifierDepartmentsDialog member={verifierFor} departments={operationsChoices} onClose={() => { setVerifierFor(null); void loadMembers(); }} />}
       {confirmBox && <ConfirmDialog request={confirmBox} onClose={() => setConfirmBox(null)} />}
     </div>
