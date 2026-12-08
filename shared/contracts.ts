@@ -1290,11 +1290,19 @@ export interface FinanceSummary {
   expenseCount: number;
   /** income - expenses */
   net: number;
+  /** (20270421000100) income = verified payments + manual income; Other is part of the company totals */
+  verifiedIncome?: number;
+  verifiedCount?: number;
+  manualIncome?: number;
+  manualCount?: number;
+  otherIncome?: number;
+  otherExpenses?: number;
 }
 
-/** One department's earnings and expenses (Account Dashboard, Department Income). */
+/** One department's earnings and expenses (Account Dashboard, Department Income). The last row is Other (20270421000100). */
 export interface DepartmentFinance {
-  departmentId: string;
+  /** null for Other (a financial classification, not a department) */
+  departmentId: string | null;
   name: string;
   slug: string;
   income: number;
@@ -1302,6 +1310,17 @@ export interface DepartmentFinance {
   expenses: number;
   expenseCount: number;
   expensesPending: number;
+  isOther?: boolean;
+  verifiedIncome?: number;
+  verifiedCount?: number;
+  manualIncome?: number;
+  manualCount?: number;
+  /** manual income entered on the Sales / Support side */
+  manualSales?: number;
+  manualSupport?: number;
+  net?: number;
+  /** Other only: the typed names of its income */
+  categories?: { name: string; amount: number; count: number }[];
 }
 
 export interface IncomeRow {
@@ -1345,6 +1364,8 @@ export interface ExpenseRow {
   source: ExpenseSource;
   createdBy: string | null;
   canChange: boolean;
+  /** booked to Other, no department (20270421000100; absent before it) */
+  isOther?: boolean;
 }
 export interface ExpensesPage extends Paginated<ExpenseRow> {
   sum: number;
@@ -8753,6 +8774,10 @@ export interface ManualIncomeEntry {
   reference: string | null;
   status: 'ACTIVE' | 'VOID';
   voidReason: string | null;
+  /** (20270421000100) */
+  division?: 'SALES' | 'SUPPORT' | null;
+  clientName?: string | null;
+  paymentMethod?: string | null;
   createdBy: string | null;
   createdAt: string;
   replayed?: boolean;
@@ -8770,6 +8795,10 @@ export interface DeskDepartmentIncomeRow {
   manualCount: number;
   income: number;
   expenses: number;
+  expenseCount?: number;
+  net?: number;
+  manualSales?: number;
+  manualSupport?: number;
   /** Other only: the typed names */
   categories?: { name: string; amount: number; count: number }[];
 }
@@ -8798,7 +8827,7 @@ export interface DeskExpenseDepartment {
   unsetCount: number;
   total: number;
 }
-export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number }
+export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number; other?: { total: number; count: number } }
 export interface DeskExpenseRow {
   id: string;
   date: string;
@@ -8809,6 +8838,7 @@ export interface DeskExpenseRow {
   part: number;
   status: 'PAID' | 'PENDING';
   division: ExpenseSide | null;
+  isOther?: boolean;
   departments: { departmentId: string; department: string; amount: number; sides: ExpenseSide[] }[];
 }
 export interface DeskExpensesPage { items: DeskExpenseRow[]; total: number; sum: number; page: number; pageSize: number }
@@ -8853,6 +8883,40 @@ export interface GstPaymentRecord {
   recordedAt?: string;
 }
 export interface GstHistory { invoice: GstInvoiceRow; payments: GstPaymentRecord[] }
+/** (20270421000100) The GST dashboard: one invoice, its tax as stored on it and its payment status from the payment records. */
+export type InvoicePayStatus = 'PAID' | 'PARTIAL' | 'UNPAID';
+export interface GstDashboardRow {
+  invoiceId: string;
+  customerId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  businessName: string | null;
+  gstin: string | null;
+  departmentId: string | null;
+  department: string | null;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+  total: number;
+  amountPaid: number;
+  balance: number;
+  /** recorded, not yet verified */
+  pending: number;
+  status: InvoicePayStatus;
+  taxTreatment: 'INTRA_STATE' | 'INTER_STATE';
+  paidOn: string | null;
+}
+export interface GstDashboardPage {
+  items: GstDashboardRow[];
+  total: number;
+  counts: { ALL: number } & Record<InvoicePayStatus, number>;
+  summary: { taxable: number; gst: number; cgst: number; sgst: number; igst: number; invoiced: number; paid: number; unpaid: number };
+  page: number;
+  pageSize: number;
+}
 export interface DeskCustomerRow {
   customerId: string;
   name: string;
@@ -8877,6 +8941,7 @@ export interface DeskCustomerHistory {
     department: string | null;
     collected: number;
     pending: number;
+    outstanding?: number;
     paymentStatus: 'PAID' | 'PARTIAL' | 'AWAITING_VERIFICATION' | 'UNPAID';
     services: string | null;
   }[];
@@ -8888,13 +8953,23 @@ export interface DeskCustomerHistory {
     taxable: number;
     gst: number;
     cancelled: boolean;
-    paymentStatus: 'PAID' | 'ISSUED' | 'CANCELLED';
+    /** ISSUED: before 20270421000100; then PAID / PARTIAL / UNPAID from the payment records */
+    paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' | 'ISSUED' | 'CANCELLED';
     paidOn: string | null;
-    gstStatus: GstStatus | null;
-    gstRemaining: number | null;
+    gstStatus?: GstStatus | null;
+    gstRemaining?: number | null;
+    department?: string | null;
+    amountPaid?: number;
+    outstanding?: number;
+    cgst?: number;
+    sgst?: number;
+    igst?: number;
     items: { name: string; particulars: string; serviceCode: string | null; amount: number; gst: number }[];
   }[];
   services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
+  /** (20270421000100) every payment of the customer, newest first */
+  transactions?: { key: string; date: string; type: string; amount: number; status: string; method: string | null; reference: string | null; service: string | null; department: string | null }[];
+  summary?: { purchases: number; billed: number; paid: number; outstanding: number; invoiced: number; invoiceCount: number };
   hasHistory: boolean;
 }
 

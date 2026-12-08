@@ -13,7 +13,7 @@ import { DEFINITIONS, EmployeeTable, presetRange, TransactionTable, TYPE_LABEL, 
  * except to show how the pieces reconcile with the department's Earnings.
  */
 export const DepartmentBusinessDetail: React.FC<{
-  department: DepartmentFinance;
+  department: DepartmentFinance & { departmentId: string };
   accent?: string;
   logoUrl?: string | null;
   onBack: () => void;

@@ -33,7 +33,7 @@ export const DeskDepartmentIncome: React.FC = () => {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-sm font-bold text-slate-900">Department-wise income</h2>
-          <p className="text-xs text-slate-500">Verified customer payments plus income entered manually. Other holds income that belongs to no department in the list.</p>
+          <p className="text-xs text-slate-500">Verified customer payments plus income entered manually, with each department's expenses and net. Other holds income and expenses that belong to no department. The same figures appear on the Super Admin dashboard.</p>
         </div>
         <AddIncomeButton onClick={() => setAdding('')} />
       </div>
@@ -43,13 +43,15 @@ export const DeskDepartmentIncome: React.FC = () => {
       ) : (
         data && (
           <div className="relative bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
-            <table className="w-full text-sm min-w-[40rem]">
+            <table className="w-full text-sm min-w-[52rem]">
               <thead className="bg-slate-50/70 text-[11px] text-slate-500">
                 <tr>
                   <th scope="col" className="text-left font-medium px-5 py-2.5">Department</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Verified payments</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Manual income</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Total income</th>
+                  <th scope="col" className="text-right font-medium px-3 py-2.5">Expenses</th>
+                  <th scope="col" className="text-right font-medium px-3 py-2.5">Net</th>
                   <th scope="col" className="px-5 py-2.5"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -66,8 +68,13 @@ export const DeskDepartmentIncome: React.FC = () => {
                     <td className="text-right px-3 py-3 text-slate-700">
                       {money(r.manualIncome)}
                       {r.manualCount > 0 && <span className="block text-[10px] text-slate-400">{r.manualCount} entr{r.manualCount === 1 ? 'y' : 'ies'}</span>}
+                      {!r.isOther && ((r.manualSales ?? 0) > 0 || (r.manualSupport ?? 0) > 0) && (
+                        <span className="block text-[10px] text-slate-500">Sales {money(r.manualSales ?? 0)} · Support {money(r.manualSupport ?? 0)}</span>
+                      )}
                     </td>
                     <td className="text-right px-3 py-3 font-bold text-emerald-700">{money(r.income)}</td>
+                    <td className="text-right px-3 py-3 text-rose-700">{money(r.expenses)}</td>
+                    <td className={`text-right px-3 py-3 font-bold ${(r.net ?? r.income - r.expenses) < 0 ? 'text-rose-700' : 'text-slate-900'}`}>{money(r.net ?? r.income - r.expenses)}</td>
                     <td className="text-right px-5 py-3">
                       <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => setAdding(r.departmentId ?? 'OTHER')} aria-label={`Add income manually to ${r.name}`}>
                         Add income
@@ -81,7 +88,7 @@ export const DeskDepartmentIncome: React.FC = () => {
                   <th scope="row" className="text-left px-5 py-3 font-bold text-slate-900">All departments</th>
                   <td colSpan={2} />
                   <td className="text-right px-3 py-3 font-extrabold text-emerald-700" data-testid="desk-income-total">{money(data.total)}</td>
-                  <td />
+                  <td colSpan={3} />
                 </tr>
               </tfoot>
             </table>

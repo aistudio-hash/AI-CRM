@@ -1,24 +1,29 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { Building2, ChevronRight, Search } from 'lucide-react';
+import { Building2, ChevronRight, Layers, Plus, Search } from 'lucide-react';
 import type { DepartmentFinance } from '../../../../shared/contracts';
 import { financeApi } from '../../../lib/api/endpoints';
 import { Empty, ErrorBanner, inputClass, Loading, PageHeader } from '../../support-member/SupportParts';
 import { money, useFinanceRefresh } from './FinanceBits';
 import { useDepartments } from './AccountsIncome';
 import { DepartmentBusinessDetail } from '../../reports/DepartmentBusinessDetail';
+import { MANUAL_INCOME_OTHER } from '../../../../shared/validation';
 import { userMessage } from '../../../lib/feedback/errors';
+import { ManualIncomeForm } from '../desk/ManualIncome';
 
 /**
  * Department Income: one box per department in the CRM, with that department's
- * own earnings (verified customer payments) on the left and its expenses on the
- * right. Nothing else (no margins, invoices or quotations).
+ * own earnings (verified customer payments and manual income) and its expenses, then
+ * Other (20270421000100: income and expenses that belong to no department). On the
+ * authorised accountant's dashboard (`desk`) each box has "Manually Add Income".
  */
-export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = ({ extra }) => {
+export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?: boolean }> = ({ extra, desk = false }) => {
   const departments = useDepartments();
   const [rows, setRows] = useState<DepartmentFinance[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // the department (or OTHER) whose income is being added
+  const [adding, setAdding] = useState<string | null>(null);
 
   const load = useCallback(() => {
     financeApi.departments().then(
@@ -38,9 +43,9 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = (
 
   // One department opened: its Sales team and Support team business. Back returns to these cards.
   const selected = selectedId ? (rows ?? []).find(r => r.departmentId === selectedId) : undefined;
-  if (selected) {
+  if (selected && selected.departmentId) {
     const meta = look.get(selected.departmentId);
-    return <DepartmentBusinessDetail department={selected} accent={meta?.accentColor} logoUrl={meta?.logoUrl} onBack={() => setSelectedId(null)} />;
+    return <DepartmentBusinessDetail department={{ ...selected, departmentId: selected.departmentId }} accent={meta?.accentColor} logoUrl={meta?.logoUrl} onBack={() => setSelectedId(null)} />;
   }
 
   return (
@@ -74,17 +79,12 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = (
             ) : (
               <ul className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5" aria-label="Department earnings and expenses">
                 {shown.map(r => {
-                  const meta = look.get(r.departmentId);
-                  const accent = meta?.accentColor || '#64748b';
+                  const meta = r.departmentId ? look.get(r.departmentId) : undefined;
+                  const accent = r.isOther ? '#7c3aed' : meta?.accentColor || '#64748b';
                   const empty = r.incomeCount === 0 && r.expenseCount === 0;
-                  return (
-                    <li key={r.departmentId} aria-label={r.name} data-testid="department-box" className="list-none">
-                     <button
-                      type="button"
-                      onClick={() => setSelectedId(r.departmentId)}
-                      aria-label={`Open ${r.name}: Sales and Support business`}
-                      className="w-full text-left bg-white rounded-2xl border border-slate-200 p-5 shadow-xs hover:shadow-md hover:border-blue-300 transition-all space-y-4 relative overflow-hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
-                     >
+                  const net = r.net ?? r.income - r.expenses;
+                  const body = (
+                    <>
                       <div className="h-1 w-full absolute top-0 left-0 right-0" style={{ backgroundColor: accent }} aria-hidden="true" />
                       <div className="flex items-center gap-3 pt-1">
                         {meta?.logoUrl ? (
@@ -93,24 +93,27 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = (
                           </div>
                         ) : (
                           <div className="w-10 h-10 rounded-xl flex items-center justify-center text-white shrink-0" style={{ backgroundColor: accent }} aria-hidden="true">
-                            <Building2 className="w-5 h-5" />
+                            {r.isOther ? <Layers className="w-5 h-5" /> : <Building2 className="w-5 h-5" />}
                           </div>
                         )}
-                        <span className="text-base font-bold font-heading text-slate-900 truncate">{r.name}</span>
+                        <span className="min-w-0">
+                          <span className="block text-base font-bold font-heading text-slate-900 truncate">{r.name}</span>
+                          {r.isOther && <span className="block text-[11px] text-slate-500">Income and expenses that belong to no department</span>}
+                        </span>
                       </div>
-                      <div className="grid grid-cols-2 rounded-xl bg-slate-50 border border-slate-100 text-center font-mono">
+                      <div className="grid grid-cols-3 rounded-xl bg-slate-50 border border-slate-100 text-center font-mono">
                         <div className="p-3">
                           <span className="text-[10px] font-bold uppercase text-slate-400 block">Earnings</span>
-                          <p className="text-base sm:text-lg font-bold text-emerald-700" data-testid="dept-earnings">
+                          <p className="text-sm sm:text-base font-bold text-emerald-700" data-testid="dept-earnings">
                             {money(r.income)}
                           </p>
                           <span className="text-[10px] text-slate-400">
-                            {r.incomeCount} verified payment{r.incomeCount === 1 ? '' : 's'}
+                            {r.manualCount ? `${r.verifiedCount ?? 0} verified, ${r.manualCount} manual` : `${r.incomeCount} verified payment${r.incomeCount === 1 ? '' : 's'}`}
                           </span>
                         </div>
                         <div className="p-3 border-l border-slate-200">
                           <span className="text-[10px] font-bold uppercase text-slate-400 block">Expenses</span>
-                          <p className="text-base sm:text-lg font-bold text-rose-700" data-testid="dept-expenses">
+                          <p className="text-sm sm:text-base font-bold text-rose-700" data-testid="dept-expenses">
                             {money(r.expenses)}
                           </p>
                           <span className="text-[10px] text-slate-400">
@@ -118,21 +121,56 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode }> = (
                             {r.expensesPending > 0 ? `, ${money(r.expensesPending)} pending` : ''}
                           </span>
                         </div>
+                        <div className="p-3 border-l border-slate-200">
+                          <span className="text-[10px] font-bold uppercase text-slate-400 block">Net</span>
+                          <p className={`text-sm sm:text-base font-bold ${net < 0 ? 'text-rose-700' : 'text-slate-900'}`} data-testid="dept-net">
+                            {money(net)}
+                          </p>
+                        </div>
                       </div>
                       {empty && <p className="text-[11px] text-slate-400 text-center">No income or expense records yet.</p>}
-                      <span className="flex items-center justify-between text-[13px] font-bold text-blue-700 pt-1">
-                        View Sales and Support business <ChevronRight className="w-4 h-4" aria-hidden="true" />
-                      </span>
-                     </button>
+                    </>
+                  );
+                  return (
+                    <li key={r.departmentId ?? 'other'} aria-label={r.name} data-testid={r.isOther ? 'department-box-other' : 'department-box'} className="list-none bg-white rounded-2xl border border-slate-200 shadow-xs hover:shadow-md transition-all relative overflow-hidden flex flex-col">
+                      {r.departmentId ? (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedId(r.departmentId)}
+                          aria-label={`Open ${r.name}: Sales and Support business`}
+                          className="w-full text-left p-5 pb-3 space-y-4 relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 rounded-2xl"
+                        >
+                          {body}
+                          <span className="flex items-center justify-between text-[13px] font-bold text-blue-700 pt-1">
+                            View Sales and Support business <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="p-5 pb-3 space-y-4 relative">{body}</div>
+                      )}
+                      {desk && (
+                        <div className="px-5 pb-4 mt-auto">
+                          <button
+                            type="button"
+                            onClick={() => setAdding(r.departmentId ?? MANUAL_INCOME_OTHER)}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                            aria-label={`Manually add income to ${r.name}`}
+                            data-testid="dept-add-income"
+                          >
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Manually Add Income
+                          </button>
+                        </div>
+                      )}
                     </li>
                   );
                 })}
               </ul>
             )}
-            <p className="text-[11px] text-slate-400">Company-wide expenses that are not booked to a department are counted in Account Overview only.</p>
+            <p className="text-[11px] text-slate-400">Company-wide expenses that are booked neither to a department nor to Other are counted in Account Overview only.</p>
           </>
         )
       )}
+      {adding !== null && <ManualIncomeForm defaultDepartment={adding} onClose={() => setAdding(null)} onSaved={() => (setAdding(null), load())} />}
     </div>
   );
 };

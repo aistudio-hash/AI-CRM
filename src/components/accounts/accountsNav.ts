@@ -28,7 +28,7 @@ const sum = (...n: (number | undefined)[]) => n.reduce<number>((a, b) => a + (b 
 /**
  * The Accounts staff menu (project 4, docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md, approved by the owner): Payments,
  * Finance and Reports, each a workspace with tabs; phone tabs Home · Payments · Finance · Reports · Me (Me opens the person's notifications;
- * Chat and Raise an issue are in the menu). Exactly the pages of the old menu (accounts_nav.test.ts). Navigation only: the database decides.
+ * Chat and Raise an issue are in the menu). GST and Finance Email are sidebar entries of their own (20270421000100). Exactly the pages of the old menu (accounts_nav.test.ts). Navigation only: the database decides.
  */
 export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
   return {
@@ -39,8 +39,11 @@ export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
           tab('client-logins', 'Client logins'), tab('business-verification', 'Business verification', o.verification), tab('part-payments', 'Part payment', o.partPayments),
           tab('invoices', 'Invoices'), tab('recharges', 'Recharge verification', o.recharges), tab('plans', 'Monthly plans')] },
         { id: 'finance', badge: o.payouts || undefined, tabs: [tab('income', 'Income'), tab('department-income', 'Department income'), tab('income-attribution', 'Income by division'),
-          tab('customer-revenue', 'Customer revenue'), tab('finance-mails', 'Finance e-mails'), tab('expenses', 'Expenses'),
-          ...(o.desk ? [tab('gst', 'GST'), tab('customers', 'Customers')] : []), tab('payouts', 'Payout requests', o.payouts), tab('wallet-admin', 'Wallet credits')] },
+          tab('customer-revenue', 'Customer revenue'), tab('expenses', 'Expenses'),
+          ...(o.desk ? [tab('customers', 'Customers')] : []), tab('payouts', 'Payout requests', o.payouts), tab('wallet-admin', 'Wallet credits')] },
+        // GST (the accountant's desk) and the finance e-mails are their own sidebar entries, so each opens its own page, not Finance's first tab
+        ...(o.desk ? [one('gst', 'gst')] : []),
+        one('finance-email', 'finance-mails'),
         { id: 'reports', badge: o.reportsBadge || undefined, tabs: [tab('business-reports', 'Business reports'), tab('work-reports', 'Daily reports', o.reportsBadge)] }
       ] },
       { label: 'Help', workspaces: [{ ...one('notifications', 'notifications'), badge: o.notificationsUnread || undefined }, { ...one('chat', 'chat'), badge: o.chatUnread || undefined },
