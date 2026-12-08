@@ -3,6 +3,10 @@
 // finance e-mail address inside Finance e-mails only, expenses booked to "<department> – Sales / Support" or Other, the GST dashboard (cards,
 // status tabs, department / date / client filters, colours, View Invoice), the older GST payment tracker, Customers with View History (summary,
 // invoices with paid / outstanding / status, transactions; the empty message; Back keeps the search).
+// 20270422000100: the Other card's "+" (Add Income / Add Expense), View Details with Edit and the change history, the document type check;
+// Customers as its own ledger (columns, colours, filters, a clickable name, receipts, adjustments, downloads); the GST register (the five cards,
+// the columns, Sales / Support, Month, Financial Year and custom range, Excel and PDF of the filtered records); both pages before that
+// migration is run (the round-2 lists, said so).
 // Real React components + the app's real stylesheet (npm run build first); the API is an in-page stand-in that follows the real contract.
 // Skipped, loudly, when Playwright, Chromium or dist/ are missing.
 import { execFileSync } from 'node:child_process';
@@ -41,9 +45,9 @@ const apiScript = () => {
                     { departmentId: null, name: 'Other', slug: 'other', isOther: true, income: 0, incomeCount: 0, expenses: 500, expenseCount: 1, expensesPending: 0, net: -500 }];
   window.__gstQueries = [];
   const gstItems = [
-    { invoiceId: 'i1', customerId: 'c1', invoiceNumber: 'INV/26-27/001', invoiceDate: '2026-11-01', customerName: 'Asha Rao', businessName: 'Rao Traders', gstin: '27ABCDE1234F1Z5', departmentId: W, department: 'Wabastore', taxable: 1000, cgst: 90, sgst: 90, igst: 0, totalGst: 180, total: 1180, amountPaid: 1180, balance: 0, pending: 0, status: 'PAID', taxTreatment: 'INTRA', paidOn: '2026-11-03' },
-    { invoiceId: 'i3', customerId: 'c1', invoiceNumber: 'INV/26-27/002', invoiceDate: '2026-11-10', customerName: 'Asha Rao', businessName: 'Rao Traders', gstin: '27ABCDE1234F1Z5', departmentId: W, department: 'Wabastore', taxable: 2000, cgst: 180, sgst: 180, igst: 0, totalGst: 360, total: 2360, amountPaid: 1000, balance: 1360, pending: 0, status: 'PARTIAL', taxTreatment: 'INTRA', paidOn: null },
-    { invoiceId: 'i4', customerId: 'c3', invoiceNumber: 'INV/26-27/003', invoiceDate: '2026-11-15', customerName: 'Chetan Iyer', businessName: null, gstin: null, departmentId: T, department: 'Wabatalk', taxable: 500, cgst: 0, sgst: 0, igst: 90, totalGst: 90, total: 590, amountPaid: 0, balance: 590, pending: 0, status: 'UNPAID', taxTreatment: 'INTER', paidOn: null }
+    { invoiceId: 'i1', customerId: 'c1', invoiceNumber: 'INV/26-27/001', invoiceDate: '2026-11-01', customerName: 'Asha Rao', businessName: 'Rao Traders', gstin: '27ABCDE1234F1Z5', departmentId: W, department: 'Wabastore', taxable: 1000, cgst: 90, sgst: 90, igst: 0, totalGst: 180, total: 1180, amountPaid: 1180, balance: 0, pending: 0, status: 'PAID', taxTreatment: 'INTRA', paidOn: '2026-11-03', division: 'SALES' },
+    { invoiceId: 'i3', customerId: 'c1', invoiceNumber: 'INV/26-27/002', invoiceDate: '2026-11-10', customerName: 'Asha Rao', businessName: 'Rao Traders', gstin: '27ABCDE1234F1Z5', departmentId: W, department: 'Wabastore', taxable: 2000, cgst: 180, sgst: 180, igst: 0, totalGst: 360, total: 2360, amountPaid: 1000, balance: 1360, pending: 0, status: 'PARTIAL', taxTreatment: 'INTRA', paidOn: null, division: 'SUPPORT' },
+    { invoiceId: 'i4', customerId: 'c3', invoiceNumber: 'INV/26-27/003', invoiceDate: '2026-11-15', customerName: 'Chetan Iyer', businessName: null, gstin: null, departmentId: T, department: 'Wabatalk', taxable: 500, cgst: 0, sgst: 0, igst: 90, totalGst: 90, total: 590, amountPaid: 0, balance: 590, pending: 0, status: 'UNPAID', taxTreatment: 'INTER', paidOn: null, division: 'SUPPORT' }
   ];
   const manual = [];
   const gstRow = { invoiceId: 'i1', customerId: 'c1', invoiceNumber: 'GST/26-27/001', invoiceDate: '2026-11-01', customerName: 'Asha Rao', businessName: 'Rao Traders', invoiceAmount: 1180, gstAmount: 180, gstPaid: 0, gstRemaining: 180, status: 'PENDING', lastPaidOn: null, lastReference: null, paidByInvoice: false };
@@ -57,6 +61,21 @@ const apiScript = () => {
     { customerId: 'c1', name: 'Asha Rao', company: 'Rao Traders', phone: '9876543210', email: 'asha@rao.example', customerCode: 'C-1', department: 'Wabastore', stage: 'CUSTOMER', purchaseCount: 2, purchaseTotal: 2360, lastPurchaseAt: '2026-11-01T10:00:00Z' },
     { customerId: 'c2', name: 'Bina Shah', company: null, phone: null, email: 'bina@example.com', customerCode: 'C-2', department: 'Wabastore', stage: 'CUSTOMER', purchaseCount: 0, purchaseTotal: 0, lastPurchaseAt: null }
   ];
+  // 20270422000100: the Customers ledger, Other transactions and their history. window.__legacy: the database has not had the migration.
+  const update = () => json({ code: 'CONFLICT', message: 'This section needs the latest database update (20270422000100). Ask the administrator to run it.' }, 409);
+  window.__ledgerQueries = [];
+  const ledger = [
+    { customerId: 'c1', name: 'Asha Rao', company: 'Rao Traders', phone: '9876543210', email: 'asha@rao.example', customerCode: 'C-1', departmentId: W, department: 'Wabastore', businessType: 'BOTH', invoiceCount: 2, invoiced: 3540, paid: 2180, outstanding: 1360, status: 'PARTIAL', lastActivityAt: '2026-11-10T00:00:00Z' },
+    { customerId: 'c3', name: 'Chetan Iyer', company: null, phone: null, email: null, customerCode: 'C-3', departmentId: T, department: 'Wabatalk', businessType: 'SUPPORT', invoiceCount: 1, invoiced: 590, paid: 0, outstanding: 590, status: 'UNPAID', lastActivityAt: '2026-11-15T00:00:00Z' },
+    { customerId: 'c4', name: 'Dev Paid', company: 'Dev Co', phone: null, email: null, customerCode: 'C-4', departmentId: W, department: 'Wabastore', businessType: 'SALES', invoiceCount: 1, invoiced: 1000, paid: 1000, outstanding: 0, status: 'PAID', lastActivityAt: '2026-10-10T00:00:00Z' },
+    { customerId: 'c2', name: 'Bina Shah', company: null, phone: null, email: 'bina@example.com', customerCode: 'C-2', departmentId: W, department: 'Wabastore', businessType: null, invoiceCount: 0, invoiced: 0, paid: 0, outstanding: 0, status: 'NO_INVOICE', lastActivityAt: null }
+  ];
+  const others = [
+    { kind: 'INCOME', id: 'o1', title: 'Bank interest', category: 'Interest', amount: 1200, date: '2026-11-06', paymentMethod: 'BANK_TRANSFER', description: null, reference: 'INT-1', document: null, createdBy: 'Accountant', createdAt: '2026-11-06T10:00:00Z', updatedBy: null, updatedAt: null, editCount: 0 },
+    { kind: 'EXPENSE', id: 'o2', title: 'Office tea', category: 'Office', amount: 500, date: '2026-11-04', paymentMethod: 'CASH', description: null, reference: null, status: 'PAID', document: { id: 'd1', name: 'tea.pdf', mime: 'application/pdf' }, createdBy: 'Accountant', createdAt: '2026-11-04T10:00:00Z', updatedBy: null, updatedAt: null, editCount: 0 }
+  ];
+  const otherHistory = { o1: [{ action: 'MANUAL_INCOME_ADDED', at: '2026-11-06T10:00:00Z', by: 'Accountant', before: null, after: null }], o2: [] };
+  window.__otherQueries = [];
   window.fetch = async (url, init = {}) => {
     const u = new URL(url, 'http://localhost');
     const p = u.pathname.replace('/api/v1', '');
@@ -96,16 +115,59 @@ const apiScript = () => {
     }
     if (p === '/accounts/desk/expenses' && method === 'POST') return json({ id: 'x9' }, 201);
     if (/^\/accounts\/desk\/expenses\/[^/]+\/side$/.test(p)) { const x = expenses.find(e => p.includes(e.id)); x.division = body.division; return json(null); }
-    if (p === '/accounts/desk/gst-invoices') {
+    if (p === '/accounts/desk/gst-invoices' || p === '/accounts/desk/gst-register') {
+      const register = p.endsWith('register');
+      if (register && window.__legacy) return update();
       const q = Object.fromEntries(u.searchParams);
-      window.__gstQueries.push(q);
+      window.__gstQueries.push({ ...q, path: p });
       const base = gstItems.filter(r => (!q.departmentId || r.departmentId === q.departmentId) && (!q.from || r.invoiceDate >= q.from) && (!q.to || r.invoiceDate <= q.to)
-        && (!q.search || r.customerName.toLowerCase().includes(q.search.toLowerCase())));
+        && (!q.division || r.division === q.division) && (!q.search || r.customerName.toLowerCase().includes(q.search.toLowerCase())))
+        .map(r => { const gstPaid = Math.round(r.totalGst * Math.min(r.amountPaid, r.total) / r.total * 100) / 100; return register ? { ...r, gstPaid, gstOutstanding: r.totalGst - gstPaid } : (({ division, ...x }) => x)(r); });
       const items = base.filter(r => !q.status || r.status === q.status);
-      const sum = k => base.reduce((a, r) => a + r[k], 0);
+      const sum = k => Math.round(base.reduce((a, r) => a + r[k], 0) * 100) / 100;
       return json({ items, total: items.length, counts: { ALL: base.length, PAID: base.filter(r => r.status === 'PAID').length, PARTIAL: base.filter(r => r.status === 'PARTIAL').length, UNPAID: base.filter(r => r.status === 'UNPAID').length },
-        summary: { taxable: sum('taxable'), gst: sum('totalGst'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), invoiced: sum('total'), paid: sum('amountPaid'), unpaid: sum('balance') }, page: 1, pageSize: 25 });
+        summary: { taxable: sum('taxable'), gst: sum('totalGst'), cgst: sum('cgst'), sgst: sum('sgst'), igst: sum('igst'), invoiced: sum('total'), paid: sum('amountPaid'), unpaid: sum('balance'),
+          ...(register ? { gstReceived: sum('gstPaid'), gstOutstanding: sum('gstOutstanding'), invoiceCount: base.length } : {}) }, page: Number(q.page || 1), pageSize: Number(q.pageSize || 25) });
     }
+    if (p === '/accounts/desk/customer-ledger') {
+      if (window.__legacy) return update();
+      const q = Object.fromEntries(u.searchParams);
+      window.__ledgerQueries.push(q);
+      const items = ledger.filter(c => (!q.search || c.name.toLowerCase().includes(q.search.toLowerCase())) && (!q.departmentId || c.departmentId === q.departmentId) && (!q.status || c.status === q.status)
+        && (!q.division || c.businessType === 'BOTH' || c.businessType === q.division) && (!q.from || (c.lastActivityAt && c.lastActivityAt.slice(0, 10) >= q.from)));
+      const sum = k => items.reduce((a, c) => a + c[k], 0);
+      return json({ items, total: items.length, summary: { customers: items.length, invoiced: sum('invoiced'), paid: sum('paid'), outstanding: sum('outstanding') }, page: 1, pageSize: 20 });
+    }
+    if (p === '/accounts/desk/other-transactions' && method === 'GET') {
+      if (window.__legacy) return update();
+      const q = Object.fromEntries(u.searchParams);
+      window.__otherQueries.push(q);
+      const items = others.filter(x => (!q.kind || x.kind === q.kind) && (!q.search || x.title.toLowerCase().includes(q.search.toLowerCase())));
+      const tot = list => { const i = list.filter(x => x.kind === 'INCOME').reduce((a, x) => a + x.amount, 0), e = list.filter(x => x.kind === 'EXPENSE').reduce((a, x) => a + x.amount, 0); return { income: i, expenses: e, net: i - e }; };
+      return json({ items, total: items.length, selection: tot(items), totals: { ...tot(others), incomeCount: others.filter(x => x.kind === 'INCOME').length, expenseCount: others.filter(x => x.kind === 'EXPENSE').length }, page: 1, pageSize: 20 });
+    }
+    if (p === '/accounts/desk/other-transactions' && method === 'POST') {
+      const { requestId, documentId, ...rest } = body;
+      const x = { ...rest, id: `o${others.length + 1}`, document: null, createdBy: 'Accountant', createdAt: new Date().toISOString(), updatedBy: null, updatedAt: null, editCount: 0, replayed: false };
+      others.unshift(x);
+      otherHistory[x.id] = [{ action: x.kind === 'INCOME' ? 'MANUAL_INCOME_ADDED' : 'EXPENSE_ADDED', at: x.createdAt, by: 'Accountant', before: null, after: null }];
+      return json(x, 201);
+    }
+    {
+      const m = /^\/accounts\/desk\/other-transactions\/(INCOME|EXPENSE)\/([^/]+)(\/history)?$/.exec(p);
+      if (m && m[3]) return json(otherHistory[m[2]] || []);
+      if (m && method === 'PATCH') {
+        const x = others.find(o => o.id === m[2]);
+        const pick = o => ({ title: o.title, category: o.category, amount: o.amount, date: o.date, paymentMethod: o.paymentMethod, description: o.description ?? null, reference: o.reference ?? null });
+        const before = pick(x);
+        Object.assign(x, { title: body.title, category: body.category, amount: body.amount, date: body.date, paymentMethod: body.paymentMethod, description: body.description ?? null, reference: body.reference ?? null,
+          editCount: x.editCount + 1, updatedBy: 'Accountant', updatedAt: new Date().toISOString() });
+        otherHistory[x.id].unshift({ action: x.kind === 'INCOME' ? 'OTHER_INCOME_EDITED' : 'OTHER_EXPENSE_EDITED', at: x.updatedAt, by: 'Accountant', before, after: pick(x) });
+        return json(x);
+      }
+    }
+    if (/^\/accounts\/desk\/finance-documents\/[^/]+\/url$/.test(p)) { window.__docUrl = p; return json({ url: 'about:blank', expiresInSeconds: 120, fileName: 'tea.pdf' }); }
+    if (/^\/pipeline\/payment-proofs\/[^/]+\/url$/.test(p)) { window.__receipt = p + u.search; return json({ url: '#receipt', expiresInSeconds: 120, fileName: 'proof.png' }); }
     if (/^\/invoices\/[^/]+\/pdf$/.test(p)) { window.__pdf = (window.__pdf || []).concat(p + u.search); return json({ code: 'NOT_FOUND', message: 'The PDF is not ready.' }, 404); }
     if (p === '/accounts/desk/gst') {
       const s = u.searchParams.get('status');
@@ -124,10 +186,14 @@ const apiScript = () => {
     if (p === '/accounts/desk/customers/c1/history') return json({
       customer: { customerId: 'c1', name: 'Asha Rao', company: 'Rao Traders', phone: '9876543210', email: 'asha@rao.example', customerCode: 'C-1', customerSince: '2026-01-01', stage: 'CUSTOMER' },
       orders: [{ orderKey: 'SALE:c1', type: 'INITIAL_SALE', date: '2026-11-01T10:00:00Z', billed: 1180, department: 'Wabastore', collected: 1180, pending: 0, paymentStatus: 'PAID', services: 'WhatsApp API' }],
-      invoices: [{ invoiceId: 'i1', invoiceNumber: 'GST/26-27/001', invoiceDate: '2026-11-01', amount: 1180, taxable: 1000, gst: 180, cgst: 90, sgst: 90, igst: 0, department: 'Wabastore', amountPaid: 500, outstanding: 680, cancelled: false, paymentStatus: 'PARTIAL', paidOn: null, gstStatus: 'PARTIAL', gstRemaining: 90, items: [{ name: 'WhatsApp API', particulars: 'WhatsApp API setup', serviceCode: 'WHATSAPP_API', amount: 1180, gst: 180 }] }],
+      invoices: [{ invoiceId: 'i1', invoiceNumber: 'GST/26-27/001', invoiceDate: '2026-11-01', amount: 1180, taxable: 1000, gst: 180, cgst: 90, sgst: 90, igst: 0, department: 'Wabastore', amountPaid: 500, outstanding: 680, cancelled: false, paymentStatus: 'PARTIAL', paidOn: null, gstStatus: 'PARTIAL', gstRemaining: 90,
+        division: 'SALES', gstin: '27ABCDE1234F1Z5', taxTreatment: 'INTRA_STATE', items: [{ name: 'WhatsApp API', particulars: 'WhatsApp API setup', serviceCode: 'WHATSAPP_API', amount: 1180, gst: 180 }] }],
       transactions: [{ key: 'CP:1', date: '2026-11-02T10:00:00Z', type: 'INITIAL_SALE', amount: 500, status: 'COLLECTED', method: 'UPI', reference: 'UTR-77', service: 'WhatsApp API', department: 'Wabastore' },
                      { key: 'CP:2', date: '2026-11-05T10:00:00Z', type: 'INITIAL_SALE', amount: 680, status: 'PENDING', method: 'BANK_TRANSFER', reference: null, service: 'WhatsApp API', department: 'Wabastore' }],
       summary: { purchases: 1, billed: 1180, paid: 500, outstanding: 680, invoiced: 1180, invoiceCount: 1 },
+      receipts: [{ id: 'r1', name: 'upi-screenshot.png', mime: 'image/png', uploadedAt: '2026-11-02T10:00:00Z', source: 'ACCOUNTS', paymentId: null }],
+      adjustments: [{ kind: 'PAYMENT_REJECTED', date: '2026-11-03T10:00:00Z', amount: 100, reference: 'UTR-BAD', method: 'UPI', note: 'WhatsApp API' }],
+      discountsRecorded: false,
       services: [{ serviceCode: 'WHATSAPP_API', name: 'WhatsApp API', plan: 'Gold', price: 1000, billingCycle: 'MONTHLY', status: 'LIVE', startedOn: '2026-11-02', renewsOn: '2026-12-02', current: true },
                  { serviceCode: 'AI_CHATBOT', name: 'AI Chatbot', plan: null, price: null, billingCycle: null, status: 'EXPIRED', startedOn: '2025-01-01', renewsOn: null, current: false }],
       hasHistory: true });
@@ -136,11 +202,12 @@ const apiScript = () => {
   };
 };
 
-const open = async (mount, waitFor, vp = { width: 1280, height: 900 }) => {
-  const page = await browser.newPage({ viewport: vp });
+const open = async (mount, waitFor, vp = { width: 1280, height: 900 }, legacy = false) => {
+  const page = await browser.newPage({ viewport: vp, acceptDownloads: true });
   page.on('pageerror', e => console.log('pageerror:', e.message.slice(0, 300)));
   await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="root"></div>`);
   await page.evaluate(apiScript);
+  if (legacy) await page.evaluate(() => { window.__legacy = true; });
   await page.addScriptTag({ content: bundle });
   await page.evaluate(m => window[m](), mount);
   await page.waitForSelector(waitFor, { timeout: 5000 });
@@ -221,7 +288,9 @@ try {
   // ---- Department cards: Manually Add Income on each card, Other without the business detail -------------------------------------------------
   {
     const page = await open('mountDeptCards', '[data-testid="department-box-other"]');
-    check((await page.locator('[data-testid="dept-add-income"]').count()) === 3, 'every department card, Other included, has Manually Add Income');
+    check((await page.locator('[data-testid="dept-add-income"]').count()) === 2 && (await page.locator('[data-testid="department-box-other"] [data-testid="other-add"]').count()) === 1
+      && (await page.locator('[data-testid="department-box-other"] [data-testid="other-view-details"]').count()) === 1,
+      'every department card has Manually Add Income; Other has its "+" and View Details');
     check((await page.textContent('[data-testid="department-box-other"]')).includes('500'), 'the Other card shows its expenses');
     check((await page.locator('[data-testid="department-box-other"] button[aria-label^="Open"]').count()) === 0, 'Other opens no Sales / Support business detail');
     await page.click('button[aria-label="Manually add income to Wabatalk"]');
@@ -233,6 +302,58 @@ try {
     await plain.waitForTimeout(300);
     check((await plain.locator('[data-testid="dept-add-income"]').count()) === 0, 'other accountants get no Manually Add Income on the cards');
     await plain.close();
+  }
+
+  // ---- Other: "+" Add Income / Add Expense, View Details, Edit, change history (20270422000100) ---------------------------------------------
+  {
+    const page = await open('mountDeptCards', '[data-testid="department-box-other"]');
+    await page.click('[data-testid="other-add"]');
+    check((await page.locator('[role="menuitem"]').allTextContents()).join('|') === 'Add Income|Add Expense', 'the "+" offers Add Income and Add Expense');
+    await page.click('[data-testid="other-add-expense"]');
+    await page.waitForSelector('[data-testid="other-form"]');
+    check((await page.inputValue('#ot-kind')) === 'EXPENSE', 'Add Expense opens the form as an expense');
+    await page.click('[data-testid="other-form"] button[type="submit"]');
+    await page.waitForSelector('text=Please fix the highlighted fields.');
+    const errs = await page.textContent('[data-testid="other-form"]');
+    check(errs.includes('Enter the transaction title.') && errs.includes('Enter the category.') && errs.includes('Choose the payment mode.') && !(await bodies(page)).length,
+      'an empty form names each missing field and sends nothing', errs);
+    await page.setInputFiles('[data-testid="other-doc-file"]', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('hello') });
+    await page.waitForSelector('text=The document must be an image (PNG, JPEG or WebP) or a PDF.');
+    check(!(await bodies(page)).some(b => b.path.includes('finance-documents')), 'a document of the wrong type is refused before any upload');
+    await page.fill('#ot-title', 'Office rent December');
+    await page.fill('#ot-amount', '15000');
+    await page.fill('#ot-category', 'Rent');
+    await page.selectOption('#ot-method', 'BANK_TRANSFER');
+    await page.fill('#ot-ref', 'NEFT-12');
+    await page.click('[data-testid="other-form"] button[type="submit"]');
+    await page.waitForSelector('[data-testid="other-form"]', { state: 'detached' });
+    const add = window_last(await bodies(page));
+    check(add.method === 'POST' && add.path === '/accounts/desk/other-transactions' && add.body.kind === 'EXPENSE' && add.body.title === 'Office rent December' && add.body.amount === 15000
+      && add.body.category === 'Rent' && add.body.paymentMethod === 'BANK_TRANSFER' && add.body.reference === 'NEFT-12' && /^[0-9a-f-]{36}$/.test(add.body.requestId) && add.body.documentId === null,
+      'the expense is sent with every field and one request id', add);
+    await page.click('[data-testid="other-view-details"]');
+    await page.waitForSelector('[data-testid="other-row"]');
+    check((await page.locator('[data-testid="other-row"]').count()) === 3, 'View Details lists every Other transaction (the new one included)');
+    const totals = await page.textContent('[data-testid="other-totals"]');
+    check(totals.includes('1,200') && totals.includes('15,500') && totals.includes('14,300'), 'the totals: income, expenses and net', totals);
+    await page.selectOption('[data-testid="other-kind-filter"]', 'INCOME');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="other-row"]').length === 1);
+    check(window_last(await page.evaluate(() => window.__otherQueries)).kind === 'INCOME', 'the type filter is sent to the server');
+    await page.click('[data-testid="other-edit"]');
+    await page.waitForSelector('[data-testid="other-form"]');
+    check((await page.inputValue('#ot-title')) === 'Bank interest' && (await page.inputValue('#ot-amount')) === '1200' && (await page.isDisabled('#ot-kind')), 'Edit opens the saved values; the type cannot change');
+    await page.fill('#ot-amount', '1250');
+    await page.click('[data-testid="other-form"] button[type="submit"]');
+    await page.waitForSelector('[data-testid="other-details"]');
+    const edit = window_last(await bodies(page));
+    check(edit.method === 'PATCH' && edit.path === '/accounts/desk/other-transactions/INCOME/o1' && edit.body.amount === 1250 && edit.body.title === 'Bank interest', 'the edit is sent to that transaction', edit);
+    await page.waitForSelector('[data-testid="other-row"]');
+    check((await page.textContent('[data-testid="other-row"]')).includes('edited 1 time'), 'the row says it was edited, by whom and when');
+    await page.click('[data-testid="other-history-toggle"]');
+    await page.waitForSelector('[data-testid="other-history"]');
+    const hist = await page.textContent('[data-testid="other-history"]');
+    check(hist.includes('Edited') && hist.includes('Amount') && hist.includes('1,200') && hist.includes('1,250') && hist.includes('Added'), 'the history shows the change with before and after', hist);
+    await page.close();
   }
 
   // ---- Finance e-mail address -----------------------------------------------------------------------------------------------------------
@@ -314,34 +435,65 @@ try {
     await page.close();
   }
 
-  // ---- GST dashboard --------------------------------------------------------------------------------------------------------------------
+  // ---- GST register -------------------------------------------------------------------------------------------------------------------
   {
     const page = await open('mountGst', '[data-testid="gst-row"]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-card"]')[4]?.textContent.includes('3'));
     const cards = await page.locator('[data-testid="gst-card"]').allTextContents();
-    check(cards.length === 5 && cards[0].includes('3,500') && cards[1].includes('630') && cards[2].includes('4,130') && cards[3].includes('2,180') && cards[4].includes('1,950'),
-      'the cards: taxable, GST, invoiced, paid, unpaid (from the invoices, not hard-coded)', cards);
+    check(cards.length === 5 && cards[0].includes('Total taxable') && cards[0].includes('3,500') && cards[1].includes('630') && cards[2].includes('GST received') && cards[2].includes('332.54')
+      && cards[3].includes('Outstanding customer GST') && cards[3].includes('297.46') && cards[4].startsWith('Total GST invoices3₹'),
+      'the five cards: taxable, GST, GST received, outstanding GST, GST invoices (from the invoices, not hard-coded)', cards);
+    check(window_last(await page.evaluate(() => window.__gstQueries)).path === '/accounts/desk/gst-register', 'the page reads the GST register');
     const head = await page.locator('table[aria-label="GST invoices"] thead th').allTextContents();
-    check(['Invoice number', 'Client name', 'Department', 'Invoice date', 'GSTIN', 'Taxable amount', 'CGST', 'SGST', 'IGST', 'Total GST', 'Total invoice amount', 'Payment status', 'Action'].every(h => head.includes(h)), 'every column asked for', head);
+    check(['Customer', 'Company', 'Department', 'GSTIN', 'Invoice No', 'Invoice date', 'Taxable', 'CGST', 'SGST', 'IGST', 'Total GST', 'Invoice amount', 'Amount paid', 'Outstanding', 'Payment status', 'Invoice'].every(h => head.includes(h)), 'every column asked for', head);
     const tones = await page.$$eval('[data-testid="gst-status"] span:first-child', els => els.map(e => `${e.textContent}:${e.className}`));
     check(tones.some(t => t.startsWith('Paid:') && t.includes('emerald')) && tones.some(t => t.startsWith('Partially Paid:') && t.includes('orange')) && tones.some(t => t.startsWith('Unpaid:') && t.includes('rose')),
       'Paid green, Partially Paid orange, Unpaid red', tones);
+    const partial = await page.locator('[data-testid="gst-row"]', { hasText: 'INV/26-27/002' }).textContent();
+    check(partial.includes('Rao Traders') && partial.includes('1,000') && partial.includes('1,360'), 'a row shows the company, amount paid and outstanding', partial);
     check((await page.textContent('[data-testid="gst-tab-PARTIAL"]')).includes('1') && (await page.textContent('[data-testid="gst-tab-ALL"]')).includes('3'), 'each tab shows its count');
     await page.click('[data-testid="gst-tab-UNPAID"]');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1);
     check((await page.textContent('[data-testid="gst-row"]')).includes('INV/26-27/003') && (await page.locator('[data-testid="gst-card"]').first().textContent()).includes('3,500'), 'Unpaid lists only the unpaid invoice; the cards keep every status');
     await page.click('[data-testid="gst-tab-ALL"]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 3);
+    await page.selectOption('[data-testid="gst-division"]', 'SALES');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1);
+    check(window_last(await page.evaluate(() => window.__gstQueries)).division === 'SALES' && (await page.textContent('[data-testid="gst-row"]')).includes('INV/26-27/001'), 'the Sales / Support filter');
+    await page.selectOption('[data-testid="gst-division"]', '');
     await page.selectOption('select[aria-label="Filter by department"]', { label: 'Wabastore' });
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 2);
     check(window_last(await page.evaluate(() => window.__gstQueries)).departmentId === '00000000-0000-4000-8000-000000000001', 'the department filter sends the department id');
+    await page.selectOption('[data-testid="gst-period"]', 'MONTH');
+    await page.fill('[data-testid="gst-month"]', '2026-10');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 0);
+    let q = window_last(await page.evaluate(() => window.__gstQueries));
+    check(q.from === '2026-10-01' && q.to === '2026-10-31', 'Month sends that month\'s first and last day', q);
+    await page.selectOption('[data-testid="gst-period"]', 'FY');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 2);
+    await page.selectOption('[data-testid="gst-fy"]', '2026');
+    q = window_last(await page.evaluate(() => window.__gstQueries));
+    check(q.from === '2026-04-01' && q.to === '2027-03-31', 'Financial Year sends 1 April to 31 March', q);
+    await page.selectOption('[data-testid="gst-period"]', 'CUSTOM');
     await page.fill('input[aria-label="Invoice date from"]', '2026-11-05');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1);
-    check(window_last(await page.evaluate(() => window.__gstQueries)).from === '2026-11-05', 'the date range is sent');
+    check(window_last(await page.evaluate(() => window.__gstQueries)).from === '2026-11-05', 'the custom date range is sent');
+    // Excel and PDF hold the filtered records: every page read again with these filters
+    const before = (await page.evaluate(() => window.__gstQueries)).length;
+    const [xlsx] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="gst-export-xlsx"]')]);
+    const xq = (await page.evaluate(() => window.__gstQueries)).slice(before);
+    check(xlsx.suggestedFilename() === 'gst-register-2026-11-05.xlsx' && xq.length >= 1 && xq.every(x => x.pageSize === '100' && x.from === '2026-11-05' && x.departmentId === '00000000-0000-4000-8000-000000000001'),
+      'Excel: the filtered records (department and dates), read 100 at a time', { name: xlsx.suggestedFilename(), xq });
+    const xbytes = readFileSync(await xlsx.path());
+    check(xbytes[0] === 0x50 && xbytes[1] === 0x4b, 'the Excel file is a real .xlsx (a zip)');
+    const [pdf] = await Promise.all([page.waitForEvent('download'), page.click('[data-testid="gst-export-pdf"]')]);
+    const pbytes = readFileSync(await pdf.path());
+    check(pdf.suggestedFilename().endsWith('.pdf') && pbytes.subarray(0, 5).toString() === '%PDF-', 'PDF: a real PDF of the same records', pdf.suggestedFilename());
     await page.click('button:has-text("Clear filters")');
-    // the date-filtered list also has one row: wait for the cleared list before searching
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 3);
     await page.fill('input[aria-label^="Search by client"]', 'chetan');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="gst-row"]').length === 1 && document.querySelector('[data-testid="gst-row"]').textContent.includes('Chetan'));
-    check((await page.textContent('[data-testid="gst-row"]')).includes('Chetan') && (await page.textContent('[data-testid="gst-row"]')).includes('Not given'), 'the client search, and an invoice without GSTIN says so');
+    check((await page.textContent('[data-testid="gst-row"]')).includes('Not given'), 'the customer search, and an invoice without GSTIN says so');
     await page.fill('input[aria-label^="Search by client"]', 'nobody');
     await page.waitForSelector('text=No invoice matches these filters');
     check(true, 'no match shows the empty message');
@@ -353,6 +505,14 @@ try {
     await page.waitForSelector('text=The PDF is not ready.');
     check(true, 'a PDF that cannot be opened says why');
     await page.close();
+
+    // before 20270422000100 is run: the round-2 list, said so, and nothing that needs the update is offered
+    const old = await open('mountGst', '[data-testid="gst-row"]', undefined, true);
+    await old.waitForSelector('text=appear once the latest database update (20270422000100) is run');
+    check((await old.locator('[data-testid="gst-row"]').count()) === 3 && (await old.isDisabled('[data-testid="gst-export-xlsx"]')) && (await old.isDisabled('[data-testid="gst-division"]'))
+      && (await old.locator('[data-testid="gst-card"]').nth(2).textContent()).includes('Needs update') && (await old.locator('[data-testid="gst-card"]').first().textContent()).includes('3,500'),
+      'without the migration: the invoices and their totals still show; GST received, Sales / Support and the exports wait for it');
+    await old.close();
   }
 
   // ---- GST payment tracker (kept) -------------------------------------------------------------------------------------------------------
@@ -374,37 +534,83 @@ try {
     await page.close();
   }
 
-  // ---- Customers and View History ------------------------------------------------------------------------------------------------------
+  // ---- Customers (its own page) and View History ---------------------------------------------------------------------------------------
   {
-    const page = await open('mountCustomers', '[data-testid="desk-customer-row"]');
-    check((await page.locator('[data-testid="desk-customer-row"]').count()) === 2, 'the customers are listed');
+    const page = await open('mountCustomers', '[data-testid="ledger-row"]');
+    check((await page.locator('[data-testid="ledger-row"]').count()) === 4, 'every customer is listed, one row each');
+    const head = await page.locator('table[aria-label="Customers"] thead th').allTextContents();
+    check(['Customer name', 'Company', 'Department', 'Business type', 'Total invoice amount', 'Amount paid', 'Outstanding', 'Payment status'].every(h => head.includes(h)), 'every column asked for', head);
+    const asha = await page.locator('[data-testid="ledger-row"]', { hasText: 'Asha Rao' }).textContent();
+    check(asha.includes('Rao Traders') && asha.includes('Wabastore') && asha.includes('Sales and Support') && asha.includes('3,540') && asha.includes('2,180') && asha.includes('1,360') && asha.includes('Partially Paid'),
+      'a row: company, department, business type, invoiced, paid, outstanding, status', asha);
+    const tones = await page.$$eval('[data-testid="ledger-row"] td:nth-child(8) span', els => els.map(e => `${e.textContent}:${e.className}`));
+    check(tones.some(t => t.startsWith('Paid:') && t.includes('emerald')) && tones.some(t => t.startsWith('Partially Paid:') && t.includes('orange')) && tones.some(t => t.startsWith('Unpaid:') && t.includes('rose')),
+      'Paid green, Partially Paid orange, Unpaid red', tones);
+    const sum = await page.textContent('[data-testid="ledger-summary"]');
+    check(sum.includes('4') && sum.includes('5,130') && sum.includes('3,180') && sum.includes('1,950'), 'the totals of the listed customers', sum);
+    await page.selectOption('[data-testid="ledger-status"]', 'UNPAID');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1);
+    check(window_last(await page.evaluate(() => window.__ledgerQueries)).status === 'UNPAID', 'the payment status filter is sent');
+    await page.selectOption('[data-testid="ledger-status"]', '');
+    await page.selectOption('[data-testid="ledger-division"]', 'SALES');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 2);
+    await page.selectOption('[data-testid="ledger-department"]', { label: 'Wabastore' });
+    await page.fill('input[aria-label="Invoices from"]', '2026-11-01');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1);
+    const lq = window_last(await page.evaluate(() => window.__ledgerQueries));
+    check(lq.division === 'SALES' && lq.departmentId === '00000000-0000-4000-8000-000000000001' && lq.from === '2026-11-01', 'Sales / Support, department and date range are sent', lq);
+    await page.click('button:has-text("Clear filters")');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 4);
     await page.fill('input[aria-label="Search customers"]', 'asha');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="desk-customer-row"]').length === 1);
-    await page.click('button[aria-label="View purchase history of Asha Rao"]');
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1);
+    await page.click('[data-testid="ledger-name"]');
     await page.waitForSelector('[data-testid="customer-history"] [data-testid="history-invoice"]');
     const hist = await page.textContent('[data-testid="customer-history"]');
     check(hist.includes('GST/26-27/001') && hist.includes('WhatsApp API') && hist.includes('Partially Paid') && hist.includes('Current services') && hist.includes('AI Chatbot'),
-      'View History shows the invoices, services, payment and GST status, current and previous services');
+      'the name opens the history: invoices, services, payment and GST status, current and previous services');
+    const det = await page.textContent('[data-testid="history-details"]');
+    check(det.includes('Rao Traders') && det.includes('27ABCDE1234F1Z5') && det.includes('Sales') && det.includes('Wabastore'), 'customer and business details: company, GSTIN, department, Sales / Support', det);
     const summary = await page.textContent('[data-testid="history-summary"]');
     check(summary.includes('Total purchases') && summary.includes('1,180') && summary.includes('500') && summary.includes('680'), 'the summary cards: purchases, invoiced, paid, outstanding', summary);
     const inv = await page.textContent('[data-testid="history-invoice"]');
-    check(inv.includes('Wabastore') && inv.includes('680') && inv.includes('CGST') && inv.includes('View Invoice'), 'an invoice shows its department, GST split, paid, outstanding and View Invoice', inv);
+    check(inv.includes('Wabastore') && inv.includes('680') && inv.includes('CGST') && inv.includes('View Invoice') && inv.includes('Download') && inv.includes('GSTIN 27ABCDE1234F1Z5'),
+      'an invoice shows its department, GSTIN, GST split, paid, outstanding, View and Download', inv);
     const tx = await page.locator('[data-testid="history-transaction"]').allTextContents();
-    check(tx.length === 2 && tx[0].includes('Received') && tx[0].includes('UTR-77') && tx[1].includes('Awaiting verification'), 'the transaction history', tx);
+    check(tx.length === 2 && tx[0].includes('Received') && tx[0].includes('UTR-77') && tx[1].includes('Awaiting verification'), 'the payment history with dates and methods', tx);
+    check((await page.textContent('[data-testid="history-receipts"]')).includes('upi-screenshot.png'), 'the payment receipts are listed');
+    await page.click('button[aria-label="Download receipt upi-screenshot.png"]');
+    await page.waitForFunction(() => !!window.__receipt);
+    check((await page.evaluate(() => window.__receipt)) === '/pipeline/payment-proofs/r1/url?action=download', 'a receipt downloads through its short-lived link');
+    const adj = await page.textContent('[data-testid="history-adjustments"]');
+    check(adj.includes('Payment rejected') && adj.includes('UTR-BAD') && adj.includes('does not record discounts'), 'adjustments are listed, and the page says the CRM records no discounts', adj);
+    await page.click('button[aria-label="Download invoice GST/26-27/001"]');
+    await page.waitForFunction(() => (window.__pdf || []).some(x => x.includes('action=download')));
+    check(true, 'Download asks for the invoice PDF as a download');
     await page.click('button:has-text("Back to customers")');
     await page.waitForSelector('[data-testid="desk-customers"]:not(.hidden)');
-    check((await page.inputValue('input[aria-label="Search customers"]')) === 'asha' && (await page.locator('[data-testid="desk-customer-row"]').count()) === 1, 'Back returns to the table with the search kept');
-    await page.fill('input[aria-label="Search customers"]', '');
-    await page.waitForFunction(() => document.querySelectorAll('[data-testid="desk-customer-row"]').length === 2);
-    await page.click('button[aria-label="View purchase history of Bina Shah"]');
+    check((await page.inputValue('input[aria-label="Search customers"]')) === 'asha' && (await page.locator('[data-testid="ledger-row"]').count()) === 1, 'Back returns to the table with the search kept');
+    await page.fill('input[aria-label="Search customers"]', 'bina');
+    // the Asha search also has one row: wait for Bina's
+    await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1 && document.querySelector('[data-testid="ledger-row"]').textContent.includes('Bina'));
+    check((await page.textContent('[data-testid="ledger-row"]')).includes('No invoice'), 'a customer without an invoice says so');
+    await page.click('button[aria-label="View history of Bina Shah"]');
     await page.waitForSelector('text=No previous purchase history available for this customer.');
     check(true, 'a customer without purchases gets the empty message');
     await page.close();
+
+    // before 20270422000100 is run: the round-2 list, said so
+    const old = await open('mountCustomers', '[data-testid="desk-customer-row"]', undefined, true);
+    check((await old.locator('[data-testid="desk-customer-row"]').count()) === 2 && (await old.textContent('[data-testid="desk-customers"]')).includes('20270422000100'),
+      'without the migration: the earlier customer list, with a note that the rest needs the update');
+    await old.click('button[aria-label="View purchase history of Asha Rao"]');
+    await old.waitForSelector('[data-testid="customer-history"] [data-testid="history-invoice"]');
+    check(true, 'View History still opens');
+    await old.close();
   }
 
   // ---- phone width ----------------------------------------------------------------------------------------------------------------------
   {
-    for (const [mount, sel, name] of [['mountGst', '[data-testid="gst-row"]', 'GST'], ['mountGstTracker', '[data-testid="gst-row"]', 'GST payment tracker'], ['mountDeptCards', '[data-testid="department-box-other"]', 'Department cards'], ['mountCustomers', '[data-testid="desk-customer-row"]', 'Customers'], ['mountDeptIncome', '[data-testid="desk-income-row"]', 'Department Income'], ['mountExpenses', '[data-testid="desk-expense-row"]', 'Expenses']]) {
+    for (const [mount, sel, name] of [['mountGst', '[data-testid="gst-row"]', 'GST'], ['mountGstTracker', '[data-testid="gst-row"]', 'GST payment tracker'], ['mountDeptCards', '[data-testid="department-box-other"]', 'Department cards'], ['mountCustomers', '[data-testid="ledger-row"]', 'Customers'], ['mountDeptIncome', '[data-testid="desk-income-row"]', 'Department Income'], ['mountExpenses', '[data-testid="desk-expense-row"]', 'Expenses']]) {
       const page = await open(mount, sel, { width: 390, height: 800 });
       const sw = await page.evaluate(() => document.documentElement.scrollWidth);
       check(sw <= 392, `the ${name} page does not scroll sideways at phone width (tables scroll inside their card)`, sw);

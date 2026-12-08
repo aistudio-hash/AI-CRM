@@ -4727,6 +4727,73 @@ export const deskCustomersQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+// (20270422000100) Other transactions with edits and a supporting document; the Customers ledger; the GST register
+export const OTHER_KINDS = ['INCOME', 'EXPENSE'] as const;
+export const OTHER_PAYMENT_METHODS = ['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'] as const;
+export const otherTransactionSchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) }),
+    title: trimmed(120).min(2, 'Enter the transaction title.'),
+    date: pastIsoDate,
+    amount: money2,
+    category: trimmed(80).min(2, 'Enter the category.'),
+    paymentMethod: z.enum(OTHER_PAYMENT_METHODS, { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    description: optionalText(500),
+    reference: optionalText(120),
+    /** a supporting document uploaded first (POST /accounts/desk/finance-documents) */
+    documentId: uuidSchema.nullable().optional(),
+    /** one entry per request id: a retry never adds it twice (ignored on an edit) */
+    requestId: uuidSchema
+  })
+  .strict();
+export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
+export const otherTransactionsQuerySchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS).optional(),
+    search: z.string().trim().max(100).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export const FINANCE_DOCUMENT_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export const FINANCE_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const financeDocumentUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
+    mimeType: z.enum(FINANCE_DOCUMENT_TYPES, { errorMap: () => ({ message: 'The document must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(FINANCE_DOCUMENT_MAX_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+export const gstRegisterQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type GstRegisterQuery = z.infer<typeof gstRegisterQuerySchema>;
+export const CUSTOMER_LEDGER_STATUSES = ['PAID', 'PARTIAL', 'UNPAID', 'NO_INVOICE'] as const;
+export const customerLedgerQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    status: z.enum(CUSTOMER_LEDGER_STATUSES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type CustomerLedgerQuery = z.infer<typeof customerLedgerQuerySchema>;
 
 // ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
 export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();

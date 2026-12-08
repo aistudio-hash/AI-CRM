@@ -311,3 +311,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   `private.manual_income_active` inside `accounts_finance_summary`, `_by_department`, `_trend`, `dashboard_overview_departments` and
   `dashboard_company_overview`); a role-specific function returns the shared result rather than adding to it. `accounts_desk_round2_test.sql`
   checks that the desk, the shared, the Super Admin company and the Super Admin departments figures are equal.
+
+### L-38 Widening a function's result makes every earlier file that defines it impossible to re-run (verified, scratch database)
+
+- **What:** `20270422000100` added a `division` column to `private.desk_invoice_rows` (a `returns table` function), with `drop function if
+  exists` first so it runs twice. The earlier file `20270421000100` defines it with `create or replace` and the old columns; once round 3 had
+  run, re-applying round 2 failed with `cannot change return type of existing function`. Production never re-runs round 2, but three database
+  tests re-apply it inside their transaction (the L-30 pattern), so the suite stopped there.
+- **Rule:** when a migration changes a function's result columns, search `supabase/tests/` for files that `\i` an earlier migration defining
+  it; there, `drop function if exists` it before that `\i` and re-apply the new migration after it (as `accounts_desk_test.sql`,
+  `accounts_desk_round2_test.sql` and `accounts_other_customers_gst_test.sql` do). Say in the feature's rollout notes that the earlier file
+  needs the drop if anyone re-runs it by hand.
