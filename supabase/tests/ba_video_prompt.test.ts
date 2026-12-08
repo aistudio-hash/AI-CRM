@@ -40,8 +40,8 @@ const r = report();
 const s = defaultVideoSettings(r);
 const text = buildVideoPrompt(r, s);
 
-check(s.language === 'hinglish' && s.branding === 'minimal' && s.durationSec >= 90 && s.durationSec <= 120, 'defaults: Hinglish, minimal branding, 90-120 seconds');
-for (const h of ['TITLE:', 'BUSINESS:', 'LANGUAGE: Hinglish', 'DURATION:', 'STYLE: Cinematic Business Journey', 'AUDIENCE:', 'NARRATIVE:', 'SCENES', 'VERIFIED FINDINGS', 'COMPETITOR COMPARISON', 'AMUWA SOLUTIONS', 'CALL TO ACTION:', 'SOURCE REFERENCES', 'RULES', 'BRANDING: Minimal'])
+check(s.language === 'hinglish' && s.durationSec === 100 && s.style === 'cinematic' && s.voice === 'female' && s.setting === 'workplace', 'defaults: Hinglish, 100 seconds, cinematic, warm female voice, inside a business like theirs');
+for (const h of ['TITLE:', 'BUSINESS:', 'LANGUAGE: Hinglish', 'DURATION:', 'STYLE: Cinematic Business Journey', 'SETTING: Inside a salon like theirs', 'AUDIENCE:', 'NARRATIVE:', 'SCENES', 'VERIFIED FINDINGS', 'COMPETITOR COMPARISON', 'AMUWA SOLUTIONS', 'CALL TO ACTION:', 'SOURCE REFERENCES', 'RULES', 'BRANDING: Minimal'])
   check(text.includes(h), `the prompt has ${h}`, text);
 check((text.match(/^Scene \d: /gm) ?? []).length === 8 && ['Every Business Has a Story', 'Your Business Today', 'The Changing Landscape', 'What Our Research Reveals', 'Competitors and Opportunities', 'Imagine Tomorrow', 'Relevant Solutions by Amuwa', 'Your Next Chapter'].every(t => text.includes(t)), 'eight scenes in order');
 const t100 = sceneTimes(100);
@@ -66,7 +66,18 @@ check(en.includes('LANGUAGE: English') && en.includes('Every business has a stor
 const mr = buildVideoPrompt(r, { ...s, language: 'marathi' });
 check(mr.includes('LANGUAGE: Marathi') && mr.includes('Write every voiceover line and on-screen text in Marathi'), 'Marathi: an instruction to write the voiceover in Marathi from the draft');
 check(buildVideoPrompt(r, { ...s, language: 'other', customLanguage: 'Tamil' }).includes('LANGUAGE: Tamil'), 'a custom language');
-check(buildVideoPrompt(r, { ...s, requirements: 'Show the sea face.', cta: 'Book a demo this week.', branding: 'moderate' }).includes('Show the sea face.'), 'extra requirements, CTA and branding are editable');
+check(buildVideoPrompt(r, { ...s, requirements: 'Show the sea face.' }).includes('Show the sea face.'), 'anything the BA adds is passed on');
+check(buildVideoPrompt(r, { ...s, style: 'premium' }).includes('STYLE: Premium and elegant') && buildVideoPrompt(r, { ...s, voice: 'male' }).includes('VOICEOVER: Warm, calm male narrator'), 'the style and narrator dropdowns change the prompt');
+const street = buildVideoPrompt(r, { ...s, setting: 'city' });
+check(street.includes('SETTING: Streets and shopfronts of Mumbai') && street.split('Scene 2')[0].includes('the streets and shopfronts of Mumbai'), 'the setting dropdown is worded for the client city and changes the scenes', street.split('Scene 2')[0]);
+
+// personal: the business by name, with what the research verified (its cited rating, its Instagram handle, a cited strength), never a generic line
+const scene = (t: string, n: number) => t.split(`Scene ${n}:`)[1].split(`Scene ${n + 1}:`)[0];
+check(scene(text, 1).includes('The White Door ki khaasiyat: Bridal makeup'), 'the opening names the business and its cited strength', scene(text, 1));
+check(scene(text, 2).includes('Justdial par 4.6 star, 210 reviews ke saath') && scene(text, 2).includes('Instagram par @thewhitedoor') && scene(text, 2).includes('4.6★ · Justdial'), 'scene 2 says the cited rating and the Instagram handle', scene(text, 2));
+check(scene(text, 6).includes('kal The White Door mein') && scene(text, 6).includes('appointments online book hon'), 'tomorrow is described with the chosen products, for this business by name', scene(text, 6));
+check(scene(text, 7).includes('The White Door ke liye Amuwa ke') && scene(text, 8).includes('The White Door: aapka agla chapter'), 'the products and the close are addressed to the business');
+check(text.includes('BRANDING: Minimal') && !/BRANDING: Moderate/.test(text), 'branding is always minimal');
 
 // each trade gets its own changing-landscape scene
 const scene3 = (cat: string) => buildVideoPrompt(report({ business: { name: 'X', category: cat, city: 'Pune' } }), s).split('Scene 3')[1].split('Scene 4')[0];
