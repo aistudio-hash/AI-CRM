@@ -9,7 +9,7 @@
 reset role;
 \i supabase/migrations/20261228000100_field_visit_tracking_and_lead_routing.sql
 \i supabase/migrations/20261228000100_field_visit_tracking_and_lead_routing.sql
-\i supabase/migrations/20270416000100_field_visit_ping_interval.sql
+\i supabase/migrations/20270418000100_field_visit_ping_interval.sql
 
 delete from customers where name like 'FVT %';
 delete from auth.users where email like 'fvt.%@example.com';
@@ -157,7 +157,7 @@ select test.login('sa');
 select test.check((select (purge_field_visit_tracking() ->> 'locationsRemoved')::int >= 1), 'positions older than the retention period (90 days) are removed');
 reset role;
 select test.check((select count(*) = 4 from lead_visit_locations where visit_id = (select v from fvt where k = 'visit')), 'recent ones stay');
-\echo '   how often the phone sends a position is a setting (migration 20270416000100)'
+\echo '   how often the phone sends a position is a setting (migration 20270418000100)'
 select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '600', 'every tracking answer carries the ping interval, 10 minutes by default');
 update public.field_visit_tracking_settings set ping_interval_seconds = 900;
 select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '900', 'a changed setting (15 minutes) is what the phone is told');

@@ -191,7 +191,7 @@ Design: `docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md`.
 * **Tests:** `supabase/tests/field_lead_quick_test.sql`, the "quick field lead" block of `api_integration.test.ts`,
   `ui_quick_lead.test.mjs`, `ba_nav.test.ts`, `sales_head_nav.test.ts`.
 
-## Location timeline and ping interval (migration 20270416000100)
+## Location timeline and ping interval (migration 20270418000100)
 
 The location sharing above now draws a **timeline** of the visit, and the phone sends positions at a set **interval** instead of on every move.
 

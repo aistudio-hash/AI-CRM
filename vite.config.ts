@@ -512,7 +512,9 @@ export default defineConfig(({ mode }) => {
   for (const key of ['SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'VITE_SUPABASE_URL', 'VITE_SUPABASE_ANON_KEY', 'API_ALLOWED_ORIGINS',
     'DEV_WEBHOOK_FORWARD_URL', 'DEV_WEBHOOK_FORWARD_URL_AICALL', 'DEV_WEBHOOK_FORWARD_KEY', 'DEV_REMOTE_FETCH_DEFAULT_URL',
     // the staging guard (server/security/stagingGuard.ts): without these a local run against the staging database would behave like production
-    'CRM_ENVIRONMENT', 'PRODUCTION_SUPABASE_HOST', 'STAGING_CATCH_ALL_EMAIL', 'AUTOMATION_TEST_RECIPIENTS', 'APP_URL']) {
+    'CRM_ENVIRONMENT', 'PRODUCTION_SUPABASE_HOST', 'STAGING_CATCH_ALL_EMAIL', 'AUTOMATION_TEST_RECIPIENTS', 'APP_URL',
+    // Business Associate research in n8n (server/ba/n8nResearch.ts)
+    'N8N_RESEARCH_WEBHOOK_URL', 'N8N_RESEARCH_SECRET', 'N8N_RESEARCH_CALLBACK_URL']) {
     if (env[key] && !process.env[key]) process.env[key] = env[key];
   }
   // Readable error reports: with SENTRY_AUTH_TOKEN set at build time (Vercel / Cloudflare build settings, never committed) the build

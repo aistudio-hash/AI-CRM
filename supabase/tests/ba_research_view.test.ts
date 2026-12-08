@@ -90,7 +90,8 @@ check(failedChecks(report([f('website', 'VERIFIED_PRESENT')], { competitors: { s
 // ---- the worker may be offline
 const t = (min: number) => new Date(Date.parse(NOW) - min * 60_000).toISOString();
 check(workerOfflineSuspected({ status: 'QUEUED', createdAt: t(3) }, Date.parse(NOW)) === false && workerOfflineSuspected({ status: 'QUEUED', createdAt: t(6) }, Date.parse(NOW)) === true, 'a job waiting more than 5 minutes suggests the research worker is not running');
-check(workerOfflineSuspected({ status: 'IN_PROGRESS', createdAt: t(60) }, Date.parse(NOW)) === false && workerOfflineSuspected(null, Date.parse(NOW)) === false, 'a running job or no job never shows the notice');
+check(workerOfflineSuspected({ status: 'IN_PROGRESS', createdAt: t(60), startedAt: t(5) }, Date.parse(NOW)) === false && workerOfflineSuspected(null, Date.parse(NOW)) === false, 'a job running for a few minutes or no job shows no notice');
+check(workerOfflineSuspected({ status: 'IN_PROGRESS', createdAt: t(60), startedAt: t(16) }, Date.parse(NOW)) === true, 'a job still running after 15 minutes did not report back: the notice shows');
 
 // ---- a "related" business (the niche rules judged it close, not the same) is never counted or pitched as a competitor
 const related = { ...comp('Related Boutique', 'https://r.example', { booking: 'VERIFIED_PRESENT' }), relevance: 'adjacent' as const, reason: 'related' };
