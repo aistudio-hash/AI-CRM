@@ -284,3 +284,13 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
   style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
 
+
+### L-34 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+
+- **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
+  after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate
+  query returned only that person, and "the Department Head sees every candidate" failed: the record said one candidate where there were three.
+- **Rule:** whatever explains a decision (candidates, ranks, "why") is computed in the same transaction **before** the rows the decision
+  writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
+- **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
+  new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).

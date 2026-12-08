@@ -19,7 +19,7 @@ export type WorkspaceId =
   | 'raise-issue' | 'settings' | 'add-lead'
   // Business Associate: the client research list (its old address, /research, is kept)
   | 'research'
-  // Business Associate: when demos can be booked with them (migration 20270418000100)
+  // Business Associate: when demos can be booked with them (migration 20270419000100)
   | 'availability'
   // Telecaller (pull request 1.2)
   | 'calling-lists' | 'my-leads' | 'my-performance'

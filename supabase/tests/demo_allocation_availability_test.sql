@@ -1,5 +1,5 @@
 -- =============================================================================
--- One demo pipeline for the Telecaller, the Sales Executive and the Business Associate (migration 20270418000100,
+-- One demo pipeline for the Telecaller, the Sales Executive and the Business Associate (migration 20270419000100,
 -- docs/DEMO_ALLOCATION_AND_AVAILABILITY.md): department-only candidates, the ranking and its recorded reason, My Availability (blocks,
 -- breaks, date-specific hours, weekly hours) read by the matcher, booked slots protected, no double booking, the Sales Executive's booking
 -- of a field lead, the BA's demo board and Crocodial history, duplicate leads by phone, the live touch and the Sales Executive's
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- Demo allocation and Business Associate availability'
 reset role;
-\i supabase/migrations/20270418000100_demo_allocation_and_ba_availability.sql
-\i supabase/migrations/20270418000100_demo_allocation_and_ba_availability.sql
+\i supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql
+\i supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dal', 'DAL Demos'), ('dal2', 'DAL Other') on conflict (slug) do nothing;

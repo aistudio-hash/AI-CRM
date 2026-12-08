@@ -847,7 +847,7 @@ export const demoPipelineApi = {
   handBack: (id: string, reason?: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/hand-back`, { reason: reason || undefined }),
   runningLong: (id: string, answer: 'HAND_OVER' | 'WILL_MAKE_IT') => api.post<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>(`/demo-pipeline/demos/${id}/running-long`, { answer }),
   setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body),
-  // 20270418000100: allocation history, My Availability, the BA's demo board, duplicates
+  // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
   allocation: (demoId: string) => api.get<DemoAllocation>(`/demo-pipeline/demos/${demoId}/allocation`),
   leadDemo: (leadId: string) => api.get<LeadDemoStatus>(`/demo-pipeline/leads/${leadId}/demo`),
   availability: (q: { from: string; to: string; baId?: string }) => api.get<BaAvailability>('/demo-pipeline/availability', { ...q }),

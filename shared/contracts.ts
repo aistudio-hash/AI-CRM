@@ -9613,7 +9613,7 @@ export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
   leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
-  /** 20270418000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
+  /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
   temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
   demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
 }
@@ -9988,7 +9988,7 @@ export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progr
 export interface TaskDueDateResult { taskId: string; dueDate: string }
 
 // ---------------------------------------------------------------------------
-// Demo allocation and Business Associate availability (20270418000100)
+// Demo allocation and Business Associate availability (20270419000100)
 // ---------------------------------------------------------------------------
 export type AvailabilityKind = 'AVAILABLE' | 'BLOCKED' | 'BREAK' | 'MEETING';
 export interface BaAvailabilityBlock {
