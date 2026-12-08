@@ -1,5 +1,6 @@
 import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
+  baAssignedCallsQuerySchema, baAvailabilityBlockSchema, baAvailabilityQuerySchema, baDemoBoardQuerySchema, baWeeklyHoursSchema, leadDuplicateQuerySchema,
   baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
@@ -114,4 +115,26 @@ export class DemoPipelineService {
     const b = parse(customerLocaleSchema, body);
     return this.repo.setCustomerLocale(parse(uuidSchema, customer), { language: b.language ?? null, country: b.country ?? null, timezone: b.timezone ?? null });
   }
+
+  // ---- allocation history, My Availability, the BA's demo board, duplicates (20270418000100). The database decides who may see or change it.
+  allocation(demo: unknown) { return this.repo.allocation(parse(uuidSchema, demo)); }
+  leadDemo(lead: unknown) { return this.repo.leadDemo(parse(uuidSchema, lead)); }
+  availability(query: unknown) {
+    const q = parse(baAvailabilityQuerySchema, query ?? {});
+    return this.repo.availability(q.from, q.to, q.baId ?? null);
+  }
+  saveWeeklyHours(body: unknown) { return this.repo.saveWeeklyHours(parse(baWeeklyHoursSchema, body).hours); }
+  addBlock(body: unknown) { return this.repo.saveBlock(null, parse(baAvailabilityBlockSchema, body)); }
+  updateBlock(id: unknown, body: unknown) { return this.repo.saveBlock(parse(uuidSchema, id), parse(baAvailabilityBlockSchema, body)); }
+  deleteBlock(id: unknown) { return this.repo.deleteBlock(parse(uuidSchema, id)); }
+  board(query: unknown) {
+    const q = parse(baDemoBoardQuerySchema, query ?? {});
+    return this.repo.board(q.filter, q.search || null, q.page, q.pageSize);
+  }
+  contactCrocodial(contact: unknown) { return this.repo.contactCrocodial(parse(uuidSchema, contact)); }
+  assignedCalls(query: unknown) {
+    const q = parse(baAssignedCallsQuerySchema, query ?? {});
+    return this.repo.assignedCalls(q.from, q.to, q.page, q.pageSize);
+  }
+  duplicate(query: unknown) { return this.repo.duplicate(parse(leadDuplicateQuerySchema, query ?? {}).phone); }
 }
