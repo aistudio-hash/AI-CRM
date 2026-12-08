@@ -155,6 +155,8 @@ try {
     await page.goto(base);
     await page.keyboard.press('Control+k');
     await pal.getByText('Recently visited').waitFor();
+    // the page entries show at once; the employee's name is read again from the server, so it arrives a moment later
+    await pal.getByRole('option', { name: /Rahul Sharma/ }).waitFor({ timeout: 10000 });
     check(await pal.getByRole('option', { name: /Rahul Sharma/ }).isVisible() && await pal.getByRole('option', { name: /Attendance/ }).first().isVisible(), 'recently visited: the employee and the page');
     check(!(await page.evaluate(() => JSON.stringify(localStorage))).includes('Rahul'), 'the browser stores no names (only kinds and ids)');
     await pal.getByRole('button', { name: 'Remove Rahul Sharma from recent' }).click();

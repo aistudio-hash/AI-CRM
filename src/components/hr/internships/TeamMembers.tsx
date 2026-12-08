@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Briefcase, ChevronLeft, ChevronRight, GraduationCap, RefreshCw, Users } from 'lucide-react';
+import { Briefcase, ChevronLeft, ChevronRight, GraduationCap, RefreshCw, UserX, Users } from 'lucide-react';
 import { INTERNSHIP_STATUS_LABEL, type EmploymentType, type TeamMemberList, type TeamMemberRow } from '../../../../shared/internships';
 import { internshipsApi, type TeamMemberFilter } from '../../../lib/api/internships';
 import { confirmAction, toast } from '../../../lib/feedback/feedbackStore';
@@ -10,6 +10,9 @@ import { openHrTab } from '../hrTabEvents';
 import { useAuth } from '../../../context/AuthContext';
 import { useInternManagerAccess } from '../../../lib/internManagerAccess';
 import { INTERN_CHANGED_EVENT } from './InternManagement';
+import { CRM_PROFILE_DELETED_EVENT, useCrmDeleteAccess } from '../../../lib/crmDeleteAccess';
+import { DeleteCrmButton, DeleteCrmDialog } from '../crmProfiles/DeleteCrmDialog';
+import { DeletedCrmProfiles } from '../crmProfiles/DeletedCrmProfiles';
 
 const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.message : f);
 const PAGE_SIZE = 50;
@@ -18,6 +21,8 @@ const PAGE_SIZE = 50;
  * HR > Team Members (20270324000100): every active team member with their member type, and the Intern / Employee triggers. Intern sends the
  * member to Internship Reviews (the same internship record, 3 months from the joining date); Employee takes them out of internship tracking and
  * keeps any internship history. The database decides who may do this (the HR members named for intern management) and checks every change.
+ * Delete CRM (20270418000100): the third trigger, beside Intern and Employee, and the Deleted CRM Profiles tab, for the people the database
+ * allows to delete CRM profiles (crm_delete_access); nobody else sees either.
  */
 export const TeamMembers: React.FC = () => {
   const { user } = useAuth();
@@ -33,16 +38,49 @@ export const TeamMembers: React.FC = () => {
       </div>
     );
   }
-  return <TeamMemberTable />;
+  return <TeamMemberTabs />;
 };
 
-const TeamMemberTable: React.FC = () => {
+type TeamTab = 'active' | 'deleted';
+
+const TeamMemberTabs: React.FC = () => {
+  const { user } = useAuth();
+  const crmAccess = useCrmDeleteAccess(user?.id);
+  const canDelete = !!crmAccess?.allowed;
+  const [tab, setTab] = useState<TeamTab>('active');
+  if (!canDelete) return <TeamMemberTable canDelete={false} />;
+  const tabs: [TeamTab, string, React.ElementType][] = [['active', 'Active Employees', Users], ['deleted', 'Deleted CRM Profiles', UserX]];
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Team Members" className="inline-flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1" data-testid="tm-tabs">
+        {tabs.map(([id, label, Icon]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id} aria-controls={`tm-panel-${id}`} id={`tm-tab-${id}`} onClick={() => setTab(id)}
+            data-testid={`tm-tab-${id}`}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${tab === id ? (id === 'deleted' ? 'bg-rose-600 text-white' : 'bg-indigo-600 text-white') : 'text-slate-600 hover:bg-slate-100'}`}>
+            <Icon size={13} aria-hidden="true" /> {label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" id={`tm-panel-${tab}`} aria-labelledby={`tm-tab-${tab}`}>
+        {tab === 'active' ? <TeamMemberTable canDelete /> : (
+          <div className="space-y-4">
+            <HrPageHeader icon={UserX} title="Deleted CRM Profiles" subtitle="CRM profiles deleted with Delete CRM: who deleted them, when and why. These people cannot sign in; their history is kept." />
+            <DeletedCrmProfiles />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+const TeamMemberTable: React.FC<{ canDelete: boolean }> = ({ canDelete }) => {
   const [filters, setFilters] = useState<TeamMemberFilter>({ page: 1, pageSize: PAGE_SIZE });
   const [search, setSearch] = useState('');
   const [data, setData] = useState<TeamMemberList | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<{ id: string; name: string } | null>(null);
   const seq = useRef(0);
 
   const load = useCallback(async () => {
@@ -61,7 +99,8 @@ const TeamMemberTable: React.FC = () => {
   useEffect(() => {
     const on = () => void load();
     window.addEventListener(INTERN_CHANGED_EVENT, on);
-    return () => window.removeEventListener(INTERN_CHANGED_EVENT, on);
+    window.addEventListener(CRM_PROFILE_DELETED_EVENT, on);
+    return () => { window.removeEventListener(INTERN_CHANGED_EVENT, on); window.removeEventListener(CRM_PROFILE_DELETED_EVENT, on); };
   }, [load]);
   // the name search waits until typing pauses, so each key press is not a request
   useEffect(() => {
@@ -112,7 +151,7 @@ const TeamMemberTable: React.FC = () => {
   return (
     <div className="space-y-4" data-testid="team-members">
       <HrPageHeader icon={Users} title="Team Members"
-        subtitle="Choose Intern or Employee for each team member. Interns are tracked in Internship Reviews (three months, overdue, e-mails and Confirm)."
+        subtitle={`Choose Intern or Employee for each team member${canDelete ? ', or Delete CRM to close a profile' : ''}. Interns are tracked in Internship Reviews (three months, overdue, e-mails and Confirm).`}
         actions={<button type="button" className={btn.secondary} onClick={() => openHrTab('hr_internships')}><GraduationCap size={14} aria-hidden="true" /> Internship Reviews</button>} />
 
       <div className="grid grid-cols-2 gap-2 sm:max-w-md">
@@ -177,6 +216,7 @@ const TeamMemberTable: React.FC = () => {
                   </td>
                   <td className="px-3 py-2">
                     {r.isSelf ? <span className="text-[11px] text-slate-400">Your own record</span> : (
+                      <div className="flex flex-wrap items-center gap-1.5">
                       <div className="inline-flex rounded-lg border border-slate-200 p-0.5" role="group" aria-label={`Member type of ${r.name}`}>
                         {(['INTERN', 'EMPLOYEE'] as const).map(t => (
                           <button key={t} type="button" aria-pressed={r.memberType === t} disabled={!!busy || r.memberType === t}
@@ -188,6 +228,11 @@ const TeamMemberTable: React.FC = () => {
                           </button>
                         ))}
                       </div>
+                      {/* Delete CRM: only for a person with a CRM account, and only for those the database allows to delete */}
+                      {canDelete && r.profileId ? (
+                        <DeleteCrmButton name={r.name} disabled={!!busy} testId={`tm-delete-crm`} onClick={() => setDeleting({ id: r.profileId as string, name: r.name })} />
+                      ) : null}
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -196,6 +241,8 @@ const TeamMemberTable: React.FC = () => {
           </table>
         </div>
       ) : null}
+
+      {deleting ? <DeleteCrmDialog person={deleting} onClose={() => setDeleting(null)} /> : null}
 
       {data && data.total > 0 ? (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
