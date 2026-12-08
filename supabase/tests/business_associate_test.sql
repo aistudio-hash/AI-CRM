@@ -183,19 +183,27 @@ select test.must_fail($$select ba_quotation_revise((select id from t_q))$$, 'onl
 select test.check((select count(*) = 2 and count(distinct quotation_no) = 1 from ba_quotations where contact_id = test.bac('Hot Customer') and total = 12980), 'both revisions are kept');
 select test.check(true, 'a quotation is not an invoice');
 
+-- a working day (Mon-Sat, no office holiday) 2 or more days ahead at a time inside the default working hours: the BA's own demo form checks
+-- availability like a booking (Appointo V1, migration 20270422000100), so a demo at "now() + 2 days" depended on the time the suite ran
+reset role;
+create or replace function test.work_at(p_n integer, p_hhmm text) returns timestamptz language sql stable security definer set search_path = '' as $$
+  select (d::date::text || ' ' || p_hhmm)::timestamp at time zone 'Asia/Kolkata' from generate_series(current_date + 2, current_date + 30, interval '1 day') d
+   where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d offset p_n limit 1 $$;
+grant execute on function test.work_at(integer, text) to anon, authenticated, service_role;
+set role authenticated;
 \echo '   demos'
 select test.check(true, 'start demos');
 create temp table t_d (id uuid);
 grant all on t_d to authenticated;
-insert into t_d select (ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Product demo', 'startsAt', (now() + interval '2 days')::text, 'endsAt', (now() + interval '2 days 1 hour')::text,
+insert into t_d select (ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Product demo', 'startsAt', test.work_at(0, '11:00')::text, 'endsAt', (test.work_at(0, '11:00') + interval '1 hour')::text,
   'mode', 'ONLINE', 'location', 'Google Meet', 'meetingLink', 'https://meet.example.com/abc', 'internalNotes', 'Show the QR menu')) ->> 'id')::uuid;
 select test.check((ba_contact_get(test.bac('Hot Customer')) ->> 'stage') in ('DEMO_SCHEDULED'), 'scheduling a demo moves the contact to Demo scheduled');
 select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Bad', 'startsAt', (now() + interval '3 days')::text, 'endsAt', (now() + interval '3 days' - interval '1 hour')::text, 'mode', 'ONLINE', 'location', 'Zoom'))$$, 'an end before the start is refused', 'after the start');
 select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Late', 'startsAt', (now() - interval '2 days')::text, 'endsAt', (now() - interval '2 days' + interval '1 hour')::text, 'mode', 'ONLINE', 'location', 'Zoom'))$$, 'a time that has passed is refused', 'passed');
-select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Clash', 'startsAt', (now() + interval '2 days 30 minutes')::text, 'endsAt', (now() + interval '2 days 90 minutes')::text, 'mode', 'ONLINE', 'location', 'Zoom'))$$, 'an overlapping demo is refused', 'already have a demo');
+select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Clash', 'startsAt', (test.work_at(0, '11:00') + interval '30 minutes')::text, 'endsAt', (test.work_at(0, '11:00') + interval '90 minutes')::text, 'mode', 'ONLINE', 'location', 'Zoom'))$$, 'an overlapping demo is refused', 'already have a demo');
 select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'No place', 'startsAt', (now() + interval '5 days')::text, 'endsAt', (now() + interval '5 days 1 hour')::text, 'mode', 'IN_PERSON'))$$, 'an in-person demo needs a place', 'where the demo');
 select test.must_fail($$select ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Link', 'startsAt', (now() + interval '5 days')::text, 'endsAt', (now() + interval '5 days 1 hour')::text, 'mode', 'ONLINE', 'location', 'Zoom', 'meetingLink', 'javascript:alert(1)'))$$, 'a meeting link must be http(s)', 'http');
-select test.check((ba_demo_save((select id from t_d), null, jsonb_build_object('startsAt', (now() + interval '4 days')::text, 'endsAt', (now() + interval '4 days 1 hour')::text)) ->> 'status') = 'RESCHEDULED', 'a changed time is a reschedule');
+select test.check((ba_demo_save((select id from t_d), null, jsonb_build_object('startsAt', test.work_at(2, '11:00')::text, 'endsAt', (test.work_at(2, '11:00') + interval '1 hour')::text)) ->> 'status') = 'RESCHEDULED', 'a changed time is a reschedule');
 select test.check((select reschedule_count = 1 from ba_demos where id = (select id from t_d)), 'and counted');
 select test.check((ba_demo_save((select id from t_d), null, jsonb_build_object('title', 'Product demo v2')) ->> 'status') = 'RESCHEDULED', 'a change that does not move it keeps the status');
 select test.must_fail($$select ba_demo_status((select id from t_d), 'COMPLETED', 'x', null)$$, 'a demo that has not started cannot be completed', 'not started');
@@ -213,7 +221,7 @@ select test.login('ba_a');
 select test.check((ba_demo_status((select id from t_d), 'COMPLETED', 'They liked it', 'Send the quotation') ->> 'status') = 'COMPLETED', 'a finished demo is marked completed with feedback');
 select test.check((ba_contact_get(test.bac('Hot Customer')) ->> 'stage') = 'SCOPE_PENDING', 'a completed demo moves the contact to Scope pending');
 select test.must_fail($$select ba_demo_save((select id from t_d), null, '{"title":"again"}')$$, 'a completed demo cannot be changed', 'completed');
-select test.check((ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Follow-up demo', 'startsAt', (now() + interval '9 days')::text, 'endsAt', (now() + interval '9 days 1 hour')::text, 'mode', 'IN_PERSON', 'location', 'Client office, Pune')) ->> 'status') = 'SCHEDULED', 'an in-person demo with a place');
+select test.check((ba_demo_save(null, test.bac('Hot Customer'), jsonb_build_object('title', 'Follow-up demo', 'startsAt', test.work_at(5, '11:00')::text, 'endsAt', (test.work_at(5, '11:00') + interval '1 hour')::text, 'mode', 'IN_PERSON', 'location', 'Client office, Pune')) ->> 'status') = 'SCHEDULED', 'an in-person demo with a place');
 select test.check((ba_demo_status((select (x ->> 'id')::uuid from jsonb_array_elements(ba_demos_list()) x where x ->> 'title' = 'Follow-up demo'), 'CANCELLED') ->> 'status') = 'CANCELLED', 'a demo can be cancelled');
 
 \echo '   scope of project'
