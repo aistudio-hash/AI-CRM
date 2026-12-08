@@ -9675,7 +9675,7 @@ export interface FieldLeadMyAddedList { total: number; page: number; pageSize: n
 
 // ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
 export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
-export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'OWN_LEAD' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
 export interface CrocodialDemoReadyTransition {
   id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
   outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;

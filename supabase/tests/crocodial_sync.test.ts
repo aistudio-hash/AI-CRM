@@ -234,13 +234,14 @@ function stubDb(begins: Record<string, any> = {}) {
   const inner = s.db.rpc;
   s.db.rpc = async (fn: string, a: any) => {
     if (fn === 'croc_reconcile') { order.push(fn); return { data: { processed: 0, enabled: true }, error: null }; }
-    if (fn === 'croc_demo_ready_process') { order.push(fn); asked.push(a); return { data: { processed: 2, handedOver: 1, preview: 0, waiting: 1, failed: 0, mode: 'ON' }, error: null }; }
+    if (fn === 'croc_demo_ready_process') { order.push(fn); asked.push(a); return { data: { processed: 3, handedOver: 1, ownLead: 1, preview: 0, waiting: 1, failed: 0, mode: 'ON' }, error: null }; }
     return inner(fn, a);
   };
   const r = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
   check(JSON.stringify(order) === JSON.stringify(['croc_reconcile', 'croc_demo_ready_process']), 'Demo Ready changes are acted on after the reconciliation (the CRM links exist by then)', order);
   check(asked[0]?.p_connection === 'c1' && asked[0]?.p_limit > 0, 'for the account just read', asked[0]);
   check(r.connections[0].demoReady?.handedOver === 1 && r.connections[0].demoReady?.waiting === 1, 'the run summary says what was handed over', r.connections[0].demoReady);
+  check(r.connections[0].demoReady?.ownLead === 1, 'and how many Business Associates\' own leads were put on their Demos board (20270422000100)', r.connections[0].demoReady);
   // before the migration is run the function does not exist: the sync is not affected
   s.db.rpc = async (fn: string, a: any) => (fn === 'croc_demo_ready_process' ? { data: null, error: { message: 'Could not find the function public.croc_demo_ready_process', code: 'PGRST202' } } : inner(fn, a));
   const r2 = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
