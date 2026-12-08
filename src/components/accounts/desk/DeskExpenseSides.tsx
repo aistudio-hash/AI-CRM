@@ -11,9 +11,12 @@ import { useDebounced } from './deskShared';
 
 const PAGE = 10;
 export const SIDE_LABEL: Record<ExpenseSide, string> = { SALES: 'Sales', SUPPORT: 'Support' };
-type Filter = { departmentId?: string; division?: ExpenseSide | 'UNSET' };
+type Filter = { departmentId?: string; division?: ExpenseSide | 'UNSET'; other?: boolean };
+/** the filter value of the expenses booked to Other (20270420000100) */
+const OTHER = 'OTHER';
 const encode = (f: Filter) => `${f.departmentId ?? ''}|${f.division ?? ''}`;
 const decode = (v: string): Filter => {
+  if (v === OTHER) return { other: true };
   const [d, s] = v.split('|');
   return { departmentId: d || undefined, division: (s || undefined) as Filter['division'] };
 };
@@ -56,8 +59,8 @@ export const DeskExpenseSides: React.FC = () => {
   const options = useMemo(
     () =>
       (cats?.departments ?? []).flatMap(d => [
-        ...d.sides.map(s => ({ value: encode({ departmentId: d.departmentId, division: s }), label: `${d.name} (${SIDE_LABEL[s]})` })),
-        ...(d.unsetCount > 0 ? [{ value: encode({ departmentId: d.departmentId, division: 'UNSET' }), label: `${d.name} (side not set)` }] : [])
+        ...d.sides.map(s => ({ value: encode({ departmentId: d.departmentId, division: s }), label: `${d.name} – ${SIDE_LABEL[s]}` })),
+        ...(d.unsetCount > 0 ? [{ value: encode({ departmentId: d.departmentId, division: 'UNSET' }), label: `${d.name} – side not set` }] : [])
       ]),
     [cats]
   );
@@ -82,7 +85,7 @@ export const DeskExpenseSides: React.FC = () => {
     <section className="space-y-4" aria-label="Expenses by Sales and Support" data-testid="desk-expense-sides">
       <div>
         <h2 className="text-sm font-bold text-slate-900">Expenses by department, Sales and Support</h2>
-        <p className="text-xs text-slate-500">Sales and Support are kept apart even within the same department. A department's total is its Sales, Support and not-yet-set parts; the company total counts each expense once.</p>
+        <p className="text-xs text-slate-500">Sales and Support are kept apart even within the same department. A department's total is its Sales, Support and not-yet-set parts; Other is outside the departments; the company total counts each expense once.</p>
       </div>
       {error && <ErrorBanner message={error} onRetry={() => (loadCats(), load())} />}
       {!cats ? (
@@ -110,6 +113,23 @@ export const DeskExpenseSides: React.FC = () => {
                 </tr>
               ))}
             </tbody>
+            {cats.other && (
+              <tbody>
+                <tr className="border-t border-slate-100" data-testid="desk-expense-other-row">
+                  <th scope="row" className="text-left px-5 py-2.5 font-semibold text-slate-900">
+                    Other <span className="font-normal text-[11px] text-slate-500">(no department, no side)</span>
+                  </th>
+                  <td colSpan={3} className="text-right px-3 py-2.5 text-slate-500 text-xs">
+                    {cats.other.count} expense{cats.other.count === 1 ? '' : 's'}
+                  </td>
+                  <td className="text-right px-5 py-2.5 font-bold text-rose-700">
+                    <button type="button" className="hover:underline" onClick={() => setFilter(OTHER)}>
+                      {money(cats.other.total)}
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            )}
             <tfoot>
               <tr className="bg-slate-50/70 text-xs">
                 <th scope="row" className="text-left px-5 py-2.5 font-bold text-slate-900">Company (each expense once)</th>
@@ -129,6 +149,7 @@ export const DeskExpenseSides: React.FC = () => {
               {o.label}
             </option>
           ))}
+          {cats?.other && <option value={OTHER}>Other</option>}
         </select>
         <div className="relative">
           <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -163,7 +184,7 @@ export const DeskExpenseSides: React.FC = () => {
                       <span className="block text-[11px] text-slate-500 truncate">{x.category}</span>
                     </span>
                     <span className="text-xs text-slate-700 min-w-0 truncate">
-                      {x.departments.length ? x.departments.map(d => d.department).join(', ') : 'Company-wide'}
+                      {x.isOther ? 'Other' : x.departments.length ? x.departments.map(d => d.department).join(', ') : 'Company-wide'}
                       {x.division && (
                         <span className="ml-1">
                           <Badge tone={x.division === 'SALES' ? 'blue' : 'violet'}>{SIDE_LABEL[x.division]}</Badge>

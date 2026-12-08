@@ -874,6 +874,8 @@ export const routes: RouteDef[] = [
   { method: 'PATCH', path: '/accounts/desk/expenses/:id', handler: desk.updateExpense, options: S },
   { method: 'PATCH', path: '/accounts/desk/expenses/:id/side', handler: desk.setExpenseSide, options: S },
   { method: 'GET', path: '/accounts/desk/gst', handler: desk.gstList },
+  // the GST dashboard: every invoice with its payment status from the payment records (20270420000100)
+  { method: 'GET', path: '/accounts/desk/gst-invoices', handler: desk.gstInvoices },
   { method: 'GET', path: '/accounts/desk/gst/:id', handler: desk.gstHistory },
   { method: 'POST', path: '/accounts/desk/gst/:id/payments', handler: desk.recordGstPayment, options: S },
   { method: 'POST', path: '/accounts/desk/gst-payments/:id/void', handler: desk.voidGstPayment, options: S },

@@ -188,6 +188,12 @@ app.use('/accounts/finance/*', async (c, next) => {
   await next();
   if (c.req.method !== 'GET' && c.res.status < 300) await afterResponse(c, financeMailQuietly());
 });
+// The authorised accountant's dashboard saves expenses through /accounts/desk/expenses (not /accounts/finance/*): the Department Head e-mails
+// they queue were only sent by the twice-daily scheduled run. Send them right away too (20270420000100).
+app.use('/accounts/desk/*', async (c, next) => {
+  await next();
+  if (c.req.method !== 'GET' && c.res.status < 300 && relativePath(c).startsWith('/accounts/desk/expenses')) await afterResponse(c, financeMailQuietly());
+});
 app.use('/accounts/finance-mail/*', async (c, next) => {
   await next();
   if (c.req.method !== 'GET' && c.res.status < 300) await financeMailQuietly();

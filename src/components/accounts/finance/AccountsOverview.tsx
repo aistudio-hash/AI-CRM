@@ -32,7 +32,13 @@ export const AccountsOverview: React.FC<{ desk?: boolean }> = ({ desk = false })
   useEffect(load, [load]);
   useFinanceRefresh(load);
 
-  const empty = summary && summary.incomeCount === 0 && summary.expenseCount === 0 && !(desk && (summary as DeskFinanceSummary).manualCount > 0);
+  // since 20270420000100 every summary (the desk's and the shared one) counts the manual income; before it only the desk's did
+  const manualCount = summary?.manualCount ?? 0;
+  const manualIncome = summary?.manualIncome ?? 0;
+  // the older desk summary counted only verified payments in incomeCount
+  const verifiedCount = summary?.verifiedCount ?? summary?.incomeCount ?? 0;
+  const empty = summary && summary.incomeCount === 0 && summary.expenseCount === 0 && !(manualCount > 0);
+  const hasOther = !!summary && ((summary.otherIncome ?? 0) > 0 || (summary.otherExpenses ?? 0) > 0);
   const months = trend?.months ?? [];
   const max = Math.max(1, ...months.flatMap(m => [m.income, m.expenses]));
   const cur = months[months.length - 1];
@@ -41,7 +47,7 @@ export const AccountsOverview: React.FC<{ desk?: boolean }> = ({ desk = false })
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Account Overview" subtitle="Company-wide financial summary from the actual records: verified customer payments and recorded expenses." />
+      <PageHeader title="Account Overview" subtitle="Company-wide financial summary from the actual records: verified customer payments, income Accounts entered manually and recorded expenses." />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!summary && !error ? (
         <Loading label="Loading totals..." />
@@ -49,10 +55,16 @@ export const AccountsOverview: React.FC<{ desk?: boolean }> = ({ desk = false })
         <>
           <SummaryCards
             summary={summary}
-            incomeNote={summary ? `${summary.incomeCount} verified payment${summary.incomeCount === 1 ? '' : 's'}${desk && (summary as DeskFinanceSummary).manualCount > 0 ? ` + ${money((summary as DeskFinanceSummary).manualIncome)} entered manually` : ''}, whole company` : ''}
+            incomeNote={summary ? `${verifiedCount} verified payment${verifiedCount === 1 ? '' : 's'}${manualCount > 0 ? ` + ${money(manualIncome)} entered manually` : ''}, whole company` : ''}
             expenseNote={summary ? `${summary.expenseCount} expense record${summary.expenseCount === 1 ? '' : 's'}${summary.expensesPending > 0 ? `, ${money(summary.expensesPending)} still pending` : ''}` : ''}
             netNote="Total gross income minus total expenses"
           />
+          {hasOther && summary && (
+            <p className="text-xs text-slate-600 bg-white border border-slate-200 rounded-xl px-4 py-2.5" data-testid="overview-other">
+              Included above, <strong>Other</strong> (outside the departments): income <strong className="text-emerald-700">{money(summary.otherIncome ?? 0)}</strong>, expenses{' '}
+              <strong className="text-rose-700">{money(summary.otherExpenses ?? 0)}</strong>, net <strong>{money((summary.otherIncome ?? 0) - (summary.otherExpenses ?? 0))}</strong>.
+            </p>
+          )}
           {empty ? (
             <p className="text-sm text-slate-500 bg-white border border-dashed border-slate-300 rounded-2xl px-5 py-4" role="status">
               No financial records yet. Income appears here as soon as Accounts verifies a customer payment, and expenses as soon as they are added under Expenses.

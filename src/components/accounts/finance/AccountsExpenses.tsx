@@ -8,6 +8,7 @@ import { Badge } from '../../payments/PaymentBits';
 import { Empty, ErrorBanner, FormField, inputClass, Loading, Modal, PageHeader, Pager } from '../../support-member/SupportParts';
 import { fmtDay, money, notifyFinanceChanged, todayIso, useFinanceRefresh } from './FinanceBits';
 import { useDepartments } from './AccountsIncome';
+import { SIDE_LABEL, useDepartmentSides } from '../desk/ManualIncome';
 import { toast } from '../../feedback/AppFeedback';
 import { userMessage } from '../../../lib/feedback/errors';
 
@@ -29,6 +30,14 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
   const [notes, setNotes] = useState(editing?.notes ?? '');
   // the authorised accountant chooses Sales or Support when adding (20270323000100); an edit keeps the side, which is changed under Expenses by side
   const [side, setSide] = useState<'' | ExpenseSide>('');
+  // the accountant's "Booked to" (20270420000100): "<department> – Sales / Support" built from each department's sides, Other, or the rows below
+  const deptSides = useDepartmentSides();
+  const [target, setTarget] = useState('');
+  const targetOptions = desk && !editing
+    ? (deptSides ?? []).flatMap(d => (d.sides.length ? d.sides.map(sd => ({ value: `${d.id}:${sd}`, label: `${d.name} – ${SIDE_LABEL[sd]}` })) : [{ value: `${d.id}:`, label: d.name }]))
+    : [];
+  const single = target && target !== 'OTHER' ? { departmentId: target.split(':')[0], division: (target.split(':')[1] || null) as ExpenseSide | null } : null;
+  const usesRows = !target;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [fields, setFields] = useState<Record<string, string>>({});
@@ -49,10 +58,10 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
       amount: Number(amount),
       status,
       notes: notes.trim() || null,
-      allocations: rows.map(r => ({ departmentId: r.departmentId, amount: Number(r.amount) })),
+      allocations: single ? [{ departmentId: single.departmentId, amount: Number(amount) }] : usesRows ? rows.map(r => ({ departmentId: r.departmentId, amount: Number(r.amount) })) : [],
       requestId: editing ? undefined : requestId.current
     };
-    if (rows.some(r => !r.departmentId)) {
+    if (usesRows && rows.some(r => !r.departmentId)) {
       setFields({ allocations: 'Choose a department in every row, or remove the row.' });
       return setError('Please fix the highlighted fields.');
     }
@@ -68,6 +77,8 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
     setBusy(true);
     try {
       if (editing) await financeApi.updateExpense(editing.id, parsed.data);
+      else if (desk && target === 'OTHER') await accountsDeskApi.addExpense({ expense: parsed.data, division: null, other: true });
+      else if (desk && single) await accountsDeskApi.addExpense({ expense: parsed.data, division: single.division });
       else if (desk) await accountsDeskApi.addExpense({ expense: parsed.data, division: rows.length ? side || null : null });
       else await financeApi.addExpense(parsed.data);
       notifyFinanceChanged();
@@ -100,7 +111,21 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
             ))}
           </datalist>
         </FormField>
-        <fieldset className="rounded-xl border border-slate-200 p-3 space-y-2" aria-describedby="exp-alloc-note" data-testid="expense-allocations">
+        {desk && !editing && (
+          <FormField label="Booked to" htmlFor="exp-target" hint="A department's Sales or Support side, Other (income and expenses outside the departments), or split it across departments below.">
+            <select id="exp-target" className={inputClass} value={target} onChange={e => setTarget(e.target.value)} data-testid="expense-target">
+              <option value="">Company-wide or split across departments</option>
+              {targetOptions.map(o => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+              <option value="OTHER">Other</option>
+            </select>
+          </FormField>
+        )}
+        {usesRows && (
+          <fieldset className="rounded-xl border border-slate-200 p-3 space-y-2" aria-describedby="exp-alloc-note" data-testid="expense-allocations">
           <legend className="px-1 text-xs font-semibold text-slate-700">Departments</legend>
           <p id="exp-alloc-note" className="text-[11px] text-slate-500">
             Who bears this expense. Add one row per department (the same expense can be shared by several); with no rows it is company-wide. The amounts must add up to the expense amount.
@@ -134,7 +159,8 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
           </div>
           {fields.allocations && <p className="text-[11px] text-rose-600">{fields.allocations}</p>}
         </fieldset>
-        {desk && !editing && rows.length > 0 && (
+        )}
+        {desk && !editing && usesRows && rows.length > 0 && (
           <FormField label="Sales or Support" htmlFor="exp-side" hint="Sales and Support expenses of a department are kept apart. Leave it unset if it is not known yet.">
             <select id="exp-side" className={inputClass} value={side} onChange={e => setSide(e.target.value as '' | ExpenseSide)} data-testid="expense-side">
               <option value="">Not set</option>
@@ -157,7 +183,7 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
           <button type="button" onClick={onClose} disabled={busy} className="px-3.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700">
             Cancel
           </button>
-          <button type="submit" disabled={busy || (rows.length > 0 && remaining !== 0)} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50">
+          <button type="submit" disabled={busy || (usesRows && rows.length > 0 && remaining !== 0)} className="px-4 py-2 rounded-xl bg-blue-600 text-white text-xs font-bold hover:bg-blue-700 disabled:opacity-50">
             {busy ? 'Saving...' : editing ? 'Save changes' : 'Add expense'}
           </button>
         </div>
@@ -339,7 +365,7 @@ export const AccountsExpenses: React.FC<{ desk?: boolean; extra?: React.ReactNod
                     )}
                   </span>
                   <span className="text-xs text-slate-700 min-w-0">
-                    <span className="block truncate" title={x.allocations.map(a => `${a.department}: ${money(a.amount)}`).join(', ')}>{x.department ?? 'Company-wide'}</span>
+                    <span className="block truncate" title={x.allocations.map(a => `${a.department}: ${money(a.amount)}`).join(', ')}>{x.isOther ? 'Other' : x.department ?? 'Company-wide'}</span>
                     {x.allocations.length > 1 && <span className="block text-[11px] text-slate-500 truncate">{x.allocations.map(a => `${a.department} ${money(a.amount)}`).join(' · ')}</span>}
                   </span>
                   <span className="text-xs text-slate-700 truncate">{x.category}</span>

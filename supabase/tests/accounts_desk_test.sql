@@ -79,8 +79,9 @@ end $$;
 select test.login('acc_m');
 create temp table desk_before as select accounts_finance_summary() as shared, accounts_desk_finance_summary() as desk, accounts_desk_department_income() as dept;
 grant all on desk_before to authenticated;
-select test.check((select (desk ->> 'income')::numeric = (shared ->> 'income')::numeric + (desk ->> 'manualIncome')::numeric from desk_before),
-  'the desk total is the shared verified income plus manual income');
+-- since 20270420000100 the shared figures carry the manual income themselves: the desk, other accountants and the Super Admin read one total
+select test.check((select desk = shared and (shared ->> 'income')::numeric = (shared ->> 'verifiedIncome')::numeric + (shared ->> 'manualIncome')::numeric from desk_before),
+  'the desk total is the shared total: verified income plus manual income');
 
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, -5, 'Cash', null, null)$$, 'a negative amount is refused', 'VALIDATION_ERROR');
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, 0, 'Cash', null, null)$$, 'a zero amount is refused', 'VALIDATION_ERROR');
@@ -105,7 +106,8 @@ select test.must_fail(format($$select accounts_manual_income_add(gen_random_uuid
 
 select test.check((select (accounts_desk_finance_summary() ->> 'income')::numeric = (desk ->> 'income')::numeric + 1750.50 from desk_before), 'the manual income is added to the desk''s total income');
 select test.check((select (accounts_desk_finance_summary() ->> 'net')::numeric = (desk ->> 'net')::numeric + 1750.50 from desk_before), 'and to its net');
-select test.check((select accounts_finance_summary() = shared from desk_before), 'the shared Accounts summary (other users, Super Admin) is unchanged');
+select test.check((select (accounts_finance_summary() ->> 'income')::numeric = (shared ->> 'income')::numeric + 1750.50 and accounts_finance_summary() = accounts_desk_finance_summary() from desk_before),
+  'the shared Accounts summary (other accountants, Super Admin) includes the manual income too, counted once');
 select test.check((select (r ->> 'manualIncome')::numeric = 1000 and (r ->> 'income')::numeric = (r ->> 'verifiedIncome')::numeric + 1000
                      from jsonb_array_elements(accounts_desk_department_income() -> 'rows') r where r ->> 'departmentId' = test.dept('wabastore')::text),
   'Wabastore''s department income includes its manual income');

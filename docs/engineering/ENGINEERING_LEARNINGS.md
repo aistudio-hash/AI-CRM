@@ -293,3 +293,21 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
 - **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
   new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
+
+### L-36 A Zod `superRefine` stays silent while any other field is invalid (verified, `ui_accounts_desk.test.mjs`)
+
+- **What:** the manual income form (round 2, `20270420000100`) checked "Other needs its name" in the schema's `superRefine`. Zod runs a
+  refinement only after the object itself has parsed, so with the payment method still empty the form showed "Choose the payment method"
+  and nothing about the missing name; the person fixed one field, pressed Save again and only then saw the second message.
+- **Rule:** a rule that ties two fields together stays in the schema (the server needs it), and a form that shows all its errors at once also
+  checks it itself before calling `safeParse` (as `ManualIncomeForm` does for the department, the side and the Other name).
+
+### L-37 A shared figure that one role reads with an addition becomes two figures (verified, scratch database)
+
+- **What:** round 1 of the Accounts desk (`20270323000100`) added manual income on top of the shared Accounts totals only for the desk
+  accountant. The other accountants, the Super Admin overview and Super Admin → Departments → Accounts kept verified payments only, so the
+  company had two incomes for the same month, and every consistency test had to know which one it was comparing.
+- **Rule:** an amount that belongs in the company's figures goes into the one shared function each screen reads (here
+  `private.manual_income_active` inside `accounts_finance_summary`, `_by_department`, `_trend`, `dashboard_overview_departments` and
+  `dashboard_company_overview`); a role-specific function returns the shared result rather than adding to it. `accounts_desk_round2_test.sql`
+  checks that the desk, the shared, the Super Admin company and the Super Admin departments figures are equal.

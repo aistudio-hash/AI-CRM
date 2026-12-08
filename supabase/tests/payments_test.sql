@@ -363,11 +363,12 @@ select test.admin_check($Q$select (accounts_finance_summary(test.dept('wabastore
 select test.admin_check($Q$select (accounts_finance_summary(test.dept('wabastore')) ->> 'income')::numeric
   = (select coalesce(sum(p.amount), 0) from (select amount, paid_at, customer_id from customer_payments where status = 'VERIFIED' union all select amount, paid_at, customer_id from addon_payments where status = 'VERIFIED') p join customers c on c.id = p.customer_id where c.department_id = test.dept('wabastore'))
   and (accounts_finance_summary(test.dept('whatsbox')) ->> 'income')::numeric = 0$Q$, 'department income comes from that department''s customers only');
-select test.admin_check($Q$select jsonb_array_length(accounts_finance_by_department()) = (select count(*) from departments where generates_revenue)$Q$,
-  'Department Income has one box per revenue department in the CRM');
+select test.admin_check($Q$select jsonb_array_length(accounts_finance_by_department()) = (select count(*) from departments where generates_revenue) + 1
+                           and (accounts_finance_by_department() -> -1 ->> 'isOther')::boolean and accounts_finance_by_department() -> -1 ->> 'departmentId' is null$Q$,
+  'Department Income has one box per revenue department in the CRM, then Other (20270420000100)');
 select test.admin_check($Q$select bool_and((e ->> 'income')::numeric = (accounts_finance_summary((e ->> 'departmentId')::uuid) ->> 'income')::numeric
                                  and (e ->> 'expenses')::numeric = (accounts_finance_summary((e ->> 'departmentId')::uuid) ->> 'expenses')::numeric)
-                         from jsonb_array_elements(accounts_finance_by_department()) e$Q$,
+                         from jsonb_array_elements(accounts_finance_by_department()) e where e ->> 'departmentId' is not null$Q$,
   'every department box matches that department''s own totals');
 select test.admin_check($Q$select (select (e ->> 'expenses')::numeric from jsonb_array_elements(accounts_finance_by_department()) e where e ->> 'slug' = 'wabastore') = 1200.50
   and (select (e ->> 'expenses')::numeric from jsonb_array_elements(accounts_finance_by_department()) e where e ->> 'slug' = 'digitree') = 0$Q$,
