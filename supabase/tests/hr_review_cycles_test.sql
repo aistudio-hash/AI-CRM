@@ -453,7 +453,7 @@ select test.check((select count(*) = 2 and bool_and(status = 'PENDING') and bool
                      from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE' and cycle_id = test.cyc('rv_late')),
   'one e-mail per extension is queued for the employee');
 select test.check((select (payload ->> 'probationEndDate')::date = private.hr_today() + 25 and (payload ->> 'previousDueDate')::date = private.hr_today() - 5 and payload ->> 'employeeName' is not null
-                     from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE' and cycle_id = test.cyc('rv_late') order by id desc limit 1),
+                     from hr_email_events where event_key = 'PROBATION_EXTENDED_EMPLOYEE:' || test.cyc('rv_late') || ':2'),
   'the e-mail carries the revised date');
 select test.check((select count(*) = 0 from hr_email_events where cycle_id = test.cyc('rv_late') and kind = 'CONFIRMATION_EMPLOYEE'), 'an extension sends no confirmation e-mail');
 
