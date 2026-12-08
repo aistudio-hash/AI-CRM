@@ -7699,8 +7699,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const tcId = await who('tca');
   const baId = await who('ba1');
   const day = (offset: number) => new Date(Date.now() + 5.5 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
+  let fvPhone = 0; // each lead its own number: an open lead's number cannot be added again in the department (20270419000100)
   const mkLead = async (token: string, name: string) => {
-    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: '9811234599', leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
+    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: `97000100${String(fvPhone++).padStart(2, '0')}`, leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
     return res;
   };
 
@@ -15478,7 +15479,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
   const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
   tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
-  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
+  let syncPhone = 0; // each lead its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: `97000200${String(syncPhone++).padStart(2, '0')}`, leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
 
   // ---- the link
   r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
@@ -16291,7 +16293,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
     values ($1::uuid, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1::text || '/' || gen_random_uuid()::text || '/card.jpg') returning id`, [owner])).rows[0].id as string;
   const mine = await photo(baId);
-  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
+  let qlaPhone = 0; // each request its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: `97000300${String(qlaPhone++).padStart(2, '0')}`,
     photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
   r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ photoId: undefined }));
   check(r.status === 422, 'quick lead API: the photo is required', r);
@@ -16309,6 +16312,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const leadId = r.json.data.id as string;
   r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
   check(r.status === 201 && r.json.data.id === leadId && r.json.data.existing === true, 'quick lead API: the same request again returns the same lead', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', { ...first, clientRequestId: crypto.randomUUID() });
+  check(r.status === 409 && /already a lead/.test(r.json.error.message), 'quick lead API: a new request with the number of an open lead is refused (duplicate)', r);
   const row = (await db.query(`select c.lead_source, c.created_by, r.status from public.customers c join public.field_visit_lead_routes r on r.lead_id = c.id where c.id = $1`, [leadId])).rows[0];
   check(row?.lead_source === 'Field visit' && row.created_by === baId && row.status === 'PENDING', 'quick lead API: a field lead by the caller, waiting for assignment', row);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=PENDING');
