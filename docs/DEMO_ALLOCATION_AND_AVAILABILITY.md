@@ -1,6 +1,6 @@
 # Demo allocation and Business Associate availability
 
-Migration: `supabase/migrations/20270418000100_demo_allocation_and_ba_availability.sql` (run by hand in the Supabase SQL editor).
+Migration: `supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql` (run by hand in the Supabase SQL editor).
 This builds on the demo pipeline (`docs/DEMO_PIPELINE.md`, migrations 20270316 to 20270318) and on the Telecaller ⇄ Business Associate sync
 (migration 20270327000100). Those modules are extended, not duplicated: one booking function (`public.demo_book`), one matcher, one
 `ba_contacts` hand-over per lead, one `ba_demos` row per demo.

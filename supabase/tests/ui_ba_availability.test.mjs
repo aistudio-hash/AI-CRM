@@ -1,5 +1,5 @@
 // Browser test of My availability and the demo dashboard of a Business Associate (src/components/business-associate/MyAvailabilityPage.tsx,
-// DemoBoardPage.tsx; migration 20270418000100), against a fake API in the page: the week shows working hours, a booked demo, a break and
+// DemoBoardPage.tsx; migration 20270419000100), against a fake API in the page: the week shows working hours, a booked demo, a break and
 // leave in their colours; Day and Month views ask for their own period; a block is added with a 30-minute length in the Business
 // Associate's time zone; a refusal from the database (a booked demo in that time) is shown and nothing is claimed; removing asks first;
 // the working hours editor sends the periods; the demo dashboard filters with its cards, shows the lead's source, temperature and why the

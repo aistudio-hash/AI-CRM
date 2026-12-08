@@ -17,7 +17,7 @@ export type BaSection =
   | 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications'
   | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations'
   | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads'
-  // demo allocation and availability (migration 20270418000100)
+  // demo allocation and availability (migration 20270419000100)
   | 'demo-board' | 'availability' | 'crocodial-assigned';
 
 type W = NavWorkspace<BaSection>;

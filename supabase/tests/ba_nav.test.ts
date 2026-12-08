@@ -62,7 +62,7 @@ check(workspaceOfPage(ba, 'research')?.id === 'research' && pathOfPage(ba, 'rese
 check(!workspaceOfPage(se, 'research') && pageFromPath(se, ['research'], 'home') === 'research', 'a Sales Executive still opens Business research by address, not from the menu');
 check(JSON.stringify(tabsOf(ba, 'crocodial')) === JSON.stringify(['My calls', 'My leads', 'Assigned clients']), 'Crocodial for a Business Associate: My calls, My leads, Assigned clients', tabsOf(ba, 'crocodial'));
 check(JSON.stringify(tabsOf(se, 'crocodial')) === JSON.stringify(['My calls', 'My leads']), 'Crocodial for a Sales Executive: My calls, My leads');
-// My availability (migration 20270418000100): a Business Associate's own calendar, in the Me group
+// My availability (migration 20270419000100): a Business Associate's own calendar, in the Me group
 check(workspaceOfPage(ba, 'availability')?.id === 'availability' && pathOfPage(ba, 'availability') === 'availability' && pageFromPath(ba, ['availability'], 'home') === 'availability',
   'My availability is in the Business Associate menu at /availability');
 check(ba.groups.find(g => g.label === 'Me')?.workspaces[0]?.id === 'availability', 'My availability heads the Me group');
