@@ -7,7 +7,7 @@ import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
 import { clientLacks } from '../../../shared/baCompetitors';
 import { buildPitch, pitchText } from '../../lib/baPitch';
-import { buildVideoPrompt, defaultVideoSettings, VIDEO_LANGUAGES, videoOptions, type VideoLanguage, type VideoSettings } from '../../lib/baVideoPrompt';
+import { buildVideoPrompt, defaultVideoSettings, VIDEO_LANGUAGES, VIDEO_LENGTHS, VIDEO_STYLES, VIDEO_VOICES, videoOptions, videoSettingsFor, type VideoLanguage, type VideoSetting, type VideoSettings, type VideoStyle, type VideoVoice } from '../../lib/baVideoPrompt';
 import { buildResearchDoc, type ResearchDoc } from '../../lib/baResearchDoc';
 import { comparisonTable, competitorAdvantagesOf, competitorInsights, completeness, failedChecks, findingLabel, STATE_TEXT, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
@@ -197,7 +197,13 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
   const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
   const open = (v: BaVideoPrompt) => {
     const base = defaultVideoSettings(report);
-    setSettings({ ...base, ...(v.settings as Partial<VideoSettings>) }); setText(v.body); setGenerated(''); setShowHistory(false);
+    const m = { ...base, ...(v.settings as Partial<VideoSettings>) };
+    // versions saved before the dropdowns (8 Dec 2026) hold free text: fall back to the defaults for those choices
+    if (!VIDEO_STYLES.some(x => x.value === m.style)) m.style = base.style;
+    if (!VIDEO_VOICES.some(x => x.value === m.voice)) m.voice = base.voice;
+    if (!videoSettingsFor(report).some(x => x.value === m.setting)) m.setting = base.setting;
+    if (!(VIDEO_LENGTHS as readonly number[]).includes(m.durationSec)) m.durationSec = base.durationSec;
+    setSettings(m); setText(v.body); setGenerated(''); setShowHistory(false);
     setNote(`Opened the version saved ${dateTimeText(v.createdAt)}${v.reportId && v.reportId !== reportId ? ' (written from earlier research)' : ''}.`);
   };
   const box = 'rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full';
@@ -221,22 +227,16 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
           <select className={box} value={settings.language} onChange={e => set({ language: e.target.value as VideoLanguage })}>{VIDEO_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select></label>
         {settings.language === 'other' && <label className="space-y-1"><span className="font-medium text-slate-700">Which language</span>
           <input className={box} value={settings.customLanguage} maxLength={40} onChange={e => set({ customLanguage: e.target.value })} placeholder="e.g. Tamil" /></label>}
-        <label className="space-y-1"><span className="font-medium text-slate-700">Duration (seconds)</span>
-          <input type="number" className={box} min={30} max={300} step={5} value={settings.durationSec} onChange={e => set({ durationSec: Number(e.target.value) || 100 })} /></label>
-        <label className="space-y-1"><span className="font-medium text-slate-700">Branding</span>
-          <select className={box} value={settings.branding} onChange={e => set({ branding: e.target.value as VideoSettings['branding'] })}><option value="minimal">Minimal (logo in the last scene only)</option><option value="moderate">Moderate (name and end card)</option></select></label>
-        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Style</span>
-          <input className={box} value={settings.style} maxLength={200} onChange={e => set({ style: e.target.value })} /></label>
-        <label className="space-y-1"><span className="font-medium text-slate-700">Voiceover</span>
-          <input className={box} value={settings.voiceover} maxLength={200} onChange={e => set({ voiceover: e.target.value })} /></label>
-        <label className="space-y-1"><span className="font-medium text-slate-700">Tone</span>
-          <input className={box} value={settings.tone} maxLength={200} onChange={e => set({ tone: e.target.value })} /></label>
-        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Opening line (optional)</span>
-          <input className={box} value={settings.intro} maxLength={400} onChange={e => set({ intro: e.target.value })} placeholder="Leave empty for the standard opening" /></label>
-        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Call to action (optional)</span>
-          <input className={box} value={settings.cta} maxLength={300} onChange={e => set({ cta: e.target.value })} placeholder="Leave empty for a demo invitation" /></label>
-        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Extra requirements (optional)</span>
-          <textarea className={box} rows={2} value={settings.requirements} maxLength={2000} onChange={e => set({ requirements: e.target.value })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Length</span>
+          <select className={box} value={settings.durationSec} onChange={e => set({ durationSec: Number(e.target.value) })}>{VIDEO_LENGTHS.map(n => <option key={n} value={n}>{n} seconds{n === 100 ? ' (recommended)' : ''}</option>)}</select></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Video style</span>
+          <select className={box} value={settings.style} onChange={e => set({ style: e.target.value as VideoStyle })}>{VIDEO_STYLES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Narrator</span>
+          <select className={box} value={settings.voice} onChange={e => set({ voice: e.target.value as VideoVoice })}>{VIDEO_VOICES.map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Setting / background</span>
+          <select className={box} value={settings.setting} onChange={e => set({ setting: e.target.value as VideoSetting })}>{videoSettingsFor(report).map(x => <option key={x.value} value={x.value}>{x.label}</option>)}</select></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Anything to add (optional)</span>
+          <textarea className={box} rows={2} value={settings.requirements} maxLength={2000} onChange={e => set({ requirements: e.target.value })} placeholder="e.g. show the sea face, mention the bridal packages" /></label>
       </div>
       <details className="rounded-xl border border-slate-200 p-3">
         <summary className="cursor-pointer font-semibold text-slate-900">What the video may use</summary>

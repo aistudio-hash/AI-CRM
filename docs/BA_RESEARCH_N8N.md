@@ -105,6 +105,9 @@ Hinglish and English, the prompt tells the video tool to write the voiceover in 
 language and regenerating run no research and cost nothing; nothing is sent to the client. Saving keeps every version
 (`ba_video_prompt_save` / `ba_video_prompt_list`, migrations `20270420000100_ba_video_prompts.sql` and `20270420000200_ba_video_prompt_retry_delete.sql`: one request key per prompt text, so a retried save never adds a version; the assigned BA can delete a version); before that migration runs, the card still
 generates, edits and copies.
+The form has dropdowns only (language, length, video style, narrator, setting / background worded for the business's trade and city) plus an
+optional "Anything to add"; branding is always minimal. Every scene names the business and uses its verified details (strengths, rating,
+Instagram handle, city).
 
 ## Cost
 Claude Haiku 5.5 (web search) + Claude Sonnet 5.5 (writing); Google Places stays disabled; Geoapify free tier. One measured run of the
