@@ -11,6 +11,7 @@ import { SideDrawer } from '../common/SideDrawer';
 import { relabelRoles } from '../../../shared/roleNames';
 import { promptInput } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { MdSummaryMessagesCard } from './MdSummaryMessages';
 
 /**
  * Post-meeting summaries (Minutes of Meeting) of internal team meetings, and the CEO's Meeting Decisions (migration 20270124000200).
@@ -857,6 +858,7 @@ export const MeetingDecisionsTab: React.FC<{ reloadKey: number; onOpenReport: (i
 
   return (
     <div className="space-y-5">
+      <MdSummaryMessagesCard />
       <div className="flex flex-wrap items-end gap-2">
         <div role="group" aria-label="Period" className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-sm">
           {([['TODAY', 'Today'], ['WEEK', 'This week'], ['MONTH', 'This month'], ['CUSTOM', 'Custom']] as [Period, string][]).map(([id, label]) => (

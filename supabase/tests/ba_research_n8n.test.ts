@@ -58,8 +58,9 @@ check(r.summary?.ratings.length === 2 && r.summary.ratings[0].site === 'Zomato',
 check(r.recommendations.some(x => x.serviceCode === 'WHATSAPP_API') && !r.recommendations.some(x => x.serviceCode === 'APPOINTO'), 'recommendations come from the CRM rules and catalogue (no booking product for a bakery)');
 check(r.recommendations.every(x => catalogue.some(c => c.code === x.serviceCode)), 'every recommended product is in the Amuwa catalogue');
 check(r.toConfirm.includes('ecommerce'), 'what could not be checked is to confirm with the client');
-check(r.competitors?.items.map(x => x.name).join('|') === 'Sweet Spot|Bake House' && r.competitors.items[0].relevance === 'direct', 'competitors: named ones first, nearby map businesses after, no duplicate');
-check(r.competitors?.items[1].signals.whatsapp === 'REQUIRES_CONFIRMATION', 'a competitor channel n8n did not check is "to confirm", never a gap');
+check(r.competitors?.items.map(x => x.name).join('|') === 'Sweet Spot' && r.competitors.items[0].relevance === 'direct', 'competitors: only the ones the research screened (8 Dec 2026: map names are no longer compared)');
+check(r.competitors?.nearby?.map(x => x.name).join('|') === 'Bake House' && r.competitors.nearby[0].confidence === 'UNVERIFIED', 'a nearby map name no page confirmed is listed apart as unverified, once');
+check(r.competitors?.items[0].signals.whatsapp === 'REQUIRES_CONFIRMATION' && r.competitors.items[0].moreSignals?.instagram === 'REQUIRES_CONFIRMATION', 'a competitor channel n8n did not check is "to confirm", never a gap');
 check(r.competitors?.reference?.[0].name === 'Big Chain Cakes' && r.competitors.rejected?.[0].name === 'Cake Hut Pune', 'national brands and rejected names are kept apart');
 check(r.identity?.confidence === 'CONFIRMED', 'business found and its website read: identity confirmed');
 check(r.sources.length === 2 && r.sources.every(s => s.url.startsWith('http')), 'sources keep only web addresses (a javascript: link is dropped)');
@@ -74,5 +75,51 @@ check(empty.findings.length === 3, 'with no website read, no homepage check is r
 
 const searched = mapN8nReport({ identity: { status: 'verified' }, website: { status: 'not_found' }, instagram: { handle: 'nobodyshop', handleSource: 'search', linkedFromWebsite: false } }, { businessName: 'Nobody Shop' }, catalogue, NOW);
 check(searched.findings.find(x => x.key === 'instagram')?.state === 'REQUIRES_CONFIRMATION' && searched.identity?.confidence === 'LIKELY', 'an Instagram account found only by search is a possible match to confirm');
+
+// ---- BA competitor research (8 Dec 2026): the n8n audit of each competitor website, the cited Instagram / Google pages, confidence levels
+const PASS = (id: string, url: string, observed = '') => ({ id, status: 'PASS', sourceUrl: url, observed });
+const salonRaw = {
+  retrievedAt: NOW, identity: { status: 'verified', found: true },
+  website: { url: 'https://thewhitedoor.example/', status: 'verified', checked: true, features: { whatsapp: 'not_seen', booking: 'not_seen', form: 'seen', ordering: 'not_seen', phoneFit: 'seen' } },
+  instagram: { handle: 'thewhitedoor', handleSource: 'website', linkedFromWebsite: true, followers: 1200, followersText: '1,200 followers', sourceUrl: 'https://www.instagram.com/thewhitedoor/' },
+  presence: { listings: [{ site: 'Google', rating: 4.2, reviews: 150, sourceUrl: 'https://maps.app.goo.gl/wd', checkedOn: '2026-12-08' }] },
+  ownSpecialty: 'Hair and beauty salon',
+  competitors: [
+    { id: 'C1', name: 'Looks Unisex Salon', website: 'https://looks.example/', sourceUrl: 'https://www.justdial.com/looks', platform: 'Justdial', instagramFollowers: 5400, instagramFollowersText: '5,400',
+      ba: { level: 'Confirmed', evidence: ['named on a cited page (Justdial)', 'on OpenStreetMap, about 300 m away'], specialty: 'Hair and beauty salon', distance: 300 },
+      instagram: { handle: 'looks', url: 'https://www.instagram.com/looks/', followers: 5400, followersText: '5,400', posts: 310 }, google: { url: 'https://maps.app.goo.gl/looks', rating: 4.8, reviews: 900 } },
+    { id: 'M1', name: 'Glam Beauty Parlour', website: '', sourceUrl: 'https://www.openstreetmap.org/node/2', platform: 'OpenStreetMap', ba: { level: 'Likely', evidence: ['on OpenStreetMap, about 500 m away', 'its name says beauty parlour / makeup'], distance: 500, mapUrl: 'https://www.openstreetmap.org/node/2' } }
+  ],
+  unverifiedNearby: [{ name: 'Ananya', distance: 900, level: 'Unverified', sourceUrl: 'https://www.openstreetmap.org/node/3', evidence: ['on OpenStreetMap, about 900 m away', 'listed under the same map category; what it offers is not known'] }],
+  nearby: [{ name: 'Looks Unisex Salon', distance: 300 }, { name: 'Ananya', distance: 900 }],
+  audit: { subjects: [
+    { id: 'own', siteUrl: 'https://thewhitedoor.example/', reachable: true, checks: [{ id: 'channel.chat', status: 'NOT_FOUND' }, { id: 'channel.booking', status: 'NOT_FOUND' }, { id: 'channel.whatsapp', status: 'NOT_FOUND' }, { id: 'channel.shop', status: 'NOT_AVAILABLE' }] },
+    { id: 'C1', siteUrl: 'https://looks.example/', reachable: true, checks: [PASS('channel.booking', 'https://looks.example/book', 'fresha.com'), PASS('channel.whatsapp', 'https://looks.example/'), PASS('channel.chat', 'https://looks.example/', 'tawk.to'), { id: 'channel.shop', status: 'NOT_FOUND' }, PASS('link.instagram', 'https://looks.example/'), { id: 'link.google', status: 'NOT_FOUND' }, PASS('mobile.viewport', 'https://looks.example/')] },
+    { id: 'M1', siteUrl: '', reachable: false, checks: [{ id: 'site', status: 'NOT_AVAILABLE', explanation: 'no website of its own was found' }] }
+  ] }
+};
+const cat2 = [...catalogue, { code: 'AI_CALLING', name: 'AI Calling' }, { code: 'SOCIAL_MEDIA_MANAGEMENT', name: 'Social Media Management' }];
+const s1 = mapN8nReport(salonRaw, { businessName: 'The White Door', city: 'Mumbai', category: 'Salon' }, cat2, NOW);
+const sf = (k: string) => s1.findings.find(x => x.key === k);
+check(sf('chat')?.state === 'NOT_DETECTED' && sf('booking')?.state === 'NOT_DETECTED' && sf('ecommerce')?.state === 'NOT_DETECTED', "the client's chat comes from the audit; a page the audit could not read does not override the homepage check");
+const [looks, glam] = s1.competitors!.items;
+check(looks.signals.booking === 'VERIFIED_PRESENT' && looks.signalEvidence?.booking === 'https://looks.example/book' && looks.signals.chat === 'VERIFIED_PRESENT' && looks.signals.mobile === 'VERIFIED_PRESENT', "a competitor's website audit fills its booking, chat and mobile columns, with the page each was seen on");
+check(looks.moreSignals?.ecommerce === 'NOT_DETECTED' && looks.moreSignals.instagram === 'VERIFIED_PRESENT' && looks.moreSignals.google_listing === 'VERIFIED_PRESENT', 'online shop not seen; Instagram and Google listing from cited pages');
+check(looks.confidence === 'CONFIRMED' && looks.distanceM === 300 && looks.instagram?.posts === 310 && looks.google?.rating === 4.8 && looks.confidenceEvidence?.length === 2, 'confidence, distance, Instagram posts and Google rating are kept with the evidence');
+check(glam.confidence === 'LIKELY' && glam.signals.website === 'NO_VERIFIED_RESULT' && glam.signals.booking === 'REQUIRES_CONFIRMATION' && glam.moreSignals?.instagram === 'REQUIRES_CONFIRMATION', 'a map competitor without a website: kept as Likely, its channels "to confirm", never "has none"');
+check(s1.competitors?.nearby?.length === 1 && s1.competitors.nearby[0].name === 'Ananya' && s1.competitors.nearby[0].confidence === 'UNVERIFIED', 'unverified map names are listed apart, not compared');
+const adv = (k: string) => s1.competitors?.advantages?.find(a => a.key === k);
+check(adv('booking')?.kind === 'gap' && adv('booking')?.serviceName === 'Appointo' && /book an appointment/.test(adv('booking')!.question) && adv('booking')!.evidence[0].url === 'https://looks.example/book', 'booking: a verified gap with Appointo, the evidence page and a question for the client');
+check(adv('chat')?.kind === 'gap' && adv('whatsapp')?.kind === 'gap' && !adv('ecommerce') && !adv('instagram') && !adv('google_listing'), 'only what a competitor verifiably has and the client lacks; nothing for what the client also has');
+check(adv('google_rating')?.kind === 'gap' && /4\.8 \/ 5/.test(adv('google_rating')!.evidence[0].detail ?? '') && adv('instagram_followers')?.serviceName === 'Social Media Management', 'higher Google rating and more Instagram followers count only with sourced figures on both sides');
+check(s1.social?.instagramFollowers === 1200, "the client's follower count is kept only for an account linked from its website");
+const unsure = mapN8nReport({ ...salonRaw, identity: { status: 'unclear' } }, { businessName: 'The White Door', city: 'Mumbai', category: 'Salon' }, cat2, NOW);
+check((unsure.competitors?.advantages ?? []).length > 0 && unsure.competitors!.advantages!.every(a => a.kind === 'ask'), 'a website not confirmed as this business: every advantage is a question for the client, never a gap');
+check(!JSON.stringify(s1).includes('"subjects"'), 'the raw audit is still not stored');
+
+// the cost record (budget guard, 8 Dec 2026): kept when present, absent on older reports
+const costed = mapN8nReport({ ...salonRaw, cost: { totalInr: 3.41, budgetInr: 5, reservedInr: 4.98, inrPerUsd: 90, withinBudget: true, searches: 3, searchesAllowed: 4, writer: 'claude-haiku-5-5', models: ['claude-haiku-5-5 (web search)'], search: { inputTokens: 50000, outputTokens: 2500, searchInr: 2.7, readingInr: 0.56 }, writing: null } }, { businessName: 'The White Door', city: 'Mumbai', category: 'Salon' }, cat2, NOW);
+check(costed.cost?.totalInr === 3.41 && costed.cost.searches === 3 && costed.cost.writing === null && costed.cost.withinBudget, 'the report keeps the research cost record');
+check(s1.cost === undefined, 'a report without a cost record maps as before');
 
 console.log(`${passed} n8n research checks passed`);

@@ -125,6 +125,16 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Finding:** two third-party keys committed in September 2026 were removed from the files in November, with no record of rotation.
 - **Prevention:** a committed secret is rotated at the provider. Editing it out changes nothing.
 
+### L-33 A bare "You do not have permission" is often a missing grant, not a rule
+
+- **Problem:** the Managing Director could not open Governance → Audit logs on the live CRM. `audit_log_search` ran as the caller
+  (security invoker), and `audit_logs` has column-level grants; on a database whose grants differ, Postgres refuses with its own
+  `permission denied for table ...` (42501). `fromDatabaseError` turns a 42501 without our `FORBIDDEN: ...` text into the generic
+  message, so it looked like a role rule. (Verified on a scratch database: the old function fails that way, the new one does not.)
+- **Fix:** 20270417000100: the viewer functions are `security definer` and apply the same scope as the row-level policies, in the query.
+- **Prevention:** a read function that many roles call should not depend on the caller's table and column grants. When a refusal has no
+  reason text, look for a missing grant first.
+
 ## Process and tooling
 
 ### L-17 The unit suite was not in CI, and CI can be silently off
@@ -274,7 +284,6 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
   style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
 
-
 ### L-34 A permission that only some roles hold can be undone by an older, wider action (verified, `delete_crm_profile_test.sql`)
 
 - **What:** Delete CRM (`20270418000100`) is for the Super Admin and authorised HR only, and it closes the account with the existing status
@@ -284,7 +293,20 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   rule (here a `before update of status` trigger on `profiles` that only the deleting authority passes; sessions without a signed-in person,
   such as the SQL editor, are not blocked). Test the reverse action by a role that may do the forward one elsewhere.
 
-### L-35 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+### L-35 Never write `document.body.style.overflow` yourself: the app already locks the page for any full-screen pop-up (verified, `ui_team_tasks_scroll.test.mjs`)
+
+- **What:** after the Team Tasks details closed, the page behind stayed frozen until a refresh. `watchOverlays()` (`src/lib/overlayScrollLock.ts`, started in `main.tsx`) locks the page for
+  any fixed, high-z-index element that covers 90% of the screen, using the counted lock in `src/lib/scrollLock.ts`. `TaskDetails` also saved and restored `body.style.overflow` by hand.
+  The panel saved `''` and set `hidden`; a frame later the watcher saved `hidden`; on close the panel restored `''` and the watcher then restored `hidden`. This is the same mistake
+  `scrollLock.ts` was written to end, made again by a component that did not use it.
+- **Rule:** a pop-up that needs the page locked calls `lockScroll()` and releases what it returns. Do not read or write `document.body.style.overflow` in a component. A full-screen pop-up is
+  locked by the watcher anyway; calling `lockScroll()` too is harmless because locks are counted.
+- **Test it with the watcher running:** a browser harness that does not call `watchOverlays()` never shows this bug (the earlier Team Tasks tests passed). The harness for the details now
+  starts it, and the test closes the panel every way and with another lock held in either order.
+- **Also:** do not put a callback prop in the dependency list of an effect that locks the page or moves focus (a parent that passes a new function each render re-runs it); keep the latest
+  in a ref. Size full-screen panels with `dvh`, not `vh`.
+
+### L-36 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
 
 - **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
   after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate

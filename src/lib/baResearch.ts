@@ -1,4 +1,5 @@
-import type { BaResearchGoogle, BaResearchJob, BaResearchReport, ResearchCompetitor, ResearchFindingKey, ResearchState } from '../../shared/contracts';
+import type { BaResearchGoogle, BaResearchJob, BaResearchReport, ResearchCompareKey, ResearchCompetitorAdvantage, ResearchFindingKey, ResearchState } from '../../shared/contracts';
+import { clientLacks, clientStateOf, COMPARE_COLUMNS, competitorAdvantages, signalOf } from '../../shared/baCompetitors';
 
 /** Wording of a research state. "Not detected" only ever means "not seen where we looked"; it never says the client has none. */
 export const STATE_TEXT: Record<ResearchState, string> = {
@@ -80,41 +81,50 @@ export function workerOfflineSuspected(job: (Pick<BaResearchJob, 'status' | 'cre
   return job.status === 'IN_PROGRESS' && !!job.startedAt && nowMs - Date.parse(job.startedAt) > 15 * 60_000;
 }
 
-type CompareKey = keyof ResearchCompetitor['signals'];
-export const COMPARE_COLUMNS: { key: CompareKey; label: string }[] = [
-  { key: 'website', label: 'Website' }, { key: 'booking', label: 'Online booking' }, { key: 'whatsapp', label: 'WhatsApp' }, { key: 'chat', label: 'Chatbot / live chat' }, { key: 'mobile', label: 'Mobile friendly' }
-];
+export { COMPARE_COLUMNS };
 export interface ComparisonRow { name: string; isClient: boolean; link: string | null; note: string | null; cells: ResearchState[] }
 
 /** The comparison table: the client first, then each competitor from the stored lookup. Null when no competitors were stored. A column nobody checked is "to confirm", never a gap. */
 export function comparisonTable(report: BaResearchReport | null): { columns: typeof COMPARE_COLUMNS; rows: ComparisonRow[] } | null {
   const c = report?.competitors;
   if (!report || !c || c.state !== 'VERIFIED_PRESENT' || !c.items.length) return null;
-  const own = (k: CompareKey): ResearchState => report.findings.find(f => f.key === k)?.state ?? 'REQUIRES_CONFIRMATION';
   return {
     columns: COMPARE_COLUMNS,
     rows: [
-      { name: 'This client', isClient: true, link: report.findings.find(f => f.key === 'website')?.evidenceUrl ?? null, note: null, cells: COMPARE_COLUMNS.map(x => own(x.key)) },
-      ...c.items.map(i => ({ name: i.relevance === 'adjacent' ? `${i.name} (related business)` : i.name, isClient: false, link: i.website, note: i.note ?? null, cells: COMPARE_COLUMNS.map(x => i.signals[x.key]) }))
+      { name: 'This client', isClient: true, link: report.findings.find(f => f.key === 'website')?.evidenceUrl ?? null, note: null, cells: COMPARE_COLUMNS.map(x => clientStateOf(report, x.key)) },
+      ...c.items.map(i => ({ name: i.relevance === 'adjacent' ? `${i.name} (related business)` : i.name, isClient: false, link: i.website, note: i.note ?? null, cells: COMPARE_COLUMNS.map(x => signalOf(i, x.key)) }))
     ]
   };
 }
 
-const INSIGHT_WORDS: Partial<Record<CompareKey, string>> = { booking: 'online appointment booking', whatsapp: 'a WhatsApp contact', chat: 'a chatbot or live chat' };
+const INSIGHT_WORDS: Partial<Record<ResearchCompareKey, string>> = { booking: 'online appointment booking', whatsapp: 'a WhatsApp contact', chat: 'a chatbot or live chat', ecommerce: 'an online shop or payments' };
 
 /** Plain sentences, each backed by stored checks: where competitors whose website could be read show something that was not detected on the client's pages. */
 export function competitorInsights(report: BaResearchReport | null): string[] {
   const c = report?.competitors;
   if (!report || !c || c.state !== 'VERIFIED_PRESENT') return [];
-  const readable = c.items.filter(i => isCompetitor(i) && i.signals.website === 'VERIFIED_PRESENT');
+  const readable = c.items.filter(i => isCompetitor(i) && i.confidence !== 'UNVERIFIED' && i.signals.website === 'VERIFIED_PRESENT');
   const out: string[] = [];
-  for (const key of Object.keys(INSIGHT_WORDS) as CompareKey[]) {
-    if (report.findings.find(f => f.key === key)?.state !== 'NOT_DETECTED') continue;
-    const checked = readable.filter(i => i.signals[key] === 'VERIFIED_PRESENT' || i.signals[key] === 'NOT_DETECTED');
-    const present = checked.filter(i => i.signals[key] === 'VERIFIED_PRESENT');
+  for (const key of Object.keys(INSIGHT_WORDS) as ResearchCompareKey[]) {
+    if (!clientLacks(report, key)) continue;
+    const checked = readable.filter(i => signalOf(i, key) === 'VERIFIED_PRESENT' || signalOf(i, key) === 'NOT_DETECTED');
+    const present = checked.filter(i => signalOf(i, key) === 'VERIFIED_PRESENT');
     if (present.length) out.push(`${present.length} of ${checked.length} competitors whose website could be checked show ${INSIGHT_WORDS[key]}. It was not detected on this client's pages.`);
   }
   return out;
+}
+
+/**
+ * What competitors have that the client lacks (gap) or may lack (ask), worked out again from the report as shown (pass the trusted report),
+ * so a report saved before this existed gets it too. Service names come from what the report already stored (its advantages and recommendations).
+ */
+export function competitorAdvantagesOf(report: BaResearchReport | null): ResearchCompetitorAdvantage[] {
+  if (!report) return [];
+  const names = new Map<string, string>();
+  for (const a of report.competitors?.advantages ?? []) if (a.serviceCode && a.serviceName) names.set(a.serviceCode, a.serviceName);
+  for (const r of report.recommendations) names.set(r.serviceCode, r.serviceName);
+  for (const s of report.suggestions ?? []) names.set(s.serviceCode, s.serviceName);
+  return competitorAdvantages(report, [...names].map(([code, name]) => ({ code, name })));
 }
 
 /** The checks that could not be reached and are worth trying again: findings that were Unable to verify, a failed competitor lookup, and competitor websites that did not answer.

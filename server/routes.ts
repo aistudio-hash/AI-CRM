@@ -722,6 +722,9 @@ export const routes: RouteDef[] = [
   // post-meeting summaries and the CEO's Meeting Decisions (20270124000200): the static paths come before /meetings/:id
   { method: 'GET', path: '/meetings/summaries', handler: meetings.summaries },
   { method: 'GET', path: '/meetings/summaries/actions', handler: meetings.myActions },
+  // each summary to the Managing Director by WhatsApp: settings and the recent messages (Managing Director only; 20270418000100)
+  { method: 'GET', path: '/meetings/summaries/md-messages', handler: meetings.summaryMdMessages },
+  { method: 'POST', path: '/meetings/summaries/md-messages', handler: meetings.summaryMdMessagesSave, options: S },
   { method: 'POST', path: '/meetings/summary-actions/:id', handler: meetings.summaryActionUpdate, options: S },
   { method: 'GET', path: '/meetings/reports/overview', handler: meetings.reportsOverview },
   { method: 'GET', path: '/meetings/reports/actions', handler: meetings.reportActions },
@@ -1181,6 +1184,9 @@ export const routes: RouteDef[] = [
   { method: 'DELETE', path: '/ba/contacts/:id/research-job', handler: ba.cancelResearch, options: S },
   { method: 'GET', path: '/ba/contacts/:id/research-pitch', handler: ba.researchPitch },
   { method: 'PATCH', path: '/ba/contacts/:id/research-pitch', handler: ba.saveResearchPitch, options: S },
+  { method: 'GET', path: '/ba/contacts/:id/video-prompts', handler: ba.videoPrompts },
+  { method: 'POST', path: '/ba/contacts/:id/video-prompts', handler: ba.saveVideoPrompt, options: S },
+  { method: 'DELETE', path: '/ba/video-prompts/:id', handler: ba.deleteVideoPrompt, options: S },
   { method: 'POST', path: '/ba/contacts/:id/research-pdf', handler: ba.researchPdf, options: S },
   { method: 'GET', path: '/ba/contacts/:id/research-google', handler: ba.researchGoogle },
   { method: 'POST', path: '/ba/contacts/:id/notes', handler: ba.addNote },

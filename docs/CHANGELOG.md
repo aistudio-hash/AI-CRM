@@ -101,6 +101,10 @@ changed, and nothing existing was removed. It is therefore a **minor** release.
 - **The Managing Director's dashboard** shows the "Turn on notifications" banner, worded for meeting updates (#292).
 
 ### Fixed
+* **Team Tasks: the task details scroll, and the page is unlocked when they close.** The details panel locked the page by writing `body.style.overflow` itself while the app's own
+  pop-up watcher (`overlayScrollLock.ts`) locked it too; each remembered the other's `hidden` and put it back, so the page stayed frozen after closing until a refresh. The panel now uses the shared
+  counted lock (`scrollLock.ts`). The panel is also sized with `dvh`, scrolls only in its body (`min-h-0`, `overflow-y-auto`, never sideways, `touch-pan-y`) and no longer re-locks when its parent re-renders.
+  Test: `ui_team_tasks_scroll.test.mjs`. No migration.
 
 * **Add Team Member: "Choose a designation." although CEO was selected.** Choosing the CEO role set the designation to its on-screen label ("CEO")
   instead of the stored value (`Operations Head`, shown as CEO), so the dropdown looked right while the form held a value no option has, and
