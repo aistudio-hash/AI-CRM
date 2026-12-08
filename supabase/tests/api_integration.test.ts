@@ -18222,6 +18222,69 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
 }
 
+// --- Delete CRM Profile: only the Super Admin and authorised HR, through the API too (migration 20270418000100) ---
+{
+  const { rows: [hrTeam] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);
+  const { rows: [wabSales] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'wabastore' and t.name = 'Sales'`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const cdHr = await mkUser('cdHr', 'api.cd.hr@example.com', 'API CD Authorised HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: hrTeam.id });
+  await db.query(`insert into public.hr_intern_managers (profile_id) values ($1) on conflict do nothing`, [cdHr]);
+  const v1 = await mkUser('cdV1', 'api.cd.v1@example.com', 'API CD Victim One', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+  const v2 = await mkUser('cdV2', 'api.cd.v2@example.com', 'API CD Victim Two', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+
+  let r = await api('cdHr', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true && r.json.data.scope === 'ALL', 'delete CRM: the authorised HR member may delete', r);
+  r = await api('sa', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true, 'delete CRM: the Super Admin may delete', r);
+  for (const who of ['dh', 'th', 'a', 'reqoh', 'hrmember']) {
+    r = await api(who, 'GET', '/crm-profiles/delete-access');
+    check(r.status === 403 || (r.status === 200 && r.json.data.allowed === false), `delete CRM: ${who} is told they may not delete`, r);
+    r = await api(who, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Direct API attempt' });
+    check(r.status === 403, `delete CRM: a direct API call by ${who} is refused (403)`, r);
+    r = await api(who, 'GET', '/crm-profiles/deleted');
+    check(r.status === 403, `delete CRM: ${who} cannot list deleted profiles (403)`, r);
+  }
+  r = await api(null, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Visitor attempt' });
+  check(r.status === 401, 'delete CRM: a visitor cannot', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${sa.id}/delete`, { reason: 'Protect the MD' });
+  check(r.status === 403, 'delete CRM: HR cannot delete the Managing Director', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, {});
+  check(r.status === 422, 'delete CRM: the reason is mandatory', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work', extra: 1 });
+  check(r.status === 422, 'delete CRM: unknown fields are refused', r);
+  r = await api('cdHr', 'POST', '/crm-profiles/not-a-uuid/delete', { reason: 'Resigned from work' });
+  check(r.status === 422 || r.status === 400, 'delete CRM: a malformed id is refused', r);
+  const { rows: [still] } = await db.query(`select status from public.profiles where id = $1`, [v1]);
+  check(still.status === 'ACTIVE', 'delete CRM: every refusal left the account active', still);
+
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status !== 403, 'delete CRM: the employee works normally before the deletion', r);
+  r = await api('cdHr', 'GET', `/crm-profiles/${v1}/delete-preview`);
+  check(r.status === 200 && r.json.data.name === 'API CD Victim One' && r.json.data.status === 'ACTIVE' && typeof r.json.data.employeeId === 'string', 'delete CRM: the popup data', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED' && r.json.data.deletedAt, 'delete CRM: the authorised HR member deletes the profile', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 409, 'delete CRM: a second request is a conflict, nothing more happens', r);
+  // the same, unexpired token no longer opens anything
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status === 403 && r.json.error.code === 'ACCOUNT_INACTIVE', 'delete CRM: the deleted employee\'s existing session is refused', r);
+  r = await api('cdV1', 'GET', '/me');
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: only their own status can still be read (to show the signed-out message)', r);
+
+  r = await api('sa', 'POST', `/crm-profiles/${v2}/delete`, { reason: 'Contract ended' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: the Super Admin deletes a profile', r);
+  r = await api('sa', 'GET', '/crm-profiles/deleted?q=API%20CD%20Victim');
+  check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows.some((x: any) => x.id === v1 && x.deletedBy === 'API CD Authorised HR' && x.reason === 'Resigned from work'),
+    'delete CRM: Deleted CRM Profiles shows who deleted, and why', r);
+  r = await api('cdHr', 'GET', '/crm-profiles/deleted?pageSize=500');
+  check(r.status === 422, 'delete CRM: the page size is limited', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

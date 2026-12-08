@@ -85,6 +85,8 @@ try {
     'the request carries only the task, the message and the deadline (the employee is the task\'s assignee, read by the database)', rq);
   await page.evaluate(() => window.mountTask('t1'));
   await page.getByTestId('task-work-updates').waitFor();
+  // the task's history loads after the panel is there: wait for it (a check made at once failed on a slow CI machine), then check
+  await page.getByText('Work update requested').first().waitFor({ timeout: 10000 });
   check(await page.getByRole('button', { name: 'Request update' }).count() === 0, 'no second request is offered while one is waiting');
   check(await page.getByText('Work update requested').first().isVisible(), 'the request is in the task\'s timeline');
 
