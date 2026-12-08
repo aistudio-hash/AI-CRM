@@ -61,7 +61,7 @@ export const VisitTrackingPanel: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
           <p className="text-slate-700" data-testid="tracking-disclosure">
             Share your location while this visit is in progress so your Team Lead, your Sales Department Head, the Sales CEO of your
             department and HR can see where you are for this work visit. It is shared only while this page is open and the visit is in progress, and
-            stops when you tap Stop or record the outcome. Your phone sends a position at regular intervals (every 10 minutes unless the company has set another), and your visit timeline is drawn from them. A browser cannot share it while it is closed or the phone is locked.
+            stops when you tap Stop or record the outcome. Your phone sends a position at regular intervals (every 5 minutes), and your visit timeline is drawn from them. A browser cannot share it while it is closed or the phone is locked.
           </p>
           {serverActive && (
             <p className="text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2.5 py-1.5" role="status">

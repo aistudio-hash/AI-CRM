@@ -195,14 +195,14 @@ Design: `docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md`.
 
 The location sharing above now draws a **timeline** of the visit, and the phone sends positions at a set **interval** instead of on every move.
 
-**Ping interval.** `field_visit_tracking_settings.ping_interval_seconds` (60 to 1800, default **600** = every 10 minutes). Every tracking answer
+**Ping interval.** `field_visit_tracking_settings.ping_interval_seconds` (60 to 1800, default **300** = every 5 minutes). Every tracking answer
 (`start`, `points`, the board, the trail) carries it as `pingIntervalSeconds`. The phone then sends the first position when sharing starts, one
 position per interval after that, and the last position it knows when the employee taps Stop. To change it, in the SQL editor:
-`update public.field_visit_tracking_settings set ping_interval_seconds = 900;` (15 minutes). There is no screen for it yet. A database that has not
+`update public.field_visit_tracking_settings set ping_interval_seconds = 600;` (10 minutes). There is no screen for it yet. A database that has not
 had the migration sends no interval, and the phone keeps the older rule (a move of about 25 m, or once a minute).
 
 **Live / Stale / Offline** allow for the interval: Live is a position within 2 minutes or 1.5 intervals (whichever is longer), Stale up to 10 minutes
-or 3 intervals, Offline after that. With the default 10 minute interval: Live up to 15 minutes, Stale up to 30.
+or 3 intervals, Offline after that. With the default 5 minute interval: Live up to 7.5 minutes, Stale up to 15.
 
 **Timeline** (`src/services/fieldVisitTimeline.ts`, shown by `RouteTimeline` in My Field Visits and in Active Field Visits). Built in the browser
 from the positions the trail already returns (the latest 500; 2,000 are kept per visit), with no new data and no new permission:

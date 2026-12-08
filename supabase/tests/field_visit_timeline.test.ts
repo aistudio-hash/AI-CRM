@@ -25,6 +25,10 @@ check(freshness({ ...base, lastLocation: ago(9) }, now) === 'STALE', 'without an
 check(freshness({ ...base, lastLocation: ago(9), pingIntervalSeconds: 600 }, now) === 'LIVE', 'with a 10 minute interval, 9 minutes old is still Live');
 check(freshness({ ...base, lastLocation: ago(16), pingIntervalSeconds: 600 }, now) === 'STALE', 'with a 10 minute interval, 16 minutes old is Stale');
 check(freshness({ ...base, lastLocation: ago(31), pingIntervalSeconds: 600 }, now) === 'OFFLINE', 'with a 10 minute interval, 31 minutes old is Offline');
+check(freshness({ ...base, lastLocation: ago(7), pingIntervalSeconds: 300 }, now) === 'LIVE', 'with the default 5 minute interval, 7 minutes old is still Live');
+check(freshness({ ...base, lastLocation: ago(8), pingIntervalSeconds: 300 }, now) === 'STALE', 'with a 5 minute interval, 8 minutes old is Stale');
+check(freshness({ ...base, lastLocation: ago(16), pingIntervalSeconds: 300 }, now) === 'OFFLINE', 'with a 5 minute interval, 16 minutes old is Offline');
+check(!shouldSend(p(18.52, 73.85, 0), p(18.53, 73.85, 4), 300_000) && shouldSend(p(18.52, 73.85, 0), p(18.52, 73.85, 5), 300_000), 'with a 5 minute interval, a position is sent after 5 minutes and not before');
 check(freshness({ ...base, lastLocation: ago(1), pingIntervalSeconds: 600, issue: 'TIMEOUT', issueAt: min(59.5) }, now) === 'STALE', 'a reported GPS problem still makes it Stale');
 
 // ---- the timeline

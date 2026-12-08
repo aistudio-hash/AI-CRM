@@ -158,12 +158,12 @@ select test.check((select (purge_field_visit_tracking() ->> 'locationsRemoved'):
 reset role;
 select test.check((select count(*) = 4 from lead_visit_locations where visit_id = (select v from fvt where k = 'visit')), 'recent ones stay');
 \echo '   how often the phone sends a position is a setting (migration 20270418000100)'
-select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '600', 'every tracking answer carries the ping interval, 10 minutes by default');
-update public.field_visit_tracking_settings set ping_interval_seconds = 900;
-select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '900', 'a changed setting (15 minutes) is what the phone is told');
+select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '300', 'every tracking answer carries the ping interval, 5 minutes by default');
+update public.field_visit_tracking_settings set ping_interval_seconds = 600;
+select test.check((select private.lead_visit_tracking_json(v) ->> 'pingIntervalSeconds' from lead_visits v where v.id = (select v from fvt where k = 'visit')) = '600', 'a changed setting (10 minutes) is what the phone is told');
 select test.must_fail($$update public.field_visit_tracking_settings set ping_interval_seconds = 30$$, 'an interval under 1 minute is refused', 'ping_interval_check');
 select test.must_fail($$update public.field_visit_tracking_settings set ping_interval_seconds = 5000$$, 'an interval over 30 minutes is refused', 'ping_interval_check');
-update public.field_visit_tracking_settings set ping_interval_seconds = 600;
+update public.field_visit_tracking_settings set ping_interval_seconds = 300;
 set role authenticated;
 
 \echo '   a field visit lead goes to the Sales Department Head, who gives it to a Telecaller'
