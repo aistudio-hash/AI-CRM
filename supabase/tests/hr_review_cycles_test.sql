@@ -13,6 +13,9 @@ reset role;
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
 
 create or replace function test.as_id(p uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, false)
@@ -128,7 +131,8 @@ select test.must_fail($$select hr_review_save(test.cyc('rv_emp'), 'CEO', '{"rati
 select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'the CEO does not confirm either', 'FORBIDDEN');
 select test.login('rv_hrtm');
 select test.must_fail($$select hr_review_reassign(test.cyc('rv_emp'), 'DH', test.id('dh_wbx'), 'add one')$$, 'HR cannot assign a Department Head reviewer to a confirmation', 'approved by HR only');
-select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'an HR Assistant (not a decider) cannot confirm', 'FORBIDDEN');
+-- an HR Assistant (a Team Member of the HR department, 'Team Member' on screen) confirms since 20270420000100 (proved below); the final decisions stay with the HR heads
+select test.check((hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Assistant sees the Confirm button');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"CONFIRM","reason":"Ready to confirm now"}')$$, 'nor record the decision', 'FORBIDDEN');
 select test.login('hr_head');
 select test.check((hr_review_detail(test.cyc('rv_emp')) ->> 'overall') = 'AWAITING_HR_DECISION', 'a started confirmation waits for HR alone');
@@ -193,6 +197,60 @@ select test.check((hr_review_confirm(test.cyc('rv_gap')) ->> 'duplicate')::boole
   'still Confirmed, and pressing again does nothing');
 select test.must_fail($$select hr_review_confirm(gen_random_uuid())$$, 'an unknown record is not found', 'not found');
 reset role;
+
+\echo '   HR team members confirm too (20270420000100); a Recruiter, a Team Lead and everybody else still cannot'
+do $$
+begin
+  if not exists (select 1 from test.users where name = 'rv_recr') then
+    perform test.create_auth_user('rv_recr', 'rv.recr@amuwa.com', '{"full_name":"RV HR Recruiter"}', jsonb_build_object('provisioned_by', test.id('hr_head'),
+      'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', (select t.id from teams t where t.department_id = test.dept('hr') order by t.created_at limit 1)));
+  end if;
+end $$;
+update profiles set status = 'ACTIVE', hr_sub_role = 'HR_RECRUITER' where id = test.id('rv_recr');
+-- rv_jan's confirmation date is made 12 days past (test only): an Overdue employee for the HR Assistant to confirm
+update hr_probation_cycles set probation_end = private.hr_today() - 12, original_end = private.hr_today() - 12 where id = test.cyc('rv_jan');
+set role authenticated;
+select test.login('rv_hrtm');
+select test.check((hr_reviews_list() ->> 'canConfirm')::boolean
+              and (select count(*) = 1 from jsonb_array_elements(hr_reviews_list('{"window":"OVERDUE"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text),
+  'the HR Assistant sees the Confirm button and the overdue employee');
+create temp table rv_hrtm_conf as select hr_review_confirm(test.cyc('rv_jan'), 'Confirmed by the HR Assistant') as j;
+grant all on rv_hrtm_conf to authenticated;
+select test.check((select j ->> 'status' = 'CONFIRMING' and j ->> 'overall' = 'CONFIRMING' and j -> 'hr' ->> 'status' = 'CONFIRMED' and (j ->> 'confirmedDaysLate')::int = 12
+                          and j -> 'confirmedBy' ->> 'id' = test.id('rv_hrtm')::text and j ->> 'confirmedAt' is not null and j ->> 'duplicate' is null from rv_hrtm_conf),
+  'the HR Assistant confirms an Overdue employee: Confirmed, by whom and when, 12 days late');
+select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list('{"window":"OVERDUE"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text)
+              and (select count(*) = 1 from jsonb_array_elements(hr_reviews_list('{"window":"CONFIRMED"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text),
+  'they leave the Overdue list and are listed as Confirmed');
+select test.check((hr_review_confirm(test.cyc('rv_jan')) ->> 'duplicate')::boolean, 'a second press by the HR Assistant changes nothing');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_jan'))$$, 'nor does the old Confirm start it twice', 'already in progress');
+select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"HOLD","reason":"Waiting for the project result","nextReviewDate":"2099-01-01"}')$$,
+  'the final decisions (hold, extend, not confirm) stay with the HR heads', 'FORBIDDEN');
+reset role;
+select test.check((select status = 'CONFIRMING' and approved_by = test.id('rv_hrtm') and approved_at is not null and decided_by = test.id('rv_hrtm') and decision = 'CONFIRM'
+                     from hr_probation_cycles where id = test.cyc('rv_jan')),
+  'saved in the database: the HR Assistant is recorded as the approver, with the time');
+select test.check((select count(*) = 1 from hr_email_events where kind = 'CONFIRMATION_EMPLOYEE' and cycle_id = test.cyc('rv_jan')), 'one confirmation e-mail is queued (not two)');
+select test.check((select count(*) = 1 from audit_logs where action = 'EMPLOYEE_CONFIRMED_BY_HR' and entity_id = test.cyc('rv_jan') and actor_id = test.id('rv_hrtm')),
+  'the confirmation is audited once, with the HR Assistant as the actor');
+-- never oneself, whoever the signed-in person is (the rule, on a copy of a cycle that belongs to the HR Assistant)
+select test.as_id(test.id('rv_hrtm'));
+select test.check(private.rv_can_confirm(c) and not private.rv_can_confirm(jsonb_populate_record(null::public.hr_probation_cycles, to_jsonb(c) || jsonb_build_object('profile_id', test.id('rv_hrtm')))),
+  'an HR Assistant confirms other people, never themselves') from hr_probation_cycles c where c.id = test.cyc('rv_emp');
+select test.check(not private.rv_can_confirm(jsonb_populate_record(null::public.hr_probation_cycles, to_jsonb(c) || jsonb_build_object('cycle_type', 'INTERNSHIP'))),
+  'and an internship is not confirmed here') from hr_probation_cycles c where c.id = test.cyc('rv_emp');
+set role authenticated;
+select test.login('rv_recr');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Recruiter does not get the Confirm button');
+select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'an HR Recruiter cannot confirm', 'not found|forbidden');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_emp'))$$, 'nor through the old Confirm', 'forbidden');
+select test.login('th_wbx');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'a Team Lead does not get the Confirm button');
+select test.login('tm_a');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'nor an ordinary Team Member');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_emp'))$$, 'who also cannot confirm through the old Confirm', 'forbidden');
+reset role;
+select test.check((select status = 'PENDING' from hr_probation_cycles where id = test.cyc('rv_emp')), 'none of the refused attempts changed the employee');
 
 \echo '   extension without management reports, then the decision path'
 insert into hr_email_events (event_key, kind, cycle_id, recipient_email, recipient_name, event_date, send_after, status)
