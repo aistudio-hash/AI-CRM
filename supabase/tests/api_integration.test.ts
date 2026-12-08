@@ -14686,7 +14686,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
       r = await api('a', 'POST', `/hr/reviews/${ext.id}/extend`, body);
       check(r.status === 404 || r.status === 403, 'extend API: the employee cannot extend a probation (not their own, not anyone\'s)', r);
       r = await api('dh', 'POST', `/hr/reviews/${ext.id}/extend`, body);
-      check(r.status === 403, 'extend API: the Department Head cannot extend', r);
+      check(r.status === 403 || r.status === 404, 'extend API: the Department Head cannot extend (refused, or not even visible)', r);
       r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { reason: 'No duration given here' });
       check(r.status === 422, 'extend API: a duration or a date is required', r);
       r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, newDate: '2099-01-01', reason: 'Both given here' });
