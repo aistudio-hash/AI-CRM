@@ -5896,6 +5896,8 @@ export interface VisitTrackingState {
   issueAt: string | null;
   lastLocation: TrackedPosition | null;
   points: number;
+  /** How often the phone sends a position, in seconds (setting; absent on a database without migration 20270421000100). */
+  pingIntervalSeconds?: number;
   /** Only in answers to a batch of positions: how many were stored (the rest were too close in time, or outside the visit). */
   saved?: number;
 }
