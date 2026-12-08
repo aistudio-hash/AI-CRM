@@ -9613,6 +9613,9 @@ export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
   leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+  /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
+  temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 
@@ -10006,3 +10009,128 @@ export interface MeetingSummaryMdSettings {
   recent: MeetingSummaryMdMessage[];
 }
 
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100)
+// ---------------------------------------------------------------------------
+export type AvailabilityKind = 'AVAILABLE' | 'BLOCKED' | 'BREAK' | 'MEETING';
+export interface BaAvailabilityBlock {
+  id: string;
+  kind: AvailabilityKind;
+  recurring: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  weekday: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+export interface BaAvailability {
+  baId: string;
+  name: string;
+  timezone: string;
+  editable: boolean;
+  from: string;
+  to: string;
+  defaultHours: boolean;
+  weekly: { weekday: number; start: string; end: string }[];
+  blocks: BaAvailabilityBlock[];
+  demos: { id: string; startsAt: string; endsAt: string; status: string; title: string; client: string; contactId: string }[];
+  meetings: { id: string; startsAt: string; endsAt: string; title: string }[];
+  leave: { start: string; end: string }[];
+  holidays: string[];
+  demoMinutes: number[];
+}
+export interface DemoAllocation {
+  demoId: string;
+  recorded: boolean;
+  at?: string;
+  bookedFrom?: 'TELECALLER' | 'SALES_EXECUTIVE' | 'BUSINESS_ASSOCIATE' | 'OTHER';
+  bookedBy?: string | null;
+  businessAssociate: string | null;
+  reason: string;
+  candidateCount?: number;
+  candidates?: { baId: string; name: string; free: boolean; chosen: boolean; languageRank: number; categoryDemos: number; weekLoad: number; upcoming: number }[] | null;
+}
+export type DemoLifecycle = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'FOLLOW_UP_REQUIRED' | 'CONVERTED' | 'NOT_INTERESTED' | 'RESCHEDULED' | 'CANCELLED' | 'CUSTOMER_DID_NOT_ATTEND';
+export interface LeadOrigin { kind: 'TELECALLER' | 'FIELD_VISIT' | 'OTHER'; label: string; by: { id: string; name: string } | null }
+export interface BaDemoBoardItem {
+  id: string;
+  contactId: string;
+  leadId: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'SCHEDULED' | 'RESCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  lifecycle: DemoLifecycle;
+  demoStatus: string | null;
+  mode: 'ONLINE' | 'IN_PERSON';
+  location: string | null;
+  language: string | null;
+  service: string | null;
+  meetingLink: string | null;
+  rescheduleCount: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  feedback: string | null;
+  client: { name: string; company: string | null; phone: string | null; category: string | null; temperature: 'HOT' | 'WARM' | 'COLD' | null; callStatus: string | null;
+            nextFollowUpAt: string | null; stage: string; language: string | null };
+  requirements: string | null;
+  origin: LeadOrigin;
+  fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
+  crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
+  allocationReason: string | null;
+}
+export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
+export interface BaDemoBoard {
+  filter: BaDemoBoardFilter;
+  page: number;
+  pageSize: number;
+  total: number;
+  cards: { total: number; today: number; upcoming: number; completed: number; pending: number; rescheduled: number; cancelled: number; converted: number;
+           telecaller: number; fieldVisit: number; hot: number; warm: number; cold: number };
+  items: BaDemoBoardItem[];
+}
+export interface CrocCall { at: string; type: string | null; connected: boolean | null; seconds: number | null; by: string; byMe: boolean }
+export interface BaContactCrocodial {
+  linked: boolean;
+  externalLeadId?: number;
+  externalStatus?: string | null;
+  lastSyncAt?: string | null;
+  calls?: { total: number; connected: number; missed: number; talkSeconds: number; lastCallAt: string | null };
+  callHistory?: CrocCall[];
+  remarks?: { at: string; text: string; by: string }[];
+  followups?: { scheduledAt: string | null; done: boolean | null; note: string | null }[];
+}
+export interface BaAssignedCalls {
+  from: string;
+  to: string;
+  linkedClients: number;
+  totals: { total: number; connected: number; missed: number; talkSeconds: number; mine: number; others: number };
+  followupsDue: number;
+  demos: { scheduled: number; completed: number; pending: number };
+  total: number;
+  page: number;
+  pageSize: number;
+  items: (CrocCall & { contactId: string; client: string })[];
+}
+export interface LeadDemoStatus {
+  leadId: string;
+  temperature: 'HOT' | 'WARM' | 'COLD' | null;
+  demoStatus: string | null;
+  stage?: string;
+  businessAssociate: { id: string; name: string } | null;
+  demo: (PipelineDemo & { lifecycle: DemoLifecycle; allocationReason: string | null }) | null;
+}
+export interface LeadDuplicate {
+  duplicate: boolean;
+  leadId?: string | null;
+  name?: string;
+  company?: string | null;
+  canOpen?: boolean;
+  stage?: string;
+  source?: string | null;
+  owner?: string | null;
+  hasBusinessAssociate?: boolean;
+}

@@ -1161,6 +1161,18 @@ export const businessAssociateController = {
 
 /** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
 export const demoPipelineController = {
+  // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
+  allocation: (async ctx => ok(await svc(ctx).demoPipeline.allocation(ctx.params.id))) as Handler,
+  leadDemo: (async ctx => ok(await svc(ctx).demoPipeline.leadDemo(ctx.params.id))) as Handler,
+  availability: (async ctx => ok(await svc(ctx).demoPipeline.availability(ctx.req.query))) as Handler,
+  saveWeeklyHours: (async ctx => ok(await svc(ctx).demoPipeline.saveWeeklyHours(ctx.req.body))) as Handler,
+  addBlock: (async ctx => ok(await svc(ctx).demoPipeline.addBlock(ctx.req.body), 201)) as Handler,
+  updateBlock: (async ctx => ok(await svc(ctx).demoPipeline.updateBlock(ctx.params.id, ctx.req.body))) as Handler,
+  deleteBlock: (async ctx => ok(await svc(ctx).demoPipeline.deleteBlock(ctx.params.id))) as Handler,
+  board: (async ctx => ok(await svc(ctx).demoPipeline.board(ctx.req.query))) as Handler,
+  contactCrocodial: (async ctx => ok(await svc(ctx).demoPipeline.contactCrocodial(ctx.params.id))) as Handler,
+  assignedCalls: (async ctx => ok(await svc(ctx).demoPipeline.assignedCalls(ctx.req.query))) as Handler,
+  duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
   context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,

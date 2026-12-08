@@ -297,3 +297,12 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Also:** do not put a callback prop in the dependency list of an effect that locks the page or moves focus (a parent that passes a new function each render re-runs it); keep the latest
   in a ref. Size full-screen panels with `dvh`, not `vh`.
 
+### L-35 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+
+- **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
+  after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate
+  query returned only that person, and "the Department Head sees every candidate" failed: the record said one candidate where there were three.
+- **Rule:** whatever explains a decision (candidates, ranks, "why") is computed in the same transaction **before** the rows the decision
+  writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
+- **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
+  new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
