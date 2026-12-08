@@ -2,6 +2,7 @@ import type {
   CeoOfficeStatus, CeoPresence, CeoPresenceExit, ClientMeetingResult, MeetingMail, CeoRequestList, GoogleCalendarStatus, Meeting, MeetingBookingLink, MeetingBusyBlock, MeetingDetail, MeetingDirectoryEntry, MeetingSettings,
   MeetingReportActionList, MeetingReportList, MeetingReportsOverview, MeetingSummaryList, MeetingSummaryView, MyMeetingAction
 } from '../../shared/contracts.js';
+import type { MeetingSummaryMdSettings } from '../../shared/contracts.js';
 import {
   calendarMeetingCancelSchema, ceoArrivalSchema, ceoRequestsQuerySchema, meetingAvailabilitySchema, meetingBookingLinkSchema, meetingBusySchema, meetingCompleteSchema, meetingCreateSchema,
   clientMeetingListQuerySchema, clientMeetingSchema, meetingMailIdSchema, meetingDecisionSchema, meetingDelegatesSchema, meetingDirectoryQuerySchema, meetingDirectoryGroupQuerySchema, meetingListQuerySchema, meetingPresenceEnterSchema, meetingPresenceQuerySchema, meetingRoomLinkSchema, meetingProposalAnswerSchema,
@@ -10,6 +11,8 @@ import {
   meetingSummaryClarifySchema, meetingSummaryDraftSchema, meetingSummaryFlagSchema, meetingSummaryListQuerySchema, meetingSummaryOwnerSchema,
   meetingSummaryReplySchema, meetingSummarySubmitSchema
 } from '../../shared/validation.js';
+import { meetingSummaryMdSettingsSchema } from '../../shared/validation.js';
+import { mdSummaryMessagesQuietly } from '../meetings/mdSummaryMessages.js';
 import type { Actor } from '../auth/authenticate.js';
 import { assertSuperAdmin } from '../authz/policies.js';
 import { automationSettings } from '../automations/config.js';
@@ -143,9 +146,20 @@ export class MeetingService {
     return this.repo.saveSummary(parse(uuidSchema, id), i.summary, false, i.version, null);
   }
   /** Submit (or amend) the summary: the meeting is completed in the same database transaction. */
-  submitSummary(id: string, body: unknown): Promise<MeetingSummaryView> {
+  async submitSummary(id: string, body: unknown): Promise<MeetingSummaryView> {
     const i = parse(meetingSummarySubmitSchema, body);
-    return this.repo.saveSummary(parse(uuidSchema, id), i.summary, true, i.version, i.changeNote ?? null);
+    const view = await this.repo.saveSummary(parse(uuidSchema, id), i.summary, true, i.version, i.changeNote ?? null);
+    // the Managing Director's WhatsApp of this summary goes out now (best effort; the 5-minute run retries)
+    await mdSummaryMessagesQuietly();
+    return view;
+  }
+  mdMessageSettings(actor: Actor): Promise<MeetingSummaryMdSettings> {
+    assertSuperAdmin(actor);
+    return this.repo.mdMessageSettings();
+  }
+  setMdMessageSettings(actor: Actor, body: unknown): Promise<MeetingSummaryMdSettings> {
+    assertSuperAdmin(actor);
+    return this.repo.setMdMessageSettings(parse(meetingSummaryMdSettingsSchema, body));
   }
   clarifySummary(actor: Actor, id: string, body: unknown): Promise<MeetingSummaryView> {
     assertSuperAdmin(actor);

@@ -36,6 +36,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<PipelineDemo | null>(null);
+  // why this Business Associate was chosen (migration 20270419000100); absent before it is run, so a failure just hides the line
+  const [why, setWhy] = useState<string | null>(null);
   const key = useRef(newKey());
   const lock = useRef(false);
   const zones = useMemo(timeZones, []);
@@ -65,6 +67,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
       const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined });
       setBooked(d);
       onBooked?.(d);
+      demoPipelineApi.allocation(d.id).then(a => setWhy(a.recorded ? a.reason : null), () => undefined);
     } catch (err) {
       // the time was just taken: say so, show fresh times, and a new booking gets a new key
       key.current = newKey();
@@ -80,6 +83,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
           <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
             Booked: {booked.clientLocalStart} (client time) with {booked.businessAssociate?.name}.{booked.interpreter ? ' You join the demo as interpreter.' : ''}
           </p>
+          {why && <p className="text-xs text-slate-600" data-testid="demo-allocation-reason">{why}</p>}
           <p className="text-sm text-slate-600">The Business Associate is told now; the client gets the invitation by e-mail when the lead has an address.</p>
           <div className="flex justify-end"><button type="button" className={tcBtn.primary} onClick={onClose}>Done</button></div>
         </div>

@@ -38,6 +38,9 @@ const SubscriptionsPage = lazyPage(() => import('./SubscriptionsPage'), 'Subscri
 const DemoSetupPage = lazyPage(() => import('../demo-pipeline/DemoSetupPage'), 'DemoSetupPage');
 const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
 const CrocodialWorkspacePage = lazyPage(() => import('./CrocodialWorkspacePage'), 'CrocodialWorkspacePage');
+const MyAvailabilityPage = lazyPage(() => import('./MyAvailabilityPage'), 'MyAvailabilityPage');
+const DemoBoardPage = lazyPage(() => import('./DemoBoardPage'), 'DemoBoardPage');
+const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsPanel'), 'AssignedClientsCallsPanel');
 
 /** The pages other pages' buttons open (kept from before the redesign; old ids resolve through the menu's aliases). */
 export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
@@ -206,6 +209,9 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'subscriptions' && <SubscriptionsPage key={key} />}
           {page === 'demo-languages' && <DemoSetupPage key={key} />}
           {(page === 'crocodial-calls' || page === 'crocodial-leads') && <CrocodialWorkspacePage tab={page === 'crocodial-calls' ? 'calls' : 'leads'} />}
+          {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
+          {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
+          {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
           {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
           {page === 'work-reports' && <ReportsRoute />}
