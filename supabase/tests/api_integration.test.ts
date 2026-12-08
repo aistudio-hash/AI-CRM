@@ -6926,7 +6926,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(JSON.stringify(after) === JSON.stringify(before), 'business associate API: a quotation creates no invoice and no payment', { before, after });
 
   // ---- demos
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   const demo = { title: 'Product demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.example.com/abc', internalNotes: 'Show the QR menu' };
   r = await api('ba1', 'POST', '/ba/demos', { contactId, ...demo, endsAt: at(2, 9) });
   check(r.status === 422, 'business associate API: an end before the start is refused', r);
@@ -15137,6 +15138,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.id === won[0].json.data.id && r.json.data.repeated, 'demo pipeline API: a double tap books once', r);
   r = await api(winner, 'GET', '/demo-pipeline/mine?page=1&pageSize=10');
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === won[0].json.data.id, 'demo pipeline API: the telecaller\'s bookings', r);
+  // Appointo V1 (20270422000100): nobody speaks Tamil, so the booker must confirm that they interpret; then they are the interpreter
+  const loser = won[0] === b1 ? 'dpTc2' : 'dpTc1';
+  const loserLead = won[0] === b1 ? l2 : l1;
+  r = await api(loser, 'GET', `/demo-pipeline/leads/${loserLead}/slots?serviceCode=${svc}&language=ta&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'demo pipeline API: free times for a language nobody speaks', r);
+  const taSlot = r.json.data.slots[r.json.data.slots.length - 1];
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0003' });
+  check(r.status === 422 && /interpret/.test(r.json.error.message), 'demo pipeline API (Appointo): without the interpreter confirmation the booking is refused', r);
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0004', interpreterConfirmed: true });
+  check(r.status === 201 && r.json.data.interpreter !== null, 'demo pipeline API (Appointo): with it the booker is the interpreter', r);
   const m = (await db.query(`select count(*)::int n from public.meetings where source_type = 'ba_demo' and source_id = $1 and host_id = $2`, [won[0].json.data.id, baHi])).rows[0].n;
   check(m === 1, 'demo pipeline API: the demo is on the BA\'s calendar');
   r = await api('dpTc1', 'PATCH', `/demo-pipeline/leads/${l1}/locale`, { language: 'hi', country: 'GB', timezone: 'Europe/London' });
@@ -15529,7 +15540,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_REQUIRED', 'sync API: Demo Management shows it with Demo Required', r);
   r = await api('sba', 'GET', '/ba/metrics');
   check(r.status === 200 && r.json.data.totalAssignedLeads === 1 && r.json.data.hotLeads === 1 && r.json.data.pendingDemos === 1 && r.json.data.upcomingDemos === 0, 'sync API: BA cards count it as a pending demo', r);
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   r = await api('sba', 'POST', '/ba/demos', { contactId: syncContact, title: 'Sync demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.google.com/abc-defg-hij' });
   check(r.status === 201, 'sync API: the Business Associate schedules the demo', r);
   const syncDemo = r.json.data.id as string;
@@ -16321,6 +16333,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(item && item.hasPhoto === true && item.location === 'UNAVAILABLE' && item.status === 'PENDING', 'quick lead API: it is in Leads I added', r);
   r = await api('tca', 'GET', '/field-visits/my-added-leads');
   check(r.status === 200 && !(r.json.data.items as any[]).some(x => x.leadId === leadId), "quick lead API: not in somebody else's list", r);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=DEMO');
+  check(r.status === 200 && (r.json.data.items as any[]).every(x => x.demo), 'quick lead API (Appointo): My appointments lists only the leads with a demo', r);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=NOPE');
   check(r.status === 422, 'quick lead API: the status filter is checked', r);
   r = await api('ba1', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);

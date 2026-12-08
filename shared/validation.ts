@@ -4544,7 +4544,9 @@ export const demoSlotsQuerySchema = z
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
   idempotencyKey: z.string().min(8).max(100),
-  note: optionalText(1000)
+  note: optionalText(1000),
+  // Appointo V1: the booker confirms they interpret when no Business Associate speaks the client's language (never assumed)
+  interpreterConfirmed: z.boolean().optional()
 }).strict();
 export const demoPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(10) }).strict();
 export const staffLocaleSchema = z
@@ -5275,7 +5277,8 @@ export const fieldLeadQuickSchema = z
 export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
 export const fieldLeadMyAddedQuerySchema = z
   .object({
-    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    // DEMO (Appointo V1, migration 20270422000100): only the leads that have a demo, for the Sales Executive's My appointments
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL', 'DEMO']).default('ALL'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })

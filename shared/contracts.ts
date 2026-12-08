@@ -8715,6 +8715,8 @@ export interface SyncedDemo {
   rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
   /** set for a demo booked through the demo pipeline */
   service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+  /** Appointo V1 (20270422000100, optional): the Business Associate who presents it, who may differ from the client's Business Associate. */
+  presenter?: { id: string; name: string } | null;
 }
 export interface BaAssignedLead {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
@@ -9669,7 +9671,9 @@ export interface FieldLeadMyAddedItem {
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
   /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
   temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
-  demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string;
+    /** Appointo V1 (20270422000100, optional): who presents it and its meeting link while it is upcoming. */
+    presenter?: string | null; meetingLink?: string | null } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 

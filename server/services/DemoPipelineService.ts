@@ -21,7 +21,8 @@ const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode
 export class DemoPipelineService {
   constructor(
     private readonly repo: DemoPipelineRepository,
-    private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to),
+    // a connected calendar that cannot be read counts as busy: the demo is never booked on unverified time (Appointo V1)
+    private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to, undefined, { onError: 'busy' }),
     private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 })
   ) {}
 
@@ -63,7 +64,7 @@ export class DemoPipelineService {
     return r;
   }
 
-  /** Google busy times of the candidate BAs over the window (a failing calendar is simply left out). */
+  /** Google busy times of the candidate BAs over the window (a connected calendar that fails is busy for the whole window; see googleBusy). */
   private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
     const ids = await this.repo.candidates(lead, service, language);
     if (!ids.length) return {};
@@ -88,7 +89,8 @@ export class DemoPipelineService {
     const b = parse(demoBookSchema, body);
     const start = new Date(b.startsAt);
     const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4));
-    return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null });
+    return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null,
+      interpreterConfirmed: b.interpreterConfirmed === true });
   }
 
   mine(query: unknown) {
