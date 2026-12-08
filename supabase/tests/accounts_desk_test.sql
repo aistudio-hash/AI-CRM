@@ -9,6 +9,9 @@
 
 begin;
 reset role;
+-- an earlier suite (finance_notifications_test.sql) re-applies 20261209000400, which puts back the older shared finance functions:
+-- re-apply the latest definitions inside this transaction (ENGINEERING_LEARNINGS L-30)
+\i supabase/migrations/20270421000100_accounts_desk_round2.sql
 -- ids used below (read as the owner)
 select test.dept('wabastore') as wab, test.dept('wabatalk') as wbt, test.dept('accounts') as accd \gset
 select invoice_id as inv_open, total_gst as inv_open_gst, customer_id as inv_cust from generated_invoices
@@ -79,8 +82,9 @@ end $$;
 select test.login('acc_m');
 create temp table desk_before as select accounts_finance_summary() as shared, accounts_desk_finance_summary() as desk, accounts_desk_department_income() as dept;
 grant all on desk_before to authenticated;
-select test.check((select (desk ->> 'income')::numeric = (shared ->> 'income')::numeric + (desk ->> 'manualIncome')::numeric from desk_before),
-  'the desk total is the shared verified income plus manual income');
+-- since 20270421000100 the shared figures carry the manual income themselves: the desk, other accountants and the Super Admin read one total
+select test.check((select desk = shared and (shared ->> 'income')::numeric = (shared ->> 'verifiedIncome')::numeric + (shared ->> 'manualIncome')::numeric from desk_before),
+  'the desk total is the shared total: verified income plus manual income');
 
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, -5, 'Cash', null, null)$$, 'a negative amount is refused', 'VALIDATION_ERROR');
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, 0, 'Cash', null, null)$$, 'a zero amount is refused', 'VALIDATION_ERROR');
@@ -105,7 +109,8 @@ select test.must_fail(format($$select accounts_manual_income_add(gen_random_uuid
 
 select test.check((select (accounts_desk_finance_summary() ->> 'income')::numeric = (desk ->> 'income')::numeric + 1750.50 from desk_before), 'the manual income is added to the desk''s total income');
 select test.check((select (accounts_desk_finance_summary() ->> 'net')::numeric = (desk ->> 'net')::numeric + 1750.50 from desk_before), 'and to its net');
-select test.check((select accounts_finance_summary() = shared from desk_before), 'the shared Accounts summary (other users, Super Admin) is unchanged');
+select test.check((select (accounts_finance_summary() ->> 'income')::numeric = (shared ->> 'income')::numeric + 1750.50 and accounts_finance_summary() = accounts_desk_finance_summary() from desk_before),
+  'the shared Accounts summary (other accountants, Super Admin) includes the manual income too, counted once');
 select test.check((select (r ->> 'manualIncome')::numeric = 1000 and (r ->> 'income')::numeric = (r ->> 'verifiedIncome')::numeric + 1000
                      from jsonb_array_elements(accounts_desk_department_income() -> 'rows') r where r ->> 'departmentId' = test.dept('wabastore')::text),
   'Wabastore''s department income includes its manual income');
@@ -244,10 +249,11 @@ select test.must_fail($$select accounts_desk_department_income()$$, 'a revoked a
 reset role;
 \set chk `sed -e 's/<manasi login e-mail>/acc.m@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
 create temp view desk_chk as :chk;
-select test.check((select count(*) = 6 and count(*) filter (where result = 'OK') = 3 from desk_chk)
-                  and (select result = '24' from desk_chk where check_item like '%functions%')
+select test.check((select count(*) = 7 and count(*) filter (where result = 'OK') = 3 from desk_chk)
+                  and (select result = '24' from desk_chk where check_item like 'migration 20270323000100: functions%')
+                  and (select result = '2 / 9' from desk_chk where check_item like 'migration 20270421000100%')
                   and (select result like 'NO - run the insert%' from desk_chk where check_item = 'Manasi is on the desk list'),
-  'the production check: migration complete, 24 functions, an active Accounts profile, not on the list after the revoke');
+  'the production check: migration complete, 24 functions, round 2 complete, an active Accounts profile, not on the list after the revoke');
 insert into accounts_desk_members (profile_id) values (test.id('acc_m'));
 select test.check((select count(*) filter (where result = 'OK') = 4 from desk_chk), 'and OK once she is on the list');
 

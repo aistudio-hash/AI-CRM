@@ -900,6 +900,7 @@ export const accountsDeskController = {
   addExpense: (async ctx => ok(await svc(ctx).accountsDesk.addExpense(ctx.req.body), 201)) as Handler,
   updateExpense: (async ctx => (await svc(ctx).accountsDesk.updateExpense(ctx.params.id, ctx.req.body), ok(null))) as Handler,
   setExpenseSide: (async ctx => (await svc(ctx).accountsDesk.setExpenseSide(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  gstInvoices: (async ctx => ok(await svc(ctx).accountsDesk.gstInvoices(ctx.req.query))) as Handler,
   gstList: (async ctx => ok(await svc(ctx).accountsDesk.gstList(ctx.req.query))) as Handler,
   gstHistory: (async ctx => ok(await svc(ctx).accountsDesk.gstHistory(ctx.params.id))) as Handler,
   recordGstPayment: (async ctx => ok(await svc(ctx).accountsDesk.recordGstPayment(ctx.params.id, ctx.req.body), 201)) as Handler,

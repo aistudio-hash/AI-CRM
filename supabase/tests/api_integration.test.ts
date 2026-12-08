@@ -15616,7 +15616,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
         check(r.status === 403, `desk API: ${who} is refused ${path}`, r);
       }
     }
-    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 10, source: 'Cash', requestId: rid() });
+    const mi = { clientName: 'API desk client', paymentMethod: 'UPI' };
+    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 10, ...mi, requestId: rid() });
     check(r.status === 403, 'desk API: the Accounts head cannot add manual income', r);
 
     r = await api('accm', 'GET', '/accounts/desk/finance-email');
@@ -15624,23 +15625,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
     const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     const shared = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
-    check(before.income === shared.income + before.manualIncome, 'desk API: the desk total is the shared income plus manual income', { before, shared });
+    check(before.income === shared.income && shared.manualIncome === before.manualIncome, 'desk API: the desk and the shared summary are one set of figures, manual income included (20270421000100)', { before, shared });
     const req = rid();
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
-    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore', 'desk API: manual income for a department', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 422, 'desk API: Wabastore (Sales and Support) needs the side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore' && r.json.data.division === 'SALES' && r.json.data.clientName === 'API desk client'
+      && r.json.data.paymentMethod === 'BANK_TRANSFER', 'desk API: manual income for a department with its side, client and method', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
     check(r.status === 201 && r.json.data.replayed === true, 'desk API: a retry returns the same entry', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 201 && r.json.data.isOther === true, 'desk API: manual income under Other', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: Other needs its name', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: -1, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', division: 'SALES', date: today, amount: 300, ...mi, requestId: rid() });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 50, paymentMethod: 'UPI', requestId: rid() });
+    check(r.status === 422, 'desk API: the client name is required', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: -1, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: a negative amount is refused', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 5, source: 'UPI', reference: 'api-desk-1', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 5, ...mi, reference: 'api-desk-1', requestId: rid() });
     check(r.status === 409, 'desk API: the same reference twice is a conflict', r);
     const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     check(Math.round((after.income - before.income) * 100) === 150050, 'desk API: total income grows by the manual income', { before, after });
-    check((await api('accm', 'GET', '/accounts/finance/summary')).json.data.income === shared.income, 'desk API: the shared summary other users read is unchanged');
+    const sharedAfter = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
+    check(Math.round((sharedAfter.income - shared.income) * 100) === 150050 && sharedAfter.income === after.income && Math.round((sharedAfter.otherIncome - (shared.otherIncome ?? 0)) * 100) === 30000,
+      'desk API: the shared summary every Accounts screen reads grows by the same amount, once (Other included)', { shared, sharedAfter });
+    r = await api('accm', 'GET', '/accounts/finance/departments');
+    const fd = r.json.data;
+    check(r.status === 200 && fd[fd.length - 1].isOther === true && fd[fd.length - 1].departmentId === null && fd.find((x: any) => x.departmentId === wabId).manualSales >= 1200.5,
+      'desk API: the shared department boxes end with Other and count the Sales manual income', fd);
     r = await api('accm', 'GET', '/accounts/desk/department-income');
     const rows = r.json.data.rows;
     check(r.status === 200 && rows[rows.length - 1].isOther === true && rows[rows.length - 1].income === 300 && rows.find((x: any) => x.departmentId === wabId).manualIncome >= 1200.5,
@@ -15676,6 +15690,21 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200, 'desk API: the side of an expense can be changed', r);
     r = await api('accdh', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SALES' });
     check(r.status === 403, 'desk API: but not by another accountant', r);
+    // Other expenses (20270421000100)
+    const e3 = rid(); expenseReqs.push(e3);
+    const otherExp = { date: today, description: 'Desk API other 75', category: 'Bank', amount: 75, status: 'PAID', allocations: [], requestId: e3 };
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: null, other: true });
+    check(r.status === 201, 'desk API: an expense booked to Other', r);
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: 'SALES', other: true });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'GET', '/accounts/desk/expenses?other=true&pageSize=100');
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.description === 'Desk API other 75' && x.isOther) && r.json.data.items.every((x: any) => x.isOther), 'desk API: the Other filter lists only Other', r);
+    r = await api('accm', 'GET', '/accounts/desk/expense-categories');
+    check(r.status === 200 && r.json.data.other.total >= 75, 'desk API: Other has its own expense total', r.json.data.other);
+    r = await api('accm', 'GET', '/accounts/finance/expenses?search=Desk%20API%20other%2075');
+    check(r.status === 200 && r.json.data.items[0]?.isOther === true, 'desk API: the shared expense list labels it Other', r);
+    r = await api('accdh', 'POST', '/accounts/desk/expenses', { expense: { ...otherExp, requestId: rid() }, division: null, other: true });
+    check(r.status === 403, 'desk API: another accountant cannot book to Other', r);
 
     // GST
     r = await api('accm', 'GET', '/accounts/desk/gst?pageSize=100');
@@ -15691,6 +15720,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     }
     r = await api('accm', 'GET', '/accounts/desk/gst?status=MAYBE');
     check(r.status === 422, 'desk API: an unknown GST status is refused', r);
+    // the GST dashboard (20270421000100)
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?pageSize=100');
+    const g = r.json.data;
+    check(r.status === 200 && g.counts.ALL === g.counts.PAID + g.counts.PARTIAL + g.counts.UNPAID && g.total === g.counts.ALL
+      && Math.round((g.summary.paid + g.summary.unpaid) * 100) === Math.round(g.summary.invoiced * 100), 'desk API: the GST dashboard counts and cards add up', g.summary);
+    for (const st of ['PAID', 'PARTIAL', 'UNPAID']) {
+      r = await api('accm', 'GET', `/accounts/desk/gst-invoices?status=${st}&pageSize=100`);
+      check(r.status === 200 && r.json.data.items.every((x: any) => x.status === st) && r.json.data.total === g.counts[st], `desk API: the GST dashboard ${st} filter`, r);
+    }
+    r = await api('accm', 'GET', `/accounts/desk/gst-invoices?departmentId=${wabId}&pageSize=100`);
+    check(r.status === 200 && r.json.data.items.every((x: any) => x.departmentId === wabId), 'desk API: the GST dashboard department filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'desk API: a reversed date range is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?status=PENDING');
+    check(r.status === 422, 'desk API: the GST dashboard takes Paid, Partial or Unpaid', r);
+    for (const who of ['accdh', 'a', 'sa']) {
+      r = await api(who, 'GET', '/accounts/desk/gst-invoices');
+      check(r.status === 403, `desk API: ${who} is refused the GST dashboard`, r);
+    }
 
     // customers
     r = await api('accm', 'GET', '/accounts/desk/customers?pageSize=5');
@@ -15699,6 +15747,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
       const c = r.json.data.items[0];
       const h = await api('accm', 'GET', `/accounts/desk/customers/${c.customerId}/history`);
       check(h.status === 200 && h.json.data.customer.customerId === c.customerId, 'desk API: View History is fetched by the customer id', h);
+      const hs = h.json.data.summary;
+      check(hs && Array.isArray(h.json.data.transactions) && hs.invoiceCount === h.json.data.invoices.filter((i: any) => !i.cancelled).length
+        && Math.round(hs.invoiced * 100) === Math.round(h.json.data.invoices.filter((i: any) => !i.cancelled).reduce((a: number, i: any) => a + i.amount, 0) * 100),
+        'desk API: View History has its summary and transactions, the invoiced total from its invoices', hs);
     }
     r = await api('accm', 'GET', `/accounts/desk/customers/${crypto.randomUUID()}/history`);
     check(r.status === 404, 'desk API: an unknown customer is not found', r);

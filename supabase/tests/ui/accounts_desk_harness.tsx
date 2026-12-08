@@ -9,6 +9,8 @@ import { FinanceEmailCard } from '../../../src/components/accounts/desk/FinanceE
 import { DeskExpenseSides } from '../../../src/components/accounts/desk/DeskExpenseSides';
 import { GstTracker } from '../../../src/components/accounts/desk/GstTracker';
 import { DeskCustomers } from '../../../src/components/accounts/desk/DeskCustomers';
+import { GstDashboard } from '../../../src/components/accounts/desk/GstDashboard';
+import { AccountsDepartmentIncome } from '../../../src/components/accounts/finance/AccountsDepartmentIncome';
 import './withAppFeedback';
 
 const mount = (el: React.ReactNode) => createRoot(document.getElementById('root')!).render(<div className="p-3 max-w-6xl">{el}</div>);
@@ -19,5 +21,8 @@ w.mountDeptIncome = () => mount(<DeskDepartmentIncome />);
 w.mountMails = () => mount(<FinanceMails extra={<FinanceEmailCard />} />);
 w.mountMailsPlain = () => mount(<FinanceMails />);
 w.mountExpenses = () => mount(<AccountsExpenses desk extra={<DeskExpenseSides />} />);
-w.mountGst = () => mount(<GstTracker />);
+w.mountGst = () => mount(<GstDashboard />);
+w.mountGstTracker = () => mount(<GstTracker />);
+w.mountDeptCards = () => mount(<AccountsDepartmentIncome desk />);
+w.mountDeptCardsPlain = () => mount(<AccountsDepartmentIncome />);
 w.mountCustomers = () => mount(<DeskCustomers />);

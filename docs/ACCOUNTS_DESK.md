@@ -45,10 +45,8 @@ at most 2 decimals, date today or earlier, source, optional description and tran
 payment or as an invoice number / invoice payment reference is refused (`CONFLICT`): that money is already income, so it cannot be counted
 twice. A wrong entry is voided with a reason, never deleted. "Consulting" and " consulting " are the same Other name.
 
-**Totals**: the desk reads the shared Accounts figures (`accounts_finance_summary`, `_by_department`, `_trend`) and adds the active manual
-income on top (`accounts_desk_finance_summary`, `accounts_desk_finance_trend`, `accounts_desk_department_income`). The shared functions are
-**not** changed, so other accountants and the Super Admin Overview keep exactly the figures they had (verified customer payments only); the
-Super Admin Overview / Accounts Department consistency check still holds.
+**Totals** (changed in round 2, below): until `20270421000100` the desk added the manual income on top of the shared figures, which stayed
+verified payments only. Since round 2 the shared figures themselves include it, and the desk functions return them unchanged.
 
 **Expense sides** (`department_expenses.division`: `SALES`, `SUPPORT` or NULL = not set): the side applies to the expense's department
 allocations. A department's Sales + Support + not-set parts add up to its total; the company total still counts every expense once.
@@ -92,7 +90,10 @@ the existing e-mail settings (`EMAIL_FROM`, `EMAIL_FROM_CLIENT`, `EMAIL_REPLY_TO
 
 ## Known limits
 
-* The Super Admin Overview and other accountants' totals do not include manual income (by design: their dashboards were not to change).
+* (Before `20270421000100` only.) The Super Admin Overview and other accountants' totals did not include manual income. Since round 2 they do.
+* Other is not a department: it has no employees, no Sales / Support sides, no business detail and no department dashboard.
+* Finance e-mails are only *sent* by the CRM; there is no inbound finance mailbox. Whether they are really delivered depends on the deployment's
+  `AUTOMATION_MODE` (the default `dry_run` lists them as "Dry run - not sent") and, for the twice-daily batch, `SCHEDULED_ENABLED`.
 * An expense split across several departments has one side for all of them.
 * GST paid on a payment-confirmed invoice comes from the invoice payment; a GST payment cannot be recorded on top of it.
 
@@ -106,3 +107,65 @@ The new screens are part of every deployment of `main`. If they do not appear on
 2. Fix what it reports: run the migration (safe to run again; if the SQL editor times out, run it again), and / or add her to
    `accounts_desk_members` (Rollout, step 2). Run the check again until every line says OK.
 3. She reloads the CRM. No redeploy or cache purge is needed: the dashboard asks `GET /accounts/desk/me` each time it opens.
+
+## Round 2 (migration `20270421000100_accounts_desk_round2.sql`)
+
+### What changes
+
+| Section | Change |
+| --- | --- |
+| Department Income cards | Each card shows Earnings, Expenses and Net; on the desk each card (Other included) has **Manually Add Income**, which opens the form with that department chosen. The Other card has no Sales / Support business detail. |
+| Add Income Manually | Fields: Department (or Other with its name), **Sales or Support** (a department with one side takes it; one with both must choose; Other has none), **Client name**, Amount, Payment date, **Payment method** (UPI, bank transfer, cash, card, cheque, other), Transaction reference, Description. The list shows "Department – Side", the client and the method. |
+| Expenses | *Add expense* has **Booked to**: "Wabastore – Sales", "Wabastore – Support", "Wabatalk – Support", ... built from each department's sides, then **Other**, or company-wide / split across departments as before. "Expenses by department, Sales and Support" has an Other row with its total and an Other filter. The shared expense list labels an Other expense "Other". |
+| Account Overview | The income note counts verified payments and manual income separately; a line shows Other's income, expenses and net. |
+| **GST** (sidebar entry) | Cards: taxable amount, GST (with CGST / SGST / IGST), invoice amount, paid, unpaid. Tabs All / Paid / Unpaid / Partially Paid with counts; filters department, invoice date from / to, client (name, business, invoice number or GSTIN). Table: invoice number, client, department, date, GSTIN, taxable, CGST, SGST, IGST, total GST, total, payment status (Paid green, Partially Paid orange, Unpaid red, with the amount paid and due), **View Invoice** (the paid PDF when fully paid, else the issued one). The earlier GST payment tracker stays as a second tab of the page. |
+| **Finance Email** (sidebar entry) | The finance e-mails have their own sidebar entry, so it opens the finance e-mails, not Finance's first tab (Income). |
+| Customers – View History | Summary cards (total purchases, invoiced, paid, outstanding); purchases with paid and outstanding; invoices with department, GST split, amount paid, outstanding, payment status (Paid / Partially Paid / Unpaid) and View Invoice; the **transaction history** (every payment, verified, awaiting verification, refunded). |
+| Super Admin → Departments → Accounts, Super Admin company overview | The same figures as Accounts: manual income included, the Other box last. |
+
+### One set of figures
+
+* `private.manual_income_active(from, to)` is the only reader of active manual income. `accounts_finance_summary`, `accounts_finance_by_department`
+  (each department + a final **Other** row with `departmentId: null`, `isOther: true`), `accounts_finance_trend`, `dashboard_overview_departments`
+  and `dashboard_company_overview` all add it once. The desk's `accounts_desk_finance_summary` / `_trend` / `_department_income` now return the
+  shared figures unchanged, so the desk, the other accountants and the Super Admin read the same numbers.
+* `dashboard_company_overview` keeps its old body as `private.dashboard_company_overview_base()` (renamed on the first run) and adds the
+  manual income on top, so nothing it already returned changes meaning.
+* Other income is the manual income booked to Other; Other expenses are the expenses with `department_expenses.is_other` and no department
+  allocation (`private.other_expenses`). An expense is either in a department or in Other, never both, so the company total counts it once.
+* Manual income refuses (`CONFLICT`) an identical entry without a reference (same department or Other name, side, client, date and amount)
+  as well as the duplicate references refused before.
+
+### GST and payment status
+
+`private.desk_invoice_rows(customer)` works out every invoice's amount paid in one pass with the same rule as `private.invoice_payment_summary`
+(customer ledger: the customer's verified payments pay invoices in issue order; add-on ledger: the add-on's payments; invoice ledger: its
+`invoice_payments`; an add-on / invoice-ledger invoice whose lifecycle is PAID is fully paid). The round-2 test compares it with
+`invoice_payment_summary` for every invoice. The taxable amount, CGST, SGST, IGST and totals are read from `generated_invoices` as stored when
+the invoice was issued; nothing is recalculated and no rate is hard-coded. There is no second invoice table: a payment recorded or confirmed
+anywhere in Accounts changes the status the next time the page is read.
+
+### Finance e-mail delivery
+
+Finance e-mails are queued by database triggers (`finance_mail_events`) and sent by the request hook and the cron. The hook ran after payments
+and invoices but **not** after a desk expense was saved, so expense e-mails waited for the twice-daily batch; round 2 sends the queue after a
+desk expense is added or changed too. Delivery still depends on `AUTOMATION_MODE` (`dry_run` by default) and `SCHEDULED_ENABLED`, which are
+deployment settings this change does not touch.
+
+### API (round 2)
+
+| Method | Path |
+| --- | --- |
+| POST | `/accounts/desk/manual-income` now takes `division`, `clientName` (required), `paymentMethod` (required); `source` is optional |
+| POST / PATCH | `/accounts/desk/expenses` (`{ expense, division, other }`), `/accounts/desk/expenses/:id` |
+| GET | `/accounts/desk/expenses?other=true` |
+| GET | `/accounts/desk/gst-invoices?status=PAID|PARTIAL|UNPAID&departmentId&from&to&search&page&pageSize` |
+| GET | `/accounts/desk/customers/:id/history` now has `summary` and `transactions` |
+
+### Rollout
+
+1. Run `supabase/migrations/20270421000100_accounts_desk_round2.sql` in the Supabase SQL editor (safe to run twice). It needs
+   `20270323000100_accounts_desk.sql` first.
+2. Before it runs, the deployed code keeps working: the screens read the old functions (no Other row, no history summary); manual income is
+   saved with the earlier function (the client name as its source, the side and method in its description); booking an expense to Other and
+   the GST dashboard tab answer "This feature needs a database update" (the GST payment tracker tab works).

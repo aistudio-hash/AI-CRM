@@ -9,7 +9,7 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
-import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
+import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
@@ -586,7 +586,7 @@ export const accountsDeskApi = {
   voidManualIncome: (id: string, reason: string) => api.post<null>(`/accounts/desk/manual-income/${id}/void`, { reason }),
   financeEmail: () => api.get<FinanceEmailAddresses>('/accounts/desk/finance-email'),
   expenseCategories: () => api.get<DeskExpenseCategories>('/accounts/desk/expense-categories'),
-  expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; search?: string; page?: number; pageSize?: number } = {}) =>
+  expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; other?: boolean; search?: string; page?: number; pageSize?: number } = {}) =>
     api.get<DeskExpensesPage>('/accounts/desk/expenses', { ...q }),
   addExpense: (body: DeskExpenseBody) => api.post<{ id: string }>('/accounts/desk/expenses', body),
   updateExpense: (id: string, body: DeskExpenseBody) => api.patch<null>(`/accounts/desk/expenses/${id}`, body),
@@ -594,6 +594,9 @@ export const accountsDeskApi = {
   gst: (q: { status?: GstStatus; search?: string; from?: string; to?: string; customerId?: string; page?: number; pageSize?: number } = {}) =>
     api.get<GstListPage>('/accounts/desk/gst', { ...q }),
   gstHistory: (invoiceId: string) => api.get<GstHistory>(`/accounts/desk/gst/${invoiceId}`),
+  /** the GST dashboard (20270421000100): every invoice, its tax and its payment status from the payment records */
+  gstInvoices: (q: { status?: InvoicePayStatus; search?: string; departmentId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<GstDashboardPage>('/accounts/desk/gst-invoices', { ...q }),
   recordGstPayment: (invoiceId: string, body: GstPaymentInput) => api.post<{ id: string; replayed: boolean }>(`/accounts/desk/gst/${invoiceId}/payments`, body),
   voidGstPayment: (id: string, reason: string) => api.post<null>(`/accounts/desk/gst-payments/${id}/void`, { reason }),
   customers: (q: { search?: string; filter?: 'WITH_PURCHASES' | 'NO_PURCHASES'; page?: number; pageSize?: number } = {}) =>

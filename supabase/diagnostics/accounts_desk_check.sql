@@ -1,6 +1,7 @@
 -- Accounts desk check.  READ-ONLY: one SELECT, changes nothing. Paste the whole file into the Supabase SQL editor and press Run.
 -- Says whether migration 20270323000100_accounts_desk.sql has run and whether the authorised accountant (Manasi) can see the desk sections
--- (docs/ACCOUNTS_DESK.md). Every line should say OK; the functions line should say 24. Works before and after the migration.
+-- (docs/ACCOUNTS_DESK.md). Every line should say OK; the functions line should say 24 and the round-2 line 2 / 9 once
+-- 20270421000100_accounts_desk_round2.sql has run. Works before and after the migrations.
 with me as (select lower('<manasi login e-mail>') as email)
 select 'migration 20270323000100: tables' as check_item,
        case when (select count(*) from pg_tables where schemaname = 'public'
@@ -21,6 +22,16 @@ select 'migration 20270323000100: functions (expect 24)',
                  'accounts_gst_record_payment', 'accounts_gst_void_payment', 'accounts_desk_customers', 'accounts_desk_customer_history'))
             or (n.nspname = 'private' and p.proname in ('is_accounts_desk', 'require_accounts_desk', 'desk_gst_invoices',
                  'desk_customer_orders', 'desk_department_sides')))
+union all
+select 'migration 20270421000100 (round 2): columns and functions (expect 2 / 9)',
+       (select count(*)::text from information_schema.columns where table_schema = 'public'
+         and ((table_name = 'department_expenses' and column_name = 'is_other') or (table_name = 'manual_income_entries' and column_name = 'client_name')))
+       || ' / ' ||
+       (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where (n.nspname = 'public' and p.proname in ('accounts_manual_income_record', 'accounts_gst_invoices', 'accounts_desk_record_expense',
+                 'accounts_desk_edit_expense'))
+            or (n.nspname = 'private' and p.proname in ('manual_income_active', 'other_expenses', 'desk_invoice_rows', 'desk_set_expense_other',
+                 'dashboard_company_overview_base')))
 union all
 select 'Manasi''s profile', coalesce((select 'found: ' || p.full_name || ', status ' || p.status || ', department ' || coalesce(d.slug, 'none')
                                       from public.profiles p left join public.departments d on d.id = p.department_id, me

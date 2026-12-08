@@ -4636,9 +4636,14 @@ export const manualIncomeSchema = z
     /** a revenue department id, or "OTHER" (then `otherName` is required) */
     department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
     otherName: optionalText(80),
+    /** Sales or Support, for a department that has both (20270421000100); Other has none */
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    clientName: trimmed(200).min(2, 'Enter the client name.'),
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment method.' }) }),
     date: pastIsoDate,
     amount: money2,
-    source: trimmed(80).min(2, 'Enter the income source.'),
+    /** kept for older screens; the client name is stored as the source when it is missing */
+    source: trimmed(80).min(2, 'Enter the income source.').optional(),
     description: optionalText(500),
     reference: optionalText(120),
     requestId: uuidSchema
@@ -4647,6 +4652,9 @@ export const manualIncomeSchema = z
   .superRefine((v, ctx) => {
     if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
       ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the department or income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
     }
   });
 export type ManualIncomeInput = z.infer<typeof manualIncomeSchema>;
@@ -4663,11 +4671,25 @@ export const manualIncomeQuerySchema = z.object({
 export const voidReasonSchema = z.object({ reason: trimmed(500).min(3, 'Give the reason (at least 3 characters).') }).strict();
 export const EXPENSE_SIDES = ['SALES', 'SUPPORT'] as const;
 export const deskExpenseSideSchema = z.object({ division: z.enum(EXPENSE_SIDES).nullable() }).strict();
-export const deskExpenseBodySchema = z.object({ expense: expenseSchema, division: z.enum(EXPENSE_SIDES).nullable() }).strict();
+export const deskExpenseBodySchema = z
+  .object({
+    expense: expenseSchema,
+    division: z.enum(EXPENSE_SIDES).nullable(),
+    /** booked to Other (20270421000100): no department, no side */
+    other: z.boolean().optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.other && (v.division || v.expense.departmentId || (v.expense.allocations?.length ?? 0) > 0)) {
+      ctx.addIssue({ code: 'custom', path: ['other'], message: 'An expense for Other has no department and no Sales or Support side.' });
+    }
+  });
 export type DeskExpenseBody = z.infer<typeof deskExpenseBodySchema>;
 export const deskExpensesQuerySchema = z.object({
   departmentId: uuidSchema.optional(),
   division: z.enum(['SALES', 'SUPPORT', 'UNSET']).optional(),
+  /** only the expenses booked to Other */
+  other: booleanParam.optional(),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
@@ -4686,6 +4708,19 @@ export const gstPaymentSchema = z
   .object({ amount: money2, paidOn: pastIsoDate, reference: optionalText(120), note: optionalText(500), requestId: uuidSchema })
   .strict();
 export type GstPaymentInput = z.infer<typeof gstPaymentSchema>;
+// (20270421000100) the GST dashboard: every invoice with its payment status from the payment records
+export const GST_INVOICE_STATUSES = ['PAID', 'PARTIAL', 'UNPAID'] as const;
+export const gstInvoicesQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
 export const deskCustomersQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   filter: z.enum(['WITH_PURCHASES', 'NO_PURCHASES']).optional(),

@@ -7,6 +7,7 @@ import type {
   DeskFinanceSummary,
   DeskFinanceTrend,
   FinanceEmailAddresses,
+  GstDashboardPage,
   GstHistory,
   GstListPage,
   ManualIncomeEntry,
@@ -18,6 +19,7 @@ import {
   deskExpenseSideSchema,
   deskExpensesQuerySchema,
   financeSummaryQuerySchema,
+  gstInvoicesQuerySchema,
   gstListQuerySchema,
   gstPaymentSchema,
   manualIncomeQuerySchema,
@@ -103,6 +105,10 @@ export class AccountsDeskService {
 
   async updateExpense(id: string, body: unknown): Promise<void> {
     await this.repo.updateExpense(parse(uuidSchema, id), parse(deskExpenseBodySchema, body));
+  }
+
+  gstInvoices(query: unknown): Promise<GstDashboardPage> {
+    return this.repo.gstInvoices(parse(gstInvoicesQuerySchema, query ?? {}));
   }
 
   gstList(query: unknown): Promise<GstListPage> {

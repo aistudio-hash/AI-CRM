@@ -29,6 +29,8 @@ for (const desk of [true, false]) {
   check(pay.id === 'payments' && pay.badge === 3 + 2 + 1 + 4 && pay.tabs.find(t => t.page === 'recharges')?.badge === 4 && pay.tabs.find(t => t.page === 'confirmations')?.badge === 3,
     'Payments counts what waits, on each tab and in total', pay);
   check(workspaceOfPage(m, 'payouts')?.id === 'finance' && workspaceOfPage(m, 'payouts')?.tabs.find(t => t.page === 'payouts')?.badge === 5, 'payout requests waiting are counted under Finance');
+  check(workspaceOfPage(m, 'finance-mails')?.id === 'finance-email' && workspaceOfPage(m, 'finance-mails')?.tabs.length === 1, 'Finance Email is its own sidebar entry that opens the finance e-mails');
+  check(desk ? workspaceOfPage(m, 'gst')?.id === 'gst' && workspaceOfPage(m, 'gst')?.tabs.length === 1 : workspaceOfPage(m, 'gst') === undefined, desk ? 'GST is its own sidebar entry for the desk' : 'no GST entry without the desk');
   check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');
 }
 console.log(`=== ${passed} ACCOUNTS MENU CHECKS PASSED ===`);

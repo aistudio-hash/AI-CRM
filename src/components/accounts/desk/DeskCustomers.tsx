@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, Eye, Search } from 'lucide-react';
 import type { DeskCustomerHistory, DeskCustomersPage } from '../../../../shared/contracts';
 import { accountsDeskApi } from '../../../lib/api/endpoints';
 import { Badge } from '../../payments/PaymentBits';
 import { Empty, ErrorBanner, inputClass, Loading, PageHeader, Pager } from '../../support-member/SupportParts';
 import { fmtDay, money } from '../finance/FinanceBits';
 import { userMessage } from '../../../lib/feedback/errors';
+import { toast } from '../../feedback/AppFeedback';
+import { openGeneratedPdf } from '../../invoices/GeneratedInvoicePanel';
 import { GST_STATUS } from './GstTracker';
 import { secondaryBtn, useDebounced } from './deskShared';
 
@@ -17,11 +19,35 @@ const ORDER_PAY: Record<DeskCustomerHistory['orders'][number]['paymentStatus'], 
   AWAITING_VERIFICATION: { label: 'Awaiting verification', tone: 'blue' },
   UNPAID: { label: 'Not paid', tone: 'red' }
 };
-const INV_PAY: Record<DeskCustomerHistory['invoices'][number]['paymentStatus'], { label: string; tone: 'green' | 'slate' | 'amber' }> = {
+const INV_PAY: Record<DeskCustomerHistory['invoices'][number]['paymentStatus'], { label: string; tone: 'green' | 'slate' | 'amber' | 'orange' | 'red' }> = {
   PAID: { label: 'Paid', tone: 'green' },
+  PARTIAL: { label: 'Partially Paid', tone: 'orange' },
+  UNPAID: { label: 'Unpaid', tone: 'red' },
   ISSUED: { label: 'Issued, payment not confirmed', tone: 'amber' },
   CANCELLED: { label: 'Cancelled', tone: 'slate' }
 };
+const TX_TYPE: Record<string, string> = { INITIAL_SALE: 'First purchase', ADDON: 'Add-on', RENEWAL: 'Renewal', SUBSCRIPTION: 'Monthly plan', UNCLASSIFIED: 'Payment' };
+const TX_STATUS: Record<string, { label: string; tone: 'green' | 'amber' | 'slate' | 'red' }> = {
+  COLLECTED: { label: 'Received', tone: 'green' },
+  PENDING: { label: 'Awaiting verification', tone: 'amber' },
+  REFUNDED: { label: 'Refunded / reversed', tone: 'slate' },
+  REJECTED: { label: 'Rejected', tone: 'red' }
+};
+
+/** The invoice's PDF: the paid copy once it is fully paid (the issued one if that is not ready), else the issued one. */
+async function viewInvoice(invoiceId: string, paid: boolean): Promise<void> {
+  try {
+    await openGeneratedPdf(invoiceId, paid ? 'PAID' : 'UNPAID', 'view');
+  } catch (e) {
+    if (!paid) return void toast.error(userMessage(e));
+    try {
+      await openGeneratedPdf(invoiceId, 'UNPAID', 'view');
+    } catch (e2) {
+      toast.error(userMessage(e2));
+    }
+  }
+}
+
 const SERVICE_STATUS: Record<string, string> = { LIVE: 'Live', SETTING_UP: 'Setting up', PAUSED: 'Paused', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 
 /** One customer's purchases, invoices and services, fetched by the customer's id (never by name). */
@@ -57,6 +83,22 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
               title={data.customer.name}
               subtitle={[data.customer.company, data.customer.customerCode, data.customer.phone, data.customer.email].filter(Boolean).join(' · ')}
             />
+            {data.summary && data.hasHistory && (
+              <section className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Customer totals" data-testid="history-summary">
+                {[
+                  { label: 'Total purchases', value: String(data.summary.purchases), note: `${money(data.summary.billed)} billed` },
+                  { label: 'Total invoiced', value: money(data.summary.invoiced), note: `${data.summary.invoiceCount} invoice${data.summary.invoiceCount === 1 ? '' : 's'}` },
+                  { label: 'Total paid', value: money(data.summary.paid), note: 'Verified payments', tone: 'text-emerald-700' },
+                  { label: 'Total outstanding', value: money(data.summary.outstanding), note: 'Billed less paid', tone: data.summary.outstanding > 0 ? 'text-rose-700' : 'text-slate-900' }
+                ].map(c => (
+                  <div key={c.label} className="bg-white rounded-2xl border border-slate-200/80 p-4">
+                    <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{c.label}</div>
+                    <div className={`mt-1 text-lg font-extrabold font-mono ${c.tone ?? 'text-slate-900'}`}>{c.value}</div>
+                    <div className="text-[11px] text-slate-500">{c.note}</div>
+                  </div>
+                ))}
+              </section>
+            )}
             {!data.hasHistory ? (
               <Empty title="No previous purchase history available for this customer." />
             ) : (
@@ -66,14 +108,15 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                   {data.orders.length === 0 ? (
                     <p className="px-5 py-4 text-sm text-slate-500">No orders recorded; see the invoices below.</p>
                   ) : (
-                    <table className="w-full text-sm min-w-[44rem] mt-2">
+                    <table className="w-full text-sm min-w-[50rem] mt-2">
                       <thead className="bg-slate-50/70 text-[11px] text-slate-500">
                         <tr>
                           <th scope="col" className="text-left font-medium px-5 py-2">Date</th>
                           <th scope="col" className="text-left font-medium px-3 py-2">Purchase</th>
                           <th scope="col" className="text-left font-medium px-3 py-2">Department</th>
                           <th scope="col" className="text-right font-medium px-3 py-2">Amount</th>
-                          <th scope="col" className="text-right font-medium px-3 py-2">Collected</th>
+                          <th scope="col" className="text-right font-medium px-3 py-2">Paid</th>
+                          <th scope="col" className="text-right font-medium px-3 py-2">Outstanding</th>
                           <th scope="col" className="text-left font-medium px-5 py-2">Payment</th>
                         </tr>
                       </thead>
@@ -88,6 +131,7 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                             <td className="px-3 py-2.5 text-xs text-slate-700">{o.department ?? '-'}</td>
                             <td className="px-3 py-2.5 text-right">{money(o.billed)}</td>
                             <td className="px-3 py-2.5 text-right">{money(o.collected)}</td>
+                            <td className="px-3 py-2.5 text-right">{money(o.outstanding ?? Math.max(o.billed - o.collected, 0))}</td>
                             <td className="px-5 py-2.5">
                               <Badge tone={ORDER_PAY[o.paymentStatus].tone}>{ORDER_PAY[o.paymentStatus].label}</Badge>
                             </td>
@@ -102,15 +146,19 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                   {data.invoices.length === 0 ? (
                     <p className="px-5 py-4 text-sm text-slate-500">No invoice has been issued to this customer.</p>
                   ) : (
-                    <table className="w-full text-sm min-w-[52rem] mt-2">
+                    <table className="w-full text-sm min-w-[68rem] mt-2">
                       <thead className="bg-slate-50/70 text-[11px] text-slate-500">
                         <tr>
                           <th scope="col" className="text-left font-medium px-5 py-2">Invoice</th>
+                          <th scope="col" className="text-left font-medium px-3 py-2">Department</th>
                           <th scope="col" className="text-left font-medium px-3 py-2">Services / products</th>
-                          <th scope="col" className="text-right font-medium px-3 py-2">Amount</th>
+                          <th scope="col" className="text-right font-medium px-3 py-2">Invoice amount</th>
                           <th scope="col" className="text-right font-medium px-3 py-2">GST</th>
-                          <th scope="col" className="text-left font-medium px-3 py-2">Payment</th>
-                          <th scope="col" className="text-left font-medium px-5 py-2">GST status</th>
+                          <th scope="col" className="text-right font-medium px-3 py-2">Amount paid</th>
+                          <th scope="col" className="text-right font-medium px-3 py-2">Outstanding</th>
+                          <th scope="col" className="text-left font-medium px-3 py-2">Payment status</th>
+                          <th scope="col" className="text-left font-medium px-3 py-2">GST status</th>
+                          <th scope="col" className="text-right font-medium px-5 py-2">Action</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
@@ -120,9 +168,19 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                               <span className="block font-mono text-xs text-slate-800">{i.invoiceNumber}</span>
                               <span className="block text-[11px] text-slate-500">{fmtDay(i.invoiceDate)}</span>
                             </td>
+                            <td className="px-3 py-2.5 text-xs text-slate-700">{i.department ?? '-'}</td>
                             <td className="px-3 py-2.5 text-xs text-slate-700">{i.items.map(x => x.name).join(', ') || '-'}</td>
                             <td className="px-3 py-2.5 text-right">{money(i.amount)}</td>
-                            <td className="px-3 py-2.5 text-right">{money(i.gst)}</td>
+                            <td className="px-3 py-2.5 text-right">
+                              {money(i.gst)}
+                              {(i.cgst || i.sgst || i.igst) ? (
+                                <span className="block text-[10px] text-slate-500">
+                                  {i.igst ? `IGST ${money(i.igst)}` : `CGST ${money(i.cgst ?? 0)} · SGST ${money(i.sgst ?? 0)}`}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="px-3 py-2.5 text-right">{i.amountPaid === undefined ? '-' : money(i.amountPaid)}</td>
+                            <td className="px-3 py-2.5 text-right">{i.outstanding === undefined ? '-' : money(i.outstanding)}</td>
                             <td className="px-3 py-2.5">
                               <Badge tone={INV_PAY[i.paymentStatus].tone}>{INV_PAY[i.paymentStatus].label}</Badge>
                               {i.paidOn && <span className="block text-[11px] text-slate-500 mt-0.5">{fmtDay(i.paidOn)}</span>}
@@ -137,12 +195,65 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                                 <span className="text-[11px] text-slate-400">{i.cancelled ? '-' : 'No GST'}</span>
                               )}
                             </td>
+                            <td className="px-5 py-2.5 text-right">
+                              {!i.cancelled && (
+                                <button
+                                  type="button"
+                                  onClick={() => void viewInvoice(i.invoiceId, i.paymentStatus === 'PAID')}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                                  aria-label={`View invoice ${i.invoiceNumber}`}
+                                >
+                                  <Eye className="w-3.5 h-3.5" aria-hidden="true" /> View Invoice
+                                </button>
+                              )}
+                            </td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
                   )}
                 </section>
+                {data.transactions && (
+                  <section className="relative bg-white rounded-2xl border border-slate-200/80 overflow-x-auto" aria-label="Transactions">
+                    <h2 className="px-5 pt-4 text-sm font-bold text-slate-900">Transaction history ({data.transactions.length})</h2>
+                    {data.transactions.length === 0 ? (
+                      <p className="px-5 py-4 text-sm text-slate-500">No payment has been recorded for this customer.</p>
+                    ) : (
+                      <table className="w-full text-sm min-w-[52rem] mt-2">
+                        <thead className="bg-slate-50/70 text-[11px] text-slate-500">
+                          <tr>
+                            <th scope="col" className="text-left font-medium px-5 py-2">Date</th>
+                            <th scope="col" className="text-left font-medium px-3 py-2">Payment for</th>
+                            <th scope="col" className="text-left font-medium px-3 py-2">Department</th>
+                            <th scope="col" className="text-left font-medium px-3 py-2">Method / reference</th>
+                            <th scope="col" className="text-right font-medium px-3 py-2">Amount</th>
+                            <th scope="col" className="text-left font-medium px-5 py-2">Status</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {data.transactions.map(t => {
+                            const st = TX_STATUS[t.status] ?? { label: t.status, tone: 'slate' as const };
+                            return (
+                              <tr key={t.key} data-testid="history-transaction">
+                                <td className="px-5 py-2.5 text-xs text-slate-600">{fmtDay(t.date)}</td>
+                                <td className="px-3 py-2.5">
+                                  <span className="block font-semibold text-slate-900">{TX_TYPE[t.type] ?? t.type}</span>
+                                  {t.service && <span className="block text-[11px] text-slate-500">{t.service}</span>}
+                                </td>
+                                <td className="px-3 py-2.5 text-xs text-slate-700">{t.department ?? '-'}</td>
+                                <td className="px-3 py-2.5 text-xs text-slate-700">{[t.method, t.reference].filter(Boolean).join(' · ') || '-'}</td>
+                                <td className="px-3 py-2.5 text-right font-mono">{money(t.amount)}</td>
+                                <td className="px-5 py-2.5">
+                                  <Badge tone={st.tone}>{st.label}</Badge>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    )}
+                  </section>
+                )}
               </>
             )}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4" aria-label="Services">
