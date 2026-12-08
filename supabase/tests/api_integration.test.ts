@@ -18285,6 +18285,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'delete CRM: the page size is limited', r);
 }
 
+// ---------------------------------------------------------------------------- Appointo: Crocodial "Scheduled" -> automatic booking (20270422000200)
+{
+  console.log('--- Appointo: Crocodial Scheduled statuses and the Telecaller\'s requests to complete');
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APISCHED'`);
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API Scheduled', 'CROCODIAL_TOKEN_APISCHED', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const idOf = (who: string) => JSON.parse(Buffer.from((tokens.get(who) as string).split('.')[1], 'base64url').toString()).sub as string;
+  try {
+    let r = await api('sa', 'GET', `/crocodial/connections/${conn}/demo-ready`);
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '[]', 'scheduled API: no Scheduled status to begin with', r);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'] });
+      check(r.status === 403, `scheduled API: ${who} may not choose the Scheduled statuses`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'], mode: 'ON' });
+    check(r.status === 422, 'scheduled API: unknown fields are refused', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'] });
+    check(r.status === 200, 'scheduled API: (Demo Ready in Preview)', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['Demo Ready'] });
+    check(r.status === 422 && /both Demo Ready and Scheduled/.test(r.json.error.message), 'scheduled API: a status cannot mean both', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: [' Scheduled ', 'Appointment Fixed'] });
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '["scheduled","appointment fixed"]' && r.json.data.mode === 'PREVIEW',
+      'scheduled API: the Super Admin chooses the Scheduled statuses (the mode is unchanged)', r);
+    check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_SCHEDULED_STATUSES_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'scheduled API: the change is audited');
+
+    // the Telecaller's open requests: their own leads only
+    const tc = idOf('tca');
+    const lead = (await db.query(`select id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' order by created_at limit 1`, [tc])).rows[0]?.id as string | undefined;
+    check(!!lead, 'scheduled API: (a lead of Telecaller A)');
+    await db.query(`insert into public.crocodial_status_transitions (connection_id, external_lead_id, from_status, to_status, mode, kind, outcome, customer_id, details, detail)
+                    values ($1, 990001, 'interested', 'scheduled', 'ON', 'SCHEDULED', 'PENDING_DETAILS', $2, '{"missing": ["TIME"]}'::jsonb, 'Pending scheduling details: the appointment date and time.')`, [conn, lead]);
+    r = await api('tca', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && (r.json.data as any[]).some(x => x.leadId === lead && x.outcome === 'PENDING_DETAILS' && JSON.stringify(x.missing) === '["TIME"]'),
+      'scheduled API: the Telecaller sees their lead waiting for its scheduling details', r);
+    r = await api('tcb', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && !(r.json.data as any[]).some(x => x.leadId === lead), 'scheduled API: another Telecaller does not', r);
+    r = await api(null, 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 401, 'scheduled API: signed out, refused', r);
+  } finally {
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

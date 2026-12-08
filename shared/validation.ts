@@ -3716,6 +3716,10 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
+/** Appointo (20270422000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
+export const crocodialScheduleStatusesSchema = z
+  .object({ statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.') })
+  .strict();
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),

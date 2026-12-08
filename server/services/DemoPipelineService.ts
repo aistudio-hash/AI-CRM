@@ -93,6 +93,7 @@ export class DemoPipelineService {
       interpreterConfirmed: b.interpreterConfirmed === true });
   }
 
+  schedulingRequests() { return this.repo.schedulingRequests(); }
   mine(query: unknown) {
     const { page, pageSize } = parse(demoPageQuerySchema, query ?? {});
     return this.repo.mine((page - 1) * pageSize, pageSize);
