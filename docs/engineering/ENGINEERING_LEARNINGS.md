@@ -284,3 +284,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
   style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
 
+
+### L-34 Moving to a self-hosted Supabase can drop the triggers on `auth.users` (likely cause, from the live audit log; fix verified on a scratch database)
+
+- **What:** after the move to the self-hosted Supabase, every Add Team Member failed straight after the login was made ("Team Member not found." from
+  `assign_direct_lead`, earlier "Person not found." from `set_sales_sub_role`). The live audit log had no `USER_CREATED` after the move, and client
+  logins (which never get a profile) kept working. The CRM profile of a new login is made only by the triggers on `auth.users`; that table belongs to
+  Supabase Auth, and copying a project can leave its triggers behind while every CRM table and function comes across.
+- **Rule:** after any move or restore of the database, check
+  `select tgname, tgenabled from pg_trigger where tgrelid = 'auth.users'::regclass and not tgisinternal;` lists `on_auth_user_created`,
+  `on_auth_user_created_deferred` and `on_auth_user_email_changed`, all `O`. If not, run `20270417000200_restore_auth_user_triggers.sql` as the database's
+  admin user (`auth_user_triggers_test.sql` covers it).
