@@ -3,6 +3,26 @@
 Everything done on this branch, how it fits with what is already on `staging`, what is left, and exactly what the owner does next.
 The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design is in `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`.
 
+## Current: BA research cost guard and Business Journey Video (8 Dec 2026)
+- **State:** on `claude/ba-research-mobile-cards`. Competitor research is commit `0028b09e`; the ₹5 budget guard and the video prompt are
+  commit `23d64e72`; the save retry guard, Delete and "always pitch AIQR" are uncommitted. How both work: `docs/BA_RESEARCH_N8N.md` "Budget guard" and "Personalized Business Journey Video".
+- **Migrations to run by hand:** `20270420000100_ba_video_prompts.sql` (saved video prompts) and `20270420000200_ba_video_prompt_retry_delete.sql`
+  (a retried save returns the saved version instead of adding one; the assigned BA deletes a version). Renumbered twice because staging took
+  earlier numbers; already run on the test database under the old names, and safe to run again. Before `…000200` saves still work without the
+  retry guard, and Delete says the database needs an update.
+- **n8n:** `MZFBkFUUx36PTbSy` (57 nodes with the new IF "Budget allows the writer?"), unpublished, manual runs only. Rollback: n8n version history.
+- **Always pitched (owner, 8 Dec 2026):** AIQR on every report, then other catalogue products up to 5 in all, as "Also pitch" beside the
+  evidence-based recommendations (`server/ba/researchRecommend.ts` `ALSO_PITCH`). They go into the pitch, the PDF and the video (AIQR first of the
+  3 default products). Worded as what the product does, never as a gap. Applies to reports mapped from now on; older reports keep their list.
+- **Checks:** typecheck and build passed; BA unit suites passed (competitor engine 53, video prompt 45, n8n 48, view 43, pitch 28, recommend 20,
+  profile 75, dispatch 5, pdf 12, nav 34, Google Places 11). `test:db` (new `ba_video_prompt_test.sql`), `test:api` and the full `test:unit` were not run locally (no PostgreSQL here).
+- **Paid test 5586 (8 Dec, The White Door):** 3 searches, Haiku writer, ₹3.27 estimated (₹90/$), 34.8 s, identity Confirmed.
+  It showed map places tied to the wrong cited salons (loose name match); fixed in `baMapMatch` (distinctive-name match) and re-pushed,
+  verified offline by replaying the run, **not yet on a paid run**. Only 1 recommendation came back (AI Calling).
+- **Open:** more paid tests only with the owner's approval. CRM contacts need an address for
+  competitors near the client; competitor ratings and followers rarely come back cited.
+- **Staging merge freeze** since 7 Dec 2026: PR into `staging` can be opened, not merged.
+
 ## 1. Where the work is
 
 | | |

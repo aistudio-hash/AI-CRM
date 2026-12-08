@@ -78,8 +78,38 @@ const PRIORITY_RANK = { HIGH: 0, MEDIUM: 1, LOW: 2 } as const;
 /** Amuwa's own order between services of the same priority (the Customer Qualification tie-break, with this catalogue's codes): the AIQR / AI Website / AI CRM ecosystem first. */
 const SERVICE_ORDER = ['AI_QR', 'AI_WEBSITE', 'AI_CRM', 'APPOINTO', 'WHATSAPP_API', 'META_ADS_MANAGEMENT', 'SOCIAL_MEDIA_MANAGEMENT', 'AI_CALLING'];
 const serviceRank = (code: string) => { const i = SERVICE_ORDER.indexOf(code); return i < 0 ? SERVICE_ORDER.length : i; };
-/** Offered to every client, whatever research found, and shown apart from the recommendations: nothing here rests on a finding. */
-const SUGGESTED = ['AI_QR', 'AI_CRM'];   // codes as in crm_services
+/**
+ * Also pitched to every client, apart from the recommendations: nothing here rests on a finding. AIQR always (the owner, 8 Dec 2026: "AIQR should
+ * be pitched as well and other products and services as well"), then other services in Amuwa's order until PITCH_TOTAL products are on the table.
+ * The words say what the product does and ask; they never claim the client lacks something.
+ */
+const PITCH_TOTAL = 5;
+const ALSO_PITCH: { code: string; problem: string; why: string; benefit: string; question: string; demo: string; fits?: RegExp }[] = [
+  { code: 'AI_QR', why: 'One AIQR code at the counter or on the table opens Google reviews, the menu or service list, WhatsApp and payment.',
+    problem: 'Happy customers often leave without an easy way to review, message or pay.', benefit: 'More reviews and enquiries from customers who are already there.',
+    question: 'When a happy customer leaves, how do you ask them for a Google review today?', demo: 'Scan a sample AIQR and walk through review, WhatsApp and payment.' },
+  { code: 'AI_CRM', why: 'AI CRM keeps every customer and enquiry in one list, with follow-up reminders.',
+    problem: 'Enquiries and repeat customers can be forgotten when they live in phones and notebooks.', benefit: 'Every enquiry followed up on time.',
+    question: 'Where do you keep customer details and enquiries today?', demo: 'Show an enquiry arriving in the CRM and a follow-up reminder.' },
+  { code: 'WHATSAPP_API', why: 'The official WhatsApp API adds automatic replies, reminders and broadcasts to the WhatsApp customers already use.',
+    problem: 'Answering every message by hand takes time on busy days.', benefit: 'Quicker replies and reminders without typing each one.',
+    question: 'How many WhatsApp messages do you answer in a day, and who answers them?', demo: 'Show an automatic reply, a reminder and a broadcast.' },
+  { code: 'GBP_MANAGEMENT', why: "Google Business Profile management keeps the listing's hours, photos, posts and review replies up to date.",
+    problem: 'An out-of-date listing or unanswered reviews can put off people searching nearby.', benefit: 'A listing that stays current and reviews that get a reply.',
+    question: 'Who updates your Google listing and replies to reviews today?', demo: 'Show a managed listing with posts and review replies.' },
+  { code: 'SOCIAL_MEDIA_MANAGEMENT', why: 'Social media management plans and posts regular content and reels for the business.',
+    problem: 'Posting regularly is hard to keep up alongside running the business.', benefit: 'A steady, consistent presence on Instagram and Facebook.',
+    question: 'Who posts for the business today, and how often?', demo: 'Show a monthly content calendar.' },
+  { code: 'META_ADS_MANAGEMENT', why: 'Meta Ads management runs Instagram and Facebook ads that open a WhatsApp chat with the business.',
+    problem: 'Reaching new customers nearby often depends on word of mouth.', benefit: 'Campaigns measured against the enquiries they bring.',
+    question: 'Have you tried online ads, and how did you measure them?', demo: 'Show a sample ad that opens a WhatsApp chat, and its report.' },
+  { code: 'APPOINTO', why: 'Appointo takes appointments online and sends reminders.', fits: BY_APPOINTMENT,
+    problem: 'Fixing appointment times by phone and messages takes back-and-forth.', benefit: 'Fewer messages to fix a time, fewer missed appointments.',
+    question: 'How do customers book an appointment today?', demo: 'Book a sample appointment end to end.' },
+  { code: 'AI_CALLING', why: "AI Calling answers common calls and captures the caller's details when nobody is free.",
+    problem: 'Calls that come in when everyone is busy can be missed.', benefit: "Common questions answered and callers' details captured.",
+    question: 'What happens to a call that comes in when nobody is free?', demo: 'Show an automated call capturing a lead.' }
+];
 const UNCHECKED: ResearchState[] = ['UNABLE_TO_VERIFY', 'ACCESS_RESTRICTED', 'REQUIRES_CONFIRMATION'];
 
 /** Findings + the live catalogue (+ the business category, when known) -> recommendations (high priority first, one per service) and the findings to confirm with the client. */
@@ -100,7 +130,12 @@ export function recommend(findings: ResearchFinding[], catalogue: { code: string
     });
   }
   recommendations.sort((a, b) => PRIORITY_RANK[a.priority] - PRIORITY_RANK[b.priority] || serviceRank(a.serviceCode) - serviceRank(b.serviceCode));
-  const suggestions: ResearchSuggestion[] = SUGGESTED.filter(code => byCode.has(code) && !seen.has(code))
-    .map(code => ({ serviceCode: code, serviceName: byCode.get(code) as string, label: 'SUGGESTION', why: 'Not based on anything found in the research: a general suggestion to talk through with the client.' }));
+  const suggestions: ResearchSuggestion[] = [];
+  for (const p of ALSO_PITCH) {
+    if (!byCode.has(p.code) || seen.has(p.code) || (category?.trim() && p.fits && !p.fits.test(category))) continue;
+    if (p.code !== 'AI_QR' && recommendations.length + suggestions.length >= PITCH_TOTAL) continue;
+    suggestions.push({ serviceCode: p.code, serviceName: byCode.get(p.code) as string, label: 'SUGGESTION', why: p.why, problem: p.problem, benefit: p.benefit,
+      discoveryQuestion: p.question, demoFeature: p.demo, note: 'Not based on anything found in the research: a product to offer every client.' });
+  }
   return { recommendations, toConfirm, suggestions };
 }

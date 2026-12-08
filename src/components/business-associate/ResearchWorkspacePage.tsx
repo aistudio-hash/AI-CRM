@@ -1,19 +1,20 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, ExternalLink, Microscope, RefreshCw, XCircle } from 'lucide-react';
-import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
+import { ArrowLeft, Building2, ChevronDown, Download, ExternalLink, FileDown, Film, Globe, Instagram, Lightbulb, Link2, MapPin, MessageSquare, Microscope, RefreshCw, Users, XCircle } from 'lucide-react';
+import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, BaVideoPrompt, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
+import { confirmAction } from '../feedback/AppFeedback';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
+import { clientLacks } from '../../../shared/baCompetitors';
 import { buildPitch, pitchText } from '../../lib/baPitch';
+import { buildVideoPrompt, defaultVideoSettings, VIDEO_LANGUAGES, videoOptions, type VideoLanguage, type VideoSettings } from '../../lib/baVideoPrompt';
 import { buildResearchDoc, type ResearchDoc } from '../../lib/baResearchDoc';
-import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, googleReviewsLink, STATE_TEXT, summaryCards, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
+import { comparisonTable, competitorAdvantagesOf, competitorInsights, completeness, failedChecks, findingLabel, STATE_TEXT, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TemperatureBadge, dateTimeText, tcBtn, tcInput } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 
-const TABS = ['Business overview', 'Website', 'Instagram & social', 'Google reviews', 'Competitors', 'Digital strengths', 'Digital gaps', 'Missing or unverified', 'Recommended products', 'Sales pitch', 'Research sources', 'Edit & download PDF'] as const;
-type Tab = (typeof TABS)[number];
 
 const JOB_TEXT: Record<BaResearchJobStatus, string> = { QUEUED: 'Queued', IN_PROGRESS: 'In progress', COMPLETED: 'Completed', PARTIAL: 'Partially completed', FAILED: 'Failed', CANCELLED: 'Cancelled' };
 const STATE_STYLE: Record<string, string> = {
@@ -35,14 +36,16 @@ const Pending: React.FC = () => <p className="text-sm text-slate-600">Not resear
 const FindingRow: React.FC<{ f: ResearchFinding }> = ({ f }) => {
   const link = safeUrl(f.evidenceUrl);
   return (
-    <li className="flex flex-col sm:flex-row sm:items-start gap-1 sm:gap-3 py-2 text-sm">
-      <span className="sm:w-56 shrink-0 font-medium text-slate-800">{findingLabel(f.key)}</span>
-      <span className={`self-start inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ring-inset ${STATE_STYLE[f.state] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{STATE_TEXT[f.state]}</span>
-      <span className="flex-1 min-w-0 text-slate-600 break-words">{f.detail}</span>
-      <span className="text-xs text-slate-400 shrink-0 flex items-center gap-2">
+    <li className="py-3 text-sm space-y-1">
+      <div className="flex items-start justify-between gap-3">
+        <span className="font-medium text-slate-800">{findingLabel(f.key)}</span>
+        <StateBadge state={f.state} />
+      </div>
+      {f.detail && <p className="text-slate-600 break-words">{f.detail}</p>}
+      <p className="text-xs text-slate-400 flex flex-wrap items-center gap-x-3">
         {link && <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline inline-flex items-center gap-0.5" aria-label={`Source for ${findingLabel(f.key)}`}>Source <ExternalLink className="w-3 h-3" aria-hidden="true" /></a>}
         {dateTimeText(f.checkedAt)}
-      </span>
+      </p>
     </li>
   );
 };
@@ -50,6 +53,26 @@ const FindingList: React.FC<{ rows: ResearchFinding[] }> = ({ rows }) => (rows.l
 
 const StateBadge: React.FC<{ state: ResearchFinding['state'] }> = ({ state }) => (
   <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap ring-1 ring-inset ${STATE_STYLE[state] ?? 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{STATE_TEXT[state]}</span>
+);
+
+/** A card's one-line headline in plain words for a non-technical reader: found, not found, or to confirm. */
+const plain = (state: ResearchFinding['state'] | undefined): { text: string; tone: keyof typeof TONE } =>
+  !state ? { text: 'Not researched yet', tone: 'neutral' } : state === 'VERIFIED_PRESENT' ? { text: 'Found', tone: 'good' }
+    : state === 'NOT_DETECTED' || state === 'NO_VERIFIED_RESULT' ? { text: 'Not found', tone: 'gap' } : { text: 'To confirm with the client', tone: 'neutral' };
+
+/** One research section as a tappable card: icon, title and one headline; tapping opens it in place. */
+const SectionCard: React.FC<{ id: string; title: string; icon: React.ReactNode; headline: string; tone?: keyof typeof TONE; open: boolean; onToggle: () => void; children: React.ReactNode }> = ({ id, title, icon, headline, tone = 'neutral', open, onToggle, children }) => (
+  <section id={`research-${id}`} className="rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden scroll-mt-4">
+    <button type="button" aria-expanded={open} aria-controls={`research-${id}-body`} onClick={onToggle} className="w-full flex items-center gap-3 p-4 text-left min-h-[64px] hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500">
+      <span className="w-10 h-10 rounded-xl bg-blue-50 text-blue-700 grid place-items-center shrink-0" aria-hidden="true">{icon}</span>
+      <span className="flex-1 min-w-0">
+        <span className="block font-semibold text-slate-900">{title}</span>
+        <span className={`block text-sm ${TONE[tone]} ${tone === 'neutral' ? '!text-slate-500' : ''}`}>{headline}</span>
+      </span>
+      <ChevronDown className={`w-5 h-5 text-slate-400 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
+    </button>
+    {open && <div id={`research-${id}-body`} className="px-4 pb-4 pt-3 border-t border-slate-100 space-y-3">{children}</div>}
+  </section>
 );
 
 /**
@@ -114,6 +137,142 @@ const PitchTab: React.FC<{ contactId: string; reportId: string; report: BaResear
         {dirty && !note && <span className="text-xs text-amber-800">Unsaved changes</span>}
         {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
       </div>
+    </div>
+  );
+};
+
+/**
+ * "Personalized Business Journey Video": a prompt for a video tool, written here from the stored report by a fixed template (src/lib/baVideoPrompt.ts).
+ * Generating, changing the language and regenerating run no research and cost nothing; nothing is sent to the customer. Each save is a new version.
+ */
+const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResearchReport }> = ({ contactId, reportId, report }) => {
+  const options = videoOptions(report);
+  const [settings, setSettings] = useState<VideoSettings>(() => defaultVideoSettings(report));
+  const [text, setText] = useState('');
+  const [generated, setGenerated] = useState('');   // the last text the template wrote; a different text in the box is the BA's edit
+  const [history, setHistory] = useState<BaVideoPrompt[] | null>(null);
+  const [showHistory, setShowHistory] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setSettings(defaultVideoSettings(report)); setText(''); setGenerated(''); setErr(null); setNote(null);
+    businessAssociateApi.videoPrompts(contactId).then(h => { if (live) setHistory(h); },
+      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270420000100). You can still generate, edit and copy them.' : errorMessage(e)); } });
+    return () => { live = false; };
+  }, [contactId, reportId]); // eslint-disable-line react-hooks/exhaustive-deps
+  const edited = text !== generated;
+  const generate = (s = settings) => { const t = buildVideoPrompt(report, s); setText(t); setGenerated(t); setNote(null); };
+  // a setting change rewrites the prompt at once unless the BA has edited the text by hand (then Regenerate applies it)
+  const set = (patch: Partial<VideoSettings>) => { const s = { ...settings, ...patch }; setSettings(s); if (text && !edited) generate(s); };
+  const toggle = (key: 'facts' | 'opportunities' | 'competitors' | 'products', id: string) =>
+    set({ [key]: settings[key].includes(id) ? settings[key].filter(x => x !== id) : [...settings[key], id] } as Partial<VideoSettings>);
+  // one key per prompt text and settings: a retry after a lost reply or a second click returns the version already saved (20270420000200)
+  const saveKey = useRef('');
+  useEffect(() => { saveKey.current = crypto.randomUUID(); }, [text, settings]);
+  const reloadHistory = () => businessAssociateApi.videoPrompts(contactId).then(setHistory);
+  const save = async () => {
+    if (saving) return;
+    setSaving(true); setErr(null); setNote(null);
+    try {
+      const v = await businessAssociateApi.saveVideoPrompt(contactId, { reportId, language: settings.language === 'other' ? (settings.customLanguage.trim() || 'other') : settings.language, settings: { ...settings }, body: text, requestKey: saveKey.current });
+      const already = history?.some(h => h.id === v.id);
+      await reloadHistory().catch(() => setHistory(h => already ? h : [v, ...(h ?? [])].slice(0, 20)));
+      setNote(already ? 'Already saved: no new version was added.' : 'Saved in the CRM as a new version.');
+    } catch (e) { setErr(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const remove = async (v: BaVideoPrompt) => {
+    setErr(null); setNote(null);
+    const done = await confirmAction({
+      title: 'Delete this saved video prompt?', variant: 'destructive', confirmLabel: 'Delete',
+      description: 'This version is removed from the CRM for good. The research and the other versions stay.',
+      details: [`Saved ${dateTimeText(v.createdAt)} · ${v.language}${v.createdBy ? ` · ${v.createdBy}` : ''}`],
+      onConfirm: () => businessAssociateApi.deleteVideoPrompt(v.id)
+    });
+    if (!done) return;
+    setNote('Deleted.');
+    await reloadHistory().catch(() => setHistory(h => (h ?? []).filter(x => x.id !== v.id)));
+  };
+  const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
+  const open = (v: BaVideoPrompt) => {
+    const base = defaultVideoSettings(report);
+    setSettings({ ...base, ...(v.settings as Partial<VideoSettings>) }); setText(v.body); setGenerated(''); setShowHistory(false);
+    setNote(`Opened the version saved ${dateTimeText(v.createdAt)}${v.reportId && v.reportId !== reportId ? ' (written from earlier research)' : ''}.`);
+  };
+  const box = 'rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500 w-full';
+  const pickList = (title: string, key: 'facts' | 'opportunities' | 'competitors' | 'products', rows: { id: string; label: string; detail: string; confidence?: string }[], empty: string) => (
+    <fieldset className="space-y-1">
+      <legend className="font-semibold text-slate-900">{title}</legend>
+      {rows.length === 0 ? <p className="text-slate-500">{empty}</p> : rows.map(r => (
+        <label key={r.id} className="flex items-start gap-2 py-0.5">
+          <input type="checkbox" className="mt-1" checked={settings[key].includes(r.id)} onChange={() => toggle(key, r.id)} />
+          <span><span className="font-medium">{r.label}</span>{r.confidence && <span className="text-xs text-slate-500"> ({r.confidence.toLowerCase()})</span>}{r.detail && <span className="text-slate-600">: {r.detail}</span>}</span>
+        </label>
+      ))}
+    </fieldset>
+  );
+  return (
+    <div className="space-y-4 text-sm">
+      <p className="text-slate-600">A prompt for a video tool, written from this research only: verified facts with sources, nothing invented. Generating, changing the language and regenerating cost nothing and run no research. Nothing is sent to the client.</p>
+      {err && <p role="alert" className="text-sm text-red-700">{err}</p>}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1"><span className="font-medium text-slate-700">Language</span>
+          <select className={box} value={settings.language} onChange={e => set({ language: e.target.value as VideoLanguage })}>{VIDEO_LANGUAGES.map(l => <option key={l.value} value={l.value}>{l.label}</option>)}</select></label>
+        {settings.language === 'other' && <label className="space-y-1"><span className="font-medium text-slate-700">Which language</span>
+          <input className={box} value={settings.customLanguage} maxLength={40} onChange={e => set({ customLanguage: e.target.value })} placeholder="e.g. Tamil" /></label>}
+        <label className="space-y-1"><span className="font-medium text-slate-700">Duration (seconds)</span>
+          <input type="number" className={box} min={30} max={300} step={5} value={settings.durationSec} onChange={e => set({ durationSec: Number(e.target.value) || 100 })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Branding</span>
+          <select className={box} value={settings.branding} onChange={e => set({ branding: e.target.value as VideoSettings['branding'] })}><option value="minimal">Minimal (logo in the last scene only)</option><option value="moderate">Moderate (name and end card)</option></select></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Style</span>
+          <input className={box} value={settings.style} maxLength={200} onChange={e => set({ style: e.target.value })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Voiceover</span>
+          <input className={box} value={settings.voiceover} maxLength={200} onChange={e => set({ voiceover: e.target.value })} /></label>
+        <label className="space-y-1"><span className="font-medium text-slate-700">Tone</span>
+          <input className={box} value={settings.tone} maxLength={200} onChange={e => set({ tone: e.target.value })} /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Opening line (optional)</span>
+          <input className={box} value={settings.intro} maxLength={400} onChange={e => set({ intro: e.target.value })} placeholder="Leave empty for the standard opening" /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Call to action (optional)</span>
+          <input className={box} value={settings.cta} maxLength={300} onChange={e => set({ cta: e.target.value })} placeholder="Leave empty for a demo invitation" /></label>
+        <label className="space-y-1 sm:col-span-2"><span className="font-medium text-slate-700">Extra requirements (optional)</span>
+          <textarea className={box} rows={2} value={settings.requirements} maxLength={2000} onChange={e => set({ requirements: e.target.value })} /></label>
+      </div>
+      <details className="rounded-xl border border-slate-200 p-3">
+        <summary className="cursor-pointer font-semibold text-slate-900">What the video may use</summary>
+        <div className="mt-3 space-y-3">
+          {pickList('Verified findings', 'facts', options.facts, 'No verified, cited facts: the video states none.')}
+          {pickList('Opportunities (not seen in the research)', 'opportunities', options.opportunities, 'None.')}
+          {pickList('Competitors to name', 'competitors', options.competitors, 'No competitor with a source: none is named.')}
+          {pickList('Amuwa products (2-3)', 'products', options.products, 'No product recommended by the research.')}
+        </div>
+      </details>
+      <div className="flex flex-wrap items-center gap-2">
+        {!text ? <button type="button" className={tcBtn.primary} onClick={() => generate()}>Generate Cinematic Video Prompt</button>
+          : <button type="button" className={tcBtn.secondary} onClick={() => { generate(); setNote(edited ? 'Regenerated: your hand edits were replaced. Not saved yet.' : 'Regenerated.'); }}>Regenerate</button>}
+        {history && history.length > 0 && <button type="button" className={tcBtn.secondary} aria-expanded={showHistory} onClick={() => setShowHistory(v => !v)}>Previous prompts ({history.length})</button>}
+      </div>
+      {showHistory && history && (
+        <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
+          {history.map(v => (
+            <li key={v.id} className="p-3 flex flex-wrap items-center gap-2">
+              <span className="flex-1 min-w-0">{dateTimeText(v.createdAt)} · {v.language}{v.createdBy ? ` · ${v.createdBy}` : ''}{v.reportId && v.reportId !== reportId ? ' · earlier research' : ''}</span>
+              <button type="button" className={tcBtn.secondary} onClick={() => open(v)}>Open</button>
+              <button type="button" className={tcBtn.secondary} aria-label={`Delete the version saved ${dateTimeText(v.createdAt)}`} onClick={() => void remove(v)}>Delete</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {text && <>
+        <textarea aria-label="Video prompt" value={text} onChange={e => { setText(e.target.value); setNote(null); }} rows={24} maxLength={40000} className="w-full rounded-xl border border-slate-300 p-3 font-mono text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={tcBtn.primary} disabled={saving || !text.trim()} onClick={() => void save()}>{saving ? 'Saving…' : 'Save prompt'}</button>
+          <button type="button" className={tcBtn.secondary} onClick={copy}>Copy prompt</button>
+          {edited && generated && !note && <span className="text-xs text-amber-800">Edited by hand: setting changes apply when you press Regenerate</span>}
+          {note && <span role="status" className="text-xs text-slate-600">{note}</span>}
+        </div>
+        <p className="text-xs text-slate-500">Review it before use. Every scene's people and places are illustrative. Do not send the video to the client before it is reviewed and approved.</p>
+      </>}
     </div>
   );
 };
@@ -193,30 +352,89 @@ const GoogleMapsAttribution: React.FC = () => (
   <p className="text-xs text-slate-500">Details from <span translate="no" className="whitespace-nowrap font-normal text-[12px] text-[#5E5E5E]" style={{ fontFamily: 'Roboto, sans-serif' }}>Google Maps</span>, read live when this page opened; the CRM does not store them.</p>
 );
 
+const CONFIDENCE_TEXT = { CONFIRMED: 'Confirmed', LIKELY: 'Likely', UNVERIFIED: 'Unverified' } as const;
+
 /** Competitors from the stored lookup (Google Maps or free open map data) and how their websites compare with the client's. Nothing here is filled in from guesses. */
 const CompetitorsTab: React.FC<{ report: BaResearchReport }> = ({ report }) => {
   const section = report.competitors;
   if (!section) return <Pending />;
   const table = comparisonTable(report);
   const insights = competitorInsights(report);
+  const advantages = competitorAdvantagesOf(report);
+  const chip = 'rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset';
   return (
     <div className="space-y-3 text-sm">
       <p className="flex flex-wrap items-center gap-2"><StateBadge state={section.state} /><span className="text-slate-600">{section.detail}</span></p>
-      {insights.length > 0 && <ul className="list-disc pl-5 space-y-1 text-slate-800">{insights.map(i => <li key={i}>{i}</li>)}</ul>}
-      {table && (
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-left">
-            <thead><tr className="text-xs text-slate-500"><th className="py-2 pr-4 font-semibold">Business</th>{table.columns.map(c => <th key={c.key} className="py-2 pr-4 font-semibold whitespace-nowrap">{c.label}</th>)}</tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {table.rows.map(r => (
-                <tr key={r.name} className={r.isClient ? 'bg-blue-50/50' : undefined}>
-                  <td className="py-2 pr-4 font-medium text-slate-900">{safeUrl(r.link) ? <a href={safeUrl(r.link)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{r.name}</a> : r.name}{r.note && <span className="block text-xs font-normal text-amber-800">Website: {r.note}</span>}</td>
-                  {r.cells.map((c, i) => <td key={i} className="py-2 pr-4"><StateBadge state={c} /></td>)}
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {insights.length > 0 && advantages.length === 0 && <ul className="rounded-xl bg-orange-50 border border-orange-200 p-3 list-disc pl-8 space-y-1 text-orange-900 font-medium">{insights.map(i => <li key={i}>{i}</li>)}</ul>}
+      {advantages.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-semibold text-slate-900">What competitors have</p>
+          <ul className="space-y-2">
+            {advantages.map(a => (
+              <li key={a.key} className={`rounded-xl border p-3 ${a.kind === 'gap' ? 'border-orange-200 bg-orange-50' : 'border-slate-200'}`}>
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">{a.label}</span>
+                  <span className={`${chip} ${a.kind === 'gap' ? 'bg-white text-orange-800 ring-orange-200' : 'bg-slate-50 text-slate-700 ring-slate-200'}`}>{a.kind === 'gap' ? 'Not found for this client' : 'Ask the client'}</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-700">
+                  {a.evidence.map((e, i) => { const u = safeUrl(e.url); return <React.Fragment key={e.name}>{i > 0 && ', '}{u ? <a href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{e.name}</a> : e.name}{e.detail && `: ${e.detail}`}</React.Fragment>; })}
+                </p>
+                {a.serviceName && <p className="mt-1 text-xs text-slate-700"><span className="font-medium">Amuwa:</span> {a.serviceName}</p>}
+                <p className="mt-1 text-xs text-slate-700"><span className="font-medium">Ask:</span> {a.question}</p>
+              </li>
+            ))}
+          </ul>
         </div>
+      )}
+      {table && (
+        <ul className="space-y-2">
+          {table.rows.filter(r => !r.isClient).map((r, idx) => {
+            const item = section.items[idx];
+            const ahead = table.columns.filter((c, i) => r.cells[i] === 'VERIFIED_PRESENT' && clientLacks(report, c.key));
+            const ask = table.columns.filter((c, i) => r.cells[i] === 'VERIFIED_PRESENT' && !clientLacks(report, c.key) && table.rows[0].cells[i] !== 'VERIFIED_PRESENT');
+            const both = table.columns.filter((_, i) => r.cells[i] === 'VERIFIED_PRESENT' && table.rows[0].cells[i] === 'VERIFIED_PRESENT');
+            const link = safeUrl(r.link);
+            const facts = [
+              !item?.confidenceEvidence?.length && item?.distanceM != null && `about ${item.distanceM >= 1000 ? `${Math.round(item.distanceM / 100) / 10} km` : `${Math.round(item.distanceM / 10) * 10} m`} away`,
+              item?.specialty,
+              item?.google?.rating != null && `Google ${item.google.rating} / 5${item.google.reviews != null ? ` (${item.google.reviews} reviews)` : ''}`,
+              item?.instagram?.followers != null && `Instagram ${item.instagram.followersText || item.instagram.followers}${item.instagram.posts != null ? `, ${item.instagram.posts} posts` : ''}`
+            ].filter(Boolean);
+            return (
+              <li key={r.name} className="rounded-xl border border-slate-200 p-3">
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                  {link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{r.name}</a> : r.name}
+                  {item?.confidence && <span className={`${chip} ${item.confidence === 'CONFIRMED' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-slate-50 text-slate-700 ring-slate-200'}`} title={item.confidenceEvidence?.join('; ')}>{CONFIDENCE_TEXT[item.confidence]}</span>}
+                </p>
+                {facts.length > 0 && <p className="text-xs text-slate-600">{facts.join(' · ')}</p>}
+                {item?.confidenceEvidence && item.confidenceEvidence.length > 0 && <p className="text-xs text-slate-500">Why: {item.confidenceEvidence.join('; ')}</p>}
+                {r.note && <p className="text-xs text-amber-800">Website: {r.note}</p>}
+                {ahead.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-xs font-semibold text-orange-700">They have it, not found for this client</p>
+                    <div className="mt-1 flex flex-wrap gap-1">{ahead.map(c => <span key={c.key} className={`${chip} bg-orange-50 text-orange-800 ring-orange-200`}>{c.label}</span>)}</div>
+                  </div>
+                )}
+                {ask.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-xs font-semibold text-slate-600">They have it, ask the client</p>
+                    <div className="mt-1 flex flex-wrap gap-1">{ask.map(c => <span key={c.key} className={`${chip} bg-slate-50 text-slate-700 ring-slate-200`}>{c.label}</span>)}</div>
+                  </div>
+                )}
+                {both.length > 0 && <p className="mt-2 text-xs text-slate-500">Both have: {both.map(c => c.label).join(', ')}</p>}
+                {ahead.length === 0 && ask.length === 0 && both.length === 0 && <p className="mt-1 text-xs text-slate-500">Nothing could be checked for this business yet.</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {(section.nearby?.length ?? 0) > 0 && (
+        <details className="text-xs text-slate-600">
+          <summary className="cursor-pointer font-medium text-slate-700">Also nearby on the map, not confirmed ({section.nearby!.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {section.nearby!.map(x => <li key={x.name}><span className="font-medium">{x.name}</span>: {x.evidence.join('; ')}{safeUrl(x.sourceUrl) && <> <a href={safeUrl(x.sourceUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">map</a></>}</li>)}
+          </ul>
+        </details>
       )}
       {section.screening?.applied === false && section.screening.note && <p className="text-xs text-amber-800">{section.screening.note}</p>}
       {section.screening?.applied && <p className="text-xs text-slate-600">Each business was checked for what it sells against the client{section.screening.ownNiche ? ` (${section.screening.ownNiche})` : ' (what the client sells could not be confirmed, so nobody is called a direct competitor)'}. {section.items.some(i => i.relevance === 'adjacent') && 'Businesses marked "related" sell something close, not the same.'}</p>}
@@ -300,7 +518,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
 
   const [contact, setContact] = useState<BaContactDetail | null>(null);
   const [status, setStatus] = useState<BaResearchStatus | undefined>(undefined);
-  const [tab, setTab] = useState<Tab>('Business overview');
+  const [open, setOpen] = useState<Set<string>>(() => new Set());   // the cards that are open: all start closed so a phone shows the short list first
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notSetUp, setNotSetUp] = useState(false);
@@ -364,7 +582,6 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   const job = status?.job ?? null;
   const report = withGoogleDetails(trustedReport(status?.report?.report ?? null), google);
   const findings = report?.findings ?? [];
-  const cards = summaryCards(report, status?.report ? dateTimeText(status.report.createdAt) : null);
   const comp = completeness(report);
   // n8n reports have no partial retry: a new run researches everything again (and is paid for), so they offer only "Refresh research"
   // An n8n report (it has a written summary) is paid research: one per client, never refreshed (owner's decision, 7 Dec 2026; the server refuses too).
@@ -376,155 +593,139 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
   const sources = [...(report?.sources ?? []).map(s => ({ url: s.url, label: s.title || s.url, note: `${s.provider} · ${dateTimeText(s.checkedAt)}` })),
     ...findings.filter(f => safeUrl(f.evidenceUrl)).map(f => ({ url: f.evidenceUrl as string, label: findingLabel(f.key), note: dateTimeText(f.checkedAt) }))];
 
+  const toggle = (id: string) => setOpen(o => { const n = new Set(o); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const openPdf = () => { setOpen(o => new Set(o).add('pdf')); window.setTimeout(() => document.getElementById('research-pdf')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0); };
+  const state = (k: ResearchFindingKey) => findings.find(f => f.key === k)?.state;
+  const websiteRows = WEBSITE_KEYS.map(k => findings.find(f => f.key === k)).filter((f): f is ResearchFinding => !!f);
+  const websiteHead = plain(state('website'));
+  const competitorCount = report?.competitors?.state === 'VERIFIED_PRESENT' ? report.competitors.items.length : 0;
+  const card = (id: string, title: string, icon: React.ReactNode, headline: string, tone: keyof typeof TONE, children: React.ReactNode) =>
+    <SectionCard key={id} id={id} title={title} icon={icon} headline={headline} tone={tone} open={open.has(id)} onToggle={() => toggle(id)}>{children}</SectionCard>;
+  const ico = 'w-5 h-5';
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap gap-2">
-        <button type="button" className={tcBtn.secondary} onClick={() => go('tasks', { contactId })}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to the client</button>
-        <button type="button" className={tcBtn.secondary} onClick={() => go('research')}>Research another client</button>
+    <div className="max-w-2xl mx-auto space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <button type="button" className="inline-flex items-center gap-1 font-medium text-blue-700 hover:underline min-h-[44px]" onClick={() => go('tasks', { contactId })}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to the client</button>
+        <button type="button" className="font-medium text-slate-600 hover:underline min-h-[44px]" onClick={() => go('research')}>Research another client</button>
       </div>
       <PageTitle
-        title={contact ? `Business Research: ${contact.company || contact.name}` : 'Business Research'}
-        subtitle={contact?.address || undefined}
+        title={contact ? contact.company || contact.name : 'Business Research'}
+        subtitle={[contact?.category || report?.business?.category, report?.business?.city].filter(Boolean).join(' · ') || contact?.address || undefined}
         actions={contact ? <TemperatureBadge value={contact.leadTemperature} /> : undefined}
       />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notSetUp && <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">Business research is not set up on this database yet. Ask the owner to run the latest migration; the rest of the dashboard is not affected.</div>}
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-4 flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="flex-1 min-w-0 text-sm">
+      <section aria-label="Research status" className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+        <div className="text-sm">
           <p className="font-bold text-slate-900">{job ? `${job.retry ? 'Retry of failed checks: ' : ''}${JOB_TEXT[job.status]}` : 'Not researched yet'}{job?.stage && running ? `: ${job.stage}` : ''}</p>
-          {job?.stagesDone.length ? <p className="text-xs text-emerald-700 mt-0.5">Done: {job.stagesDone.join(' · ')}</p> : null}
+          {report && <p className="text-xs text-slate-500 mt-0.5">Researched {dateTimeText(status!.report!.createdAt)}</p>}
+          {job?.stagesDone.length && running ? <p className="text-xs text-emerald-700 mt-0.5">Done: {job.stagesDone.join(' · ')}</p> : null}
           {job?.error && <p className="text-xs text-amber-800 mt-0.5">Could not be done: {job.error}</p>}
-          {!running && failed.length > 0 && <p className="text-xs text-amber-800 mt-0.5">Could not be verified last time: {failed.join(', ')}. "Retry failed checks" tries only these again and keeps everything already verified.</p>}
-          {report && <p className="text-xs text-slate-500 mt-0.5">Last researched {dateTimeText(status!.report!.createdAt)}. Opening this page never starts new research.</p>}
-          {researchedOnce && <p className="text-xs text-slate-600 mt-0.5">Business research is done once per client to save research credit, so it cannot be run again.</p>}
-          {!running && contact && !researchedOnce && (
-            <label className="block mt-2 text-xs text-slate-600">
-              Client website <span className="text-slate-400">(leave empty to let the research search for it by name and city)</span>
-              <input className={`${tcInput} mt-1`} inputMode="url" maxLength={300} value={siteValue} placeholder="example.com" disabled={busy} onChange={e => setSite(e.target.value)} />
-            </label>
-          )}
-          {report?.reusedFrom && <p className="text-xs text-slate-600 mt-0.5">{report.reusedFrom.refreshed.length ? `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}; researched again: ${report.reusedFrom.refreshed.join(', ')}.` : `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}: it was still fresh, so nothing was researched again.`}</p>}
+          {!running && failed.length > 0 && <p className="text-xs text-amber-800 mt-0.5">Could not be verified last time: {failed.join(', ')}.</p>}
+          {researchedOnce && <p className="text-xs text-slate-500 mt-0.5">Research is done once per client to save credit.</p>}
+          {!report && !running && <p className="text-xs text-slate-500 mt-0.5">Opening this page never starts research: it starts only when you press the button.</p>}
+          {report?.reusedFrom && <p className="text-xs text-slate-500 mt-0.5">{report.reusedFrom.refreshed.length ? `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}; researched again: ${report.reusedFrom.refreshed.join(', ')}.` : `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}.`}</p>}
         </div>
+        {!running && contact && !researchedOnce && (
+          <label className="block text-xs text-slate-600">
+            Client website <span className="text-slate-400">(optional: leave empty and the research searches for it)</span>
+            <input className={`${tcInput} mt-1`} inputMode="url" maxLength={300} value={siteValue} placeholder="example.com" disabled={busy} onChange={e => setSite(e.target.value)} />
+          </label>
+        )}
         {running
-          ? <button type="button" className={tcBtn.secondary} disabled={busy} onClick={() => void act(() => businessAssociateApi.cancelResearch(contactId))}><XCircle className="w-4 h-4" aria-hidden="true" /> Cancel research</button>
-          : <div className="flex flex-wrap gap-2">
-            {report && <button type="button" className={tcBtn.secondary} onClick={() => setTab('Edit & download PDF')}><Download className="w-4 h-4" aria-hidden="true" /> Edit & download PDF</button>}
-            {failed.length > 0 && <button type="button" className={tcBtn.secondary} disabled={busy || notSetUp} onClick={() => void act(() => businessAssociateApi.retryResearch(contactId))}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry failed checks ({failed.length})</button>}
-            {!researchedOnce && <button type="button" className={tcBtn.primary} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
+          ? <button type="button" className={`${tcBtn.secondary} w-full sm:w-auto justify-center`} disabled={busy} onClick={() => void act(() => businessAssociateApi.cancelResearch(contactId))}><XCircle className="w-4 h-4" aria-hidden="true" /> Cancel research</button>
+          : <div className="flex flex-col sm:flex-row gap-2">
+            {!researchedOnce && <button type="button" className={`${tcBtn.primary} w-full sm:w-auto justify-center`} disabled={busy || notSetUp || status === undefined} onClick={() => void startResearch()}>
               {busy ? <><RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" /> Starting…</> : <><Microscope className="w-4 h-4" aria-hidden="true" /> {report ? 'Refresh research' : 'Generate Full Business Research'}</>}
-            </button>}</div>}
+            </button>}
+            {failed.length > 0 && <button type="button" className={`${tcBtn.secondary} w-full sm:w-auto justify-center`} disabled={busy || notSetUp} onClick={() => void act(() => businessAssociateApi.retryResearch(contactId))}><RefreshCw className="w-4 h-4" aria-hidden="true" /> Retry failed checks ({failed.length})</button>}
+            {report && <button type="button" className={`${researchedOnce ? tcBtn.primary : tcBtn.secondary} w-full sm:w-auto justify-center`} onClick={openPdf}><Download className="w-4 h-4" aria-hidden="true" /> Edit & download PDF</button>}
+          </div>}
       </section>
       {workerOfflineSuspected(job, now) && <div role="status" className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm">This research is taking much longer than usual (it normally finishes in about a minute). Cancel it and ask again; if it happens again, tell the owner.</div>}
       {status === undefined && !error && <Spinner label="Loading the research…" />}
 
-      <section aria-label="Summary" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        {cards.map(c => (
-          <div key={c.label} className="rounded-xl border border-slate-200 bg-white p-3">
-            <p className="text-xs text-slate-500">{c.label}</p>
-            <p className={`mt-1 text-sm font-bold ${TONE[c.tone]}`}>{c.value}</p>
-          </div>
-        ))}
-      </section>
-
-      {report?.identity && (
+      {report?.identity && report.identity.confidence !== 'CONFIRMED' && (
         <div role={report.identity.confidence === 'UNCERTAIN' ? 'alert' : undefined} className={`p-3 rounded-xl text-sm border ${report.identity.confidence === 'UNCERTAIN' ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-slate-50 border-slate-200 text-slate-700'}`}>
-          <p className="font-semibold">{report.identity.confidence === 'CONFIRMED' ? 'Business identity confirmed' : report.identity.confidence === 'LIKELY' ? 'Business identity likely' : 'Business identity not confirmed: check before using these findings'}</p>
+          <p className="font-semibold">{report.identity.confidence === 'LIKELY' ? 'This is probably the right business' : 'Not sure this is the right business: check before using these findings'}</p>
           <ul className="list-disc pl-5 mt-1 space-y-0.5">{report.identity.evidence.map(e => <li key={e}>{e}</li>)}</ul>
         </div>
       )}
 
-      <div role="tablist" aria-label="Research sections" className="flex gap-1 overflow-x-auto border-b border-slate-200">
-        {TABS.map(t => <button key={t} type="button" role="tab" aria-selected={tab === t} onClick={() => setTab(t)} className={`px-3 py-2 text-sm whitespace-nowrap border-b-2 ${tab === t ? 'border-blue-700 text-blue-800 font-bold' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>{t}</button>)}
-      </div>
-
-      <section role="tabpanel" className="rounded-2xl border border-slate-200 bg-white p-5 space-y-3">
-        {tab === 'Business overview' && (
-          <>
+      {status !== undefined && (
+        <div className="space-y-3">
+          {card('overview', 'Overview', <Building2 className={ico} />, report?.summary?.headline || (report ? `${comp.resolved} of ${comp.total} checks done` : 'Not researched yet'), 'neutral', <>
+            {report?.summary && <NarrativeBlock summary={report.summary} />}
+            {report?.cost && <p className="text-xs text-slate-500">Research cost (estimate from the token counts): ₹{report.cost.totalInr.toFixed(2)} · {report.cost.searches} web {report.cost.searches === 1 ? 'search' : 'searches'} · report written by {report.cost.writer ?? 'unknown'}</p>}
             {contact && (
-              <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-sm">
+              <dl className="text-sm divide-y divide-slate-100">
                 {([['Business', contact.company || contact.name], ['Category', contact.category || report?.business?.category], ['City', report?.business?.city], ['Address', contact.address], ['On the free map', report?.business?.mapListing ? (report.business.mapListing.address ?? 'Listed') : null], ['Phone (from the lead)', contact.phone], ['Lead temperature', contact.leadTemperature]] as const)
-                  .filter(([, v]) => v).map(([k, v]) => <div key={k} className="flex gap-2"><dt className="w-40 shrink-0 text-slate-500">{k}</dt><dd className="text-slate-900 break-words">{v}</dd></div>)}
+                  .filter(([, v]) => v).map(([k, v]) => <div key={k} className="py-1.5 flex flex-col sm:flex-row sm:gap-2"><dt className="sm:w-40 shrink-0 text-xs sm:text-sm text-slate-500">{k}</dt><dd className="text-slate-900 break-words">{v}</dd></div>)}
               </dl>
             )}
-            {report?.summary && <NarrativeBlock summary={report.summary} />}
-            <h2 className="text-sm font-bold text-slate-900 pt-2">Digital presence assessment</h2>
-            {!report ? <Pending /> : <FindingList rows={findings.filter(f => ['website', 'instagram', 'google_listing', 'booking'].includes(f.key))} />}
-            {report && <p className="text-xs text-slate-500">{comp.resolved} of {comp.total} checks reached a result; anything else says why it could not be verified.</p>}
-          </>
-        )}
-        {tab === 'Website' && <FindingList rows={WEBSITE_KEYS.map(k => findings.find(f => f.key === k)).filter((f): f is ResearchFinding => !!f)} />}
-        {tab === 'Instagram & social' && (
-          <div className="space-y-3 text-sm">
+            {report && report.identity?.confidence === 'CONFIRMED' && <p className="text-xs text-emerald-700">Business identity confirmed: {report.identity.evidence.join('; ')}</p>}
+          </>)}
+          {card('website', 'Website', <Globe className={ico} />, report ? `${websiteHead.text}${websiteRows.length ? ` · ${websiteRows.filter(f => f.state === 'VERIFIED_PRESENT').length} of ${websiteRows.length} features found` : ''}` : 'Not researched yet', report ? websiteHead.tone : 'neutral',
+            <FindingList rows={websiteRows} />)}
+          {card('social', 'Instagram & social', <Instagram className={ico} />, plain(state('instagram')).text, plain(state('instagram')).tone, <>
             <FindingList rows={findings.filter(f => f.key === 'instagram' || f.key === 'social_activity')} />
-            {report && <p className="text-xs text-slate-500">The Instagram account the client's website links to is opened, or, when it links to none, one found by a web search whose name matches the business (marked as found by search: confirm it with the client). Only what Instagram shows a visitor who is not logged in is read. "Requires manual confirmation" means no account was found: ask the client for the handle.</p>}
-          </div>
-        )}
-        {tab === 'Google reviews' && (
-          <div className="space-y-3 text-sm">
+            {report && <p className="text-xs text-slate-500">"To confirm" means no account was found: ask the client for their handle.</p>}
+          </>)}
+          {card('google', 'Google listing', <MapPin className={ico} />, plain(state('google_listing')).text, plain(state('google_listing')).tone, <>
             <FindingList rows={findings.filter(f => f.key === 'google_listing')} />
             {report?.business?.googlePlaceId && <GoogleMapsAttribution />}
-            {(report?.summary?.ratings.length ?? 0) > 0 && (
-              <div className="space-y-1">
-                <p className="font-semibold text-slate-900">Ratings found on listing sites</p>
-                <ul className="space-y-1">{report!.summary!.ratings.map(r => <li key={r.sourceUrl} className="flex flex-wrap gap-x-2"><span className="font-medium">{r.site}{r.branch ? ` (${r.branch})` : ''}:</span><span>{r.rating !== null ? `${r.rating} / 5` : 'no rating'}{r.reviews !== null ? `, ${r.reviews} reviews` : ''}</span><a href={safeUrl(r.sourceUrl) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">source</a><span className="text-xs text-slate-500">last checked {r.checkedOn}</span></li>)}</ul>
-              </div>
+          </>)}
+          {card('competitors', 'Competitors', <Users className={ico} />, !report ? 'Not researched yet' : competitorCount ? `${competitorCount} found nearby` : plain(report.competitors?.state).text, 'neutral',
+            report ? <CompetitorsTab report={report} /> : <Pending />)}
+          {card('ideas', 'Gaps & products to offer', <Lightbulb className={ico} />, report ? `${report.recommendations.length} product ${report.recommendations.length === 1 ? 'idea' : 'ideas'} · ${gaps.length} ${gaps.length === 1 ? 'gap' : 'gaps'}` : 'Not researched yet', report?.recommendations.length ? 'good' : 'neutral', !report ? <Pending /> : <>
+            <h3 className="text-sm font-bold text-slate-900">Products to offer</h3>
+            {report.recommendations.length === 0 ? <p className="text-sm text-slate-600">No Amuwa service is recommended from the verified findings.</p> : (
+              <ul className="space-y-2">
+                {report.recommendations.map(r => (
+                  <li key={r.serviceCode} className="rounded-xl border border-slate-200 p-3 text-sm space-y-1">
+                    <p className="flex flex-wrap items-center gap-2"><span className="font-bold text-slate-900">{r.serviceName}</span><span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ring-inset ${r.priority === 'HIGH' ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200'}`}>{r.priority === 'HIGH' ? 'High priority' : r.priority === 'MEDIUM' ? 'Medium priority' : 'Possible'}</span></p>
+                    <p className="text-slate-700">{r.finding}{safeUrl(r.evidenceUrl) && <> <a href={safeUrl(r.evidenceUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">source</a></>}</p>
+                    <p><span className="font-medium">Ask the client:</span> {r.discoveryQuestion}</p>
+                    <p><span className="font-medium">Show in the demo:</span> {r.demoFeature}</p>
+                    <details className="text-slate-600"><summary className="cursor-pointer text-xs font-medium text-blue-700">Why it fits</summary>
+                      <p className="mt-1"><span className="font-medium">Possible problem:</span> {r.problem}</p>
+                      <p><span className="font-medium">Why it fits:</span> {r.why}</p>
+                      <p><span className="font-medium">Possible benefit:</span> {r.benefit}</p>
+                      <p className="text-xs text-slate-500">{r.confidence === 'HIGH' ? 'High' : 'Medium'} confidence</p>
+                    </details>
+                  </li>
+                ))}
+              </ul>
             )}
-            {report?.reviews && (
-              <p className="flex flex-wrap items-center gap-2"><StateBadge state={report.reviews.state} /><span className="text-slate-600">{report.reviews.detail ?? 'No rating is stated on the client website. Ask the client or check the listing by hand.'}</span></p>
-            )}
-            {report && (
-              <div className="space-y-2">
-                {googleReviewsLink(report) && <a href={googleReviewsLink(report)!} target="_blank" rel="noopener noreferrer" className={`${tcBtn.secondary} inline-flex`}>Open Google Reviews <ExternalLink className="w-4 h-4" aria-hidden="true" /></a>}
-                {!report.business?.googlePlaceId && <p className="text-xs text-slate-500">Requires manual verification: the rating, the review count and the reviews are read by you on Google. Google's terms do not allow automated copying of its listings, so the CRM does not store them. This button opens the listing the client's website links to, or the official Google Maps search for the business name and city. Check that the address, phone number and branch match the client before you use any figure.</p>}
-              </div>
-            )}
-          </div>
-        )}
-        {tab === 'Competitors' && (report ? <CompetitorsTab report={report} /> : <Pending />)}
-        {tab === 'Digital strengths' && (!report ? <Pending /> : strengths.length === 0 ? <p className="text-sm text-slate-600">Nothing was verified as present yet. That is not proof the business lacks it: see "Missing or unverified".</p> : <FindingList rows={strengths} />)}
-        {tab === 'Digital gaps' && (
-          <>
-            {!report ? <Pending /> : gaps.length === 0 ? <p className="text-sm text-slate-600">Nothing was found missing on the inspected pages.</p> : <FindingList rows={gaps} />}
-            {report && <p className="text-xs text-slate-500">"Not detected" means it was looked for on the pages that loaded and not seen. It is a possible opportunity to confirm with the client, not proof.</p>}
-          </>
-        )}
-        {tab === 'Missing or unverified' && (
-          <>
-            {!report ? <Pending /> : unverified.length === 0 ? <p className="text-sm text-slate-600">Every check reached a result.</p> : <FindingList rows={unverified} />}
-            {report && report.toConfirm.length > 0 && <p className="text-sm text-slate-700">Confirm with the client: {report.toConfirm.map(findingLabel).join(', ')}.</p>}
-            {report && !report.business?.googlePlaceId && <p className="text-xs text-slate-500">Google rating and review count are checked by hand when the client's Google listing was not found (see "Google reviews").</p>}
-          </>
-        )}
-        {tab === 'Recommended products' && (!report ? <Pending /> : <div className="space-y-4">{report.recommendations.length === 0 ? <p className="text-sm text-slate-600">No Amuwa service is recommended from the verified findings.</p> : (
-          <ul className="space-y-3">
-            {report.recommendations.map(r => (
-              <li key={r.serviceCode} className="rounded-xl border border-slate-200 p-4 text-sm space-y-1">
-                <p className="font-bold text-slate-900">{r.serviceName} <span className="ml-2 text-xs font-semibold text-slate-500">{r.priority === 'HIGH' ? 'High priority' : r.priority === 'MEDIUM' ? 'Medium priority' : 'Potential opportunity'} · {r.confidence === 'HIGH' ? 'High' : 'Medium'} confidence</span></p>
-                <p><span className="font-medium">Finding:</span> {r.finding}{safeUrl(r.evidenceUrl) && <> <a href={safeUrl(r.evidenceUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">source</a></>}</p>
-                <p><span className="font-medium">Possible problem:</span> {r.problem}</p>
-                <p><span className="font-medium">Why it fits:</span> {r.why}</p>
-                <p><span className="font-medium">Possible benefit:</span> {r.benefit}</p>
-                <p><span className="font-medium">Ask the client:</span> {r.discoveryQuestion}</p>
-                <p><span className="font-medium">Show in the demo:</span> {r.demoFeature}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-          {(report.suggestions?.length ?? 0) > 0 && (
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-slate-900">General suggestions <span className="font-normal text-slate-500">(not based on anything found about this client)</span></p>
-              <ul className="space-y-2">{report.suggestions!.map(s => <li key={s.serviceCode} className="rounded-xl border border-dashed border-slate-300 p-3 text-sm"><span className="font-bold text-slate-900">{s.serviceName}</span> <span className="text-xs font-semibold text-slate-500">Suggestion</span><span className="block text-slate-600">{s.why}</span></li>)}</ul>
-            </div>
-          )}</div>)}
-        {tab === 'Edit & download PDF' && (report && status?.report ? <DocTab contactId={contactId} reportId={status.report.id} report={report} contact={contact} researchedAt={dateTimeText(status.report.createdAt)} /> : <Pending />)}
-        {tab === 'Sales pitch' && (report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
-        {tab === 'Research sources' && (sources.length === 0 ? <Pending /> : (
-          <ul className="divide-y divide-slate-100 text-sm">
-            {sources.map((s, i) => <li key={`${s.url}|${i}`} className="py-2 flex flex-wrap gap-x-3"><a href={safeUrl(s.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline break-all">{s.label}</a><span className="text-xs text-slate-500">{s.note}</span></li>)}
-          </ul>
-        ))}
-      </section>
+            {(report.suggestions?.length ?? 0) > 0 && <>
+              <h3 className="text-sm font-bold text-slate-900 pt-1">Also pitch</h3>
+              <ul className="space-y-1 text-sm text-slate-700">
+                {report.suggestions!.map(x => <li key={x.serviceCode}><span className="font-semibold text-slate-900">{x.serviceName}</span>{x.problem ? `: ${x.why}` : ''}{x.discoveryQuestion && <span className="block text-xs text-slate-500">Ask: {x.discoveryQuestion}</span>}</li>)}
+              </ul>
+              <p className="text-xs text-slate-500">Offered to every client, not based on a gap found in this research.</p>
+            </>}
+            <h3 className="text-sm font-bold text-slate-900 pt-1">Gaps found</h3>
+            {gaps.length === 0 ? <p className="text-sm text-slate-600">Nothing was found missing.</p> : <FindingList rows={gaps} />}
+            {gaps.length > 0 && <p className="text-xs text-slate-500">"Not detected" means it was looked for and not seen. Confirm it with the client before you say it.</p>}
+            {strengths.length > 0 && <><h3 className="text-sm font-bold text-slate-900 pt-1">Already doing well</h3><p className="text-sm text-slate-700">{strengths.map(f => findingLabel(f.key)).join(', ')}</p></>}
+            {(unverified.length > 0 || report.toConfirm.length > 0) && <><h3 className="text-sm font-bold text-slate-900 pt-1">Ask the client to confirm</h3>
+              <p className="text-sm text-slate-700">{[...new Set([...unverified.map(f => findingLabel(f.key)), ...report.toConfirm.map(findingLabel)])].join(', ')}</p></>}
+          </>)}
+          {card('pitch', 'Sales pitch', <MessageSquare className={ico} />, report ? 'Ready to edit, save and copy' : 'Not researched yet', 'neutral',
+            report && status?.report ? <PitchTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
+          {card('video', 'Personalized Business Journey Video', <Film className={ico} />, report ? 'Generate a cinematic video prompt (Hinglish by default)' : 'Not researched yet', 'neutral',
+            report && status?.report ? <VideoTab contactId={contactId} reportId={status.report.id} report={report} /> : <Pending />)}
+          {card('sources', 'Sources', <Link2 className={ico} />, sources.length ? `${sources.length} ${sources.length === 1 ? 'link' : 'links'} checked` : 'None yet', 'neutral', sources.length === 0 ? <Pending /> : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {sources.map((x, i) => <li key={`${x.url}|${i}`} className="py-2"><a href={safeUrl(x.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline break-all">{x.label}</a><span className="block text-xs text-slate-500">{x.note}</span></li>)}
+            </ul>
+          ))}
+          {card('pdf', 'Edit & download PDF', <FileDown className={ico} />, report ? 'Edit the report, then download it' : 'Not researched yet', 'neutral',
+            report && status?.report ? <DocTab contactId={contactId} reportId={status.report.id} report={report} contact={contact} researchedAt={dateTimeText(status.report.createdAt)} /> : <Pending />)}
+        </div>
+      )}
     </div>
   );
 };
