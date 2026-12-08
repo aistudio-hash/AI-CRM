@@ -4332,7 +4332,34 @@ export interface ResearchCompetitor {
   relevance?: 'direct' | 'adjacent';
   reason?: string | null;
   checkedAt: string;
+  // ---- BA competitor research (8 Dec 2026): every field optional, so reports stored before it still read ----
+  /** The other compared features; missing on older reports (read as "to confirm"). */
+  moreSignals?: Partial<Record<'ecommerce' | 'instagram' | 'google_listing', ResearchState>>;
+  /** The page each verified feature was seen on. */
+  signalEvidence?: Partial<Record<ResearchCompareKey, string>>;
+  /** How sure the research is that this is a real nearby competitor, and why. */
+  confidence?: 'CONFIRMED' | 'LIKELY' | 'UNVERIFIED';
+  confidenceEvidence?: string[];
+  distanceM?: number | null;
+  specialty?: string | null;
+  instagram?: { handle: string | null; url: string | null; followers: number | null; followersText: string | null; posts: number | null } | null;
+  google?: { url: string | null; rating: number | null; reviews: number | null } | null;
 }
+/** Every feature the competitor comparison looks at. */
+export type ResearchCompareKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'ecommerce' | 'instagram' | 'google_listing' | 'mobile';
+/** What a competitor shows that this client does not (gap: checked on both sides) or may not (ask: the client's side could not be checked). */
+export interface ResearchCompetitorAdvantage {
+  key: ResearchCompareKey | 'google_rating' | 'instagram_followers';
+  kind: 'gap' | 'ask';
+  label: string;
+  competitors: string[];
+  evidence: { name: string; url: string | null; detail: string | null }[];
+  serviceCode: string | null;
+  serviceName: string | null;
+  question: string;
+}
+/** A nearby business on the open map that no web page confirmed: listed, never compared. */
+export interface ResearchNearbyPlace { name: string; distanceM: number | null; sourceUrl: string | null; website: string | null; confidence: 'LIKELY' | 'UNVERIFIED'; evidence: string[] }
 /** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
 export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
 export interface ResearchCompetitorSection {
@@ -4346,6 +4373,12 @@ export interface ResearchCompetitorSection {
   rejected?: ResearchRejectedCompetitor[];
   /** Big chains: shown as a reference, never as a local competitor. */
   reference?: ResearchRejectedCompetitor[];
+  /** BA competitor research: what competitors show that the client lacks or may lack, each with a product and a question. */
+  advantages?: ResearchCompetitorAdvantage[];
+  /** Nearby on the open map, not confirmed by any page: listed, never compared. */
+  nearby?: ResearchNearbyPlace[];
+  /** The client's specialisation the competitors were matched against. */
+  ownSpecialty?: string | null;
 }
 /** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
 export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string;
@@ -4363,7 +4396,7 @@ export interface BaResearchReport {
   competitors?: ResearchCompetitorSection;
   reviews?: ResearchReviews;
   /** The Instagram handle the client's website links to (null when none was found). */
-  social?: { instagramHandle: string | null };
+  social?: { instagramHandle: string | null; /** From a cited Instagram page only (n8n research). */ instagramFollowers?: number | null };
   findings: ResearchFinding[];
   recommendations: ResearchRecommendation[];
   /** Findings that could not be checked: to confirm with the client, never counted as gaps. */

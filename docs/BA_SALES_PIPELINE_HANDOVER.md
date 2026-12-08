@@ -3,6 +3,17 @@
 Everything done on this branch, how it fits with what is already on `staging`, what is left, and exactly what the owner does next.
 The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design is in `docs/superpowers/specs/2026-12-02-ba-sales-intelligence-design.md`.
 
+## Current: BA competitor research (8 Dec 2026)
+- **State:** implemented and tested locally, **uncommitted** on `claude/ba-research-mobile-cards` (on top of its 3 earlier commits). No migration.
+  What it does and how to rebuild the workflow: `docs/BA_RESEARCH_N8N.md` "Competitor research". Plan: `docs/superpowers/specs/2026-12-08-ba-competitor-research-design.md`.
+- **Checks:** typecheck and build passed; BA unit suites passed (competitor engine 36, n8n 46, view 43, pitch 26, recommend 17, profile 75, dispatch 5, pdf 12, places 11).
+  The web app's own engine tests, run against the CRM copy, fail only on the 7 intended changes.
+- **n8n:** the regenerated file is in `MZFBkFUUx36PTbSy` (all 56 nodes match the file; MCP access on; still unpublished). Rollback: n8n version
+  history. Placeholder `sGPWsnpECL0ns0zW` archived. Two live test rounds (runs 5569–5571 and 5576–5578): results and fixes in `docs/BA_RESEARCH_N8N.md`.
+- **Open:** CRM contacts need an address for competitors near the client (otherwise around the city centre); competitor Google ratings and
+  Instagram followers rarely come back cited; the full `test:unit`/`test:db` suites were not run locally.
+- **Staging merge freeze** since 7 Dec 2026: PR into `staging` can be opened, not merged.
+
 ## 1. Where the work is
 
 | | |

@@ -4,9 +4,10 @@ import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, Ba
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
+import { clientLacks } from '../../../shared/baCompetitors';
 import { buildPitch, pitchText } from '../../lib/baPitch';
 import { buildResearchDoc, type ResearchDoc } from '../../lib/baResearchDoc';
-import { comparisonTable, competitorInsights, completeness, failedChecks, findingLabel, STATE_TEXT, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
+import { comparisonTable, competitorAdvantagesOf, competitorInsights, completeness, failedChecks, findingLabel, STATE_TEXT, trustedReport, usesGooglePlaces, withGoogleDetails, workerOfflineSuspected } from '../../lib/baResearch';
 import { PageTitle } from '../layout/shell';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TemperatureBadge, dateTimeText, tcBtn, tcInput } from '../telecaller/ui';
@@ -213,39 +214,89 @@ const GoogleMapsAttribution: React.FC = () => (
   <p className="text-xs text-slate-500">Details from <span translate="no" className="whitespace-nowrap font-normal text-[12px] text-[#5E5E5E]" style={{ fontFamily: 'Roboto, sans-serif' }}>Google Maps</span>, read live when this page opened; the CRM does not store them.</p>
 );
 
+const CONFIDENCE_TEXT = { CONFIRMED: 'Confirmed', LIKELY: 'Likely', UNVERIFIED: 'Unverified' } as const;
+
 /** Competitors from the stored lookup (Google Maps or free open map data) and how their websites compare with the client's. Nothing here is filled in from guesses. */
 const CompetitorsTab: React.FC<{ report: BaResearchReport }> = ({ report }) => {
   const section = report.competitors;
   if (!section) return <Pending />;
   const table = comparisonTable(report);
   const insights = competitorInsights(report);
+  const advantages = competitorAdvantagesOf(report);
+  const chip = 'rounded-full px-2 py-0.5 text-xs font-semibold ring-1 ring-inset';
   return (
     <div className="space-y-3 text-sm">
       <p className="flex flex-wrap items-center gap-2"><StateBadge state={section.state} /><span className="text-slate-600">{section.detail}</span></p>
-      {insights.length > 0 && <ul className="rounded-xl bg-orange-50 border border-orange-200 p-3 list-disc pl-8 space-y-1 text-orange-900 font-medium">{insights.map(i => <li key={i}>{i}</li>)}</ul>}
+      {insights.length > 0 && advantages.length === 0 && <ul className="rounded-xl bg-orange-50 border border-orange-200 p-3 list-disc pl-8 space-y-1 text-orange-900 font-medium">{insights.map(i => <li key={i}>{i}</li>)}</ul>}
+      {advantages.length > 0 && (
+        <div className="space-y-2">
+          <p className="font-semibold text-slate-900">What competitors have</p>
+          <ul className="space-y-2">
+            {advantages.map(a => (
+              <li key={a.key} className={`rounded-xl border p-3 ${a.kind === 'gap' ? 'border-orange-200 bg-orange-50' : 'border-slate-200'}`}>
+                <p className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-slate-900">{a.label}</span>
+                  <span className={`${chip} ${a.kind === 'gap' ? 'bg-white text-orange-800 ring-orange-200' : 'bg-slate-50 text-slate-700 ring-slate-200'}`}>{a.kind === 'gap' ? 'Not found for this client' : 'Ask the client'}</span>
+                </p>
+                <p className="mt-1 text-xs text-slate-700">
+                  {a.evidence.map((e, i) => { const u = safeUrl(e.url); return <React.Fragment key={e.name}>{i > 0 && ', '}{u ? <a href={u} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{e.name}</a> : e.name}{e.detail && `: ${e.detail}`}</React.Fragment>; })}
+                </p>
+                {a.serviceName && <p className="mt-1 text-xs text-slate-700"><span className="font-medium">Amuwa:</span> {a.serviceName}</p>}
+                <p className="mt-1 text-xs text-slate-700"><span className="font-medium">Ask:</span> {a.question}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
       {table && (
         <ul className="space-y-2">
-          {table.rows.filter(r => !r.isClient).map(r => {
-            const client = table.rows[0];
-            const ahead = table.columns.filter((_, i) => r.cells[i] === 'VERIFIED_PRESENT' && client.cells[i] !== 'VERIFIED_PRESENT');
-            const both = table.columns.filter((_, i) => r.cells[i] === 'VERIFIED_PRESENT' && client.cells[i] === 'VERIFIED_PRESENT');
+          {table.rows.filter(r => !r.isClient).map((r, idx) => {
+            const item = section.items[idx];
+            const ahead = table.columns.filter((c, i) => r.cells[i] === 'VERIFIED_PRESENT' && clientLacks(report, c.key));
+            const ask = table.columns.filter((c, i) => r.cells[i] === 'VERIFIED_PRESENT' && !clientLacks(report, c.key) && table.rows[0].cells[i] !== 'VERIFIED_PRESENT');
+            const both = table.columns.filter((_, i) => r.cells[i] === 'VERIFIED_PRESENT' && table.rows[0].cells[i] === 'VERIFIED_PRESENT');
             const link = safeUrl(r.link);
+            const facts = [
+              !item?.confidenceEvidence?.length && item?.distanceM != null && `about ${item.distanceM >= 1000 ? `${Math.round(item.distanceM / 100) / 10} km` : `${Math.round(item.distanceM / 10) * 10} m`} away`,
+              item?.specialty,
+              item?.google?.rating != null && `Google ${item.google.rating} / 5${item.google.reviews != null ? ` (${item.google.reviews} reviews)` : ''}`,
+              item?.instagram?.followers != null && `Instagram ${item.instagram.followersText || item.instagram.followers}${item.instagram.posts != null ? `, ${item.instagram.posts} posts` : ''}`
+            ].filter(Boolean);
             return (
               <li key={r.name} className="rounded-xl border border-slate-200 p-3">
-                <p className="font-semibold text-slate-900">{link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{r.name}</a> : r.name}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold text-slate-900">
+                  {link ? <a href={link} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">{r.name}</a> : r.name}
+                  {item?.confidence && <span className={`${chip} ${item.confidence === 'CONFIRMED' ? 'bg-emerald-50 text-emerald-800 ring-emerald-200' : 'bg-slate-50 text-slate-700 ring-slate-200'}`} title={item.confidenceEvidence?.join('; ')}>{CONFIDENCE_TEXT[item.confidence]}</span>}
+                </p>
+                {facts.length > 0 && <p className="text-xs text-slate-600">{facts.join(' · ')}</p>}
+                {item?.confidenceEvidence && item.confidenceEvidence.length > 0 && <p className="text-xs text-slate-500">Why: {item.confidenceEvidence.join('; ')}</p>}
                 {r.note && <p className="text-xs text-amber-800">Website: {r.note}</p>}
                 {ahead.length > 0 && (
                   <div className="mt-2">
                     <p className="text-xs font-semibold text-orange-700">They have it, not found for this client</p>
-                    <div className="mt-1 flex flex-wrap gap-1">{ahead.map(c => <span key={c.key} className="rounded-full bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-200 px-2 py-0.5 text-xs font-semibold">{c.label}</span>)}</div>
+                    <div className="mt-1 flex flex-wrap gap-1">{ahead.map(c => <span key={c.key} className={`${chip} bg-orange-50 text-orange-800 ring-orange-200`}>{c.label}</span>)}</div>
+                  </div>
+                )}
+                {ask.length > 0 && (
+                  <div className="mt-2">
+                    <p className="text-xs font-semibold text-slate-600">They have it, ask the client</p>
+                    <div className="mt-1 flex flex-wrap gap-1">{ask.map(c => <span key={c.key} className={`${chip} bg-slate-50 text-slate-700 ring-slate-200`}>{c.label}</span>)}</div>
                   </div>
                 )}
                 {both.length > 0 && <p className="mt-2 text-xs text-slate-500">Both have: {both.map(c => c.label).join(', ')}</p>}
-                {ahead.length === 0 && both.length === 0 && <p className="mt-1 text-xs text-slate-500">Nothing could be checked on their website.</p>}
+                {ahead.length === 0 && ask.length === 0 && both.length === 0 && <p className="mt-1 text-xs text-slate-500">Nothing could be checked for this business yet.</p>}
               </li>
             );
           })}
         </ul>
+      )}
+      {(section.nearby?.length ?? 0) > 0 && (
+        <details className="text-xs text-slate-600">
+          <summary className="cursor-pointer font-medium text-slate-700">Also nearby on the map, not confirmed ({section.nearby!.length})</summary>
+          <ul className="mt-1 space-y-0.5">
+            {section.nearby!.map(x => <li key={x.name}><span className="font-medium">{x.name}</span>: {x.evidence.join('; ')}{safeUrl(x.sourceUrl) && <> <a href={safeUrl(x.sourceUrl)!} target="_blank" rel="noopener noreferrer nofollow" className="text-blue-700 hover:underline">map</a></>}</li>)}
+          </ul>
+        </details>
       )}
       {section.screening?.applied === false && section.screening.note && <p className="text-xs text-amber-800">{section.screening.note}</p>}
       {section.screening?.applied && <p className="text-xs text-slate-600">Each business was checked for what it sells against the client{section.screening.ownNiche ? ` (${section.screening.ownNiche})` : ' (what the client sells could not be confirmed, so nobody is called a direct competitor)'}. {section.items.some(i => i.relevance === 'adjacent') && 'Businesses marked "related" sell something close, not the same.'}</p>}
