@@ -20,6 +20,8 @@ import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared
 import type { FieldLeadQuickInput } from '../../../shared/validation';
 import type { StaffPlacementResult } from '../../../shared/contracts';
 import type { StaffPlacementInput } from '../../../shared/validation';
+import type { BaAvailabilityBlockInput } from '../../../shared/validation';
+import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../../shared/contracts';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -844,7 +846,19 @@ export const demoPipelineApi = {
   clientNoShow: (id: string) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/client-no-show`),
   handBack: (id: string, reason?: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/hand-back`, { reason: reason || undefined }),
   runningLong: (id: string, answer: 'HAND_OVER' | 'WILL_MAKE_IT') => api.post<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>(`/demo-pipeline/demos/${id}/running-long`, { answer }),
-  setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body)
+  setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body),
+  // 20270418000100: allocation history, My Availability, the BA's demo board, duplicates
+  allocation: (demoId: string) => api.get<DemoAllocation>(`/demo-pipeline/demos/${demoId}/allocation`),
+  leadDemo: (leadId: string) => api.get<LeadDemoStatus>(`/demo-pipeline/leads/${leadId}/demo`),
+  availability: (q: { from: string; to: string; baId?: string }) => api.get<BaAvailability>('/demo-pipeline/availability', { ...q }),
+  saveWeeklyHours: (hours: BaAvailability['weekly']) => api.patch<BaAvailability>('/demo-pipeline/availability/weekly', { hours }),
+  addBlock: (body: BaAvailabilityBlockInput) => api.post<BaAvailabilityBlock>('/demo-pipeline/availability/blocks', body),
+  updateBlock: (id: string, body: BaAvailabilityBlockInput) => api.patch<BaAvailabilityBlock>(`/demo-pipeline/availability/blocks/${id}`, body),
+  deleteBlock: (id: string) => api.delete<{ id: string; removed: boolean }>(`/demo-pipeline/availability/blocks/${id}`),
+  board: (q: { filter?: BaDemoBoardFilter; search?: string; page?: number; pageSize?: number } = {}) => api.get<BaDemoBoard>('/demo-pipeline/board', { ...q }),
+  contactCrocodial: (contactId: string) => api.get<BaContactCrocodial>(`/demo-pipeline/contacts/${contactId}/crocodial`),
+  assignedCalls: (q: { from: string; to: string; page?: number; pageSize?: number }) => api.get<BaAssignedCalls>('/demo-pipeline/assigned-calls', { ...q }),
+  leadDuplicate: (phone: string) => api.get<LeadDuplicate>('/demo-pipeline/lead-duplicates', { phone })
 };
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */

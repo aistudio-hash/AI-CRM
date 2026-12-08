@@ -16,7 +16,9 @@ export type BaSection =
   | PipelineSection | FieldVisitPage
   | 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications'
   | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations'
-  | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads';
+  | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads'
+  // demo allocation and availability (migration 20270418000100)
+  | 'demo-board' | 'availability' | 'crocodial-assigned';
 
 type W = NavWorkspace<BaSection>;
 const one = (id: W['id'], page: BaSection): W => ({ id, tabs: [{ page, label: '', segment: '' }] });
@@ -27,13 +29,17 @@ const pipeline: W = { id: 'pipeline', tabs: [
   { page: 'onboarding', label: 'Onboarding', segment: 'onboarding' }, { page: 'part-payments', label: 'Payment status', segment: 'payment-status' }
 ] };
 const fieldVisits = fieldVisitsWorkspace<BaSection>({ leadsIAdded: true }) as W;
-const demos = (withScope: boolean): W => ({ id: 'demos', tabs: [
+const demos = (withScope: boolean, ba: boolean): W => ({ id: 'demos', tabs: [
   { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Scheduled', segment: 'scheduled' },
   { page: 'demos-done', label: 'Done', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
   { page: 'tasks', label: 'Board', segment: 'board' },
+  // Business Associate: every demo booked with them, with the lead's source and why it was given to them
+  ...(ba ? [{ page: 'demo-board' as const, label: 'Dashboard', segment: 'dashboard' }] : []),
   ...(withScope ? [{ page: 'scope' as const, label: 'Project scope', segment: 'project-scope' }] : [])
 ] });
-const crocodial: W = { id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' }] };
+// a Business Associate also sees the calls made to the clients handed to them, apart from their own
+const crocodial = (ba: boolean): W => ({ id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' },
+  ...(ba ? [{ page: 'crocodial-assigned' as const, label: 'Assigned clients', segment: 'assigned-clients' }] : [])] });
 const quotations = (mine: boolean): W => mine
   ? { id: 'quotations', tabs: [{ page: 'quotation', label: 'Mine', segment: '' }, { page: 'quotations', label: 'All I can see', segment: 'all' }] }
   : one('quotations', 'quotations');
@@ -54,14 +60,14 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const withDemos = o.businessAssociate || o.showDemos;
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
-        { workspaces: [home, pipeline, demos(false), one('research', 'research'), crocodial, one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, pipeline, demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
         { label: 'Selling', workspaces: [quotations(true), one('project-scope', 'scope'), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
-        { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
+        { label: 'Me', workspaces: [one('availability', 'availability'), one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
         help
       ]
     : [
-        { workspaces: [home, fieldVisits, pipeline, ...(withDemos ? [demos(true)] : []), crocodial, one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, fieldVisits, pipeline, ...(withDemos ? [demos(true, false)] : []), crocodial(false), one('my-tasks', 'work-tasks')] },
         { label: 'Customers', workspaces: [one('customers', 'customers'), one('follow-ups', 'follow-ups'), quotations(withDemos), one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports')] },

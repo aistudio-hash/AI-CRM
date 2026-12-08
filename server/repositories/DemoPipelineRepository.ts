@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../shared/contracts.js';
 import type { DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -46,4 +47,20 @@ export class DemoPipelineRepository {
   setCustomerLocale(customer: string, l: { language: string | null; country: string | null; timezone: string | null }) {
     return this.rpc<{ customerId: string }>('customer_locale_set', { p_customer: customer, p_language: l.language, p_country: l.country, p_timezone: l.timezone });
   }
+
+  // ---- allocation history, My Availability, the BA's demo board, duplicates (20270418000100)
+  allocation(demo: string) { return this.rpc<DemoAllocation>('demo_allocation_get', { p_demo: demo }); }
+  leadDemo(lead: string) { return this.rpc<LeadDemoStatus>('lead_demo_status', { p_lead: lead }); }
+  availability(from: string, to: string, ba: string | null) { return this.rpc<BaAvailability>('ba_availability_get', { p_from: from, p_to: to, p_ba: ba }); }
+  saveWeeklyHours(hours: { weekday: number; start: string; end: string }[]) { return this.rpc<BaAvailability>('ba_availability_weekly_save', { p_hours: hours }); }
+  saveBlock(id: string | null, data: Record<string, unknown>) { return this.rpc<BaAvailabilityBlock>('ba_availability_block_save', { p_id: id, p_data: data }); }
+  deleteBlock(id: string) { return this.rpc<{ id: string; removed: boolean }>('ba_availability_block_delete', { p_id: id }); }
+  board(filter: string, search: string | null, page: number, pageSize: number) {
+    return this.rpc<BaDemoBoard>('ba_demo_board', { p_filter: filter, p_search: search, p_page: page, p_page_size: pageSize });
+  }
+  contactCrocodial(contact: string) { return this.rpc<BaContactCrocodial>('ba_contact_crocodial', { p_contact: contact }); }
+  assignedCalls(from: string, to: string, page: number, pageSize: number) {
+    return this.rpc<BaAssignedCalls>('ba_assigned_calls', { p_from: from, p_to: to, p_page: page, p_page_size: pageSize });
+  }
+  duplicate(phone: string) { return this.rpc<LeadDuplicate>('lead_duplicate_check', { p_phone: phone }); }
 }

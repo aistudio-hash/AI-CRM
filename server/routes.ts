@@ -1212,6 +1212,18 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/demo-pipeline/demos/:id/client-no-show', handler: demoPipe.clientNoShow },
   { method: 'POST', path: '/demo-pipeline/demos/:id/hand-back', handler: demoPipe.handBack, options: S },
   { method: 'POST', path: '/demo-pipeline/demos/:id/running-long', handler: demoPipe.overrun, options: S },
+  // 20270418000100: allocation history, My Availability, the BA's demo board, duplicates
+  { method: 'GET', path: '/demo-pipeline/demos/:id/allocation', handler: demoPipe.allocation },
+  { method: 'GET', path: '/demo-pipeline/leads/:id/demo', handler: demoPipe.leadDemo },
+  { method: 'GET', path: '/demo-pipeline/availability', handler: demoPipe.availability },
+  { method: 'PATCH', path: '/demo-pipeline/availability/weekly', handler: demoPipe.saveWeeklyHours, options: S },
+  { method: 'POST', path: '/demo-pipeline/availability/blocks', handler: demoPipe.addBlock, options: S },
+  { method: 'PATCH', path: '/demo-pipeline/availability/blocks/:id', handler: demoPipe.updateBlock, options: S },
+  { method: 'DELETE', path: '/demo-pipeline/availability/blocks/:id', handler: demoPipe.deleteBlock, options: S },
+  { method: 'GET', path: '/demo-pipeline/board', handler: demoPipe.board },
+  { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
+  { method: 'GET', path: '/demo-pipeline/assigned-calls', handler: demoPipe.assignedCalls },
+  { method: 'GET', path: '/demo-pipeline/lead-duplicates', handler: demoPipe.duplicate },
   // Standard quotations (every sales role)
   { method: 'GET', path: '/quotations', handler: quotes.list },
   { method: 'POST', path: '/quotations', handler: quotes.create },
