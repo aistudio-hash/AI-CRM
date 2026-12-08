@@ -164,7 +164,7 @@ select test.check((ba_demo_save((select id from t_demo), null, jsonb_build_objec
 select test.check((ba_assigned_leads() -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_RESCHEDULED', 'the BA row shows Rescheduled');
 select test.login('tba_tc');
 select test.check((telecaller_demos_list() -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_RESCHEDULED'
-  and ((telecaller_demos_list() -> 'items' -> 0 -> 'demo' ->> 'startsAt')::timestamptz - now()) between interval '2 days 23 hours' and interval '3 days 1 hour', 'the Telecaller sees Rescheduled with the new date and time');
+  and (telecaller_demos_list() -> 'items' -> 0 -> 'demo' ->> 'startsAt')::timestamptz = test.work_at(1, '11:00'), 'the Telecaller sees Rescheduled with the new date and time');
 select test.check(test.tba_notes('tba_tc', 'TC_DEMO_RESCHEDULED') = 1, 'the Telecaller is notified of the reschedule');
 
 \echo '   the BA adds a summary, completes the demo'
