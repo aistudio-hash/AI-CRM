@@ -32,7 +32,7 @@ export const AccountsOverview: React.FC<{ desk?: boolean }> = ({ desk = false })
   useEffect(load, [load]);
   useFinanceRefresh(load);
 
-  // since 20270420000100 every summary (the desk's and the shared one) counts the manual income; before it only the desk's did
+  // since 20270421000100 every summary (the desk's and the shared one) counts the manual income; before it only the desk's did
   const manualCount = summary?.manualCount ?? 0;
   const manualIncome = summary?.manualIncome ?? 0;
   // the older desk summary counted only verified payments in incomeCount

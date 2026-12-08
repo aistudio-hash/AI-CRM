@@ -13,7 +13,7 @@ import { ManualIncomeForm } from '../desk/ManualIncome';
 /**
  * Department Income: one box per department in the CRM, with that department's
  * own earnings (verified customer payments and manual income) and its expenses, then
- * Other (20270420000100: income and expenses that belong to no department). On the
+ * Other (20270421000100: income and expenses that belong to no department). On the
  * authorised accountant's dashboard (`desk`) each box has "Manually Add Income".
  */
 export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?: boolean }> = ({ extra, desk = false }) => {

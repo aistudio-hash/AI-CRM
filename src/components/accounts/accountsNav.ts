@@ -28,7 +28,7 @@ const sum = (...n: (number | undefined)[]) => n.reduce<number>((a, b) => a + (b 
 /**
  * The Accounts staff menu (project 4, docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md, approved by the owner): Payments,
  * Finance and Reports, each a workspace with tabs; phone tabs Home · Payments · Finance · Reports · Me (Me opens the person's notifications;
- * Chat and Raise an issue are in the menu). GST and Finance Email are sidebar entries of their own (20270420000100). Exactly the pages of the old menu (accounts_nav.test.ts). Navigation only: the database decides.
+ * Chat and Raise an issue are in the menu). GST and Finance Email are sidebar entries of their own (20270421000100). Exactly the pages of the old menu (accounts_nav.test.ts). Navigation only: the database decides.
  */
 export function accountsMenu(o: AccountsMenuOptions): RoleMenu<P> {
   return {

@@ -45,7 +45,7 @@ at most 2 decimals, date today or earlier, source, optional description and tran
 payment or as an invoice number / invoice payment reference is refused (`CONFLICT`): that money is already income, so it cannot be counted
 twice. A wrong entry is voided with a reason, never deleted. "Consulting" and " consulting " are the same Other name.
 
-**Totals** (changed in round 2, below): until `20270420000100` the desk added the manual income on top of the shared figures, which stayed
+**Totals** (changed in round 2, below): until `20270421000100` the desk added the manual income on top of the shared figures, which stayed
 verified payments only. Since round 2 the shared figures themselves include it, and the desk functions return them unchanged.
 
 **Expense sides** (`department_expenses.division`: `SALES`, `SUPPORT` or NULL = not set): the side applies to the expense's department
@@ -90,7 +90,7 @@ the existing e-mail settings (`EMAIL_FROM`, `EMAIL_FROM_CLIENT`, `EMAIL_REPLY_TO
 
 ## Known limits
 
-* (Before `20270420000100` only.) The Super Admin Overview and other accountants' totals did not include manual income. Since round 2 they do.
+* (Before `20270421000100` only.) The Super Admin Overview and other accountants' totals did not include manual income. Since round 2 they do.
 * Other is not a department: it has no employees, no Sales / Support sides, no business detail and no department dashboard.
 * Finance e-mails are only *sent* by the CRM; there is no inbound finance mailbox. Whether they are really delivered depends on the deployment's
   `AUTOMATION_MODE` (the default `dry_run` lists them as "Dry run - not sent") and, for the twice-daily batch, `SCHEDULED_ENABLED`.
@@ -108,7 +108,7 @@ The new screens are part of every deployment of `main`. If they do not appear on
    `accounts_desk_members` (Rollout, step 2). Run the check again until every line says OK.
 3. She reloads the CRM. No redeploy or cache purge is needed: the dashboard asks `GET /accounts/desk/me` each time it opens.
 
-## Round 2 (migration `20270420000100_accounts_desk_round2.sql`)
+## Round 2 (migration `20270421000100_accounts_desk_round2.sql`)
 
 ### What changes
 
@@ -164,7 +164,7 @@ deployment settings this change does not touch.
 
 ### Rollout
 
-1. Run `supabase/migrations/20270420000100_accounts_desk_round2.sql` in the Supabase SQL editor (safe to run twice). It needs
+1. Run `supabase/migrations/20270421000100_accounts_desk_round2.sql` in the Supabase SQL editor (safe to run twice). It needs
    `20270323000100_accounts_desk.sql` first.
 2. Before it runs, the deployed code keeps working: the screens read the old functions (no Other row, no history summary); manual income is
    saved with the earlier function (the client name as its source, the side and method in its description); booking an expense to Other and

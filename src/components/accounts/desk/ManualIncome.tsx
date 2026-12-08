@@ -36,7 +36,7 @@ export function useDepartmentSides(): { id: string; name: string; sides: Expense
 
 /**
  * The "Add Income Manually" form: department (or Other with its name), Sales or Support where the department has both, client, amount,
- * payment date, payment method, transaction reference and description. The database checks every rule again (20270420000100).
+ * payment date, payment method, transaction reference and description. The database checks every rule again (20270421000100).
  */
 export const ManualIncomeForm: React.FC<{ defaultDepartment?: string; defaultDivision?: ExpenseSide; onClose: () => void; onSaved: (e: ManualIncomeEntry) => void }> = ({
   defaultDepartment = '',

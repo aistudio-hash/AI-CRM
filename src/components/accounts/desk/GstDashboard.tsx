@@ -46,7 +46,7 @@ async function viewInvoice(r: GstDashboardRow): Promise<void> {
 }
 
 /**
- * GST (authorised accountant, 20270420000100): every non-cancelled invoice with its taxable amount and CGST / SGST / IGST exactly as stored on
+ * GST (authorised accountant, 20270421000100): every non-cancelled invoice with its taxable amount and CGST / SGST / IGST exactly as stored on
  * the invoice, and its payment status computed from the payment records each time (a payment recorded or confirmed anywhere in Accounts shows
  * here at once; nothing is copied). The cards cover every filter except the status.
  */

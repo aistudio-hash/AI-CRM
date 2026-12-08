@@ -594,7 +594,7 @@ export const accountsDeskApi = {
   gst: (q: { status?: GstStatus; search?: string; from?: string; to?: string; customerId?: string; page?: number; pageSize?: number } = {}) =>
     api.get<GstListPage>('/accounts/desk/gst', { ...q }),
   gstHistory: (invoiceId: string) => api.get<GstHistory>(`/accounts/desk/gst/${invoiceId}`),
-  /** the GST dashboard (20270420000100): every invoice, its tax and its payment status from the payment records */
+  /** the GST dashboard (20270421000100): every invoice, its tax and its payment status from the payment records */
   gstInvoices: (q: { status?: InvoicePayStatus; search?: string; departmentId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<GstDashboardPage>('/accounts/desk/gst-invoices', { ...q }),
   recordGstPayment: (invoiceId: string, body: GstPaymentInput) => api.post<{ id: string; replayed: boolean }>(`/accounts/desk/gst/${invoiceId}/payments`, body),

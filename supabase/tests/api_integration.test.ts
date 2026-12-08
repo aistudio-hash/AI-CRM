@@ -15625,7 +15625,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
     const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     const shared = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
-    check(before.income === shared.income && shared.manualIncome === before.manualIncome, 'desk API: the desk and the shared summary are one set of figures, manual income included (20270420000100)', { before, shared });
+    check(before.income === shared.income && shared.manualIncome === before.manualIncome, 'desk API: the desk and the shared summary are one set of figures, manual income included (20270421000100)', { before, shared });
     const req = rid();
     r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
     check(r.status === 422, 'desk API: Wabastore (Sales and Support) needs the side', r);
@@ -15690,7 +15690,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200, 'desk API: the side of an expense can be changed', r);
     r = await api('accdh', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SALES' });
     check(r.status === 403, 'desk API: but not by another accountant', r);
-    // Other expenses (20270420000100)
+    // Other expenses (20270421000100)
     const e3 = rid(); expenseReqs.push(e3);
     const otherExp = { date: today, description: 'Desk API other 75', category: 'Bank', amount: 75, status: 'PAID', allocations: [], requestId: e3 };
     r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: null, other: true });
@@ -15720,7 +15720,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     }
     r = await api('accm', 'GET', '/accounts/desk/gst?status=MAYBE');
     check(r.status === 422, 'desk API: an unknown GST status is refused', r);
-    // the GST dashboard (20270420000100)
+    // the GST dashboard (20270421000100)
     r = await api('accm', 'GET', '/accounts/desk/gst-invoices?pageSize=100');
     const g = r.json.data;
     check(r.status === 200 && g.counts.ALL === g.counts.PAID + g.counts.PARTIAL + g.counts.UNPAID && g.total === g.counts.ALL

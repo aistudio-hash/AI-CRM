@@ -31,7 +31,7 @@ export type WorkspaceId =
   | 'payments' | 'finance' | 'client-portal'
   // Super Admin (project 4)
   | 'company' | 'ai-studio' | 'automations' | 'governance' | 'communication'
-  // Accounts: GST and the finance e-mails as their own entries (migration 20270420000100)
+  // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
   | 'gst' | 'finance-email';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }

@@ -12,7 +12,7 @@ import { useDebounced } from './deskShared';
 const PAGE = 10;
 export const SIDE_LABEL: Record<ExpenseSide, string> = { SALES: 'Sales', SUPPORT: 'Support' };
 type Filter = { departmentId?: string; division?: ExpenseSide | 'UNSET'; other?: boolean };
-/** the filter value of the expenses booked to Other (20270420000100) */
+/** the filter value of the expenses booked to Other (20270421000100) */
 const OTHER = 'OTHER';
 const encode = (f: Filter) => `${f.departmentId ?? ''}|${f.division ?? ''}`;
 const decode = (v: string): Filter => {

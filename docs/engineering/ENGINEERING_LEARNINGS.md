@@ -296,7 +296,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 
 ### L-36 A Zod `superRefine` stays silent while any other field is invalid (verified, `ui_accounts_desk.test.mjs`)
 
-- **What:** the manual income form (round 2, `20270420000100`) checked "Other needs its name" in the schema's `superRefine`. Zod runs a
+- **What:** the manual income form (round 2, `20270421000100`) checked "Other needs its name" in the schema's `superRefine`. Zod runs a
   refinement only after the object itself has parsed, so with the payment method still empty the form showed "Choose the payment method"
   and nothing about the missing name; the person fixed one field, pressed Save again and only then saw the second message.
 - **Rule:** a rule that ties two fields together stays in the schema (the server needs it), and a form that shows all its errors at once also

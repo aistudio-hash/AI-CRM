@@ -37,7 +37,7 @@ function currentFinancialPeriod(now = new Date()) {
  * dashboard (accounts_finance_summary, accounts_finance_by_department, dashboard_company_overview, the invoice list),
  * so a payment or expense recorded anywhere shows up here and there. Nothing on this screen is stored in the browser.
  */
-/** Verified payments plus the income Accounts added by hand (20270420000100); Other is a classification, not a business department. */
+/** Verified payments plus the income Accounts added by hand (20270421000100); Other is a classification, not a business department. */
 function incomeNoteOf(summary: FinanceSummary, departments: DepartmentFinance[] | null): string {
   const verified = summary.verifiedCount ?? summary.incomeCount;
   const parts = [`${verified} verified payment${verified === 1 ? '' : 's'}`];

@@ -4636,7 +4636,7 @@ export const manualIncomeSchema = z
     /** a revenue department id, or "OTHER" (then `otherName` is required) */
     department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
     otherName: optionalText(80),
-    /** Sales or Support, for a department that has both (20270420000100); Other has none */
+    /** Sales or Support, for a department that has both (20270421000100); Other has none */
     division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
     clientName: trimmed(200).min(2, 'Enter the client name.'),
     paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment method.' }) }),
@@ -4675,7 +4675,7 @@ export const deskExpenseBodySchema = z
   .object({
     expense: expenseSchema,
     division: z.enum(EXPENSE_SIDES).nullable(),
-    /** booked to Other (20270420000100): no department, no side */
+    /** booked to Other (20270421000100): no department, no side */
     other: z.boolean().optional()
   })
   .strict()
@@ -4708,7 +4708,7 @@ export const gstPaymentSchema = z
   .object({ amount: money2, paidOn: pastIsoDate, reference: optionalText(120), note: optionalText(500), requestId: uuidSchema })
   .strict();
 export type GstPaymentInput = z.infer<typeof gstPaymentSchema>;
-// (20270420000100) the GST dashboard: every invoice with its payment status from the payment records
+// (20270421000100) the GST dashboard: every invoice with its payment status from the payment records
 export const GST_INVOICE_STATUSES = ['PAID', 'PARTIAL', 'UNPAID'] as const;
 export const gstInvoicesQuerySchema = z
   .object({

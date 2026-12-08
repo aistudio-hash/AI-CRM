@@ -36,7 +36,7 @@ begin
   if (o -> 'money' ->> 'pendingConfirmations')::bigint <> (j -> 'counts' ->> 'requestsPending')::bigint then r := r || ' pendingConfirmations;'; end if;
   -- every revenue department: the same earnings and expenses on both screens
   for d in select x ->> 'departmentId' as id, (x ->> 'income')::numeric as income, (x ->> 'expenses')::numeric as expenses
-             from jsonb_array_elements(j -> 'departments') x where x ->> 'departmentId' is not null loop  -- Other (20270420000100) is in the company totals
+             from jsonb_array_elements(j -> 'departments') x where x ->> 'departmentId' is not null loop  -- Other (20270421000100) is in the company totals
     if not exists (select 1 from jsonb_array_elements(o -> 'departments') y
                     where y ->> 'id' = d.id and (y ->> 'income')::numeric = d.income and (y ->> 'expenses')::numeric = d.expenses) then
       r := r || ' department ' || d.id || ';';

@@ -1,4 +1,4 @@
-// Browser test of the authorised accountant's desk (20270323000100, 20270420000100): Add Income Manually (department, Sales / Support, client,
+// Browser test of the authorised accountant's desk (20270323000100, 20270421000100): Add Income Manually (department, Sales / Support, client,
 // payment method; Other with its name; what is sent), the department cards' "Manually Add Income", Department Income with Other last, the
 // finance e-mail address inside Finance e-mails only, expenses booked to "<department> – Sales / Support" or Other, the GST dashboard (cards,
 // status tabs, department / date / client filters, colours, View Invoice), the older GST payment tracker, Customers with View History (summary,

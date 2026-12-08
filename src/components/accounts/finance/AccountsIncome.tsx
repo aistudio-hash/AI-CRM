@@ -22,7 +22,7 @@ export const useRevenueDepartments = () => {
   const [items, setItems] = useState<{ id: string; name: string; slug: string }[]>([]);
   useEffect(() => {
     financeApi.departments().then(
-      // Other (20270420000100) is a classification, not a department: it has its own choice in the forms that take it
+      // Other (20270421000100) is a classification, not a department: it has its own choice in the forms that take it
       r => setItems(r.flatMap(d => (d.departmentId ? [{ id: d.departmentId, name: d.name, slug: d.slug }] : []))),
       () => setItems([])
     );

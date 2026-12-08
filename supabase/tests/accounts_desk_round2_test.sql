@@ -1,5 +1,5 @@
 -- =============================================================================
--- Accounts desk, round 2 (migration 20270420000100): manual income with client / method / side, Other for income and expenses, one set of
+-- Accounts desk, round 2 (migration 20270421000100): manual income with client / method / side, Other for income and expenses, one set of
 -- figures for Accounts, the desk and the Super Admin, the GST dashboard from the invoice and payment records, the customer history summary.
 -- Re-uses the users of rls_test.sql (sa, acc_m, acc_m2, dh_acc, dh_wab) and the invoices of the earlier suites. Everything is rolled back.
 -- =============================================================================
@@ -9,8 +9,8 @@
 
 begin;
 reset role;
-\i supabase/migrations/20270420000100_accounts_desk_round2.sql
-\i supabase/migrations/20270420000100_accounts_desk_round2.sql
+\i supabase/migrations/20270421000100_accounts_desk_round2.sql
+\i supabase/migrations/20270421000100_accounts_desk_round2.sql
 insert into accounts_desk_members (profile_id) values (test.id('acc_m')) on conflict (profile_id) do nothing;
 select test.dept('wabastore') as wab, test.dept('wabatalk') as wbt \gset
 

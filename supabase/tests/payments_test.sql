@@ -365,7 +365,7 @@ select test.admin_check($Q$select (accounts_finance_summary(test.dept('wabastore
   and (accounts_finance_summary(test.dept('whatsbox')) ->> 'income')::numeric = 0$Q$, 'department income comes from that department''s customers only');
 select test.admin_check($Q$select jsonb_array_length(accounts_finance_by_department()) = (select count(*) from departments where generates_revenue) + 1
                            and (accounts_finance_by_department() -> -1 ->> 'isOther')::boolean and accounts_finance_by_department() -> -1 ->> 'departmentId' is null$Q$,
-  'Department Income has one box per revenue department in the CRM, then Other (20270420000100)');
+  'Department Income has one box per revenue department in the CRM, then Other (20270421000100)');
 select test.admin_check($Q$select bool_and((e ->> 'income')::numeric = (accounts_finance_summary((e ->> 'departmentId')::uuid) ->> 'income')::numeric
                                  and (e ->> 'expenses')::numeric = (accounts_finance_summary((e ->> 'departmentId')::uuid) ->> 'expenses')::numeric)
                          from jsonb_array_elements(accounts_finance_by_department()) e where e ->> 'departmentId' is not null$Q$,

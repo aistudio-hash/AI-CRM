@@ -56,7 +56,7 @@ export class AccountsDeskRepository {
     ) as ManualIncomePage;
   }
 
-  /** Client, payment method and side need 20270420000100 (accounts_manual_income_record); before it the database says it needs the update. */
+  /** Client, payment method and side need 20270421000100 (accounts_manual_income_record); before it the database says it needs the update. */
   async addManualIncome(e: ManualIncomeInput): Promise<ManualIncomeEntry> {
     const other = e.department === MANUAL_INCOME_OTHER;
     const r = await this.db.rpc('accounts_manual_income_record', {
@@ -71,7 +71,7 @@ export class AccountsDeskRepository {
       p_description: e.description ?? null,
       p_reference: e.reference ?? null
     });
-    // before 20270420000100 runs: save with the function that has always done it (the client name as the source; side and method are kept
+    // before 20270421000100 runs: save with the function that has always done it (the client name as the source; side and method are kept
     // in the description so nothing typed is lost)
     if (missingFunction(r.error)) {
       const extra = [e.division ? `Side: ${e.division === 'SALES' ? 'Sales' : 'Support'}` : null, `Method: ${e.paymentMethod}`].filter(Boolean).join(' · ');
@@ -101,7 +101,7 @@ export class AccountsDeskRepository {
 
   async expenses(q: { departmentId?: string; division?: string; other?: boolean; search?: string; page: number; pageSize: number }): Promise<DeskExpensesPage> {
     const args = { p_department: q.departmentId ?? null, p_division: q.division ?? null, p_search: q.search ?? null, p_page: q.page, p_page_size: q.pageSize };
-    // the Other filter needs 20270420000100; without it the list is called exactly as before
+    // the Other filter needs 20270421000100; without it the list is called exactly as before
     return unwrap(await this.db.rpc('accounts_desk_expenses', q.other ? { ...args, p_other: true } : args)) as DeskExpensesPage;
   }
 
@@ -123,7 +123,7 @@ export class AccountsDeskRepository {
       p_allocations: b.other ? [] : e.allocations ?? (e.departmentId ? [{ departmentId: e.departmentId, amount: e.amount }] : []),
       p_division: b.other ? null : b.division
     };
-    // Other needs 20270420000100 (accounts_desk_record_expense); a department expense uses the function that has always done it
+    // Other needs 20270421000100 (accounts_desk_record_expense); a department expense uses the function that has always done it
     if (b.other) return unwrap(await this.db.rpc('accounts_desk_record_expense', { ...args, p_other: true })) as { id: string };
     return unwrap(await this.db.rpc('accounts_desk_add_expense', args)) as { id: string };
   }
@@ -141,7 +141,7 @@ export class AccountsDeskRepository {
       p_allocations: b.other ? [] : e.allocations ?? (e.departmentId ? [{ departmentId: e.departmentId, amount: e.amount }] : []),
       p_division: b.other ? null : b.division
     };
-    // accounts_desk_edit_expense also moves an expense to / from Other; before 20270420000100 a department edit falls back to the old function
+    // accounts_desk_edit_expense also moves an expense to / from Other; before 20270421000100 a department edit falls back to the old function
     const r = await this.db.rpc('accounts_desk_edit_expense', { ...args, p_other: !!b.other });
     if (missingFunction(r.error) && !b.other) {
       unwrap(await this.db.rpc('accounts_desk_update_expense', args));

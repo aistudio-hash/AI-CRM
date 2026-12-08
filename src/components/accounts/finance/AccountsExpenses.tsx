@@ -30,7 +30,7 @@ const ExpenseForm: React.FC<{ editing: ExpenseRow | null; categories: string[]; 
   const [notes, setNotes] = useState(editing?.notes ?? '');
   // the authorised accountant chooses Sales or Support when adding (20270323000100); an edit keeps the side, which is changed under Expenses by side
   const [side, setSide] = useState<'' | ExpenseSide>('');
-  // the accountant's "Booked to" (20270420000100): "<department> – Sales / Support" built from each department's sides, Other, or the rows below
+  // the accountant's "Booked to" (20270421000100): "<department> – Sales / Support" built from each department's sides, Other, or the rows below
   const deptSides = useDepartmentSides();
   const [target, setTarget] = useState('');
   const targetOptions = desk && !editing
