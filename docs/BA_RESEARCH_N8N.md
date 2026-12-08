@@ -103,7 +103,7 @@ A card on the Business Research page writes a prompt for a video tool from the s
 report's recommendations, and the anti-fabrication rules. Hinglish by default; English, Hindi, Marathi, Gujarati or another language (other than
 Hinglish and English, the prompt tells the video tool to write the voiceover in that language from an English draft). Generating, changing the
 language and regenerating run no research and cost nothing; nothing is sent to the client. Saving keeps every version
-(`ba_video_prompt_save` / `ba_video_prompt_list`, migration `20270418000100_ba_video_prompts.sql`); before that migration runs, the card still
+(`ba_video_prompt_save` / `ba_video_prompt_list`, migrations `20270418000200_ba_video_prompts.sql` and `20270418000300_ba_video_prompt_retry_delete.sql`: one request key per prompt text, so a retried save never adds a version; the assigned BA can delete a version); before that migration runs, the card still
 generates, edits and copies.
 
 ## Cost

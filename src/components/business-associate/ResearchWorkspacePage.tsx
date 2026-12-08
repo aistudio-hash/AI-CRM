@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, Building2, ChevronDown, Download, ExternalLink, FileDown, Film, Globe, Instagram, Lightbulb, Link2, MapPin, MessageSquare, Microscope, RefreshCw, Users, XCircle } from 'lucide-react';
 import type { BaContactDetail, BaContactRow, BaResearchGoogle, BaResearchJob, BaResearchJobStatus, BaResearchPitch, BaResearchReport, BaResearchStatus, BaVideoPrompt, ResearchFinding, ResearchFindingKey, ResearchNarrative, ResearchNarrativePoint } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
+import { confirmAction } from '../feedback/AppFeedback';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
 import { clientLacks } from '../../../shared/baCompetitors';
@@ -158,7 +159,7 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
     let live = true;
     setSettings(defaultVideoSettings(report)); setText(''); setGenerated(''); setErr(null); setNote(null);
     businessAssociateApi.videoPrompts(contactId).then(h => { if (live) setHistory(h); },
-      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270418000100). You can still generate, edit and copy them.' : errorMessage(e)); } });
+      e => { if (live) { setHistory([]); setErr(NOT_SET_UP.test(errorMessage(e)) || /ba_video|database update/i.test(errorMessage(e)) ? 'Saving video prompts is not set up on this database yet (migration 20270418000200). You can still generate, edit and copy them.' : errorMessage(e)); } });
     return () => { live = false; };
   }, [contactId, reportId]); // eslint-disable-line react-hooks/exhaustive-deps
   const edited = text !== generated;
@@ -167,12 +168,31 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
   const set = (patch: Partial<VideoSettings>) => { const s = { ...settings, ...patch }; setSettings(s); if (text && !edited) generate(s); };
   const toggle = (key: 'facts' | 'opportunities' | 'competitors' | 'products', id: string) =>
     set({ [key]: settings[key].includes(id) ? settings[key].filter(x => x !== id) : [...settings[key], id] } as Partial<VideoSettings>);
+  // one key per prompt text and settings: a retry after a lost reply or a second click returns the version already saved (20270418000300)
+  const saveKey = useRef('');
+  useEffect(() => { saveKey.current = crypto.randomUUID(); }, [text, settings]);
+  const reloadHistory = () => businessAssociateApi.videoPrompts(contactId).then(setHistory);
   const save = async () => {
+    if (saving) return;
     setSaving(true); setErr(null); setNote(null);
     try {
-      const v = await businessAssociateApi.saveVideoPrompt(contactId, { reportId, language: settings.language === 'other' ? (settings.customLanguage.trim() || 'other') : settings.language, settings: { ...settings }, body: text });
-      setHistory(h => [v, ...(h ?? [])].slice(0, 20)); setNote('Saved in the CRM as a new version.');
+      const v = await businessAssociateApi.saveVideoPrompt(contactId, { reportId, language: settings.language === 'other' ? (settings.customLanguage.trim() || 'other') : settings.language, settings: { ...settings }, body: text, requestKey: saveKey.current });
+      const already = history?.some(h => h.id === v.id);
+      await reloadHistory().catch(() => setHistory(h => already ? h : [v, ...(h ?? [])].slice(0, 20)));
+      setNote(already ? 'Already saved: no new version was added.' : 'Saved in the CRM as a new version.');
     } catch (e) { setErr(errorMessage(e)); } finally { setSaving(false); }
+  };
+  const remove = async (v: BaVideoPrompt) => {
+    setErr(null); setNote(null);
+    const done = await confirmAction({
+      title: 'Delete this saved video prompt?', variant: 'destructive', confirmLabel: 'Delete',
+      description: 'This version is removed from the CRM for good. The research and the other versions stay.',
+      details: [`Saved ${dateTimeText(v.createdAt)} · ${v.language}${v.createdBy ? ` · ${v.createdBy}` : ''}`],
+      onConfirm: () => businessAssociateApi.deleteVideoPrompt(v.id)
+    });
+    if (!done) return;
+    setNote('Deleted.');
+    await reloadHistory().catch(() => setHistory(h => (h ?? []).filter(x => x.id !== v.id)));
   };
   const copy = () => { navigator.clipboard?.writeText(text).then(() => setNote('Copied.'), () => setNote('Could not copy. Select the text and copy it by hand.')); };
   const open = (v: BaVideoPrompt) => {
@@ -236,8 +256,9 @@ const VideoTab: React.FC<{ contactId: string; reportId: string; report: BaResear
         <ul className="rounded-xl border border-slate-200 divide-y divide-slate-100">
           {history.map(v => (
             <li key={v.id} className="p-3 flex flex-wrap items-center gap-2">
-              <span className="flex-1 min-w-0">{dateTimeText(v.createdAt)} · {v.language}{v.createdBy ? ` · ${v.createdBy}` : ''}{v.reportId !== reportId ? ' · earlier research' : ''}</span>
+              <span className="flex-1 min-w-0">{dateTimeText(v.createdAt)} · {v.language}{v.createdBy ? ` · ${v.createdBy}` : ''}{v.reportId && v.reportId !== reportId ? ' · earlier research' : ''}</span>
               <button type="button" className={tcBtn.secondary} onClick={() => open(v)}>Open</button>
+              <button type="button" className={tcBtn.secondary} aria-label={`Delete the version saved ${dateTimeText(v.createdAt)}`} onClick={() => void remove(v)}>Delete</button>
             </li>
           ))}
         </ul>
@@ -678,7 +699,13 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
                 ))}
               </ul>
             )}
-            {(report.suggestions?.length ?? 0) > 0 && <p className="text-xs text-slate-500">General suggestions (not based on this client): {report.suggestions!.map(x => x.serviceName).join(', ')}.</p>}
+            {(report.suggestions?.length ?? 0) > 0 && <>
+              <h3 className="text-sm font-bold text-slate-900 pt-1">Also pitch</h3>
+              <ul className="space-y-1 text-sm text-slate-700">
+                {report.suggestions!.map(x => <li key={x.serviceCode}><span className="font-semibold text-slate-900">{x.serviceName}</span>{x.problem ? `: ${x.why}` : ''}{x.discoveryQuestion && <span className="block text-xs text-slate-500">Ask: {x.discoveryQuestion}</span>}</li>)}
+              </ul>
+              <p className="text-xs text-slate-500">Offered to every client, not based on a gap found in this research.</p>
+            </>}
             <h3 className="text-sm font-bold text-slate-900 pt-1">Gaps found</h3>
             {gaps.length === 0 ? <p className="text-sm text-slate-600">Nothing was found missing.</p> : <FindingList rows={gaps} />}
             {gaps.length > 0 && <p className="text-xs text-slate-500">"Not detected" means it was looked for and not seen. Confirm it with the client before you say it.</p>}

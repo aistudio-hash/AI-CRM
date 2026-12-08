@@ -5,12 +5,16 @@ The day-to-day resume file is `docs/BA_SALES_PIPELINE_PROGRESS.md`. The design i
 
 ## Current: BA research cost guard and Business Journey Video (8 Dec 2026)
 - **State:** on `claude/ba-research-mobile-cards`. Competitor research is commit `0028b09e`; the ₹5 budget guard and the video prompt are
-  **uncommitted** (owner reviews the paid test first). How both work: `docs/BA_RESEARCH_N8N.md` "Budget guard" and "Personalized Business Journey Video".
-- **Migration to run by hand:** `supabase/migrations/20270418000100_ba_video_prompts.sql` (saved video prompts). Until then the card generates,
-  edits and copies, and says saving is not set up.
+  commit `23d64e72`; the save retry guard, Delete and "always pitch AIQR" are uncommitted. How both work: `docs/BA_RESEARCH_N8N.md` "Budget guard" and "Personalized Business Journey Video".
+- **Migrations to run by hand:** `20270418000200_ba_video_prompts.sql` (saved video prompts; renamed from `…000100` because staging took that
+  timestamp, safe to run again) and `20270418000300_ba_video_prompt_retry_delete.sql` (a retried save returns the saved version instead of adding
+  one; the assigned BA deletes a version). Before `…000300` saves still work without the retry guard, and Delete says the database needs an update.
 - **n8n:** `MZFBkFUUx36PTbSy` (57 nodes with the new IF "Budget allows the writer?"), unpublished, manual runs only. Rollback: n8n version history.
-- **Checks:** typecheck and build passed; BA unit suites passed (competitor engine 51, video prompt 41, n8n 48, view 43, pitch 26, recommend 17,
-  profile 75, dispatch 5, pdf 12). `test:db` (new `ba_video_prompt_test.sql`), `test:api` and the full `test:unit` were not run locally (no PostgreSQL here).
+- **Always pitched (owner, 8 Dec 2026):** AIQR on every report, then other catalogue products up to 5 in all, as "Also pitch" beside the
+  evidence-based recommendations (`server/ba/researchRecommend.ts` `ALSO_PITCH`). They go into the pitch, the PDF and the video (AIQR first of the
+  3 default products). Worded as what the product does, never as a gap. Applies to reports mapped from now on; older reports keep their list.
+- **Checks:** typecheck and build passed; BA unit suites passed (competitor engine 53, video prompt 45, n8n 48, view 43, pitch 28, recommend 20,
+  profile 75, dispatch 5, pdf 12, nav 34, Google Places 11). `test:db` (new `ba_video_prompt_test.sql`), `test:api` and the full `test:unit` were not run locally (no PostgreSQL here).
 - **Paid test 5586 (8 Dec, The White Door):** 3 searches, Haiku writer, ₹3.27 estimated (₹90/$), 34.8 s, identity Confirmed.
   It showed map places tied to the wrong cited salons (loose name match); fixed in `baMapMatch` (distinctive-name match) and re-pushed,
   verified offline by replaying the run, **not yet on a paid run**. Only 1 recommendation came back (AI Calling).

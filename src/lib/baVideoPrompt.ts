@@ -94,19 +94,31 @@ export function videoOptions(report: BaResearchReport | null): VideoOptions {
     seen.add(a.serviceCode);
     products.push({ id: `product:${a.serviceCode}`, label: a.serviceName, detail: `Nearby businesses show: ${a.label}.`, url: a.evidence.find(e => e.url)?.url ?? null });
   }
+  // pitched to every client (AIQR always), with no finding behind them
+  for (const x of report.suggestions ?? []) if (!seen.has(x.serviceCode)) {
+    seen.add(x.serviceCode);
+    products.push({ id: `product:${x.serviceCode}`, label: x.serviceName, detail: x.discoveryQuestion ? x.why : 'Offered to every client (not based on a finding).', url: null });
+  }
   return { facts, opportunities, competitors, products };
 }
 
-/** The defaults: Hinglish, cinematic, 100 seconds, minimal branding; every verified fact and opportunity, Confirmed competitors only, the top 3 products. */
+/** The defaults: Hinglish, cinematic, 100 seconds, minimal branding; every verified fact and opportunity, Confirmed competitors only, 3 products with AIQR always among them. */
 export function defaultVideoSettings(report: BaResearchReport | null): VideoSettings {
   const o = videoOptions(report);
   return {
     language: 'hinglish', customLanguage: '', durationSec: 100, style: DEFAULT_STYLE, voiceover: 'Warm, calm, consultative narrator (Indian accent)',
     branding: 'minimal', tone: 'Professional, positive, consultative', intro: '', cta: '', requirements: '',
     facts: o.facts.map(x => x.id), opportunities: o.opportunities.map(x => x.id),
-    competitors: o.competitors.filter(c => c.confidence === 'CONFIRMED').map(c => c.id), products: o.products.slice(0, 3).map(p => p.id)
+    competitors: o.competitors.filter(c => c.confidence === 'CONFIRMED').map(c => c.id), products: defaultProducts(o.products)
   };
 }
+
+const AIQR = 'product:AI_QR';
+/** AIQR first when the report offers it (the owner, 8 Dec 2026), then the best-backed products, 3 in all. */
+const defaultProducts = (ps: VideoOption[]) => {
+  const ids = ps.map(p => p.id);
+  return ids.includes(AIQR) ? [AIQR, ...ids.filter(id => id !== AIQR).slice(0, 2)] : ids.slice(0, 3);
+};
 
 const LANGUAGE_NAME: Record<Exclude<VideoLanguage, 'other'>, string> = { hinglish: 'Hinglish (Hindi and English mixed, written in Roman script)', english: 'English (Indian English)', hindi: 'Hindi (Devanagari script)', marathi: 'Marathi (Devanagari script)', gujarati: 'Gujarati (Gujarati script)' };
 export const languageName = (s: Pick<VideoSettings, 'language' | 'customLanguage'>) => s.language === 'other' ? (s.customLanguage.trim() || 'the language the Business Associate names') : LANGUAGE_NAME[s.language];
@@ -125,7 +137,7 @@ export function buildVideoPrompt(report: BaResearchReport, s: VideoSettings): st
   const pick = <T extends { id: string }>(xs: T[], ids: string[]) => xs.filter(x => ids.includes(x.id));
   const facts = pick(o.facts, s.facts), opps = pick(o.opportunities, s.opportunities), rivals = pick(o.competitors, s.competitors);
   const products = pick(o.products, s.products).slice(0, 3);
-  const recOf = (id: string) => report.recommendations.find(r => `product:${r.serviceCode}` === id);
+  const recOf = (id: string) => report.recommendations.find(r => `product:${r.serviceCode}` === id) ?? (report.suggestions ?? []).find(x => `product:${x.serviceCode}` === id);
   const ind = industryOf(report), who = WHO[ind], land = LANDSCAPE[ind];
   const name = report.business?.name || 'this business';
   const city = report.business?.city || '';
@@ -225,10 +237,14 @@ export function buildVideoPrompt(report: BaResearchReport, s: VideoSettings): st
   L.push('');
   L.push('AMUWA SOLUTIONS (2-3, from the Amuwa catalogue)');
   if (products.length) for (const p of products) {
-    const r = recOf(p.id);
+    // a suggestion saved before 8 Dec 2026 has no talking points: name the product and claim nothing about the client
+    const found = recOf(p.id), r = found && ('findingKey' in found || found.discoveryQuestion) ? found : undefined;
     L.push(`- ${p.label}`);
-    L.push(`  Why it fits: ${r?.why ?? p.detail}`);
-    L.push(`  Problem it solves: ${r?.problem ?? p.detail}`);
+    if (!r && found) L.push('  Why it fits: Amuwa offers it to every business of this kind; describe simply what it does, with no claim about this business.');
+    else {
+      L.push(`  Why it fits: ${r?.why ?? p.detail}`);
+      L.push(`  Problem it solves: ${r?.problem ?? p.detail}`);
+    }
     if (r?.demoFeature) L.push(`  How it works (show as a simple workflow): ${r.demoFeature}`);
     if (r?.benefit) L.push(`  Value (a possibility, not a promise): ${r.benefit}`);
   } else L.push('- None selected: describe Amuwa only as a team that helps choose digital tools.');

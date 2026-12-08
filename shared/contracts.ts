@@ -4302,7 +4302,8 @@ export interface ResearchRecommendation {
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 /** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
-export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+/** Pitched to every client apart from the recommendations (AIQR always): the talking points say what the product does, never what the client lacks. The optional fields came 8 Dec 2026 (older reports have `why` only). */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string; problem?: string; benefit?: string; discoveryQuestion?: string; demoFeature?: string; note?: string }
 export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
 export interface BaResearchJob {
   id: string;
@@ -4390,7 +4391,7 @@ export interface BaResearchReport {
     /** The business's Google Maps listing (Places API place ID). Its details are shown live, never stored. */ googlePlaceId?: string | null };
   /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
   reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
-  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  /** Products pitched to every client with no finding behind them (AIQR always, then others up to 5 products in all), kept apart from the recommendations. */
   suggestions?: ResearchSuggestion[];
   identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
   competitors?: ResearchCompetitorSection;
@@ -4443,7 +4444,7 @@ export interface BaResearchPitch {
   updatedAt: string;
   updatedBy: string | null;
 }
-// ---- BA "Personalized Business Journey Video" prompts (20270418000100): every save is a version; written in the browser from the stored report ----
+// ---- BA "Personalized Business Journey Video" prompts (20270418000200): every save is a version; written in the browser from the stored report ----
 export interface BaVideoPrompt {
   id: string;
   contactId: string;

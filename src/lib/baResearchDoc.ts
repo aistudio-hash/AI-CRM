@@ -53,6 +53,7 @@ export function buildResearchDoc(report: BaResearchReport, lead: { name: string;
   sections.push({ heading: 'Recommended products', body: report.recommendations.length
     ? report.recommendations.map(r => `- ${r.serviceName} (${r.priority === 'HIGH' ? 'high priority' : r.priority === 'MEDIUM' ? 'medium priority' : 'potential opportunity'}): ${r.finding} ${r.why} Ask: ${r.discoveryQuestion}`).join('\n')
     : 'No Amuwa service is recommended from the verified findings.' });
+  if (report.suggestions?.length) sections.push({ heading: 'Also worth offering (not based on a finding)', body: report.suggestions.map(s => `- ${s.serviceName}: ${s.why}${s.discoveryQuestion ? ` Ask: ${s.discoveryQuestion}` : ''}`).join('\n') });
   if (pitch?.trim()) sections.push({ heading: 'Sales pitch', body: pitch.trim() });
 
   const sources = [...new Set([...report.sources.map(s => s.url), ...f.map(x => x.evidenceUrl).filter((u): u is string => !!u)])];

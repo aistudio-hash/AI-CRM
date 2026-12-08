@@ -80,4 +80,18 @@ const thinText = buildVideoPrompt(thin, defaultVideoSettings(thin));
 check(thinText.includes('State no facts about the business beyond its name, trade and city') && thinText.includes('do not name any other business') && thinText.includes('Website: No website was found'), 'a thin report says what is not known instead of inventing it');
 check(videoOptions(null).facts.length === 0, 'no report: nothing to use');
 
+// AIQR is always pitched (the owner, 8 Dec 2026): first among the 3 products by default, with its talking points, never as something the client lacks
+const aiqr = { serviceCode: 'AI_QR', serviceName: 'AIQR', label: 'SUGGESTION' as const, why: 'One AIQR code at the counter opens Google reviews, WhatsApp and payment.', problem: 'Happy customers often leave without an easy way to review.', benefit: 'More reviews from customers who are already there.', discoveryQuestion: 'How do you ask for reviews today?', demoFeature: 'Scan a sample AIQR.' };
+const withQr = report({ suggestions: [aiqr, { serviceCode: 'AI_CRM', serviceName: 'AI CRM', label: 'SUGGESTION', why: 'AI CRM keeps every enquiry in one list.' }] });
+const qs = defaultVideoSettings(withQr);
+check(qs.products.length === 3 && qs.products[0] === 'product:AI_QR' && qs.products.includes('product:APPOINTO'), 'AIQR comes first among the 3 default products, with the best-backed recommendations', qs.products);
+const qText = buildVideoPrompt(withQr, qs);
+check(qText.includes('- AIQR') && qText.includes('How it works (show as a simple workflow): Scan a sample AIQR.') && qText.includes('Value (a possibility, not a promise): More reviews'), 'AIQR in AMUWA SOLUTIONS with its why, workflow and value', qText.split('AMUWA SOLUTIONS')[1]);
+check(videoOptions(withQr).products.some(p => p.id === 'product:AI_CRM'), 'the other pitched products are there for the BA to pick');
+check(defaultVideoSettings(r).products.length === 3 && !defaultVideoSettings(r).products.includes('product:AI_QR'), 'a report without AIQR in its catalogue keeps the top 3 recommendations');
+
+const oldQr = report({ suggestions: [{ serviceCode: 'AI_QR', serviceName: 'AI QR', label: 'SUGGESTION', why: 'Not based on anything found in the research: a general suggestion to talk through with the client.' }] });
+const oldText = buildVideoPrompt(oldQr, defaultVideoSettings(oldQr));
+check(oldText.includes('- AI QR') && !oldText.includes('Not based on anything found') && oldText.includes('no claim about this business'), 'a report saved before the talking points: AIQR is named without the old placeholder text', oldText.split('AMUWA SOLUTIONS')[1]);
+
 console.log(`BA VIDEO PROMPT CHECKS PASSED (${passed})`);

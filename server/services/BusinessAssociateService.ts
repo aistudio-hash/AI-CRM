@@ -257,8 +257,9 @@ export class BusinessAssociateService {
   videoPrompts(contactId: unknown): Promise<BaVideoPrompt[]> { return this.repo.videoPrompts(parse(uuidSchema, contactId)); }
   saveVideoPrompt(contactId: unknown, body: unknown): Promise<BaVideoPrompt> {
     const i = parse(baVideoPromptSchema, body);
-    return this.repo.saveVideoPrompt(parse(uuidSchema, contactId), i.reportId, i.language, i.settings, i.body);
+    return this.repo.saveVideoPrompt(parse(uuidSchema, contactId), i.reportId, i.language, i.settings, i.body, i.requestKey);
   }
+  deleteVideoPrompt(id: unknown): Promise<null> { return this.repo.deleteVideoPrompt(parse(uuidSchema, id)); }
   /**
    * Google Maps details of the places the client's latest research names (its own listing and Google-found competitors), read live from
    * Google each time because only place IDs may be stored. The research status read is the access check (another user's client is refused).
