@@ -4,6 +4,7 @@ import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
 import { runMeetingsDispatch } from './meetings/worker.js';
+import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
 import { getRequestListener } from '@hono/node-server';
@@ -314,7 +315,10 @@ app.post('/internal/attendance/reminders', async c => {
     log('error', 'unanswered chat reminders failed', c, { message: e instanceof Error ? e.message : 'error' });
     return { reminded: 0, skipped: 'FAILED' };
   });
-  return c.json(ok({ ...run, chatWaiting, meetings, demos }));
+  // meeting summaries to the Managing Director by WhatsApp (20270418000100): what the send after the save did not finish, and
+  // the retries. One database call when nothing is due; never stops the reminders.
+  const mdSummaries = await runMdSummaryMessages({ limit: 5, budgetMs: 6_000 }).catch(() => ({ error: 'FAILED' }));
+  return c.json(ok({ ...run, chatWaiting, meetings, demos, mdSummaries }));
 });
 
 // Safety net + retries: call with "Authorization: Bearer <AUTOMATION_DISPATCH_SECRET>"
@@ -372,6 +376,8 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   // Attendance: the place name of punches that have coordinates and no name yet (one lookup a second, as the free geocoder asks). Never throws.
   // Meetings: reminders (24 h / 1 h before), the Google Calendar sync of every changed meeting, and the e-mails to guests. Idempotent.
   const meetings = await runMeetingsDispatch({ budgetMs: 15_000 }).catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
+  // Meeting summaries to the Managing Director by WhatsApp: anything still waiting. Never throws.
+  const mdSummaries = await runMdSummaryMessages({ budgetMs: 10_000 });
   const attendancePlaces = await resolveAttendancePlaces({ limit: 10, budgetMs: 15_000 });
   // Quotations sent to clients that are past their validity become EXPIRED (20270315000100). Idempotent; never fails the run.
   let quotationsExpired = 0;
@@ -385,7 +391,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, quotationsExpired, ticketsEscalated, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup

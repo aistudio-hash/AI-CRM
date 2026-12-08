@@ -9983,3 +9983,26 @@ export interface TaskManagement {
 export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boolean }
 export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
 export interface TaskDueDateResult { taskId: string; dueDate: string }
+
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
+export interface MeetingSummaryMdMessage {
+  id: string;
+  channel: 'WHATSAPP';
+  status: 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'SENT' | 'RETRY' | 'FAILED' | 'SKIPPED';
+  detail: string | null;
+  attempts: number;
+  createdAt: string;
+  sentAt: string | null;
+  meetingTitle: string;
+  recipient: string;
+}
+export interface MeetingSummaryMdSettings {
+  whatsappEnabled: boolean;
+  templateName: string | null;
+  templateLanguage: string;
+  templateApproved: boolean;
+  /** Where the messages go: the mobile number on the Managing Director's own profile. */
+  mobile: string | null;
+  recent: MeetingSummaryMdMessage[];
+}
+
