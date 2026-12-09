@@ -10416,7 +10416,7 @@ export interface RecruiterQuestionSet {
 export interface RecruiterAssessmentReview {
   attemptId: string; title: string; startedAt: string; submittedAt: string | null; score: number | null; passed: boolean | null;
   passPercent: number; questionCount: number;
-  /** leave-full-screen / tab / window events, counted by the CRM (the third one submits the test) */
+  /** leave-full-screen / tab / window events, counted by the CRM (the limit submits the test) */
   warnings: number; events: { kind: 'LEFT_FULLSCREEN' | 'TAB_HIDDEN' | 'WINDOW_BLUR' | 'NO_FULLSCREEN' | 'BLOCKED_KEY'; at: string }[];
   /** how it ended: the candidate pressed Submit, the time ran out, or the warning limit submitted it; null while it is still running */
   submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;

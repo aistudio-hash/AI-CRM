@@ -5,14 +5,16 @@ import { recruiterApi } from '../../lib/api/recruiter';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { fmtDateTime, useLoad } from './ui';
 
+/** Warnings allowed before the test is submitted; the same number as the CRM function career_assessment_flag and the careers site. */
+const WARNING_LIMIT = 2;
 const EVENT_LABEL: Record<string, string> = { LEFT_FULLSCREEN: 'Left full screen', TAB_HIDDEN: 'Switched tab or minimised', WINDOW_BLUR: 'Moved to another window', NO_FULLSCREEN: 'Did not use full screen', BLOCKED_KEY: 'Pressed a blocked shortcut (new tab, switch tab, open file, print, screenshot...)' };
 const letter = (i: number | null) => (i === null ? 'No answer' : String.fromCharCode(65 + i));
 
-/** How the candidate ended the test: pressed Submit, ran out of time, or was submitted by the third warning (suspected cheating). */
+/** How the candidate ended the test: pressed Submit, ran out of time, or was submitted by the warning limit (suspected cheating). */
 const ENDED: Record<NonNullable<RecruiterAssessmentReview['submittedBy']>, { text: string; tone: string }> = {
   MANUAL: { text: 'Submitted by the candidate', tone: 'text-emerald-700' },
   TIME_UP: { text: 'Submitted automatically: time ran out', tone: 'text-amber-700' },
-  WARNINGS: { text: 'Submitted automatically after 3 warnings (left the test screen)', tone: 'text-rose-700' }
+  WARNINGS: { text: `Submitted automatically after ${WARNING_LIMIT} warnings (left the test screen)`, tone: 'text-rose-700' }
 };
 
 const One: React.FC<{ r: RecruiterAssessmentReview }> = ({ r }) => {
@@ -22,7 +24,7 @@ const One: React.FC<{ r: RecruiterAssessmentReview }> = ({ r }) => {
       <p className="text-xs font-bold text-slate-700">Test review: {r.title}</p>
       <div className="grid sm:grid-cols-3 gap-2 text-xs">
         <div><span className="block text-[11px] text-slate-500">Warnings</span>
-          <span className={`font-bold tabular-nums ${r.warnings > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{r.warnings} of 3</span></div>
+          <span className={`font-bold tabular-nums ${r.warnings > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>{r.warnings} of {WARNING_LIMIT}</span></div>
         <div><span className="block text-[11px] text-slate-500">How it ended</span>
           {r.submittedBy ? <span className={`font-semibold ${ENDED[r.submittedBy].tone}`}>{ENDED[r.submittedBy].text}</span> : <span className="font-semibold text-slate-600">Still running</span>}</div>
         <div><span className="block text-[11px] text-slate-500">Result</span>
