@@ -1053,6 +1053,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/recruiter/applications/:id/decision/correction', handler: recruiter.correctDecision, options: S },
   { method: 'GET', path: '/recruiter/tests', handler: recruiter.tests },
   { method: 'POST', path: '/recruiter/applications/:id/assessments', handler: recruiter.invite, options: S },
+  { method: 'GET', path: '/recruiter/applications/:id/assessment-review', handler: recruiter.assessmentReview },
   { method: 'GET', path: '/recruiter/question-bank', handler: recruiter.questionBank },
   { method: 'POST', path: '/recruiter/question-bank', handler: recruiter.saveQuestionSet, options: S },
   { method: 'POST', path: '/recruiter/question-bank/:id/archive', handler: recruiter.archiveQuestionSet, options: S },

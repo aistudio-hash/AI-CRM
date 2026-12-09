@@ -55,6 +55,7 @@ export class RecruiterService {
     const b = parse(recruiterInviteSchema, body);
     return this.repo.invite(parse(uuidSchema, id), b.testId, b.until);
   }
+  assessmentReview(id: string) { return this.repo.assessmentReview(parse(uuidSchema, id)); }
   questionBank(query: unknown) { return this.repo.questionBank((query as { archived?: string } | undefined)?.archived === 'true'); }
   saveQuestionSet(body: unknown) { return this.repo.saveQuestionSet(parse(recruiterQuestionSetSchema, body)); }
   archiveQuestionSet(id: string, body: unknown) { return this.repo.archiveQuestionSet(parse(uuidSchema, id), parse(recruiterQuestionSetArchiveSchema, body).archived); }
