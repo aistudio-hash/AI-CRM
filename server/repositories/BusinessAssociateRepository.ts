@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerHandoverDetailsResult, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -33,6 +33,9 @@ export class BusinessAssociateRepository {
   heldBySalesExecutives() { return this.rpc<BaHeldHandover[]>('ba_contacts_held_by_sales_executives'); }
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });
+  }
+  handoverDetails(leadId: string, website: string | null, instagram: string | null, requirements: string | null) {
+    return this.rpc<TelecallerHandoverDetailsResult>('telecaller_lead_handover_details', { p_lead: leadId, p_website: website, p_instagram: instagram, p_requirements: requirements });
   }
   reassign(contactId: string, assigneeId: string, reason: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId, p_reason: reason });

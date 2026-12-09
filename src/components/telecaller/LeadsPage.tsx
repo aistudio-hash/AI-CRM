@@ -3,7 +3,7 @@ import { Eye, Pencil, Plus, Search } from 'lucide-react';
 import {
   CALL_STATUSES, CALL_STATUS_LABELS, LEAD_TEMPERATURES, type CallStatus, type LeadScope, type LeadScopeRow, type LeadTemperature, type TelecallerLead, type TelecallerLeadList
 } from '../../../shared/contracts';
-import { telecallerLeadSchema } from '../../../shared/validation';
+import { AI_WEBSITE_BUSINESS_TYPES, telecallerLeadSchema } from '../../../shared/validation';
 import { errorMessage } from '../../lib/api/client';
 import { leadScopeApi, telecallerApi } from '../../lib/api/endpoints';
 import { UploadLeadsButton } from '../leads/LeadUpload';
@@ -190,7 +190,7 @@ export const LeadsPage: React.FC<{
                     <CallStatusBadge status={l.callStatus} />
                   </div>
                   <div className="text-xs text-slate-500">{l.leadSource || 'No source'} · Follow-up {dateText(l.followUpDate)} · Created {dateText(l.createdAt)}</div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'view', lead: l })}>View</button>
                     {own(l) && <button type="button" className={tcBtn.secondary} onClick={() => setDialog({ mode: 'edit', lead: l })}>Edit</button>}
                     {own(l) && renderRowAction?.(l, load)}
@@ -214,7 +214,8 @@ export const LeadsPage: React.FC<{
 
 const LeadView: React.FC<{ lead: TelecallerLead; onClose: () => void; onEdit: () => void }> = ({ lead, onClose, onEdit }) => {
   const rows: [string, React.ReactNode][] = [
-    ['Company / Business', lead.company], ['Phone', lead.phone], ['Email', lead.email], ['Business address', lead.address], ['Interested service', lead.serviceNames],
+    ['Company / Business', lead.company], ['Phone', lead.phone], ['Email', lead.email], ['City', lead.city], ['Type of business', lead.businessCategory],
+    ['Business address', lead.address], ['Interested service', lead.serviceNames],
     ['Lead source', lead.leadSource], ['Follow-up date', dateText(lead.followUpDate)], ['Created', dateText(lead.createdAt)], ['Notes', lead.notes]
   ];
   return (
@@ -242,6 +243,8 @@ const emptyForm = (lead?: TelecallerLead, defaultSource = 'Cold call') => ({
   phone: lead?.phone ?? '',
   email: lead?.email ?? '',
   address: lead?.address ?? '',
+  city: lead?.city ?? '',
+  businessCategory: lead?.businessCategory ?? '',
   services: lead?.services ?? ([] as string[]),
   leadSource: lead?.leadSource && LEAD_SOURCES.includes(lead.leadSource) ? lead.leadSource : lead?.leadSource ? 'Other' : defaultSource,
   otherSource: lead?.leadSource && !LEAD_SOURCES.includes(lead.leadSource) ? lead.leadSource : '',
@@ -260,7 +263,7 @@ export const LeadDialog: React.FC<{ api: LeadsApi; lead?: TelecallerLead; onClos
   const [error, setError] = useState<string | null>(null);
   const busy = useRef(false);
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm(f => ({ ...f, [k]: v }));
-  const text = (k: 'name' | 'company' | 'phone' | 'email' | 'address' | 'notes' | 'otherSource' | 'followUpDate') => ({
+  const text = (k: 'name' | 'company' | 'phone' | 'email' | 'address' | 'city' | 'notes' | 'otherSource' | 'followUpDate') => ({
     id: `lead-${k}`,
     value: form[k],
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => set(k, e.target.value)
@@ -272,7 +275,10 @@ export const LeadDialog: React.FC<{ api: LeadsApi; lead?: TelecallerLead; onClos
     const source = form.leadSource === 'Other' ? form.otherSource.trim() : form.leadSource;
     const payload = {
       name: form.name, company: form.company, phone: form.phone, email: form.email || null, address: form.address || null, leadSource: source,
-      notes: form.notes || null, services: form.services, leadTemperature: form.leadTemperature, callStatus: form.callStatus, followUpDate: form.followUpDate || null
+      notes: form.notes || null, services: form.services, leadTemperature: form.leadTemperature, callStatus: form.callStatus, followUpDate: form.followUpDate || null,
+      // sent only when new or changed: a lead read before 20270424000100 runs carries neither, and an untouched empty field must not clear it
+      ...(!lead || form.city !== (lead.city ?? '') ? { city: form.city || null } : {}),
+      ...(!lead || form.businessCategory !== (lead.businessCategory ?? '') ? { businessCategory: form.businessCategory || null } : {})
     };
     const parsed = telecallerLeadSchema.safeParse(payload);
     const found: Record<string, string> = {};
@@ -302,6 +308,16 @@ export const LeadDialog: React.FC<{ api: LeadsApi; lead?: TelecallerLead; onClos
           <Field label="Company / Business Name" htmlFor="lead-company" required error={errors.company}><input className={tcInput} {...text('company')} maxLength={200} autoComplete="off" /></Field>
           <Field label="Phone Number" htmlFor="lead-phone" required error={errors.phone}><input className={tcInput} {...text('phone')} type="tel" inputMode="tel" placeholder="+91 98765 43210" autoComplete="off" /></Field>
           <Field label="Email" htmlFor="lead-email" error={errors.email}><input className={tcInput} {...text('email')} type="email" autoComplete="off" /></Field>
+          <Field label="City" htmlFor="lead-city" error={errors.city}><input className={tcInput} {...text('city')} maxLength={120} autoComplete="off" placeholder="Where the business is" /></Field>
+          <Field label="Type of Business" htmlFor="lead-businessCategory" error={errors.businessCategory}>
+            <select id="lead-businessCategory" className={tcInput} value={form.businessCategory} onChange={e => set('businessCategory', e.target.value)}>
+              <option value="">Choose the type of business</option>
+              {/* an older lead may carry a type that is not on the list: keep showing it until it is changed */}
+              {form.businessCategory && !(AI_WEBSITE_BUSINESS_TYPES as readonly string[]).includes(form.businessCategory) && <option value={form.businessCategory}>{form.businessCategory}</option>}
+              {AI_WEBSITE_BUSINESS_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+            </select>
+          </Field>
+          <p className="sm:col-span-2 -mt-2 text-[11px] text-slate-500">City and type of business help the Business Associate research the client.</p>
           <div className="sm:col-span-2"><Field label="Business Address" htmlFor="lead-address" error={errors.address}><input className={tcInput} {...text('address')} maxLength={500} autoComplete="off" /></Field></div>
 
           <div className="sm:col-span-2">

@@ -175,6 +175,10 @@ database**. The handover of 2 Dec 2026 recorded `20270327000100_telecaller_ba_sy
 
 # Part 2: Proposed integration requirements (not implemented)
 
+> **Update (Dec 2026):** P2, P3 and P4 are built in migration `20270424000100_telecaller_handover_details.sql` (city and type of business in the
+> Telecaller lead form; website, Instagram link and requirements at Convert and through *Client details*, without replacing what the BA wrote).
+> Detail: `docs/TELECALLER_BA_SYNC.md`, "Hand-over details for the Business Associate's research". The rest of Part 2 is unchanged.
+
 Everything below is a proposal. **Any shared schema change (Zod in `shared/validation.ts`, types in `shared/contracts.ts`, or SQL) is to be agreed
 before implementing**, and goes in a new migration with a later timestamp (`AGENTS.md` §3).
 

@@ -18208,6 +18208,38 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
 }
 
+// ---- Telecaller hand-over details (20270424000100): city and type of business on the lead; website, Instagram and requirements for the BA
+{
+  const svc = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  let r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Details Lead', company: 'Handover Sweets', phone: '9811299042', leadSource: 'Cold Call', services: [svc],
+    leadTemperature: 'HOT', callStatus: 'INTERESTED', city: 'Pune', businessCategory: 'Restaurant / Food' });
+  check(r.status === 201 && r.json.data.city === 'Pune' && r.json.data.businessCategory === 'Restaurant / Food', 'hand-over details API: the lead keeps its city and type of business', r);
+  const hdLead = r.json.data.id as string;
+  r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Bad Type', company: 'X', phone: '9811299043', leadSource: 'Cold Call', services: [svc], leadTemperature: 'HOT', callStatus: 'PENDING', businessCategory: 'Sweets' });
+  check(r.status === 422, 'hand-over details API: a type of business outside the list is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example' });
+  const linked = r.status === 200;   // a Telecaller linked to a BA hands the lead over on save; otherwise Convert first
+  if (!linked) {
+    check(r.status === 422 && /Hand this lead over/.test(r.json.error.message), 'hand-over details API: a lead not yet with a Business Associate is refused', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/convert`, {});
+    check(r.status === 201, 'hand-over details API: the lead is converted', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example', instagram: '@handover.sweets', requirements: 'Online orders' });
+  }
+  check(r.status === 200 && r.json.data.saved.includes('website'), 'hand-over details API: the Telecaller sends the website', r);
+  const contact = (await db.query(`select profile, requirements from ba_contacts where lead_id = $1`, [hdLead])).rows[0];
+  check(contact.profile.website === 'https://handover.example', 'hand-over details API: the website (https:// added) is in the BA client\'s profile', contact);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://handover.example' });
+  check(r.status === 200 && r.json.data.saved.length === 0, 'hand-over details API: sending it again saves nothing twice', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, {});
+  check(r.status === 422, 'hand-over details API: an empty request is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { instagram: 'https://facebook.com/x' });
+  check(r.status === 422, 'hand-over details API: a link that is not Instagram is refused', r);
+  r = await api('tcb', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 404, 'hand-over details API: another Telecaller cannot add details to this lead', r);
+  r = await api('ba1', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 403, 'hand-over details API: nor can a Business Associate use the Telecaller route', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

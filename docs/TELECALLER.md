@@ -31,6 +31,8 @@ only: every Telecaller API and table refuses anyone who is not an active Telecal
   remarks, follow-up date, "called just now"). Saved through `PATCH /telecaller/contacts/:id`.
 * **Leads** - the leads the Telecaller owns: the existing Sales leads (`customers`, stage LEAD), so they stay in the Sales pipeline.
   *Lead Temperature* (Hot red, Warm amber, Cold blue) and *Call Status* are two separate fields. Add / View / Edit, search, filters, pagination.
+  The form also takes the **City** and the **Type of Business**, and a lead with a Business Associate has **Client details** (website, Instagram,
+  requirements) for the BA's research (`docs/TELECALLER_BA_SYNC.md`, migration `20270424000100`).
 
 ## Lead filters (Telecaller and Business Associate)
 The top of the **Leads** page has five filters, each with the number of leads it holds: **All Leads, My Leads, Department Leads, To Accounts, Returned by Accounts**.
