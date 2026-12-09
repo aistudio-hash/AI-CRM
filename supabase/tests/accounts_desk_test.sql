@@ -1,6 +1,7 @@
 -- =============================================================================
--- The Accounts desk (migration 20270323000100): only the accountant named in accounts_desk_members has manual income, expense sides, GST
--- tracking and customer history; everyone else (another Accounts member, the Accounts head, other departments) is refused by the database.
+-- The Accounts desk (migration 20270323000100): manual income, expense sides, GST tracking and customer history. Since 20270423000100 every
+-- ACTIVE Accounts staff member (Team Head / Team Member) has the desk, as well as anyone on accounts_desk_members; the Accounts head, other
+-- departments and the Super Admin's own login are refused by the database.
 -- Re-uses the users of rls_test.sql (sa, acc_m, acc_m2, dh_acc, dh_wab) and the invoices made by the earlier suites. Everything is rolled back.
 -- =============================================================================
 \set ON_ERROR_STOP 1
@@ -9,6 +10,12 @@
 
 begin;
 reset role;
+-- an earlier suite (finance_notifications_test.sql) re-applies 20261209000400, which puts back the older shared finance functions:
+-- re-apply the latest definitions inside this transaction (ENGINEERING_LEARNINGS L-30)
+-- 20270422000100 gave private.desk_invoice_rows one more column: the round-2 file can only re-create it once it is dropped (then round 3 again)
+drop function if exists private.desk_invoice_rows(uuid);
+\i supabase/migrations/20270421000100_accounts_desk_round2.sql
+\i supabase/migrations/20270422000100_accounts_other_customers_gst.sql
 -- ids used below (read as the owner)
 select test.dept('wabastore') as wab, test.dept('wabatalk') as wbt, test.dept('accounts') as accd \gset
 select invoice_id as inv_open, total_gst as inv_open_gst, customer_id as inv_cust from generated_invoices
@@ -27,9 +34,9 @@ set role authenticated;
 \echo '--- who has the desk'
 -- ---------------------------------------------------------------------------
 select test.login('acc_m');
-select test.check(accounts_desk_me() = false, 'an Accounts member without the desk sees no desk sections');
-select test.must_fail($$select accounts_manual_income_list()$$, 'and the database refuses the desk functions', 'FORBIDDEN');
-select test.must_fail($$select accounts_desk_set_member(test.id('acc_m'), true)$$, 'an accountant cannot give herself the desk', 'FORBIDDEN');
+select test.check(accounts_desk_me() = true, 'an Accounts staff member has the desk without being on the list (20270423000100)');
+select test.check(accounts_manual_income_list() is not null, 'and the database lets her use the desk functions');
+select test.must_fail($$select accounts_desk_set_member(test.id('acc_m'), true)$$, 'an accountant cannot change the desk list', 'FORBIDDEN');
 
 select test.login('sa');
 select test.must_fail($$select accounts_desk_set_member(test.id('dh_wab'), true)$$, 'the desk is only for an active Accounts profile', 'VALIDATION_ERROR');
@@ -41,7 +48,9 @@ select test.admin_check($q$select count(*) = 1 from accounts_desk_members where 
 select test.admin_check($q$select count(*) >= 1 from audit_logs where action = 'ACCOUNTS_DESK_GRANTED' and entity_id = test.id('acc_m')$q$, 'the grant is audited');
 
 select test.login('acc_m');
-select test.check(accounts_desk_me() = true, 'the authorised accountant now has the desk');
+select test.check(accounts_desk_me() = true, 'the accountant on the list has the desk');
+select test.login('acc_m2');
+select test.check(accounts_desk_me() = true, 'another Accounts staff member, not on the list, has the desk too');
 
 -- every desk function refuses another Accounts member, the Accounts head and another department
 do $$
@@ -49,7 +58,7 @@ declare
   u text;
   q text;
 begin
-  foreach u in array array['acc_m2', 'dh_acc', 'dh_wab'] loop
+  foreach u in array array['dh_acc', 'dh_wab'] loop
     perform test.login(u);
     if accounts_desk_me() then raise exception 'TEST FAILED: % sees the desk', u; end if;
     foreach q in array array[
@@ -70,7 +79,7 @@ begin
       end;
     end loop;
   end loop;
-  raise notice 'ok - another Accounts member, the Accounts head and a Department Head are refused by all 16 desk functions';
+  raise notice 'ok - the Accounts head and a Department Head are refused by all 16 desk functions';
 end $$;
 
 -- ---------------------------------------------------------------------------
@@ -79,8 +88,9 @@ end $$;
 select test.login('acc_m');
 create temp table desk_before as select accounts_finance_summary() as shared, accounts_desk_finance_summary() as desk, accounts_desk_department_income() as dept;
 grant all on desk_before to authenticated;
-select test.check((select (desk ->> 'income')::numeric = (shared ->> 'income')::numeric + (desk ->> 'manualIncome')::numeric from desk_before),
-  'the desk total is the shared verified income plus manual income');
+-- since 20270421000100 the shared figures carry the manual income themselves: the desk, other accountants and the Super Admin read one total
+select test.check((select desk = shared and (shared ->> 'income')::numeric = (shared ->> 'verifiedIncome')::numeric + (shared ->> 'manualIncome')::numeric from desk_before),
+  'the desk total is the shared total: verified income plus manual income');
 
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, -5, 'Cash', null, null)$$, 'a negative amount is refused', 'VALIDATION_ERROR');
 select test.must_fail($$select accounts_manual_income_add(gen_random_uuid(), test.dept('wabastore'), null, current_date, 0, 'Cash', null, null)$$, 'a zero amount is refused', 'VALIDATION_ERROR');
@@ -105,7 +115,8 @@ select test.must_fail(format($$select accounts_manual_income_add(gen_random_uuid
 
 select test.check((select (accounts_desk_finance_summary() ->> 'income')::numeric = (desk ->> 'income')::numeric + 1750.50 from desk_before), 'the manual income is added to the desk''s total income');
 select test.check((select (accounts_desk_finance_summary() ->> 'net')::numeric = (desk ->> 'net')::numeric + 1750.50 from desk_before), 'and to its net');
-select test.check((select accounts_finance_summary() = shared from desk_before), 'the shared Accounts summary (other users, Super Admin) is unchanged');
+select test.check((select (accounts_finance_summary() ->> 'income')::numeric = (shared ->> 'income')::numeric + 1750.50 and accounts_finance_summary() = accounts_desk_finance_summary() from desk_before),
+  'the shared Accounts summary (other accountants, Super Admin) includes the manual income too, counted once');
 select test.check((select (r ->> 'manualIncome')::numeric = 1000 and (r ->> 'income')::numeric = (r ->> 'verifiedIncome')::numeric + 1000
                      from jsonb_array_elements(accounts_desk_department_income() -> 'rows') r where r ->> 'departmentId' = test.dept('wabastore')::text),
   'Wabastore''s department income includes its manual income');
@@ -238,17 +249,22 @@ set role authenticated;
 select test.login('sa');
 select accounts_desk_set_member(test.id('acc_m'), false);
 select test.login('acc_m');
-select test.must_fail($$select accounts_desk_department_income()$$, 'a revoked accountant is refused', 'FORBIDDEN');
+select test.check(accounts_desk_department_income() is not null, 'taken off the list, an Accounts staff member keeps the desk through her role');
 
 -- the read-only production check (supabase/diagnostics/accounts_desk_check.sql) reads this database correctly
 reset role;
-\set chk `sed -e 's/<manasi login e-mail>/acc.m@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
+\set chk `sed -e 's/<accountant login e-mail>/acc.m@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
 create temp view desk_chk as :chk;
-select test.check((select count(*) = 6 and count(*) filter (where result = 'OK') = 3 from desk_chk)
-                  and (select result = '24' from desk_chk where check_item like '%functions%')
-                  and (select result like 'NO - run the insert%' from desk_chk where check_item = 'Manasi is on the desk list'),
-  'the production check: migration complete, 24 functions, an active Accounts profile, not on the list after the revoke');
-insert into accounts_desk_members (profile_id) values (test.id('acc_m'));
-select test.check((select count(*) filter (where result = 'OK') = 4 from desk_chk), 'and OK once she is on the list');
+select test.check((select count(*) = 9 and count(*) filter (where result = 'OK') = 4 from desk_chk)
+                  and (select result = '24' from desk_chk where check_item like 'migration 20270323000100: functions%')
+                  and (select result = '2 / 9' from desk_chk where check_item like 'migration 20270421000100%')
+                  and (select result = '4 / 10' from desk_chk where check_item like 'migration 20270422000100%')
+                  and (select result = '3 / 1' from desk_chk where check_item like 'migration 20270423000100%')
+                  and (select result = 'OK' from desk_chk where check_item like 'The accountant has the Accounts tools%'),
+  'the production check: every round complete, an active Accounts staff member has the tools (even off the list)');
+\set chk2 `sed -e 's/<accountant login e-mail>/dh.acc@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
+create temp view desk_chk2 as :chk2;
+select test.check((select result like 'NO - only Accounts Team Heads%' from desk_chk2 where check_item like 'The accountant has the Accounts tools%'),
+  'and it says the Accounts Department Head does not have them');
 
 rollback;

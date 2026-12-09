@@ -1,7 +1,7 @@
 import type React from 'react';
 import {
   Bell, CalendarCheck, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
-  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope
+  MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope, Mail, Percent
 } from 'lucide-react';
 
 /**
@@ -30,7 +30,9 @@ export type WorkspaceId =
   // Department Head variants (project 4)
   | 'payments' | 'finance' | 'client-portal'
   // Super Admin (project 4)
-  | 'company' | 'ai-studio' | 'automations' | 'governance' | 'communication';
+  | 'company' | 'ai-studio' | 'automations' | 'governance' | 'communication'
+  // Accounts: GST and the finance e-mails as their own entries (migration 20270421000100)
+  | 'gst' | 'finance-email';
 
 export interface WorkspaceDef { label: string; segment: string; icon: React.ElementType }
 
@@ -78,5 +80,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   'ai-studio': { label: 'AI Studio', segment: 'ai-studio', icon: Sparkles },
   automations: { label: 'Automations', segment: 'automations', icon: Workflow },
   governance: { label: 'Governance', segment: 'governance', icon: ShieldCheck },
-  communication: { label: 'Communication', segment: 'communication', icon: Megaphone }
+  communication: { label: 'Communication', segment: 'communication', icon: Megaphone },
+  gst: { label: 'GST', segment: 'gst', icon: Percent },
+  'finance-email': { label: 'Finance Email', segment: 'finance-email', icon: Mail }
 };

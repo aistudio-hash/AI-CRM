@@ -9,8 +9,10 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
-import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstHistory, GstListPage, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
-import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
+import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
+import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
+import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
+import type { DeskExpenseBody, GstPaymentInput, ManualIncomeEditInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
@@ -38,7 +40,7 @@ import type {
   HeadDivision,
   MyDepartmentScopes,
   DepartmentAccessInfo, DepartmentHeadAccess, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem,
-  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
+  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOhLeadFilterOptions, SalesOhLeadList, SalesOhLeadScope, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
   TelecallerAssignee,
   TelecallerContact,
   TelecallerContactList,
@@ -584,9 +586,12 @@ export const accountsDeskApi = {
     api.get<ManualIncomePage>('/accounts/desk/manual-income', { ...q }),
   addManualIncome: (body: ManualIncomeInput) => api.post<ManualIncomeEntry>('/accounts/desk/manual-income', body),
   voidManualIncome: (id: string, reason: string) => api.post<null>(`/accounts/desk/manual-income/${id}/void`, { reason }),
+  /** (20270423000100) the Add Income form and Edit: title, category, customer, document */
+  saveManualIncome: (id: string | null, body: ManualIncomeEditInput) =>
+    id ? api.patch<ManualIncomeEntry>(`/accounts/desk/manual-income/${id}`, body) : api.post<ManualIncomeEntry>('/accounts/desk/manual-income', body),
   financeEmail: () => api.get<FinanceEmailAddresses>('/accounts/desk/finance-email'),
   expenseCategories: () => api.get<DeskExpenseCategories>('/accounts/desk/expense-categories'),
-  expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; search?: string; page?: number; pageSize?: number } = {}) =>
+  expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; other?: boolean; search?: string; page?: number; pageSize?: number } = {}) =>
     api.get<DeskExpensesPage>('/accounts/desk/expenses', { ...q }),
   addExpense: (body: DeskExpenseBody) => api.post<{ id: string }>('/accounts/desk/expenses', body),
   updateExpense: (id: string, body: DeskExpenseBody) => api.patch<null>(`/accounts/desk/expenses/${id}`, body),
@@ -594,11 +599,26 @@ export const accountsDeskApi = {
   gst: (q: { status?: GstStatus; search?: string; from?: string; to?: string; customerId?: string; page?: number; pageSize?: number } = {}) =>
     api.get<GstListPage>('/accounts/desk/gst', { ...q }),
   gstHistory: (invoiceId: string) => api.get<GstHistory>(`/accounts/desk/gst/${invoiceId}`),
+  /** the GST dashboard (20270421000100): every invoice, its tax and its payment status from the payment records */
+  gstInvoices: (q: { status?: InvoicePayStatus; search?: string; departmentId?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<GstDashboardPage>('/accounts/desk/gst-invoices', { ...q }),
   recordGstPayment: (invoiceId: string, body: GstPaymentInput) => api.post<{ id: string; replayed: boolean }>(`/accounts/desk/gst/${invoiceId}/payments`, body),
   voidGstPayment: (id: string, reason: string) => api.post<null>(`/accounts/desk/gst-payments/${id}/void`, { reason }),
   customers: (q: { search?: string; filter?: 'WITH_PURCHASES' | 'NO_PURCHASES'; page?: number; pageSize?: number } = {}) =>
     api.get<DeskCustomersPage>('/accounts/desk/customers', { ...q }),
-  customerHistory: (customerId: string) => api.get<DeskCustomerHistory>(`/accounts/desk/customers/${customerId}/history`)
+  customerHistory: (customerId: string) => api.get<DeskCustomerHistory>(`/accounts/desk/customers/${customerId}/history`),
+  // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
+  otherTransactions: (q: { kind?: OtherKind; search?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<OtherTransactionsPage>('/accounts/desk/other-transactions', { ...q }),
+  addOther: (body: OtherTransactionInput) => api.post<OtherTransaction>('/accounts/desk/other-transactions', body),
+  updateOther: (kind: OtherKind, id: string, body: OtherTransactionInput) => api.patch<OtherTransaction>(`/accounts/desk/other-transactions/${kind}/${id}`, body),
+  otherHistory: (kind: OtherKind, id: string) => api.get<OtherHistoryEntry[]>(`/accounts/desk/other-transactions/${kind}/${id}/history`),
+  beginDocumentUpload: (body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<FinanceDocumentUploadTicket>('/accounts/desk/finance-documents', body),
+  completeDocumentUpload: (id: string) => api.post<{ id: string; name: string; mime: string; size: number }>(`/accounts/desk/finance-documents/${id}/complete`, {}),
+  abortDocumentUpload: (id: string) => api.post<null>(`/accounts/desk/finance-documents/${id}/abort`, {}),
+  documentUrl: (id: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/accounts/desk/finance-documents/${id}/url`, { action }),
+  gstRegister: (q: Partial<GstRegisterQuery> = {}) => api.get<GstRegisterPage>('/accounts/desk/gst-register', { ...q }),
+  customerLedger: (q: Partial<CustomerLedgerQuery> = {}) => api.get<CustomerLedgerPage>('/accounts/desk/customer-ledger', { ...q })
 };
 
 export const documentsApi = {
@@ -733,6 +753,9 @@ export const salesHeadApi = {
   forwardAssignees: (sheetId: string) => api.get<SalesForwardAssignee[]>(`/sales-head/received-sheets/${sheetId}/assignees`),
   forwardSheet: (sheetId: string, assigneeId: string, count?: number) => api.post<SalesForwardResult>(`/sales-head/received-sheets/${sheetId}/forward`, count ? { assigneeId, count } : { assigneeId }),
   leads: (q: { search?: string; filter?: string; assigneeId?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesLeadList>('/sales-head/leads', q),
+  // Operations Head: the Lead List by employee (20270423000200)
+  ohLeadFilterOptions: () => api.get<SalesOhLeadFilterOptions>('/sales-head/oh-lead-filter'),
+  ohLeads: (q: { departmentId?: string; scope?: SalesOhLeadScope; personId?: string; search?: string; filter?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesOhLeadList>('/sales-head/oh-leads', q),
   lead: (id: string) => api.get<SalesLeadDetail>(`/sales-head/leads/${encodeURIComponent(id)}`),
   assignInbound: (id: string, assigneeId: string) => api.post<{ customerId: string; assignee: string }>(`/sales-head/leads/${encodeURIComponent(id)}/assign`, { assigneeId }),
   tasks: (q: { filter?: string; search?: string; assigneeId?: string; page?: number; pageSize?: number }) => api.get<SalesTaskList>('/sales-head/tasks', q),
@@ -1406,6 +1429,8 @@ export const hrReviewsApi = {
   start: (id: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/start`, {}),
   decide: (id: string, body: Record<string, unknown>) => api.post<ReviewDetail>(`/hr/reviews/${id}/decide`, body),
   confirm: (id: string, note?: string) => api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/confirm`, note ? { note } : {}),
+  extend: (id: string, body: { days?: number; newDate?: string; reason: string; expectedEnd?: string }) =>
+    api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/extend`, body),
   holidays: (year?: number) => api.get<OfficeHoliday[]>('/hr/holidays', year ? { year: String(year) } : {}),
   setHoliday: (day: string, name: string | null, remove = false) => api.post<OfficeHoliday[]>('/hr/holidays', { day, name: name ?? undefined, remove })
 };

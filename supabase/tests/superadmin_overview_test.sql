@@ -90,7 +90,8 @@ select test.check((select (j -> 'period' ->> 'from')::date = date_trunc('month',
                           and (j -> 'period' ->> 'to')::date = private.office_today() from sao where k = 'today'),
   'the default period is this month to date');
 select test.login('acc_m');
-select test.admin_check($Q$select (select array_agg(e ->> 'departmentId' order by e ->> 'departmentId') from jsonb_array_elements(accounts_finance_by_department()) e)
+select test.admin_check($Q$select (select array_agg(e ->> 'departmentId' order by e ->> 'departmentId') from jsonb_array_elements(accounts_finance_by_department()) e
+                                    where not coalesce((e ->> 'isOther')::boolean, false))
                                 = (select array_agg(p ->> 'departmentId' order by p ->> 'departmentId') from sao, jsonb_array_elements(j -> 'performance') p where k = 'today')$Q$,
   'the same departments as Accounts'' Department Income, each once');
 select test.admin_check($Q$select bool_and((p ->> 'departmentIncome')::numeric = (e ->> 'income')::numeric
