@@ -5,6 +5,8 @@ import {
   type TeamAttendance as TeamAttendanceData, type TeamAttendanceRow, type TeamStatus
 } from '../../lib/attendance';
 import { openAttendance } from './attendanceEvents';
+import { ROLE_LABELS } from '../../lib/auth/roleMapping';
+import type { Role } from '../../../shared/contracts';
 
 /**
  * Team attendance for management (Task 01, migration 20270205000200). One status per employee (no double counting); the database decides
@@ -26,6 +28,8 @@ const UNAVAILABLE: TeamStatus[] = ['ABSENT', 'NOT_PUNCHED_IN', 'APPROVED_LEAVE']
 // unavailable people stand out in red, late arrivals (the database's company-wide rule: after 10:30) in amber
 const rowTone = (r: TeamAttendanceRow) => (UNAVAILABLE.includes(r.status) ? 'bg-rose-50/40' : r.late ? 'bg-amber-50/60' : '');
 
+/** A person's title for the list: their own designation, else the title of their role (never the raw role key). */
+export const roleTitle = (role: string) => ROLE_LABELS[role as Role] ?? role;
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]?.toUpperCase()).join('');
 const minsLate = (m: number) => (m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`);
 
@@ -129,6 +133,7 @@ export const TeamAttendance: React.FC = () => {
   const [departmentId, setDepartmentId] = useState('');
   const [teamId, setTeamId] = useState('');
   const [status, setStatus] = useState('');
+  const [role, setRole] = useState('');
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -136,6 +141,9 @@ export const TeamAttendance: React.FC = () => {
   const { data, error, loading, reload } = useTeamAttendance({ date, departmentId, teamId, status, search });
   const teams = useMemo(() => (data?.teams ?? []).filter(t => !departmentId || t.departmentId === departmentId).sort((a, b) => a.name.localeCompare(b.name)), [data, departmentId]);
   const depts = useMemo(() => [...(data?.departmentOptions ?? [])].sort((a, b) => a.name.localeCompare(b.name)), [data]);
+  // the roles present in the list the database returned (a Department Head appears here only when the database lists them for this person)
+  const roles = useMemo(() => [...new Set((data?.rows ?? []).map(r => r.role))].sort((a, b) => roleTitle(a).localeCompare(roleTitle(b))), [data]);
+  const rows = useMemo(() => (data?.rows ?? []).filter(r => !role || r.role === role), [data, role]);
   const toggle = (id: string) => setOpen(s => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const field = 'h-10 rounded-lg border border-slate-200 bg-white px-3 text-sm';
 
@@ -151,6 +159,10 @@ export const TeamAttendance: React.FC = () => {
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Team
           <select className={field} value={teamId} onChange={e => setTeamId(e.target.value)}>
             <option value="">All teams</option>{teams.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select></label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Role
+          <select className={field} value={role} onChange={e => setRole(e.target.value)} data-testid="team-role-filter">
+            <option value="">Every role</option>{roles.map(r => <option key={r} value={r}>{roleTitle(r)}</option>)}
           </select></label>
         <label className="flex flex-col gap-1 text-xs font-semibold text-slate-600">Status
           <select className={field} value={status} onChange={e => setStatus(e.target.value)} data-testid="team-status-filter">
@@ -193,7 +205,7 @@ export const TeamAttendance: React.FC = () => {
             <ul className="divide-y divide-slate-100">
               {data.departments.map(d => {
                 const key = d.id ?? 'none';
-                const people = data.rows.filter(r => (r.departmentId ?? 'none') === key);
+                const people = rows.filter(r => (r.departmentId ?? 'none') === key);
                 return (
                   <li key={key}>
                     <button type="button" onClick={() => toggle(key)} aria-expanded={open.has(key)} className="flex w-full items-center gap-2 px-4 py-2.5 text-left hover:bg-slate-50">
@@ -220,18 +232,18 @@ export const TeamAttendance: React.FC = () => {
         </section>
 
         <section aria-label="Employees" className="rounded-xl border border-slate-200 bg-white">
-          <h3 className="px-4 pt-3 text-sm font-semibold text-slate-900">Employees <span className="font-normal text-slate-500">({data.shown})</span></h3>
-          {!data.rows.length ? <p className="px-4 py-4 text-sm text-slate-500">Nobody matches these filters.</p> : <>
+          <h3 className="px-4 pt-3 text-sm font-semibold text-slate-900">Employees <span className="font-normal text-slate-500">({role ? rows.length : data.shown})</span></h3>
+          {!rows.length ? <p className="px-4 py-4 text-sm text-slate-500">Nobody matches these filters.</p> : <>
             {/* phones: a compact list (each person's details stay one tap away) */}
             <ul className="md:hidden divide-y divide-slate-100" data-testid="team-list">
-              {data.rows.map(r => (
+              {rows.map(r => (
                 <li key={r.profileId} className={`px-4 py-2.5 ${rowTone(r)}`} data-late={r.late ? 'true' : undefined}>
                   <details>
                     <summary className="flex cursor-pointer list-none items-center gap-2">
                       <Avatar r={r} />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-sm font-medium text-slate-900">{r.name}</span>
-                        <span className="block truncate text-xs text-slate-500">{r.designation || r.role}{r.department ? ` · ${r.department}` : ''}</span>
+                        <span className="block truncate text-xs text-slate-500">{r.designation || roleTitle(r.role)}{r.department ? ` · ${r.department}` : ''}</span>
                       </span>
                       <TeamStatusBadge status={r.status} />
                     </summary>
@@ -252,10 +264,10 @@ export const TeamAttendance: React.FC = () => {
                   <tr>{['Employee', 'Designation', 'Department', 'Team Lead', 'Status', 'Punch In', 'Punch Out', 'Remarks'].map(h => <th key={h} scope="col" className="px-3 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {data.rows.map(r => (
+                  {rows.map(r => (
                     <tr key={r.profileId} className={rowTone(r)} data-late={r.late ? 'true' : undefined}>
                       <td className="px-3 py-2"><span className="flex items-center gap-2"><Avatar r={r} /><span className="font-medium text-slate-900">{r.name}</span></span></td>
-                      <td className="px-3 py-2 text-slate-600">{r.designation || r.role}</td>
+                      <td className="px-3 py-2 text-slate-600">{r.designation || roleTitle(r.role)}</td>
                       <td className="px-3 py-2 text-slate-600">{r.department ?? '-'}{r.team ? <span className="block text-xs text-slate-500">{r.team}</span> : null}</td>
                       <td className="px-3 py-2 text-slate-600">{r.teamLead ?? '-'}</td>
                       <td className="px-3 py-2"><TeamStatusBadge status={r.status} /></td>

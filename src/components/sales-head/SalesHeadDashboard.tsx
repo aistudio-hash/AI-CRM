@@ -36,6 +36,8 @@ const ClientNotices = lazyPage(() => import('../notices/ClientNotices'), 'Client
 const TeamMemberManagement = lazyPage(() => import('../common/TeamMemberManagement'), 'TeamMemberManagement');
 const LeadWhatsAppSettingsPage = lazyPage(() => import('../leads/LeadWhatsApp'), 'LeadWhatsAppSettingsPage');
 const LeadList = lazyPage(() => import('./LeadList'), 'LeadList');
+const OhDepartmentLeads = lazyPage(() => import('./OhLeadsPage'), 'OhDepartmentLeads');
+const OhMyLeads = lazyPage(() => import('./OhLeadsPage'), 'OhMyLeads');
 const LeadAssign = lazyPage(() => import('./LeadAssign'), 'LeadAssign');
 const SalesDailyTasks = lazyPage(() => import('./SalesDailyTasks'), 'SalesDailyTasks');
 const SalesPerformance = lazyPage(() => import('./SalesPerformance'), 'SalesPerformance');
@@ -174,11 +176,15 @@ export const SalesHeadDashboard: React.FC = () => {
       {page === 'operations' && operationsHead && <OperationsDashboard />}
       {page === 'unified-supervision' && operationsHead && <UnifiedSupervisionPage />}
       {page === 'overview' && <SalesOverview go={go} />}
-      {page === 'leads-list' && <LeadList key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />}
+      {page === 'leads-list' && (operationsHead
+        ? <OhDepartmentLeads key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />
+        : <LeadList key={intent.n} initialFilter={intent.filter} go={go} onBack={intent.filter ? () => go(home) : undefined} />)}
       {page === 'leads-assign' && <LeadAssign />}
       {page === 'sheet-upload' && <LeadAssign title="Sheet Upload" />}
       {(page === 'my-leads' || page === 'my-potential' || page === 'my-onboarding' || page === 'my-part-payments') && (
-        <PipelineWorkspace section={MY_SECTION[page]} counts={pipelineCounts} ownOnly resetKey={intent.n} onNavigate={s => go(MY_PAGE[s])} />
+        operationsHead && page === 'my-leads'
+          ? <OhMyLeads section="leads" counts={pipelineCounts} resetKey={intent.n} onNavigate={s => go(MY_PAGE[s])} go={go} />
+          : <PipelineWorkspace section={MY_SECTION[page]} counts={pipelineCounts} ownOnly resetKey={intent.n} onNavigate={s => go(MY_PAGE[s])} />
       )}
       {page === 'tasks' && <SalesDailyTasks key={intent.n} initialFilter={intent.filter} />}
       {page === 'work-updates' && <WorkUpdatesPanel />}

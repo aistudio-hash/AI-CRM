@@ -167,7 +167,7 @@ export function createServices(db: SupabaseClient) {
     workflow: new WorkflowService(new WorkflowRepository(db)),
     finance: new AccountsFinanceService(new AccountsFinanceRepository(db)),
     // the authorised accountant's desk (20270323000100)
-    accountsDesk: new AccountsDeskService(new AccountsDeskRepository(db)),
+    accountsDesk: new AccountsDeskService(new AccountsDeskRepository(db), new StorageRepository()),
     departmentIncome: new DepartmentIncomeService(new DepartmentIncomeRepository(db)),
     businessReport: new BusinessReportService(new BusinessReportRepository(db)),
     addons: new AddonInvoiceService(new AddonInvoiceRepository(db)),

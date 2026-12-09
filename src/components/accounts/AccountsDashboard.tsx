@@ -44,7 +44,7 @@ const FinanceMails = lazyPage(() => import('./finance/FinanceMails'), 'FinanceMa
 const BusinessReports = lazyPage(() => import('../reports/BusinessReports'), 'BusinessReports');
 const DepartmentIncome = lazyPage(() => import('../reports/DepartmentIncome'), 'DepartmentIncome');
 const NotificationsPage = lazyPage(() => import('../notifications/NotificationsPage'), 'NotificationsPage');
-const GstTracker = lazyPage(() => import('./desk/GstTracker'), 'GstTracker');
+const GstPage = lazyPage(() => import('./desk/GstDashboard'), 'GstPage');
 const DeskCustomers = lazyPage(() => import('./desk/DeskCustomers'), 'DeskCustomers');
 
 type Page = AccountsPage;
@@ -137,13 +137,13 @@ export const AccountsDashboard: React.FC = () => {
       {page === 'recharges' && <RechargeVerification key={pageKey} />}
       {page === 'plans' && <AccountsPlans />}
       {page === 'part-payments' && <PartPaymentsView mode="accounts" onCountsChanged={refreshCounts} />}
-      {page === 'department-income' && <AccountsDepartmentIncome key={pageKey} extra={desk ? <DeskDepartmentIncome /> : undefined} />}
+      {page === 'department-income' && <AccountsDepartmentIncome key={pageKey} desk={desk} extra={desk ? <DeskDepartmentIncome /> : undefined} />}
       {page === 'income-attribution' && <DepartmentIncome />}
       {page === 'customer-revenue' && <CustomerRevenue />}
       {page === 'finance-mails' && <FinanceMails extra={desk ? <FinanceEmailCard /> : undefined} />}
       {page === 'business-reports' && <BusinessReports />}
       {page === 'expenses' && <AccountsExpenses desk={desk} extra={desk ? <DeskExpenseSides /> : undefined} />}
-      {page === 'gst' && (desk ? <GstTracker /> : null)}
+      {page === 'gst' && (desk ? <GstPage /> : null)}
       {page === 'customers' && (desk ? <DeskCustomers key={pageKey} /> : null)}
       {page === 'payouts' && <PayoutRequests key={pageKey} />}
       {page === 'wallet-admin' && <WalletAdmin title="Wallet credits & report" />}

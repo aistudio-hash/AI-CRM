@@ -37,6 +37,15 @@ function currentFinancialPeriod(now = new Date()) {
  * dashboard (accounts_finance_summary, accounts_finance_by_department, dashboard_company_overview, the invoice list),
  * so a payment or expense recorded anywhere shows up here and there. Nothing on this screen is stored in the browser.
  */
+/** Verified payments plus the income Accounts added by hand (20270421000100); Other is a classification, not a business department. */
+function incomeNoteOf(summary: FinanceSummary, departments: DepartmentFinance[] | null): string {
+  const verified = summary.verifiedCount ?? summary.incomeCount;
+  const parts = [`${verified} verified payment${verified === 1 ? '' : 's'}`];
+  if (summary.manualCount) parts.push(`${summary.manualCount} added manually (${money(summary.manualIncome ?? 0)})`);
+  const n = departments ? departments.filter(d => !d.isOther).length : null;
+  return `${parts.join(' + ')}${n !== null ? ` across ${n} business department${n === 1 ? '' : 's'}${departments!.some(d => d.isOther) ? ' and Other' : ''}` : ''}`;
+}
+
 export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = ({
   activeTab = 'dashboard'
 }) => {
@@ -155,7 +164,7 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
             <span>Department Income</span>
             {departments && (
               <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-white/20 text-white">
-                {departments.length}
+                {departments.filter(d => !d.isOther).length}
               </span>
             )}
           </button>
@@ -265,7 +274,7 @@ export const AccountsDepartmentPanel: React.FC<AccountsDepartmentPanelProps> = (
           {/* 3 CLEAN PASTEL METRIC CARDS: verified payments and recorded expenses, the whole company */}
           <SummaryCards
             summary={summary}
-            incomeNote={summary ? `${summary.incomeCount} verified payment${summary.incomeCount === 1 ? '' : 's'}${departments ? ` across ${departments.length} business department${departments.length === 1 ? '' : 's'}` : ''}` : ''}
+            incomeNote={summary ? incomeNoteOf(summary, departments) : ''}
             expenseNote={summary ? `${summary.expenseCount} expense record${summary.expenseCount === 1 ? '' : 's'}${summary.expensesPending > 0 ? `, ${money(summary.expensesPending)} still pending` : ''}` : ''}
             netNote="Total gross income minus total expenses"
           />
