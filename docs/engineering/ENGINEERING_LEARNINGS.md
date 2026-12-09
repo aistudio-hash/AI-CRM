@@ -344,3 +344,15 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   it; there, `drop function if exists` it before that `\i` and re-apply the new migration after it (as `accounts_desk_test.sql`,
   `accounts_desk_round2_test.sql` and `accounts_other_customers_gst_test.sql` do). Say in the feature's rollout notes that the earlier file
   needs the drop if anyone re-runs it by hand.
+
+### L-39 A feature gated by an empty hand-kept list is "merged and deployed" but invisible (verified, CI and Cloudflare checks on `f345212`)
+
+- **What:** the Accounts desk (rounds 1 to 3, `20270323000100` to `20270422000100`) showed Customers, GST, manual income and the Other "+"
+  only to profiles listed in `accounts_desk_members`. Every migration left the list empty, and `GET /accounts/desk/me` turned any refusal or
+  error into `false`, so the dashboard quietly kept the old menu. The pull requests were merged to `main` and Cloudflare Workers Builds
+  deployed them successfully, yet the owner saw nothing on the live CRM and reported the work as "not reflected in production".
+- **Rule:** when access to a new screen depends on data the owner must add by hand (a list, a flag, a setting), say so as the **first** item
+  of the pull request and of the rollout notes, give the exact statement and a read-only check, and prefer a rule derived from the role when
+  the owner agrees. "Merged" and "deployed" are not "visible": state which login will see the feature and what that login needs.
+- **Fixed by:** `20270423000100` (every active Accounts staff member, decided by the owner) and the round-4 line of
+  `supabase/diagnostics/accounts_desk_check.sql`.

@@ -27,7 +27,7 @@ declare
   u text;
   q text;
 begin
-  foreach u in array array['acc_m2', 'dh_acc', 'dh_wab', 'sa'] loop
+  foreach u in array array['dh_acc', 'dh_wab', 'sa'] loop
     perform test.login(u);
     foreach q in array array[
       'select accounts_manual_income_record(gen_random_uuid(), test.dept(''wabastore''), null, current_date, 10, ''UPI'', ''Client'', ''SALES'', null, null)',
@@ -44,7 +44,7 @@ begin
       end;
     end loop;
   end loop;
-  raise notice 'ok - another Accounts member, the Accounts head, a Department Head and the Super Admin login are refused by the new desk functions';
+  raise notice 'ok - the Accounts head, a Department Head and the Super Admin login are refused by the new desk functions';
 end $$;
 select test.login('dh_wab');
 select test.must_fail($$select accounts_finance_by_department()$$, 'a Department Head cannot read the Accounts department figures (Other included)', 'FORBIDDEN');

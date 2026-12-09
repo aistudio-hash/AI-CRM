@@ -4,28 +4,26 @@ Requested for **Manasi Chaulkar's** Account Dashboard. Migration `20270323000100
 or deleted). Tests: `supabase/tests/accounts_desk_test.sql`, the "Accounts desk" block of `api_integration.test.ts`,
 `accounts_desk_validation.test.ts`, `ui_accounts_desk.test.mjs`.
 
-## Who gets it (not by name)
+## Who gets it
 
-The tools belong to the accountants listed in `public.accounts_desk_members` (one row per profile id). The list is empty after the migration.
-Every desk function checks `private.require_accounts_desk()`: the caller must be in the list **and** be an ACTIVE member of the Accounts
-department. Anyone else (another Accounts member, the Accounts Department Head, other departments, clients, and the Super Admin's own login)
-gets `FORBIDDEN` from the database, whatever the screen shows. Suspending her or moving her out of Accounts removes the tools at once.
+**Since round 4 (`20270423000100`, decided by the owner on 2026-12-09): every ACTIVE Accounts staff member** (an Accounts profile with the
+role Team Head or Team Member) has the desk: Customers and GST in the sidebar, manual income and Edit on Department Income, the Other "+",
+View Details and Edit. Anyone already listed in `public.accounts_desk_members` keeps it too. Still refused by the database (`FORBIDDEN`),
+whatever the screen shows: the Accounts **Department Head**, every other department, clients and the Super Admin's own login. Suspending
+someone or moving them out of Accounts removes the tools at once. To give the Accounts Department Head the tools as well, change
+`private.is_accounts_desk()` (one line) in a new migration.
 
-**Turn it on for Manasi** (once, as the owner in the Supabase SQL editor; use her login e-mail):
+Before round 4 the tools belonged only to the accountants listed by hand in `accounts_desk_members`, which every migration left empty. That is
+why rounds 1 to 3 were merged and deployed but did not appear on the live Accounts dashboard: the screen asks `GET /accounts/desk/me`, and for
+everyone not on the empty list it answered "no", so the old menu was shown with no message. See "The sections do not appear" below.
 
-```sql
-insert into public.accounts_desk_members (profile_id)
-select id from public.profiles where email = '<manasi login e-mail>'
-on conflict (profile_id) do nothing;
-```
+The list and `accounts_desk_set_member()` (Super Admin, audited `ACCOUNTS_DESK_GRANTED` / `ACCOUNTS_DESK_REVOKED`) still work, but since
+round 4 they matter only for an Accounts profile without a staff role.
 
-or, as the Super Admin through the database function: `select accounts_desk_set_member('<profile id>', true);` (audited
-`ACCOUNTS_DESK_GRANTED` / `ACCOUNTS_DESK_REVOKED`; `false` takes it away).
+The Account Dashboard asks `GET /accounts/desk/me` once; only when the answer is yes does it show the parts below. Other departments and the
+Super Admin's dashboards are unchanged.
 
-The Account Dashboard asks `GET /accounts/desk/me` once; only when the answer is yes does it show the extra parts below. Other accountants'
-dashboards, the Super Admin's dashboards and other departments are unchanged.
-
-## What changes on her dashboard
+## What changes on the Accounts dashboard
 
 | Section | Change |
 | --- | --- |
@@ -97,16 +95,17 @@ the existing e-mail settings (`EMAIL_FROM`, `EMAIL_FROM_CLIENT`, `EMAIL_REPLY_TO
 * An expense split across several departments has one side for all of them.
 * GST paid on a payment-confirmed invoice comes from the invoice payment; a GST payment cannot be recorded on top of it.
 
-## The sections do not appear on her dashboard
+## The sections do not appear on the Accounts dashboard
 
-The new screens are part of every deployment of `main`. If they do not appear on her dashboard, the cause is almost always the database:
+The new screens are part of every deployment of `main` (Cloudflare Workers Builds deploys each merge to `main`). If Customers, GST or Add
+Income do not appear for an Accounts employee, the cause is the database, not the deployment:
 
-1. Run `supabase/diagnostics/accounts_desk_check.sql` (read-only) in the Supabase SQL editor with her login e-mail. It shows whether the
-   migration ran (tables, the expense side column, all 24 functions), whether her profile is an active Accounts member, and whether she is on
-   the desk list.
-2. Fix what it reports: run the migration (safe to run again; if the SQL editor times out, run it again), and / or add her to
-   `accounts_desk_members` (Rollout, step 2). Run the check again until every line says OK.
-3. She reloads the CRM. No redeploy or cache purge is needed: the dashboard asks `GET /accounts/desk/me` each time it opens.
+1. Run `supabase/diagnostics/accounts_desk_check.sql` (read-only) in the Supabase SQL editor with that employee's login e-mail. It shows
+   which of the four migrations ran (expected `24`, `2 / 9`, `4 / 10`, `3 / 1`), whether the profile is an active Accounts member, and
+   whether it has the tools.
+2. Fix what it reports: run the missing migration(s) in order (each is safe to run again; if the SQL editor times out, run it again). Before
+   round 4, an employee also had to be on `accounts_desk_members`; after it, an active Accounts Team Head / Team Member needs nothing else.
+3. The employee reloads the CRM. No redeploy or cache purge is needed: the dashboard asks `GET /accounts/desk/me` each time it opens.
 
 ## Round 2 (migration `20270421000100_accounts_desk_round2.sql`)
 
@@ -224,3 +223,45 @@ deployment settings this change does not touch.
    received, Sales / Support and the exports are disabled); the Other "+" and View Details answer that the section needs the update.
 3. Re-running the round-2 file after round 3 needs `drop function if exists private.desk_invoice_rows(uuid);` first (round 3 added a column);
    the database tests do that. Nobody needs to re-run round 2 in production.
+
+## Round 4 (migration `20270423000100_accounts_desk_all_staff.sql`)
+
+### What changes
+
+| Section | Change |
+| --- | --- |
+| Who has it | Every active Accounts staff member (above). |
+| Department Income cards | Each department card has **+ Add Income** and **View Details** (its Sales and Support business); a card shows the Sales / Support split of its manual income. |
+| Add Income form | Department, Business type (Sales / Support where the department has both; a one-sided department takes its side), **Income title**, **Customer** (an existing CRM customer, searched by name, company or phone; nothing new is created) or the payer's name, Income amount, **Income category** (a list), Payment date, Payment mode, Transaction reference, Description, **Supporting document** (optional), Save and Cancel. |
+| Manually entered income | Each entry shows its title, department and side, category and customer, and has **Edit** (every field, the amount included) and **History** (who added / edited it, when, each changed field before → after). Remove (with a reason) is unchanged. |
+| Other | The Add Income / Add Expense form and Edit gain **Received from** (income) / **Paid to** (expense); View Details shows it. |
+
+### Rules
+
+* `public.accounts_manual_income_save(p_id, ...)` adds (`p_id` null) or edits one entry. An addition goes through
+  `accounts_manual_income_record` (same request id = one entry; the side; a reference already counted as a payment or invoice is refused; the
+  same payer, date and amount twice without a reference is refused), then stores the title, category, customer and document. An edit locks
+  the row, checks the same rules against every other entry, and writes `MANUAL_INCOME_EDITED` with the values before and after. A removed
+  entry cannot be edited.
+* The totals read the entries themselves (`private.manual_income_active`), so an edit moves the department card, Account Overview and the
+  Super Admin figures by the difference only. Verified customer payments are never edited here (they keep the payment correction workflow).
+* Received from / Paid to: the income's `client_name`; the expense's new `department_expenses.paid_to`. `accounts_other_save` has a
+  12-argument version with `p_party`; the 11-argument version keeps the stored value. A changed party is audited with before and after.
+
+### API (round 4)
+
+| Method | Path |
+| --- | --- |
+| POST | `/accounts/desk/manual-income` also takes `title`, `category`, `customerId`, `documentId` (with a title or a category the whole entry is checked as on the form; `clientName` is optional when `customerId` is given) |
+| PATCH | `/accounts/desk/manual-income/:id` edit (body as the form) |
+| GET | `/accounts/desk/other-transactions/INCOME/:id/history` is also the history of a department's manual income |
+| POST / PATCH | `/accounts/desk/other-transactions` take `party` (left out = keep the stored value) |
+
+### Rollout
+
+1. Run `supabase/migrations/20270423000100_accounts_desk_all_staff.sql` in the Supabase SQL editor (safe to run twice; needs rounds 1 to 3
+   first). `supabase/diagnostics/accounts_desk_check.sql` then says `3 / 1` on the round-4 line and OK for an Accounts staff member.
+2. Before it runs, the deployed code keeps working as round 3: only listed accountants see the desk; Add Income with a title saves the
+   round-2 way (title and category kept in the description); Edit and the customer choice say the update is needed; Other saves without
+   Received from / Paid to.
+

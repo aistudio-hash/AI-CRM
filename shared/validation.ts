@@ -4666,7 +4666,8 @@ export const manualIncomeSchema = z
     otherName: optionalText(80),
     /** Sales or Support, for a department that has both (20270421000100); Other has none */
     division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
-    clientName: trimmed(200).min(2, 'Enter the client name.'),
+    /** the payer typed by hand; optional when an existing CRM customer is chosen (20270423000100) */
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
     paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment method.' }) }),
     date: pastIsoDate,
     amount: money2,
@@ -4674,10 +4675,18 @@ export const manualIncomeSchema = z
     source: trimmed(80).min(2, 'Enter the income source.').optional(),
     description: optionalText(500),
     reference: optionalText(120),
-    requestId: uuidSchema
+    requestId: uuidSchema,
+    // (20270423000100) optional here so older screens keep working; the Add Income form sends all of them
+    title: trimmed(120).min(2, 'Enter the income title.').optional(),
+    category: trimmed(80).min(2, 'Choose the income category.').optional(),
+    customerId: uuidSchema.nullable().optional(),
+    documentId: uuidSchema.nullable().optional()
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
     if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
       ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the department or income category name.' });
     }
@@ -4697,6 +4706,39 @@ export const manualIncomeQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
 export const voidReasonSchema = z.object({ reason: trimmed(500).min(3, 'Give the reason (at least 3 characters).') }).strict();
+// ---- (20270423000100) Department income: title, category, customer, document; editing a manual entry
+export const INCOME_CATEGORIES = ['Service fee', 'Subscription', 'Product sale', 'Recharge', 'Consulting', 'Commission', 'Interest', 'Refund received', 'Miscellaneous'] as const;
+/** The Add / Edit Income form: everything the database requires of a new or edited entry (the request id is ignored on an edit). */
+export const manualIncomeEditSchema = z
+  .object({
+    department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
+    otherName: optionalText(80),
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    title: trimmed(120).min(2, 'Enter the income title.'),
+    customerId: uuidSchema.nullable().optional(),
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
+    amount: money2,
+    category: trimmed(80).min(2, 'Choose the income category.'),
+    date: pastIsoDate,
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    reference: optionalText(120),
+    description: optionalText(500),
+    documentId: uuidSchema.nullable().optional(),
+    requestId: uuidSchema
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
+      ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the Other income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
+    }
+  });
+export type ManualIncomeEditInput = z.infer<typeof manualIncomeEditSchema>;
 export const EXPENSE_SIDES = ['SALES', 'SUPPORT'] as const;
 export const deskExpenseSideSchema = z.object({ division: z.enum(EXPENSE_SIDES).nullable() }).strict();
 export const deskExpenseBodySchema = z
@@ -4771,7 +4813,9 @@ export const otherTransactionSchema = z
     /** a supporting document uploaded first (POST /accounts/desk/finance-documents) */
     documentId: uuidSchema.nullable().optional(),
     /** one entry per request id: a retry never adds it twice (ignored on an edit) */
-    requestId: uuidSchema
+    requestId: uuidSchema,
+    /** (20270423000100) Received From (income) / Paid To (expense); left out by older screens, which keeps the stored value */
+    party: optionalText(200)
   })
   .strict();
 export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;

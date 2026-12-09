@@ -898,6 +898,7 @@ export const accountsDeskController = {
   manualIncome: (async ctx => ok(await svc(ctx).accountsDesk.manualIncome(ctx.req.query))) as Handler,
   addManualIncome: (async ctx => ok(await svc(ctx).accountsDesk.addManualIncome(ctx.req.body), 201)) as Handler,
   voidManualIncome: (async ctx => (await svc(ctx).accountsDesk.voidManualIncome(ctx.params.id, ctx.req.body), ok(null))) as Handler,
+  editManualIncome: (async ctx => ok(await svc(ctx).accountsDesk.editManualIncome(ctx.params.id, ctx.req.body))) as Handler,
   financeEmail: (async ctx => ok(await svc(ctx).accountsDesk.financeEmail())) as Handler,
   expenseCategories: (async ctx => ok(await svc(ctx).accountsDesk.expenseCategories())) as Handler,
   expenses: (async ctx => ok(await svc(ctx).accountsDesk.expenses(ctx.req.query))) as Handler,

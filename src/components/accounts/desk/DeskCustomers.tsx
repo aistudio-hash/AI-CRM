@@ -675,6 +675,7 @@ const CustomerLedger: React.FC<{ onOpen: (id: string) => void; onMissing: () => 
                   <th scope="col" className="text-left font-medium px-3 py-2.5">Company</th>
                   <th scope="col" className="text-left font-medium px-3 py-2.5">Department</th>
                   <th scope="col" className="text-left font-medium px-3 py-2.5">Business type</th>
+                  <th scope="col" className="text-left font-medium px-3 py-2.5">Contact details</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Total invoice amount</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Amount paid</th>
                   <th scope="col" className="text-right font-medium px-3 py-2.5">Outstanding</th>
@@ -696,6 +697,11 @@ const CustomerLedger: React.FC<{ onOpen: (id: string) => void; onMissing: () => 
                     <td className="px-3 py-3 text-slate-700">{c.company || '-'}</td>
                     <td className="px-3 py-3 text-xs text-slate-700">{c.department ?? '-'}</td>
                     <td className="px-3 py-3 text-xs text-slate-700">{c.businessType ? BUSINESS_TYPE[c.businessType] : '-'}</td>
+                    <td className="px-3 py-3 text-xs text-slate-700" data-testid="ledger-contact">
+                      {c.phone && <span className="block">{c.phone}</span>}
+                      {c.email && <span className="block break-all">{c.email}</span>}
+                      {!c.phone && !c.email && '-'}
+                    </td>
                     <td className="px-3 py-3 text-right font-mono">
                       {money(c.invoiced)}
                       <span className="block text-[10px] text-slate-500 font-sans">

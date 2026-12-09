@@ -29,7 +29,7 @@ declare
   u text;
   q text;
 begin
-  foreach u in array array['acc_m2', 'dh_acc', 'dh_wab', 'sa'] loop
+  foreach u in array array['dh_acc', 'dh_wab', 'sa'] loop
     perform test.login(u);
     foreach q in array array[
       'select accounts_other_save(''INCOME'', null, gen_random_uuid(), ''Interest'', current_date, 10, ''Bank'', ''UPI'', null, null, null)',
@@ -47,7 +47,7 @@ begin
       end;
     end loop;
   end loop;
-  raise notice 'ok - another Accounts member, the Accounts head, a Department Head and the Super Admin login are refused by every new function';
+  raise notice 'ok - the Accounts head, a Department Head and the Super Admin login are refused by every new function';
 end $$;
 select test.login('acc_m');
 select test.must_fail($$select count(*) from finance_documents$$, 'no one reads the documents table directly (only through the checked functions)', 'permission denied');

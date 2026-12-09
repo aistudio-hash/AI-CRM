@@ -15,8 +15,8 @@ import type { OtherKind } from '../../../../shared/contracts';
 /**
  * Department Income: one box per department in the CRM, with that department's
  * own earnings (verified customer payments and manual income) and its expenses, then
- * Other (20270421000100: income and expenses that belong to no department). On the
- * authorised accountant's dashboard (`desk`) each box has "Manually Add Income"; the
+ * Other (20270421000100: income and expenses that belong to no department). For the
+ * Accounts staff (`desk`, every Accounts staff member since 20270423000100) each box has "+ Add Income"; the
  * Other box has a "+" (Add Income / Add Expense) and View Details, where every Other
  * transaction can be edited (20270422000100).
  */
@@ -135,6 +135,11 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                           </p>
                         </div>
                       </div>
+                      {!r.isOther && ((r.manualSales ?? 0) > 0 || (r.manualSupport ?? 0) > 0) && (
+                        <p className="text-[11px] text-slate-500 text-center" data-testid="dept-manual-sides">
+                          Manual income: Sales {money(r.manualSales ?? 0)} · Support {money(r.manualSupport ?? 0)}
+                        </p>
+                      )}
                       {empty && <p className="text-[11px] text-slate-400 text-center">No income or expense records yet.</p>}
                     </>
                   );
@@ -149,7 +154,7 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                         >
                           {body}
                           <span className="flex items-center justify-between text-[13px] font-bold text-blue-700 pt-1">
-                            View Sales and Support business <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                            View Details <span className="font-normal text-slate-500">(Sales and Support business)</span> <ChevronRight className="w-4 h-4 ml-auto" aria-hidden="true" />
                           </span>
                         </button>
                       ) : (
@@ -180,10 +185,10 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                             type="button"
                             onClick={() => setAdding(r.departmentId ?? MANUAL_INCOME_OTHER)}
                             className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
-                            aria-label={`Manually add income to ${r.name}`}
+                            aria-label={`Add income to ${r.name}`}
                             data-testid="dept-add-income"
                           >
-                            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Manually Add Income
+                            <Plus className="w-3.5 h-3.5" aria-hidden="true" /> Add Income
                           </button>
                         </div>
                       )}

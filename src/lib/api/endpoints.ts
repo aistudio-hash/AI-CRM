@@ -12,7 +12,7 @@ import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
-import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
+import type { DeskExpenseBody, GstPaymentInput, ManualIncomeEditInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
@@ -586,6 +586,9 @@ export const accountsDeskApi = {
     api.get<ManualIncomePage>('/accounts/desk/manual-income', { ...q }),
   addManualIncome: (body: ManualIncomeInput) => api.post<ManualIncomeEntry>('/accounts/desk/manual-income', body),
   voidManualIncome: (id: string, reason: string) => api.post<null>(`/accounts/desk/manual-income/${id}/void`, { reason }),
+  /** (20270423000100) the Add Income form and Edit: title, category, customer, document */
+  saveManualIncome: (id: string | null, body: ManualIncomeEditInput) =>
+    id ? api.patch<ManualIncomeEntry>(`/accounts/desk/manual-income/${id}`, body) : api.post<ManualIncomeEntry>('/accounts/desk/manual-income', body),
   financeEmail: () => api.get<FinanceEmailAddresses>('/accounts/desk/finance-email'),
   expenseCategories: () => api.get<DeskExpenseCategories>('/accounts/desk/expense-categories'),
   expenses: (q: { departmentId?: string; division?: ExpenseSide | 'UNSET'; other?: boolean; search?: string; page?: number; pageSize?: number } = {}) =>
