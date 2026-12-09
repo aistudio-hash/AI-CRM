@@ -24,6 +24,18 @@
 -- here; the new columns can stay.
 -- =============================================================================
 
+-- Prerequisites: stop here, before anything changes, if a migration this one builds on has not been run on this database.
+do $$
+declare v_missing text[] := '{}';
+begin
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'croc_require_manager') then v_missing := v_missing || '20270307000100_crocodial_ceo_connections.sql'::text; end if;
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'croc_demo_ready_close') then v_missing := v_missing || '20270413000100_crocodial_demo_ready_handover.sql'::text; end if;
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'demo_presenter_of') then v_missing := v_missing || '20270422000100_appointo_hybrid_allocation.sql'::text; end if;
+  if cardinality(v_missing) > 0 then
+    raise exception 'Appointo Crocodial Scheduled (20270422000200) needs these migrations to be run first (in this order): %', array_to_string(v_missing, ', ');
+  end if;
+end $$;
+
 alter table public.crocodial_demo_ready_settings add column if not exists schedule_statuses text[] not null default '{}';
 do $$ begin
   if not exists (select 1 from pg_constraint where conname = 'crocodial_demo_ready_settings_schedule_statuses_check') then

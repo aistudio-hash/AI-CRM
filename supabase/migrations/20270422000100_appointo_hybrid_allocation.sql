@@ -27,6 +27,25 @@
 -- ---------------------------------------------------------------------------
 -- 1. Data: one more demo event kind (a reassignment that left a demo with its presenter)
 -- ---------------------------------------------------------------------------
+-- Prerequisites: stop here, before anything changes, if a migration this one builds on has not been run on this database.
+do $$
+declare v_missing text[] := '{}';
+begin
+  if to_regclass('public.crocodial_crm_lead_links') is null then v_missing := v_missing || '20270304000100_crocodial_crm_lead_links.sql'::text; end if;
+  if to_regclass('public.office_holidays') is null then v_missing := v_missing || '20270312000100_employee_review_cycles.sql'::text; end if;
+  if to_regclass('public.demo_product_settings') is null then v_missing := v_missing || '20270316000100_demo_pipeline_booking.sql'::text; end if;
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'demo_rematch_pick') then v_missing := v_missing || '20270317000100_demo_pipeline_runtime.sql'::text; end if;
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'ba_sync_lead') then v_missing := v_missing || '20270327000100_telecaller_ba_sync.sql'::text; end if;
+  if to_regclass('public.ba_research_jobs') is null then v_missing := v_missing || '20270403000300_ba_research_jobs.sql'::text; end if;
+  if to_regclass('public.ba_research_pitch') is null then v_missing := v_missing || '20270403000500_ba_research_pitch.sql'::text; end if;
+  if not exists (select 1 from pg_catalog.pg_proc p join pg_catalog.pg_namespace s on s.oid = p.pronamespace where s.nspname = 'private' and p.proname = 'ba_handover_eligible') then v_missing := v_missing || '20270411000200_ba_handover_business_associates_only.sql'::text; end if;
+  if to_regclass('public.field_lead_captures') is null then v_missing := v_missing || '20270412000100_field_lead_quick_capture_and_ceo_assign.sql'::text; end if;
+  if to_regprocedure('private.demo_rank_facts(uuid,uuid,text,timestamptz)') is null then v_missing := v_missing || '20270419000100_demo_allocation_and_ba_availability.sql'::text; end if;
+  if cardinality(v_missing) > 0 then
+    raise exception 'Appointo (20270422000100) needs these migrations to be run first (in this order): %', array_to_string(v_missing, ', ');
+  end if;
+end $$;
+
 alter table public.ba_demo_events drop constraint if exists ba_demo_events_kind_check;
 alter table public.ba_demo_events add constraint ba_demo_events_kind_check
   check (kind in ('BOOKED', 'REMINDED', 'STARTED', 'ENDED', 'RUNNING_LONG', 'HANDED_BACK', 'REMATCHED', 'LATE_NOTICE', 'RESCHEDULED', 'CANCELLED',

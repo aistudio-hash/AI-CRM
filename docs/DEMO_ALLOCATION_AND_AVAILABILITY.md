@@ -206,3 +206,10 @@ A lead whose Telecaller sets a chosen "Scheduled" status in Crocodial is booked 
 at the follow-up time saved in Crocodial. Every rule above applies (allocation, availability, skills, language, workload, department, locks).
 Missing details or a time that is not free are never guessed or forced: the Telecaller completes them from My Demos. Details:
 `docs/CROCODIAL_INTEGRATION.md` ("Scheduled → automatic demo booking").
+
+### Running the Appointo migrations
+
+Run `20270422000100_appointo_hybrid_allocation.sql`, then `20270422000200_appointo_crocodial_scheduled.sql`. Both build on earlier
+migrations, above all `20270419000100_demo_allocation_and_ba_availability.sql`. Each Appointo file first checks that these are there. If one is
+missing it stops before changing anything, with the message "needs these migrations to be run first", naming the files. To see the
+state beforehand, run `supabase/diagnostics/appointo_prerequisites_check.sql` (read only).
