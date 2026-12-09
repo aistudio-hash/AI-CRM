@@ -18,6 +18,7 @@ reset role;
 -- the HR test review (warnings, how it ended, wrong answers); career_attempts.integrity_events comes from 20270424000200
 \i supabase/migrations/20270424000200_career_test_integrity.sql
 \i supabase/migrations/20270424000300_career_test_review.sql
+\i supabase/migrations/20270424000400_career_test_warning_limit_2.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -293,11 +294,11 @@ set role authenticated;
 select test.login('rr_rec1');
 select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'TIME_UP' and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'chosen' is null, 'time ran out; an unanswered question has no choice and counts as wrong');
 reset role;
-update career_attempts set submit_reason = 'WARNINGS', integrity_events = '[{"kind":"TAB_HIDDEN","at":"2026-01-01T10:00:00Z"},{"kind":"LEFT_FULLSCREEN","at":"2026-01-01T10:01:00Z"},{"kind":"TAB_HIDDEN","at":"2026-01-01T10:02:00Z"}]'::jsonb
+update career_attempts set submit_reason = 'WARNINGS', integrity_events = '[{"kind":"TAB_HIDDEN","at":"2026-01-01T10:00:00Z"},{"kind":"LEFT_FULLSCREEN","at":"2026-01-01T10:01:00Z"}] '::jsonb
  where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
 set role authenticated;
 select test.login('rr_rec1');
-select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'WARNINGS' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 3, 'submitted after the third warning, with the warnings listed');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'WARNINGS' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 2, 'submitted after the second warning, with the warnings listed');
 select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a2a')) ) >= 0, 'a candidate with only invitations has no started tests to review');
 select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1b'))$$, 'a Recruiter cannot review another Recruiter''s candidate', 'NOT_FOUND');
 select test.login('rr_asst');
