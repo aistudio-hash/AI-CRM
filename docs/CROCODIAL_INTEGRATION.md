@@ -993,7 +993,7 @@ Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.
 * **Acting on it:** after each sync's reconciliation, the sync calls `croc_demo_ready_process` (service role) for the account:
   * The CRM lead is found through the LINKED Crocodial link. Without a link, the change waits and is retried every 15 minutes; after 3
     days it is closed as "No CRM lead".
-  * The lead must still be a lead, and its owner must be a Telecaller.
+  * The lead must still be a lead, and its owner must be a Telecaller, or (since `20270422000100`) a Business Associate; see below.
   * Preview records which Business Associate would get it.
   * On calls the existing `private.ba_sync_lead(lead, temperature, true)`. This gives one hand-over per lead, marked Demo required,
     with a notification; it is audited as `CROCODIAL_DEMO_READY_HANDOVER`.
@@ -1028,3 +1028,25 @@ Telecallers.
   books it (Schedule Demo), after the Demo Ready hand-over gave them the lead.
 * Read-only: no table, row or permission changes. Before the migration is run, the old figures show.
 * Test: `supabase/tests/crocodial_telecaller_demos_test.sql`. It compares a Business Associate's figures with the old body.
+
+## Demo Ready: a Business Associate's own lead (migration `20270422000100`)
+
+Asked by the owner on 8 December 2026. Before this, a lead assigned in Crocodial to a Business Associate's own user (so owned by them in the
+CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and nothing happened.
+
+* **Now, with the hand-over On:** such a lead goes on that Business Associate's **Demos** board with the demo status **Demo required**,
+  and they are notified ("<lead> was marked Demo Ready in Crocodial. Schedule the demo."). Nothing is handed to anyone else, and the lead
+  stays theirs. The outcome is **Business Associate's own lead** (`OWN_LEAD`), audited as `CROCODIAL_DEMO_READY_OWN_LEAD`, and the run
+  summary counts it as `ownLead`.
+* **Who counts:** an **active** Business Associate (`sales_sub_role = BUSINESS_ASSOCIATE`). A lead owned by anyone else (a Sales Executive,
+  a Team Lead, a suspended Business Associate) is still not acted on. Its reason now reads "owned by neither a Telecaller nor a Business
+  Associate".
+* **A lead already with a Business Associate** (an earlier hand-over) keeps its contact, and that Business Associate is the one asked.
+* **An open demo is not overwritten.** Demo required is set only when the lead has no demo status, or its last demo is over (completed,
+  cancelled, no-show, follow-up); otherwise the change is recorded as "already has an open demo", with no new notification.
+* **Preview** lists "would mark Demo required on their Demos board" and changes nothing.
+* **Not changed:** the Telecaller's hand-over, the switch-on rule (only changes after the switch count), and booking: the Business Associate
+  still books the demo with Schedule Demo.
+* Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
+* Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
+  `crocodial_sync.test.ts`.

@@ -111,7 +111,7 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
-export interface DemoReadySummary { processed: number; handedOver: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
+export interface DemoReadySummary { processed: number; handedOver: number; /** a Business Associate's own leads put on their Demos board (20270422000100; absent before it) */ ownLead?: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
 export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary }
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
 
@@ -339,7 +339,7 @@ export async function demoReadyHandovers(db: SupabaseClient, connectionId: strin
   if (Date.now() > deadline) return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: 'Left for the next run (no time left in this one).' };
   try {
     const r = await rpc<Partial<DemoReadySummary>>(db, 'croc_demo_ready_process', { p_connection: connectionId, p_limit: limit });
-    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
+    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, ownLead: r?.ownLead ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
   } catch (err) {
     return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: (err as Error).message.slice(0, 200) };
   }
