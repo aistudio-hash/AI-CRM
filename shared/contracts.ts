@@ -10214,3 +10214,10 @@ export interface LeadDuplicate {
   owner?: string | null;
   hasBusinessAssociate?: boolean;
 }
+
+// --- HR Recruiter: question bank (migration 20270424000100) -------------------------------------------------------------------------
+export interface RecruiterQuestionSet {
+  id: string; title: string; description: string | null; instructions: string | null;
+  departmentId: string | null; department: string | null; durationMinutes: number; passPercent: number; questions: number;
+  source: 'MANUAL' | 'EXCEL'; archived: boolean; createdAt: string; createdBy: string | null; timesUsed: number;
+}

@@ -2596,6 +2596,7 @@ export const careerTestSchema = z.object({ title:trimmed(160).min(2),duration_mi
 export const careerInviteSchema=z.object({application_id:uuidSchema,test_id:uuidSchema,available_until:z.string().datetime({offset:true})}).strict();
 export const careerAttemptSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('START')}).strict(),
+ z.object({action:z.literal('FLAG'),kind:z.enum(['LEFT_FULLSCREEN','TAB_HIDDEN','WINDOW_BLUR','NO_FULLSCREEN'])}).strict(),
  z.object({action:z.enum(['SAVE','SUBMIT']),version:z.number().int().positive(),answers:z.record(z.string().regex(/^(0|[1-9][0-9]{0,2})$/),z.number().int().min(0).max(7))}).strict()
 ]);
 export const careerStageSchema=z.object({application_id:uuidSchema,stage:z.enum(['SCREENING','INTERVIEW','SELECTED','ON_HOLD','REJECTED']),version:z.number().int().positive(),message:trimmed(1000).nullable()}).strict();
@@ -5684,3 +5685,22 @@ export const baAssignedCallsQuerySchema = z
   .object({ from: isoDate, to: isoDate, page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
   .strict();
 export const leadDuplicateQuerySchema = z.object({ phone: z.string().trim().min(6, 'Enter the phone number.').max(40) }).strict();
+
+// --- HR Recruiter: question bank (migration 20270424000100) -----------------------------------------------------------------------
+/** A reusable multiple-choice set, read from the Excel template; the database checks the same rules again. */
+export const recruiterQuestionSetSchema = z
+  .object({
+    title: recruiterText(160).min(2, 'Give the set a name.'),
+    departmentId: uuidSchema.optional(),
+    durationMinutes: z.coerce.number().int('Enter whole minutes.').min(1, 'At least 1 minute.').max(180, 'At most 180 minutes.'),
+    passPercent: z.coerce.number().int('Enter a whole percent.').min(1, 'At least 1 percent.').max(100, 'At most 100 percent.'),
+    description: recruiterText(500).optional().transform(v => (v ? v : undefined)),
+    instructions: recruiterText(2000).optional().transform(v => (v ? v : undefined)),
+    questions: z
+      .array(z.object({ prompt: recruiterText(2000).min(1), options: z.array(recruiterText(500).min(1)).min(2).max(6), correct: z.number().int().min(0).max(5) }).strict())
+      .min(1, 'The set has no questions.')
+      .max(100, 'A set can have at most 100 questions.')
+  })
+  .strict();
+export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
+export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
