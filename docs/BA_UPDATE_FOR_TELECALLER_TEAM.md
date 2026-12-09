@@ -13,6 +13,8 @@ the live CRM. Detail: `docs/BA_SALES_PIPELINE_HANDOVER.md` (BA state), `docs/TEL
 - **The BA now works the lead further:** a Lead Pipeline with more stages (Contacted, Demo proposed, Demo completed, Follow-up pending,
   Quotation sent, Negotiation, Conversion submitted, Lost), a log of each contact (call, WhatsApp, e-mail, meeting), and the demo flow the
   Telecaller already follows in My Demos.
+- **No Scope of Project on the BA side** (9 Dec): the research report replaces it. The stage a completed demo moves a lead to (stored
+  `SCOPE_PENDING`) now reads **Proposal Pending** on every screen; the stored value did not change.
 - **Business Research on each client:** the BA runs a research report (website, Instagram, Google listing, nearby competitors, gaps and
   products to offer). It costs at most ₹5 a report and is run by the BA, never automatically on a Telecaller's save.
 - **From the report the BA gets:** a sales pitch, a PDF, and a "Personalized Business Journey Video" prompt (a script for a video tool, in
