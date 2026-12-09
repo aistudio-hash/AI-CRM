@@ -14676,6 +14676,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
                                           (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'CONFIRMATION_EMPLOYEE') as mails
                                      from public.hr_probation_cycles c where id = $1`, [cyc])).rows[0];
     check(['CONFIRMING', 'APPROVED'].includes(saved.status) && saved.at && saved.n === 1 && saved.mails === 1, 'reviews API: saved once, with the time, one decision and one confirmation e-mail', saved);
+    // HR's Extend button (20270423000300): a second employee, overdue by 20 days
+    await db.query(`delete from public.hr_probation_cycles where employee_key = $1::text`, [promoId]);
+    const ext = (await db.query(
+      `insert into public.hr_probation_cycles (employee_key, profile_id, employee_name, employee_email, employee_code, department_id, department_name, joining_date, probation_end, original_end)
+       select $1::text, p.id, p.full_name, p.email, 'EMP-EXT', p.department_id, d.name, (private.hr_today() - 200), (private.hr_today() - 20), (private.hr_today() - 20)
+         from public.profiles p join public.departments d on d.id = p.department_id where p.id = $1::uuid returning id, probation_end::text as pend`, [promoId])).rows[0];
+    try {
+      const body = { days: 30, reason: 'Targets missed; agreed an improvement plan', expectedEnd: ext.pend };
+      r = await api('a', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 404 || r.status === 403, 'extend API: the employee cannot extend a probation (not their own, not anyone\'s)', r);
+      r = await api('dh', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 403 || r.status === 404, 'extend API: the Department Head cannot extend (refused, or not even visible)', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { reason: 'No duration given here' });
+      check(r.status === 422, 'extend API: a duration or a date is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, newDate: '2099-01-01', reason: 'Both given here' });
+      check(r.status === 422, 'extend API: not both a duration and a date', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, reason: 'abc' });
+      check(r.status === 422, 'extend API: a reason is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 400, reason: 'Far too long an extension' });
+      check(r.status === 422, 'extend API: more than 365 days is refused before the database', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { ...body, expectedEnd: due.d });
+      check(r.status === 409, 'extend API: a stale screen (the end date moved) is refused', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.extensionCount === 1 && r.json.data.round === 2 && r.json.data.status === 'PENDING' && r.json.data.daysLeft === 10 && r.json.data.overall !== 'OVERDUE'
+            && r.json.data.extensions.length === 1 && r.json.data.extensions[0].by?.name, 'extend API: HR extends 30 days; the end date, round, history and approver are saved and the Overdue state is gone', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.duplicate === true && r.json.data.extensionCount === 1, 'extend API: the same request again changes nothing', r);
+      const saved2 = (await db.query(`select (select count(*)::int from public.hr_review_extensions x where x.cycle_id = c.id) as hist,
+                                             (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'PROBATION_EXTENDED_EMPLOYEE') as mails,
+                                             (select count(*)::int from public.audit_logs a where a.action = 'EMPLOYEE_PROBATION_EXTENDED' and a.entity_id = c.id) as audits,
+                                             (c.probation_end - c.original_end) as moved
+                                        from public.hr_probation_cycles c where c.id = $1`, [ext.id])).rows[0];
+      check(saved2.hist === 1 && saved2.mails === 1 && saved2.audits === 1 && saved2.moved === 30, 'extend API: one history row, one e-mail queued, one audit entry; the original end date is kept', saved2);
+      r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+      check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === ext.id), 'extend API: the extended employee left the Overdue list', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/confirm`, { note: 'Confirmed after the extension' });
+      check(r.status === 200 && r.json.data.status === 'CONFIRMING', 'extend API: Confirm still works after an extension', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 15, reason: 'Too late to extend now' });
+      check(r.status === 409, 'extend API: a confirmed employee cannot be extended', r);
+    } finally {
+      await db.query(`delete from public.hr_probation_cycles where id = $1`, [ext.id]);
+    }
     // holidays
     r = await api('a', 'POST', '/hr/holidays', { day: '2027-01-26', name: 'Republic Day' });
     check(r.status === 403, 'reviews API: only HR manages the holiday calendar', r);
@@ -15601,8 +15643,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Accounts desk (20270323000100): only the accountant in accounts_desk_members; manual income, finance e-mail address, Sales / Support
-// expenses, GST, customers. Everyone else gets 403 from the database.
+// Accounts desk (20270323000100): every active Accounts staff member (20270423000100) and the accountants in accounts_desk_members; manual
+// income, finance e-mail address, Sales / Support expenses, GST, customers. The Accounts head, other departments and the Super Admin get 403.
 // ---------------------------------------------------------------------------
 {
   console.log('--- accounts desk');
@@ -15613,12 +15655,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const expenseReqs: string[] = [];
   try {
+    // since 20270423000100 every active Accounts staff member has the desk, without being on the list
     let r = await api('accm', 'GET', '/accounts/desk/me');
-    check(r.status === 200 && r.json.data.desk === false, 'desk API: an accountant without the desk is told so', r);
+    check(r.status === 200 && r.json.data.desk === true, 'desk API: an Accounts staff member has the desk without being on the list', r);
     r = await api('accm', 'GET', '/accounts/desk/gst');
-    check(r.status === 403, 'desk API: and the database refuses the desk data', r);
-    r = await api('accm', 'GET', '/accounts/desk/finance-email');
-    check(r.status === 403, 'desk API: the finance e-mail address too', r);
+    check(r.status === 200, 'desk API: and the database lets her read the desk data', r);
     await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
     r = await api('accm', 'GET', '/accounts/desk/me');
     check(r.status === 200 && r.json.data.desk === true, 'desk API: the authorised accountant has the desk', r);
@@ -15628,7 +15669,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
         check(r.status === 403, `desk API: ${who} is refused ${path}`, r);
       }
     }
-    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 10, source: 'Cash', requestId: rid() });
+    const mi = { clientName: 'API desk client', paymentMethod: 'UPI' };
+    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 10, ...mi, requestId: rid() });
     check(r.status === 403, 'desk API: the Accounts head cannot add manual income', r);
 
     r = await api('accm', 'GET', '/accounts/desk/finance-email');
@@ -15636,23 +15678,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
     const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     const shared = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
-    check(before.income === shared.income + before.manualIncome, 'desk API: the desk total is the shared income plus manual income', { before, shared });
+    check(before.income === shared.income && shared.manualIncome === before.manualIncome, 'desk API: the desk and the shared summary are one set of figures, manual income included (20270421000100)', { before, shared });
     const req = rid();
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
-    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore', 'desk API: manual income for a department', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 422, 'desk API: Wabastore (Sales and Support) needs the side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore' && r.json.data.division === 'SALES' && r.json.data.clientName === 'API desk client'
+      && r.json.data.paymentMethod === 'BANK_TRANSFER', 'desk API: manual income for a department with its side, client and method', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
     check(r.status === 201 && r.json.data.replayed === true, 'desk API: a retry returns the same entry', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 201 && r.json.data.isOther === true, 'desk API: manual income under Other', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: Other needs its name', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: -1, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', division: 'SALES', date: today, amount: 300, ...mi, requestId: rid() });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 50, paymentMethod: 'UPI', requestId: rid() });
+    check(r.status === 422, 'desk API: the client name is required', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: -1, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: a negative amount is refused', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 5, source: 'UPI', reference: 'api-desk-1', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 5, ...mi, reference: 'api-desk-1', requestId: rid() });
     check(r.status === 409, 'desk API: the same reference twice is a conflict', r);
     const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     check(Math.round((after.income - before.income) * 100) === 150050, 'desk API: total income grows by the manual income', { before, after });
-    check((await api('accm', 'GET', '/accounts/finance/summary')).json.data.income === shared.income, 'desk API: the shared summary other users read is unchanged');
+    const sharedAfter = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
+    check(Math.round((sharedAfter.income - shared.income) * 100) === 150050 && sharedAfter.income === after.income && Math.round((sharedAfter.otherIncome - (shared.otherIncome ?? 0)) * 100) === 30000,
+      'desk API: the shared summary every Accounts screen reads grows by the same amount, once (Other included)', { shared, sharedAfter });
+    r = await api('accm', 'GET', '/accounts/finance/departments');
+    const fd = r.json.data;
+    check(r.status === 200 && fd[fd.length - 1].isOther === true && fd[fd.length - 1].departmentId === null && fd.find((x: any) => x.departmentId === wabId).manualSales >= 1200.5,
+      'desk API: the shared department boxes end with Other and count the Sales manual income', fd);
     r = await api('accm', 'GET', '/accounts/desk/department-income');
     const rows = r.json.data.rows;
     check(r.status === 200 && rows[rows.length - 1].isOther === true && rows[rows.length - 1].income === 300 && rows.find((x: any) => x.departmentId === wabId).manualIncome >= 1200.5,
@@ -15688,6 +15743,21 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200, 'desk API: the side of an expense can be changed', r);
     r = await api('accdh', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SALES' });
     check(r.status === 403, 'desk API: but not by another accountant', r);
+    // Other expenses (20270421000100)
+    const e3 = rid(); expenseReqs.push(e3);
+    const otherExp = { date: today, description: 'Desk API other 75', category: 'Bank', amount: 75, status: 'PAID', allocations: [], requestId: e3 };
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: null, other: true });
+    check(r.status === 201, 'desk API: an expense booked to Other', r);
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: 'SALES', other: true });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'GET', '/accounts/desk/expenses?other=true&pageSize=100');
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.description === 'Desk API other 75' && x.isOther) && r.json.data.items.every((x: any) => x.isOther), 'desk API: the Other filter lists only Other', r);
+    r = await api('accm', 'GET', '/accounts/desk/expense-categories');
+    check(r.status === 200 && r.json.data.other.total >= 75, 'desk API: Other has its own expense total', r.json.data.other);
+    r = await api('accm', 'GET', '/accounts/finance/expenses?search=Desk%20API%20other%2075');
+    check(r.status === 200 && r.json.data.items[0]?.isOther === true, 'desk API: the shared expense list labels it Other', r);
+    r = await api('accdh', 'POST', '/accounts/desk/expenses', { expense: { ...otherExp, requestId: rid() }, division: null, other: true });
+    check(r.status === 403, 'desk API: another accountant cannot book to Other', r);
 
     // GST
     r = await api('accm', 'GET', '/accounts/desk/gst?pageSize=100');
@@ -15703,6 +15773,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     }
     r = await api('accm', 'GET', '/accounts/desk/gst?status=MAYBE');
     check(r.status === 422, 'desk API: an unknown GST status is refused', r);
+    // the GST dashboard (20270421000100)
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?pageSize=100');
+    const g = r.json.data;
+    check(r.status === 200 && g.counts.ALL === g.counts.PAID + g.counts.PARTIAL + g.counts.UNPAID && g.total === g.counts.ALL
+      && Math.round((g.summary.paid + g.summary.unpaid) * 100) === Math.round(g.summary.invoiced * 100), 'desk API: the GST dashboard counts and cards add up', g.summary);
+    for (const st of ['PAID', 'PARTIAL', 'UNPAID']) {
+      r = await api('accm', 'GET', `/accounts/desk/gst-invoices?status=${st}&pageSize=100`);
+      check(r.status === 200 && r.json.data.items.every((x: any) => x.status === st) && r.json.data.total === g.counts[st], `desk API: the GST dashboard ${st} filter`, r);
+    }
+    r = await api('accm', 'GET', `/accounts/desk/gst-invoices?departmentId=${wabId}&pageSize=100`);
+    check(r.status === 200 && r.json.data.items.every((x: any) => x.departmentId === wabId), 'desk API: the GST dashboard department filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'desk API: a reversed date range is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?status=PENDING');
+    check(r.status === 422, 'desk API: the GST dashboard takes Paid, Partial or Unpaid', r);
+    for (const who of ['accdh', 'a', 'sa']) {
+      r = await api(who, 'GET', '/accounts/desk/gst-invoices');
+      check(r.status === 403, `desk API: ${who} is refused the GST dashboard`, r);
+    }
 
     // customers
     r = await api('accm', 'GET', '/accounts/desk/customers?pageSize=5');
@@ -15711,6 +15800,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
       const c = r.json.data.items[0];
       const h = await api('accm', 'GET', `/accounts/desk/customers/${c.customerId}/history`);
       check(h.status === 200 && h.json.data.customer.customerId === c.customerId, 'desk API: View History is fetched by the customer id', h);
+      const hs = h.json.data.summary;
+      check(hs && Array.isArray(h.json.data.transactions) && hs.invoiceCount === h.json.data.invoices.filter((i: any) => !i.cancelled).length
+        && Math.round(hs.invoiced * 100) === Math.round(h.json.data.invoices.filter((i: any) => !i.cancelled).reduce((a: number, i: any) => a + i.amount, 0) * 100),
+        'desk API: View History has its summary and transactions, the invoiced total from its invoices', hs);
     }
     r = await api('accm', 'GET', `/accounts/desk/customers/${crypto.randomUUID()}/history`);
     check(r.status === 404, 'desk API: an unknown customer is not found', r);
@@ -18222,6 +18315,144 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
 }
 
+// ---------------------------------------------------------------------------
+// Sales Operations Head: leads by employee (20270423000200)
+// ---------------------------------------------------------------------------
+{
+  const ohDept = (await db.query(`select department_id from public.profiles where id = $1`, [salesHeadId])).rows[0].department_id as string;
+  const otherDept = (await db.query(`select id from public.departments where id <> $1 and facet_of is null order by slug limit 1`, [ohDept])).rows[0].id as string;
+  const foreignMember = (await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id <> $1 and status = 'ACTIVE' limit 1`, [ohDept])).rows[0].id as string;
+  r = await api('sa', 'POST', '/users', { email: 'api.oh.leads@amuwa.com', fullName: 'API OH Leads', password: 'Sup3rSecret!', role: 'DEPARTMENT_HEAD', departmentId: ohDept, headDivision: 'SALES', operationsHead: true });
+  check(r.status === 201 && r.json.data.isOperationsHead === true, 'OH lead filter API: a Sales Operations Head is created', r);
+  const ohId = r.json.data.id as string;
+  tokens.set('ohl', tokenFor(ohId));
+  const before = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  const owner = async (id: string) => (await db.query(`select owner_id from public.customers where id = $1`, [id])).rows[0]?.owner_id;
+  r = await api('ohl', 'GET', '/sales-head/oh-lead-filter');
+  check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === ohDept) && r.json.data.people.some((p: any) => p.id === memberA && p.designation === 'TEAM_MEMBER' && p.departmentId === ohDept)
+    && r.json.data.people.some((p: any) => p.id === salesHeadId && p.designation === 'DEPARTMENT_HEAD') && !r.json.data.people.some((p: any) => p.id === ohId || p.id === foreignMember),
+    'OH lead filter API: the departments and the people by designation come from the database (not the Operations Head, not another department)', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&pageSize=100`);
+  const allTotal = r.json?.data?.total;
+  check(r.status === 200 && allTotal >= 1 && r.json.data.counts.all === allTotal && r.json.data.scope.scope === 'ALL', 'OH lead filter API: All Department Leads, with the counts of that view', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&pageSize=100`);
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.total < allTotal && r.json.data.items.every((l: any) => l.assigneeId === memberA) && r.json.data.counts.all === r.json.data.total,
+    'OH lead filter API: a Team Member\'s leads only, and the counts follow the choice', r);
+  const memberTotal = r.json?.data?.total;
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&filter=HOT&pageSize=100`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === memberA && l.temperature === 'HOT') && r.json.data.counts.all === memberTotal,
+    'OH lead filter API: the status filter and the employee filter work together', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=MINE`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === ohId), 'OH lead filter API: My Leads are the Operations Head\'s own', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?scope=TEAM_LEAD`);
+  check(r.status === 200 && r.json.data.scope.departmentId === ohDept, 'OH lead filter API: no department given means the one that is open', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=EVERYONE`);
+  check(r.status === 422, 'OH lead filter API: an unknown employee view is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&personId=${memberA}`);
+  check(r.status === 422, 'OH lead filter API: a person cannot be combined with All Department Leads', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&filter=NOPE`);
+  check(r.status === 422, 'OH lead filter API: an unknown status filter is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${otherDept}&scope=ALL`);
+  check(r.status === 403, 'OH lead filter API: a department the Operations Head does not supervise is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${foreignMember}`);
+  check(r.status === 404, 'OH lead filter API: a person of another department is not found', r);
+  for (const who of ['sh', 'a', 'dh']) {
+    r = await api(who, 'GET', '/sales-head/oh-lead-filter');
+    check(r.status === 403, `OH lead filter API: ${who === 'sh' ? 'a Sales Department Head' : who === 'a' ? 'a Team Member' : 'another Department Head'} has no Operations Head filter`, r);
+    r = await api(who, 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL`);
+    check(r.status === 403, `OH lead filter API: nor the list (${who})`, r);
+  }
+  r = await api(null, 'GET', '/sales-head/oh-leads?scope=ALL');
+  check(r.status === 401, 'OH lead filter API: nobody signed out', r);
+  const after = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  check(after.c === before.c && after.a === before.a, 'OH lead filter API: filtering created no lead and no record', { before, after });
+  const someLead = (await db.query(`select id, owner_id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' limit 1`, [memberA])).rows[0];
+  await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}`);
+  check(someLead && (await owner(someLead.id)) === memberA, 'OH lead filter API: filtering re-owned nothing', someLead);
+}
+
+// --- Accounts desk round 3 (20270422000100): Other transactions (add, edit, history), supporting documents, the GST register, the Customers
+//     ledger. Only the authorised accountant; everyone else gets 403 from the database. -------------------------------------------------
+{
+  console.log('--- accounts desk: Other, GST register, Customers');
+  const accmId = (await db.query(`select id from public.profiles where email = 'acc.m@amuwa.com'`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const reqs: string[] = [];
+  try {
+    await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
+    const inc = { kind: 'INCOME', title: 'API interest', date: today, amount: 700, category: 'Interest', paymentMethod: 'BANK_TRANSFER', reference: 'API-R3-INT' };
+    for (const who of ['accdh', 'a', 'sa']) {
+      for (const path of ['/accounts/desk/other-transactions', '/accounts/desk/gst-register', '/accounts/desk/customer-ledger']) {
+        const x = await api(who, 'GET', path);
+        check(x.status === 403, `round 3 API: ${who} is refused ${path}`, x);
+      }
+      const x = await api(who, 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: rid() });
+      check(x.status === 403, `round 3 API: ${who} cannot add an Other transaction`, x);
+    }
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const req = rid();
+    reqs.push(req);
+    let r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.kind === 'INCOME' && r.json.data.title === 'API interest' && r.json.data.amount === 700 && r.json.data.replayed === false, 'round 3 API: Other income is added', r);
+    const incId = r.json.data.id as string;
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.id === incId && r.json.data.replayed === true, 'round 3 API: a retry returns the same entry', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, departmentId: rid(), requestId: rid() });
+    check(r.status === 422, 'round 3 API: a department cannot be sent with an Other transaction', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, kind: 'TRANSFER', requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type is Income or Expense', r);
+    const expReq = rid();
+    reqs.push(expReq);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { kind: 'EXPENSE', title: 'API stationery', date: today, amount: 250, category: 'Office', paymentMethod: 'CASH', requestId: expReq });
+    check(r.status === 201 && r.json.data.kind === 'EXPENSE', 'round 3 API: an Other expense is added', r);
+    const expId = r.json.data.id as string;
+    let after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 700 && after.expenses - before.expenses === 250, 'round 3 API: the shared totals count each once', { before, after });
+
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 900, requestId: rid() });
+    check(r.status === 200 && r.json.data.amount === 900 && r.json.data.editCount === 1, 'round 3 API: an edit saves the new amount', r);
+    after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 900, 'round 3 API: the edit replaces the amount in the totals (no duplicate)', { before, after });
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type in the path and the body must agree', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, kind: 'EXPENSE', requestId: rid() });
+    check(r.status === 404, 'round 3 API: an income cannot be edited as an expense', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 1, requestId: rid() });
+    check(r.status === 403, 'round 3 API: the Accounts head cannot edit it', r);
+    r = await api('accm', 'GET', `/accounts/desk/other-transactions/INCOME/${incId}/history`);
+    check(r.status === 200 && r.json.data[0].action === 'OTHER_INCOME_EDITED' && r.json.data[0].before.amount === 700 && r.json.data[0].after.amount === 900, 'round 3 API: the history has the before and after', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?kind=EXPENSE&search=API%20stationery');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === expId && typeof r.json.data.totals.net === 'number', 'round 3 API: the list with its filters and totals', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'round 3 API: a backwards date range is refused', r);
+
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'page.html', mimeType: 'text/html', sizeBytes: 100 });
+    check(r.status === 422, 'round 3 API: a document must be an image or a PDF', r);
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'big.pdf', mimeType: 'application/pdf', sizeBytes: 6 * 1024 * 1024 });
+    check(r.status === 422, 'round 3 API: at most 5 MB', r);
+    r = await api('accm', 'GET', `/accounts/desk/finance-documents/${rid()}/url`);
+    check(r.status === 404, 'round 3 API: an unknown document is not found', r);
+
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?pageSize=100');
+    check(r.status === 200 && typeof r.json.data.summary.gstReceived === 'number' && r.json.data.summary.invoiceCount === r.json.data.counts.ALL
+      && r.json.data.items.every((i: any) => Math.abs(i.gstPaid + i.gstOutstanding - i.totalGst) < 0.001), 'round 3 API: the GST register with GST received and outstanding', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=SALES&pageSize=100');
+    check(r.status === 200 && r.json.data.items.every((i: any) => i.division === 'SALES'), 'round 3 API: the Sales / Support filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=BOTH');
+    check(r.status === 422, 'round 3 API: an unknown side is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?pageSize=100');
+    check(r.status === 200 && new Set(r.json.data.items.map((i: any) => i.customerId)).size === r.json.data.items.length
+      && r.json.data.items.every((i: any) => Math.abs(i.paid + i.outstanding - i.invoiced) < 0.001), 'round 3 API: the Customers ledger, one row per customer', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?status=OVERDUE');
+    check(r.status === 422, 'round 3 API: an unknown status is refused', r);
+  } finally {
+    await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.accounts_desk_members where profile_id = $1`, [accmId]);
+  }
+}
+
 // --- Delete CRM Profile: only the Super Admin and authorised HR, through the API too (migration 20270418000100) ---
 {
   const { rows: [hrTeam] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);
@@ -18324,6 +18555,65 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 401, 'scheduled API: signed out, refused', r);
   } finally {
     await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
+// --- Accounts desk round 4 (20270423000100): every active Accounts staff member; Add Income with title, category and an existing customer;
+//     Edit of a manual entry (totals by the difference, audited); Received From / Paid To on Other. ---------------------------------------
+{
+  console.log('--- accounts desk round 4: every Accounts staff member, editable department income');
+  const wabId = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const custId = (await db.query(`select id from public.customers order by created_at limit 1`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const reqs: string[] = [];
+  try {
+    // nobody on the hand-kept list: the role alone gives the desk
+    await db.query(`delete from public.accounts_desk_members`);
+    let r = await api('accm', 'GET', '/accounts/desk/me');
+    check(r.status === 200 && r.json.data.desk === true, 'round 4 API: an Accounts staff member has the desk with an empty list', r);
+    const form = { department: wabId, division: 'SALES', title: 'API setup fee', customerId: custId, amount: 2500, category: 'Service fee', date: today, paymentMethod: 'UPI', reference: 'API-R4-1' };
+    for (const who of ['accdh', 'a', 'sa']) {
+      r = await api(who, 'POST', '/accounts/desk/manual-income', { ...form, requestId: rid() });
+      check(r.status === 403, `round 4 API: ${who} cannot add income`, r);
+    }
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, title: 'x', requestId: rid() });
+    check(r.status === 422, 'round 4 API: the income title is checked', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, customerId: 'Asha', requestId: rid() });
+    check(r.status === 422, 'round 4 API: a customer is an id', r);
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const req = rid();
+    reqs.push(req);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, requestId: req });
+    check(r.status === 201 && r.json.data.title === 'API setup fee' && r.json.data.category === 'Service fee' && r.json.data.customerId === custId && !!r.json.data.customerName
+      && r.json.data.division === 'SALES' && r.json.data.replayed === false, 'round 4 API: income added with its title, category and the existing customer', r);
+    const id = r.json.data.id as string;
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, requestId: req });
+    check(r.status === 201 && r.json.data.id === id && r.json.data.replayed === true, 'round 4 API: a retry returns the same entry', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/manual-income/${id}`, { ...form, amount: 1, requestId: rid() });
+    check(r.status === 403, 'round 4 API: the Accounts head cannot edit it', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/manual-income/${id}`, { ...form, amount: 3000, division: 'SUPPORT', requestId: rid() });
+    check(r.status === 200 && r.json.data.amount === 3000 && r.json.data.division === 'SUPPORT' && r.json.data.editCount === 1, 'round 4 API: an Accounts staff member edits it (amount included)', r);
+    const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 3000, 'round 4 API: the totals move by the edited amount, once', { before, after });
+    r = await api('accm', 'GET', `/accounts/desk/other-transactions/INCOME/${id}/history`);
+    check(r.status === 200 && r.json.data[0].action === 'MANUAL_INCOME_EDITED' && r.json.data[0].before.amount === 2500 && r.json.data[0].after.amount === 3000 && !!r.json.data[0].by,
+      'round 4 API: the history has who edited and the amount before and after', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/manual-income/${rid()}`, { ...form, requestId: rid() });
+    check(r.status === 404, 'round 4 API: an unknown entry', r);
+    // Other: Received From / Paid To
+    const oreq = rid();
+    reqs.push(oreq);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 300, category: 'Stationery', paymentMethod: 'CASH', party: 'Ink World', requestId: oreq });
+    check(r.status === 201 && r.json.data.party === 'Ink World', 'round 4 API: an Other expense keeps Paid To', r);
+    const oid = r.json.data.id as string;
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${oid}`, { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 350, category: 'Stationery', paymentMethod: 'CASH', party: 'Ink World Traders', requestId: rid() });
+    check(r.status === 200 && r.json.data.party === 'Ink World Traders' && r.json.data.amount === 350, 'round 4 API: Edit changes the amount and Paid To', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${oid}`, { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 360, category: 'Stationery', paymentMethod: 'CASH', requestId: rid() });
+    check(r.status === 200 && r.json.data.party === 'Ink World Traders' && r.json.data.amount === 360, 'round 4 API: an older screen (no party) keeps Paid To', r);
+  } finally {
+    await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
   }
 }
 
