@@ -68,7 +68,7 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
         { workspaces: [home, pipeline, demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
-        { label: 'Selling', workspaces: [quotations(true), one('project-scope', 'scope'), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
+        { label: 'Selling', workspaces: [quotations(true), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
         help
@@ -87,7 +87,9 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
       : [{ workspace: 'home' }, { workspace: 'field-visits', label: 'Visits' }, { workspace: 'add-lead', label: 'Add lead', page: 'fv-add' }, { workspace: 'crocodial' },
          { workspace: 'my-tasks', label: 'Tasks' }],
     // a Sales Executive's old "Quotation" (their hand-over quotations) is part of Quotations
-    aliases: withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
+    // a Business Associate has no Scope of Project (owner, 9 Dec 2026: the research report replaces it); old links open Business research
+    aliases: o.businessAssociate ? { ...ALIASES, scope: 'research', 'scope-of-project': 'research', 'project-scope': 'research' }
+      : withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
     extraPages: [
       { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' },
       // a Business Associate has Business research in the menu; a Sales Executive reaches it from a client
