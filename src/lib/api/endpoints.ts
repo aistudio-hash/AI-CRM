@@ -16,7 +16,7 @@ import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, Croc
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
 import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
-import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
+import type { CrocodialAutobookMode, CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
 import type { StaffPlacementResult } from '../../../shared/contracts';
 import type { StaffPlacementInput } from '../../../shared/validation';
@@ -845,6 +845,8 @@ export const demoPipelineApi = {
   end: (id: string, body: { completed: boolean; authorisedPersonAttended?: boolean; feedback?: string }) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/end`, body),
   clientNoShow: (id: string) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/client-no-show`),
   handBack: (id: string, reason?: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/hand-back`, { reason: reason || undefined }),
+  /** An automatic booking confirmed with the client (20270423000100): the invitation goes out now. */
+  confirm: (id: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/confirm`, {}),
   runningLong: (id: string, answer: 'HAND_OVER' | 'WILL_MAKE_IT') => api.post<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>(`/demo-pipeline/demos/${id}/running-long`, { answer }),
   setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body),
   // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
@@ -1333,6 +1335,8 @@ export const crocodialApi = {
   // Demo Ready -> Business Associate (20270413000100)
   demoReady: (connectionId: string) => api.get<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`),
   setDemoReady: (connectionId: string, body: { mode: CrocodialDemoReadyMode; statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`, body),
+  setAutobook: (connectionId: string, body: { mode: CrocodialAutobookMode; serviceCode: string | null; language: string | null; leadMinutes: number; confirmMinutes: number }) =>
+    api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready/autobook`, body),
   resolveLeadLink: (id: string, action: 'LINK' | 'IGNORE' | 'RETRY' | 'RELEASE_OVERRIDE', customerId?: string) => api.post<{ id: string; status: string }>(`/crocodial/lead-links/${id}/resolve`, customerId ? { action, customerId } : { action }),
   leadActivity: (customerId: string) => api.get<CrocodialLeadActivity>(`/crocodial/lead-activity/${customerId}`),
   teamLeads: (q: { departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamLeads>('/crocodial/team-leads', { ...q }),

@@ -3,7 +3,7 @@ import { DemoDayPanel } from '../demo-pipeline/DemoDayPanel';
 import { CalendarClock, ChevronLeft, ChevronRight, Eye, List, Microscope, Plus } from 'lucide-react';
 import type { BaDemo, DemoStatus } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
-import { businessAssociateApi } from '../../lib/api/endpoints';
+import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
 import { incomeApi } from '../../lib/income';
 import { useAuth } from '../../context/AuthContext';
 import { PageTitle } from '../layout/shell';
@@ -27,6 +27,9 @@ const timeText = (iso: string) => new Date(iso).toLocaleTimeString('en-GB', { ho
 const dayKey = (iso: string) => toIsoDate(new Date(iso));
 const hhmm = (iso: string) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const live = (d: BaDemo) => d.status === 'SCHEDULED' || d.status === 'RESCHEDULED';
+/** An automatic booking (20270423000100) waiting for this Business Associate to call the client and confirm. */
+const held = (d: BaDemo) => live(d) && !!d.heldUntil && new Date(d.startsAt).getTime() > Date.now();
+const HeldBadge: React.FC = () => <span className="inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-semibold whitespace-nowrap ring-1 ring-inset bg-orange-50 text-orange-800 ring-orange-200">To confirm</span>;
 
 /** Demo Schedule: book, move, cancel and complete client demos. Invitations and reminders are NOT sent from here: the meeting is recorded in the CRM only. */
 export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: string; openNew?: boolean }> = ({ go, initialContactId, openNew }) => {
@@ -52,6 +55,24 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
   useLiveReload(load, ['ba_demos', 'ba_contacts'], [BA_CHANGED]);
   const say = (m: string) => { setNotice(m); setTimeout(() => setNotice(null), 4500); };
   const changed = (m: string) => { setForm(null); setDetail(null); setFinish(null); say(m); load(); notifyBaChanged(); };
+  // (20270423000100) confirming an automatic booking sends the client the invitation; one press at a time
+  const [confirming, setConfirming] = useState<string | null>(null);
+  const confirmBusy = useRef(false);   // a ref, not the state: a double tap arrives before the re-render
+  const confirm = async (d: BaDemo) => {
+    if (confirmBusy.current) return;
+    confirmBusy.current = true;
+    setConfirming(d.id); setError(null);
+    try {
+      await demoPipelineApi.confirm(d.id);
+      changed(`Confirmed: ${d.client ?? 'the client'} gets the invitation and the meeting link now.`);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      confirmBusy.current = false;
+      setConfirming(null);
+    }
+  };
+  const toConfirm = useMemo(() => (demos ?? []).filter(held).sort((a, b) => a.startsAt.localeCompare(b.startsAt)), [demos]);
 
   const shown = useMemo(() => {
     const now = Date.now();
@@ -68,6 +89,31 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
       <p className="text-xs text-slate-500">Meetings are recorded here. This page does not send invitations, create video meetings or send reminders; share the link with the client yourself.</p>
       <DemoDayPanel onChanged={load} />
+      {toConfirm.length > 0 && (
+        <Card>
+          <div className="p-4 space-y-3" data-testid="demos-to-confirm">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">To confirm with the client ({toConfirm.length})</h2>
+              <p className="text-xs text-slate-500">Booked for you automatically. Call the client, then press Confirm: only then do they get the invitation and the meeting link. Not confirmed in time, the time is released.</p>
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {toConfirm.map(d => (
+                <li key={d.id} className="py-2 flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="font-semibold text-slate-900 text-sm break-words">{d.client}{d.company ? ` · ${d.company}` : ''}</p>
+                    <p className="text-xs text-slate-500">{dateText(d.startsAt)} · {timeText(d.startsAt)} – {timeText(d.endsAt)} · confirm by {dateText(d.heldUntil!)} {timeText(d.heldUntil!)}</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <button type="button" className={tcBtn.secondary} onClick={() => setDetail(d)}>Open</button>
+                    <button type="button" className={tcBtn.primary} onClick={() => void confirm(d)} disabled={confirming !== null} data-testid="demo-confirm"
+                      aria-label={`Confirm the demo with ${d.client ?? 'the client'}`}>{confirming === d.id ? 'Confirming…' : 'Confirm'}</button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </Card>
+      )}
 
       <Card>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
@@ -88,13 +134,13 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
                       <td className="px-4 py-3"><div className="flex items-center gap-3"><Avatar name={d.client || d.title} /><span className="font-semibold text-slate-900 text-[13px] whitespace-nowrap">{d.client}</span></div></td><td className="px-4 py-3 text-slate-600">{d.company || '-'}</td><td className="px-4 py-3">{d.title}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{dateText(d.startsAt)}</td><td className="px-4 py-3 whitespace-nowrap">{timeText(d.startsAt)} – {timeText(d.endsAt)}</td>
                       <td className="px-4 py-3 whitespace-nowrap">{d.mode === 'ONLINE' ? 'Online' : 'In person'}</td><td className="px-4 py-3 whitespace-nowrap">{d.assignee || '-'}</td>
-                      <td className="px-4 py-3"><StatusBadge s={d.status} /></td>
+                      <td className="px-4 py-3"><span className="inline-flex flex-wrap gap-1"><StatusBadge s={d.status} />{held(d) && <HeldBadge />}</span></td>
                       <td className="px-4 py-3"><button type="button" className={tcBtn.row} onClick={() => setDetail(d)} aria-label={`Open the demo ${d.title} for ${d.client}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button></td>
                     </tr>))}</tbody></table>
               </div>
               <ul className="md:hidden divide-y divide-slate-100">{shown.map(d => (
                 <li key={d.id} className="p-4 space-y-1.5">
-                  <div className="flex items-start justify-between gap-3"><div><div className="font-semibold text-slate-900">{d.title}</div><div className="text-xs text-slate-500">{d.client}{d.company ? ` · ${d.company}` : ''}</div></div><StatusBadge s={d.status} /></div>
+                  <div className="flex items-start justify-between gap-3"><div><div className="font-semibold text-slate-900">{d.title}</div><div className="text-xs text-slate-500">{d.client}{d.company ? ` · ${d.company}` : ''}</div></div><span className="inline-flex flex-wrap gap-1 justify-end"><StatusBadge s={d.status} />{held(d) && <HeldBadge />}</span></div>
                   <div className="text-xs text-slate-500">{dateText(d.startsAt)} · {timeText(d.startsAt)} – {timeText(d.endsAt)} · {d.mode === 'ONLINE' ? 'Online' : 'In person'}</div>
                   <button type="button" className={tcBtn.secondary} onClick={() => setDetail(d)}>Open</button>
                 </li>))}</ul>
@@ -106,7 +152,7 @@ export const DemoSchedulePage: React.FC<{ go: BaNavigate; initialContactId?: str
       </Card>
 
       {form && <DemoForm demo={form.demo} date={form.date} contactId={form.contactId} onClose={() => setForm(null)} onSaved={(d, created) => changed(created ? `The demo with ${d.client} is scheduled.` : d.status === 'RESCHEDULED' ? 'The demo was rescheduled.' : 'The demo was updated.')} />}
-      {detail && !form && !finish && <DemoDetail demo={detail} onClose={() => setDetail(null)} onEdit={() => { setForm({ demo: detail }); }} onFinish={status => setFinish({ demo: detail, status })} onAuthorised={d => { setDetail(d); setDemos(list => list && list.map(x => (x.id === d.id ? d : x))); }} onResearch={() => go('research', { contactId: detail.contactId })} />}
+      {detail && !form && !finish && <DemoDetail demo={detail} onClose={() => setDetail(null)} onEdit={() => { setForm({ demo: detail }); }} onFinish={status => setFinish({ demo: detail, status })} onAuthorised={d => { setDetail(d); setDemos(list => list && list.map(x => (x.id === d.id ? d : x))); }} onResearch={() => go('research', { contactId: detail.contactId })} onConfirm={d => void confirm(d)} confirmBusy={confirming !== null} />}
       {finish && <FinishDialog demo={finish.demo} status={finish.status} onClose={() => setFinish(null)} onDone={d => changed(`The demo was marked ${STATUS_LABEL[d.status].toLowerCase()}.${finish.status === 'COMPLETED' && finishTick.current && !d.authorisedPersonAttended ? ' The authorised-person tick was not saved: open the demo and tick it again.' : ''}`)} onTick={v => { finishTick.current = v; }} />}
     </div>
   );
@@ -149,9 +195,15 @@ const CalendarView: React.FC<{ month: Date; setMonth: (d: Date) => void; demos: 
   );
 };
 
-const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => void; onFinish: (s: 'COMPLETED' | 'CANCELLED') => void; onAuthorised: (d: BaDemo) => void; onResearch: () => void }> = ({ demo: d, onClose, onEdit, onFinish, onAuthorised, onResearch }) => (
+const DemoDetail: React.FC<{ demo: BaDemo; onClose: () => void; onEdit: () => void; onFinish: (s: 'COMPLETED' | 'CANCELLED') => void; onAuthorised: (d: BaDemo) => void; onResearch: () => void; onConfirm?: (d: BaDemo) => void; confirmBusy?: boolean }> = ({ demo: d, onClose, onEdit, onFinish, onAuthorised, onResearch, onConfirm, confirmBusy }) => (
   <Dialog title={d.title} description={`${d.client}${d.company ? ` · ${d.company}` : ''}`} onClose={onClose}>
-    <div className="flex items-center gap-2"><StatusBadge s={d.status} />{d.rescheduleCount > 0 && <span className="text-xs text-slate-500">Rescheduled {d.rescheduleCount}×</span>}</div>
+    <div className="flex items-center gap-2"><StatusBadge s={d.status} />{held(d) && <HeldBadge />}{d.rescheduleCount > 0 && <span className="text-xs text-slate-500">Rescheduled {d.rescheduleCount}×</span>}</div>
+    {held(d) && onConfirm && (
+      <div className="rounded-xl bg-orange-50 border border-orange-200 p-3 text-sm text-orange-900 flex flex-wrap items-center justify-between gap-2" role="note">
+        <span>Booked automatically. Call the client, then confirm by {dateText(d.heldUntil!)} {timeText(d.heldUntil!)}: only then do they get the invitation.</span>
+        <button type="button" className={tcBtn.primary} onClick={() => onConfirm(d)} disabled={confirmBusy}>{confirmBusy ? 'Confirming…' : 'Confirm'}</button>
+      </div>
+    )}
     <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
       {([['Date', dateText(d.startsAt)], ['Time', `${timeText(d.startsAt)} – ${timeText(d.endsAt)}`], ['Mode', d.mode === 'ONLINE' ? 'Online' : 'In person'], [d.mode === 'ONLINE' ? 'Platform' : 'Location', d.location], ['Assigned to', d.assignee], ['Description', d.description], ['Internal notes', d.internalNotes], ['Feedback', d.feedback], ['Follow-up notes', d.followUpNotes]] as [string, string | null][]).map(([k, v]) => (
         <div key={k}><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="text-slate-800 whitespace-pre-wrap break-words">{v || '-'}</dd></div>

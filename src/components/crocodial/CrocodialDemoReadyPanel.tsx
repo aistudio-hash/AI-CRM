@@ -5,6 +5,7 @@ import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 import { confirmAction } from '../feedback/AppFeedback';
 import { btn, ErrorBanner, inputCls, Spinner } from '../team-member/pipeline/shared';
+import { AUTOBOOK_STATE, CrocodialAutobookSettings } from './CrocodialAutobookSettings';
 
 const errText = (e: unknown) => (e instanceof ApiError ? e.message : 'Something went wrong. Try again.');
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '-');
@@ -134,6 +135,8 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
                 <button type="button" className={`${btn.primary} min-h-[44px]`} onClick={() => void save()} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button>
               </div>
 
+              <CrocodialAutobookSettings connectionId={connectionId} data={d} onSaved={r => setD(r)} />
+
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Last 30 days">
                 {(['HANDED_OVER', 'OWN_LEAD', 'PREVIEW', 'PENDING', 'NO_CRM_LEAD', 'NOT_TELECALLER', 'NO_BA', 'NOT_A_LEAD', 'FAILED'] as CrocodialDemoReadyOutcome[]).map(k => (
                   <div key={k} className="rounded-lg bg-slate-50 px-2 py-1.5"><p className="text-[11px] text-slate-500">{DEMO_READY_OUTCOME[k]}</p><p className="font-bold tabular-nums">{d.counts[k] ?? 0}</p></div>
@@ -147,6 +150,11 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
                       <li key={t.id} className="py-2">
                         <p className="font-semibold text-slate-800 break-words">{t.leadName ?? `Crocodial lead ${t.externalLeadId}`} <span className="font-normal text-slate-500">· {DEMO_READY_OUTCOME[t.outcome] ?? t.outcome}</span></p>
                         <p className="text-xs text-slate-500 break-words">{t.fromStatus ?? 'new'} → {t.toStatus} · {when(t.observedAt)}{t.mode === 'PREVIEW' ? ' · seen in Preview' : ''}{t.detail ? ` · ${t.detail}` : ''}</p>
+                        {t.autobookState ? (
+                          <p className="text-xs text-slate-600 break-words" data-testid="demo-ready-autobook">
+                            <span className="font-semibold">Booking: {AUTOBOOK_STATE[t.autobookState] ?? t.autobookState}</span>{t.autobookDetail ? ` · ${t.autobookDetail}` : ''}
+                          </p>
+                        ) : null}
                       </li>
                     ))}
                   </ul>

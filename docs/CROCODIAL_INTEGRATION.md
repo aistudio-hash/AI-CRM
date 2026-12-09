@@ -1075,4 +1075,8 @@ Decided by the owner on 9 December 2026. Design: `docs/superpowers/specs/2026-12
 * **The demo record:** `ba_demos.hold_expires_at` (held), `auto_booked`, `confirmed_at` / `confirmed_by`. The allocation record says
   `AUTOMATIC`. Events: `BOOKED`, `CONFIRMED`, `RELEASED`.
 * Tests: `supabase/tests/demo_autobook_test.sql`, the sync step in `crocodial_sync.test.ts`, the routes in `api_integration.test.ts`.
+* **Screens** (the second pull request): the Demo Ready panel's **Book the demo automatically** (mode, default product and language, how
+  far ahead, when to release; switching On asks first; each lead's booking result under "Latest changes"), and the Business Associate's
+  Demos › Scheduled: **To confirm with the client** with a **Confirm** button per demo (also in the demo's own window), a "To confirm"
+  mark in the list, the server's refusal shown in words. Browser tests: `ui_demo_ready`, `ui_demo_confirm`.
 
