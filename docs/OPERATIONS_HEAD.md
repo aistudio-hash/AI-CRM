@@ -43,7 +43,7 @@ Super Admin: everything (creates, edits departments, suspends/reactivates, sees 
 
 An Operations Head's departments now follow their function (Sales, Support or both), and a Department Head may be given another department's function when nobody heads it. See [FUNCTION_SCOPES.md](FUNCTION_SCOPES.md).
 
-## Operations Head sees Department Heads (migration 20270422000100)
+## Operations Head sees Department Heads (migration 20270423000100)
 
 **Requirement (owner).** An Operations Head (CEO) of Sales, Support or both must see the Department Heads, Team Leads and Team Members of the
 departments they are assigned to, with attendance, punch times, status, activities, tasks, reports and history, and the employee / attendance /

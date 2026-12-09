@@ -250,7 +250,7 @@ Telecaller performance, Incentive setup; Me: Daily reports; Help. Phone tabs: Ho
 Team Leads of other teams keep their menu until project 4. Known limit: the Team Lead dashboard still remembers its page in the browser
 (no page addresses yet), as before.
 
-## Sales Operations Head: leads by employee (migration `20270422000200_oh_sales_lead_filter.sql`)
+## Sales Operations Head: leads by employee (migration `20270423000200_oh_sales_lead_filter.sql`)
 
 **What the owner asked for** (verified against the code, December 2026). A Sales Operations Head (a Department Head profile with `is_operations_head`,
 assigned to one or several departments, function Sales) chooses *whose* leads to see, on the Lead List and on My leads (the Sales pipeline's Leads

@@ -31,6 +31,12 @@ for (const desk of [true, false]) {
   check(workspaceOfPage(m, 'payouts')?.id === 'finance' && workspaceOfPage(m, 'payouts')?.tabs.find(t => t.page === 'payouts')?.badge === 5, 'payout requests waiting are counted under Finance');
   check(workspaceOfPage(m, 'finance-mails')?.id === 'finance-email' && workspaceOfPage(m, 'finance-mails')?.tabs.length === 1, 'Finance Email is its own sidebar entry that opens the finance e-mails');
   check(desk ? workspaceOfPage(m, 'gst')?.id === 'gst' && workspaceOfPage(m, 'gst')?.tabs.length === 1 : workspaceOfPage(m, 'gst') === undefined, desk ? 'GST is its own sidebar entry for the desk' : 'no GST entry without the desk');
+  check(desk ? workspaceOfPage(m, 'customers')?.id === 'customers' && workspaceOfPage(m, 'customers')?.tabs.length === 1 : workspaceOfPage(m, 'customers') === undefined,
+    desk ? 'Customers is its own sidebar entry for the desk' : 'no Customers entry without the desk');
+  const order = m.groups[0].workspaces.map(w => w.id);
+  const want = ['home', 'payments', 'finance', ...(desk ? ['customers', 'gst'] : []), 'finance-email', 'reports'];
+  check(JSON.stringify(order) === JSON.stringify(want), `sidebar order: ${want.join(', ')}`, order);
+  check(!workspaceOfPage(m, 'expenses')?.tabs.some(t => t.page === 'customers'), 'Customers is no longer a Finance tab');
   check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');
 }
 console.log(`=== ${passed} ACCOUNTS MENU CHECKS PASSED ===`);

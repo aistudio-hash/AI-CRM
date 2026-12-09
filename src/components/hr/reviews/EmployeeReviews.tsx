@@ -18,7 +18,7 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
  * Employee Confirmations are approved by HR only (20270321000100): no Department Head / CEO columns, and a Confirm button per row that confirms
  * the existing record in the database (Pending and Overdue alike). Since 20270420000100 every HR team member (not only the HR head) may confirm;
  * `canConfirm` below comes from the database. Internship reviews keep their three reports.
- * The Extend column (20270422000300) sits before Confirm: the same people (`canConfirm` is also the gate of Extend, and the database checks it again)
+ * The Extend column (20270423000300) sits before Confirm: the same people (`canConfirm` is also the gate of Extend, and the database checks it again)
  * may extend an open probation by 15/30/60/90 days or to a chosen date; the employee is e-mailed and the record shows "Probation Extended".
  */
 export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initialFilters?: Filters }> = ({ type, initialFilters }) => {

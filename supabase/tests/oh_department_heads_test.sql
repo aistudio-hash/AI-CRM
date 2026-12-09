@@ -1,5 +1,5 @@
 -- =============================================================================
--- An Operations Head sees the Department Heads of their own departments and functions (migration 20270422000100).
+-- An Operations Head sees the Department Heads of their own departments and functions (migration 20270423000100).
 -- Synthetic departments (all prefixed ohd-):
 --   ohd-a  Sales + Support teams, a SALES Department Head and a SUPPORT Department Head
 --   ohd-b  Sales + Support teams, ONE Department Head with no fixed side (both functions)
@@ -15,8 +15,8 @@ select set_config('request.jwt.claims', '', false);
 select set_config('request.headers', '', false);
 -- earlier suites re-apply older migrations: bring back the latest definitions first, then the migration under test, twice (re-runnable)
 \i supabase/migrations/20270416000100_daily_reports_repair.sql
-\i supabase/migrations/20270422000100_oh_sees_department_heads.sql
-\i supabase/migrations/20270422000100_oh_sees_department_heads.sql
+\i supabase/migrations/20270423000100_oh_sees_department_heads.sql
+\i supabase/migrations/20270423000100_oh_sees_department_heads.sql
 
 delete from work_tasks where department_id in (select id from departments where slug like 'ohd-%');
 delete from attendance_correction_requests where profile_id in (select id from test.users where name like 'ohd\_%');
@@ -308,7 +308,7 @@ reset role;
 select test.check(not exists (select 1 from performance_records where subject_id in (select id from profiles where role = 'DEPARTMENT_HEAD')), 'performance records are for Team Leads and Members only (a decision for the owner, see docs/OPERATIONS_HEAD.md)');
 
 \echo '   running the migration again changes nothing'
-\i supabase/migrations/20270422000100_oh_sees_department_heads.sql
+\i supabase/migrations/20270423000100_oh_sees_department_heads.sql
 set role authenticated;
 select test.login('ohd_ops_sal');
 select test.check(test.ohd_dhs(attendance_team_overview()) = 'dha_s dhb_n', 'same answer after a third run');

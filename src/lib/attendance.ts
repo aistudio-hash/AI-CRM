@@ -59,7 +59,7 @@ export interface AttendanceRegister {
   date: string; today: string; serverTime: string; timeZone: string; allowanceMinutes: number; maxAccuracyM: number; retentionDays: number;
   geofence: null | Record<string, unknown>; rows: RegisterRow[];
 }
-export interface LunchRow { profileId: string; name: string; /** the person's role key; absent until migration 20270422000100 is run */ role?: string; department: string | null; date: string; firstStart: string; lastEnd: string | null; minutes: number; exceededMinutes: number; flagged: boolean }
+export interface LunchRow { profileId: string; name: string; /** the person's role key; absent until migration 20270423000100 is run */ role?: string; department: string | null; date: string; firstStart: string; lastEnd: string | null; minutes: number; exceededMinutes: number; flagged: boolean }
 
 export interface CapturedLocation { status: LocationStatus; latitude: number | null; longitude: number | null; accuracy: number | null }
 

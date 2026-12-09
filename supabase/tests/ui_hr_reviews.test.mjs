@@ -203,7 +203,7 @@ try {
     check(await page.getByTestId('confirm-no-access').count() > 0 && await page.getByTestId('confirm-no-access').first().innerText() === 'No access', `${label}: and the Confirm column says "No access" instead of a bare dash`);
     canConfirmFlag = true;
 
-    // ---- Extend (20270422000300): a column before Confirm, a modal with the duration choices, the revised date, a reason; the row then shows "Probation Extended"
+    // ---- Extend (20270423000300): a column before Confirm, a modal with the duration choices, the revised date, a reason; the row then shows "Probation Extended"
     extendFails = false; canConfirmFlag = true; calls = [];
     row = { ...baseRow(), daysLeft: 4, overall: 'AWAITING_HR_DECISION' };
     await page.goto(base);

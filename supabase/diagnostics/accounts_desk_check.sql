@@ -1,7 +1,8 @@
 -- Accounts desk check.  READ-ONLY: one SELECT, changes nothing. Paste the whole file into the Supabase SQL editor and press Run.
 -- Says whether migration 20270323000100_accounts_desk.sql has run and whether the authorised accountant (Manasi) can see the desk sections
--- (docs/ACCOUNTS_DESK.md). Every line should say OK; the functions line should say 24 and the round-2 line 2 / 9 once
--- 20270421000100_accounts_desk_round2.sql has run. Works before and after the migrations.
+-- (docs/ACCOUNTS_DESK.md). Every line should say OK; the functions line should say 24, the round-2 line 2 / 9 once
+-- 20270421000100_accounts_desk_round2.sql has run and the round-3 line 4 / 10 once 20270422000100_accounts_other_customers_gst.sql has run.
+-- Works before and after the migrations.
 with me as (select lower('<manasi login e-mail>') as email)
 select 'migration 20270323000100: tables' as check_item,
        case when (select count(*) from pg_tables where schemaname = 'public'
@@ -32,6 +33,16 @@ select 'migration 20270421000100 (round 2): columns and functions (expect 2 / 9)
                  'accounts_desk_edit_expense'))
             or (n.nspname = 'private' and p.proname in ('manual_income_active', 'other_expenses', 'desk_invoice_rows', 'desk_set_expense_other',
                  'dashboard_company_overview_base')))
+union all
+select 'migration 20270422000100 (round 3): columns and functions (expect 4 / 10)',
+       (select count(*)::text from information_schema.columns where table_schema = 'public'
+         and ((table_name = 'manual_income_entries' and column_name in ('title', 'edit_count'))
+              or (table_name = 'department_expenses' and column_name in ('payment_method', 'document_id'))))
+       || ' / ' ||
+       (select count(*)::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+         where n.nspname = 'public' and p.proname in ('accounts_other_save', 'accounts_other_transactions', 'accounts_other_history', 'accounts_gst_register',
+               'accounts_customer_ledger', 'finance_document_begin_upload', 'finance_document_pending_upload', 'finance_document_complete_upload',
+               'finance_document_abort_upload', 'finance_document_download'))
 union all
 select 'Manasi''s profile', coalesce((select 'found: ' || p.full_name || ', status ' || p.status || ', department ' || coalesce(d.slug, 'none')
                                       from public.profiles p left join public.departments d on d.id = p.department_id, me

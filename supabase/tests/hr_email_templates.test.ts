@@ -113,7 +113,7 @@ check(m.subject === 'Internship Completion Review Required — Asha Verma | 10 D
 check(renderHrEmail('REVIEW_SECOND', { ...rv, cycleType: 'INTERNSHIP', daysLeft: 4, recipientRole: 'HR' }, {}).subject === 'Internship Evaluation Reminder — Asha Verma | 4 Days Remaining', 'internship second reminder subject');
 check(!renderHrEmail('REVIEW_FIRST', { ...rv, employeeName: '<b>x</b>', recipientRole: 'DH' }, {}).html.includes('<b>x</b>'), 'review reminders escape names too');
 
-// HR's Extend button (20270422000300): one e-mail to the employee with the revised date; the reason stays inside HR
+// HR's Extend button (20270423000300): one e-mail to the employee with the revised date; the reason stays inside HR
 m = renderHrEmail('PROBATION_EXTENDED_EMPLOYEE', { employeeName: 'Asha Verma', employeeCode: 'EMP-0042', department: 'Wabastore', joiningDate: '2026-09-14',
   previousDueDate: '2027-03-14', probationEndDate: '2027-04-13', reason: 'Targets missed', hrName: 'Payal HR', hrEmail: 'payal@example.com' } as never, {});
 check(m.subject === 'Your probation period has been extended – Amuwa Corporation' && m.text.includes('Dear Asha Verma') && m.text.includes('13 April 2027')

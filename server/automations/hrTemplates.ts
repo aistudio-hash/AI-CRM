@@ -178,7 +178,7 @@ ${hrSignatureRegards}`;
     case 'INTERNSHIP_COMPLETED':
       ({ subject, html } = renderInternshipEmail(kind, name, p));
       break;
-    // HR extended the probation (20270422000300): to the employee only, with the revised date; the reason stays inside HR
+    // HR extended the probation (20270423000300): to the employee only, with the revised date; the reason stays inside HR
     case 'PROBATION_EXTENDED_EMPLOYEE': {
       const contact = p.hrEmail ? `${p.hrName || 'HR Team'} (${p.hrEmail})` : (p.hrName || 'the HR Team');
       subject = 'Your probation period has been extended – Amuwa Corporation';

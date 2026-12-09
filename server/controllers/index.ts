@@ -910,7 +910,18 @@ export const accountsDeskController = {
   recordGstPayment: (async ctx => ok(await svc(ctx).accountsDesk.recordGstPayment(ctx.params.id, ctx.req.body), 201)) as Handler,
   voidGstPayment: (async ctx => (await svc(ctx).accountsDesk.voidGstPayment(ctx.params.id, ctx.req.body), ok(null))) as Handler,
   customers: (async ctx => ok(await svc(ctx).accountsDesk.customers(ctx.req.query))) as Handler,
-  customerHistory: (async ctx => ok(await svc(ctx).accountsDesk.customerHistory(ctx.params.id))) as Handler
+  customerHistory: (async ctx => ok(await svc(ctx).accountsDesk.customerHistory(ctx.params.id))) as Handler,
+  // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
+  otherTransactions: (async ctx => ok(await svc(ctx).accountsDesk.otherTransactions(ctx.req.query))) as Handler,
+  addOther: (async ctx => ok(await svc(ctx).accountsDesk.addOther(ctx.req.body), 201)) as Handler,
+  updateOther: (async ctx => ok(await svc(ctx).accountsDesk.updateOther(ctx.params.kind, ctx.params.id, ctx.req.body))) as Handler,
+  otherHistory: (async ctx => ok(await svc(ctx).accountsDesk.otherHistory(ctx.params.kind, ctx.params.id))) as Handler,
+  beginDocumentUpload: (async ctx => ok(await svc(ctx).accountsDesk.beginDocumentUpload(ctx.req.body), 201)) as Handler,
+  completeDocumentUpload: (async ctx => ok(await svc(ctx).accountsDesk.completeDocumentUpload(ctx.params.id))) as Handler,
+  abortDocumentUpload: (async ctx => ok(await svc(ctx).accountsDesk.abortDocumentUpload(ctx.params.id))) as Handler,
+  documentUrl: (async ctx => ok(await svc(ctx).accountsDesk.documentUrl(ctx.params.id, ctx.req.query))) as Handler,
+  gstRegister: (async ctx => ok(await svc(ctx).accountsDesk.gstRegister(ctx.req.query))) as Handler,
+  customerLedger: (async ctx => ok(await svc(ctx).accountsDesk.customerLedger(ctx.req.query))) as Handler
 };
 
 export const addonInvoiceController = {

@@ -294,7 +294,7 @@ Tests: `hr_review_cycles_test.sql` (an HR Assistant confirms an overdue employee
 e-mail, audited; refused: Recruiter, Team Lead, ordinary Team Member, oneself, internships, the final decisions), `hr_email_test.sql` (HR team member approves through the
 older `hr_confirm_probation`), `ui_hr_reviews.test.mjs` ("No access"). The suites that re-run `20270321000100` now re-run this migration right after it.
 
-## Extend probation (migration `20270422000300_hr_probation_extend.sql`)
+## Extend probation (migration `20270423000300_hr_probation_extend.sql`)
 
 **Need.** HR could only Confirm. Extending a probation meant the full "final decision" form, which the HR team members who confirm do not get. Employee Confirmations now has an
 **Extend** column right before **Confirm** (order: Status, Extend, Confirm).
@@ -322,7 +322,7 @@ extended (`CONFLICT`).
 with "was <original>", and the Confirm button stays available even when the revised date is more than 10 days away (an extended employee is never "Not yet due"). Confirm itself is unchanged:
 Confirmed, overdue removed, confirmation date recorded, no further extension, one confirmation e-mail.
 
-**Rollout.** Run `20270422000300_hr_probation_extend.sql` in the Supabase SQL editor (it adds the e-mail kind to `hr_email_events_kind_check`, redefines the per-cycle sender `hr_email_claim_cycle` to include
+**Rollout.** Run `20270423000300_hr_probation_extend.sql` in the Supabase SQL editor (it adds the e-mail kind to `hr_email_events_kind_check`, redefines the per-cycle sender `hr_email_claim_cycle` to include
 the new kind, and adds `hr_review_extend`; safe to run twice, deletes nothing). Before it is run the Extend request fails with a clear error and nothing changes; the rest of the page works.
 
 Tests: `hr_review_cycles_test.sql` (refusals for Recruiter, Team Lead, Team Member, Department Head, Operations Head, the employee, internships, stale date, invalid input; overdue stays overdue after a short

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Sales Operations Head: leads by employee (migration 20270422000200). Synthetic data only.
+-- Sales Operations Head: leads by employee (migration 20270423000200). Synthetic data only.
 --   ol-a, ol-b, ol-c: a Sales and a Support team each;  ol-g: only a General team (the Accounts / HR shape).
 -- People: a Sales Operations Head over ol-a + ol-b + ol-g, a Sales Operations Head over ol-c, a Support Operations Head over ol-a, the Sales and Support
 -- Department Heads, Team Leads and Team Members of each department, one Team Member who has left (status suspended) and still owns a lead.
@@ -10,8 +10,8 @@
 reset role;
 -- earlier suites re-apply older migrations: bring back the latest account provisioning, then this migration (twice: it must be re-runnable)
 \i supabase/migrations/20261223000100_team_lead_ownership.sql
-\i supabase/migrations/20270422000200_oh_sales_lead_filter.sql
-\i supabase/migrations/20270422000200_oh_sales_lead_filter.sql
+\i supabase/migrations/20270423000200_oh_sales_lead_filter.sql
+\i supabase/migrations/20270423000200_oh_sales_lead_filter.sql
 
 delete from customer_activities where customer_id in (select id from customers where name like 'OL %');
 delete from customers where name like 'OL %';

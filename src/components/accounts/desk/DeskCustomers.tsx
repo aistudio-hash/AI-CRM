@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Eye, Search } from 'lucide-react';
-import type { DeskCustomerHistory, DeskCustomersPage } from '../../../../shared/contracts';
-import { accountsDeskApi } from '../../../lib/api/endpoints';
+import { ArrowLeft, Download, Eye, FileText, Search } from 'lucide-react';
+import type { CustomerLedgerPage, CustomerLedgerStatus, DeskCustomerHistory, DeskCustomersPage } from '../../../../shared/contracts';
+import { useRevenueDepartments } from '../finance/AccountsIncome';
+import { accountsDeskApi, pipelineApi } from '../../../lib/api/endpoints';
 import { Badge } from '../../payments/PaymentBits';
 import { Empty, ErrorBanner, inputClass, Loading, PageHeader, Pager } from '../../support-member/SupportParts';
 import { fmtDay, money } from '../finance/FinanceBits';
@@ -47,6 +48,43 @@ async function viewInvoice(invoiceId: string, paid: boolean): Promise<void> {
     }
   }
 }
+
+/** Downloads the invoice PDF (the paid copy once fully paid, else the issued one). */
+async function downloadInvoice(invoiceId: string, paid: boolean): Promise<void> {
+  try {
+    await openGeneratedPdf(invoiceId, paid ? 'PAID' : 'UNPAID', 'download');
+  } catch (e) {
+    if (!paid) return void toast.error(userMessage(e));
+    try {
+      await openGeneratedPdf(invoiceId, 'UNPAID', 'download');
+    } catch (e2) {
+      toast.error(userMessage(e2));
+    }
+  }
+}
+
+/** A payment receipt (the stored proof): a short-lived link, issued only if the database lets this person open it. */
+async function openReceipt(id: string, action: 'view' | 'download'): Promise<void> {
+  const win = action === 'view' ? window.open('', '_blank') : null;
+  try {
+    const { url } = await pipelineApi.paymentProofUrl(id, action);
+    if (win) {
+      win.opener = null;
+      win.location.href = url;
+    } else {
+      const a = document.createElement('a');
+      a.href = url;
+      a.rel = 'noopener';
+      a.click();
+    }
+  } catch (e) {
+    win?.close();
+    toast.error(userMessage(e));
+  }
+}
+
+const ADJUSTMENT: Record<string, string> = { PAYMENT_REVERSED: 'Payment refunded / reversed', PAYMENT_REJECTED: 'Payment rejected', INVOICE_CANCELLED: 'Invoice cancelled' };
+const SIDE: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support' };
 
 const SERVICE_STATUS: Record<string, string> = { LIVE: 'Live', SETTING_UP: 'Setting up', PAUSED: 'Paused', EXPIRED: 'Expired', CANCELLED: 'Cancelled' };
 
@@ -99,6 +137,26 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                 ))}
               </section>
             )}
+            <section className="bg-white rounded-2xl border border-slate-200/80 p-5" aria-label="Customer and business details" data-testid="history-details">
+              <h2 className="text-sm font-bold text-slate-900 mb-2">Customer and business details</h2>
+              <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-4 gap-y-2 text-xs">
+                {[
+                  ['Company', data.customer.company],
+                  ['Customer code', data.customer.customerCode],
+                  ['Phone', data.customer.phone],
+                  ['E-mail', data.customer.email],
+                  ['Customer since', data.customer.customerSince ? fmtDay(data.customer.customerSince) : null],
+                  ['Departments', [...new Set(data.invoices.map(i => i.department).concat(data.orders.map(o => o.department)).filter(Boolean))].join(', ')],
+                  ['Sales / Support', [...new Set(data.invoices.map(i => (i.division ? SIDE[i.division] : null)).filter(Boolean))].join(', ')],
+                  ['GSTIN', [...new Set(data.invoices.map(i => i.gstin).filter(Boolean))].join(', ')]
+                ].map(([k, v]) => (
+                  <div key={k as string}>
+                    <dt className="text-[10px] font-bold uppercase text-slate-400">{k}</dt>
+                    <dd className="text-slate-800 break-words">{v || '-'}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
             {!data.hasHistory ? (
               <Empty title="No previous purchase history available for this customer." />
             ) : (
@@ -146,7 +204,7 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                   {data.invoices.length === 0 ? (
                     <p className="px-5 py-4 text-sm text-slate-500">No invoice has been issued to this customer.</p>
                   ) : (
-                    <table className="w-full text-sm min-w-[68rem] mt-2">
+                    <table className="w-full text-sm min-w-[76rem] mt-2">
                       <thead className="bg-slate-50/70 text-[11px] text-slate-500">
                         <tr>
                           <th scope="col" className="text-left font-medium px-5 py-2">Invoice</th>
@@ -167,6 +225,13 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                             <td className="px-5 py-2.5">
                               <span className="block font-mono text-xs text-slate-800">{i.invoiceNumber}</span>
                               <span className="block text-[11px] text-slate-500">{fmtDay(i.invoiceDate)}</span>
+                              {(i.division || i.gstin || i.taxTreatment) && (
+                                <span className="block text-[10px] text-slate-500">
+                                  {[i.division ? SIDE[i.division] : null, i.gstin ? `GSTIN ${i.gstin}` : null, i.taxTreatment === 'INTER_STATE' ? 'Inter-state' : i.taxTreatment === 'INTRA_STATE' ? 'Intra-state' : null]
+                                    .filter(Boolean)
+                                    .join(' · ')}
+                                </span>
+                              )}
                             </td>
                             <td className="px-3 py-2.5 text-xs text-slate-700">{i.department ?? '-'}</td>
                             <td className="px-3 py-2.5 text-xs text-slate-700">{i.items.map(x => x.name).join(', ') || '-'}</td>
@@ -204,6 +269,16 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                                   aria-label={`View invoice ${i.invoiceNumber}`}
                                 >
                                   <Eye className="w-3.5 h-3.5" aria-hidden="true" /> View Invoice
+                                </button>
+                              )}
+                              {!i.cancelled && (
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadInvoice(i.invoiceId, i.paymentStatus === 'PAID')}
+                                  className="ml-1 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 text-[11px] font-semibold hover:bg-slate-50"
+                                  aria-label={`Download invoice ${i.invoiceNumber}`}
+                                >
+                                  <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
                                 </button>
                               )}
                             </td>
@@ -254,6 +329,60 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
                     )}
                   </section>
                 )}
+                {data.receipts && (
+                  <section className="bg-white rounded-2xl border border-slate-200/80 p-5" aria-label="Payment receipts" data-testid="history-receipts">
+                    <h2 className="text-sm font-bold text-slate-900 mb-2">Payment receipts ({data.receipts.length})</h2>
+                    {data.receipts.length === 0 ? (
+                      <p className="text-sm text-slate-500">No payment receipt has been uploaded for this customer.</p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100">
+                        {data.receipts.map(r => (
+                          <li key={r.id} className="py-2 flex flex-wrap items-center justify-between gap-2 text-sm" data-testid="history-receipt">
+                            <span className="min-w-0">
+                              <FileText className="inline w-3.5 h-3.5 mr-1 text-slate-400" aria-hidden="true" />
+                              <span className="font-semibold text-slate-900 break-all">{r.name}</span>
+                              <span className="block text-[11px] text-slate-500">Uploaded {fmtDay(r.uploadedAt)}</span>
+                            </span>
+                            <span className="flex gap-1">
+                              <button type="button" className={secondaryBtn} onClick={() => void openReceipt(r.id, 'view')} aria-label={`View receipt ${r.name}`}>
+                                <Eye className="w-3.5 h-3.5" aria-hidden="true" /> View
+                              </button>
+                              <button type="button" className={secondaryBtn} onClick={() => void openReceipt(r.id, 'download')} aria-label={`Download receipt ${r.name}`}>
+                                <Download className="w-3.5 h-3.5" aria-hidden="true" /> Download
+                              </button>
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
+                {data.adjustments && (
+                  <section className="bg-white rounded-2xl border border-slate-200/80 p-5" aria-label="Discounts and adjustments" data-testid="history-adjustments">
+                    <h2 className="text-sm font-bold text-slate-900 mb-1">Discounts and adjustments ({data.adjustments.length})</h2>
+                    {data.discountsRecorded === false && <p className="text-[11px] text-slate-500 mb-2">The CRM does not record discounts on invoices or payments, so none can be listed.</p>}
+                    {data.adjustments.length === 0 ? (
+                      <p className="text-sm text-slate-500">No refund, rejected payment or cancelled invoice.</p>
+                    ) : (
+                      <ul className="divide-y divide-slate-100">
+                        {data.adjustments.map((a, n) => (
+                          <li key={n} className="py-2 flex flex-wrap justify-between gap-2 text-sm" data-testid="history-adjustment">
+                            <span>
+                              <span className="font-semibold text-slate-900">{ADJUSTMENT[a.kind] ?? a.kind}</span>
+                              <span className="block text-[11px] text-slate-500">
+                                {fmtDay(a.date)}
+                                {a.reference ? ` · ${a.reference}` : ''}
+                                {a.method ? ` · ${a.method}` : ''}
+                                {a.note ? ` · ${a.note}` : ''}
+                              </span>
+                            </span>
+                            <span className="font-mono text-slate-800">{money(a.amount)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </section>
+                )}
               </>
             )}
             <section className="grid grid-cols-1 lg:grid-cols-2 gap-4" aria-label="Services">
@@ -291,14 +420,13 @@ const CustomerHistory: React.FC<{ customerId: string; onBack: () => void }> = ({
   );
 };
 
-/** Customers (authorised accountant): every customer with their purchases; View History opens one customer. Search and page are kept on Back. */
-export const DeskCustomers: React.FC = () => {
+/** The list as it was before 20270422000100 (the Customers ledger) is run: every customer with their purchases. */
+const LegacyCustomers: React.FC<{ onOpen: (id: string) => void }> = ({ onOpen }) => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'' | 'WITH_PURCHASES' | 'NO_PURCHASES'>('');
   const [page, setPage] = useState(1);
   const [data, setData] = useState<DeskCustomersPage | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
   const term = useDebounced(search.trim());
   const seq = useRef(0);
   const first = useRef(true);
@@ -323,12 +451,11 @@ export const DeskCustomers: React.FC = () => {
     setPage(1);
   }, [term, filter]);
 
-  // The table stays mounted (hidden) while one customer is open, so Back returns to the same search, filter and page.
   return (
     <>
-      {open && <CustomerHistory customerId={open} onBack={() => setOpen(null)} />}
-      <div className={`space-y-5 ${open ? 'hidden' : ''}`} data-testid="desk-customers">
-        <PageHeader title="Customers" subtitle="Every customer and what they have bought from Amuwa. View History shows one customer's purchases, invoices, payments, GST and services." />
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
+          The invoice totals, payment status and filters by department and Sales / Support appear once the latest database update (20270422000100) is run.
+        </p>
         <div className="bg-white rounded-2xl border border-slate-200/80 p-4 grid grid-cols-1 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-3">
           <div className="relative">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
@@ -378,7 +505,7 @@ export const DeskCustomers: React.FC = () => {
                       </td>
                       <td className="px-3 py-3 text-xs text-slate-600">{c.lastPurchaseAt ? fmtDay(c.lastPurchaseAt) : 'None yet'}</td>
                       <td className="px-5 py-3 text-right">
-                        <button type="button" className={secondaryBtn} onClick={() => setOpen(c.customerId)} aria-label={`View purchase history of ${c.name}`}>
+                        <button type="button" className={secondaryBtn} onClick={() => onOpen(c.customerId)} aria-label={`View purchase history of ${c.name}`}>
                           View History
                         </button>
                       </td>
@@ -390,6 +517,228 @@ export const DeskCustomers: React.FC = () => {
             </div>
           )
         )}
+    </>
+  );
+};
+
+const LEDGER_STATUS: Record<CustomerLedgerStatus, { label: string; tone: 'green' | 'orange' | 'red' | 'slate' }> = {
+  PAID: { label: 'Paid', tone: 'green' },
+  PARTIAL: { label: 'Partially Paid', tone: 'orange' },
+  UNPAID: { label: 'Unpaid', tone: 'red' },
+  NO_INVOICE: { label: 'No invoice', tone: 'slate' }
+};
+const BUSINESS_TYPE: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support', BOTH: 'Sales and Support' };
+/** The database has not had 20270422000100 yet: the repository says so with the migration's name. */
+const needsUpdate = (e: unknown) => e instanceof Error && e.message.includes('20270422000100');
+
+/**
+ * The Customers ledger (20270422000100): every CRM customer of every department, one row per customer record, with what was invoiced, paid
+ * and is outstanding (the same payment rule as the GST page), the payment status and Sales / Support. Filters and paging run in the database.
+ */
+const CustomerLedger: React.FC<{ onOpen: (id: string) => void; onMissing: () => void }> = ({ onOpen, onMissing }) => {
+  const departments = useRevenueDepartments();
+  const [search, setSearch] = useState('');
+  const [departmentId, setDepartmentId] = useState('');
+  const [division, setDivision] = useState<'' | 'SALES' | 'SUPPORT'>('');
+  const [status, setStatus] = useState<'' | CustomerLedgerStatus>('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<CustomerLedgerPage | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const term = useDebounced(search.trim());
+  const seq = useRef(0);
+  const badRange = !!from && !!to && to < from;
+  const filtered = !!(term || departmentId || division || status || from || to);
+
+  const load = useCallback(() => {
+    if (badRange) return;
+    const n = ++seq.current;
+    accountsDeskApi
+      .customerLedger({ search: term || undefined, departmentId: departmentId || undefined, division: division || undefined, status: status || undefined, from: from || undefined, to: to || undefined, page, pageSize: PAGE })
+      .then(
+        r => {
+          if (n !== seq.current) return;
+          setData(r);
+          setError(null);
+        },
+        e => {
+          if (n !== seq.current) return;
+          if (needsUpdate(e)) return onMissing();
+          setError(userMessage(e));
+        }
+      );
+  }, [term, departmentId, division, status, from, to, page, badRange, onMissing]);
+  useEffect(load, [load]);
+  const firstFilter = useRef(true);
+  useEffect(() => {
+    if (firstFilter.current) {
+      firstFilter.current = false;
+      return;
+    }
+    setPage(1);
+  }, [term, departmentId, division, status, from, to]);
+  const clear = () => {
+    setSearch('');
+    setDepartmentId('');
+    setDivision('');
+    setStatus('');
+    setFrom('');
+    setTo('');
+  };
+
+  return (
+    <>
+      <div className="bg-white rounded-2xl border border-slate-200/80 p-4 grid grid-cols-2 lg:grid-cols-6 gap-3 items-end" data-testid="ledger-filters">
+        <label className="col-span-2 text-[11px] font-semibold text-slate-600">
+          Search
+          <span className="relative block">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" aria-hidden="true" />
+            <input type="search" aria-label="Search customers" placeholder="Name, company, phone, e-mail or code" className={`${inputClass} pl-9`} value={search} onChange={e => setSearch(e.target.value)} />
+          </span>
+        </label>
+        <label className="text-[11px] font-semibold text-slate-600">
+          Department
+          <select className={inputClass} value={departmentId} onChange={e => setDepartmentId(e.target.value)} data-testid="ledger-department">
+            <option value="">All departments</option>
+            {departments.map(d => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="text-[11px] font-semibold text-slate-600">
+          Sales / Support
+          <select className={inputClass} value={division} onChange={e => setDivision(e.target.value as typeof division)} data-testid="ledger-division">
+            <option value="">Both</option>
+            <option value="SALES">Sales</option>
+            <option value="SUPPORT">Support</option>
+          </select>
+        </label>
+        <label className="text-[11px] font-semibold text-slate-600">
+          Payment status
+          <select className={inputClass} value={status} onChange={e => setStatus(e.target.value as typeof status)} data-testid="ledger-status">
+            <option value="">All</option>
+            <option value="PAID">Paid</option>
+            <option value="PARTIAL">Partially Paid</option>
+            <option value="UNPAID">Unpaid</option>
+            <option value="NO_INVOICE">No invoice</option>
+          </select>
+        </label>
+        <div className="grid grid-cols-2 gap-2">
+          <label className="text-[11px] font-semibold text-slate-600">
+            From
+            <input type="date" className={inputClass} value={from} onChange={e => setFrom(e.target.value)} aria-label="Invoices from" />
+          </label>
+          <label className="text-[11px] font-semibold text-slate-600">
+            To
+            <input type="date" className={inputClass} value={to} onChange={e => setTo(e.target.value)} aria-label="Invoices to" />
+          </label>
+        </div>
+        {filtered && (
+          <div className="col-span-2 lg:col-span-6">
+            <button type="button" className={secondaryBtn} onClick={clear}>
+              Clear filters
+            </button>
+          </div>
+        )}
+      </div>
+      {badRange && <ErrorBanner message="The end date must be on or after the start date." />}
+      {data && (
+        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Customer totals" data-testid="ledger-summary">
+          {[
+            { label: 'Customers', value: String(data.summary.customers) },
+            { label: 'Total invoiced', value: money(data.summary.invoiced) },
+            { label: 'Amount paid', value: money(data.summary.paid), tone: 'text-emerald-700' },
+            { label: 'Outstanding', value: money(data.summary.outstanding), tone: data.summary.outstanding > 0 ? 'text-rose-700' : 'text-slate-900' }
+          ].map(c => (
+            <div key={c.label} className="bg-white rounded-2xl border border-slate-200/80 p-4">
+              <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{c.label}</div>
+              <div className={`mt-1 text-lg font-extrabold font-mono ${c.tone ?? 'text-slate-900'}`}>{c.value}</div>
+            </div>
+          ))}
+        </section>
+      )}
+      {error && <ErrorBanner message={error} onRetry={load} />}
+      {!data && !error ? (
+        <Loading label="Loading customers..." />
+      ) : data && data.items.length === 0 ? (
+        <Empty title="No customers found" hint={filtered ? 'Nothing matches these filters.' : 'Customers appear here once Sales converts a lead.'} />
+      ) : (
+        data && (
+          <div className="relative bg-white rounded-2xl border border-slate-200/80 overflow-x-auto">
+            <table className="w-full text-sm min-w-[72rem]" aria-label="Customers">
+              <thead className="bg-slate-50/70 text-[11px] text-slate-500">
+                <tr>
+                  <th scope="col" className="text-left font-medium px-5 py-2.5">Customer name</th>
+                  <th scope="col" className="text-left font-medium px-3 py-2.5">Company</th>
+                  <th scope="col" className="text-left font-medium px-3 py-2.5">Department</th>
+                  <th scope="col" className="text-left font-medium px-3 py-2.5">Business type</th>
+                  <th scope="col" className="text-right font-medium px-3 py-2.5">Total invoice amount</th>
+                  <th scope="col" className="text-right font-medium px-3 py-2.5">Amount paid</th>
+                  <th scope="col" className="text-right font-medium px-3 py-2.5">Outstanding</th>
+                  <th scope="col" className="text-left font-medium px-3 py-2.5">Payment status</th>
+                  <th scope="col" className="px-5 py-2.5">
+                    <span className="sr-only">History</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {data.items.map(c => (
+                  <tr key={c.customerId} data-testid="ledger-row">
+                    <td className="px-5 py-3">
+                      <button type="button" onClick={() => onOpen(c.customerId)} className="font-semibold text-blue-700 hover:underline text-left" data-testid="ledger-name">
+                        {c.name}
+                      </button>
+                      {c.customerCode && <span className="block text-[11px] text-slate-500">{c.customerCode}</span>}
+                    </td>
+                    <td className="px-3 py-3 text-slate-700">{c.company || '-'}</td>
+                    <td className="px-3 py-3 text-xs text-slate-700">{c.department ?? '-'}</td>
+                    <td className="px-3 py-3 text-xs text-slate-700">{c.businessType ? BUSINESS_TYPE[c.businessType] : '-'}</td>
+                    <td className="px-3 py-3 text-right font-mono">
+                      {money(c.invoiced)}
+                      <span className="block text-[10px] text-slate-500 font-sans">
+                        {c.invoiceCount} invoice{c.invoiceCount === 1 ? '' : 's'}
+                      </span>
+                    </td>
+                    <td className="px-3 py-3 text-right font-mono text-emerald-700">{money(c.paid)}</td>
+                    <td className={`px-3 py-3 text-right font-mono ${c.outstanding > 0 ? 'text-rose-700' : 'text-slate-700'}`}>{money(c.outstanding)}</td>
+                    <td className="px-3 py-3">
+                      <Badge tone={LEDGER_STATUS[c.status].tone}>{LEDGER_STATUS[c.status].label}</Badge>
+                    </td>
+                    <td className="px-5 py-3 text-right">
+                      <button type="button" className={secondaryBtn} onClick={() => onOpen(c.customerId)} aria-label={`View history of ${c.name}`}>
+                        View History
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <Pager page={page} pageSize={PAGE} total={data.total} onPage={setPage} />
+          </div>
+        )
+      )}
+    </>
+  );
+};
+
+/** Customers (authorised accountant, its own sidebar entry): the ledger; a name or View History opens one customer. Filters and page are kept on Back. */
+export const DeskCustomers: React.FC = () => {
+  const [open, setOpen] = useState<string | null>(null);
+  const [legacy, setLegacy] = useState(false);
+  const missing = useCallback(() => setLegacy(true), []);
+  // The table stays mounted (hidden) while one customer is open, so Back returns to the same search, filters and page.
+  return (
+    <>
+      {open && <CustomerHistory customerId={open} onBack={() => setOpen(null)} />}
+      <div className={`space-y-5 ${open ? 'hidden' : ''}`} data-testid="desk-customers">
+        <PageHeader
+          title="Customers"
+          subtitle="Every CRM customer of every department (Sales and Support) with what was invoiced, paid and is outstanding. Open a customer for the complete history."
+        />
+        {legacy ? <LegacyCustomers onOpen={setOpen} /> : <CustomerLedger onOpen={setOpen} onMissing={missing} />}
       </div>
     </>
   );

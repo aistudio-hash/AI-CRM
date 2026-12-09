@@ -41,7 +41,7 @@ export class SalesHeadRepository {
       p_search: i.search || null, p_filter: i.filter, p_assignee: i.assigneeId ?? null, p_sort: i.sort, p_dir: i.dir, p_page: i.page, p_page_size: i.pageSize
     });
   }
-  // Operations Head: the Lead List by employee (20270422000200)
+  // Operations Head: the Lead List by employee (20270423000200)
   ohLeadFilterOptions() { return this.rpc<SalesOhLeadFilterOptions>('sales_oh_lead_filter_options'); }
   ohLeads(i: { departmentId?: string; scope: string; personId?: string; search?: string; filter: string; sort: string; dir: string; page: number; pageSize: number }) {
     return this.rpc<SalesOhLeadList>('sales_oh_leads_list', {

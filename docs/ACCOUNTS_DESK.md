@@ -169,3 +169,58 @@ deployment settings this change does not touch.
 2. Before it runs, the deployed code keeps working: the screens read the old functions (no Other row, no history summary); manual income is
    saved with the earlier function (the client name as its source, the side and method in its description); booking an expense to Other and
    the GST dashboard tab answer "This feature needs a database update" (the GST payment tracker tab works).
+
+## Round 3 (migration `20270422000100_accounts_other_customers_gst.sql`)
+
+### What changes
+
+| Section | Change |
+| --- | --- |
+| Finance → Department Income → **Other** card | A **"+"** at the top right offers **Add Income** and **Add Expense**. The form: transaction title, type (Income / Expense), amount, date, category, payment mode, description, reference number and an optional supporting document (PNG, JPEG, WebP or PDF, at most 5 MB). **View Details** lists every Other transaction (filters: type, search, from / to) with the all-time income, expenses and net, an **Edit** button on each, the document, and its **History** (who added or edited it, when, with each changed field before → after). The department cards keep **Manually Add Income**. |
+| **Customers** (its own sidebar entry, after Finance) | Every CRM customer of every department, one row per customer record: customer name (opens the history), company, department, business type (Sales / Support / both, from its invoices, else its orders), total invoice amount, amount paid, outstanding, payment status (Paid green, Partially Paid orange, Unpaid red, No invoice grey) and View History. Filters: name / company / phone / e-mail / code, department, Sales / Support, payment status, invoice date range. Cards: customers, invoiced, paid, outstanding of the selection. |
+| Customer history | Adds the customer and business details (company, code, contact, customer since, departments, Sales / Support, GSTIN), each invoice's side, GSTIN and tax treatment, **Download** next to View Invoice, the **payment receipts** on file (view / download), and **discounts and adjustments** (refunded and rejected payments, cancelled invoices; the page says the CRM records no discounts, because no invoice or payment has a discount field). |
+| **GST** | Cards: total taxable, total GST (CGST / SGST / IGST), **GST received from customers**, **outstanding customer GST**, **total GST invoices**. Columns: customer, company, department (with Sales / Support), GSTIN, invoice no, date, taxable, CGST, SGST, IGST, total GST, invoice amount, amount paid, outstanding, payment status, View Invoice. Filters: customer, department, **Sales / Support**, status tabs, **Month**, **Financial Year** (1 April – 31 March), **Custom range**. **Excel** and **PDF** export exactly the filtered records. The status is the customer's invoice payment, not a GST return or remittance. |
+| Sidebar | Attendance, Meetings, Notice Board, Wallet (every dashboard), then Home, Payments, Finance, **Customers**, **GST**, Finance Email, Reports. Customers is no longer a Finance tab. |
+
+### Rules
+
+* **No second ledger.** Other income is a `manual_income_entries` row with no department; an Other expense is a `department_expenses` row with
+  `is_other` and no allocation (round 2). `accounts_other_save` adds through the functions that already add them (the request id makes a retry
+  one entry; a reference already counted as a payment, invoice or manual income is refused), so the shared figures (`accounts_finance_summary`,
+  the Other card, the Super Admin overview) count each once. An edit changes that row in place: totals move by the difference, never twice.
+* **Edits** lock the row, accept only an active Other entry of the same type (a department's income or expense is not edited here, a removed
+  entry cannot be edited), check the same rules as an add, count `edit_count`, keep `updated_by` / `updated_at`, and write
+  `OTHER_INCOME_EDITED` / `OTHER_EXPENSE_EDITED` to the audit log with the values before and after. `accounts_other_history` reads the audit log.
+* **Documents** (`finance_documents`, private bucket `finance-documents`): the database books the upload (type, size, a path of its own under
+  `other/<id>/`), the server issues one signed upload, inspects the stored object (exists, size, content matches the type) before it is
+  READY, and opens it only through a 2-minute link after the database has confirmed the accountant (`FINANCE_DOCUMENT_VIEWED` audited). Only
+  the uploader's own READY document (or the one already attached) can be attached.
+* **GST received** of an invoice = its GST × (amount paid ÷ invoice total), capped at the GST; outstanding GST = GST − received. The paid
+  amount is `private.desk_invoice_rows`' (the same rule as `private.invoice_payment_summary`), which now also returns the invoice's side: the
+  order's revenue attribution, else the customer's default side.
+* **Customers ledger** totals are the invoices' (`desk_invoice_rows`, not cancelled), so its invoiced and paid totals equal the GST register's;
+  the database test checks that, and that every customer appears once.
+* Exports read every page (100 rows a call, at most 20,000 rows) with the filters on screen; the totals in the file are the database's own.
+  The PDF uses the standard Latin-1 font: ₹ is written "Rs." and other scripts are replaced with "?".
+
+### API (round 3)
+
+| Method | Path |
+| --- | --- |
+| GET | `/accounts/desk/other-transactions?kind=INCOME|EXPENSE&search&from&to&page&pageSize` |
+| POST | `/accounts/desk/other-transactions` (`{ kind, title, date, amount, category, paymentMethod, description?, reference?, documentId?, requestId }`) |
+| PATCH | `/accounts/desk/other-transactions/:kind/:id` (same body; the kind must match) |
+| GET | `/accounts/desk/other-transactions/:kind/:id/history` |
+| POST | `/accounts/desk/finance-documents` (`{ fileName, mimeType, sizeBytes }`), `/:id/complete`, `/:id/abort`; GET `/:id/url?action=view|download` |
+| GET | `/accounts/desk/gst-register?status&search&departmentId&division=SALES|SUPPORT&from&to&page&pageSize` |
+| GET | `/accounts/desk/customer-ledger?search&departmentId&division&status=PAID|PARTIAL|UNPAID|NO_INVOICE&from&to&page&pageSize` |
+| GET | `/accounts/desk/customers/:id/history` now also has `receipts`, `adjustments`, `discountsRecorded` and each invoice's `division`, `gstin`, `taxTreatment` |
+
+### Rollout
+
+1. Run `supabase/migrations/20270422000100_accounts_other_customers_gst.sql` in the Supabase SQL editor (safe to run twice). It needs
+   `20270421000100_accounts_desk_round2.sql` first. `supabase/diagnostics/accounts_desk_check.sql` then says `4 / 10` on the round-3 line.
+2. Before it runs, the deployed code keeps working: Customers and GST show the round-2 lists with a note that the rest needs the update (GST
+   received, Sales / Support and the exports are disabled); the Other "+" and View Details answer that the section needs the update.
+3. Re-running the round-2 file after round 3 needs `drop function if exists private.desk_invoice_rows(uuid);` first (round 3 added a column);
+   the database tests do that. Nobody needs to re-run round 2 in production.

@@ -67,7 +67,7 @@ export class SalesHeadService {
   }
 
   leads(query: unknown): Promise<SalesLeadList> { return this.repo.leads(parse(salesLeadsQuerySchema, query)); }
-  /** Operations Head: the people and departments of the employee filter, and the Lead List by employee (20270422000200). The database checks the caller, the department and the person. */
+  /** Operations Head: the people and departments of the employee filter, and the Lead List by employee (20270423000200). The database checks the caller, the department and the person. */
   ohLeadFilterOptions(): Promise<SalesOhLeadFilterOptions> { return this.repo.ohLeadFilterOptions(); }
   ohLeads(query: unknown): Promise<SalesOhLeadList> { return this.repo.ohLeads(parse(salesOhLeadsQuerySchema, query)); }
   lead(id: string): Promise<SalesLeadDetail> {

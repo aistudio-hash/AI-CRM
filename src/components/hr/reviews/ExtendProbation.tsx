@@ -5,7 +5,7 @@ import { Modal } from '../../hr-recruiter/ui';
 import { btn, inputCls, selectCls } from '../../team-member/pipeline/shared';
 import { fmtDate } from './reviewUi';
 
-/** HR's Extend button on Employee Confirmations (20270422000300): the duration choices and the modal. The database checks who may and re-checks every date. */
+/** HR's Extend button on Employee Confirmations (20270423000300): the duration choices and the modal. The database checks who may and re-checks every date. */
 export const EXTENSION_CHOICES = [15, 30, 60, 90] as const;
 
 /** An ISO date (YYYY-MM-DD) plus whole days, in calendar days (no time zone: the dates are business days of the company). */

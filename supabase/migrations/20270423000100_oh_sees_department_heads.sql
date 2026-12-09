@@ -1,6 +1,6 @@
 -- =============================================================================
 -- An Operations Head (CEO) sees the Department Heads of their own departments and functions.
--- docs/OPERATIONS_HEAD.md, section "Operations Head sees Department Heads (20270422000100)". Safe to run twice. Nothing is deleted, nothing is
+-- docs/OPERATIONS_HEAD.md, section "Operations Head sees Department Heads (20270423000100)". Safe to run twice. Nothing is deleted, nothing is
 -- granted, no person, scope or record is changed: only functions are replaced.
 --
 -- Root causes (found by running every Operations Head surface as a Sales, a Support and a Sales + Support Operations Head):

@@ -380,9 +380,9 @@ select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list
   'the pending Department Head filter never lists a confirmation');
 reset role;
 
-\echo '   HR extends a probation (20270422000300): Extend, then Confirm'
-\i supabase/migrations/20270422000300_hr_probation_extend.sql
-\i supabase/migrations/20270422000300_hr_probation_extend.sql
+\echo '   HR extends a probation (20270423000300): Extend, then Confirm'
+\i supabase/migrations/20270423000300_hr_probation_extend.sql
+\i supabase/migrations/20270423000300_hr_probation_extend.sql
 reset role;
 -- rv_late is made overdue by 20 days (test only)
 update hr_probation_cycles set probation_end = private.hr_today() - 20, original_end = private.hr_today() - 20 where id = test.cyc('rv_late');
