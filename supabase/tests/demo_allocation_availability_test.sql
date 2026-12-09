@@ -11,6 +11,8 @@
 reset role;
 \i supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql
 \i supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql
+-- demo_book is on a shared core since 20270423000100 (automatic booking): these checks run against the current booking code
+\i supabase/migrations/20270423000100_demo_autobook.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dal', 'DAL Demos'), ('dal2', 'DAL Other') on conflict (slug) do nothing;

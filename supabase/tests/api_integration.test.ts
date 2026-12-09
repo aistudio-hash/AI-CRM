@@ -16366,6 +16366,21 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.mode === 'PREVIEW' && JSON.stringify(r.json.data.statuses) === '["demo ready","ready for demo"]' && r.json.data.activatedAt,
       'demo ready API: the Super Admin switches Preview on with the statuses', r);
     check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_DEMO_READY_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'demo ready API: the change is audited');
+    // automatic demo booking (20270423000100): the same people, the values checked twice
+    check(r.json.data.autobook?.mode === 'OFF' && r.json.data.autobook?.leadMinutes === 120 && r.json.data.autobook?.confirmMinutes === 60, 'autobook API: off by default (2 hours ahead, 1 hour to confirm)', r.json.data.autobook);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready/autobook`, { mode: 'ON', serviceCode: null, language: 'hi', leadMinutes: 120, confirmMinutes: 60 });
+      check(r.status === 403, `autobook API: ${who} may not change it`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/autobook`, { mode: 'ON', language: 'hi', leadMinutes: 70, confirmMinutes: 60 });
+    check(r.status === 422, 'autobook API: booking must leave time to call before the deadline', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/autobook`, { mode: 'ON', language: 'hindi', leadMinutes: 120, confirmMinutes: 60 });
+    check(r.status === 422, 'autobook API: a language is a two-letter code', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/autobook`, { mode: 'PREVIEW', language: 'HI', leadMinutes: 180, confirmMinutes: 90 });
+    check(r.status === 200 && r.json.data.autobook?.mode === 'PREVIEW' && r.json.data.autobook?.language === 'hi' && r.json.data.autobook?.leadMinutes === 180,
+      'autobook API: the Super Admin sets Preview, 3 hours ahead, 90 minutes to confirm', r.json.data?.autobook);
+    r = await api('tca', 'POST', '/demo-pipeline/demos/00000000-0000-4000-8000-000000000000/confirm', {});
+    check(r.status === 404, 'autobook API: confirming a demo that is not yours is not found', r);
   } finally {
     await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
   }

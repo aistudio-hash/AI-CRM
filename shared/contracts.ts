@@ -8530,6 +8530,10 @@ export interface PipelineDemo {
   noShow: 'CLIENT' | 'BA' | null;
   createdAt: string;
   repeated?: boolean;
+  /** (20270423000100) An automatic booking waiting for the Business Associate's confirmation until this time; absent before the migration. */
+  heldUntil?: string | null;
+  autoBooked?: boolean;
+  confirmedAt?: string | null;
 }
 export interface DemoProductSetting {
   serviceCode: string; name: string; durationMinutes: number; bufferMinutes: number; configured: boolean;
@@ -9682,6 +9686,16 @@ export interface CrocodialDemoReadyTransition {
   id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
   outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
   businessAssociate: { id: string; name: string } | null;
+  /** (20270423000100) the automatic booking of this lead, when Auto-book was on */
+  autobookState?: CrocodialAutobookState | null; autobookDetail?: string | null; autobookDemoId?: string | null;
+}
+// ---- Automatic demo booking (20270423000100, docs/superpowers/specs/2026-12-09-demo-autobook-design.md)
+export type CrocodialAutobookMode = 'OFF' | 'PREVIEW' | 'ON';
+export type CrocodialAutobookState = 'PENDING' | 'PREVIEW' | 'BOOKED' | 'SKIPPED' | 'FAILED';
+export interface CrocodialAutobookSettings {
+  mode: CrocodialAutobookMode; serviceCode: string | null; service: string | null; language: string | null;
+  /** Book at least this far ahead (minutes). */ leadMinutes: number;
+  /** Released when not confirmed this long before the start (minutes). */ confirmMinutes: number;
 }
 export interface CrocodialDemoReady {
   connectionId: string; mode: CrocodialDemoReadyMode; statuses: string[]; activatedAt: string | null; updatedAt: string | null; updatedBy: string | null;
@@ -9690,6 +9704,9 @@ export interface CrocodialDemoReady {
   recent: CrocodialDemoReadyTransition[];
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
+  /** (20270423000100) absent before the migration */
+  autobook?: CrocodialAutobookSettings;
+  autobookCounts?: Partial<Record<CrocodialAutobookState, number>>;
 }
 
 // ---------------------------------------------------------------------------

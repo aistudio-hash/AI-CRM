@@ -5,6 +5,7 @@ import { CrocodialClient, CrocodialError, crocodialToken, safeNextUrl, type Clie
 import { credentialCheck, credentialProblem, reportRuntime, runtimeInfo } from './runtime.js';
 import { testCrocodialConnection } from './directory.js';
 import { keySecret, openKey } from './keys.js';
+import { googleBusy } from '../meetings/worker.js';
 
 /**
  * The read-only Crocodial sync (migration 20270115000200, docs/CROCODIAL_INTEGRATION.md). Runs with the automation dispatch and on the
@@ -112,7 +113,11 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
 export interface DemoReadySummary { processed: number; handedOver: number; /** a Business Associate's own leads put on their Demos board (20270422000100; absent before it) */ ownLead?: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
-export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary }
+export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary; autobook?: AutobookSummary }
+/** Automatic demo booking (20270423000100): how many waited, and what happened to them in this run. */
+export interface AutobookSummary { waiting: number; booked: number; preview: number; skipped: number; failed: number; mode?: string; error?: string }
+/** Google busy times by employee id (the booking dialog's source); injectable for tests. */
+export type BusyLookup = (ids: string[], from: Date, to: Date) => Promise<Record<string, unknown>>;
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
 
 type Begin = { ok: boolean; reason?: string; full?: boolean; since?: string | null; page?: number };
@@ -203,7 +208,7 @@ async function syncResource(db: SupabaseClient, client: CrocodialClient, connect
  * progress resumes next run. Never throws.
  */
 export async function runCrocodialSync(
-  opts: ClientOptions & { db?: SupabaseClient; connectionId?: string; budgetMs?: number; env?: NodeJS.ProcessEnv; context?: 'SYNC' | 'REFRESH' } = {}
+  opts: ClientOptions & { db?: SupabaseClient; connectionId?: string; budgetMs?: number; env?: NodeJS.ProcessEnv; context?: 'SYNC' | 'REFRESH'; busy?: BusyLookup } = {}
 ): Promise<CrocodialSyncSummary> {
   const out: CrocodialSyncSummary = { connections: [], requests: 0 };
   if (!opts.db && !hasServiceClient()) return { ...out, note: 'The server has no service key.' };
@@ -279,6 +284,8 @@ export async function runCrocodialSync(
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
       // Demo Ready -> Business Associate (20270413000100): after the reconciliation, so the CRM links exist; Off unless a manager switched it on
       summary.demoReady = await demoReadyHandovers(db, c.id, deadline);
+      // automatic demo booking (20270423000100): right after, for the leads just put on a Business Associate's board; Off unless switched on
+      summary.autobook = await demoAutobook(db, c.id, deadline, opts.busy ?? ((ids, from, to) => googleBusy(ids, from, to, db)));
       const failed = summary.resources.find(r => r.outcome === 'FAILED');
       summary.health = failed ? 'ERROR' : 'OK';
       await db.rpc('croc_connection_status', { p_connection: c.id, p_health: failed ? 'ERROR' : 'OK', p_error: failed ? `${failed.resource}: ${failed.error}` : null });
@@ -334,6 +341,31 @@ export async function reconcileLeads(db: SupabaseClient, connectionId: string, d
 
 /** Acts on the account's recorded changes into a Demo Ready status (croc_demo_ready_process). Never throws: before the migration is run, or
  *  on any error, the sync's own result is unchanged and the summary carries the error. */
+/**
+ * Automatic demo booking (20270423000100, docs/superpowers/specs/2026-12-09-demo-autobook-design.md): asks which Business Associates the
+ * waiting bookings may use, reads their Google busy times (as the booking dialog does; a calendar that fails is left out and the CRM's own
+ * demos and meetings still count), then lets the database book: the earliest free slot, held until the Business Associate confirms.
+ * Never throws: an error (a missing migration, a timeout) is carried in the summary.
+ */
+export async function demoAutobook(db: SupabaseClient, connectionId: string, deadline: number, busy: BusyLookup, limit = 20): Promise<AutobookSummary> {
+  const none: AutobookSummary = { waiting: 0, booked: 0, preview: 0, skipped: 0, failed: 0 };
+  if (Date.now() > deadline) return { ...none, error: 'Left for the next run (no time left in this one).' };
+  try {
+    const c = await rpc<{ waiting?: number; baIds?: string[]; from?: string; to?: string } | null>(db, 'croc_autobook_candidates', { p_connection: connectionId, p_limit: limit });
+    const waiting = c?.waiting ?? 0;
+    if (!waiting) return none;
+    let calendars: Record<string, unknown> = {};
+    const ids = (c?.baIds ?? []).filter(x => typeof x === 'string');
+    if (ids.length && c?.from && c?.to) {
+      try { calendars = await busy(ids, new Date(c.from), new Date(c.to)); } catch { calendars = {}; }
+    }
+    const r = await rpc<Partial<AutobookSummary> | null>(db, 'croc_autobook_run', { p_connection: connectionId, p_busy: calendars, p_limit: limit });
+    return { waiting, booked: r?.booked ?? 0, preview: r?.preview ?? 0, skipped: r?.skipped ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
+  } catch (err) {
+    return { ...none, error: (err as Error).message.slice(0, 200) };
+  }
+}
+
 export async function demoReadyHandovers(db: SupabaseClient, connectionId: string, deadline: number, limit = 200): Promise<DemoReadySummary> {
   // out of time: the changes stay recorded and waiting, and the next run acts on them
   if (Date.now() > deadline) return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: 'Left for the next run (no time left in this one).' };

@@ -1050,3 +1050,29 @@ CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and 
 * Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
 * Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
   `crocodial_sync.test.ts`.
+
+## Automatic demo booking (migration `20270423000100`)
+
+Decided by the owner on 9 December 2026. Design: `docs/superpowers/specs/2026-12-09-demo-autobook-design.md`.
+
+* **Where:** Crocodial Integration › an account › Demo Ready › **Auto-book**: Off (default), Preview or On; a default product and language
+  for leads that have none; how far ahead to book (2 hours by default); when an unconfirmed booking is released (1 hour before the start).
+  The same people as the Demo Ready setting (the MD, a CEO running all the account's departments). Audited as `CROCODIAL_DEMO_AUTOBOOK_SET`.
+* **What it books:** a lead the Demo Ready run has just handed to a Business Associate, or put on a Business Associate's own board, gets
+  a demo at the **earliest free slot** at least the lead time ahead, through the same booking code as a person (`demo_book`):
+  * with the lead's own Business Associate when they speak the client's language and are free in the search window;
+  * otherwise with the best free Business Associate of the department who has the product and speaks the language.
+  * The lead's product and language are used; otherwise the account's defaults. The time zone is the lead's, else the account's.
+* **Held until confirmed:** the demo blocks the time, but no meeting is made for it, so Google, the Meet link and the client's invitation
+  wait. The Business Associate is told to call the client and press **Confirm**; then the meeting is made and the usual invitation and
+  reminders follow. Not confirmed by the deadline: the demo is cancelled, the lead is Demo required again, and the Business Associate is
+  told to book it by hand. A held demo cannot be handed back; moving it moves the deadline.
+* **Not booked (the reason is shown on the panel, the lead stays Demo required):** no product and no default; nobody who speaks the
+  language is free within the search window; the lead already has a demo; Auto-book switched off before the run.
+* **The sync step** (`demoAutobook` in `server/crocodial/sync.ts`) runs right after the Demo Ready hand-overs. It reads the Google busy
+  times of the possible Business Associates (as the booking dialog does; a failing calendar is left out), then calls `croc_autobook_run`.
+  Both database functions are for the service role only. The run summary has `autobook`.
+* **The demo record:** `ba_demos.hold_expires_at` (held), `auto_booked`, `confirmed_at` / `confirmed_by`. The allocation record says
+  `AUTOMATIC`. Events: `BOOKED`, `CONFIRMED`, `RELEASED`.
+* Tests: `supabase/tests/demo_autobook_test.sql`, the sync step in `crocodial_sync.test.ts`, the routes in `api_integration.test.ts`.
+

@@ -678,6 +678,7 @@ export const routes: RouteDef[] = [
   // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
   { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
   { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready/autobook', handler: crocodial.autobookSet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },
@@ -1217,6 +1218,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/demo-pipeline/demos/:id/end', handler: demoPipe.end },
   { method: 'POST', path: '/demo-pipeline/demos/:id/client-no-show', handler: demoPipe.clientNoShow },
   { method: 'POST', path: '/demo-pipeline/demos/:id/hand-back', handler: demoPipe.handBack, options: S },
+  { method: 'POST', path: '/demo-pipeline/demos/:id/confirm', handler: demoPipe.confirm, options: S },
   { method: 'POST', path: '/demo-pipeline/demos/:id/running-long', handler: demoPipe.overrun, options: S },
   // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
   { method: 'GET', path: '/demo-pipeline/demos/:id/allocation', handler: demoPipe.allocation },

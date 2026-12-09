@@ -248,4 +248,50 @@ function stubDb(begins: Record<string, any> = {}) {
   check(r2.connections[0].health === 'OK' && typeof r2.connections[0].demoReady?.error === 'string', 'a missing Demo Ready function never fails the sync', r2.connections[0]);
 }
 
+// ---------------------------------------------------------------------------- Automatic demo booking after the hand-overs (20270423000100)
+{
+  const { f } = crocodial({});
+  const s = stubDb();
+  const order: string[] = [];
+  const runArgs: any[] = [];
+  const busyAsked: any[] = [];
+  const inner = s.db.rpc;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_reconcile') { order.push(fn); return { data: { processed: 0, enabled: true }, error: null }; }
+    if (fn === 'croc_demo_ready_process') { order.push(fn); return { data: { processed: 1, handedOver: 1, preview: 0, waiting: 0, failed: 0, mode: 'ON' }, error: null }; }
+    if (fn === 'croc_autobook_candidates') { order.push(fn); return { data: { waiting: 2, baIds: ['ba1', 'ba2'], from: '2027-04-23T04:00:00Z', to: '2027-05-07T04:00:00Z' }, error: null }; }
+    if (fn === 'croc_autobook_run') { order.push(fn); runArgs.push(a); return { data: { booked: 1, preview: 0, skipped: 1, failed: 0, mode: 'ON' }, error: null }; }
+    return inner(fn, a);
+  };
+  const busy = async (ids: string[], from: Date, to: Date) => { busyAsked.push({ ids, from: from.toISOString(), to: to.toISOString() }); return { ba1: [{ start: '2027-04-23T05:00:00Z', end: '2027-04-23T06:00:00Z' }] }; };
+  const r = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, busy });
+  check(JSON.stringify(order) === JSON.stringify(['croc_reconcile', 'croc_demo_ready_process', 'croc_autobook_candidates', 'croc_autobook_run']),
+    'automatic booking runs after the hand-overs', order);
+  check(JSON.stringify(busyAsked[0]?.ids) === '["ba1","ba2"]' && busyAsked[0]?.from === '2027-04-23T04:00:00.000Z', 'the Google busy times of the candidates are read for the window', busyAsked[0]);
+  check(runArgs[0]?.p_connection === 'c1' && runArgs[0]?.p_busy?.ba1?.length === 1, 'and handed to the booking, as the booking dialog does', runArgs[0]);
+  check(r.connections[0].autobook?.booked === 1 && r.connections[0].autobook?.skipped === 1 && r.connections[0].autobook?.waiting === 2, 'the run summary says what was booked', r.connections[0].autobook);
+  // nothing waiting: no calendar is read and nothing is booked
+  order.length = 0; busyAsked.length = 0;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_autobook_candidates') { order.push(fn); return { data: { waiting: 0, baIds: [], from: '2027-04-23T04:00:00Z', to: '2027-05-07T04:00:00Z' }, error: null }; }
+    if (fn === 'croc_autobook_run') { order.push(fn); return { data: {}, error: null }; }
+    return inner(fn, a);
+  };
+  await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, busy });
+  check(!order.includes('croc_autobook_run') && busyAsked.length === 0, 'nothing waiting: no calendar is read and nothing is booked', order);
+  // a calendar that fails is left out: the booking still runs (the CRM's own demos and meetings still count)
+  order.length = 0;
+  s.db.rpc = async (fn: string, a: any) => {
+    if (fn === 'croc_autobook_candidates') { order.push(fn); return { data: { waiting: 1, baIds: ['ba1'], from: '2027-04-23T04:00:00Z', to: '2027-05-07T04:00:00Z' }, error: null }; }
+    if (fn === 'croc_autobook_run') { order.push(fn); runArgs.push(a); return { data: { booked: 1, preview: 0, skipped: 0, failed: 0 }, error: null }; }
+    return inner(fn, a);
+  };
+  await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, busy: async () => { throw new Error('Google down'); } });
+  check(order.includes('croc_autobook_run') && JSON.stringify(runArgs[runArgs.length - 1]?.p_busy) === '{}', 'Google failing: booked on the CRM\'s own calendar', runArgs[runArgs.length - 1]);
+  // before the migration is run the functions do not exist: the sync is not affected
+  s.db.rpc = async (fn: string, a: any) => (fn === 'croc_autobook_candidates' ? { data: null, error: { message: 'Could not find the function public.croc_autobook_candidates', code: 'PGRST202' } } : inner(fn, a));
+  const r2 = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0, busy });
+  check(r2.connections[0].health === 'OK' && typeof r2.connections[0].autobook?.error === 'string', 'a missing booking function never fails the sync', r2.connections[0]);
+}
+
 console.log(`=== ${passed} CROCODIAL SYNC CHECKS PASSED ===`);

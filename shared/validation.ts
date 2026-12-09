@@ -3716,6 +3716,19 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
+// ---- Automatic demo booking (20270423000100): the account's managers set it; the database checks them and these values again
+export const crocodialAutobookSchema = z
+  .object({
+    mode: z.enum(['OFF', 'PREVIEW', 'ON']),
+    serviceCode: z.string().trim().min(1).max(80).nullable().optional(),
+    language: z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, 'Choose a language from the list.').nullable().optional(),
+    leadMinutes: z.number().int().min(60, 'Book at least 1 hour ahead.').max(2880, 'Book at most 48 hours ahead.'),
+    confirmMinutes: z.number().int().min(15, 'Give at least 15 minutes.').max(720, 'At most 12 hours before the demo.')
+  })
+  .strict()
+  .refine(b => b.leadMinutes >= b.confirmMinutes + 30, {
+    message: 'Book at least 30 minutes earlier than the confirmation deadline, so the Business Associate has time to call.', path: ['leadMinutes']
+  });
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),

@@ -57,6 +57,12 @@ export class DemoPipelineService {
     await this.deliver().catch(() => undefined);
     return d;
   }
+  /** An automatic booking confirmed by its Business Associate (20270423000100): the meeting is made now; send its invitation at once. */
+  async confirm(id: unknown) {
+    const d = await this.repo.confirm(parse(uuidSchema, id));
+    await this.deliver().catch(() => undefined);
+    return d;
+  }
   async overrun(id: unknown, body: unknown) {
     const r = await this.repo.overrun(parse(uuidSchema, id), parse(demoOverrunSchema, body).answer);
     if (r.nextHandedTo || r.lateNotice) await this.deliver().catch(() => undefined);

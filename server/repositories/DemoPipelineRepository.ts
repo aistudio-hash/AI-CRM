@@ -43,6 +43,7 @@ export class DemoPipelineRepository {
   }
   clientNoShow(id: string) { return this.rpc<DemoDayItem>('demo_client_no_show', { p_id: id }); }
   handBack(id: string, reason: string | null) { return this.rpc<PipelineDemo>('demo_hand_back', { p_id: id, p_reason: reason }); }
+  confirm(id: string) { return this.rpc<PipelineDemo>('ba_demo_confirm', { p_id: id }); }
   overrun(id: string, answer: string) { return this.rpc<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>('demo_overrun_answer', { p_id: id, p_answer: answer }); }
   setCustomerLocale(customer: string, l: { language: string | null; country: string | null; timezone: string | null }) {
     return this.rpc<{ customerId: string }>('customer_locale_set', { p_customer: customer, p_language: l.language, p_country: l.country, p_timezone: l.timezone });

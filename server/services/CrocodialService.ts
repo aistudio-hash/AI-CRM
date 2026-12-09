@@ -4,7 +4,7 @@ import type {
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialAutobookSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -254,6 +254,11 @@ export class CrocodialService {
   demoReadySet(id: string, body: unknown): Promise<CrocodialDemoReady> {
     const b = parse(crocodialDemoReadySchema, body ?? {});
     return this.repo.demoReadySet(parse(uuidSchema, id), b.mode, b.statuses);
+  }
+  /** Automatic demo booking (20270423000100); the database checks the account's managers. */
+  autobookSet(id: string, body: unknown): Promise<CrocodialDemoReady> {
+    const b = parse(crocodialAutobookSchema, body ?? {});
+    return this.repo.autobookSet(parse(uuidSchema, id), b.mode, b.serviceCode ?? null, b.language ?? null, b.leadMinutes, b.confirmMinutes);
   }
   /** "Reconcile now": the Super Admin check is the overview call (as the signed-in user); the batches run with the service key. */
   async reconcileNow(id: string): Promise<CrocodialReconcileRun> {
