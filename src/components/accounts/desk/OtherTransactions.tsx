@@ -1,15 +1,15 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../../feedback/AppFeedback';
-import { FileText, History, Loader2, Pencil, Plus, Upload, X } from 'lucide-react';
-import type { OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../../shared/contracts';
-import { FINANCE_DOCUMENT_MAX_BYTES, FINANCE_DOCUMENT_TYPES, otherTransactionSchema } from '../../../../shared/validation';
+import { FileText, History, Pencil, Plus } from 'lucide-react';
+import type { OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../../shared/contracts';
+import { otherTransactionSchema } from '../../../../shared/validation';
 import { accountsDeskApi } from '../../../lib/api/endpoints';
-import { uploadToTicket } from '../../../lib/uploadToTicket';
 import { userMessage } from '../../../lib/feedback/errors';
 import { Empty, ErrorBanner, FormField, inputClass, Loading, Modal, Pager } from '../../support-member/SupportParts';
 import { fmtDay, money, notifyFinanceChanged, todayIso } from '../finance/FinanceBits';
-import { methodLabel, PAYMENT_METHODS } from './ManualIncome';
-import { newRequestId, primaryBtn, secondaryBtn, useDebounced } from './deskShared';
+import { methodLabel, newRequestId, PAYMENT_METHODS, primaryBtn, secondaryBtn, useDebounced } from './deskShared';
+import { FinanceDocumentField } from './FinanceDocumentField';
+import { stamp, TransactionHistory } from './TransactionHistory';
 
 /**
  * Other (20270422000100): income and expenses that belong to no department, added and edited by the authorised accountant. Each one is a
@@ -18,8 +18,8 @@ import { newRequestId, primaryBtn, secondaryBtn, useDebounced } from './deskShar
  */
 
 const KIND_LABEL: Record<OtherKind, string> = { INCOME: 'Income', EXPENSE: 'Expense' };
-const stamp = (iso: string | null | undefined) =>
-  iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '-';
+/** Received From (income) / Paid To (expense), 20270423000100 */
+const PARTY_LABEL: Record<OtherKind, string> = { INCOME: 'Received from', EXPENSE: 'Paid to' };
 
 /** Opens a short-lived link in a tab opened inside the click (so pop-up blockers allow it). */
 async function openDocument(id: string) {
@@ -102,6 +102,7 @@ export const OtherTransactionForm: React.FC<{ kind: OtherKind; existing?: OtherT
   const [method, setMethod] = useState(existing?.paymentMethod ?? '');
   const [description, setDescription] = useState(existing?.description ?? '');
   const [reference, setReference] = useState(existing?.reference ?? '');
+  const [party, setParty] = useState(existing?.party ?? '');
   const [doc, setDoc] = useState<{ id: string; name: string } | null>(existing?.document ? { id: existing.document.id, name: existing.document.name } : null);
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -109,28 +110,6 @@ export const OtherTransactionForm: React.FC<{ kind: OtherKind; existing?: OtherT
   const [fields, setFields] = useState<Record<string, string>>({});
   // one id per opened form: a double click or a retry adds the entry once
   const requestId = useRef(newRequestId());
-  const pick = useRef<HTMLInputElement>(null);
-
-  const upload = async (file: File | undefined) => {
-    if (!file) return;
-    if (!(FINANCE_DOCUMENT_TYPES as readonly string[]).includes(file.type)) return setFields(f => ({ ...f, document: 'The document must be an image (PNG, JPEG or WebP) or a PDF.' }));
-    if (file.size > FINANCE_DOCUMENT_MAX_BYTES) return setFields(f => ({ ...f, document: 'Files can be at most 5 MB.' }));
-    setFields(f => ({ ...f, document: '' }));
-    setUploading(true);
-    let id: string | null = null;
-    try {
-      const ticket = await accountsDeskApi.beginDocumentUpload({ fileName: file.name, mimeType: file.type, sizeBytes: file.size });
-      id = ticket.attachment.id;
-      await uploadToTicket(ticket, file, file.type);
-      const done = await accountsDeskApi.completeDocumentUpload(id);
-      setDoc({ id: done.id, name: done.name });
-    } catch (e) {
-      setFields(f => ({ ...f, document: userMessage(e) }));
-      if (id) void accountsDeskApi.abortDocumentUpload(id).catch(() => undefined);
-    } finally {
-      setUploading(false);
-    }
-  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,7 +124,8 @@ export const OtherTransactionForm: React.FC<{ kind: OtherKind; existing?: OtherT
       description,
       reference,
       documentId: doc?.id ?? null,
-      requestId: requestId.current
+      requestId: requestId.current,
+      party
     });
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -212,37 +192,13 @@ export const OtherTransactionForm: React.FC<{ kind: OtherKind; existing?: OtherT
             <input id="ot-ref" className={inputClass} maxLength={120} value={reference} onChange={e => setReference(e.target.value)} />
           </FormField>
         </div>
+        <FormField label={`${PARTY_LABEL[kind]} (optional)`} htmlFor="ot-party" error={fields.party} hint={kind === 'INCOME' ? 'Who paid this income.' : 'Who was paid.'}>
+          <input id="ot-party" className={inputClass} maxLength={200} value={party} onChange={e => setParty(e.target.value)} autoComplete="off" data-testid="other-party" />
+        </FormField>
         <FormField label="Description (optional)" htmlFor="ot-desc" error={fields.description}>
           <textarea id="ot-desc" rows={2} maxLength={500} className={inputClass} value={description} onChange={e => setDescription(e.target.value)} />
         </FormField>
-        <FormField label="Supporting document (optional)" htmlFor="ot-doc" error={fields.document || null} hint="An image (PNG, JPEG, WebP) or a PDF, up to 5 MB.">
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              ref={pick}
-              id="ot-doc"
-              type="file"
-              accept={FINANCE_DOCUMENT_TYPES.join(',')}
-              hidden
-              data-testid="other-doc-file"
-              onChange={e => {
-                void upload(e.target.files?.[0]);
-                e.target.value = '';
-              }}
-            />
-            <button type="button" className={secondaryBtn} onClick={() => pick.current?.click()} disabled={uploading || busy}>
-              {uploading ? <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" /> : <Upload className="w-3.5 h-3.5" aria-hidden="true" />}
-              {uploading ? 'Uploading...' : doc ? 'Replace document' : 'Upload document'}
-            </button>
-            {doc && (
-              <span className="inline-flex items-center gap-1 text-xs text-slate-700 bg-slate-100 rounded-lg px-2 py-1" data-testid="other-doc-name">
-                <FileText className="w-3.5 h-3.5" aria-hidden="true" /> {doc.name}
-                <button type="button" onClick={() => setDoc(null)} aria-label="Remove the document" className="text-slate-400 hover:text-slate-700">
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </span>
-            )}
-          </div>
-        </FormField>
+        <FinanceDocumentField id="ot-doc" value={doc} onChange={setDoc} onBusy={setUploading} disabled={busy} testIdPrefix="other" />
         {error && <ErrorBanner message={error} />}
         <div className="flex justify-end gap-2">
           <button type="button" className={secondaryBtn} onClick={onClose} disabled={busy}>
@@ -254,62 +210,6 @@ export const OtherTransactionForm: React.FC<{ kind: OtherKind; existing?: OtherT
         </div>
       </form>
     </Modal>
-  );
-};
-
-const FIELD_LABEL: Record<string, string> = {
-  title: 'Title',
-  category: 'Category',
-  amount: 'Amount',
-  date: 'Date',
-  paymentMethod: 'Payment mode',
-  description: 'Description',
-  reference: 'Reference',
-  document: 'Document'
-};
-const show = (k: string, v: unknown) =>
-  v == null || v === '' ? '-' : k === 'amount' ? money(Number(v)) : k === 'paymentMethod' ? methodLabel(String(v)) : k === 'document' ? (v as { name?: string }).name ?? '-' : String(v);
-const ACTION_LABEL: Record<string, string> = {
-  OTHER_INCOME_EDITED: 'Edited',
-  OTHER_EXPENSE_EDITED: 'Edited',
-  MANUAL_INCOME_ADDED: 'Added',
-  MANUAL_INCOME_VOIDED: 'Removed',
-  EXPENSE_ADDED: 'Added',
-  EXPENSE_EDITED: 'Edited',
-  EXPENSE_OTHER_SET: 'Booked to Other',
-  EXPENSE_DELETED: 'Deleted'
-};
-
-/** The audit history of one transaction: who changed what, with the values before and after. */
-const OtherHistoryList: React.FC<{ tx: OtherTransaction }> = ({ tx }) => {
-  const [rows, setRows] = useState<OtherHistoryEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => {
-    accountsDeskApi.otherHistory(tx.kind, tx.id).then(setRows, e => setError(userMessage(e)));
-  }, [tx.kind, tx.id, tx.editCount]);
-  if (error) return <ErrorBanner message={error} />;
-  if (!rows) return <Loading label="Loading history..." />;
-  if (rows.length === 0) return <p className="text-xs text-slate-500">No changes recorded.</p>;
-  return (
-    <ol className="space-y-2" data-testid="other-history">
-      {rows.map((h, i) => {
-        const changed = h.before && h.after ? Object.keys(FIELD_LABEL).filter(k => JSON.stringify(h.before?.[k] ?? null) !== JSON.stringify(h.after?.[k] ?? null)) : [];
-        return (
-          <li key={i} className="text-xs text-slate-700 border-l-2 border-violet-200 pl-2">
-            <span className="font-semibold">{ACTION_LABEL[h.action] ?? h.action.replace(/_/g, ' ').toLowerCase()}</span> by {h.by ?? 'someone'} on {stamp(h.at)}
-            {changed.length > 0 && (
-              <ul className="mt-0.5 text-slate-500">
-                {changed.map(k => (
-                  <li key={k}>
-                    {FIELD_LABEL[k]}: {show(k, h.before?.[k])} → <span className="text-slate-800">{show(k, h.after?.[k])}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ol>
   );
 };
 
@@ -425,6 +325,7 @@ export const OtherTransactionsModal: React.FC<{ onClose: () => void }> = ({ onCl
                         <p className="text-[11px] text-slate-500">
                           {fmtDay(x.date)} · {x.category ?? '-'} · {x.paymentMethod ? methodLabel(x.paymentMethod) : 'Mode not recorded'}
                           {x.reference ? ` · Ref ${x.reference}` : ''}
+                          {x.party ? ` · ${PARTY_LABEL[x.kind]} ${x.party}` : ''}
                           {x.kind === 'EXPENSE' && x.status && x.status !== 'PAID' ? ` · ${x.status.toLowerCase()}` : ''}
                         </p>
                         {x.description && <p className="text-xs text-slate-600 break-words">{x.description}</p>}
@@ -460,7 +361,7 @@ export const OtherTransactionsModal: React.FC<{ onClose: () => void }> = ({ onCl
                         </div>
                       </div>
                     </div>
-                    {historyOf === x.id && <OtherHistoryList tx={x} />}
+                    {historyOf === x.id && <TransactionHistory kind={x.kind} id={x.id} version={x.editCount} />}
                   </li>
                 ))}
               </ul>

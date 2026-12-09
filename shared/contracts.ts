@@ -8776,6 +8776,15 @@ export interface ManualIncomeEntry {
   division?: 'SALES' | 'SUPPORT' | null;
   clientName?: string | null;
   paymentMethod?: string | null;
+  /** (20270423000100) title, category, the existing CRM customer, the supporting document and the edit stamp */
+  title?: string | null;
+  category?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  document?: { id: string; name: string; mime: string } | null;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+  editCount?: number;
   createdBy: string | null;
   createdAt: string;
   replayed?: boolean;
@@ -8995,6 +9004,8 @@ export interface OtherTransaction {
   reference: string | null;
   /** expenses only: PAID / PENDING */
   status?: string | null;
+  /** (20270423000100) Received From (income) / Paid To (expense) */
+  party?: string | null;
   document: { id: string; name: string; mime: string } | null;
   createdBy: string | null;
   createdAt: string;

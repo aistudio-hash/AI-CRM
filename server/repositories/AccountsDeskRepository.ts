@@ -19,7 +19,7 @@ import type {
   OtherTransaction,
   OtherTransactionsPage
 } from '../../shared/contracts.js';
-import type { CustomerLedgerQuery, DeskExpenseBody, GstPaymentInput, GstRegisterQuery, ManualIncomeInput, OtherTransactionInput } from '../../shared/validation.js';
+import type { CustomerLedgerQuery, DeskExpenseBody, GstPaymentInput, GstRegisterQuery, ManualIncomeEditInput, ManualIncomeInput, OtherTransactionInput } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { MANUAL_INCOME_OTHER } from '../../shared/validation.js';
 import { randomUUID } from 'node:crypto';
@@ -63,9 +63,43 @@ export class AccountsDeskRepository {
     ) as ManualIncomePage;
   }
 
+  /**
+   * Add (id null) or edit one manual income entry with its title, category, customer and document (20270423000100). Before that migration
+   * runs, an addition is saved the round-2 way (title and category kept in the description) and an edit says the update is needed.
+   */
+  async saveManualIncome(id: string | null, e: ManualIncomeEditInput): Promise<ManualIncomeEntry> {
+    const other = e.department === MANUAL_INCOME_OTHER;
+    const r = await this.db.rpc('accounts_manual_income_save', {
+      p_id: id,
+      p_request: e.requestId,
+      p_department: other ? null : e.department,
+      p_other_name: other ? e.otherName ?? null : null,
+      p_division: other ? null : e.division ?? null,
+      p_title: e.title,
+      p_customer: e.customerId ?? null,
+      p_client_name: e.clientName ?? null,
+      p_date: e.date,
+      p_amount: e.amount,
+      p_category: e.category,
+      p_method: e.paymentMethod,
+      p_description: e.description ?? null,
+      p_reference: e.reference ?? null,
+      p_document: e.documentId ?? null
+    });
+    if (missingFunction(r.error)) {
+      if (id || !e.clientName) {
+        throw new AppError('CONFLICT', 'Editing income and choosing a CRM customer need the latest database update (20270423000100). Ask the administrator to run it.');
+      }
+      const description = [`${e.title} (${e.category})`, e.description].filter(Boolean).join(' · ').slice(0, 500);
+      return this.addManualIncome({ ...e, clientName: e.clientName, description, title: undefined, category: undefined, customerId: undefined, documentId: undefined });
+    }
+    return unwrap(r) as ManualIncomeEntry;
+  }
+
   /** Client, payment method and side need 20270421000100 (accounts_manual_income_record); before it the database says it needs the update. */
   async addManualIncome(e: ManualIncomeInput): Promise<ManualIncomeEntry> {
     const other = e.department === MANUAL_INCOME_OTHER;
+    if (!e.clientName) throw new AppError('VALIDATION_ERROR', 'Choose the customer or type the payer name.');
     const r = await this.db.rpc('accounts_manual_income_record', {
       p_request: e.requestId,
       p_department: other ? null : e.department,
@@ -224,7 +258,7 @@ export class AccountsDeskRepository {
   }
 
   async otherSave(id: string | null, t: OtherTransactionInput): Promise<OtherTransaction> {
-    const r = await this.db.rpc('accounts_other_save', {
+    const args = {
       p_kind: t.kind,
       p_id: id,
       p_request: t.requestId,
@@ -236,7 +270,14 @@ export class AccountsDeskRepository {
       p_description: t.description ?? null,
       p_reference: t.reference ?? null,
       p_document: t.documentId ?? null
-    });
+    };
+    // Received From / Paid To (20270423000100): the 12-argument function; without the party (older screens) or before that migration, the
+    // 11-argument one (the stored party is kept)
+    if (t.party !== undefined) {
+      const withParty = await this.db.rpc('accounts_other_save', { ...args, p_party: t.party ?? null });
+      if (!missingFunction(withParty.error)) return unwrap(withParty) as OtherTransaction;
+    }
+    const r = await this.db.rpc('accounts_other_save', args);
     this.needsUpdate(r.error);
     return unwrap(r) as OtherTransaction;
   }

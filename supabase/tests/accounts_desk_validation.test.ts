@@ -1,7 +1,7 @@
 // The Accounts desk forms (20270323000100) as the form and the API check them before the database checks them again: manual income (a
 // department or Other with a name, an amount above zero, a date today or earlier, a source), a GST payment, and the Sales / Support side.
 import { customerLedgerQuerySchema, deskExpenseBodySchema, deskExpensesQuerySchema, financeDocumentUploadSchema, gstInvoicesQuerySchema, gstPaymentSchema, gstRegisterQuerySchema, manualIncomeSchema, MANUAL_INCOME_OTHER,
-  otherTransactionSchema, otherTransactionsQuerySchema } from '../../shared/validation.js';
+  otherTransactionSchema, otherTransactionsQuerySchema, INCOME_CATEGORIES, manualIncomeEditSchema } from '../../shared/validation.js';
 
 let passed = 0;
 const check = (cond: boolean, name: string, extra?: unknown) => {
@@ -74,5 +74,27 @@ check(!gr({ division: 'BOTH' }).success && !gr({ status: 'PENDING' }).success &&
 const cl = (o: Record<string, unknown>) => customerLedgerQuerySchema.safeParse(o);
 check(cl({}).success && cl({ status: 'NO_INVOICE', division: 'SALES', departmentId: D, search: 'asha', from: '2026-01-01' }).success, 'Customers: search, department, Sales / Support, status, dates');
 check(!cl({ status: 'OVERDUE' }).success && !cl({ departmentId: 'Wabastore' }).success && !cl({ from: '2026-02-01', to: '2026-01-01' }).success, 'Customers refuses an unknown status, a department name and a backwards range');
+
+// ---- (20270423000100) the Add / Edit Income form: title, category, an existing customer or a typed payer, a document; Other's party
+const C = '00000000-0000-4000-8000-0000000000c1';
+const me = (o: Record<string, unknown> = {}) =>
+  manualIncomeEditSchema.safeParse({ department: D, division: 'SALES', title: 'Website setup fee', clientName: 'Asha Traders', amount: 2500, category: 'Service fee', date: today, paymentMethod: 'UPI', requestId: R, ...o });
+check(me().success, 'the Add Income form: department, side, title, payer, amount, category, date and mode');
+check(!me({ title: '' }).success && path(me({ title: 'x' })).includes('title'), 'the income title is required');
+check(!me({ category: '' }).success && path(me({ category: undefined })).includes('category'), 'the income category is required');
+check(me({ clientName: undefined, customerId: C }).success, 'an existing customer instead of a typed payer');
+check(!me({ clientName: undefined, customerId: null }).success && path(me({ clientName: undefined })).includes('clientName'), 'a customer or a payer name is needed');
+check(!me({ customerId: 'Asha' }).success, 'a customer is chosen by its id, never typed');
+check(me({ documentId: C }).success && !me({ documentId: 'file.pdf' }).success, 'a document is an uploaded file id');
+check(!me({ paymentMethod: 'BITCOIN' }).success && !me({ amount: 0 }).success && !me({ date: '2999-01-01' }).success, 'the mode, amount and date rules are the same as before');
+check(!me({ department: MANUAL_INCOME_OTHER, division: null }).success && me({ department: MANUAL_INCOME_OTHER, division: null, otherName: 'Consulting' }).success, 'Other needs its name');
+check(INCOME_CATEGORIES.length >= 5 && INCOME_CATEGORIES.every(c => c.length >= 2 && c.length <= 80), 'the income categories fit the database limits');
+check(mi({ clientName: undefined, customerId: C }).success && !mi({ clientName: undefined }).success, 'the API body (older screens) also takes a customer instead of a payer');
+check(mi({ title: 'Setup', category: 'Service fee', documentId: C }).success && !mi({ title: 'x' }).success, 'and the new fields, checked the same way');
+const ox = (o: Record<string, unknown> = {}) =>
+  otherTransactionSchema.safeParse({ kind: 'EXPENSE', title: 'Printer ink', date: today, amount: 300, category: 'Stationery', paymentMethod: 'CASH', requestId: R, ...o });
+check(ox({ party: 'Ink World' }).data?.party === 'Ink World' && ox({ party: '' }).data?.party === null && ox().data?.party === undefined,
+  'Other: Paid To / Received From is kept, cleared with an empty value, and left out by older screens');
+check(!ox({ party: 'x'.repeat(201) }).success, 'Paid To / Received From is at most 200 characters');
 
 console.log(`ACCOUNTS DESK VALIDATION: ${passed} checks passed`);

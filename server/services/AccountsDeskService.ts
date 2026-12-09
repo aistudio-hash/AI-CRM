@@ -33,6 +33,7 @@ import {
   gstRegisterQuerySchema,
   gstListQuerySchema,
   gstPaymentSchema,
+  manualIncomeEditSchema,
   manualIncomeQuerySchema,
   manualIncomeSchema,
   otherKindSchema,
@@ -84,8 +85,16 @@ export class AccountsDeskService {
     return this.repo.manualIncome(parse(manualIncomeQuerySchema, query ?? {}));
   }
 
+  /** The Add Income form (20270423000100) sends a title and a category: it is checked as a whole entry; older screens as before. */
   addManualIncome(body: unknown): Promise<ManualIncomeEntry> {
+    const b = (body ?? {}) as Record<string, unknown>;
+    if (b.title !== undefined || b.category !== undefined) return this.repo.saveManualIncome(null, parse(manualIncomeEditSchema, body));
     return this.repo.addManualIncome(parse(manualIncomeSchema, body));
+  }
+
+  /** Edit a manual income entry (any field, the amount included); the database locks it, checks it again and audits before / after. */
+  editManualIncome(id: string, body: unknown): Promise<ManualIncomeEntry> {
+    return this.repo.saveManualIncome(parse(uuidSchema, id), parse(manualIncomeEditSchema, body));
   }
 
   async voidManualIncome(id: string, body: unknown): Promise<void> {

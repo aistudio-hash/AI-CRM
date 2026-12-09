@@ -870,6 +870,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/accounts/desk/manual-income', handler: desk.manualIncome },
   { method: 'POST', path: '/accounts/desk/manual-income', handler: desk.addManualIncome, options: S },
   { method: 'POST', path: '/accounts/desk/manual-income/:id/void', handler: desk.voidManualIncome, options: S },
+  { method: 'PATCH', path: '/accounts/desk/manual-income/:id', handler: desk.editManualIncome, options: S },
   { method: 'GET', path: '/accounts/desk/finance-email', handler: desk.financeEmail },
   { method: 'GET', path: '/accounts/desk/expense-categories', handler: desk.expenseCategories },
   { method: 'GET', path: '/accounts/desk/expenses', handler: desk.expenses },

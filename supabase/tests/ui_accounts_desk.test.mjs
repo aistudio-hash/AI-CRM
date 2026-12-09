@@ -7,6 +7,8 @@
 // Customers as its own ledger (columns, colours, filters, a clickable name, receipts, adjustments, downloads); the GST register (the five cards,
 // the columns, Sales / Support, Month, Financial Year and custom range, Excel and PDF of the filtered records); both pages before that
 // migration is run (the round-2 lists, said so).
+// 20270423000100: the Add Income form's title, income category, existing-customer picker and document; Edit on a manual entry (sent to that
+// entry, the list and its history updated); Received From / Paid To on Other.
 // Real React components + the app's real stylesheet (npm run build first); the API is an in-page stand-in that follows the real contract.
 // Skipped, loudly, when Playwright, Chromium or dist/ are missing.
 import { execFileSync } from 'node:child_process';
@@ -86,11 +88,33 @@ const apiScript = () => {
     if (p === '/accounts/finance/departments') return json(finDepts);
     if (p === '/accounts/finance/income') return json({ items: [], total: 0, sum: 0, page: 1, pageSize: 15 });
     if (p === '/accounts/desk/manual-income' && method === 'GET') return json({ items: manual, total: manual.length, sum: manual.reduce((a, m) => a + m.amount, 0), page: 1, pageSize: 10 });
+    // the Add / Edit Income form (20270423000100): title, category, an existing customer or a typed payer, a document
+    const manualEntry = (id, b, prev = {}) => {
+      const other = b.department === 'OTHER';
+      const cust = b.customerId ? ledger.find(c => b.customerId.endsWith(c.customerId)) : null;
+      return { ...prev, id, departmentId: other ? null : b.department, department: other ? 'Other' : b.department === T ? 'Wabatalk' : 'Wabastore', otherName: other ? b.otherName : null, isOther: other,
+        division: b.division ?? null, clientName: cust ? cust.name : b.clientName, customerId: b.customerId ?? null, customerName: cust ? cust.name : null, title: b.title ?? null, category: b.category ?? null,
+        paymentMethod: b.paymentMethod, date: b.date, amount: b.amount, source: cust ? cust.name : b.clientName, description: b.description ?? null, reference: b.reference ?? null, document: null,
+        status: 'ACTIVE', voidReason: null, createdBy: 'Accountant', createdAt: prev.createdAt || new Date().toISOString(), editCount: prev.editCount ?? 0, replayed: false };
+    };
     if (p === '/accounts/desk/manual-income' && method === 'POST') {
-      const other = body.department === 'OTHER';
-      const e = { id: `m${manual.length + 1}`, departmentId: other ? null : body.department, department: other ? 'Other' : 'Wabastore', otherName: other ? body.otherName : null, isOther: other, division: body.division ?? null, clientName: body.clientName, paymentMethod: body.paymentMethod, date: body.date, amount: body.amount, source: body.clientName, description: body.description, reference: body.reference, status: 'ACTIVE', voidReason: null, createdBy: 'Accountant', createdAt: new Date().toISOString(), replayed: false };
+      const e = manualEntry(`m${manual.length + 1}`, body);
       manual.unshift(e);
+      otherHistory[e.id] = [{ action: 'MANUAL_INCOME_ADDED', at: e.createdAt, by: 'Accountant', before: null, after: null }];
       return json(e, 201);
+    }
+    {
+      const m = /^\/accounts\/desk\/manual-income\/([^/]+)$/.exec(p);
+      if (m && method === 'PATCH') {
+        const i = manual.findIndex(x => x.id === m[1]);
+        const before = manual[i];
+        const after = manualEntry(before.id, body, { createdAt: before.createdAt, editCount: before.editCount + 1 });
+        after.updatedBy = 'Second Accountant';
+        manual[i] = after;
+        const pick = x => ({ title: x.title, amount: x.amount, category: x.category, division: x.division, paymentMethod: x.paymentMethod });
+        otherHistory[before.id].unshift({ action: 'MANUAL_INCOME_EDITED', at: new Date().toISOString(), by: 'Second Accountant', before: pick(before), after: pick(after) });
+        return json(after);
+      }
     }
     if (p === '/accounts/desk/department-income') {
       const m = manual.filter(x => !x.isOther).reduce((a, x) => a + x.amount, 0), o = manual.filter(x => x.isOther).reduce((a, x) => a + x.amount, 0);
@@ -135,6 +159,8 @@ const apiScript = () => {
       window.__ledgerQueries.push(q);
       const items = ledger.filter(c => (!q.search || c.name.toLowerCase().includes(q.search.toLowerCase())) && (!q.departmentId || c.departmentId === q.departmentId) && (!q.status || c.status === q.status)
         && (!q.division || c.businessType === 'BOTH' || c.businessType === q.division) && (!q.from || (c.lastActivityAt && c.lastActivityAt.slice(0, 10) >= q.from)));
+      // the Add Income customer picker (8 at a time): real customer ids are UUIDs
+      if (q.pageSize === '8') return json({ items: items.map(c => ({ ...c, customerId: `00000000-0000-4000-8000-0000000000${c.customerId}` })), total: items.length, summary: {}, page: 1, pageSize: 8 });
       const sum = k => items.reduce((a, c) => a + c[k], 0);
       return json({ items, total: items.length, summary: { customers: items.length, invoiced: sum('invoiced'), paid: sum('paid'), outstanding: sum('outstanding') }, page: 1, pageSize: 20 });
     }
@@ -226,39 +252,86 @@ try {
 
     const page = await open('mountIncome', '[data-testid="add-income-manually"]');
     await page.waitForSelector('text=No income has been entered manually yet.');
-    check(true, 'the authorised accountant sees Add Income Manually and an empty manual list');
+    check(true, 'the Accounts staff member sees Add Income and an empty manual list');
     await page.click('[data-testid="add-income-manually"]');
     await page.waitForSelector('[data-testid="manual-income-form"]');
+    const save = () => page.click('[data-testid="manual-income-form"] button[type="submit"]');
+    check((await page.textContent('[data-testid="manual-income-form"] button[type="submit"]')).trim() === 'Save' && (await page.locator('[data-testid="manual-income-form"] button:has-text("Cancel")').count()) === 1,
+      'the form has Save and Cancel');
     await page.fill('#mi-amount', '1500');
     await page.fill('#mi-client', 'Rao Traders');
-    await page.click('button:has-text("Save income")');
+    await save();
     await page.waitForSelector('text=Choose the department.');
+    const missing = await page.textContent('[data-testid="manual-income-form"]');
+    check(missing.includes('Enter the income title.') && missing.includes('Choose the income category.'), 'the income title and category are required', missing);
     check((await bodies(page)).length === 0, 'without a department nothing is sent and the field says so');
     const options = await page.locator('#mi-dept option').allTextContents();
     check(options[options.length - 1] === 'Other' && options.includes('Wabastore'), 'the department list ends with Other', options);
     await page.selectOption('#mi-dept', 'OTHER');
-    await page.click('button:has-text("Save income")');
-    await page.waitForSelector('text=Type the department or income category name.');
+    await page.fill('#mi-title', 'Consulting fee');
+    const cats = await page.locator('#mi-category option').allTextContents();
+    check(cats.includes('Service fee') && cats.includes('Interest') && cats.includes('Miscellaneous'), 'the income category is a list', cats);
+    await page.selectOption('#mi-category', 'Consulting');
+    await save();
+    await page.waitForSelector('text=Type the Other income category name.');
     await page.fill('#mi-other', 'Consulting');
     await page.fill('#mi-amount', '-5');
-    await page.click('button:has-text("Save income")');
+    await save();
     await page.waitForSelector('text=Please fix the highlighted fields.');
     check((await bodies(page)).length === 0, 'a negative amount is refused before sending');
     await page.fill('#mi-amount', '750.50');
     await page.fill('#mi-ref', 'UTR-55');
-    await page.click('button:has-text("Save income")');
-    await page.waitForSelector('text=Choose the payment method.');
+    await save();
+    await page.waitForSelector('text=Choose the payment mode.');
     check((await bodies(page)).length === 0, 'the payment method is required');
     check((await page.locator('#mi-side').count()) === 0, 'Other has no Sales or Support choice');
     await page.selectOption('#mi-method', 'BANK_TRANSFER');
-    await page.click('button:has-text("Save income")');
+    await save();
     await page.waitForSelector('[data-testid="manual-income-row"]');
     const sent = (await bodies(page)).find(b => b.path === '/accounts/desk/manual-income');
     check(sent && sent.body.department === 'OTHER' && sent.body.otherName === 'Consulting' && sent.body.amount === 750.5 && sent.body.reference === 'UTR-55' && sent.body.clientName === 'Rao Traders'
-      && sent.body.paymentMethod === 'BANK_TRANSFER' && !sent.body.division && /^[0-9a-f-]{36}$/.test(sent.body.requestId), 'Other income is sent with its name, client, method, amount, reference and a request id', sent);
+      && sent.body.paymentMethod === 'BANK_TRANSFER' && !sent.body.division && /^[0-9a-f-]{36}$/.test(sent.body.requestId) && sent.body.title === 'Consulting fee' && sent.body.category === 'Consulting'
+      && sent.body.customerId === null && sent.body.documentId === null,
+      'Other income is sent with its name, title, category, payer, mode, amount, reference and a request id', sent);
     await page.waitForSelector('text=added to Other');
     check(true, 'a confirmation names the amount and where it was added');
     check((await page.textContent('[data-testid="manual-income-sum"]')).includes('750.50'), 'and appears in the manual income list with its total');
+    check((await page.textContent('[data-testid="manual-income-row"]')).includes('Consulting fee'), 'the list shows the income title');
+
+    // Edit: the saved values, sent to that entry, the list and the history follow
+    await page.click('[data-testid="manual-income-edit"]');
+    await page.waitForSelector('[data-testid="manual-income-form"]');
+    check((await page.inputValue('#mi-title')) === 'Consulting fee' && (await page.inputValue('#mi-amount')) === '750.5' && (await page.inputValue('#mi-category')) === 'Consulting'
+      && (await page.inputValue('#mi-dept')) === 'OTHER' && (await page.inputValue('#mi-client')) === 'Rao Traders', 'Edit opens the saved values');
+    await page.fill('#mi-amount', '800');
+    await save();
+    await page.waitForSelector('[data-testid="manual-income-form"]', { state: 'detached' });
+    const edit = window_last(await bodies(page));
+    check(edit.method === 'PATCH' && edit.path === '/accounts/desk/manual-income/m1' && edit.body.amount === 800 && edit.body.title === 'Consulting fee', 'the edit is sent to that entry', edit);
+    await page.waitForFunction(() => document.querySelector('[data-testid="manual-income-sum"]')?.textContent?.includes('800'));
+    check((await page.textContent('[data-testid="manual-income-row"]')).includes('Edited 1 time'), 'the row says it was edited and by whom');
+    await page.click('[data-testid="manual-income-history-toggle"]');
+    await page.waitForSelector('[data-testid="manual-income-history"]');
+    const hist = await page.textContent('[data-testid="manual-income-history"]');
+    check(hist.includes('Edited') && hist.includes('Second Accountant') && hist.includes('750.50') && hist.includes('800') && hist.includes('Added'), 'the history: who, and the amount before and after', hist);
+
+    // an existing CRM customer instead of a typed payer
+    await page.click('[data-testid="add-income-manually"]');
+    await page.waitForSelector('[data-testid="manual-income-form"]');
+    await page.fill('[data-testid="mi-customer-search"]', 'Asha');
+    await page.waitForSelector('[data-testid="mi-customer-option"]');
+    await page.click('[data-testid="mi-customer-option"]');
+    await page.waitForSelector('[data-testid="mi-customer-chosen"]');
+    check((await page.locator('#mi-client').count()) === 0, 'once a customer is chosen, no payer name is asked');
+    await page.selectOption('#mi-dept', '00000000-0000-4000-8000-000000000002');
+    await page.fill('#mi-title', 'Annual support');
+    await page.selectOption('#mi-category', 'Subscription');
+    await page.fill('#mi-amount', '2000');
+    await page.selectOption('#mi-method', 'UPI');
+    await save();
+    await page.waitForSelector('[data-testid="manual-income-form"]', { state: 'detached' });
+    const withCustomer = window_last(await bodies(page));
+    check(withCustomer.body.customerId === '00000000-0000-4000-8000-0000000000c1' && withCustomer.body.clientName === undefined && withCustomer.body.division === 'SUPPORT', 'the chosen customer is sent by its id (no customer is created)', withCustomer);
     await page.close();
   }
 
@@ -274,12 +347,14 @@ try {
     check((await page.inputValue('#mi-dept')) === '00000000-0000-4000-8000-000000000001', 'adding from a department row pre-selects that department');
     await page.fill('#mi-amount', '1000');
     await page.fill('#mi-client', 'Bina Shah');
+    await page.fill('#mi-title', 'Setup fee');
+    await page.selectOption('#mi-category', 'Service fee');
     await page.selectOption('#mi-method', 'CASH');
-    await page.click('button:has-text("Save income")');
+    await page.click('[data-testid="manual-income-form"] button[type="submit"]');
     await page.waitForSelector('text=Choose Sales or Support.');
     check(!(await bodies(page)).some(b => b.path === '/accounts/desk/manual-income'), 'a department with Sales and Support needs the side');
     await page.selectOption('#mi-side', 'SUPPORT');
-    await page.click('button:has-text("Save income")');
+    await page.click('[data-testid="manual-income-form"] button[type="submit"]');
     await page.waitForFunction(() => document.querySelector('[data-testid="desk-income-total"]')?.textContent?.includes('6,000'));
     const sentDept = (await bodies(page)).find(b => b.path === '/accounts/desk/manual-income');
     check(sentDept.body.division === 'SUPPORT' && sentDept.body.department === '00000000-0000-4000-8000-000000000001', 'the side is sent with the department', sentDept);
@@ -287,22 +362,24 @@ try {
     await page.close();
   }
 
-  // ---- Department cards: Manually Add Income on each card, Other without the business detail -------------------------------------------------
+  // ---- Department cards: + Add Income on each card, Other without the business detail -------------------------------------------------
   {
     const page = await open('mountDeptCards', '[data-testid="department-box-other"]');
     check((await page.locator('[data-testid="dept-add-income"]').count()) === 2 && (await page.locator('[data-testid="department-box-other"] [data-testid="other-add"]').count()) === 1
       && (await page.locator('[data-testid="department-box-other"] [data-testid="other-view-details"]').count()) === 1,
-      'every department card has Manually Add Income; Other has its "+" and View Details');
+      'every department card has + Add Income; Other has its "+" and View Details');
+    check((await page.locator('[data-testid="department-box"]').first().textContent()).includes('View Details') && (await page.locator('[data-testid="dept-add-income"]').first().textContent()).trim() === 'Add Income',
+      'the cards say View Details and + Add Income');
     check((await page.textContent('[data-testid="department-box-other"]')).includes('500'), 'the Other card shows its expenses');
     check((await page.locator('[data-testid="department-box-other"] button[aria-label^="Open"]').count()) === 0, 'Other opens no Sales / Support business detail');
-    await page.click('button[aria-label="Manually add income to Wabatalk"]');
+    await page.click('button[aria-label="Add income to Wabatalk"]');
     await page.waitForSelector('[data-testid="manual-income-form"]');
     await page.waitForFunction(() => document.querySelector('#mi-side')?.value === 'SUPPORT');
     check((await page.inputValue('#mi-dept')) === '00000000-0000-4000-8000-000000000002', 'the card pre-selects its department, and a one-side department its side');
     await page.close();
     const plain = await open('mountDeptCardsPlain', '[data-testid="department-box"]');
     await plain.waitForTimeout(300);
-    check((await plain.locator('[data-testid="dept-add-income"]').count()) === 0, 'other accountants get no Manually Add Income on the cards');
+    check((await plain.locator('[data-testid="dept-add-income"]').count()) === 0, 'without the desk (the Accounts head, other departments) the cards have no Add Income');
     await plain.close();
   }
 
@@ -327,15 +404,19 @@ try {
     await page.fill('#ot-category', 'Rent');
     await page.selectOption('#ot-method', 'BANK_TRANSFER');
     await page.fill('#ot-ref', 'NEFT-12');
+    check((await page.textContent('label[for="ot-party"]')).includes('Paid to'), 'an expense asks who was paid');
+    await page.fill('#ot-party', 'Sharma Estates');
     await page.click('[data-testid="other-form"] button[type="submit"]');
     await page.waitForSelector('[data-testid="other-form"]', { state: 'detached' });
     const add = window_last(await bodies(page));
     check(add.method === 'POST' && add.path === '/accounts/desk/other-transactions' && add.body.kind === 'EXPENSE' && add.body.title === 'Office rent December' && add.body.amount === 15000
-      && add.body.category === 'Rent' && add.body.paymentMethod === 'BANK_TRANSFER' && add.body.reference === 'NEFT-12' && /^[0-9a-f-]{36}$/.test(add.body.requestId) && add.body.documentId === null,
+      && add.body.category === 'Rent' && add.body.paymentMethod === 'BANK_TRANSFER' && add.body.reference === 'NEFT-12' && /^[0-9a-f-]{36}$/.test(add.body.requestId) && add.body.documentId === null
+      && add.body.party === 'Sharma Estates',
       'the expense is sent with every field and one request id', add);
     await page.click('[data-testid="other-view-details"]');
     await page.waitForSelector('[data-testid="other-row"]');
     check((await page.locator('[data-testid="other-row"]').count()) === 3, 'View Details lists every Other transaction (the new one included)');
+    check((await page.locator('[data-testid="other-row"]').first().textContent()).includes('Paid to Sharma Estates'), 'and shows who was paid');
     const totals = await page.textContent('[data-testid="other-totals"]');
     check(totals.includes('1,200') && totals.includes('15,500') && totals.includes('14,300'), 'the totals: income, expenses and net', totals);
     await page.selectOption('[data-testid="other-kind-filter"]', 'INCOME');
@@ -344,6 +425,7 @@ try {
     await page.click('[data-testid="other-edit"]');
     await page.waitForSelector('[data-testid="other-form"]');
     check((await page.inputValue('#ot-title')) === 'Bank interest' && (await page.inputValue('#ot-amount')) === '1200' && (await page.isDisabled('#ot-kind')), 'Edit opens the saved values; the type cannot change');
+    check((await page.textContent('label[for="ot-party"]')).includes('Received from'), 'income asks who paid it');
     await page.fill('#ot-amount', '1250');
     await page.click('[data-testid="other-form"] button[type="submit"]');
     await page.waitForSelector('[data-testid="other-details"]');
@@ -541,11 +623,12 @@ try {
     const page = await open('mountCustomers', '[data-testid="ledger-row"]');
     check((await page.locator('[data-testid="ledger-row"]').count()) === 4, 'every customer is listed, one row each');
     const head = await page.locator('table[aria-label="Customers"] thead th').allTextContents();
-    check(['Customer name', 'Company', 'Department', 'Business type', 'Total invoice amount', 'Amount paid', 'Outstanding', 'Payment status'].every(h => head.includes(h)), 'every column asked for', head);
+    check(['Customer name', 'Company', 'Department', 'Business type', 'Contact details', 'Total invoice amount', 'Amount paid', 'Outstanding', 'Payment status'].every(h => head.includes(h)), 'every column asked for', head);
+    check((await page.locator('[data-testid="ledger-row"]', { hasText: 'Asha Rao' }).locator('[data-testid="ledger-contact"]').textContent()).includes('9876543210'), 'Contact details show the phone and e-mail');
     const asha = await page.locator('[data-testid="ledger-row"]', { hasText: 'Asha Rao' }).textContent();
     check(asha.includes('Rao Traders') && asha.includes('Wabastore') && asha.includes('Sales and Support') && asha.includes('3,540') && asha.includes('2,180') && asha.includes('1,360') && asha.includes('Partially Paid'),
       'a row: company, department, business type, invoiced, paid, outstanding, status', asha);
-    const tones = await page.$$eval('[data-testid="ledger-row"] td:nth-child(8) span', els => els.map(e => `${e.textContent}:${e.className}`));
+    const tones = await page.$$eval('[data-testid="ledger-row"] td:nth-child(9) span', els => els.map(e => `${e.textContent}:${e.className}`));
     check(tones.some(t => t.startsWith('Paid:') && t.includes('emerald')) && tones.some(t => t.startsWith('Partially Paid:') && t.includes('orange')) && tones.some(t => t.startsWith('Unpaid:') && t.includes('rose')),
       'Paid green, Partially Paid orange, Unpaid red', tones);
     const sum = await page.textContent('[data-testid="ledger-summary"]');
