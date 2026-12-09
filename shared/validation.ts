@@ -2155,6 +2155,25 @@ export const salesLeadsQuerySchema = z
   })
   .strict();
 export const salesInboundAssignSchema = z.object({ assigneeId: uuidSchema }).strict();
+
+// ---- Sales Operations Head: leads by employee (migration 20270423000200) ----
+/** The employee view of the Operations Head's Lead List: My Leads, All Department Leads, or a designation (with the person chosen, or all of that designation). */
+export const SALES_OH_LEAD_SCOPES = ['ALL', 'MINE', 'DEPARTMENT_HEAD', 'TEAM_LEAD', 'TEAM_MEMBER'] as const;
+export const salesOhLeadsQuerySchema = z
+  .object({
+    /** The Sales department to read (one the Operations Head supervises; the database refuses any other). Omitted: the one open in the header. */
+    departmentId: uuidSchema.optional(),
+    scope: z.enum(SALES_OH_LEAD_SCOPES).default('ALL'),
+    /** One person of that designation (not with ALL / MINE). */
+    personId: uuidSchema.optional(),
+    search: trimmed(120).optional(),
+    filter: z.enum(SALES_LEAD_FILTERS).default('ALL'),
+    sort: z.enum(['assignedAt', 'name', 'company', 'temperature', 'callStatus', 'lastContacted', 'followUp', 'assignee']).default('assignedAt'),
+    dir: z.enum(['asc', 'desc']).default('desc'),
+    ...pageParams
+  })
+  .strict()
+  .refine(q => !q.personId || (q.scope !== 'ALL' && q.scope !== 'MINE'), { message: 'Choose Department Head, Team Lead or Team Member to pick a person.', path: ['personId'] });
 export const salesTasksQuerySchema = z
   .object({ filter: z.enum(SALES_TASK_FILTERS).default('ALL'), search: trimmed(120).optional(), assigneeId: uuidSchema.optional(), ...pageParams })
   .strict();
@@ -4652,17 +4671,34 @@ export const manualIncomeSchema = z
     /** a revenue department id, or "OTHER" (then `otherName` is required) */
     department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
     otherName: optionalText(80),
+    /** Sales or Support, for a department that has both (20270421000100); Other has none */
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    /** the payer typed by hand; optional when an existing CRM customer is chosen (20270423000100) */
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment method.' }) }),
     date: pastIsoDate,
     amount: money2,
-    source: trimmed(80).min(2, 'Enter the income source.'),
+    /** kept for older screens; the client name is stored as the source when it is missing */
+    source: trimmed(80).min(2, 'Enter the income source.').optional(),
     description: optionalText(500),
     reference: optionalText(120),
-    requestId: uuidSchema
+    requestId: uuidSchema,
+    // (20270423000100) optional here so older screens keep working; the Add Income form sends all of them
+    title: trimmed(120).min(2, 'Enter the income title.').optional(),
+    category: trimmed(80).min(2, 'Choose the income category.').optional(),
+    customerId: uuidSchema.nullable().optional(),
+    documentId: uuidSchema.nullable().optional()
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
     if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
       ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the department or income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
     }
   });
 export type ManualIncomeInput = z.infer<typeof manualIncomeSchema>;
@@ -4677,13 +4713,60 @@ export const manualIncomeQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
 export const voidReasonSchema = z.object({ reason: trimmed(500).min(3, 'Give the reason (at least 3 characters).') }).strict();
+// ---- (20270423000100) Department income: title, category, customer, document; editing a manual entry
+export const INCOME_CATEGORIES = ['Service fee', 'Subscription', 'Product sale', 'Recharge', 'Consulting', 'Commission', 'Interest', 'Refund received', 'Miscellaneous'] as const;
+/** The Add / Edit Income form: everything the database requires of a new or edited entry (the request id is ignored on an edit). */
+export const manualIncomeEditSchema = z
+  .object({
+    department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
+    otherName: optionalText(80),
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    title: trimmed(120).min(2, 'Enter the income title.'),
+    customerId: uuidSchema.nullable().optional(),
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
+    amount: money2,
+    category: trimmed(80).min(2, 'Choose the income category.'),
+    date: pastIsoDate,
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    reference: optionalText(120),
+    description: optionalText(500),
+    documentId: uuidSchema.nullable().optional(),
+    requestId: uuidSchema
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
+      ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the Other income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
+    }
+  });
+export type ManualIncomeEditInput = z.infer<typeof manualIncomeEditSchema>;
 export const EXPENSE_SIDES = ['SALES', 'SUPPORT'] as const;
 export const deskExpenseSideSchema = z.object({ division: z.enum(EXPENSE_SIDES).nullable() }).strict();
-export const deskExpenseBodySchema = z.object({ expense: expenseSchema, division: z.enum(EXPENSE_SIDES).nullable() }).strict();
+export const deskExpenseBodySchema = z
+  .object({
+    expense: expenseSchema,
+    division: z.enum(EXPENSE_SIDES).nullable(),
+    /** booked to Other (20270421000100): no department, no side */
+    other: z.boolean().optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.other && (v.division || v.expense.departmentId || (v.expense.allocations?.length ?? 0) > 0)) {
+      ctx.addIssue({ code: 'custom', path: ['other'], message: 'An expense for Other has no department and no Sales or Support side.' });
+    }
+  });
 export type DeskExpenseBody = z.infer<typeof deskExpenseBodySchema>;
 export const deskExpensesQuerySchema = z.object({
   departmentId: uuidSchema.optional(),
   division: z.enum(['SALES', 'SUPPORT', 'UNSET']).optional(),
+  /** only the expenses booked to Other */
+  other: booleanParam.optional(),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
@@ -4702,12 +4785,94 @@ export const gstPaymentSchema = z
   .object({ amount: money2, paidOn: pastIsoDate, reference: optionalText(120), note: optionalText(500), requestId: uuidSchema })
   .strict();
 export type GstPaymentInput = z.infer<typeof gstPaymentSchema>;
+// (20270421000100) the GST dashboard: every invoice with its payment status from the payment records
+export const GST_INVOICE_STATUSES = ['PAID', 'PARTIAL', 'UNPAID'] as const;
+export const gstInvoicesQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
 export const deskCustomersQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   filter: z.enum(['WITH_PURCHASES', 'NO_PURCHASES']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+// (20270422000100) Other transactions with edits and a supporting document; the Customers ledger; the GST register
+export const OTHER_KINDS = ['INCOME', 'EXPENSE'] as const;
+export const OTHER_PAYMENT_METHODS = ['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'] as const;
+export const otherTransactionSchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) }),
+    title: trimmed(120).min(2, 'Enter the transaction title.'),
+    date: pastIsoDate,
+    amount: money2,
+    category: trimmed(80).min(2, 'Enter the category.'),
+    paymentMethod: z.enum(OTHER_PAYMENT_METHODS, { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    description: optionalText(500),
+    reference: optionalText(120),
+    /** a supporting document uploaded first (POST /accounts/desk/finance-documents) */
+    documentId: uuidSchema.nullable().optional(),
+    /** one entry per request id: a retry never adds it twice (ignored on an edit) */
+    requestId: uuidSchema,
+    /** (20270423000100) Received From (income) / Paid To (expense); left out by older screens, which keeps the stored value */
+    party: optionalText(200)
+  })
+  .strict();
+export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
+export const otherTransactionsQuerySchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS).optional(),
+    search: z.string().trim().max(100).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export const FINANCE_DOCUMENT_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export const FINANCE_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const financeDocumentUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
+    mimeType: z.enum(FINANCE_DOCUMENT_TYPES, { errorMap: () => ({ message: 'The document must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(FINANCE_DOCUMENT_MAX_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+export const gstRegisterQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type GstRegisterQuery = z.infer<typeof gstRegisterQuerySchema>;
+export const CUSTOMER_LEDGER_STATUSES = ['PAID', 'PARTIAL', 'UNPAID', 'NO_INVOICE'] as const;
+export const customerLedgerQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    status: z.enum(CUSTOMER_LEDGER_STATUSES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type CustomerLedgerQuery = z.infer<typeof customerLedgerQuerySchema>;
 
 // ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
 export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();

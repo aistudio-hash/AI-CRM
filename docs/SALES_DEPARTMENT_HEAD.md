@@ -249,3 +249,56 @@ people), Field visits, Team tasks; Selling: Quotations, Demos (performance), Tea
 Telecaller performance, Incentive setup; Me: Daily reports; Help. Phone tabs: Home · Leads · Crocodial (Field visits without it) · Team · Tasks.
 Team Leads of other teams keep their menu until project 4. Known limit: the Team Lead dashboard still remembers its page in the browser
 (no page addresses yet), as before.
+
+## Sales Operations Head: leads by employee (migration `20270423000200_oh_sales_lead_filter.sql`)
+
+**What the owner asked for** (verified against the code, December 2026). A Sales Operations Head (a Department Head profile with `is_operations_head`,
+assigned to one or several departments, function Sales) chooses *whose* leads to see, on the Lead List and on My leads (the Sales pipeline's Leads
+page): **My Leads**, **All Department Leads**, **Department Head**, **Team Lead** or **Team Member**; for a designation a second dropdown lists the
+people of that designation in the chosen department (first entry: all of them); with several departments a Department dropdown comes first. Status
+tabs, search, sort, paging, Add lead, Assign and the lead details work as before, together with the employee choice.
+
+**The gap.** Before this, the OH already *read* the department's leads (`customers_select` and `private.sales_leads_base` both follow
+`private.my_scopes()`), but the Lead List could only narrow by "assigned team member" (no Department Heads, no "my own leads"), the department had
+to be switched in the header first, and the status counts ignored the assignee choice. **Note:** the Support-side counterpart the owner referred to
+(customers of employees within the OH's hierarchy, by designation) was *not found in this repository*; the pattern followed here is the nearest
+existing ones (`HeadCustomersPage`, `UnifiedSupervisionPage`, `ScopeBar`, `private.scopes_of`).
+
+**Database (additive; nothing existing is changed, nothing writes).**
+
+| Function | Who | What |
+| --- | --- | --- |
+| `private.oh_sales_departments()` | helper, not callable by clients | the base Sales departments the caller supervises as an active OH (scope Sales or both sides, and the department has a Sales or unified team) |
+| `private.oh_sales_people(dept)` | helper | the Sales side of one department by designation: Department Heads (not OHs) whose scope covers the department for Sales, Team Leads and Team Members of its Sales teams (with an `active` flag) |
+| `public.sales_oh_lead_filter_options()` | an active Sales OH, else `FORBIDDEN` | `{activeDepartmentId, departments[], people[]}` with ACTIVE people only |
+| `public.sales_oh_leads_list(dept, scope, person, search, filter, sort, dir, page, size)` | an active Sales OH, else `FORBIDDEN` | the `sales_leads_list` answer for one department and employee choice, plus `scope`; `STABLE`, so it cannot write |
+
+Refusals: a department the OH does not supervise on the Sales side or a department with no Sales side (`FORBIDDEN`), an unknown scope or a person
+with `ALL` / `MINE` (`VALIDATION_ERROR`), a person who is not of that designation in that department (`NOT_FOUND`). The department and the person are
+checked in the database; the browser only chooses what to ask for. Department isolation is unchanged: RLS (`customers_select`) still decides what a
+profile may read.
+
+**API.** `GET /sales-head/oh-lead-filter` and `GET /sales-head/oh-leads?departmentId&scope&personId&search&filter&sort&dir&page&pageSize`
+(`salesOhLeadsQuerySchema`, types `SalesOhLeadFilterOptions` / `SalesOhLeadList`). Route -> `salesHeadController` -> `SalesHeadService` (Zod) ->
+`SalesHeadRepository` (one RPC each).
+
+**Screens** (`src/components/sales-head/OhLeadFilter.tsx`, `OhLeadsPage.tsx`, `LeadList.tsx`). `OhDepartmentLeads` (Lead List, starts on All
+Department Leads) and `OhMyLeads` (My leads, starts on My Leads; My Leads keeps the pipeline page with Add lead and upload, another employee view
+lists those leads in the Lead List; the bar is hidden while the Add lead form or a lead is open). The bar loads its choices from the database, keeps
+the choice per page in the browser tab (`sessionStorage`) and ignores a stored choice the database no longer offers. The Department dropdown uses
+the header's department switch (`chooseDepartment`), so Assign, Field visit and the lead details keep working in the chosen department; the person
+is cleared when the department or designation changes. Sales Department Heads, Team Leads and everybody else keep the pages they had.
+
+**Before the migration is run.** The options call fails, the bar is not offered and both pages are exactly what they were (old assignee dropdown
+and all). With the migration and the old code nothing changes either (new functions only).
+
+**Decisions to confirm.** My Leads is the OH's own leads *in the selected department*; the status counts follow the employee choice (the older
+Lead List counted the whole department); a designation without a person means everybody of that designation (an inactive person's leads stay in
+All Department Leads and in the designation view, but the person is not offered in the name dropdown); Sales side only (the Support side is not
+filtered here).
+
+**Tests.** `supabase/tests/oh_lead_filter_test.sql` (options by designation, every scope and person, status together with employee, counts, paging,
+two departments, the header, every refusal, other roles refused, same answer as `sales_leads_list`, RLS for the pipeline path, nothing re-owned or
+created), `supabase/tests/ui_oh_lead_filter.test.mjs` (the bar, requests, tabs and counts together with the employee choice, empty states, fallback
+without the migration, department switch, kept choice, phone width) and the block "Sales Operations Head: leads by employee" in
+`supabase/tests/api_integration.test.ts`.
