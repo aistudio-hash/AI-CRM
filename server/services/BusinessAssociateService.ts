@@ -1,24 +1,33 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList, BaResearchGoogle, BaResearchPdf
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
-  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baResearchSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema,
+  baAiExtraSchema, baAssignedLeadsQuerySchema, baContactTouchSchema, baDemoSummarySchema, baDemoWorkflowStatusSchema, telecallerBaLinkSchema, telecallerDemoRequiredSchema, telecallerDemosQuerySchema, baContactUpdateSchema, baDigitalProfileSchema, baContactsQuerySchema, baConvertSchema, baDemoCreateSchema, baDemoStatusSchema, baDemoUpdateSchema, baDemosQuerySchema, baContactLogSchema, baResearchPitchSchema, baVideoPromptSchema, baResearchPdfSchema,
   baDocumentFileQuerySchema, baNoteSchema, baQuotationCreateSchema, baQuotationSchema, baReassignSchema, baScopeAiSchema, baScopeCreateSchema, baScopeSchema, servicePriceSchema,
   telecallerLeadSchema, telecallerLeadUpdateSchema, telecallerLeadsQuerySchema, uuidSchema
 } from '../../shared/validation.js';
-import { AppError } from '../http/errors.js';
+import { AppError, fromDatabaseError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { baAiSettings, callAiJson, checkAnswer, QUOTATION_SYSTEM, SCOPE_SYSTEM } from '../ba/ai.js';
-import { researchClient, researchSettings, type ResearchSettings } from '../ba/research.js';
-import { dispatchResearchWorker } from '../ba/researchDispatch.js';
+// The PC research worker (research-worker/, started by ../ba/researchDispatch.ts) is kept for later; new research runs in n8n.
+import { n8nResearchConfig, sendToN8n, type N8nResearchConfig, type ResearchStart } from '../ba/n8nResearch.js';
+import { getServiceClient } from '../db/supabase.js';
+import { placeDetails, placeIdOf } from '../ba/googlePlaces.js';
 import { chooseWebsite, mergeSocial, runWebsiteCheck, socialFromSources } from '../ba/digitalProfile.js';
 import type { safeGet } from '../net/safeFetch.js';
 // pdf-lib is loaded only when a quotation / scope PDF is drawn, not on every start of the API.
 const baPdf = () => import('../ba/pdf.js');
 import type { BusinessAssociateRepository } from '../repositories/BusinessAssociateRepository.js';
 import type { StorageRepository } from '../repositories/StorageRepository.js';
+
+/** Research runs only in n8n: with no n8n settings it refuses before a job is queued (fail closed), instead of waiting for a PC worker. */
+function researchInN8n(): N8nResearchConfig {
+  const cfg = n8nResearchConfig();
+  if (!cfg) throw new AppError('SERVICE_UNAVAILABLE', 'Business research is not connected on this site yet. Ask the owner to set up the n8n research settings.');
+  return cfg;
+}
 
 const BUCKET = 'ba-documents';
 const FILE_URL_TTL_SECONDS = 120;
@@ -34,7 +43,6 @@ export class BusinessAssociateService {
   constructor(
     private readonly repo: BusinessAssociateRepository,
     private readonly storage: StorageRepository,
-    private readonly research_: { settings?: () => ResearchSettings; fetch?: typeof fetch } = {},
     private readonly digital_: { get?: typeof safeGet } = {}
   ) {}
 
@@ -212,41 +220,68 @@ export class BusinessAssociateService {
   /** The last research of this client, with no web call. */
   research(contactId: unknown): Promise<BaClientResearch | null> { return this.repo.researchLatest(parse(uuidSchema, contactId)); }
 
-  /**
-   * Researches the client on the web: a stored result of the last 30 days is returned free unless `force`; otherwise Tavily (about 2 credits),
-   * or Claude's web search when Tavily is not set up or its credits are used up (see server/ba/research.ts). Nothing is written into the
-   * profile: the Business Associate applies the suggestions they keep and saves.
-   */
-  async runResearch(contactId: unknown, body: unknown): Promise<BaClientResearch> {
-    const id = parse(uuidSchema, contactId);
-    const { force } = parse(baResearchSchema, body ?? {});
-    const begin = await this.repo.researchBegin(id, force ?? false);
-    if (begin.cached) return begin.cached;
-    const st = (this.research_.settings ?? researchSettings)();
-    const subject = { business: begin.business || '', city: begin.city ?? null, businessCategory: begin.businessCategory ?? null, website: begin.website ?? null, industry: begin.industry ?? null };
-    let out;
-    try {
-      out = await researchClient(st, subject, !!begin.tavilyPaused, this.research_.fetch ?? fetch);
-    } catch (err) {
-      // Tavily said its credits are used up and there is no fallback: remember it, so no more Tavily calls are wasted this month.
-      if ((err as { tavilyFailure?: string }).tavilyFailure === 'TAVILY_CREDITS_USED_UP' && !begin.tavilyPaused) await this.repo.researchPauseTavily(id).catch(() => undefined);
-      throw err;
-    }
-    return this.repo.researchRecord(id, begin.key || '', out);
-  }
-
   // ---- Digital Profile: the client's website and social presence (no AI, no paid service)
   /** The last Digital Profile of this client, with no web call. */
   digitalProfile(contactId: unknown): Promise<BaDigitalProfile | null> { return this.repo.digitalProfileLatest(parse(uuidSchema, contactId)); }
   // Research runs in a separate worker: these only queue, cancel and read. The database decides who may (own client only to queue and cancel).
   researchStatus(contactId: unknown): Promise<BaResearchStatus> { return this.repo.researchStatus(parse(uuidSchema, contactId)); }
-  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRequest(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
-  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const job = await this.repo.researchRetry(parse(uuidSchema, contactId)); await dispatchResearchWorker(); return job; }
+  async requestResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return this.runInN8n(id, cfg, await this.repo.researchRequest(id)); }
+  async retryResearch(contactId: unknown): Promise<BaResearchJob> { const id = parse(uuidSchema, contactId), cfg = researchInN8n(); return this.runInN8n(id, cfg, await this.repo.researchRetry(id)); }
+  /**
+   * Starts the job just queued by the database (as the signed-in BA, who may start it) in n8n. Only that job is started (ba_research_start, service key):
+   * a cancelled or already started job is never sent twice. If n8n does not accept it, the job ends as failed with the reason, so nothing hangs.
+   */
+  private async runInN8n(contactId: string, cfg: N8nResearchConfig, job: BaResearchJob): Promise<BaResearchJob> {
+    const db = getServiceClient();
+    const started = await db.rpc('ba_research_start', { p_job: job.id, p_worker: 'n8n' });
+    if (started.error) {
+      // the start function is missing until the migration runs, or refuses a client that already has its paid research: do not leave a job waiting
+      await this.repo.researchCancel(contactId).catch(() => undefined);
+      throw fromDatabaseError(started.error);
+    }
+    if (!started.data) return job;
+    const failure = await sendToN8n(cfg, started.data as ResearchStart);
+    if (failure) {
+      const { error } = await db.rpc('ba_research_finish', { p_job: job.id, p_status: 'FAILED', p_report: null, p_error: failure });
+      if (error) throw fromDatabaseError(error);
+      throw new AppError('SERVICE_UNAVAILABLE', failure);
+    }
+    return { ...job, status: 'IN_PROGRESS', stage: 'Researching in n8n' };
+  }
   cancelResearch(contactId: unknown): Promise<BaResearchJob> { return this.repo.researchCancel(parse(uuidSchema, contactId)); }
   researchPitch(contactId: unknown): Promise<BaResearchPitch | null> { return this.repo.researchPitch(parse(uuidSchema, contactId)); }
   saveResearchPitch(contactId: unknown, body: unknown): Promise<BaResearchPitch> {
     const i = parse(baResearchPitchSchema, body);
     return this.repo.saveResearchPitch(parse(uuidSchema, contactId), i.reportId, i.body);
+  }
+  videoPrompts(contactId: unknown): Promise<BaVideoPrompt[]> { return this.repo.videoPrompts(parse(uuidSchema, contactId)); }
+  saveVideoPrompt(contactId: unknown, body: unknown): Promise<BaVideoPrompt> {
+    const i = parse(baVideoPromptSchema, body);
+    return this.repo.saveVideoPrompt(parse(uuidSchema, contactId), i.reportId, i.language, i.settings, i.body, i.requestKey);
+  }
+  deleteVideoPrompt(id: unknown): Promise<null> { return this.repo.deleteVideoPrompt(parse(uuidSchema, id)); }
+  /**
+   * Google Maps details of the places the client's latest research names (its own listing and Google-found competitors), read live from
+   * Google each time because only place IDs may be stored. The research status read is the access check (another user's client is refused).
+   */
+  async researchGoogle(contactId: unknown): Promise<BaResearchGoogle> {
+    const status = await this.repo.researchStatus(parse(uuidSchema, contactId));
+    const configured = !!process.env.GOOGLE_PLACES_API_KEY?.trim();
+    const r = status.report?.report;
+    if (!configured || !r) return { configured, places: {} };
+    const comp = r.competitors;
+    const others = [...(comp?.items ?? []), ...(comp?.rejected ?? []), ...(comp?.reference ?? [])].map(x => placeIdOf(x.sourceUrl)).filter((x): x is string => !!x);
+    return { configured, places: await placeDetails(r.business?.googlePlaceId ?? r.reviews?.placeId ?? null, others) };
+  }
+  /** The edited research as a PDF, made now and not stored. Reading the research status first lets the database refuse a client that is not this user's. */
+  async researchPdf(contactId: unknown, body: unknown): Promise<BaResearchPdf> {
+    const id = parse(uuidSchema, contactId);
+    const i = parse(baResearchPdfSchema, body);
+    await this.repo.researchStatus(id);
+    const issuedAt = new Date().toISOString();
+    const bytes = await (await baPdf()).renderResearchPdf({ title: i.title, subtitle: i.subtitle ?? null, sections: i.sections, issuedAt });
+    const name = i.title.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'business-research';
+    return { fileName: `${name}-${issuedAt.slice(0, 10)}.pdf`, base64: Buffer.from(bytes).toString('base64') };
   }
 
   /**

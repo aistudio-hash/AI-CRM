@@ -1,54 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { ChevronDown, Plus } from 'lucide-react';
-import { localDateKey, workTasksApi, type DirectAssignee, type OperationsAssignee, type TaskNode, type TaskPriority, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
-import { EmptyState, fmtDate, fmtDateTime, PriorityPill, ProgressBar, StatusPill, UpdateForm, nameOf } from '../TaskParts';
-import { Card, CardHead, fieldCls, LoadingLine, primaryBtn, textareaCls } from './headParts';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Plus } from 'lucide-react';
+import { listenToTables } from '../../../lib/realtimeShared';
+import { localDateKey, WORK_TASKS_CHANGED_EVENT, workTasksApi, type DirectAssignee, type OperationsAssignee, type TaskNode, type TaskPriority, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
+import { fmtDate, PriorityPill, StatusPill, UpdateForm, nameOf } from '../TaskParts';
+import { Card, CardHead, fieldCls, primaryBtn, textareaCls } from './headParts';
+import { TaskTreeNode } from './TaskTreeNode';
+import { OperationsTaskList } from './OperationsTaskList';
+
+export { TaskTreeNode };
 
 const FN: Record<string, string> = { SALES: 'Sales', SUPPORT: 'Support', ALL: 'Whole department' };
-const ROLE: Record<string, string> = { OPERATIONS_HEAD: 'CEO', DEPARTMENT_HEAD: 'Department Head', TEAM_HEAD: 'Team Lead', TEAM_MEMBER: 'Team Member' };
-
-/**
- * One task and everything below it: Operations Head -> Department Head -> Team Lead -> Team Member. Each level shows the actual assignee, who
- * delegated it, the instructions, the dates, the progress, the status and the latest update. Read from task_hierarchy (nothing is computed here).
- */
-export const TaskTreeNode: React.FC<{ node: TaskNode; depth?: number }> = ({ node, depth = 0 }) => {
-  const [open, setOpen] = useState(depth < 1);
-  const kids = node.children ?? [];
-  return (
-    <li className={depth ? 'ml-4 border-l-2 border-slate-100 pl-3' : ''} data-testid="task-node">
-      <div className="py-2">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0">
-            <span className="text-[13px] font-bold text-slate-900">{node.assignee.name}</span>
-            <span className="ml-1.5 text-[11px] text-slate-500">{ROLE[node.assignee.role] ?? node.assignee.role}{node.team ? ` · ${node.team}` : ''}</span>
-            {node.handling === 'SELF' ? <span className="ml-2 text-[10px] font-bold uppercase text-emerald-700">Working on it personally</span> : null}
-          </div>
-          <span className="flex items-center gap-2"><StatusPill status={node.status} /></span>
-        </div>
-        {depth === 0 ? <p className="text-[13px] font-semibold text-slate-800 mt-0.5">{node.title}</p> : null}
-        {node.assignmentNote ? <p className="text-[12px] text-slate-700 mt-0.5">{node.assignmentNote}</p> : depth === 0 && node.description ? <p className="text-[12px] text-slate-600 mt-0.5 whitespace-pre-line">{node.description}</p> : null}
-        <div className="mt-1 flex items-center gap-2">
-          <div className="flex-1 max-w-xs"><ProgressBar value={node.progress} label={`Progress of ${node.assignee.name}`} /></div>
-          <span className="text-[11px] font-bold text-slate-700">{node.progress}%</span>
-        </div>
-        <p className="mt-1 text-[11px] text-slate-500">
-          Delegated by {node.assignedBy.name} on {fmtDate(node.assignedAt)}
-          {node.dueDate ? ` · due ${fmtDate(node.dueDate)}` : ''}
-          {node.completedAt ? ` · completed ${fmtDateTime(node.completedAt)}` : ''}
-        </p>
-        {node.latestUpdate ? <p className="mt-1 text-[11px] text-slate-600"><strong>Latest:</strong> {node.latestUpdate.note} ({fmtDateTime(node.latestUpdate.at)})</p> : null}
-        {kids.length ? (
-          <button type="button" className="mt-1 inline-flex items-center gap-1 text-[12px] font-bold text-blue-700" aria-expanded={open} onClick={() => setOpen(o => !o)}>
-            <ChevronDown className={`w-3.5 h-3.5 transition-transform ${open ? '' : '-rotate-90'}`} aria-hidden="true" />
-            {open ? 'Hide' : 'Show'} {kids.length} {kids.length === 1 ? 'person' : 'people'} below
-          </button>
-        ) : null}
-      </div>
-      {open && kids.length ? <ul>{kids.map(k => <TaskTreeNode key={k.id} node={k} depth={depth + 1} />)}</ul> : null}
-    </li>
-  );
-};
-
 /** The picker's options: Team Leads, then Team Members with their own Team Lead (so the head sees whose member they are skipping to). */
 export const DirectOptions: React.FC<{ people: DirectAssignee[] }> = ({ people }) => {
   const leads = people.filter(p => p.role === 'TEAM_HEAD');
@@ -94,6 +55,21 @@ export const OperationsAssign: React.FC = () => {
     workTasksApi.operationsTasks().then(setTasks, e => setError(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(load, [load]);
+
+  // the list follows the employees' updates live: only the tasks are fetched again (the pickers do not change), a burst of changes makes one reload,
+  // and an older answer never replaces a newer one
+  const seq = useRef(0);
+  const reloadTasks = useCallback(() => {
+    const mine = ++seq.current;
+    workTasksApi.operationsTasks().then(rows => { if (mine === seq.current) setTasks(rows); }, () => undefined);
+  }, []);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => { clearTimeout(timer); timer = setTimeout(reloadTasks, 300); };
+    const stop = listenToTables(['work_tasks', 'work_task_updates'], refresh);
+    window.addEventListener(WORK_TASKS_CHANGED_EVENT, refresh);
+    return () => { clearTimeout(timer); stop(); window.removeEventListener(WORK_TASKS_CHANGED_EVENT, refresh); };
+  }, [reloadTasks]);
 
   // one option per Department Head AND department/function (a head may be offered for two departments)
   const key = (h: OperationsAssignee) => `${h.id}|${h.departmentId}|${h.function}`;
@@ -192,17 +168,7 @@ export const OperationsAssign: React.FC = () => {
           </div>
         </form>
       </Card>
-      <section aria-label="Tasks you assigned" className="space-y-3">
-        <h2 className="text-lg font-extrabold text-slate-900">Tasks you assigned ({tasks?.length ?? 0})</h2>
-        {tasks === null ? <LoadingLine /> : tasks.length === 0 ? <EmptyState title="No tasks assigned yet" hint="Tasks you give to Department Heads appear here with everyone they reached." /> : (
-          tasks.map(t => (
-            <article key={t.id} className="bg-white rounded-2xl border border-slate-200 p-4">
-              <div className="flex flex-wrap items-center gap-2 mb-1"><PriorityPill priority={t.priority} /><span className="text-[11px] text-slate-500">{t.department}{t.function !== 'ALL' ? ` · ${FN[t.function]}` : ''}</span></div>
-              <ul><TaskTreeNode node={t} /></ul>
-            </article>
-          ))
-        )}
-      </section>
+      <OperationsTaskList tasks={tasks} onChanged={reloadTasks} />
     </div>
   );
 };

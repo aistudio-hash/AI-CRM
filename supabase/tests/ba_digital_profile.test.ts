@@ -196,7 +196,7 @@ function service(begin: Partial<DigitalProfileBegin> = {}, script: (u: string) =
     digitalProfileLatest: async () => null
   } as unknown as BusinessAssociateRepository;
   const g = fake(script);
-  return { svc: new BusinessAssociateService(repo, {} as StorageRepository, {}, { get: g.get }), recorded, calls: g.calls };
+  return { svc: new BusinessAssociateService(repo, {} as StorageRepository, { get: g.get }), recorded, calls: g.calls };
 }
 let s = service({ scopeWebsite: 'scope.example', researchSources: [{ url: 'https://www.facebook.com/acmecakes/', title: 'Acme' }] });
 let stored = await s.svc.runDigitalProfile(CID, { website: 'acme.example' });

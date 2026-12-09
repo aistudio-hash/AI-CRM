@@ -1,9 +1,9 @@
 import type {
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
-  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterReports,
+  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, VacancyStatus
 } from '../../../shared/contracts';
-import type { RecruiterFilters, RecruiterVacancySaveInput } from '../../../shared/validation';
+import type { RecruiterFilters, RecruiterQuestionSetInput, RecruiterVacancySaveInput } from '../../../shared/validation';
 import { api } from './client';
 
 export type RecruiterQuery = Partial<Omit<RecruiterFilters, 'page' | 'pageSize'>> & { page?: number; pageSize?: number };
@@ -35,7 +35,10 @@ export const recruiterApi = {
   invite: (id: string, testId: string, until: string) => api.post<{ id: string; alreadyInvited: boolean }>(`/recruiter/applications/${id}/assessments`, { testId, until }),
   decide: (id: string, body: { decision: 'SELECTED' | 'REJECTED'; category?: string; reason?: string }) => api.post<RecruiterDecisionResult>(`/recruiter/applications/${id}/decision`, body),
   correct: (id: string, body: { decision: 'SELECTED' | 'REJECTED'; reason: string }) => api.post<RecruiterDecisionResult>(`/recruiter/applications/${id}/decision/correction`, body),
-  tests: () => api.get<{ id: string; title: string; durationMinutes: number; passPercent: number; questions: number }[]>('/recruiter/tests'),
+  tests: () => api.get<{ id: string; title: string; durationMinutes: number; passPercent: number; questions: number; department?: string | null }[]>('/recruiter/tests'),
+  questionBank: (archived = false) => api.get<RecruiterQuestionSet[]>('/recruiter/question-bank', archived ? { archived: 'true' } : {}),
+  saveQuestionSet: (body: RecruiterQuestionSetInput) => api.post<{ id: string; questions: number }>('/recruiter/question-bank', body),
+  archiveQuestionSet: (id: string, archived: boolean) => api.post<{ id: string; archived: boolean }>(`/recruiter/question-bank/${id}/archive`, { archived }),
   pipeline: (posting?: string) => api.get<RecruiterPipeline>('/recruiter/pipeline', posting ? { posting } : {}),
   calls: () => api.get<RecruiterCallLists>('/recruiter/calls'),
   interviews: () => api.get<{ items: RecruiterInterviewListItem[] }>('/recruiter/interviews'),

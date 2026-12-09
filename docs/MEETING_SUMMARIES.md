@@ -20,7 +20,29 @@ These keep working exactly as before, with "Mark done":
 - employee → HR meetings
 - client meetings
 - booking-link bookings
-- requests for the CEO's time (`CEO_MEETING`)
+- requests for the CEO's time (`CEO_MEETING`): these have a summary too since `20270416000100`, see "Meetings with the Managing Director" below
+
+## Meetings with the Managing Director (`20270416000100`)
+
+A meeting an employee asks for with the Managing Director (`CEO_MEETING`) is booked on the Super Admin's time, so `meetings.host_id`
+stays the Super Admin: only the Super Admin approves, rejects, moves or cancels it (unchanged). For everything after the meeting, the
+**employee who asked for it is its host**:
+
+- It has a summary like a team meeting (`private.mms_eligible`).
+- The requester is the organiser (`private.mms_organises`): they confirm who attended, prepare the draft and name or route the writer.
+  The Super Admin is no longer asked to do this for these meetings. They keep the CEO's reading, clarification and escalation rights.
+- The requester writes the summary whenever they attended (`private.mms_pick_owner`), even though the Super Admin attended too. If the
+  requester did not attend, the usual "most senior leader who attended" rule applies.
+- Submitting the summary completes the meeting. The Managing Director guard (`private.tg_meetings_ceo_guard`) lets the requester make
+  only that change: a started, scheduled meeting to `COMPLETED`, with the same times. The Super Admin can still use "Mark done" without
+  waiting for the summary (`mtg_complete` keeps the "summary first" rule for team meetings only).
+- The "confirm who attended" and "overdue" reminders go to the requester, not the Super Admin (`mms_sweep`).
+- Screens: the meeting details, the calendar row and the summary report name the requester as **Host** and the Managing Director as
+  **With**; the People list marks the requester "(host)" and the Super Admin "(Managing Director)".
+- Rollout: run `20270416000100_md_meeting_requester_host.sql` in the Supabase SQL editor. It also creates the missing summary rows of
+  Managing Director meetings since summaries started. Until it runs, the screens still name the requester as host, but there is no
+  summary for these meetings. Tests: `supabase/tests/md_meeting_summary_test.sql`, the Managing Director check in
+  `supabase/tests/ui_meetings.test.mjs`.
 
 ## The workflow
 
@@ -228,3 +250,37 @@ The summary tables can stay; nothing else reads them.
 | `supabase/tests/meeting_summaries_test.sql` (`npm run test:db`) | the 8 ownership scenarios; security (impersonation, cross-team, Sales vs Support, suspended accounts, guessed ids, CEO-only functions, signed-out visitors, direct table access); the lifecycle (validation, draft, submit, retry without duplicates, amendments with revisions, clarification, follow-up, action items, overdue and notices sent once); and that appointments are unchanged |
 | `supabase/tests/api_integration.test.ts` (`npm run test:api`, "meeting summaries" block) | the same rules through the HTTP API: 401 / 403 / 404 / 409 / 422 |
 | `supabase/tests/e2e/run-meeting-summaries.sh` (browser) | a Team Lead confirms attendance and submits from the drawer (no "Mark done"); the member sees their action item; the CEO's Meeting Decisions overview, report and clarification; no sideways scroll on a 390px phone |
+
+## Each summary to the Managing Director by WhatsApp (20270418000100)
+
+Before this, a submitted or amended summary reached the Managing Director only in the bell (and as a push where they allowed it). Now, for
+**every submission and every amendment**, each active Managing Director (SUPER_ADMIN) also gets **a WhatsApp message** (a short notice: who
+wrote it, the meeting, when it was held, and the number of decisions, action items and blockers) on the mobile number of their CRM profile,
+through Wabastore with an approved template. The full summary stays in Meetings → Meeting reports. There is no e-mail: the owner asked for
+WhatsApp only.
+
+Nothing goes to the person who wrote the summary (a Managing Director writing their own summary gets no message from it).
+
+**How it works.** A trigger on `meeting_summary_revisions` queues one row per revision and Managing Director in
+`meeting_summary_md_dispatches` (`mms_save` is unchanged; the table accepts only `channel = 'WHATSAPP'`). The server sends right after the
+summary is saved (`server/meetings/mdSummaryMessages.ts`), the 5-minute scheduled run retries (10, then 30 minutes; the third failure is
+final) and the daily dispatch is the safety net. The outbox is readable only by the server (service role). A live attempt whose result was
+never recorded is marked failed, not repeated (it may have been sent).
+
+**When it really sends:** `AUTOMATION_MODE_MD_SUMMARY_WHATSAPP` (else `AUTOMATION_MODE`) is `live`, Wabastore is connected
+(`WABASTORE_WEBHOOK_URL`), and the template is marked approved. Otherwise a dry run is recorded ("Test mode: not sent"); in live mode without
+an approved template the messages **wait** and go out once it is approved; with the switch set to `off` nothing is claimed.
+
+**Settings** (Managing Director only): Meetings → Meeting decisions → *Summaries by WhatsApp*. Shows the number the messages go to,
+WhatsApp on/off, the template's name and language, "approved", and the last 20 messages with their status and reason.
+
+**The WhatsApp template** to create in Wabastore (category Utility); the server fills the parameters in this order:
+
+```
+Hello {{1}}, {{2}} has {{3}} the summary of the meeting "{{4}}" held on {{5}}: {{6}}. Open Meetings > Meeting reports in Amuwa CRM to read it.
+```
+
+{{1}} the Managing Director's name, {{2}} the writer with designation and department, {{3}} "submitted" or "amended", {{4}} the meeting,
+{{5}} when it was held, {{6}} "N decision(s), N action item(s), N blocker(s)".
+
+Tests: `supabase/tests/md_summary_messages_test.sql` (database) and `supabase/tests/md_summary_messages.test.ts` (sender, template, modes).

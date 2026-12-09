@@ -13,6 +13,8 @@ reset role;
 \i supabase/migrations/20261222000300_recruiter_workspace.sql
 -- the vacancy rules and list of 20261227000200 replace the ones above (re-applied so the suite tests what is deployed)
 \i supabase/migrations/20261227000200_recruiter_vacancy_management.sql
+-- the question bank (department sets, archive) replaces recruiter_tests and recruiter_assessment_invite
+\i supabase/migrations/20270424000100_career_question_bank.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -164,6 +166,8 @@ create or replace function test.rr_ivv(p_app text, p_status text) returns intege
   select i.version from career_interviews i where i.application_id = (select x.v from rr x where x.k = p_app) and i.status = p_status order by i.created_at desc limit 1 $$;
 create or replace function test.rr_n(p_sql text) returns bigint language plpgsql security definer set search_path = public as $$
 declare n bigint; begin execute p_sql into n; return n; end $$;
+create or replace function test.rr_set(t text) returns uuid language sql security definer set search_path = public as $$ select id from career_tests where title = t $$;
+grant execute on function test.rr_set(text) to authenticated;
 create or replace function test.rr_testid() returns uuid language sql security definer set search_path = public as $$ select id from career_tests where title = 'RR MCQ' $$;
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
@@ -235,6 +239,41 @@ select test.must_fail($$select recruiter_assessment_invite((select v from rr whe
 select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_testid(), now() + interval '2 days');
 select test.check(recruiter_application((select v from rr where k = 'a2a'))#>>'{summary,stage}' = 'TEST_PENDING' and recruiter_application((select v from rr where k = 'a2a'))#>>'{summary,status}' = 'ASSESSMENT', 'an invited candidate has a pending test and the portal shows the assessment');
 select test.check((recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_testid(), now() + interval '2 days')->>'alreadyInvited')::boolean, 'inviting twice does not create a second attempt');
+
+-- question bank: department-specific, reusable sets imported from the Excel template
+select test.check(recruiter_question_set_save(jsonb_build_object('title', 'RR HR set', 'departmentId', test.dept('hr'), 'durationMinutes', 20, 'passPercent', 60,
+  'questions', '[{"prompt":"q1","options":["a","b","c"],"correct":2},{"prompt":"q2","options":["a","b"],"correct":0}]'::jsonb))->>'questions' = '2', 'a Recruiter saves a department question set');
+select test.check(recruiter_question_set_save(jsonb_build_object('title', 'RR general set', 'durationMinutes', 10, 'passPercent', 50,
+  'questions', '[{"prompt":"q1","options":["a","b"],"correct":1}]'::jsonb)) ? 'id', 'a set for every department can be saved too');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR HR set', 'departmentId', test.dept('hr'), 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'the same set name twice in a department is refused', 'CONFLICT');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR bad correct', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":2}]'::jsonb))$$, 'a correct choice outside the choices is refused', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR one choice', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a"],"correct":0}]'::jsonb))$$, 'a question needs at least two choices', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR no questions', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[]'::jsonb))$$, 'an empty set is refused', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR long', 'durationMinutes', 999, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'the time allowed is limited', 'VALIDATION_ERROR');
+select test.check(jsonb_array_length(recruiter_question_bank()) >= 2, 'the bank lists the sets');
+-- a set for another department cannot be sent to an HR vacancy; a set for the vacancy's own department or a general one can
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR HR set' and x->>'department' is not null), 'the invitation list shows the department of a set');
+select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR HR set'), now() + interval '2 days');
+select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days');
+reset role;
+insert into career_tests (title, duration_minutes, pass_percent, questions, department_id) values ('RR Sales set', 10, 50, '[{"prompt":"p","options":["a","b"],"correct":0}]'::jsonb, test.dept('wabastore'));
+set role authenticated;
+select test.login('rr_rec1');
+select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'a set for another department cannot be used on this vacancy', 'VALIDATION_ERROR');
+-- archive: hidden from new invitations, restorable, and not for outsiders
+select recruiter_question_set_archive(test.rr_set('RR general set'), true);
+select test.check(not exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'an archived set leaves the invitation list');
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_question_bank(true)) x where x->>'title' = 'RR general set' and (x->>'archived')::boolean), 'the bank can still show archived sets');
+select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'an archived set cannot be sent', 'VALIDATION_ERROR');
+select recruiter_question_set_archive(test.rr_set('RR general set'), false);
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'a restored set is available again');
+select test.login('rr_asst');
+select test.must_fail($$select recruiter_question_bank()$$, 'an HR Assistant cannot open the recruiter question bank', 'FORBIDDEN');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR assistant set', 'durationMinutes', 10, 'passPercent', 50, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'an HR Assistant cannot save a set', 'FORBIDDEN');
+select test.login('tm_a');
+select test.must_fail($$select recruiter_question_bank()$$, 'another department cannot open the question bank', 'FORBIDDEN');
+select test.must_fail($$select recruiter_question_set_archive(test.rr_set('RR general set'), true)$$, 'another department cannot archive a set', 'FORBIDDEN');
+select test.login('rr_rec1');
 
 -- ---------------------------------------------------------------------------
 \echo '   interviews'

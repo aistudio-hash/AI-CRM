@@ -59,13 +59,19 @@ check(out.recommendations.map(x => x.serviceCode).join() === 'AI_WEBSITE,APPOINT
 out = recommend([f('chat', 'NOT_DETECTED'), f('whatsapp', 'NOT_DETECTED')], CATALOGUE);
 check(out.recommendations.map(x => x.serviceCode).join() === 'WHATSAPP_API,AI_CALLING', 'and WhatsApp before AI Calling at the same priority', out.recommendations.map(x => x.serviceCode));
 
-// ---- general suggestions: AIQR and AI CRM, labelled as suggestions, never presented as something found
-const WITH_AIQR = [...CATALOGUE, { code: 'AI_QR', name: 'AI QR' }];
+// ---- also pitched to every client (the owner, 8 Dec 2026): AIQR always, then other services in Amuwa's order up to 5 products in all;
+// labelled as suggestions, never presented as something found, never worded as something the client lacks
+const WITH_AIQR = [...CATALOGUE, { code: 'AI_QR', name: 'AIQR' }];
 out = recommend([f('booking', 'NOT_DETECTED')], WITH_AIQR);
-check(out.suggestions.map(x => x.serviceCode).join() === 'AI_QR,AI_CRM' && out.suggestions.every(x => x.label === 'SUGGESTION' && !('findingKey' in x) && /not based on/i.test(x.why)), 'AIQR and AI CRM are offered as general suggestions, saying they are not based on a finding', out.suggestions);
+check(out.suggestions.map(x => x.serviceCode).join() === 'AI_QR,AI_CRM,WHATSAPP_API,GBP_MANAGEMENT', 'AIQR first, then other products until 5 are pitched (1 recommendation + 4)', out.suggestions.map(x => x.serviceCode));
+check(out.suggestions.every(x => x.label === 'SUGGESTION' && !('findingKey' in x) && /not based on/i.test(x.note ?? '') && x.discoveryQuestion && x.demoFeature && x.benefit && !/(lacks?|does not have|missing)/i.test(`${x.why} ${x.problem}`)), 'each comes with a talking point, a question and a demo, marked as not based on a finding, never "lacks"', out.suggestions);
+out = recommend(['booking', 'whatsapp', 'chat', 'social_activity', 'ads_pixel'].map(k => f(k as never, 'NOT_DETECTED')), WITH_AIQR, 'Salon');
+check(out.recommendations.length === 5 && out.suggestions.map(x => x.serviceCode).join() === 'AI_QR', 'AIQR is pitched even when 5 products are already recommended', out.suggestions.map(x => x.serviceCode));
+out = recommend([f('chat', 'NOT_DETECTED')], WITH_AIQR, 'Bakery');
+check(!out.suggestions.some(x => x.serviceCode === 'APPOINTO') && !out.suggestions.some(x => x.serviceCode === 'AI_CALLING'), 'appointment booking is not pitched to a bakery, and a recommended product is not pitched twice', out.suggestions.map(x => x.serviceCode));
 out = recommend([f('booking', 'NOT_DETECTED')], CATALOGUE);
-check(out.suggestions.map(x => x.serviceCode).join() === 'AI_CRM', 'a service the catalogue does not have is not suggested');
+check(!out.suggestions.some(x => x.serviceCode === 'AI_QR') && out.suggestions[0].serviceCode === 'AI_CRM', 'a service the catalogue does not have is not pitched');
 out = recommend([], [{ code: 'AI_CRM', name: 'AI CRM' }]);
-check(out.suggestions.length === 1 && out.recommendations.length === 0, 'with no gap found the suggestions still appear, apart from the recommendations');
+check(out.suggestions.length === 1 && out.recommendations.length === 0, 'with no gap found the products are still pitched, apart from the recommendations');
 
 console.log(`${passed} research recommendation checks passed`);

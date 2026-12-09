@@ -167,6 +167,8 @@ try {
     check(names[names.length - 1].startsWith('Other'), 'Other is the last row of the department-wise income', names);
     await page.click('button[aria-label="Add income manually to Wabastore"]');
     await page.waitForSelector('[data-testid="manual-income-form"]');
+    // the department list is read from the server after the form opens: until it arrives the select has no matching option and reads empty
+    await page.waitForFunction(() => document.querySelector('#mi-dept')?.value === '00000000-0000-4000-8000-000000000001', null, { timeout: 10000 }).catch(() => {});
     check((await page.inputValue('#mi-dept')) === '00000000-0000-4000-8000-000000000001', 'adding from a department row pre-selects that department');
     await page.fill('#mi-amount', '1000');
     await page.fill('#mi-source', 'Cash');

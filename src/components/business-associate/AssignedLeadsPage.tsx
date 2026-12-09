@@ -94,11 +94,44 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
   const items = data?.items ?? [];
+  // the same menu in the table (computer) and on each card (phone)
+  const actionsMenu = (l: (typeof items)[number]) => (
+    <div className="relative shrink-0">
+      <button type="button" className={tcBtn.row} aria-haspopup="menu" aria-expanded={menu === l.id} disabled={busy === l.id} onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label={`Actions for ${l.clientName}`}>
+        Actions <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
+      </button>
+      {menu === l.id && (
+        <div role="menu" aria-label={`Actions for ${l.clientName}`} className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg p-1 text-sm">
+          {([
+            ['Open client', () => go('tasks', { contactId: l.id }), true],
+            ['Business Research', () => go('research', { contactId: l.id }), true],
+            ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
+            ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
+            ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
+            ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
+            ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
+            ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
+            ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
+            ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
+            ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
+          ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
+            <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
+          ))}
+          {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
+          <div className="my-1 border-t border-slate-100" role="separator" />
+          {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
+            <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-5">
       <PageTitle title={title} subtitle={subtitle} />
-      <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
+      {/* phones go straight to the list */}
+      <div className="hidden md:block"><BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} /></div>
       {error && <ErrorBanner message={error} onRetry={load} />}
       {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
 
@@ -127,7 +160,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
           </EmptyState>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-[13px] min-w-[1250px]" data-testid="assigned-leads-table" aria-busy={busy !== null}>
                 <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
                   {['Lead name', 'Business name', 'Contact number', 'Source Telecaller', 'Qualification', 'Demo status', 'Demo date', 'Demo time', 'Google Meet link', 'Follow-up date', 'Last updated', 'Actions'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
@@ -135,7 +168,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                 <tbody className="divide-y divide-slate-100">
                   {items.map(l => (
                     <tr key={l.id} data-lead-id={l.leadId} data-contact-id={l.id} className={`hover:bg-slate-50/60 ${initialContactId === l.id ? 'bg-blue-50/40' : ''}`}>
-                      <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><span className="font-semibold text-slate-900">{l.clientName}</span></div></td>
+                      <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><button type="button" className="font-semibold text-slate-900 hover:text-blue-700 hover:underline text-left" onClick={() => go('tasks', { contactId: l.id })} aria-label={`Open ${l.clientName}`}>{l.clientName}</button></div></td>
                       <td className="px-3 py-3 text-slate-600">{l.businessName || '-'}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
@@ -146,46 +179,37 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3">{l.demo?.meetingLink && live(l) ? <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.followUpDate)}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{stampText(l.lastUpdated)}</td>
-                      <td className="px-3 py-3">
-                        <div className="relative">
-                          <button type="button" className={tcBtn.row} aria-haspopup="menu" aria-expanded={menu === l.id} disabled={busy === l.id} onClick={() => setMenu(menu === l.id ? null : l.id)} aria-label={`Actions for ${l.clientName}`}>
-                            Actions <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                          </button>
-                          {menu === l.id && (
-                            <div role="menu" aria-label={`Actions for ${l.clientName}`} className="absolute right-0 z-20 mt-1 w-56 rounded-xl border border-slate-200 bg-white shadow-lg p-1 text-sm">
-                              {([
-                                ['View Lead', () => setDlg({ kind: 'view', lead: l }), true],
-                                ['Contact Client', () => setDlg({ kind: 'contact', lead: l }), true],
-                                ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
-                                ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
-                                ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
-                                ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
-                                ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
-                                ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
-                                ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
-                              ] as [string, () => void, boolean][]).filter(a => a[2]).map(([label, fn]) => (
-                                <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
-                              ))}
-                              {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
-                              <div className="my-1 border-t border-slate-100" role="separator" />
-                              {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
-                                <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </td>
+                      <td className="px-3 py-3">{actionsMenu(l)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
+            <ul className="md:hidden divide-y divide-slate-100">
+              {items.map(l => (
+                <li key={l.id} className={`p-4 space-y-2 ${initialContactId === l.id ? 'bg-blue-50/40' : ''}`}>
+                  <div className="flex items-start justify-between gap-3">
+                    <button type="button" className="min-w-0 text-left" onClick={() => go('tasks', { contactId: l.id })} aria-label={`Open ${l.clientName}`}>
+                      <div className="font-semibold text-slate-900">{l.businessName || l.clientName}</div>
+                      <div className="text-xs text-slate-500">{l.businessName ? l.clientName : 'No business name'}</div>
+                    </button>
+                    {actionsMenu(l)}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /></div>
+                  <div className="text-xs text-slate-500">
+                    {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
+                    {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
+                  </div>
+                  {l.demo?.meetingLink && live(l) && <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">Join Google Meet</a>}
+                </li>
+              ))}
+            </ul>
             {data.total > FEED_PAGE_SIZE && <div className="p-3 border-t border-slate-100"><Pager page={page} pageSize={FEED_PAGE_SIZE} total={data.total} noun="leads" onPage={setPage} /></div>}
           </>
         )}
       </Card>
 
-      {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} />}
+      {dlg?.kind === 'view' && <ViewLead lead={dlg.lead} onClose={() => setDlg(null)} onOpenContact={() => go('tasks', { contactId: dlg.lead.id })} onResearch={() => go('research', { contactId: dlg.lead.id })} />}
       {dlg?.kind === 'contact' && <ContactClient lead={dlg.lead} onClose={() => setDlg(null)} onLogged={() => { load(); notifyBaChanged(); }} />}
       {dlg?.kind === 'schedule' && <DemoForm contactId={dlg.lead.id} onClose={() => setDlg(null)} onSaved={d => done(`The demo with ${d.client} is scheduled.`)} />}
       {dlg?.kind === 'reschedule' && <DemoForm demo={dlg.demo} onClose={() => setDlg(null)} onSaved={() => done('The demo was rescheduled.')} />}
@@ -201,7 +225,7 @@ const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
   <div className="grid grid-cols-3 gap-3 py-1.5 border-b border-slate-100 last:border-0"><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="col-span-2 text-sm text-slate-900 break-words">{v || '-'}</dd></div>
 );
 
-const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void }> = ({ lead: l, onClose, onOpenContact }) => (
+const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void; onResearch: () => void }> = ({ lead: l, onClose, onOpenContact, onResearch }) => (
   <Dialog title={l.clientName} description={l.businessName || 'Lead details'} onClose={onClose} wide>
     <dl>
       <Row k="Client name" v={l.clientName} /><Row k="Business name" v={l.businessName} /><Row k="Contact number" v={l.phone} /><Row k="E-mail" v={l.email} />
@@ -212,7 +236,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
-    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open in BA Tasks</button></div>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
   </Dialog>
 );
 

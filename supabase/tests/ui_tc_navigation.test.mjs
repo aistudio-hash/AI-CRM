@@ -60,7 +60,7 @@ try {
   {
     const { ctx, page } = await open();
     const labels = (await bar(page).getByRole('button').allInnerTexts()).map(s => s.trim());
-    check(JSON.stringify(labels) === JSON.stringify(['Home', 'Calling', 'Leads', 'Demos', 'Crocodial']), 'phone tabs: Home, Calling, Leads, Demos, Crocodial', labels);
+    check(JSON.stringify(labels) === JSON.stringify(['Home', 'Calling', 'Leads', 'Appointo', 'Crocodial']), 'phone tabs: Home, Calling, Leads, Appointo, Crocodial', labels);
     const calls = await page.evaluate(() => window.__calls.slice());
     check(!calls.some(c => c.startsWith('/crocodial/')), 'Home asks nothing of Crocodial (it moved to its own workspace)', calls);
     await bar(page).getByRole('button', { name: 'Calling' }).click();
@@ -76,7 +76,7 @@ try {
     check(pathOf(page) === `${BASE}/crocodial` && await selectedTab(page, 'Crocodial sections') === 'My calls', 'Back returns to the previous tab');
     await page.evaluate(() => window.dispatchEvent(new CustomEvent('crm:open-sync', { detail: { audience: 'telecaller', page: 'demos', leadId: 'l1' } })));
     await page.waitForTimeout(200);
-    check(pathOf(page) === `${BASE}/demos`, 'a demo notification opens Demos', pathOf(page));
+    check(pathOf(page) === `${BASE}/demos`, 'a demo notification opens Appointo', pathOf(page));
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(wide <= 0, 'nothing scrolls sideways', wide);
     await ctx.close();

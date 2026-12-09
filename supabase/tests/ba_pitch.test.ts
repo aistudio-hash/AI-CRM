@@ -3,6 +3,7 @@
  * into talking points with discovery questions and a demo plan, and never claims the client "has none" of something that was only "not detected" or not checked.
  */
 import { buildPitch, pitchText } from '../../src/lib/baPitch.js';
+import { buildResearchDoc } from '../../src/lib/baResearchDoc.js';
 import { trustedReport } from '../../src/lib/baResearch';
 import type { BaResearchReport, ResearchFinding, ResearchRecommendation } from '../../shared/contracts.js';
 
@@ -73,5 +74,25 @@ check(comp.some(s => s.title === 'Compared with nearby businesses' && /1 of 1 co
   check(/ask rather than assume: Website/.test(t), 'and the website is the first thing to confirm with the client', t);
   const sure = buildPitch(trustedReport(report({ identity: { confidence: 'LIKELY', evidence: [] } })));
   check(sure.some(s => s.title === 'What I verified'), 'a likely identity keeps the verified facts');
+}
+// The research as an editable document for the PDF (src/lib/baResearchDoc.ts): only what the report holds, with the same wording as the page.
+{
+  const doc = buildResearchDoc(report(), { name: 'Dr Rao', company: 'Smile Clinic', address: 'FC Road, Pune', phone: null, category: 'Dental clinic' }, '3 Dec 2026', 'Opening\n- Hello');
+  const heads = doc.sections.map(x => x.heading);
+  check(doc.title === 'Business Research: Smile Clinic' && /Pune/.test(doc.subtitle) && /3 Dec 2026/.test(doc.subtitle), 'the document is titled with the business and dated with the research', doc);
+  check(heads[0] === 'Business overview' && heads.includes('Website') && heads.includes('Competitors') && heads.includes('Recommended products') && heads.includes('Sales pitch'), 'it has the research page\'s sections and the pitch', heads);
+  const all = doc.sections.map(x => x.body).join('\n');
+  check(/Online appointment booking: Not detected/.test(all) && /Chatbot or live chat: Unable to verify/.test(all) && !/does not have/.test(all), 'findings keep their research wording ("not detected" is never "does not have")');
+  check(doc.sections.find(x => x.heading === 'Competitors')!.body === 'Competitors were not researched.', 'no competitor lookup stored: the section says so instead of inventing businesses');
+  check(!buildResearchDoc(report(), { name: 'X', company: null, address: null, phone: null, category: null }, null, null).sections.some(x => x.heading === 'Sales pitch'), 'no pitch: no empty pitch section');
+}
+// AIQR and the other products pitched to every client: their own section, their questions and demos join the plan, and the PDF lists them
+{
+  const withQr = report({ suggestions: [{ serviceCode: 'AI_QR', serviceName: 'AIQR', label: 'SUGGESTION', why: 'One AIQR code opens Google reviews, WhatsApp and payment.', benefit: 'More reviews.', discoveryQuestion: 'How do you ask for reviews today?', demoFeature: 'Scan a sample AIQR.' }] });
+  const ps = buildPitch(withQr);
+  const also = ps.find(x => x.title === 'Also worth offering');
+  check(!!also && also.lines[0].startsWith('AIQR: One AIQR code') && ps.find(x => x.title === 'Questions to ask')!.lines.includes('How do you ask for reviews today?') && ps.find(x => x.title === 'Recommended demo order')!.lines.some(l => l.endsWith('Scan a sample AIQR.')), 'AIQR is pitched with its question and demo', ps);
+  const d = buildResearchDoc(withQr, { name: 'X', company: null, address: null, phone: null, category: null }, null, null);
+  check(d.sections.some(x => x.heading.startsWith('Also worth offering') && x.body.includes('AIQR')), 'the PDF lists AIQR under "Also worth offering"');
 }
 console.log(`${passed} sales pitch checks passed`);

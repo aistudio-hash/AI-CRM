@@ -97,6 +97,7 @@ export class CrocodialRepository {
   }
   // Demo Ready -> Business Associate (20270413000100): the account's managers only, checked by each function
   demoReady(connectionId: string) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_get', { p_connection: connectionId }); }
+  scheduleStatusesSet(connectionId: string, statuses: string[]) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_schedule_set', { p_connection: connectionId, p_statuses: statuses }); }
   demoReadySet(connectionId: string, mode: string, statuses: string[]) { return this.rpc<CrocodialDemoReady>('croc_demo_ready_set', { p_connection: connectionId, p_mode: mode, p_statuses: statuses }); }
   teamLeads(departmentId: string | null, teamId: string | null) { return this.rpc<CrocodialTeamLeads>('croc_team_leads', { p_department: departmentId, p_team: teamId }); }
   leadActivity(customerId: string) { return this.rpc<CrocodialLeadActivity>('croc_lead_activity', { p_customer: customerId }); }

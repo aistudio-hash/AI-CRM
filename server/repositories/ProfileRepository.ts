@@ -1,10 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, HeadDivision, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, Role, StaffPlacementResult } from '../../shared/contracts.js';
+import type { StaffPlacementInput } from '../../shared/validation.js';
+import type { CrmDeleteAccess, CrmDeletePreview, CrmDeleteResult, DeletedCrmProfileList, DeletedCrmProfilesQuery } from '../../shared/crmProfileDeletion.js';
 import type { UserListQuery } from '../../shared/validation.js';
 import { compact, likePattern, pageRange, unwrap, unwrapOne } from './base.js';
 
 const COLUMNS = `id, email, full_name, avatar_url, phone, position, role, is_technical_consultant, is_meta_verifier, is_operations_head, sales_sub_role, hr_sub_role, head_division, default_dashboard, status, status_reason,
-  department_id, team_id, approved_at, created_at,
+  department_id, team_id, manager_id, approved_at, created_at,
   department:departments!profiles_department_id_fkey(id, slug, name),
   team:teams!profiles_team_in_department(id, name, division)`;
 
@@ -28,6 +30,7 @@ export function mapProfile(row: any): Profile {
     statusReason: row.status_reason,
     departmentId: row.department_id,
     teamId: row.team_id,
+    managerId: row.manager_id ?? null,
     department: row.department ?? null,
     team: row.team ?? null,
     approvedAt: row.approved_at,
@@ -106,6 +109,23 @@ export class ProfileRepository {
 
   async offboard(id: string, replacementId: string | null, status: string, reason: string | null): Promise<OffboardingResult> {
     return unwrap(await this.db.rpc('offboard_employee', { p_profile: id, p_replacement: replacementId, p_status: status, p_reason: reason })) as OffboardingResult;
+  }
+
+  // Delete CRM Profile (20270418000100): each call is one database function run with the caller's JWT; the database decides who may.
+  async crmDeleteAccess(): Promise<CrmDeleteAccess> {
+    return unwrap(await this.db.rpc('crm_delete_access', {})) as CrmDeleteAccess;
+  }
+
+  async crmDeletePreview(id: string): Promise<CrmDeletePreview> {
+    return unwrap(await this.db.rpc('crm_profile_delete_preview', { p_profile: id })) as CrmDeletePreview;
+  }
+
+  async crmDelete(id: string, reason: string): Promise<CrmDeleteResult> {
+    return unwrap(await this.db.rpc('crm_profile_delete', { p_profile: id, p_reason: reason })) as CrmDeleteResult;
+  }
+
+  async crmDeletedList(filters: DeletedCrmProfilesQuery): Promise<DeletedCrmProfileList> {
+    return unwrap(await this.db.rpc('crm_deleted_profiles_list', { p_filters: filters })) as DeletedCrmProfileList;
   }
 
   async reassignmentQueue(): Promise<ReassignmentItem[]> {
@@ -208,6 +228,19 @@ export class ProfileRepository {
 
   async setSalesSubRole(id: string, role: string | null): Promise<void> {
     unwrap(await this.db.rpc('set_sales_sub_role', { p_profile: id, p_role: role }));
+  }
+
+  /** The Team Lead a new Team Member reports to (the database checks the caller and that the Team Lead leads the member's team). */
+  async assignDirectLead(memberId: string, leadId: string): Promise<void> {
+    unwrap(await this.db.rpc('assign_direct_lead', { p_member: memberId, p_lead: leadId }));
+  }
+
+  /** Managing Director / CEO: role, team, Team Lead and Sales role in one checked step (staff_change_placement). */
+  async changePlacement(id: string, i: StaffPlacementInput): Promise<StaffPlacementResult> {
+    return unwrap(await this.db.rpc('staff_change_placement', {
+      p_profile: id, p_role: i.role, p_department: i.departmentId ?? null, p_team: i.teamId ?? null, p_lead: i.teamLeadId ?? null,
+      p_successor: i.successorLeadId ?? null, p_sales_sub_role: i.salesSubRole ?? null, p_note: i.note ?? null
+    })) as StaffPlacementResult;
   }
 
   async delete(id: string): Promise<void> {

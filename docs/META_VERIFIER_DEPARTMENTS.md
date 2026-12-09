@@ -39,3 +39,20 @@ Migration: `20261227000100_meta_verifier_cross_department_routing.sql` (safe to 
 
 `supabase/tests/meta_verifier_departments_test.sql` (section 122): home-only before; who may change it (verifier, Sales, a plain Department Head, an Operations Head who does not own a department, a non-verifier); access after (Meta customers of
 the three departments, not the technical-route customer, not an unscoped department); no management or finance rights; automatic assignment; removal; suspension; the audit trail. Also the "verifier departments" and chat blocks of `api_integration.test.ts`.
+
+## Changing a Meta Verifier's role (Change role / team)
+
+A Meta Verifier (and a Technical Consultant) is a **Team Member of a Support team** with a flag (`profiles.is_meta_verifier` /
+`is_technical_consultant`), not a stored role. The Managing Director's and the CEO's **Change role / team** dialog now offers both:
+
+* **Meta Verifier / Technical Consultant:** only Support teams are offered. The dialog saves the placement (`staff_change_placement`)
+  if the role, team or Team Lead changes, then sets the flag (`set_meta_verifier` / `set_technical_consultant`, which keep all their checks).
+* **Team Lead or Department Head:** the person stops being a Meta Verifier (the database clears the flag: only a Team Member can be one)
+  and opens the Team Lead (Support Team Lead in a Support team) or Department Head dashboard. The dialog and the "Make Team Lead" button say so first.
+  There is no "Meta Verifier Team Lead" role.
+* The dialog shows the dashboard the person will open. Customers, reports, notes and history stay with the person; nothing is deleted.
+* Since 20270417000100 the person is notified (`ROLE_CHANGED`) when the flag changes, so their open CRM switches dashboard by itself,
+  as it already did for a change of role or team.
+
+Tests: `supabase/tests/audit_viewer_support_positions_test.sql` (section 142) and `supabase/tests/ui_staff_placement.test.mjs`.
+

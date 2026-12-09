@@ -74,13 +74,15 @@ The database enforces every rule (`security definer` functions and RLS); the API
 | Approve the Managing Director's meeting requests | only the Managing Director | — | — | — | — | — |
 | Meeting Decisions (meeting summary reports) | yes | own scope's summaries | own scope's summaries | own team | attended | — |
 | Create Department Heads / CEOs | yes | no | no | no | no | request only |
+| Delete CRM Profile (soft deletion; `docs/DELETE_CRM_PROFILE.md`) | yes, any department (never a Managing Director) | no | no | no | no | only the HR members named for Team Members (any department); a Department HR: Team Leads / Team Members of their own department |
 
 Details live with each feature:
 
 - `docs/OPERATIONS_HEAD.md` and `docs/FUNCTION_SCOPES.md` (CEO scopes);
 - `docs/CEO_MEETING_APPROVAL.md` (the Managing Director's time);
 - `docs/MEETING_SUMMARIES.md`;
-- `docs/ATTENDANCE_PUNCH.md` and `docs/ATTENDANCE_MANAGEMENT.md`.
+- `docs/ATTENDANCE_PUNCH.md` and `docs/ATTENDANCE_MANAGEMENT.md`;
+- `docs/DELETE_CRM_PROFILE.md` (Delete CRM and Deleted CRM Profiles).
 
 Those documents were written before the rename and may still say "Super Admin" or "Operations Head": read them as "Managing Director"
 and "CEO".

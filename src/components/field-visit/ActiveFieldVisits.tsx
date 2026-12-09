@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { MapPin, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { TrackingBoard, TrackingBoardItem, TrackingTrail } from '../../../shared/contracts';
 import { ApiError, errorMessage } from '../../lib/api/client';
 import { fieldVisitApi } from '../../lib/api/endpoints';
@@ -9,7 +9,8 @@ import { PageTitle } from '../layout/shell';
 import { Card, ErrorBanner, Spinner, btn, inputCls } from '../team-member/pipeline/shared';
 import { EmptyState } from '../telecaller/ui';
 import { VisitStatusPill } from './FieldVisitDialogs';
-import { FreshnessPill, FRESHNESS_LABEL, MapPreview, agoText, clockText, coordText, useNow } from './TrackingBits';
+import { FreshnessPill, FRESHNESS_LABEL, MapPreview, agoText, clockText, useNow } from './TrackingBits';
+import { RouteTimeline } from './RouteTimeline';
 import { Paged } from '../common/Paged';
 
 const istToday = () => new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10);
@@ -202,16 +203,7 @@ export const ActiveFieldVisits: React.FC<{ audience: 'manager' | 'hr' }> = ({ au
                       </ol>
                       )}</Paged>
                     )}
-                    {trail.locations.length > 0 && (
-                      <ol className="max-h-64 overflow-y-auto divide-y divide-slate-100 rounded-lg border border-slate-200 text-[11px]" aria-label="Location history">
-                        {trail.locations.map(p => (
-                          <li key={`${p.recordedAt}-${p.latitude}-${p.longitude}`} className="px-2.5 py-1.5 flex justify-between gap-2">
-                            <span className="flex items-center gap-1.5 font-mono"><MapPin className="w-3 h-3 text-indigo-500" aria-hidden="true" />{coordText(p)}</span>
-                            <span className="text-slate-500">{clockText(p.recordedAt)} · ±{p.accuracyMeters} m</span>
-                          </li>
-                        ))}
-                      </ol>
-                    )}
+                    {trail.locations.length > 0 && <RouteTimeline locations={trail.locations} label={`Route of ${current.item.employee.fullName}`} pingIntervalSeconds={current.item.pingIntervalSeconds} />}
                   </>
                 )}
               </>

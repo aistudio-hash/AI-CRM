@@ -16,7 +16,11 @@ export type BaSection =
   | PipelineSection | FieldVisitPage
   | 'customers' | 'follow-ups' | 'work-tasks' | 'calendar' | 'invoices' | 'delivery' | 'settings' | 'notifications'
   | 'subscriptions' | 'chat' | 'raise-issue' | 'work-reports' | 'income' | 'demo-languages' | 'quotations'
-  | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads';
+  | 'demos-to-schedule' | 'demos-done' | 'crocodial-calls' | 'crocodial-leads'
+  // demo allocation and availability (migration 20270419000100)
+  | 'demo-board' | 'availability' | 'crocodial-assigned'
+  // Appointo V1: a Sales Executive's appointments for the leads they added
+  | 'appointments';
 
 type W = NavWorkspace<BaSection>;
 const one = (id: W['id'], page: BaSection): W => ({ id, tabs: [{ page, label: '', segment: '' }] });
@@ -27,13 +31,22 @@ const pipeline: W = { id: 'pipeline', tabs: [
   { page: 'onboarding', label: 'Onboarding', segment: 'onboarding' }, { page: 'part-payments', label: 'Payment status', segment: 'payment-status' }
 ] };
 const fieldVisits = fieldVisitsWorkspace<BaSection>({ leadsIAdded: true }) as W;
-const demos = (withScope: boolean): W => ({ id: 'demos', tabs: [
-  { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Scheduled', segment: 'scheduled' },
-  { page: 'demos-done', label: 'Done', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
+// Appointo (Appointo V1): the addresses of the tabs are unchanged; "Scheduled" reads "Upcoming" and "Done" reads "History"
+const demos = (withScope: boolean, ba: boolean): W => ({ id: 'demos', tabs: [
+  { page: 'demos-to-schedule', label: 'To schedule', segment: '' }, { page: 'demos', label: 'Upcoming', segment: 'scheduled' },
+  { page: 'demos-done', label: 'History', segment: 'done' }, { page: 'assigned-leads', label: 'All handovers', segment: 'all-handovers' },
   { page: 'tasks', label: 'Board', segment: 'board' },
-  ...(withScope ? [{ page: 'scope' as const, label: 'Project scope', segment: 'project-scope' }] : [])
+  // Business Associate: every demo booked with them, with the lead's source and why it was given to them, and when they can be booked
+  ...(ba ? [{ page: 'demo-board' as const, label: 'Dashboard', segment: 'dashboard' }, { page: 'availability' as const, label: 'My availability', segment: 'availability' }] : []),
+  ...(withScope ? [{ page: 'scope' as const, label: 'Project scope', segment: 'project-scope' }] : []),
+  // Sales Executive: the demos booked for the leads they added in the field
+  ...(!ba ? [{ page: 'appointments' as const, label: 'My appointments', segment: 'my-appointments' }] : [])
 ] });
-const crocodial: W = { id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' }] };
+// a Sales Executive who never held a hand-over sees only their appointments
+const appointments: W = { id: 'demos', tabs: [{ page: 'appointments', label: 'My appointments', segment: '' }] };
+// a Business Associate also sees the calls made to the clients handed to them, apart from their own
+const crocodial = (ba: boolean): W => ({ id: 'crocodial', tabs: [{ page: 'crocodial-calls', label: 'My calls', segment: '' }, { page: 'crocodial-leads', label: 'My leads', segment: 'leads' },
+  ...(ba ? [{ page: 'crocodial-assigned' as const, label: 'Assigned clients', segment: 'assigned-clients' }] : [])] });
 const quotations = (mine: boolean): W => mine
   ? { id: 'quotations', tabs: [{ page: 'quotation', label: 'Mine', segment: '' }, { page: 'quotations', label: 'All I can see', segment: 'all' }] }
   : one('quotations', 'quotations');
@@ -54,14 +67,14 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
   const withDemos = o.businessAssociate || o.showDemos;
   const groups: NavGroup<BaSection>[] = o.businessAssociate
     ? [
-        { workspaces: [home, pipeline, demos(false), crocodial, one('my-tasks', 'work-tasks')] },
-        { label: 'Selling', workspaces: [quotations(true), one('project-scope', 'scope'), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
+        { workspaces: [home, pipeline, demos(false, true), one('research', 'research'), crocodial(true), one('my-tasks', 'work-tasks')] },
+        { label: 'Selling', workspaces: [quotations(true), one('customers', 'customers'), one('follow-ups', 'follow-ups'), fieldVisits, one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports'), one('demo-languages', 'demo-languages')] },
         help
       ]
     : [
-        { workspaces: [home, fieldVisits, pipeline, ...(withDemos ? [demos(true)] : []), crocodial, one('my-tasks', 'work-tasks')] },
+        { workspaces: [home, fieldVisits, pipeline, withDemos ? demos(true, false) : appointments, crocodial(false), one('my-tasks', 'work-tasks')] },
         { label: 'Customers', workspaces: [one('customers', 'customers'), one('follow-ups', 'follow-ups'), quotations(withDemos), one('calendar', 'calendar')] },
         billing,
         { label: 'Me', workspaces: [one('daily-reports', 'work-reports')] },
@@ -74,9 +87,13 @@ export function baMenu(o: { businessAssociate: boolean; showDemos: boolean }): R
       : [{ workspace: 'home' }, { workspace: 'field-visits', label: 'Visits' }, { workspace: 'add-lead', label: 'Add lead', page: 'fv-add' }, { workspace: 'crocodial' },
          { workspace: 'my-tasks', label: 'Tasks' }],
     // a Sales Executive's old "Quotation" (their hand-over quotations) is part of Quotations
-    aliases: withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
+    // a Business Associate has no Scope of Project (owner, 9 Dec 2026: the research report replaces it); old links open Business research
+    aliases: o.businessAssociate ? { ...ALIASES, scope: 'research', 'scope-of-project': 'research', 'project-scope': 'research' }
+      : withDemos ? ALIASES : { ...ALIASES, quotation: 'quotations' },
     extraPages: [
-      { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' }, { page: 'research', segment: 'research' },
+      { page: 'fv-add', segment: 'add-lead' }, { page: 'digital-profile', segment: 'digital-profile' },
+      // a Business Associate has Business research in the menu; a Sales Executive reaches it from a client
+      ...(o.businessAssociate ? [] : [{ page: 'research' as const, segment: 'research' }]),
       { page: 'income', segment: 'income' }
     ]
   };

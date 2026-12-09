@@ -4,7 +4,7 @@
  * and resumes from its page, one failing resource does not stop the others, a refused token stops the connection, nothing is called
  * without a token, and only the needed fields are kept.
  */
-import { personName, resumePage, runCrocodialSync, sinceParam, storeExtra, TO_STORE, TO_STORE_EXTRA } from '../../server/crocodial/sync.js';
+import { personName, resumePage, runCrocodialSync, scheduledBookings, sinceParam, storeExtra, TO_STORE, TO_STORE_EXTRA } from '../../server/crocodial/sync.js';
 
 let passed = 0;
 function check(ok: unknown, label: string, extra?: unknown) {
@@ -248,17 +248,57 @@ function stubDb(begins: Record<string, any> = {}) {
   const inner = s.db.rpc;
   s.db.rpc = async (fn: string, a: any) => {
     if (fn === 'croc_reconcile') { order.push(fn); return { data: { processed: 0, enabled: true }, error: null }; }
-    if (fn === 'croc_demo_ready_process') { order.push(fn); asked.push(a); return { data: { processed: 2, handedOver: 1, preview: 0, waiting: 1, failed: 0, mode: 'ON' }, error: null }; }
+    if (fn === 'croc_demo_ready_process') { order.push(fn); asked.push(a); return { data: { processed: 3, handedOver: 1, ownLead: 1, preview: 0, waiting: 1, failed: 0, mode: 'ON' }, error: null }; }
     return inner(fn, a);
   };
   const r = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
   check(JSON.stringify(order) === JSON.stringify(['croc_reconcile', 'croc_demo_ready_process']), 'Demo Ready changes are acted on after the reconciliation (the CRM links exist by then)', order);
   check(asked[0]?.p_connection === 'c1' && asked[0]?.p_limit > 0, 'for the account just read', asked[0]);
   check(r.connections[0].demoReady?.handedOver === 1 && r.connections[0].demoReady?.waiting === 1, 'the run summary says what was handed over', r.connections[0].demoReady);
+  check(r.connections[0].demoReady?.ownLead === 1, 'and how many Business Associates\' own leads were put on their Demos board (20270422000100)', r.connections[0].demoReady);
   // before the migration is run the function does not exist: the sync is not affected
   s.db.rpc = async (fn: string, a: any) => (fn === 'croc_demo_ready_process' ? { data: null, error: { message: 'Could not find the function public.croc_demo_ready_process', code: 'PGRST202' } } : inner(fn, a));
   const r2 = await runCrocodialSync({ db: s.db, env, fetch: f as any, sleep, minGapMs: 0 });
   check(r2.connections[0].health === 'OK' && typeof r2.connections[0].demoReady?.error === 'string', 'a missing Demo Ready function never fails the sync', r2.connections[0]);
+}
+
+{
+  // Scheduled -> Appointo (20270423000200): prepare, the candidates' busy times, then one booking call per request; never throws
+  const calls: { fn: string; a: any }[] = [];
+  const ready = [{ id: 11, startsAt: '2027-01-05T05:30:00.000Z', candidates: ['ba-1', 'ba-2'] }, { id: 12, startsAt: '2027-01-06T06:30:00.000Z', candidates: ['ba-1'] }];
+  const db: any = {
+    rpc: async (fn: string, a: any) => {
+      calls.push({ fn, a });
+      if (fn === 'croc_schedule_prepare') return { data: { ready, waiting: 1, pendingDetails: 2, preview: 0, failed: 0, mode: 'ON' }, error: null };
+      if (fn === 'croc_schedule_book') return { data: a.p_id === 11 ? { id: 11, outcome: 'BOOKED' } : { id: 12, outcome: 'SLOT_UNAVAILABLE', alternatives: [] }, error: null };
+      return { data: null, error: { message: 'unexpected' } };
+    }
+  };
+  const windows: { ids: string[]; from: Date; to: Date }[] = [];
+  const busy = async (ids: string[], from: Date, to: Date) => { windows.push({ ids, from, to }); return { 'ba-1': [{ start: from.toISOString(), end: to.toISOString() }] }; };
+  const r = await scheduledBookings(db, 'conn-1', Date.now() + 10_000, 50, busy);
+  check(r.booked === 1 && r.slotUnavailable === 1 && r.pendingDetails === 2 && r.waiting === 1 && r.mode === 'ON' && !r.error, 'scheduled: the outcomes are counted', r);
+  check(calls[0].fn === 'croc_schedule_prepare' && calls[0].a.p_connection === 'conn-1', 'scheduled: the database prepares first, for this connection', calls[0]);
+  const books = calls.filter(c => c.fn === 'croc_schedule_book');
+  check(books.length === 2 && books[0].a.p_id === 11 && books[1].a.p_id === 12, 'scheduled: each ready request is booked once', books);
+  check(books[0].a.p_busy['ba-1']?.length === 1, 'scheduled: the candidates\' Google busy times go to the booking', books[0].a);
+  check(windows[0].ids.join() === 'ba-1,ba-2' && windows[0].from.getTime() <= Date.parse(ready[0].startsAt) && windows[0].to.getTime() >= Date.parse(ready[0].startsAt) + 3 * 86_400_000,
+    'scheduled: busy is read for the candidates over the requested day and the days the alternatives come from', windows[0]);
+
+  // out of time: nothing is booked and nothing is lost (the requests stay waiting for the next run)
+  calls.length = 0;
+  const late = await scheduledBookings(db, 'conn-1', Date.now() - 1, 50, busy);
+  check(calls.length === 0 && typeof late.error === 'string', 'scheduled: no time left, nothing is called', late);
+
+  // before the migration (or any database error): an error in the summary, never an exception
+  const missing: any = { rpc: async () => ({ data: null, error: { message: 'Could not find the function public.croc_schedule_prepare' } }) };
+  const m = await scheduledBookings(missing, 'conn-1', Date.now() + 10_000, 50, busy);
+  check(m.booked === 0 && typeof m.error === 'string', 'scheduled: a missing function never fails the sync', m);
+
+  // a calendar read that throws still books (the database applies the CRM rules) and a failing booking call is counted, not thrown
+  const flaky: any = { rpc: async (fn: string) => fn === 'croc_schedule_prepare' ? { data: { ready: [ready[0]], mode: 'ON' }, error: null } : { data: null, error: { message: 'boom' } } };
+  const f = await scheduledBookings(flaky, 'conn-1', Date.now() + 10_000, 50, async () => { throw new Error('google down'); });
+  check(f.failed === 1 && f.booked === 0 && !f.error, 'scheduled: one failing booking is counted and the run goes on', f);
 }
 
 console.log(`=== ${passed} CROCODIAL SYNC CHECKS PASSED ===`);

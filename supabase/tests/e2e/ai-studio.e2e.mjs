@@ -80,7 +80,7 @@ const noSideScroll = p => p.evaluate(() => document.documentElement.scrollWidth 
 const root = await login('root@amuwa.com');
 await waitText(root, /Good (morning|afternoon|evening), Root/, 'the Super Admin signs in exactly as before and lands on the same overview');
 // the Super Admin's menu since project 4.5: the old entries are tabs of these workspaces
-const EXISTING = ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'];
+const EXISTING = ['Home', 'Company', 'Money and reports', 'Appointo', 'AI Studio', 'Automations', 'Governance', 'Communication'];
 // (the side menu only: the phone tab bar is a second navigation)
 const saNav = (await root.locator('aside nav button').allInnerTexts()).map(t => t.replace(/\s+\d+$/, '').trim());
 expect(EXISTING.every(l => saNav.includes(l)), 'every Super Admin workspace is there, with its name', saNav);

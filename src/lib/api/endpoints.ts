@@ -18,6 +18,10 @@ import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, Telecall
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
 import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
+import type { StaffPlacementResult } from '../../../shared/contracts';
+import type { StaffPlacementInput } from '../../../shared/validation';
+import type { BaAvailabilityBlockInput } from '../../../shared/validation';
+import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../../shared/contracts';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -27,8 +31,8 @@ import type {
   PerformersDepartment, PerformersCompany, PerformerRecognition, PerformerEvaluationRun,
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
-  BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice,
-  DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
+  BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
+  CrocodialSchedulingRequest, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -658,6 +662,8 @@ export const usersApi = {
   applyDepartmentAccess: (id: string, pairs: { departmentId: string; division: HeadDivision }[]) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access/apply`, { pairs }),
   setDepartmentAccess: (id: string, body: { departmentId: string; division: HeadDivision; granted: boolean }) => api.post<DepartmentAccessInfo>(`/users/${id}/department-access`, body),
   setSalesSubRole: (id: string, role: SalesSubRole | null) => api.post<Profile>(`/users/${id}/sales-sub-role`, { role }),
+  /** Managing Director / CEO: role, team, Team Lead and Sales role in one step. */
+  changePlacement: (id: string, body: StaffPlacementInput) => api.post<StaffPlacementResult>(`/users/${id}/placement`, body),
   remove: (id: string) => api.delete<null>(`/users/${id}`)
 };
 
@@ -764,7 +770,7 @@ export const fieldVisitApi = {
   leadPhotoComplete: (photoId: string) => api.post<LeadVisitPhoto>(`/field-visits/lead-photos/${photoId}/complete`, {}),
   leadPhotoAbort: (photoId: string) => api.post<null>(`/field-visits/lead-photos/${photoId}/abort`, {}),
   quickLead: (body: FieldLeadQuickInput) => api.post<FieldLeadQuickResult>('/field-visits/quick-leads', body),
-  myAddedLeads: (q: { status?: 'PENDING' | 'ASSIGNED' | 'ALL'; page?: number; pageSize?: number } = {}) => api.get<FieldLeadMyAddedList>('/field-visits/my-added-leads', q),
+  myAddedLeads: (q: { status?: 'PENDING' | 'ASSIGNED' | 'ALL' | 'DEMO'; page?: number; pageSize?: number } = {}) => api.get<FieldLeadMyAddedList>('/field-visits/my-added-leads', q),
   leadPhotoUrl: (leadId: string) => api.get<ClientDocumentUrl>(`/field-visits/quick-leads/${leadId}/photo-url`),
   assignees: () => api.get<SalesVisitAssignee[]>('/field-visits/assignees'),
   assign: (body: { leadId: string; assigneeId: string; priority: VisitPriority; instructions?: string | null }) => api.post<{ id: string; leadId: string; assignee: string; reassigned: boolean }>('/field-visits/assignments', body),
@@ -820,10 +826,11 @@ export const demoPipelineApi = {
   context: (leadId: string) => api.get<DemoBookingContext>(`/demo-pipeline/leads/${leadId}`),
   slots: (leadId: string, q: { serviceCode: string; language?: string; clientTimezone: string; from?: string; to?: string }) =>
     api.get<DemoSlots>(`/demo-pipeline/leads/${leadId}/slots`, { ...q }),
-  book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string }) =>
+  book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean }) =>
     api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
   setClientLocale: (leadId: string, body: { language?: string | null; country?: string | null; timezone?: string | null }) => api.patch<{ customerId: string }>(`/demo-pipeline/leads/${leadId}/locale`, body),
   mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),
+  schedulingRequests: () => api.get<CrocodialSchedulingRequest[]>('/demo-pipeline/scheduling-requests'),
   config: () => api.get<DemoConfig>('/demo-pipeline/config'),
   saveSettings: (body: Partial<Pick<DemoConfig, 'headlineMetric' | 'overrunWarningMinutes' | 'searchHorizonDays' | 'minNoticeMinutes' | 'slotGridMinutes'>>) => api.patch<DemoConfig>('/demo-pipeline/config', body),
   saveProduct: (code: string, body: { durationMinutes: number; bufferMinutes: number }) => api.patch<DemoConfig>(`/demo-pipeline/products/${code}`, body),
@@ -840,7 +847,19 @@ export const demoPipelineApi = {
   clientNoShow: (id: string) => api.post<DemoDayItem>(`/demo-pipeline/demos/${id}/client-no-show`),
   handBack: (id: string, reason?: string) => api.post<PipelineDemo>(`/demo-pipeline/demos/${id}/hand-back`, { reason: reason || undefined }),
   runningLong: (id: string, answer: 'HAND_OVER' | 'WILL_MAKE_IT') => api.post<DemoDayItem & { nextHandedTo: string | null; lateNotice: boolean }>(`/demo-pipeline/demos/${id}/running-long`, { answer }),
-  setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body)
+  setPersonLocale: (id: string, body: { languages: StaffLocale['languages']; country?: string | null; timezone?: string | null }) => api.patch<StaffLocale>(`/demo-pipeline/people/${id}/locale`, body),
+  // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
+  allocation: (demoId: string) => api.get<DemoAllocation>(`/demo-pipeline/demos/${demoId}/allocation`),
+  leadDemo: (leadId: string) => api.get<LeadDemoStatus>(`/demo-pipeline/leads/${leadId}/demo`),
+  availability: (q: { from: string; to: string; baId?: string }) => api.get<BaAvailability>('/demo-pipeline/availability', { ...q }),
+  saveWeeklyHours: (hours: BaAvailability['weekly']) => api.patch<BaAvailability>('/demo-pipeline/availability/weekly', { hours }),
+  addBlock: (body: BaAvailabilityBlockInput) => api.post<BaAvailabilityBlock>('/demo-pipeline/availability/blocks', body),
+  updateBlock: (id: string, body: BaAvailabilityBlockInput) => api.patch<BaAvailabilityBlock>(`/demo-pipeline/availability/blocks/${id}`, body),
+  deleteBlock: (id: string) => api.delete<{ id: string; removed: boolean }>(`/demo-pipeline/availability/blocks/${id}`),
+  board: (q: { filter?: BaDemoBoardFilter; search?: string; page?: number; pageSize?: number } = {}) => api.get<BaDemoBoard>('/demo-pipeline/board', { ...q }),
+  contactCrocodial: (contactId: string) => api.get<BaContactCrocodial>(`/demo-pipeline/contacts/${contactId}/crocodial`),
+  assignedCalls: (q: { from: string; to: string; page?: number; pageSize?: number }) => api.get<BaAssignedCalls>('/demo-pipeline/assigned-calls', { ...q }),
+  leadDuplicate: (phone: string) => api.get<LeadDuplicate>('/demo-pipeline/lead-duplicates', { phone })
 };
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
@@ -907,7 +926,6 @@ export const businessAssociateApi = {
   saveScope: (id: string, body: { title?: string; inputs?: Record<string, string>; content?: Record<string, unknown>; reviewed?: boolean }) => api.patch<BaScope>(`/ba/scope/${id}`, body),
   aiScope: (id: string, body: { section?: string; instructions?: string }) => api.post<BaScope>(`/ba/scope/${id}/ai`, body),
   research: (contactId: string) => api.get<BaClientResearch | null>(`/ba/contacts/${contactId}/research`),
-  runResearch: (contactId: string, force = false) => api.post<BaClientResearch>(`/ba/contacts/${contactId}/research`, force ? { force: true } : {}),
   digitalProfile: (contactId: string) => api.get<BaDigitalProfile | null>(`/ba/contacts/${contactId}/digital-profile`),
   runDigitalProfile: (contactId: string, website?: string) => api.post<BaDigitalProfile>(`/ba/contacts/${contactId}/digital-profile`, website ? { website } : {}),
   researchStatus: (contactId: string) => api.get<BaResearchStatus>(`/ba/contacts/${contactId}/research-job`),
@@ -916,6 +934,11 @@ export const businessAssociateApi = {
   cancelResearch: (contactId: string) => api.delete<BaResearchJob>(`/ba/contacts/${contactId}/research-job`),
   researchPitch: (contactId: string) => api.get<BaResearchPitch | null>(`/ba/contacts/${contactId}/research-pitch`),
   saveResearchPitch: (contactId: string, reportId: string | null, body: string) => api.patch<BaResearchPitch>(`/ba/contacts/${contactId}/research-pitch`, { reportId, body }),
+  videoPrompts: (contactId: string) => api.get<BaVideoPrompt[]>(`/ba/contacts/${contactId}/video-prompts`),
+  saveVideoPrompt: (contactId: string, input: { reportId: string | null; language: string; settings: Record<string, unknown>; body: string; requestKey?: string }) => api.post<BaVideoPrompt>(`/ba/contacts/${contactId}/video-prompts`, input),
+  deleteVideoPrompt: (id: string) => api.delete<null>(`/ba/video-prompts/${id}`),
+  researchPdf: (contactId: string, doc: { title: string; subtitle?: string | null; sections: { heading: string; body: string }[] }) => api.post<BaResearchPdf>(`/ba/contacts/${contactId}/research-pdf`, doc),
+  researchGoogle: (contactId: string) => api.get<BaResearchGoogle>(`/ba/contacts/${contactId}/research-google`),
   reviewScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/review`),
   finalizeScope: (id: string) => api.post<BaScope>(`/ba/scope/${id}/finalize`),
   scopeFile: (id: string, action: 'view' | 'download') => api.get<ClientDocumentUrl>(`/ba/scope/${id}/file`, { action }),
@@ -1327,6 +1350,7 @@ export const crocodialApi = {
   // Demo Ready -> Business Associate (20270413000100)
   demoReady: (connectionId: string) => api.get<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`),
   setDemoReady: (connectionId: string, body: { mode: CrocodialDemoReadyMode; statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready`, body),
+  setScheduleStatuses: (connectionId: string, body: { statuses: string[] }) => api.post<CrocodialDemoReady>(`/crocodial/connections/${connectionId}/demo-ready/scheduled`, body),
   resolveLeadLink: (id: string, action: 'LINK' | 'IGNORE' | 'RETRY' | 'RELEASE_OVERRIDE', customerId?: string) => api.post<{ id: string; status: string }>(`/crocodial/lead-links/${id}/resolve`, customerId ? { action, customerId } : { action }),
   leadActivity: (customerId: string) => api.get<CrocodialLeadActivity>(`/crocodial/lead-activity/${customerId}`),
   teamLeads: (q: { departmentId?: string; teamId?: string } = {}) => api.get<CrocodialTeamLeads>('/crocodial/team-leads', { ...q }),
