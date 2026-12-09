@@ -5,12 +5,14 @@ import { Card, ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { PageTitle } from '../layout/shell';
 import { FilterBar } from './FilterBar';
 import type { RecruiterGo } from './RecruiterDashboard';
+import { QuestionBank } from './QuestionBank';
 import { Empty, StagePill, fmtDate, useLoad } from './ui';
 
 const VIEWS: { id: 'PENDING' | 'PASSED' | 'FAILED' | 'ALL'; label: string }[] = [{ id: 'PENDING', label: 'Pending' }, { id: 'PASSED', label: 'Passed' }, { id: 'FAILED', label: 'Failed' }, { id: 'ALL', label: 'All invited' }];
 
 /** Assessment & Test Results: who was invited, who is still to take the test, and the scores. Inviting a candidate is done from the candidate's profile. */
 export const Assessments: React.FC<{ ctx: RecruiterContext; go: RecruiterGo }> = ({ ctx, go }) => {
+  const [section, setSection] = useState<'results' | 'bank'>('results');
   const [view, setView] = useState<(typeof VIEWS)[number]['id']>('PENDING');
   const [filters, setFilters] = useState<RecruiterQuery>({ pageSize: 100 });
   const query: RecruiterQuery = { ...filters, assessment: view === 'ALL' ? undefined : view };
@@ -20,6 +22,10 @@ export const Assessments: React.FC<{ ctx: RecruiterContext; go: RecruiterGo }> =
   return (
     <div className="space-y-4">
       <PageTitle title="Assessment & Test Results" subtitle="Test invitations and the results your candidates have submitted." />
+      <div role="tablist" aria-label="Assessment section" className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 text-sm font-semibold">
+        {([['results', 'Test results'], ['bank', 'Question bank']] as const).map(([id, label]) => <button key={id} role="tab" type="button" aria-selected={section === id} onClick={() => setSection(id)} className={`px-3 py-1.5 rounded-md ${section === id ? 'bg-indigo-600 text-white' : 'text-slate-600 hover:bg-slate-50'}`}>{label}</button>)}
+      </div>
+      {section === 'bank' ? <QuestionBank /> : <>
       <FilterBar value={filters} onChange={f => setFilters({ ...f, pageSize: 100 })} fields={['search', 'posting', 'department']} leadership={ctx.isLeadership} />
       <div role="tablist" aria-label="Assessment status" className="flex gap-1 border-b border-slate-200">
         {VIEWS.map(v => <button key={v.id} role="tab" type="button" aria-selected={view === v.id} onClick={() => setView(v.id)} className={`px-4 py-2.5 text-sm font-semibold -mb-px border-b-2 ${view === v.id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{v.label}</button>)}
@@ -36,6 +42,7 @@ export const Assessments: React.FC<{ ctx: RecruiterContext; go: RecruiterGo }> =
               <td className="px-3 tabular-nums">{a.testScore ?? '–'}</td><td className="px-3"><StagePill stage={a.stage} /></td>
             </tr>))}</tbody></table></div></Card>
       )}
+      </>}
     </div>
   );
 };

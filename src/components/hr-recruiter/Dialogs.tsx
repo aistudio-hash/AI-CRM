@@ -137,8 +137,8 @@ export const InviteDialog: React.FC<{ applicationId: string; onClose: () => void
     <Modal title="Invite to an assessment" onClose={onClose}>
       <form onSubmit={submit} className="space-y-3">
         {tests.error && <ErrorBanner message={tests.error} />}
-        <Field label="Test" hint={tests.data && tests.data.length === 0 ? 'No tests exist yet. HR creates tests in Recruitment Management.' : undefined}>
-          {id => <select id={id} className={selectCls} value={testId} onChange={e => setTestId(e.target.value)} required><option value="">Choose a test</option>{(tests.data ?? []).map(t => <option key={t.id} value={t.id}>{t.title} · {t.durationMinutes} min · pass {t.passPercent}%</option>)}</select>}
+        <Field label="Test" hint={tests.data && tests.data.length === 0 ? 'No tests exist yet. Import a question set in Assessment & Test Results > Question bank.' : undefined}>
+          {id => <select id={id} className={selectCls} value={testId} onChange={e => setTestId(e.target.value)} required><option value="">Choose a test</option>{(tests.data ?? []).map(t => <option key={t.id} value={t.id}>{t.title} · {t.department ?? 'All departments'} · {t.durationMinutes} min · pass {t.passPercent}%</option>)}</select>}
         </Field>
         <Field label="Available until">{id => <input id={id} type="datetime-local" className={inputCls} value={until} onChange={e => setUntil(e.target.value)} required />}</Field>
         <Footer error={s.error} saving={s.saving} onClose={onClose} label="Send invitation" />
