@@ -21,7 +21,12 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(String(input), location.origin);
   if (!url.pathname.startsWith('/api/v1/')) return realFetch(input as RequestInfo, init);
   const p = url.pathname.replace('/api/v1', '');
-  w.__calls.push(p);
+  // My appointments (Appointo V1) is checked for the filter it asks with
+  w.__calls.push(p === '/field-visits/my-added-leads' ? p + url.search : p);
+  if (p === '/field-visits/my-added-leads') return json({ total: 1, page: 1, pageSize: 20, items: [{
+    leadId: 'l1', name: 'Field Lead One', company: 'One Traders', phone: '9800000001', status: 'ASSIGNED', createdAt: '2027-04-08T05:00:00Z', assignedTo: 'Tara TC',
+    assignedAt: '2027-04-08T06:00:00Z', stage: 'LEAD', hasPhoto: false, location: null, temperature: 'HOT', demoStatus: 'DEMO_SCHEDULED', businessAssociate: 'Ravi BA',
+    demo: { id: 'd1', startsAt: '2027-04-12T05:30:00Z', status: 'SCHEDULED', lifecycle: 'SCHEDULED', presenter: 'Bina BA', meetingLink: 'https://meet.google.com/abc-defg-hij' } }] });
   if (p === '/ba/metrics') return json(METRICS(w.__held ?? 0));
   if (p === '/bugs/access') return json({ isDeveloper: false, isLead: false, developers: [] });
   if (p === '/notices/unread-count') return json({ unread: 0 });

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { LocateFixed, MapPin, Square, WifiOff } from 'lucide-react';
+import { LocateFixed, Square, WifiOff } from 'lucide-react';
 import type { LeadVisit, TrackingTrail } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { fieldVisitApi } from '../../lib/api/endpoints';
 import { freshness, useVisitTracker, visitTracker } from '../../services/fieldVisitTracking';
 import { btn } from '../team-member/pipeline/shared';
 import { FreshnessPill, MapPreview, agoText, clockText, coordText, useNow } from './TrackingBits';
+import { RouteTimeline } from './RouteTimeline';
 
 /**
  * Live location for one visit in progress, on the employee's phone. The employee starts it (the browser then asks for permission), sees
@@ -60,7 +61,7 @@ export const VisitTrackingPanel: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
           <p className="text-slate-700" data-testid="tracking-disclosure">
             Share your location while this visit is in progress so your Team Lead, your Sales Department Head, the Sales CEO of your
             department and HR can see where you are for this work visit. It is shared only while this page is open and the visit is in progress, and
-            stops when you tap Stop or record the outcome. A browser cannot share it while it is closed or the phone is locked.
+            stops when you tap Stop or record the outcome. Your phone sends a position at regular intervals (every 5 minutes), and your visit timeline is drawn from them. A browser cannot share it while it is closed or the phone is locked.
           </p>
           {serverActive && (
             <p className="text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2.5 py-1.5" role="status">
@@ -134,16 +135,7 @@ export const VisitTrackingPanel: React.FC<{ visit: LeadVisit }> = ({ visit }) =>
               {trailError && <p className="text-rose-700" role="alert">{trailError}</p>}
               {trail && trail.lastLocation && <MapPreview position={trail.lastLocation} label="your last position" />}
               {trail && trail.locations.length === 0 && <p className="text-slate-500">No position was sent yet.</p>}
-              {trail && trail.locations.length > 0 && (
-                <ol className="max-h-48 overflow-y-auto divide-y divide-indigo-100 bg-white rounded-lg border border-indigo-100">
-                  {trail.locations.slice(0, 50).map(p => (
-                    <li key={`${p.recordedAt}-${p.latitude}`} className="px-2.5 py-1.5 flex justify-between gap-2">
-                      <span className="flex items-center gap-1.5 font-mono"><MapPin className="w-3 h-3 text-indigo-500" aria-hidden="true" />{coordText(p)}</span>
-                      <span className="text-slate-500">{clockText(p.recordedAt)} · ±{p.accuracyMeters} m</span>
-                    </li>
-                  ))}
-                </ol>
-              )}
+              {trail && trail.locations.length > 0 && <RouteTimeline locations={trail.locations} label="Your route" pingIntervalSeconds={trail.pingIntervalSeconds} />}
             </div>
           )}
         </div>

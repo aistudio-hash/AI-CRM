@@ -32,6 +32,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [to, setTo] = useState('');
   const [slots, setSlots] = useState<DemoSlots | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  // nobody speaks the client's language at the chosen time: the booker must say they interpret (never assumed; Appointo V1)
+  const [interpret, setInterpret] = useState(false);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,17 +56,19 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
     if (!tz) { setError('Choose the client\'s time zone.'); return; }
-    setBusy('find'); if (!keepError) setError(null); setChosen(null);
+    setBusy('find'); if (!keepError) setError(null); setChosen(null); setInterpret(false);
     try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined })); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(null); }
   };
+  const needsInterpreter = !!slots?.slots.find(s => s.start === chosen)?.needsInterpreter;
   const book = async () => {
-    if (!chosen || lock.current) return; // a double tap books once (the key does the same on the server)
+    if (!chosen || lock.current || (needsInterpreter && !interpret)) return; // a double tap books once (the key does the same on the server)
     lock.current = true;
     setBusy('book'); setError(null);
     try {
-      const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined });
+      const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined,
+        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}) });
       setBooked(d);
       onBooked?.(d);
       demoPipelineApi.allocation(d.id).then(a => setWhy(a.recorded ? a.reason : null), () => undefined);
@@ -90,7 +94,12 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
       ) : (
         <div className="space-y-4">
           {error && <ErrorBanner message={error} />}
-          {ctx?.existingBa && <p className="text-sm text-slate-600">This client works with {ctx.existingBa.name}: the demo is with them.</p>}
+          {ctx?.existingBa && (
+            <p className="text-sm text-slate-600" data-testid="demo-existing-ba">
+              {ctx.existingBa.name} is this client's Business Associate and keeps the client. For a returning client they present when free; otherwise
+              the best free Business Associate presents.
+            </p>
+          )}
           {(ctx?.upcoming.length ?? 0) > 0 && <p className="text-sm text-amber-700">An upcoming demo is already booked: {ctx!.upcoming[0].clientLocalStart}.</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <Field label="Product to demo" htmlFor="bd-svc" required>
@@ -124,7 +133,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2" role="radiogroup">
                   {slots.slots.map(s => (
                     <label key={s.start} className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-sm cursor-pointer ${chosen === s.start ? 'border-blue-500 bg-blue-50' : 'border-slate-200'}`}>
-                      <input type="radio" name="bd-slot" value={s.start} checked={chosen === s.start} onChange={() => setChosen(s.start)} />
+                      <input type="radio" name="bd-slot" value={s.start} checked={chosen === s.start} onChange={() => { setChosen(s.start); setInterpret(false); }} />
                       <span className="flex-1">{s.localLabel}</span>
                       {s.needsInterpreter && <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-800"><Languages className="w-3 h-3" aria-hidden="true" /> You interpret</span>}
                     </label>
@@ -133,10 +142,16 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
               </fieldset>
             )
           )}
+          {needsInterpreter && (
+            <label className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="demo-interpret-confirm">
+              <input type="checkbox" className="mt-0.5" checked={interpret} onChange={e => setInterpret(e.target.checked)} />
+              <span>No Business Associate speaks this language. I will join the demo and interpret, and the client agrees.</span>
+            </label>
+          )}
           <Field label="Note for the Business Associate" htmlFor="bd-note"><input id="bd-note" className={tcInput} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="What the client wants to see (optional)" /></Field>
           <div className="flex justify-end gap-2">
             <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
-            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null}>{busy === 'book' ? 'Booking…' : 'Book demo'}</button>
+            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null || (needsInterpreter && !interpret)}>{busy === 'book' ? 'Booking…' : 'Book demo'}</button>
           </div>
         </div>
       )}

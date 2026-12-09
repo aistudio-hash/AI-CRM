@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../shared/contracts.js';
-import type { DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { CrocodialSchedulingRequest, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
@@ -16,8 +16,16 @@ export class DemoPipelineRepository {
   slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown> }) {
     return this.rpc<DemoSlots>('demo_slots', { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_from: i.from, p_to: i.to, p_busy: i.busy, p_limit: 12 });
   }
-  book(lead: string, i: { service: string; language: string | null; tz: string; start: string; key: string; busy: Record<string, unknown>; note: string | null }) {
-    return this.rpc<PipelineDemo>('demo_book', { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_start: i.start, p_key: i.key, p_busy: i.busy, p_note: i.note });
+  book(lead: string, i: { service: string; language: string | null; tz: string; start: string; key: string; busy: Record<string, unknown>; note: string | null; interpreterConfirmed?: boolean }) {
+    // p_interpreter_confirmed (migration 20270423000100) is sent only when true, so a booking keeps working before that migration is run
+    return this.rpc<PipelineDemo>('demo_book', { p_lead: lead, p_service: i.service, p_language: i.language, p_client_tz: i.tz, p_start: i.start, p_key: i.key, p_busy: i.busy, p_note: i.note,
+      ...(i.interpreterConfirmed ? { p_interpreter_confirmed: true } : {}) });
+  }
+  /** The caller's leads marked Scheduled in Crocodial that still need a booking (20270423000200); empty before that migration is run. */
+  async schedulingRequests(): Promise<CrocodialSchedulingRequest[]> {
+    const { data, error } = await this.db.rpc('croc_schedule_requests_mine');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return [];
+    return (unwrap({ data, error }) as CrocodialSchedulingRequest[] | null) ?? [];
   }
   mine(offset: number, limit: number) { return this.rpc<{ total: number; items: PipelineDemo[] }>('demo_bookings_mine', { p_offset: offset, p_limit: limit }); }
   config() { return this.rpc<DemoConfig>('demo_config'); }

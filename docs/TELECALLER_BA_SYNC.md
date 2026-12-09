@@ -99,7 +99,7 @@ The owner decided on 6 December 2026 that only Business Associates give demos. S
 * An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
   Associate when one is asked for. Nothing in the data was changed or deleted.
 
-## Hand-over details for the Business Associate's research (migration 20270424000100, December 2026)
+## Hand-over details for the Business Associate's research (migration 20270425000100, December 2026)
 
 Proposals P2 to P4 of `docs/BA_TELECALLER_INTEGRATION.md` Part 2, built for the Telecaller dashboard. The research is only as good as what the
 lead carries, so the Telecaller can now give the BA what the research reads:

@@ -104,6 +104,11 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/users/:id/offboard', handler: users.offboard, options: S },
   { method: 'GET', path: '/reassignment-queue', handler: users.reassignmentQueue },
   { method: 'POST', path: '/reassignment-queue/:id/resolve', handler: users.reassignmentResolve, options: S },
+  // Delete CRM Profile (20270418000100): HR (named for Team Members), Department HR (own department) and the Super Admin; the database decides
+  { method: 'GET', path: '/crm-profiles/delete-access', handler: users.crmDeleteAccess },
+  { method: 'GET', path: '/crm-profiles/deleted', handler: users.crmDeletedList },
+  { method: 'GET', path: '/crm-profiles/:id/delete-preview', handler: users.crmDeletePreview },
+  { method: 'POST', path: '/crm-profiles/:id/delete', handler: users.crmDelete, options: S },
   { method: 'POST', path: '/users/:id/verifier-departments', handler: users.setVerifierDepartments, options: S },
   { method: 'POST', path: '/users/:id/department-access', handler: users.setDepartmentAccess, options: S },
   { method: 'POST', path: '/users/:id/department-access/apply', handler: users.applyDepartmentAccess, options: S },
@@ -673,6 +678,7 @@ export const routes: RouteDef[] = [
   // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
   { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
   { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready/scheduled', handler: crocodial.scheduleStatusesSet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },
@@ -1047,6 +1053,10 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/recruiter/applications/:id/decision/correction', handler: recruiter.correctDecision, options: S },
   { method: 'GET', path: '/recruiter/tests', handler: recruiter.tests },
   { method: 'POST', path: '/recruiter/applications/:id/assessments', handler: recruiter.invite, options: S },
+  { method: 'GET', path: '/recruiter/applications/:id/assessment-review', handler: recruiter.assessmentReview },
+  { method: 'GET', path: '/recruiter/question-bank', handler: recruiter.questionBank },
+  { method: 'POST', path: '/recruiter/question-bank', handler: recruiter.saveQuestionSet, options: S },
+  { method: 'POST', path: '/recruiter/question-bank/:id/archive', handler: recruiter.archiveQuestionSet, options: S },
   { method: 'GET', path: '/recruiter/pipeline', handler: recruiter.pipeline },
   { method: 'GET', path: '/recruiter/calls', handler: recruiter.calls },
   { method: 'GET', path: '/recruiter/interviews', handler: recruiter.interviews },
@@ -1141,7 +1151,7 @@ export const routes: RouteDef[] = [
 
   { method: 'GET', path: '/telecaller/ba-assignees', handler: ba.assignees },
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
-  // the website, Instagram link and requirements for the Business Associate's research (20270424000100)
+  // the website, Instagram link and requirements for the Business Associate's research (20270425000100)
   { method: 'POST', path: '/telecaller/leads/:id/handover-details', handler: ba.handoverDetails },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
@@ -1195,6 +1205,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },
+  { method: 'GET', path: '/demo-pipeline/scheduling-requests', handler: demoPipe.schedulingRequests },
   { method: 'GET', path: '/demo-pipeline/config', handler: demoPipe.config },
   { method: 'PATCH', path: '/demo-pipeline/config', handler: demoPipe.saveSettings },
   { method: 'PATCH', path: '/demo-pipeline/products/:code', handler: demoPipe.saveProduct },

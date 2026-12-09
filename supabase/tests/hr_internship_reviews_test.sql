@@ -12,6 +12,8 @@ reset role;
 \i supabase/migrations/20270312000500_internship_reviews.sql
 -- ... and the HR-only confirmation (20270321000100) that replaces some of those functions, so the latest definitions are tested
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
 
 do $$
 begin

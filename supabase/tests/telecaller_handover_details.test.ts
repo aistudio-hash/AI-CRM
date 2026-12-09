@@ -1,5 +1,5 @@
 /**
- * Telecaller hand-over details (migration 20270424000100; docs/BA_TELECALLER_INTEGRATION.md Part 2): what the API accepts for the lead's city and
+ * Telecaller hand-over details (migration 20270425000100; docs/BA_TELECALLER_INTEGRATION.md Part 2): what the API accepts for the lead's city and
  * type of business and for the website, Instagram link and requirements sent to the Business Associate. The database rules are in
  * telecaller_handover_details_test.sql.
  */

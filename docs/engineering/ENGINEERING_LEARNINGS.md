@@ -284,7 +284,16 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
   style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
 
-### L-34 Never write `document.body.style.overflow` yourself: the app already locks the page for any full-screen pop-up (verified, `ui_team_tasks_scroll.test.mjs`)
+### L-34 A permission that only some roles hold can be undone by an older, wider action (verified, `delete_crm_profile_test.sql`)
+
+- **What:** Delete CRM (`20270418000100`) is for the Super Admin and authorised HR only, and it closes the account with the existing status
+  `REVOKED`. The existing status change (`set_user_status`, the "Restore" in Team Members & Access) is open to a person's managers, so a
+  Department Head could have restored a profile HR had just deleted: the new rule would have been one click deep.
+- **Rule:** when a new, narrower permission reuses an existing state, look for every action that can leave that state and give it the same
+  rule (here a `before update of status` trigger on `profiles` that only the deleting authority passes; sessions without a signed-in person,
+  such as the SQL editor, are not blocked). Test the reverse action by a role that may do the forward one elsewhere.
+
+### L-35 Never write `document.body.style.overflow` yourself: the app already locks the page for any full-screen pop-up (verified, `ui_team_tasks_scroll.test.mjs`)
 
 - **What:** after the Team Tasks details closed, the page behind stayed frozen until a refresh. `watchOverlays()` (`src/lib/overlayScrollLock.ts`, started in `main.tsx`) locks the page for
   any fixed, high-z-index element that covers 90% of the screen, using the counted lock in `src/lib/scrollLock.ts`. `TaskDetails` also saved and restored `body.style.overflow` by hand.
@@ -297,7 +306,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Also:** do not put a callback prop in the dependency list of an effect that locks the page or moves focus (a parent that passes a new function each render re-runs it); keep the latest
   in a ref. Size full-screen panels with `dvh`, not `vh`.
 
-### L-35 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+### L-36 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
 
 - **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
   after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate
@@ -306,3 +315,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
   writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
 - **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
   new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
+
+### L-36 A demo fixture at "now() + N days" depends on the hour the suite runs once demos check availability (verified, scratch database)
+
+- **What:** Appointo V1 (migration `20270423000100`) made the Business Associate's own demo form check working hours, Sundays and holidays.
+  `business_associate_test.sql` and `telecaller_ba_sync_test.sql` booked demos at `now() + interval '2 days'`, which falls outside the
+  working hours or on a Sunday depending on when the suite runs, so they failed at some hours only.
+- **Rule:** a test demo is booked at a fixed working time: `test.work_at(n, 'HH:MM')` (the n-th Monday–Saturday without an office holiday,
+  at least two days ahead, in Asia/Kolkata). Create such a helper as the owner (`reset role` first, then `set role authenticated` again): a
+  function created in schema `test` while the role is `authenticated` fails with "permission denied for schema test".
+- **Also:** a presenter's "recent demo" access must end when the client is reassigned, or a former holder keeps reading the client through the
+  demos they gave as its holder (`business_associate_test.sql` "BA Alpha no longer has it" caught it).

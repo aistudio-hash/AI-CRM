@@ -1,4 +1,4 @@
-// Browser test of the Telecaller's hand-over details (migration 20270424000100) at phone width, against a fake API in the page: the lead form
+// Browser test of the Telecaller's hand-over details (migration 20270425000100) at phone width, against a fake API in the page: the lead form
 // takes the city and type of business, an older lead's edit does not clear them, Convert sends the website, Instagram link and requirements
 // after the hand-over, "Client details" on a converted lead says what reached the Business Associate, and nothing scrolls sideways at 390 px.
 import { createRequire } from 'node:module';

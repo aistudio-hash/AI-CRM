@@ -12,7 +12,7 @@ const lead = (over: Partial<TelecallerLead> = {}): TelecallerLead => ({
 (window as any).mount = (which: 'add' | 'edit-old' | 'convert' | 'converted' | 'list') => createRoot(document.getElementById('root')!).render(
   <div className="px-4 py-5">
     {which === 'add' && <LeadDialog api={telecallerLeadsApi} onClose={() => undefined} onSaved={() => ((window as any).saved = true)} />}
-    {/* a lead read before 20270424000100 runs: no city or type of business in the answer */}
+    {/* a lead read before 20270425000100 runs: no city or type of business in the answer */}
     {which === 'edit-old' && <LeadDialog api={telecallerLeadsApi} lead={lead()} onClose={() => undefined} onSaved={() => ((window as any).saved = true)} />}
     {which === 'convert' && <ConvertLead lead={lead()} onDone={() => ((window as any).done = true)} />}
     {/* the Leads page at phone width with the dashboard's row actions (Book demo is left out: it needs the demo pipeline) */}

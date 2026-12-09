@@ -1,5 +1,5 @@
 -- =============================================================================
--- Telecaller hand-over details (migration 20270424000100; docs/BA_TELECALLER_INTEGRATION.md Part 2, P2 to P4):
+-- Telecaller hand-over details (migration 20270425000100; docs/BA_TELECALLER_INTEGRATION.md Part 2, P2 to P4):
 -- the lead's city and type of business come back to the Telecaller, and once a lead is with a Business Associate its Telecaller can add
 -- the website, Instagram link and requirements the BA's research reads, without replacing what the BA wrote.
 -- Own department (thd) and people; synthetic data; safe to run again.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- 161. Telecaller hand-over details'
 reset role;
-\i supabase/migrations/20270424000100_telecaller_handover_details.sql
-\i supabase/migrations/20270424000100_telecaller_handover_details.sql
+\i supabase/migrations/20270425000100_telecaller_handover_details.sql
+\i supabase/migrations/20270425000100_telecaller_handover_details.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('thd', 'THD Details') on conflict (slug) do nothing;

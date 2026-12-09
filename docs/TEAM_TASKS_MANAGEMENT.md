@@ -50,5 +50,5 @@ Schemas `taskNoteSchema`, `taskReopenSchema`, `taskDueDateSchema` (shared with t
 
 The details panel is the only scroll area while it is open: it is sized with `100dvh` / `92dvh` and a flex column in which the header is fixed and the body (`workspace-body`) has `min-h-0 flex-1 overflow-y-auto`, so the first detail and the last
 activity are both reachable with the mouse wheel and by touch, never sideways (long links wrap). The page behind is locked with the shared counted lock (`src/lib/scrollLock.ts`), together with the app's pop-up watcher, and is
-unlocked again however the panel closes (Escape, the close button, a click outside, being replaced). Never write `body.style.overflow` in a component (ENGINEERING_LEARNINGS L-34). Test: `supabase/tests/ui_team_tasks_scroll.test.mjs`.
+unlocked again however the panel closes (Escape, the close button, a click outside, being replaced). Never write `body.style.overflow` in a component (ENGINEERING_LEARNINGS L-35). Test: `supabase/tests/ui_team_tasks_scroll.test.mjs`.
 

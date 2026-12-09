@@ -23,6 +23,12 @@ const state = (extra: Record<string, unknown> = {}) => ({
   visitId, visitStatus: 'IN_PROGRESS', trackingStatus: stopped ? 'STOPPED' : 'ACTIVE', trackingStartedAt: new Date().toISOString(), trackingStoppedAt: null,
   stopReason: stopped ? 'STOPPED_BY_EMPLOYEE' : null, issue: null, issueAt: null, lastLocation: last, points, ...extra
 });
+/** A trail for the route view: the newest position first, as the CRM returns it, with two earlier stops 20 and 40 minutes before (about 1.1 km apart). */
+const routeOf = (last: { latitude: number; longitude: number; accuracyMeters: number; recordedAt: string }) => {
+  const at = (min: number) => new Date(Date.parse(last.recordedAt) - min * 60_000).toISOString();
+  return [last, { latitude: last.latitude - 0.0001, longitude: last.longitude, accuracyMeters: 10, recordedAt: at(10) }, { latitude: last.latitude - 0.0101, longitude: last.longitude, accuracyMeters: 10, recordedAt: at(20) }, { latitude: last.latitude - 0.0102, longitude: last.longitude, accuracyMeters: 10, recordedAt: at(40) }];
+};
+
 const board = () => ({
   date: new Date(Date.now() + 5.5 * 3600e3).toISOString().slice(0, 10), serverTime: new Date().toISOString(),
   items: [
@@ -54,9 +60,9 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (p === `/field-visits/${visitId}/tracking/points`) { points += body.points.length; last = body.points[body.points.length - 1]; return json(state({ saved: body.points.length })); }
   if (p === `/field-visits/${visitId}/tracking/stop`) { stopped = true; return json(state()); }
   if (p === `/field-visits/${visitId}/tracking/issue`) return json(state({ issue: body.issue }));
-  if (p === `/field-visits/${visitId}/tracking`) return json({ ...state(), locations: last ? [last] : [], events: [] });
+  if (p === `/field-visits/${visitId}/tracking`) return json({ ...state(), locations: routeOf(last ?? board().items[0].lastLocation), events: [] });
   if (p === '/field-visits/tracking/board') return json(board());
-  if (p.startsWith('/field-visits/') && p.endsWith('/tracking')) return json({ ...board().items[0], locations: [board().items[0].lastLocation], events: [{ event: 'STARTED', at: new Date().toISOString() }] });
+  if (p.startsWith('/field-visits/') && p.endsWith('/tracking')) return json({ ...board().items[0], locations: routeOf(board().items[0].lastLocation), events: [{ event: 'STARTED', at: new Date().toISOString() }] });
   return json({ code: 'NOT_FOUND', message: 'Not found.' }, 404);
 };
 

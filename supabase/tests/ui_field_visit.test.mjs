@@ -221,6 +221,12 @@ try {
   await bp.locator('[data-testid="tracking-row"]').first().click();
   await bp.waitForSelector('[data-testid="tracking-map"]');
   check(/openstreetmap\.org\/export\/embed\.html.*marker=18\.52,73\.85/.test(await bp.getAttribute('[data-testid="tracking-map"]', 'src')), 'choosing a visit shows its latest position on the map');
+  await bp.waitForSelector('[data-testid="route-timeline"]');
+  check(await bp.isVisible('[data-testid="route-drawing"]'), 'the manager sees the route drawn from the positions');
+  check((await bp.innerText('[data-testid="route-positions"]')) === '4' && /40 min/.test(await bp.innerText('[data-testid="route-duration"]')), 'with how many positions and how long the visit lasted');
+  check(/1\.\d\d km/.test(await bp.innerText('[data-testid="route-distance"]')), 'and the distance between them');
+  check((await bp.innerText('[data-testid="route-stays"]')) === '2', 'and the two places where the person stayed (20 and 10 minutes, within 100 m)');
+  check(/maps\/dir\/.*origin=.*destination=/.test(await bp.getAttribute('[data-testid="route-google-link"]', 'href')), 'a link opens the route in Google Maps');
   await mgr.close();
 } finally {
   await browser.close();

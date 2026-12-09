@@ -213,7 +213,7 @@ await dh.close();
 const t1 = await login('tele.one@amuwa.com', { width: 1440, height: 900 }, 'text=Today\'s Focus');
 await expect(/\/telecaller\/dashboard\//.test(t1.url()), 'routing: a Sales Telecaller lands on the Telecaller dashboard', t1.url());
 const navLabels = await t1.locator('aside nav button').allInnerTexts();
-const TC_MENU = ['Home', 'Calling lists', 'My leads', 'Demos', 'Field visits', 'My performance', 'Daily reports', 'Notifications', 'Raise an issue'];
+const TC_MENU = ['Home', 'Calling lists', 'My leads', 'Appointo', 'Field visits', 'My performance', 'Daily reports', 'Notifications', 'Raise an issue'];
 const tcShown = navLabels.map(s => s.replace(/\s+\d+$/, '').trim()).filter(l => TC_MENU.includes(l));
 await expect(JSON.stringify(tcShown) === JSON.stringify(TC_MENU), 'sidebar: the Telecaller\'s menu (pull request 1.2): Home, Calling lists, My leads, Demos, Field visits, My performance, Daily reports, Notifications, Raise an issue', navLabels);
 const tcDesign = await styleOf(t1);

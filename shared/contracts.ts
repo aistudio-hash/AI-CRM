@@ -3770,9 +3770,9 @@ export interface TelecallerLead {
   email: string | null;
   address: string | null;
   leadSource: string | null;
-  /** Absent until 20270424000100 runs. */
+  /** Absent until 20270425000100 runs. */
   city?: string | null;
-  /** One of AI_WEBSITE_BUSINESS_TYPES, or older free text. Absent until 20270424000100 runs. */
+  /** One of AI_WEBSITE_BUSINESS_TYPES, or older free text. Absent until 20270425000100 runs. */
   businessCategory?: string | null;
   leadTemperature: LeadTemperature | null;
   callStatus: CallStatus | null;
@@ -3785,7 +3785,7 @@ export interface TelecallerLead {
   /** Set once a Telecaller has converted the lead into a contact for a Business Associate. */
   converted?: { contactId: string; convertedAt: string; businessAssociate: string | null } | null;
 }
-/** What `telecaller_lead_handover_details` (20270424000100) saved for the Business Associate, and what it kept because the BA already had their own. */
+/** What `telecaller_lead_handover_details` (20270425000100) saved for the Business Associate, and what it kept because the BA already had their own. */
 export type TelecallerHandoverDetail = 'website' | 'instagram' | 'requirements';
 export interface TelecallerHandoverDetailsResult { contactId: string; saved: TelecallerHandoverDetail[]; kept: TelecallerHandoverDetail[] }
 // ---------------------------------------------------------------------------
@@ -4054,7 +4054,8 @@ export const BA_STAGE_LABELS: Record<BaStage, string> = {
   QUOTATION_PENDING: 'Quotation Pending',
   QUOTATION_SENT: 'Quotation Sent',
   NEGOTIATION: 'Negotiation',
-  SCOPE_PENDING: 'Scope of Project Pending',
+  // label only (owner, 9 Dec 2026: Scope of Project is gone for Business Associates); the stored value stays SCOPE_PENDING
+  SCOPE_PENDING: 'Proposal Pending',
   CONVERSION_SUBMITTED: 'Conversion Submitted',
   COMPLETED: 'Completed',
   LOST: 'Lost / Closed'
@@ -5903,6 +5904,8 @@ export interface VisitTrackingState {
   issueAt: string | null;
   lastLocation: TrackedPosition | null;
   points: number;
+  /** How often the phone sends a position, in seconds (setting; absent on a database without migration 20270421000100). */
+  pingIntervalSeconds?: number;
   /** Only in answers to a batch of positions: how many were stored (the rest were too close in time, or outside the visit). */
   saved?: number;
 }
@@ -8722,6 +8725,8 @@ export interface SyncedDemo {
   rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
   /** set for a demo booked through the demo pipeline */
   service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+  /** Appointo V1 (20270423000100, optional): the Business Associate who presents it, who may differ from the client's Business Associate. */
+  presenter?: { id: string; name: string } | null;
 }
 export interface BaAssignedLead {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
@@ -9676,15 +9681,21 @@ export interface FieldLeadMyAddedItem {
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
   /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
   temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
-  demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string;
+    /** Appointo V1 (20270423000100, optional): who presents it and its meeting link while it is upcoming. */
+    presenter?: string | null; meetingLink?: string | null } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 
 // ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
 export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
-export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'OWN_LEAD' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED'
+  // a change into a "Scheduled" status (20270423000200)
+  | 'BOOKED' | 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE' | 'ALREADY_BOOKED';
 export interface CrocodialDemoReadyTransition {
   id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  /** DEMO_READY (hand-over) or SCHEDULED (automatic booking, 20270423000200); absent before that migration. */
+  kind?: 'DEMO_READY' | 'SCHEDULED';
   outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
   businessAssociate: { id: string; name: string } | null;
 }
@@ -9695,6 +9706,21 @@ export interface CrocodialDemoReady {
   recent: CrocodialDemoReadyTransition[];
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
+  /** Statuses that mean "Scheduled" (20270423000200): the demo is booked at the time Crocodial holds. Absent before that migration. */
+  scheduleStatuses?: string[];
+}
+
+// ---- Appointo: Crocodial "Scheduled" disposition -> automatic booking (migration 20270423000200) ----------------------------------------------
+export type CrocodialSchedulingMissing = 'TIME' | 'PRODUCT' | 'INTERPRETER';
+/** A lead the Telecaller marked Scheduled in Crocodial that could not be booked on its own: details missing, or the time asked for was not free. */
+export interface CrocodialSchedulingRequest {
+  id: number; leadId: string; leadName: string; company: string | null; status: string;
+  outcome: 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE'; observedAt: string;
+  missing: CrocodialSchedulingMissing[]; detail: string | null;
+  /** The time Crocodial holds (when one was there). */
+  requestedAt: string | null; serviceCode: string | null; language: string | null; timezone: string | null;
+  /** The next free times around the requested one (SLOT_UNAVAILABLE). */
+  alternatives: DemoSlot[];
 }
 
 // ---------------------------------------------------------------------------
@@ -10194,4 +10220,22 @@ export interface LeadDuplicate {
   source?: string | null;
   owner?: string | null;
   hasBusinessAssociate?: boolean;
+}
+
+// --- HR Recruiter: question bank (migration 20270424000100) -------------------------------------------------------------------------
+export interface RecruiterQuestionSet {
+  id: string; title: string; description: string | null; instructions: string | null;
+  departmentId: string | null; department: string | null; durationMinutes: number; passPercent: number; questions: number;
+  source: 'MANUAL' | 'EXCEL'; archived: boolean; createdAt: string; createdBy: string | null; timesUsed: number;
+}
+
+// --- HR Recruiter: how a portal test went (migration 20270424000300) -------------------------------------------------------------
+export interface RecruiterAssessmentReview {
+  attemptId: string; title: string; startedAt: string; submittedAt: string | null; score: number | null; passed: boolean | null;
+  passPercent: number; questionCount: number;
+  /** leave-full-screen / tab / window events, counted by the CRM (the third one submits the test) */
+  warnings: number; events: { kind: 'LEFT_FULLSCREEN' | 'TAB_HIDDEN' | 'WINDOW_BLUR' | 'NO_FULLSCREEN' | 'BLOCKED_KEY'; at: string }[];
+  /** how it ended: the candidate pressed Submit, the time ran out, or the warning limit submitted it; null while it is still running */
+  submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;
+  answers: { number: number; prompt: string; options: string[]; correct: number; chosen: number | null; isCorrect: boolean }[];
 }

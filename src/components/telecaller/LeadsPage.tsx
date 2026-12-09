@@ -276,7 +276,7 @@ export const LeadDialog: React.FC<{ api: LeadsApi; lead?: TelecallerLead; onClos
     const payload = {
       name: form.name, company: form.company, phone: form.phone, email: form.email || null, address: form.address || null, leadSource: source,
       notes: form.notes || null, services: form.services, leadTemperature: form.leadTemperature, callStatus: form.callStatus, followUpDate: form.followUpDate || null,
-      // sent only when new or changed: a lead read before 20270424000100 runs carries neither, and an untouched empty field must not clear it
+      // sent only when new or changed: a lead read before 20270425000100 runs carries neither, and an untouched empty field must not clear it
       ...(!lead || form.city !== (lead.city ?? '') ? { city: form.city || null } : {}),
       ...(!lead || form.businessCategory !== (lead.businessCategory ?? '') ? { businessCategory: form.businessCategory || null } : {})
     };

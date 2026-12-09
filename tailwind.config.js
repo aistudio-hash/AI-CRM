@@ -86,17 +86,19 @@ const THEMES = {
     ink: { 500: '#7C3AED', 600: '#6D28D9', 700: '#5B21B6' },
     nav: { active: '#EDE9FE', hover: '#F5F3FF', count: '#DDD6FE', line: '#E6E1F2', text: '#1C1926', brand: '#7C3AED' }
   },
-  // Blush Pink: baby pink page and active entry, light blush sidebar, dusty rose buttons (a deeper dusty rose, so white text on them reads),
-  // the pinks of the palette (rose pink to raspberry) as the second colour
+  // Blush Pink: a light baby pink page, a near-white blush sidebar, baby pink active entry, light pink buttons. Light pink is too light
+  // for white text, so its solid fills (buttons, selected chips, banners) use dark rose text (`onFill`, the rules below); links and
+  // coloured text use a readable rose (`ink`).
   blush: {
-    slate: { 50: '#FCD1DE', 100: '#FDEBF1', 200: '#F6D7E1', 300: '#EBC1CF', 400: '#A8939B', 500: '#7A6570', 600: '#5F4E56', 700: '#47393F', 800: '#33282D', 900: '#24191E', 950: '#170F13' },
-    blue: { 50: '#FDF1F5', 100: '#FBE3EB', 200: '#F8CCDA', 300: '#F4B2C6', 400: '#F196B4', 500: '#D9729A', 600: '#B84A70', 700: '#A03F62', 800: '#833552', 900: '#6A2C44', 950: '#41172A' },
-    navy: { 50: '#FFFFFF', 100: '#24191E', 200: '#5A4750', 300: '#7A6570', 400: '#A08A93', 500: '#C2ADB5', 600: '#E6C9D3', 700: '#F6D7E1', 800: '#33282D', 900: '#FFF4F7', 950: '#24191E' },
-    cyan: { 50: '#FFF1F6', 100: '#FDE2EC', 200: '#FCC1D5', 300: '#FBB3CB', 400: '#F77DAB', 500: '#F7669D', 600: '#E3407C', 700: '#D62B6B', 800: '#A9225A', 900: '#7F1B45', 950: '#4F0F2A' },
-    accent: '#D9729A',
+    slate: { 50: '#FFF1F5', 100: '#FFF6F9', 200: '#F9E1E9', 300: '#F0CDD9', 400: '#A8939B', 500: '#7A6570', 600: '#5F4E56', 700: '#47393F', 800: '#33282D', 900: '#24191E', 950: '#170F13' },
+    blue: { 50: '#FFF7FA', 100: '#FEEDF3', 200: '#FDE0E9', 300: '#FCD1DE', 400: '#FCC8D9', 500: '#FCC1D5', 600: '#FCC1D5', 700: '#F9B0C8', 800: '#8E3757', 900: '#6A2C44', 950: '#41172A' },
+    navy: { 50: '#FFFFFF', 100: '#24191E', 200: '#5A4750', 300: '#7A6570', 400: '#A08A93', 500: '#C2ADB5', 600: '#EDD3DC', 700: '#F9E1E9', 800: '#33282D', 900: '#FFF9FB', 950: '#24191E' },
+    cyan: { 50: '#FFF7FA', 100: '#FEEDF3', 200: '#FDE0E9', 300: '#FCD1DE', 400: '#FCC1D5', 500: '#FBB3CB', 600: '#FBB3CB', 700: '#F8A2BF', 800: '#951F52', 900: '#6E1A3E', 950: '#4F0F2A' },
+    accent: '#F49AB8',
     ink: { 500: '#B84A70', 600: '#A84366', 700: '#8E3757' },
-    accentInk: { 500: '#C2336E', 600: '#B02A62', 700: '#951F52' },
-    nav: { active: '#FCD1DE', hover: '#FDE7EE', count: '#F8C0D1', line: '#F6D7E1', text: '#24191E', brand: '#B84A70' }
+    accentInk: { 500: '#B84A70', 600: '#A84366', 700: '#8E3757' },
+    nav: { active: '#FCD1DE', hover: '#FFEEF3', count: '#FCC1D5', line: '#F9E1E9', text: '#24191E', brand: '#B84A70' },
+    onFill: '#4A1830'
   },
   // Premium Blue: deep navy page, dark navy sidebar, blue-grey cards, royal blue buttons, soft blue highlights
   dark: {
@@ -209,6 +211,15 @@ for (const a of ['50', '60', '70', '80', '90', '95']) rules[`${D} .${esc('bg-whi
 rules[[`${D} .border-white`, `${D} .divide-white > * + *`].join(', ')] = { 'border-color': card() };
 rules[`${D} .ring-white`] = { '--tw-ring-color': card() };
 rules[`${D} .ring-offset-white`] = { '--tw-ring-offset-color': card() };
+// Light themes whose brand colour is too light for white text (`onFill`): inside their brand fills (a primary button, a selected chip,
+// a gradient banner) light text becomes the theme's dark text, so it stays readable.
+for (const [id, t] of Object.entries(THEMES).filter(([, t]) => t.onFill)) {
+  const P = `html[data-theme="${id}"]`;
+  const fills = ['blue', 'indigo', 'cyan'].flatMap(f => ['500', '600', '700'].flatMap(s => [`.bg-${f}-${s}`, `.${esc('hover:bg-' + f + '-' + s)}:hover`, `.from-${f}-${s}`]));
+  const light = ['text-white', 'text-blue-50', 'text-blue-1', 'text-blue-2', 'text-indigo-50', 'text-indigo-1', 'text-indigo-2', 'text-cyan-50', 'text-cyan-1', 'text-cyan-2', 'text-slate-1', 'text-slate-2', 'text-slate-3'];
+  rules[fills.map(f => `${P} ${f}`).join(', ')] = { color: `rgb(${rgb(t.onFill)})` };
+  rules[fills.flatMap(f => light.map(c => `${P} ${f} [class*="${c}"]`)).join(', ')] = { color: `rgb(${rgb(t.onFill)})` };
+}
 // `theme-light`: a block that always shows the default light theme (Royal Purple), such as the paper preview of an invoice or a quotation
 rules[`${D} .theme-light`] = themeVars(THEMES.royal);
 

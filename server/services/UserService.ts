@@ -20,6 +20,7 @@ import {
   reassignResolveSchema,
   DEPARTMENT_HR_DESIGNATION
 } from '../../shared/validation.js';
+import { crmProfileDeleteSchema, deletedCrmProfilesQuerySchema, type CrmDeleteAccess, type CrmDeletePreview, type CrmDeleteResult, type DeletedCrmProfileList } from '../../shared/crmProfileDeletion.js';
 import type { Actor } from '../auth/authenticate.js';
 import { assertCanAssignRole, assertManager, assertNotSuperAdminTarget } from '../authz/policies.js';
 import { parse } from '../http/validate.js';
@@ -300,6 +301,35 @@ export class UserService {
     const result = await this.profiles.offboard(userId, input.replacementId ?? null, input.status, input.reason ?? null);
     await this.authAdmin.setSignInBlocked(userId, true);
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Delete CRM Profile (20270418000100): only the Super Admin, the HR members named for Team Members and a Department HR (own department).
+  // The database decides and refuses everybody else with FORBIDDEN, whatever this layer lets through; the API adds no rule of its own.
+  // ---------------------------------------------------------------------------
+  crmDeleteAccess(): Promise<CrmDeleteAccess> {
+    return this.profiles.crmDeleteAccess();
+  }
+
+  crmDeletePreview(id: string): Promise<CrmDeletePreview> {
+    return this.profiles.crmDeletePreview(parse(uuidSchema, id));
+  }
+
+  /**
+   * One transaction in the database: the open work goes to the Reassignment Required queue, the account is revoked with who / when / why,
+   * the person's Auth sessions are ended and it is audited. Then the sign-in is banned, as for any status change (a failed ban is logged;
+   * the revoked profile is refused by every request anyway).
+   */
+  async crmDelete(id: string, body: unknown): Promise<CrmDeleteResult> {
+    const userId = parse(uuidSchema, id);
+    const { reason } = parse(crmProfileDeleteSchema, body ?? {});
+    const result = await this.profiles.crmDelete(userId, reason);
+    await this.authAdmin.setSignInBlocked(userId, true);
+    return result;
+  }
+
+  crmDeletedList(query: unknown): Promise<DeletedCrmProfileList> {
+    return this.profiles.crmDeletedList(parse(deletedCrmProfilesQuerySchema, query ?? {}));
   }
 
   reassignmentQueue(): Promise<ReassignmentItem[]> {

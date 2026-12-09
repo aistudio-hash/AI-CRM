@@ -1981,7 +1981,7 @@ export const telecallerLeadSchema = z
     phone: leadCreateSchema.shape.phone,
     email: leadCreateSchema.shape.email,
     address: leadCreateSchema.shape.address,
-    /** where the business is and what it does: the Business Associate's research reads both (20270424000100) */
+    /** where the business is and what it does: the Business Associate's research reads both (20270425000100) */
     city: leadCreateSchema.shape.city,
     businessCategory: z.preprocess(
       v => (v === '' ? null : v),
@@ -2036,7 +2036,7 @@ export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the not
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
 export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
 
-// ---- Telecaller hand-over details (20270424000100): the website, Instagram link and requirements the Business Associate's research needs ----
+// ---- Telecaller hand-over details (20270425000100): the website, Instagram link and requirements the Business Associate's research needs ----
 /** A website typed without https:// gets it; an empty field is "not given". */
 const handoverWebsite = z.preprocess(
   v => {
@@ -2632,6 +2632,7 @@ export const careerTestSchema = z.object({ title:trimmed(160).min(2),duration_mi
 export const careerInviteSchema=z.object({application_id:uuidSchema,test_id:uuidSchema,available_until:z.string().datetime({offset:true})}).strict();
 export const careerAttemptSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('START')}).strict(),
+ z.object({action:z.literal('FLAG'),kind:z.enum(['LEFT_FULLSCREEN','TAB_HIDDEN','WINDOW_BLUR','NO_FULLSCREEN','BLOCKED_KEY'])}).strict(),
  z.object({action:z.enum(['SAVE','SUBMIT']),version:z.number().int().positive(),answers:z.record(z.string().regex(/^(0|[1-9][0-9]{0,2})$/),z.number().int().min(0).max(7))}).strict()
 ]);
 export const careerStageSchema=z.object({application_id:uuidSchema,stage:z.enum(['SCREENING','INTERVIEW','SELECTED','ON_HOLD','REJECTED']),version:z.number().int().positive(),message:trimmed(1000).nullable()}).strict();
@@ -3752,6 +3753,10 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
+/** Appointo (20270423000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
+export const crocodialScheduleStatusesSchema = z
+  .object({ statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.') })
+  .strict();
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),
@@ -4580,7 +4585,9 @@ export const demoSlotsQuerySchema = z
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
   idempotencyKey: z.string().min(8).max(100),
-  note: optionalText(1000)
+  note: optionalText(1000),
+  // Appointo V1: the booker confirms they interpret when no Business Associate speaks the client's language (never assumed)
+  interpreterConfirmed: z.boolean().optional()
 }).strict();
 export const demoPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(10) }).strict();
 export const staffLocaleSchema = z
@@ -5311,7 +5318,8 @@ export const fieldLeadQuickSchema = z
 export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
 export const fieldLeadMyAddedQuerySchema = z
   .object({
-    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    // DEMO (Appointo V1, migration 20270423000100): only the leads that have a demo, for the Sales Executive's My appointments
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL', 'DEMO']).default('ALL'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
@@ -5713,3 +5721,22 @@ export const baAssignedCallsQuerySchema = z
   .object({ from: isoDate, to: isoDate, page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
   .strict();
 export const leadDuplicateQuerySchema = z.object({ phone: z.string().trim().min(6, 'Enter the phone number.').max(40) }).strict();
+
+// --- HR Recruiter: question bank (migration 20270424000100) -----------------------------------------------------------------------
+/** A reusable multiple-choice set, read from the Excel template; the database checks the same rules again. */
+export const recruiterQuestionSetSchema = z
+  .object({
+    title: recruiterText(160).min(2, 'Give the set a name.'),
+    departmentId: uuidSchema.optional(),
+    durationMinutes: z.coerce.number().int('Enter whole minutes.').min(1, 'At least 1 minute.').max(180, 'At most 180 minutes.'),
+    passPercent: z.coerce.number().int('Enter a whole percent.').min(1, 'At least 1 percent.').max(100, 'At most 100 percent.'),
+    description: recruiterText(500).optional().transform(v => (v ? v : undefined)),
+    instructions: recruiterText(2000).optional().transform(v => (v ? v : undefined)),
+    questions: z
+      .array(z.object({ prompt: recruiterText(2000).min(1), options: z.array(recruiterText(500).min(1)).min(2).max(6), correct: z.number().int().min(0).max(5) }).strict())
+      .min(1, 'The set has no questions.')
+      .max(100, 'A set can have at most 100 questions.')
+  })
+  .strict();
+export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
+export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();

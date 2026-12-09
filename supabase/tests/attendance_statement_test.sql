@@ -10,6 +10,8 @@ reset role;
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
 -- ... and the HR-only confirmation (20270321000100) that replaces some of those functions, so the latest definitions are tested
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
 \i supabase/migrations/20270312000200_attendance_statement.sql
 \i supabase/migrations/20270312000200_attendance_statement.sql
 
