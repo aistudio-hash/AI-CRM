@@ -4143,6 +4143,10 @@ export interface BaDemo {
   authorisedPersonAttended?: boolean;
   client: string | null;
   company: string | null;
+  /** (20270423000100) An automatic booking waiting for this Business Associate's confirmation until this time; absent before the migration. */
+  heldUntil?: string | null;
+  autoBooked?: boolean;
+  confirmedAt?: string | null;
 }
 export interface BaScopeRow {
   id: string;

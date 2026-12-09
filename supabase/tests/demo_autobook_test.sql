@@ -145,6 +145,8 @@ select test.check(not exists (select 1 from meetings m where m.source_type = 'ba
   'held: no meeting is made, so Google and the client hear nothing');
 select test.check((test.dab_tr(9002)).autobook_state = 'BOOKED' and (test.dab_tr(9002)).autobook_demo_id = (test.dab_demo('DAB Two')).id
                   and (test.dab_tr(9002)).autobook_detail like 'Booked with DAB dab_ba1 on %waiting for their confirmation%', 'the panel says what was booked');
+select test.check((select (private.ba_demo_row(d) ->> 'heldUntil') is not null and (private.ba_demo_row(d) ->> 'autoBooked')::boolean from test.dab_demo('DAB Two') d),
+  'the Business Associate''s demo list shows it is waiting for their confirmation');
 select test.check(exists (select 1 from notifications n where n.recipient_id = test.id('dab_ba1') and n.type = 'BA_DEMO_HELD' and n.body like 'Rao Traders:%Call the client, then press Confirm%'),
   'the Business Associate is told to call the client and confirm');
 select test.check((select booked_from = 'AUTOMATIC' and reason like 'DAB dab_ba1 was chosen:%' from demo_allocations where demo_id = (test.dab_demo('DAB Two')).id),

@@ -658,3 +658,17 @@ begin
 end $$;
 revoke all on function public.ba_demo_confirm(uuid) from public, anon;
 grant execute on function public.ba_demo_confirm(uuid) to authenticated;
+
+-- 16. The Business Associate's own demo list (Demos › Scheduled) carries the hold too (copied from 20270121000100, changed at the end)
+create or replace function private.ba_demo_row(d public.ba_demos)
+returns jsonb language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', d.id, 'contactId', d.contact_id, 'title', d.title, 'description', d.description, 'startsAt', d.starts_at, 'endsAt', d.ends_at,
+    'mode', d.mode, 'location', d.location, 'meetingLink', d.meeting_link, 'assignedTo', d.assigned_to, 'assignee', (select p.full_name from public.profiles p where p.id = d.assigned_to),
+    'internalNotes', d.internal_notes, 'status', d.status, 'rescheduleCount', d.reschedule_count, 'feedback', d.feedback, 'followUpNotes', d.follow_up_notes,
+    'authorisedPersonAttended', d.authorised_person_attended,
+    'client', (select l.name from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.id = d.contact_id),
+    'company', (select l.company from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.id = d.contact_id),
+    -- (20270423000100) an automatic booking waiting for this Business Associate's confirmation
+    'heldUntil', d.hold_expires_at, 'autoBooked', coalesce(d.auto_booked, false), 'confirmedAt', d.confirmed_at)
+$$;
+revoke all on function private.ba_demo_row(public.ba_demos) from public, anon, authenticated;
