@@ -4047,7 +4047,8 @@ export const BA_STAGE_LABELS: Record<BaStage, string> = {
   QUOTATION_PENDING: 'Quotation Pending',
   QUOTATION_SENT: 'Quotation Sent',
   NEGOTIATION: 'Negotiation',
-  SCOPE_PENDING: 'Scope of Project Pending',
+  // label only (owner, 9 Dec 2026: Scope of Project is gone for Business Associates); the stored value stays SCOPE_PENDING
+  SCOPE_PENDING: 'Proposal Pending',
   CONVERSION_SUBMITTED: 'Conversion Submitted',
   COMPLETED: 'Completed',
   LOST: 'Lost / Closed'

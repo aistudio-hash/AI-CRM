@@ -3,7 +3,7 @@
 //   - Tasks: the contact appears with the Telecaller, stage and requirement tracking; only the assigned Business Associate sees it
 //   - Quotation: approved prices, AI draft (a local stand-in for the AI service), review, PDF stored privately, revision
 //   - Demo Schedule: validation, conflicts, reschedule, cancel; list and calendar
-//   - Scope of Project: AI draft with Verified/Assumption points, section regeneration, review, finalise, new version, PDFs
+//   - Scope of Project: gone from the Business Associate menu (a Sales Executive who held a hand-over keeps it)
 //   - Leads, routing and permissions, the Department Head's Service Prices page, and a phone-sized window
 // See supabase/tests/e2e/README.md. Passwords come from E2E_PASSWORDS (made up by the runner); nothing is stored.
 import crypto from 'node:crypto';
@@ -233,7 +233,7 @@ await t1.close();
 const b1 = await login('ba.one@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(b1.url()), 'routing: a Business Associate lands on the Business Associate dashboard', b1.url());
 const nav = await menuTexts(b1);
-await expect(nav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Sales pipeline|Appointo|Crocodial|My tasks|Quotations|Project scope|Customers|Customer follow-ups|Field visits|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Demo languages|Chat|Notifications|Raise an issue|Settings',
+await expect(nav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Sales pipeline|Appointo|Crocodial|My tasks|Quotations|Customers|Customer follow-ups|Field visits|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Demo languages|Chat|Notifications|Raise an issue|Settings',
   'sidebar: the Business Associate menu (pull request 1.1): workspaces, each once', nav);
 const baDesign = await styleOf(b1);
 await expect(sameDesign(baDesign, refDesign, ['page', 'sidebar', 'active', 'inactive', 'header', 'title', 'card']), 'design: the page background, sidebar, active menu item, header, page title and cards are the Department Head dashboard\'s', { baDesign, refDesign });
@@ -241,10 +241,10 @@ await expect(baDesign.primary && refDesign.primary && sameDesign(baDesign, refDe
 await expect(await b1.locator('header').getByRole('button', { name: 'Sign out' }).count() === 1, 'the Sign out button is in the top bar');
 await b1.getByTestId('stat-assigned-leads').waitFor({ timeout: 15000 });
 // (Home shows "Upcoming Demos" twice, its own card and the shared metrics panel's, so the test id is not unique: on staging too)
-await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').first().innerText()) === 0 && Number(await b1.getByTestId('stat-scope-documents-generated').innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
+await expect(Number(await b1.getByTestId('stat-assigned-leads').innerText()) === 1 && Number(await b1.getByTestId('stat-upcoming-demos').first().innerText()) === 0, 'Home: the counts come from the data (1 contact; zeros where nothing exists)');
 await expect(/Meera Kapoor/.test(await text(b1)) && /Converted by Tele One/.test(await text(b1)), 'Home: recent activity shows the hand-over');
 const quick = (await b1.locator('section[aria-label="Quick actions"] button').allInnerTexts()).map(s => s.trim());
-await expect(quick.join('|') === 'Open Lead Pipeline|Add Lead|Generate Quotation|Schedule Demo|Generate Scope of Project', 'Home: the five quick actions', quick);
+await expect(quick.join('|') === 'Open Lead Pipeline|Add Lead|Generate Quotation|Schedule Demo|Business Research', 'Home: the five quick actions', quick);
 await b1.screenshot({ path: `${OUT}/ba-3-home.png`, fullPage: true });
 
 await menu(b1, 'Lead Pipeline');
@@ -391,58 +391,14 @@ await b1.getByRole('tab', { name: /^Cancelled Demos/ }).click();
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 10000 });
 ok('Demo Schedule: a cancelled demo moves to Cancelled Demos and keeps its client');
 
-// ------------------------------------------------------------------ 6. Scope of Project
-await menu(b1, 'Scope of Project');
-await b1.locator('#sc-client').waitFor({ timeout: 15000 });
-await b1.waitForFunction(() => document.querySelectorAll('#sc-client option').length >= 2, null, { timeout: 10000 });
-await b1.locator('#sc-client').selectOption(contactId);
-await b1.getByRole('button', { name: 'Start the Scope of Project' }).click();
-await b1.locator('#sc-industry').waitFor({ timeout: 15000 });
-await b1.locator('#sc-industry').fill('Restaurants');
-await b1.locator('#sc-operationalChallenges').fill('Customers keep calling to ask about orders');
-await b1.getByRole('button', { name: 'Generate Scope with AI' }).click();
-await b1.getByText(/The AI drafted the scope/).waitFor({ timeout: 30000 }).catch(() => fail('Scope: the AI draft did not arrive'));
-const sc = await text(b1);
-await expect(/A loyal local customer base/.test(await b1.locator('input[aria-label="Strengths 1"]').inputValue().then(v => v)) && (await b1.locator('select[aria-label="Basis of Strengths 1"]').inputValue()) === 'VERIFIED' && (await b1.locator('select[aria-label="Basis of Weaknesses 1"]').inputValue()) === 'ASSUMPTION', 'Scope: the SWOT is there, with verified facts told apart from assumptions');
-await expect(/How many orders a day\?/.test(sc), 'Scope: missing information is asked as a question');
-await expect((await b1.locator('#sc-overview').inputValue()) === 'Set up order updates and a QR menu.', 'Scope: the project scope is drafted');
-await expect((await b1.locator('#sc-cname').inputValue()) === 'Meera Kapoor' && (await b1.locator('#sc-ccomp').inputValue()) === 'Meera Kapoor Traders', 'Scope: the client and company stay filled after the AI draft');
-const scopeAi = aiCalls[aiCalls.length - 1].user;
-await expect(scopeAi.client.company === 'Meera Kapoor Traders' && scopeAi.profile.industry === 'Restaurants' && !JSON.stringify(scopeAi).includes('Cold Carl') && !('phone' in scopeAi.client), 'Scope: the AI got this client\'s facts, including what was typed in the form, and nobody else\'s', Object.keys(scopeAi));
-await expect(await b1.getByRole('button', { name: /Finalize Scope/ }).isDisabled(), 'Scope: an unreviewed AI draft cannot be finalised');
-await b1.getByRole('button', { name: 'Regenerate Project scope' }).click();
-await b1.waitForFunction(() => document.querySelector('#sc-overview')?.value === 'Regenerated project overview', null, { timeout: 20000 }).catch(() => fail('Scope: the section was not regenerated'));
-await expect((await b1.locator('input[aria-label="Strengths 1"]').inputValue()).includes('loyal') , 'Scope: regenerating one section leaves the others');
-await b1.locator('#sc-overview').fill('Edited by the Business Associate: order updates and a QR menu for the restaurant.');
-await b1.getByRole('button', { name: 'Save Draft' }).click();
-await b1.getByText('Draft saved.').waitFor({ timeout: 10000 });
-await b1.screenshot({ path: `${OUT}/ba-8-scope-editor.png`, fullPage: true });
-await b1.getByRole('button', { name: 'I have reviewed this document' }).click();
-await b1.getByText('Marked as reviewed.').waitFor({ timeout: 10000 });
-await b1.getByRole('button', { name: /Finalize Scope/ }).click();
-await b1.getByText('Version finalised and its PDF saved against the client.').waitFor({ timeout: 30000 }).catch(() => fail('Scope: the PDF was not generated'));
-const sfin = (await q('select status, pdf_path, pdf_size, version from ba_scope_docs where contact_id = $1', [contactId]))[0];
-await expect(sfin.status === 'FINAL' && Number(sfin.pdf_size) > 1500 && sfin.version === 1, 'Scope: version 1 is final, with its PDF stored', sfin);
-await b1.evaluate(() => { window.__opened = ''; window.open = u => { window.__opened = String(u); return null; }; });
-await b1.getByRole('button', { name: 'Download PDF' }).click();
-await b1.waitForFunction(() => !!window.__opened, null, { timeout: 15000 });
-const sPdf = Buffer.from(await (await fetch(await b1.evaluate(() => window.__opened))).arrayBuffer());
-await expect(sPdf.subarray(0, 5).toString() === '%PDF-', 'Scope: Download PDF opens a signed link to the real PDF');
-await expect(await b1.locator('#sc-overview').isDisabled(), 'Scope: a final version is read-only');
-await b1.getByRole('button', { name: 'Start a new version' }).click();
-await b1.getByText(/version 2/).first().waitFor({ timeout: 15000 });
-await expect((await b1.locator('#sc-overview').inputValue()).startsWith('Edited by the Business Associate'), 'Scope: version 2 starts from version 1');
-await b1.getByRole('button', { name: 'Back to versions' }).click();
-await b1.locator('#sc-client').selectOption(contactId);
-await b1.getByText('Version 1').first().waitFor({ timeout: 10000 });
-await expect(/Version 2/.test(await text(b1)) && /Final/.test(await text(b1)), 'Scope: both versions are listed; the final one is kept');
-await b1.screenshot({ path: `${OUT}/ba-9-scope-versions.png`, fullPage: true });
+// ------------------------------------------------------------------ 6. No Scope of Project (owner, 9 Dec 2026: the research report replaces it)
+await expect(!(await navItem(b1, 'Project scope').count()), 'Scope of Project: not in the Business Associate menu');
 await menu(b1, 'Lead Pipeline');
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).waitFor({ timeout: 15000 });
 await b1.locator('tbody tr', { hasText: 'Meera Kapoor' }).click();
 await b1.getByRole('heading', { name: 'Meera Kapoor' }).waitFor();
 const progress = await text(b1);
-await expect(new RegExp(qNo).test(progress) && /Version 1/.test(progress) && /Product demo/.test(progress), 'Tasks: the client view shows the quotations, the demo and the scope versions together');
+await expect(new RegExp(qNo).test(progress) && /Product demo/.test(progress), 'Tasks: the client view shows the quotations and the demo together');
 
 // ------------------------------------------------------------------ 7. Leads -> Potential -> Customer onboarding (the pipeline every Sales member works in)
 await pipeStep(b1, 'Leads');
@@ -640,14 +596,14 @@ await menu(ph, 'Quotation'); await ph.getByRole('heading', { name: 'Quotation' }
 await ph.screenshot({ path: `${OUT}/ba-10-phone-quotation.png`, fullPage: true });
 await menu(ph, 'Demo Schedule'); await ph.getByRole('heading', { name: 'Demo Schedule' }).waitFor({ timeout: 10000 }); await noSideways('Demo Schedule');
 await ph.locator('main').getByRole('button', { name: 'Calendar' }).click(); await noSideways('the calendar');
-await menu(ph, 'Scope of Project'); await ph.locator('#sc-client').waitFor({ timeout: 10000 }); await noSideways('Scope of Project');
+await menu(ph, 'Assigned Leads'); await ph.locator('main ul li').first().waitFor({ timeout: 10000 }); await noSideways('All handovers (cards on a phone)');
 await ph.close();
 
 // ------------------------------------------------------------------ 10. a tablet-sized window
 const tb = await login('ba.one@amuwa.com', { width: 820, height: 1180 }, 'text=Quick actions');
 const tabletOk = async label => expect(await tb.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `tablet: no sideways scrolling on ${label}`);
 await tabletOk('Home');
-for (const [label, ready] of [['Lead Pipeline', 'tbody tr:visible, main ul li:visible'], ['Leads', 'tbody tr:visible, main ul li:visible'], ['Quotation', 'tbody tr:visible, main ul li:visible'], ['Demo Schedule', 'text=Demo Schedule'], ['Scope of Project', '#sc-client']]) {
+for (const [label, ready] of [['Lead Pipeline', 'tbody tr:visible, main ul li:visible'], ['Leads', 'tbody tr:visible, main ul li:visible'], ['Quotation', 'tbody tr:visible, main ul li:visible'], ['Demo Schedule', 'text=Demo Schedule']]) {
   if (label === 'Leads') await pipeStep(tb, 'Leads'); else await menu(tb, label);
   await tb.waitForSelector(ready, { timeout: 15000 });
   await tabletOk(label);

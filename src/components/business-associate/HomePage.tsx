@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { CalendarClock, ClipboardList, FileSignature, FileText, Microscope, PlusCircle } from 'lucide-react';
+import { CalendarClock, ClipboardList, FileText, Microscope, PlusCircle } from 'lucide-react';
 import { BA_STAGE_LABELS, type BaDashboardMetrics, type BaHome, type SubscriptionList } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, pipelineApi } from '../../lib/api/endpoints';
@@ -78,21 +78,22 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
   const first = (profile?.fullName || '').split(' ')[0];
   return (
     <div className="space-y-6">
-      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos, project scopes and business research." actions={<HomeClock />} />
+      <PageTitle title={`${greeting()}${first ? `, ${first}` : ''}`} subtitle="Your leads, customers, subscriptions, quotations, demos and business research." actions={<HomeClock />} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {!data && !error && <Spinner label="Loading your day…" />}
       <TodayPanel businessAssociate={profile?.salesSubRole === 'BUSINESS_ASSOCIATE'} metrics={metrics} onOpen={open} />
       {/* (Crocodial activity and leads moved to the Crocodial workspace of the menu) */}
       {/* only Business Associates give demos: a Sales Executive sees these only while they still hold hand-overs (20270410000100) */}
       {(profile?.salesSubRole === 'BUSINESS_ASSOCIATE' || (metrics?.totalAssignedLeads ?? 0) > 0) && (
-        <section aria-label="Assigned leads and demos" className="space-y-2">
+        // phones show only the key numbers below (owner, 9 Dec 2026: Home must be easy to read on a phone)
+        <section aria-label="Assigned leads and demos" className="hidden md:block space-y-2">
           <h2 className="text-sm font-extrabold text-slate-900">Assigned leads and demos</h2>
           <BaMetricCards metrics={metrics} onOpen={t => go(t === 'leads' ? 'assigned-leads' : 'demo-management')} />
         </section>
       )}
       {data && (
         <>
-          <section aria-label="Sales summary" className="grid grid-cols-2 xl:grid-cols-4 gap-4">
+          <section aria-label="Sales summary" className="hidden md:grid grid-cols-2 xl:grid-cols-4 gap-4">
             <StatCard label="Total Leads" value={kpis.totalLeads} tone="blue" hint={`${kpis.newLeadsThisWeek} new in the last 7 days`} onClick={() => go('leads')} />
             <StatCard label="Converted Customers" value={kpis.convertedLeads} tone="green" hint={`${kpis.conversionRate}% conversion`} onClick={() => open('customers')} />
             <StatCard label="Pending Follow-ups" value={data.followUpsDue + followUps.filter(f => f.status !== 'completed').length} tone="red"
@@ -103,24 +104,24 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
             <StatCard label="Assigned Leads" value={data.assignedContacts} tone="blue" hint={data.newContacts ? `${data.newContacts} newly assigned` : undefined} onClick={() => go('assigned-leads')} />
             <StatCard label="Upcoming Demos" value={data.upcomingDemos} tone="blue" onClick={() => go('demos')} />
             <StatCard label="Quotations" value={data.quotationsDrafted} tone="amber" hint={`${data.quotationsAwaitingReview} AI drafts you have not reviewed`} onClick={() => go('quotation')} />
-            <StatCard label="Scope Documents Generated" value={data.scopeDocumentsGenerated} tone="green" onClick={() => go('scope')} />
           </section>
 
           {/* the sales pipeline numbers (20270403000100); each opens Lead Pipeline with the same filter, counted by the same rule */}
           {data.filterCounts && (
-            <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4">
+            // the first four are the ones a phone shows
+            <section aria-label="Lead pipeline" className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-6 gap-4 max-md:[&>*:nth-child(n+5)]:hidden">
               <StatCard label="Hot Leads" value={data.filterCounts.HOT ?? 0} tone="red" onClick={() => go('tasks', { filter: 'HOT' })} />
+              <StatCard label="Uncontacted" value={data.filterCounts.CONTACT_PENDING ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'CONTACT_PENDING' })} />
+              <StatCard label="Follow-ups Due" value={data.filterCounts.FOLLOW_UP ?? 0} tone="red" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })} />
+              <StatCard label="Research Pending" value={data.filterCounts.RESEARCH_PENDING ?? 0} tone="neutral" onClick={() => go('tasks', { filter: 'RESEARCH_PENDING' })} />
               <StatCard label="Mediocre Leads" value={data.filterCounts.MEDIOCRE ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'MEDIOCRE' })} />
               <StatCard label="Cold Leads" value={data.filterCounts.COLD ?? 0} tone="blue" onClick={() => go('tasks', { filter: 'COLD' })} />
-              <StatCard label="Uncontacted" value={data.filterCounts.CONTACT_PENDING ?? 0} tone="amber" onClick={() => go('tasks', { filter: 'CONTACT_PENDING' })} />
-              <StatCard label="Research Pending" value={data.filterCounts.RESEARCH_PENDING ?? 0} tone="neutral" onClick={() => go('tasks', { filter: 'RESEARCH_PENDING' })} />
               <StatCard label="Research Completed" value={data.filterCounts.RESEARCH_DONE ?? 0} tone="green" onClick={() => go('tasks', { filter: 'RESEARCH_DONE' })} />
               <StatCard label="Today's Demos" value={data.todaysDemos ?? 0} tone="blue" onClick={() => go('demos')} />
               <StatCard label="Completed Demos" value={data.completedDemos ?? 0} tone="green" onClick={() => go('demos')} />
               <StatCard label="Quotations Sent" value={data.quotationsSent ?? 0} tone="blue" onClick={() => go('quotation')} />
               <StatCard label="Converted" value={data.convertedContacts ?? 0} tone="green" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
               <StatCard label="Conversion Rate" value={data.conversionRate == null ? '-' : `${data.conversionRate}%`} tone="green" hint="Converted of all assigned leads" onClick={() => go('tasks', { filter: 'CONVERTED' })} />
-              <StatCard label="Follow-ups Due" value={data.filterCounts.FOLLOW_UP ?? 0} tone="red" onClick={() => go('tasks', { filter: 'FOLLOW_UP' })} />
             </section>
           )}
 
@@ -168,6 +169,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                 )}
               </Card>
 
+              <div className="hidden md:block">
               <Card label="Recent activity">
                 <CardHead title="Recent activity" hint="The latest hand-overs and updates on your contacts." />
                 {data.recent.length === 0 ? (
@@ -188,10 +190,11 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                   )}</Paged>
                 )}
               </Card>
+              </div>
             </div>
 
             <div className="space-y-4 self-start">
-              <MemberRightSidebar userName={userName} userRole={roleLabel} target={target} activities={activities} />
+              <div className="hidden md:block"><MemberRightSidebar userName={userName} userRole={roleLabel} target={target} activities={activities} /></div>
               <Card label="Quick actions">
                 <CardHead title="Quick actions" />
                 <div className="px-5 pb-5 space-y-2.5">
@@ -199,10 +202,10 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('leads', { addLead: true })}><PlusCircle className="w-4 h-4" aria-hidden="true" /> Add Lead</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('quotation')}><FileText className="w-4 h-4" aria-hidden="true" /> Generate Quotation</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('demos', { newDemo: true })}><CalendarClock className="w-4 h-4" aria-hidden="true" /> Schedule Demo</button>
-                  <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('scope')}><FileSignature className="w-4 h-4" aria-hidden="true" /> Generate Scope of Project</button>
                   <button type="button" className={`${tcBtn.secondary} w-full`} onClick={() => go('research')}><Microscope className="w-4 h-4" aria-hidden="true" /> Business Research</button>
                 </div>
               </Card>
+              <div className="hidden md:block space-y-4">
               <MemberAnalyticsWidgets leadSources={leadSources} totalLeads={kpis.totalLeads} />
               <Card label="Where your contacts are">
                 <CardHead title="Where your contacts are" hint={`As of ${dateText(data.today)}`} />
@@ -215,6 +218,7 @@ export const HomePage: React.FC<HomeProps> = ({ go, workspace, pipelineCounts, o
                   ))}
                 </ul>
               </Card>
+              </div>
             </div>
           </div>
         </>

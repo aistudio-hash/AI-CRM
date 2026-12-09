@@ -86,7 +86,10 @@ check(pageFromPath(ba, segs('tasks'), 'home') === 'tasks' && pathOfPage(ba, 'tas
 check(['field-visit-all-leads', 'field-visit-my-leads', 'field-visit-department-leads', 'field-visit-to-accounts', 'field-visit-returned'].every(s => pageFromPath(se, [s], 'home') === 'fv-overview'),
   'the old field-visit lead lists open Field visits › Overview');
 check(pageFromPath(se, ['field-visit-add-lead'], 'home') === 'fv-add' && pageFromPath(se, ['add-lead'], 'home') === 'fv-add', 'Add lead keeps an address');
-check(pageFromPath(se, ['delivery-queue'], 'home') === 'delivery' && pageFromPath(se, ['customer-onboarding'], 'home') === 'onboarding' && pageFromPath(ba, ['scope-of-project'], 'home') === 'scope'
+check(!allPages(ba).includes('scope') && ['scope-of-project', 'project-scope'].every(s => pageFromPath(ba, [s], 'home') === 'research') && resolvePage(ba, 'scope', 'home') === 'research',
+  'a Business Associate has no Scope of Project: its old addresses open Business research');
+check(pageFromPath(seHeld, ['scope-of-project'], 'home') === 'scope', 'one who held a hand-over keeps Project scope');
+check(pageFromPath(se, ['delivery-queue'], 'home') === 'delivery' && pageFromPath(se, ['customer-onboarding'], 'home') === 'onboarding'
   && pageFromPath(ba, ['my-languages'], 'home') === 'demo-languages', 'other renamed addresses still open their page');
 check(pageFromPath(se, ['demos', 'scheduled'], 'home') === 'appointments', 'a Sales Executive cannot reach the Business Associate\'s demo pages by address: /demos/... opens My appointments');
 check(pathOfPage(ba, 'potential') === 'pipeline/potential-customers' && pathOfPage(se, 'fv-my-visits') === 'field-visits/my-visits', 'new addresses');
