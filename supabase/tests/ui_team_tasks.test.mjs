@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { routeCompleted } from './ui/completedRoute.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -72,13 +73,7 @@ try {
     return json(route, { id: 1, kind: body.kind ?? 'X', duplicate: false, taskId: id, status: 'IN_PROGRESS', progress: 99, dueDate: body.dueDate });
   });
   // the Completed section: the database answers a page of the completed tasks (here: from the in-page state)
-  await page.route('**/api/v1/work-tasks/completed**', async route => {
-    const rows = await page.evaluate(() => window.__state.tasks.filter(t => t.status === 'COMPLETED').map(t => ({
-      id: t.id, parentId: t.parentId ?? null, title: t.title, priority: t.priority, status: 'COMPLETED', progress: t.progress, assigneeId: t.assignee.id, assigneeName: t.assignee.name,
-      assignedById: t.assignedBy.id, assignedByName: t.assignedBy.name, departmentId: 'd', department: t.department, team: t.team, dueDate: t.dueDate, completedAt: t.completedAt,
-      completedLate: !!t.dueDate && t.completedAt.slice(0, 10) > t.dueDate, latestRemark: t.latestUpdate?.note ?? null, reopenCount: 0 })));
-    return json(route, { total: rows.length, page: 1, pageSize: 15, rows, departments: [] });
-  });
+  await routeCompleted(page);
   await page.goto(base);
   await page.evaluate(() => { window.__state.management['t-aak'] = { canDirect: true, canComment: true, canRequestChanges: true, canReopen: false, canChangeDueDate: true, activity: [], reports: [] }; });
   await page.evaluate(() => window.mount());
