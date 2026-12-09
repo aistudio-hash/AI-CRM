@@ -15,6 +15,9 @@ reset role;
 \i supabase/migrations/20261227000200_recruiter_vacancy_management.sql
 -- the question bank (department sets, archive) replaces recruiter_tests and recruiter_assessment_invite
 \i supabase/migrations/20270424000100_career_question_bank.sql
+-- the HR test review (warnings, how it ended, wrong answers); career_attempts.integrity_events comes from 20270424000200
+\i supabase/migrations/20270424000200_career_test_integrity.sql
+\i supabase/migrations/20270424000300_career_test_review.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -273,6 +276,34 @@ select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('t
 select test.login('tm_a');
 select test.must_fail($$select recruiter_question_bank()$$, 'another department cannot open the question bank', 'FORBIDDEN');
 select test.must_fail($$select recruiter_question_set_archive(test.rr_set('RR general set'), true)$$, 'another department cannot archive a set', 'FORBIDDEN');
+select test.login('rr_rec1');
+
+-- HR test review: warnings, how the test ended, wrong answers
+select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a1a'))) = 1, 'the review lists the candidate''s started tests');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'MANUAL' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 0, 'a test submitted by the candidate with no warnings');
+reset role;
+update career_attempts set answers = '{"0":1}'::jsonb where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check((recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'isCorrect')::boolean = false and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'chosen' = '1'
+                  and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'correct' = '0', 'a wrong answer shows what was chosen and the right one');
+reset role;
+update career_attempts set answers = '{}'::jsonb, deadline = submitted_at - interval '1 minute' where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'TIME_UP' and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'chosen' is null, 'time ran out; an unanswered question has no choice and counts as wrong');
+reset role;
+update career_attempts set submit_reason = 'WARNINGS', integrity_events = '[{"kind":"TAB_HIDDEN","at":"2026-01-01T10:00:00Z"},{"kind":"LEFT_FULLSCREEN","at":"2026-01-01T10:01:00Z"},{"kind":"TAB_HIDDEN","at":"2026-01-01T10:02:00Z"}]'::jsonb
+ where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'WARNINGS' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 3, 'submitted after the third warning, with the warnings listed');
+select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a2a')) ) >= 0, 'a candidate with only invitations has no started tests to review');
+select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1b'))$$, 'a Recruiter cannot review another Recruiter''s candidate', 'NOT_FOUND');
+select test.login('rr_asst');
+select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1a'))$$, 'an HR Assistant cannot open the review', 'FORBIDDEN');
+select test.login('tm_a');
+select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1a'))$$, 'another department cannot open the review', 'FORBIDDEN');
 select test.login('rr_rec1');
 
 -- ---------------------------------------------------------------------------

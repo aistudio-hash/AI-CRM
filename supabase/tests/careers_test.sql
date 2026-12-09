@@ -94,7 +94,7 @@ reset role;
 update career_attempts set integrity_events=(select jsonb_agg(e||jsonb_build_object('at',now()-interval '1 minute')) from jsonb_array_elements(integrity_events) e) where id=(select v from cp where k='attempt');
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
 set role authenticated;
-select test.check(career_assessment_flag((select v from cp where k='attempt'),'LEFT_FULLSCREEN')->>'warnings'='2' and not (career_assessment_flag((select v from cp where k='attempt'),'LEFT_FULLSCREEN')->>'submitted')::boolean,'warning 2 does not submit the test');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'BLOCKED_KEY')->>'warnings'='2' and not (career_assessment_flag((select v from cp where k='attempt'),'BLOCKED_KEY')->>'submitted')::boolean,'warning 2 does not submit the test');
 reset role;
 update career_attempts set integrity_events=(select jsonb_agg(e||jsonb_build_object('at',now()-interval '1 minute')) from jsonb_array_elements(integrity_events) e) where id=(select v from cp where k='attempt');
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
