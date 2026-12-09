@@ -9,8 +9,11 @@
 
 begin;
 reset role;
+-- 20270422000100 gave private.desk_invoice_rows one more column: the round-2 file can only re-create it once it is dropped (then round 3 again)
+drop function if exists private.desk_invoice_rows(uuid);
 \i supabase/migrations/20270421000100_accounts_desk_round2.sql
 \i supabase/migrations/20270421000100_accounts_desk_round2.sql
+\i supabase/migrations/20270422000100_accounts_other_customers_gst.sql
 insert into accounts_desk_members (profile_id) values (test.id('acc_m')) on conflict (profile_id) do nothing;
 select test.dept('wabastore') as wab, test.dept('wabatalk') as wbt \gset
 

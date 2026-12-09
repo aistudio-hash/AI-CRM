@@ -9,6 +9,8 @@ import type { NotificationHealthDetail, NotificationHealthReport, NotificationTe
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
+import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
+import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
 import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../../shared/validation';
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
@@ -601,7 +603,19 @@ export const accountsDeskApi = {
   voidGstPayment: (id: string, reason: string) => api.post<null>(`/accounts/desk/gst-payments/${id}/void`, { reason }),
   customers: (q: { search?: string; filter?: 'WITH_PURCHASES' | 'NO_PURCHASES'; page?: number; pageSize?: number } = {}) =>
     api.get<DeskCustomersPage>('/accounts/desk/customers', { ...q }),
-  customerHistory: (customerId: string) => api.get<DeskCustomerHistory>(`/accounts/desk/customers/${customerId}/history`)
+  customerHistory: (customerId: string) => api.get<DeskCustomerHistory>(`/accounts/desk/customers/${customerId}/history`),
+  // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
+  otherTransactions: (q: { kind?: OtherKind; search?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
+    api.get<OtherTransactionsPage>('/accounts/desk/other-transactions', { ...q }),
+  addOther: (body: OtherTransactionInput) => api.post<OtherTransaction>('/accounts/desk/other-transactions', body),
+  updateOther: (kind: OtherKind, id: string, body: OtherTransactionInput) => api.patch<OtherTransaction>(`/accounts/desk/other-transactions/${kind}/${id}`, body),
+  otherHistory: (kind: OtherKind, id: string) => api.get<OtherHistoryEntry[]>(`/accounts/desk/other-transactions/${kind}/${id}/history`),
+  beginDocumentUpload: (body: { fileName: string; mimeType: string; sizeBytes: number }) => api.post<FinanceDocumentUploadTicket>('/accounts/desk/finance-documents', body),
+  completeDocumentUpload: (id: string) => api.post<{ id: string; name: string; mime: string; size: number }>(`/accounts/desk/finance-documents/${id}/complete`, {}),
+  abortDocumentUpload: (id: string) => api.post<null>(`/accounts/desk/finance-documents/${id}/abort`, {}),
+  documentUrl: (id: string, action: 'view' | 'download' = 'view') => api.get<ClientDocumentUrl>(`/accounts/desk/finance-documents/${id}/url`, { action }),
+  gstRegister: (q: Partial<GstRegisterQuery> = {}) => api.get<GstRegisterPage>('/accounts/desk/gst-register', { ...q }),
+  customerLedger: (q: Partial<CustomerLedgerQuery> = {}) => api.get<CustomerLedgerPage>('/accounts/desk/customer-ledger', { ...q })
 };
 
 export const documentsApi = {

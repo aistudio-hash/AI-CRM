@@ -8962,13 +8962,102 @@ export interface DeskCustomerHistory {
     cgst?: number;
     sgst?: number;
     igst?: number;
+    /** (20270422000100) Sales or Support, the buyer's GSTIN and the tax treatment on the invoice */
+    division?: 'SALES' | 'SUPPORT' | null;
+    gstin?: string | null;
+    taxTreatment?: 'INTRA_STATE' | 'INTER_STATE' | null;
     items: { name: string; particulars: string; serviceCode: string | null; amount: number; gst: number }[];
   }[];
   services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
   /** (20270421000100) every payment of the customer, newest first */
   transactions?: { key: string; date: string; type: string; amount: number; status: string; method: string | null; reference: string | null; service: string | null; department: string | null }[];
   summary?: { purchases: number; billed: number; paid: number; outstanding: number; invoiced: number; invoiceCount: number };
+  /** (20270422000100) the payment receipts on file (opened with /payment-proofs/:id/url) */
+  receipts?: { id: string; name: string; mime: string; uploadedAt: string; source: string | null; paymentId: string | null }[];
+  /** (20270422000100) reversed and rejected payments and cancelled invoices */
+  adjustments?: { kind: 'PAYMENT_REVERSED' | 'PAYMENT_REJECTED' | 'INVOICE_CANCELLED'; date: string; amount: number; reference: string | null; method: string | null; note: string | null }[];
+  /** false: the CRM records no discounts on invoices, so none can be shown */
+  discountsRecorded?: boolean;
   hasHistory: boolean;
+}
+
+// ---- (20270422000100) Other transactions, the Customers ledger and the GST register (the accountant's desk) ----
+export type OtherKind = 'INCOME' | 'EXPENSE';
+export interface OtherTransaction {
+  kind: OtherKind;
+  id: string;
+  title: string;
+  category: string | null;
+  amount: number;
+  date: string;
+  paymentMethod: string | null;
+  description: string | null;
+  reference: string | null;
+  /** expenses only: PAID / PENDING */
+  status?: string | null;
+  document: { id: string; name: string; mime: string } | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  editCount: number;
+  replayed?: boolean;
+}
+export interface OtherTotals { income: number; expenses: number; net: number }
+export interface OtherTransactionsPage {
+  items: OtherTransaction[];
+  total: number;
+  selection: OtherTotals;
+  totals: OtherTotals & { incomeCount: number; expenseCount: number };
+  page: number;
+  pageSize: number;
+}
+export interface OtherHistoryEntry { action: string; at: string; by: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+export interface FinanceDocumentUploadTicket {
+  attachment: { id: string; name: string; mime: string; size: number };
+  bucket: string;
+  path: string;
+  provider: 'R2' | 'SUPABASE';
+  token: string;
+  upload?: { url: string; headers: Record<string, string> };
+}
+export interface GstRegisterRow extends GstDashboardRow {
+  division: 'SALES' | 'SUPPORT' | null;
+  gstPaid: number;
+  gstOutstanding: number;
+}
+export interface GstRegisterPage {
+  items: GstRegisterRow[];
+  total: number;
+  counts: { ALL: number } & Record<InvoicePayStatus, number>;
+  summary: GstDashboardPage['summary'] & { gstReceived: number; gstOutstanding: number; invoiceCount: number };
+  page: number;
+  pageSize: number;
+}
+export type CustomerLedgerStatus = 'PAID' | 'PARTIAL' | 'UNPAID' | 'NO_INVOICE';
+export interface CustomerLedgerRow {
+  customerId: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  email: string | null;
+  customerCode: string | null;
+  departmentId: string | null;
+  department: string | null;
+  businessType: 'SALES' | 'SUPPORT' | 'BOTH' | null;
+  invoiceCount: number;
+  invoiced: number;
+  paid: number;
+  outstanding: number;
+  status: CustomerLedgerStatus;
+  lastActivityAt: string | null;
+}
+export interface CustomerLedgerPage {
+  items: CustomerLedgerRow[];
+  total: number;
+  summary: { customers: number; invoiced: number; paid: number; outstanding: number };
+  page: number;
+  pageSize: number;
 }
 
 // ---- Daily Report: Previous Reports (migration 20270326000100) ----

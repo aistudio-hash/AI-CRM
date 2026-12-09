@@ -11,7 +11,10 @@ begin;
 reset role;
 -- an earlier suite (finance_notifications_test.sql) re-applies 20261209000400, which puts back the older shared finance functions:
 -- re-apply the latest definitions inside this transaction (ENGINEERING_LEARNINGS L-30)
+-- 20270422000100 gave private.desk_invoice_rows one more column: the round-2 file can only re-create it once it is dropped (then round 3 again)
+drop function if exists private.desk_invoice_rows(uuid);
 \i supabase/migrations/20270421000100_accounts_desk_round2.sql
+\i supabase/migrations/20270422000100_accounts_other_customers_gst.sql
 -- ids used below (read as the owner)
 select test.dept('wabastore') as wab, test.dept('wabatalk') as wbt, test.dept('accounts') as accd \gset
 select invoice_id as inv_open, total_gst as inv_open_gst, customer_id as inv_cust from generated_invoices
@@ -249,11 +252,12 @@ select test.must_fail($$select accounts_desk_department_income()$$, 'a revoked a
 reset role;
 \set chk `sed -e 's/<manasi login e-mail>/acc.m@amuwa.com/' -e '/^ *--/d' -e 's/; *$//' supabase/diagnostics/accounts_desk_check.sql`
 create temp view desk_chk as :chk;
-select test.check((select count(*) = 7 and count(*) filter (where result = 'OK') = 3 from desk_chk)
+select test.check((select count(*) = 8 and count(*) filter (where result = 'OK') = 3 from desk_chk)
                   and (select result = '24' from desk_chk where check_item like 'migration 20270323000100: functions%')
                   and (select result = '2 / 9' from desk_chk where check_item like 'migration 20270421000100%')
+                  and (select result = '4 / 10' from desk_chk where check_item like 'migration 20270422000100%')
                   and (select result like 'NO - run the insert%' from desk_chk where check_item = 'Manasi is on the desk list'),
-  'the production check: migration complete, 24 functions, round 2 complete, an active Accounts profile, not on the list after the revoke');
+  'the production check: migration complete, 24 functions, rounds 2 and 3 complete, an active Accounts profile, not on the list after the revoke');
 insert into accounts_desk_members (profile_id) values (test.id('acc_m'));
 select test.check((select count(*) filter (where result = 'OK') = 4 from desk_chk), 'and OK once she is on the list');
 

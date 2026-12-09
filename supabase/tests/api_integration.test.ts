@@ -18260,6 +18260,88 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
 }
 
+// --- Accounts desk round 3 (20270422000100): Other transactions (add, edit, history), supporting documents, the GST register, the Customers
+//     ledger. Only the authorised accountant; everyone else gets 403 from the database. -------------------------------------------------
+{
+  console.log('--- accounts desk: Other, GST register, Customers');
+  const accmId = (await db.query(`select id from public.profiles where email = 'acc.m@amuwa.com'`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const reqs: string[] = [];
+  try {
+    await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
+    const inc = { kind: 'INCOME', title: 'API interest', date: today, amount: 700, category: 'Interest', paymentMethod: 'BANK_TRANSFER', reference: 'API-R3-INT' };
+    for (const who of ['accdh', 'a', 'sa']) {
+      for (const path of ['/accounts/desk/other-transactions', '/accounts/desk/gst-register', '/accounts/desk/customer-ledger']) {
+        const x = await api(who, 'GET', path);
+        check(x.status === 403, `round 3 API: ${who} is refused ${path}`, x);
+      }
+      const x = await api(who, 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: rid() });
+      check(x.status === 403, `round 3 API: ${who} cannot add an Other transaction`, x);
+    }
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const req = rid();
+    reqs.push(req);
+    let r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.kind === 'INCOME' && r.json.data.title === 'API interest' && r.json.data.amount === 700 && r.json.data.replayed === false, 'round 3 API: Other income is added', r);
+    const incId = r.json.data.id as string;
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.id === incId && r.json.data.replayed === true, 'round 3 API: a retry returns the same entry', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, departmentId: rid(), requestId: rid() });
+    check(r.status === 422, 'round 3 API: a department cannot be sent with an Other transaction', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, kind: 'TRANSFER', requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type is Income or Expense', r);
+    const expReq = rid();
+    reqs.push(expReq);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { kind: 'EXPENSE', title: 'API stationery', date: today, amount: 250, category: 'Office', paymentMethod: 'CASH', requestId: expReq });
+    check(r.status === 201 && r.json.data.kind === 'EXPENSE', 'round 3 API: an Other expense is added', r);
+    const expId = r.json.data.id as string;
+    let after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 700 && after.expenses - before.expenses === 250, 'round 3 API: the shared totals count each once', { before, after });
+
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 900, requestId: rid() });
+    check(r.status === 200 && r.json.data.amount === 900 && r.json.data.editCount === 1, 'round 3 API: an edit saves the new amount', r);
+    after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 900, 'round 3 API: the edit replaces the amount in the totals (no duplicate)', { before, after });
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type in the path and the body must agree', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, kind: 'EXPENSE', requestId: rid() });
+    check(r.status === 404, 'round 3 API: an income cannot be edited as an expense', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 1, requestId: rid() });
+    check(r.status === 403, 'round 3 API: the Accounts head cannot edit it', r);
+    r = await api('accm', 'GET', `/accounts/desk/other-transactions/INCOME/${incId}/history`);
+    check(r.status === 200 && r.json.data[0].action === 'OTHER_INCOME_EDITED' && r.json.data[0].before.amount === 700 && r.json.data[0].after.amount === 900, 'round 3 API: the history has the before and after', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?kind=EXPENSE&search=API%20stationery');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === expId && typeof r.json.data.totals.net === 'number', 'round 3 API: the list with its filters and totals', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'round 3 API: a backwards date range is refused', r);
+
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'page.html', mimeType: 'text/html', sizeBytes: 100 });
+    check(r.status === 422, 'round 3 API: a document must be an image or a PDF', r);
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'big.pdf', mimeType: 'application/pdf', sizeBytes: 6 * 1024 * 1024 });
+    check(r.status === 422, 'round 3 API: at most 5 MB', r);
+    r = await api('accm', 'GET', `/accounts/desk/finance-documents/${rid()}/url`);
+    check(r.status === 404, 'round 3 API: an unknown document is not found', r);
+
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?pageSize=100');
+    check(r.status === 200 && typeof r.json.data.summary.gstReceived === 'number' && r.json.data.summary.invoiceCount === r.json.data.counts.ALL
+      && r.json.data.items.every((i: any) => Math.abs(i.gstPaid + i.gstOutstanding - i.totalGst) < 0.001), 'round 3 API: the GST register with GST received and outstanding', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=SALES&pageSize=100');
+    check(r.status === 200 && r.json.data.items.every((i: any) => i.division === 'SALES'), 'round 3 API: the Sales / Support filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=BOTH');
+    check(r.status === 422, 'round 3 API: an unknown side is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?pageSize=100');
+    check(r.status === 200 && new Set(r.json.data.items.map((i: any) => i.customerId)).size === r.json.data.items.length
+      && r.json.data.items.every((i: any) => Math.abs(i.paid + i.outstanding - i.invoiced) < 0.001), 'round 3 API: the Customers ledger, one row per customer', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?status=OVERDUE');
+    check(r.status === 422, 'round 3 API: an unknown status is refused', r);
+  } finally {
+    await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.accounts_desk_members where profile_id = $1`, [accmId]);
+  }
+}
+
 // --- Delete CRM Profile: only the Super Admin and authorised HR, through the API too (migration 20270418000100) ---
 {
   const { rows: [hrTeam] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);

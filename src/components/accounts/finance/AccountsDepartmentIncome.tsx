@@ -9,12 +9,16 @@ import { DepartmentBusinessDetail } from '../../reports/DepartmentBusinessDetail
 import { MANUAL_INCOME_OTHER } from '../../../../shared/validation';
 import { userMessage } from '../../../lib/feedback/errors';
 import { ManualIncomeForm } from '../desk/ManualIncome';
+import { OtherAddMenu, OtherTransactionForm, OtherTransactionsModal } from '../desk/OtherTransactions';
+import type { OtherKind } from '../../../../shared/contracts';
 
 /**
  * Department Income: one box per department in the CRM, with that department's
  * own earnings (verified customer payments and manual income) and its expenses, then
  * Other (20270421000100: income and expenses that belong to no department). On the
- * authorised accountant's dashboard (`desk`) each box has "Manually Add Income".
+ * authorised accountant's dashboard (`desk`) each box has "Manually Add Income"; the
+ * Other box has a "+" (Add Income / Add Expense) and View Details, where every Other
+ * transaction can be edited (20270422000100).
  */
 export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?: boolean }> = ({ extra, desk = false }) => {
   const departments = useDepartments();
@@ -24,6 +28,9 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
   const [selectedId, setSelectedId] = useState<string | null>(null);
   // the department (or OTHER) whose income is being added
   const [adding, setAdding] = useState<string | null>(null);
+  // Other (20270422000100): a new income / expense, or the list of every Other transaction
+  const [otherAdding, setOtherAdding] = useState<OtherKind | null>(null);
+  const [otherDetails, setOtherDetails] = useState(false);
 
   const load = useCallback(() => {
     financeApi.departments().then(
@@ -146,9 +153,28 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
                           </span>
                         </button>
                       ) : (
-                        <div className="p-5 pb-3 space-y-4 relative">{body}</div>
+                        <div className="p-5 pb-3 space-y-4 relative">
+                          {body}
+                          {desk && r.isOther && (
+                            <div className="absolute top-4 right-4">
+                              <OtherAddMenu onPick={setOtherAdding} />
+                            </div>
+                          )}
+                        </div>
                       )}
-                      {desk && (
+                      {desk && r.isOther && (
+                        <div className="px-5 pb-4 mt-auto">
+                          <button
+                            type="button"
+                            onClick={() => setOtherDetails(true)}
+                            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-violet-200 bg-violet-50 text-violet-800 text-xs font-bold hover:bg-violet-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                            data-testid="other-view-details"
+                          >
+                            View Details <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          </button>
+                        </div>
+                      )}
+                      {desk && !r.isOther && (
                         <div className="px-5 pb-4 mt-auto">
                           <button
                             type="button"
@@ -170,6 +196,8 @@ export const AccountsDepartmentIncome: React.FC<{ extra?: React.ReactNode; desk?
           </>
         )
       )}
+      {otherAdding && <OtherTransactionForm kind={otherAdding} onClose={() => setOtherAdding(null)} onSaved={() => (setOtherAdding(null), load())} />}
+      {otherDetails && <OtherTransactionsModal onClose={() => (setOtherDetails(false), load())} />}
       {adding !== null && <ManualIncomeForm defaultDepartment={adding} onClose={() => setAdding(null)} onSaved={() => (setAdding(null), load())} />}
     </div>
   );

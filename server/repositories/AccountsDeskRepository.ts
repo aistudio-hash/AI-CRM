@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
+  CustomerLedgerPage,
   DeskCustomerHistory,
   DeskCustomersPage,
   DeskDepartmentIncome,
@@ -10,10 +11,16 @@ import type {
   GstDashboardPage,
   GstHistory,
   GstListPage,
+  GstRegisterPage,
   ManualIncomeEntry,
-  ManualIncomePage
+  ManualIncomePage,
+  OtherHistoryEntry,
+  OtherKind,
+  OtherTransaction,
+  OtherTransactionsPage
 } from '../../shared/contracts.js';
-import type { DeskExpenseBody, GstPaymentInput, ManualIncomeInput } from '../../shared/validation.js';
+import type { CustomerLedgerQuery, DeskExpenseBody, GstPaymentInput, GstRegisterQuery, ManualIncomeInput, OtherTransactionInput } from '../../shared/validation.js';
+import { AppError } from '../http/errors.js';
 import { MANUAL_INCOME_OTHER } from '../../shared/validation.js';
 import { randomUUID } from 'node:crypto';
 import { unwrap } from './base.js';
@@ -208,4 +215,114 @@ export class AccountsDeskRepository {
   async customerHistory(customerId: string): Promise<DeskCustomerHistory> {
     return unwrap(await this.db.rpc('accounts_desk_customer_history', { p_customer: customerId })) as DeskCustomerHistory;
   }
+
+  // ---- (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger. Before that migration runs the
+  //      database has none of these functions: the screens say so instead of showing an empty list as if there were nothing.
+
+  private needsUpdate(error: { code?: string; message?: string } | null): void {
+    if (missingFunction(error)) throw new AppError('CONFLICT', 'This section needs the latest database update (20270422000100). Ask the administrator to run it.');
+  }
+
+  async otherSave(id: string | null, t: OtherTransactionInput): Promise<OtherTransaction> {
+    const r = await this.db.rpc('accounts_other_save', {
+      p_kind: t.kind,
+      p_id: id,
+      p_request: t.requestId,
+      p_title: t.title,
+      p_date: t.date,
+      p_amount: t.amount,
+      p_category: t.category,
+      p_method: t.paymentMethod,
+      p_description: t.description ?? null,
+      p_reference: t.reference ?? null,
+      p_document: t.documentId ?? null
+    });
+    this.needsUpdate(r.error);
+    return unwrap(r) as OtherTransaction;
+  }
+
+  async otherTransactions(q: { kind?: OtherKind; search?: string; from?: string; to?: string; page: number; pageSize: number }): Promise<OtherTransactionsPage> {
+    const r = await this.db.rpc('accounts_other_transactions', {
+      p_kind: q.kind ?? null,
+      p_search: q.search ?? null,
+      p_from: q.from ?? null,
+      p_to: q.to ?? null,
+      p_page: q.page,
+      p_page_size: q.pageSize
+    });
+    this.needsUpdate(r.error);
+    return unwrap(r) as OtherTransactionsPage;
+  }
+
+  async otherHistory(kind: OtherKind, id: string): Promise<OtherHistoryEntry[]> {
+    const r = await this.db.rpc('accounts_other_history', { p_kind: kind, p_id: id });
+    this.needsUpdate(r.error);
+    return unwrap(r) as OtherHistoryEntry[];
+  }
+
+  async documentBeginUpload(fileName: string, mimeType: string, sizeBytes: number): Promise<FinanceDocumentRow> {
+    const r = await this.db.rpc('finance_document_begin_upload', { p_file_name: fileName, p_mime: mimeType, p_size: sizeBytes });
+    this.needsUpdate(r.error);
+    return unwrap(r) as FinanceDocumentRow;
+  }
+
+  async documentPending(id: string): Promise<FinanceDocumentRow> {
+    return unwrap(await this.db.rpc('finance_document_pending_upload', { p_file: id })) as FinanceDocumentRow;
+  }
+
+  async documentComplete(id: string, size: number, etag: string | null): Promise<{ id: string; name: string; mime: string; size: number }> {
+    return unwrap(await this.db.rpc('finance_document_complete_upload', { p_file: id, p_size: size, p_etag: etag })) as { id: string; name: string; mime: string; size: number };
+  }
+
+  async documentAbort(id: string): Promise<void> {
+    unwrap(await this.db.rpc('finance_document_abort_upload', { p_file: id }));
+  }
+
+  async documentDownload(id: string): Promise<FinanceDocumentRow> {
+    const r = await this.db.rpc('finance_document_download', { p_file: id });
+    this.needsUpdate(r.error);
+    return unwrap(r) as FinanceDocumentRow;
+  }
+
+  async gstRegister(q: GstRegisterQuery): Promise<GstRegisterPage> {
+    const r = await this.db.rpc('accounts_gst_register', {
+      p_status: q.status ?? null,
+      p_search: q.search ?? null,
+      p_department: q.departmentId ?? null,
+      p_division: q.division ?? null,
+      p_from: q.from ?? null,
+      p_to: q.to ?? null,
+      p_page: q.page,
+      p_page_size: q.pageSize
+    });
+    this.needsUpdate(r.error);
+    return unwrap(r) as GstRegisterPage;
+  }
+
+  async customerLedger(q: CustomerLedgerQuery): Promise<CustomerLedgerPage> {
+    const r = await this.db.rpc('accounts_customer_ledger', {
+      p_search: q.search ?? null,
+      p_department: q.departmentId ?? null,
+      p_division: q.division ?? null,
+      p_status: q.status ?? null,
+      p_from: q.from ?? null,
+      p_to: q.to ?? null,
+      p_page: q.page,
+      p_page_size: q.pageSize
+    });
+    this.needsUpdate(r.error);
+    return unwrap(r) as CustomerLedgerPage;
+  }
+}
+
+/** A row of public.finance_documents (a supporting document of an Other transaction). */
+export interface FinanceDocumentRow {
+  id: string;
+  file_name: string;
+  mime_type: string;
+  size_bytes: number;
+  status: string;
+  storage_bucket: string;
+  storage_path: string;
+  storage_provider: 'SUPABASE' | 'R2' | null;
 }
