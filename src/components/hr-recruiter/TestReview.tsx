@@ -5,7 +5,7 @@ import { recruiterApi } from '../../lib/api/recruiter';
 import { ErrorBanner, Spinner } from '../team-member/pipeline/shared';
 import { fmtDateTime, useLoad } from './ui';
 
-const EVENT_LABEL: Record<string, string> = { LEFT_FULLSCREEN: 'Left full screen', TAB_HIDDEN: 'Switched tab or minimised', WINDOW_BLUR: 'Moved to another window', NO_FULLSCREEN: 'Did not use full screen' };
+const EVENT_LABEL: Record<string, string> = { LEFT_FULLSCREEN: 'Left full screen', TAB_HIDDEN: 'Switched tab or minimised', WINDOW_BLUR: 'Moved to another window', NO_FULLSCREEN: 'Did not use full screen', BLOCKED_KEY: 'Pressed a blocked shortcut (new tab, switch tab, open file, print, screenshot...)' };
 const letter = (i: number | null) => (i === null ? 'No answer' : String.fromCharCode(65 + i));
 
 /** How the candidate ended the test: pressed Submit, ran out of time, or was submitted by the third warning (suspected cheating). */

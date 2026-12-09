@@ -2596,7 +2596,7 @@ export const careerTestSchema = z.object({ title:trimmed(160).min(2),duration_mi
 export const careerInviteSchema=z.object({application_id:uuidSchema,test_id:uuidSchema,available_until:z.string().datetime({offset:true})}).strict();
 export const careerAttemptSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('START')}).strict(),
- z.object({action:z.literal('FLAG'),kind:z.enum(['LEFT_FULLSCREEN','TAB_HIDDEN','WINDOW_BLUR','NO_FULLSCREEN'])}).strict(),
+ z.object({action:z.literal('FLAG'),kind:z.enum(['LEFT_FULLSCREEN','TAB_HIDDEN','WINDOW_BLUR','NO_FULLSCREEN','BLOCKED_KEY'])}).strict(),
  z.object({action:z.enum(['SAVE','SUBMIT']),version:z.number().int().positive(),answers:z.record(z.string().regex(/^(0|[1-9][0-9]{0,2})$/),z.number().int().min(0).max(7))}).strict()
 ]);
 export const careerStageSchema=z.object({application_id:uuidSchema,stage:z.enum(['SCREENING','INTERVIEW','SELECTED','ON_HOLD','REJECTED']),version:z.number().int().positive(),message:trimmed(1000).nullable()}).strict();

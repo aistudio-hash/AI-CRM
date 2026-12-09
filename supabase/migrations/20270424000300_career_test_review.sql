@@ -17,7 +17,7 @@ declare
   v_limit constant integer := 3;
   v_n integer;
 begin
-  if p_kind not in ('LEFT_FULLSCREEN', 'TAB_HIDDEN', 'WINDOW_BLUR', 'NO_FULLSCREEN') then
+  if p_kind not in ('LEFT_FULLSCREEN', 'TAB_HIDDEN', 'WINDOW_BLUR', 'NO_FULLSCREEN', 'BLOCKED_KEY') then
     raise exception 'VALIDATION_ERROR: Unknown test event.' using errcode = 'P0001';
   end if;
   select x.* into a from public.career_attempts x join public.career_applications c on c.id = x.application_id
