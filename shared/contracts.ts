@@ -2891,7 +2891,9 @@ export type HrEmailKind =
   | 'BIRTHDAY' | 'ANNIVERSARY' | 'PROBATION_REMINDER_EMPLOYEE' | 'PROBATION_REMINDER_HR' | 'PROBATION_OVERDUE_HR'
   | 'CONFIRMATION_EMPLOYEE' | 'CONFIRMATION_HR' | 'REVIEW_FIRST' | 'REVIEW_SECOND' | 'PERFORMANCE_REVIEW_MEETING'
   // intern management (20270320000100)
-  | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED';
+  | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED'
+  // HR's Extend button on Employee Confirmations (20270423000300)
+  | 'PROBATION_EXTENDED_EMPLOYEE';
 export type HrEmailStatus = 'PENDING' | 'SENDING' | 'RETRY' | 'SENT' | 'FAILED' | 'SKIPPED' | 'DRY_RUN';
 
 export type HrAutomationCode = 'BIRTHDAY' | 'ANNIVERSARY' | 'CONFIRMATION';
@@ -4670,6 +4672,19 @@ export interface SalesLeadList {
   pageSize: number;
   counts: { all: number; hot: number; warm: number; cold: number; unassigned: number; assigned: number; followUp: number; converted: number };
   items: SalesLeadRow[];
+}
+// ---- Sales Operations Head: leads by employee (migration 20270423000200) ----
+export type SalesOhLeadScope = 'ALL' | 'MINE' | 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'TEAM_MEMBER';
+/** What the filter bar offers (public.sales_oh_lead_filter_options): the Sales departments the Operations Head supervises and, for each, its active people by designation. */
+export interface SalesOhLeadFilterOptions {
+  /** the supervised Sales department that is open in the header (null when the open one is not a Sales department of theirs) */
+  activeDepartmentId: string | null;
+  departments: { id: string; name: string; slug: string }[];
+  people: { id: string; name: string; designation: Exclude<SalesOhLeadScope, 'ALL' | 'MINE'>; departmentId: string; team: string | null; subRole: string | null }[];
+}
+/** The Lead List answer for an employee view: the usual list, with the department and employee view it was read for. The counts are those of that view. */
+export interface SalesOhLeadList extends SalesLeadList {
+  scope: { departmentId: string; scope: SalesOhLeadScope; personId: string | null };
 }
 export interface SalesLeadDetail extends SalesLeadRow {
   details: Record<string, unknown> | null;

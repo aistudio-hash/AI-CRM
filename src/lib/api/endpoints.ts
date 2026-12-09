@@ -40,7 +40,7 @@ import type {
   HeadDivision,
   MyDepartmentScopes,
   DepartmentAccessInfo, DepartmentHeadAccess, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem,
-  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
+  SalesForwardAssignee, SalesForwardResult, SalesReceivedSheet, SalesIncome, SalesLeadAssignee, SalesRole, SalesRoleList, SalesRolePersonDashboard, SalesTeamPerson, SalesLeadDetail, SalesLeadList, SalesOhLeadFilterOptions, SalesOhLeadList, SalesOhLeadScope, SalesOverview, SalesReport, SalesSheet, SalesSheetCheck, SalesSheetIssues, SalesTaskAssignee, SalesTaskList,
   TelecallerAssignee,
   TelecallerContact,
   TelecallerContactList,
@@ -750,6 +750,9 @@ export const salesHeadApi = {
   forwardAssignees: (sheetId: string) => api.get<SalesForwardAssignee[]>(`/sales-head/received-sheets/${sheetId}/assignees`),
   forwardSheet: (sheetId: string, assigneeId: string, count?: number) => api.post<SalesForwardResult>(`/sales-head/received-sheets/${sheetId}/forward`, count ? { assigneeId, count } : { assigneeId }),
   leads: (q: { search?: string; filter?: string; assigneeId?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesLeadList>('/sales-head/leads', q),
+  // Operations Head: the Lead List by employee (20270423000200)
+  ohLeadFilterOptions: () => api.get<SalesOhLeadFilterOptions>('/sales-head/oh-lead-filter'),
+  ohLeads: (q: { departmentId?: string; scope?: SalesOhLeadScope; personId?: string; search?: string; filter?: string; sort?: string; dir?: string; page?: number; pageSize?: number }) => api.get<SalesOhLeadList>('/sales-head/oh-leads', q),
   lead: (id: string) => api.get<SalesLeadDetail>(`/sales-head/leads/${encodeURIComponent(id)}`),
   assignInbound: (id: string, assigneeId: string) => api.post<{ customerId: string; assignee: string }>(`/sales-head/leads/${encodeURIComponent(id)}/assign`, { assigneeId }),
   tasks: (q: { filter?: string; search?: string; assigneeId?: string; page?: number; pageSize?: number }) => api.get<SalesTaskList>('/sales-head/tasks', q),
@@ -1421,6 +1424,8 @@ export const hrReviewsApi = {
   start: (id: string) => api.post<ReviewDetail>(`/hr/reviews/${id}/start`, {}),
   decide: (id: string, body: Record<string, unknown>) => api.post<ReviewDetail>(`/hr/reviews/${id}/decide`, body),
   confirm: (id: string, note?: string) => api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/confirm`, note ? { note } : {}),
+  extend: (id: string, body: { days?: number; newDate?: string; reason: string; expectedEnd?: string }) =>
+    api.post<ReviewDetail & { duplicate?: boolean; notice?: string }>(`/hr/reviews/${id}/extend`, body),
   holidays: (year?: number) => api.get<OfficeHoliday[]>('/hr/holidays', year ? { year: String(year) } : {}),
   setHoliday: (day: string, name: string | null, remove = false) => api.post<OfficeHoliday[]>('/hr/holidays', { day, name: name ?? undefined, remove })
 };

@@ -14675,6 +14675,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
                                           (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'CONFIRMATION_EMPLOYEE') as mails
                                      from public.hr_probation_cycles c where id = $1`, [cyc])).rows[0];
     check(['CONFIRMING', 'APPROVED'].includes(saved.status) && saved.at && saved.n === 1 && saved.mails === 1, 'reviews API: saved once, with the time, one decision and one confirmation e-mail', saved);
+    // HR's Extend button (20270423000300): a second employee, overdue by 20 days
+    await db.query(`delete from public.hr_probation_cycles where employee_key = $1::text`, [promoId]);
+    const ext = (await db.query(
+      `insert into public.hr_probation_cycles (employee_key, profile_id, employee_name, employee_email, employee_code, department_id, department_name, joining_date, probation_end, original_end)
+       select $1::text, p.id, p.full_name, p.email, 'EMP-EXT', p.department_id, d.name, (private.hr_today() - 200), (private.hr_today() - 20), (private.hr_today() - 20)
+         from public.profiles p join public.departments d on d.id = p.department_id where p.id = $1::uuid returning id, probation_end::text as pend`, [promoId])).rows[0];
+    try {
+      const body = { days: 30, reason: 'Targets missed; agreed an improvement plan', expectedEnd: ext.pend };
+      r = await api('a', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 404 || r.status === 403, 'extend API: the employee cannot extend a probation (not their own, not anyone\'s)', r);
+      r = await api('dh', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 403 || r.status === 404, 'extend API: the Department Head cannot extend (refused, or not even visible)', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { reason: 'No duration given here' });
+      check(r.status === 422, 'extend API: a duration or a date is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, newDate: '2099-01-01', reason: 'Both given here' });
+      check(r.status === 422, 'extend API: not both a duration and a date', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, reason: 'abc' });
+      check(r.status === 422, 'extend API: a reason is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 400, reason: 'Far too long an extension' });
+      check(r.status === 422, 'extend API: more than 365 days is refused before the database', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { ...body, expectedEnd: due.d });
+      check(r.status === 409, 'extend API: a stale screen (the end date moved) is refused', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.extensionCount === 1 && r.json.data.round === 2 && r.json.data.status === 'PENDING' && r.json.data.daysLeft === 10 && r.json.data.overall !== 'OVERDUE'
+            && r.json.data.extensions.length === 1 && r.json.data.extensions[0].by?.name, 'extend API: HR extends 30 days; the end date, round, history and approver are saved and the Overdue state is gone', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.duplicate === true && r.json.data.extensionCount === 1, 'extend API: the same request again changes nothing', r);
+      const saved2 = (await db.query(`select (select count(*)::int from public.hr_review_extensions x where x.cycle_id = c.id) as hist,
+                                             (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'PROBATION_EXTENDED_EMPLOYEE') as mails,
+                                             (select count(*)::int from public.audit_logs a where a.action = 'EMPLOYEE_PROBATION_EXTENDED' and a.entity_id = c.id) as audits,
+                                             (c.probation_end - c.original_end) as moved
+                                        from public.hr_probation_cycles c where c.id = $1`, [ext.id])).rows[0];
+      check(saved2.hist === 1 && saved2.mails === 1 && saved2.audits === 1 && saved2.moved === 30, 'extend API: one history row, one e-mail queued, one audit entry; the original end date is kept', saved2);
+      r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+      check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === ext.id), 'extend API: the extended employee left the Overdue list', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/confirm`, { note: 'Confirmed after the extension' });
+      check(r.status === 200 && r.json.data.status === 'CONFIRMING', 'extend API: Confirm still works after an extension', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 15, reason: 'Too late to extend now' });
+      check(r.status === 409, 'extend API: a confirmed employee cannot be extended', r);
+    } finally {
+      await db.query(`delete from public.hr_probation_cycles where id = $1`, [ext.id]);
+    }
     // holidays
     r = await api('a', 'POST', '/hr/holidays', { day: '2027-01-26', name: 'Republic Day' });
     check(r.status === 403, 'reviews API: only HR manages the holiday calendar', r);
@@ -18258,6 +18300,62 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.duplicate === false, 'duplicate API: a new number is not a duplicate', r);
   r = await api('dalTc', 'GET', '/demo-pipeline/lead-duplicates?phone=12');
   check(r.status === 422, 'duplicate API: too short a number is refused', r);
+}
+
+// ---------------------------------------------------------------------------
+// Sales Operations Head: leads by employee (20270423000200)
+// ---------------------------------------------------------------------------
+{
+  const ohDept = (await db.query(`select department_id from public.profiles where id = $1`, [salesHeadId])).rows[0].department_id as string;
+  const otherDept = (await db.query(`select id from public.departments where id <> $1 and facet_of is null order by slug limit 1`, [ohDept])).rows[0].id as string;
+  const foreignMember = (await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id <> $1 and status = 'ACTIVE' limit 1`, [ohDept])).rows[0].id as string;
+  r = await api('sa', 'POST', '/users', { email: 'api.oh.leads@amuwa.com', fullName: 'API OH Leads', password: 'Sup3rSecret!', role: 'DEPARTMENT_HEAD', departmentId: ohDept, headDivision: 'SALES', operationsHead: true });
+  check(r.status === 201 && r.json.data.isOperationsHead === true, 'OH lead filter API: a Sales Operations Head is created', r);
+  const ohId = r.json.data.id as string;
+  tokens.set('ohl', tokenFor(ohId));
+  const before = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  const owner = async (id: string) => (await db.query(`select owner_id from public.customers where id = $1`, [id])).rows[0]?.owner_id;
+  r = await api('ohl', 'GET', '/sales-head/oh-lead-filter');
+  check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === ohDept) && r.json.data.people.some((p: any) => p.id === memberA && p.designation === 'TEAM_MEMBER' && p.departmentId === ohDept)
+    && r.json.data.people.some((p: any) => p.id === salesHeadId && p.designation === 'DEPARTMENT_HEAD') && !r.json.data.people.some((p: any) => p.id === ohId || p.id === foreignMember),
+    'OH lead filter API: the departments and the people by designation come from the database (not the Operations Head, not another department)', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&pageSize=100`);
+  const allTotal = r.json?.data?.total;
+  check(r.status === 200 && allTotal >= 1 && r.json.data.counts.all === allTotal && r.json.data.scope.scope === 'ALL', 'OH lead filter API: All Department Leads, with the counts of that view', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&pageSize=100`);
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.total < allTotal && r.json.data.items.every((l: any) => l.assigneeId === memberA) && r.json.data.counts.all === r.json.data.total,
+    'OH lead filter API: a Team Member\'s leads only, and the counts follow the choice', r);
+  const memberTotal = r.json?.data?.total;
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&filter=HOT&pageSize=100`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === memberA && l.temperature === 'HOT') && r.json.data.counts.all === memberTotal,
+    'OH lead filter API: the status filter and the employee filter work together', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=MINE`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === ohId), 'OH lead filter API: My Leads are the Operations Head\'s own', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?scope=TEAM_LEAD`);
+  check(r.status === 200 && r.json.data.scope.departmentId === ohDept, 'OH lead filter API: no department given means the one that is open', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=EVERYONE`);
+  check(r.status === 422, 'OH lead filter API: an unknown employee view is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&personId=${memberA}`);
+  check(r.status === 422, 'OH lead filter API: a person cannot be combined with All Department Leads', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&filter=NOPE`);
+  check(r.status === 422, 'OH lead filter API: an unknown status filter is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${otherDept}&scope=ALL`);
+  check(r.status === 403, 'OH lead filter API: a department the Operations Head does not supervise is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${foreignMember}`);
+  check(r.status === 404, 'OH lead filter API: a person of another department is not found', r);
+  for (const who of ['sh', 'a', 'dh']) {
+    r = await api(who, 'GET', '/sales-head/oh-lead-filter');
+    check(r.status === 403, `OH lead filter API: ${who === 'sh' ? 'a Sales Department Head' : who === 'a' ? 'a Team Member' : 'another Department Head'} has no Operations Head filter`, r);
+    r = await api(who, 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL`);
+    check(r.status === 403, `OH lead filter API: nor the list (${who})`, r);
+  }
+  r = await api(null, 'GET', '/sales-head/oh-leads?scope=ALL');
+  check(r.status === 401, 'OH lead filter API: nobody signed out', r);
+  const after = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  check(after.c === before.c && after.a === before.a, 'OH lead filter API: filtering created no lead and no record', { before, after });
+  const someLead = (await db.query(`select id, owner_id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' limit 1`, [memberA])).rows[0];
+  await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}`);
+  check(someLead && (await owner(someLead.id)) === memberA, 'OH lead filter API: filtering re-owned nothing', someLead);
 }
 
 // --- Accounts desk round 3 (20270422000100): Other transactions (add, edit, history), supporting documents, the GST register, the Customers

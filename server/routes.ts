@@ -979,6 +979,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/reviews/:id/reassign', handler: hrUpgrade.reassign, options: S },
   { method: 'POST', path: '/hr/reviews/:id/start', handler: hrUpgrade.start, options: S },
   { method: 'POST', path: '/hr/reviews/:id/confirm', handler: hrUpgrade.confirm, options: S },
+  { method: 'POST', path: '/hr/reviews/:id/extend', handler: hrUpgrade.extend, options: S },
   { method: 'POST', path: '/hr/reviews/:id/decide', handler: hrUpgrade.decide, options: S },
   // Intern management (20270320000100): fixed paths before /hr/internships/:key
   { method: 'GET', path: '/hr/internships/access', handler: internships.access },
@@ -1099,6 +1100,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/sales-head/received-sheets/:id/assignees', handler: salesHead.forwardAssignees },
   { method: 'POST', path: '/sales-head/received-sheets/:id/forward', handler: salesHead.forward, options: S },
   { method: 'GET', path: '/sales-head/leads', handler: salesHead.leads },
+  { method: 'GET', path: '/sales-head/oh-lead-filter', handler: salesHead.ohLeadFilterOptions },
+  { method: 'GET', path: '/sales-head/oh-leads', handler: salesHead.ohLeads },
   { method: 'GET', path: '/sales-head/leads/:id', handler: salesHead.lead },
   { method: 'POST', path: '/sales-head/leads/:id/assign', handler: salesHead.assignInbound, options: S },
   { method: 'GET', path: '/sales-head/tasks', handler: salesHead.tasks },

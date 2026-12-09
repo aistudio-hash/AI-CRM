@@ -11,6 +11,7 @@ import { Dialog, ErrorBanner, Pager, Spinner, useDebounced } from '../team-membe
 import { CallStatusBadge, EmptyState, TemperatureBadge, dateText, dateTimeText, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { AssignVisitDialog } from '../field-visit/AssignVisitDialog';
 import type { SalesHeadNavigate } from './SalesHeadDashboard';
+import type { OhLeadSelection } from './OhLeadFilter';
 import { Paged } from '../common/Paged';
 
 const FILTER_LABEL: Record<SalesLeadFilter, string> = {
@@ -35,7 +36,17 @@ const Conversion: React.FC<{ row: SalesLeadRow }> = ({ row }) =>
   );
 
 /** Lead List: the leads of the Sales teams (and the enquiries nobody has taken), searchable, filterable and sortable. */
-export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate; onBack?: () => void }> = ({ initialFilter, onBack }) => {
+export const LeadList: React.FC<{
+  initialFilter?: string;
+  go: SalesHeadNavigate;
+  onBack?: () => void;
+  /** Operations Head: the employee view chosen in the filter bar (department, My Leads / All / a designation / a person). The list, its counts and its tabs follow it. */
+  oh?: OhLeadSelection;
+  /** The filter bar itself, drawn between the title and the status tabs (the page that owns the choice passes it). */
+  ohBar?: React.ReactNode;
+  /** Whose leads these are, in words (under the title). */
+  ohLabel?: string;
+}> = ({ initialFilter, onBack, oh, ohBar, ohLabel }) => {
   const [filter, setFilter] = useState<SalesLeadFilter>(isFilter(initialFilter) ? initialFilter : 'ALL');
   const [search, setSearch] = useState('');
   const query = useDebounced(search, 300);
@@ -52,7 +63,7 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate;
   const [assigning, setAssigning] = useState<SalesLeadRow | null>(null);
   const [visitFor, setVisitFor] = useState<SalesLeadRow | null>(null);
 
-  useEffect(() => setPage(1), [filter, query, assignee, sort, dir, pageSize]);
+  useEffect(() => setPage(1), [filter, query, assignee, sort, dir, pageSize, oh?.departmentId, oh?.scope, oh?.personId]);
   useEffect(() => {
     salesHeadApi.teamPeople().then(setPeople, () => setPeople([]));
   }, []);
@@ -62,11 +73,15 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate;
     const mine = ++latest.current; // a slower, older answer must not overwrite a newer one
     setLoading(true);
     setError(null);
-    salesHeadApi.leads({ search: query || undefined, filter, assigneeId: assignee || undefined, sort, dir, page, pageSize }).then(
+    // an Operations Head's employee view is answered by its own database function (the department and the person are checked there)
+    const request = oh
+      ? salesHeadApi.ohLeads({ departmentId: oh.departmentId, scope: oh.scope, personId: oh.personId || undefined, search: query || undefined, filter, sort, dir, page, pageSize })
+      : salesHeadApi.leads({ search: query || undefined, filter, assigneeId: assignee || undefined, sort, dir, page, pageSize });
+    request.then(
       d => mine === latest.current && (setData(d), setLoading(false)),
       e => mine === latest.current && (setError(errorMessage(e)), setLoading(false))
     );
-  }, [query, filter, assignee, sort, dir, page, pageSize]);
+  }, [query, filter, assignee, sort, dir, page, pageSize, oh?.departmentId, oh?.scope, oh?.personId]);
   useEffect(load, [load]);
 
   const open = (row: SalesLeadRow) => {
@@ -85,7 +100,8 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate;
           <ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Dashboard
         </button>
       )}
-      <PageTitle title="Lead List" subtitle="Every lead of the Sales teams: who owns it, how warm it is and when it was last followed up." />
+      <PageTitle title="Lead List" subtitle={oh && ohLabel ? ohLabel : 'Every lead of the Sales teams: who owns it, how warm it is and when it was last followed up.'} />
+      {ohBar}
       {error && <ErrorBanner message={error} onRetry={load} />}
 
       <Tabs
@@ -101,10 +117,12 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate;
             <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
             <input className={`${tcInput} pl-9`} value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, company, phone, email or lead ID" aria-label="Search leads" />
           </div>
-          <select className={tcSelect} value={assignee} onChange={e => setAssignee(e.target.value)} aria-label="Filter by assigned team member">
-            <option value="">All team members</option>
-            {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
+          {!oh && (
+            <select className={tcSelect} value={assignee} onChange={e => setAssignee(e.target.value)} aria-label="Filter by assigned team member">
+              <option value="">All team members</option>
+              {people.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          )}
           <div className="flex items-center gap-1.5">
             <select className={tcSelect} value={sort} onChange={e => setSort(e.target.value)} aria-label="Sort leads by">
               {SORTS.map(s => <option key={s.id} value={s.id}>Sort: {s.label}</option>)}
@@ -116,8 +134,8 @@ export const LeadList: React.FC<{ initialFilter?: string; go: SalesHeadNavigate;
         </div>
 
         {loading && !data ? <Spinner label="Loading leads…" /> : !data || data.items.length === 0 ? (
-          <EmptyState title={query || assignee || filter !== 'ALL' ? 'No leads match' : 'No leads yet'}>
-            {query || assignee || filter !== 'ALL' ? 'Try another filter or clear the search.' : 'Leads appear here when you assign an Excel sheet or a team member adds one.'}
+          <EmptyState title={query || assignee || filter !== 'ALL' ? 'No leads match' : oh && oh.scope !== 'ALL' ? 'No leads for this selection' : 'No leads yet'}>
+            {query || assignee || filter !== 'ALL' ? 'Try another filter or clear the search.' : oh && oh.scope !== 'ALL' ? 'This employee view has no leads yet. Choose another one above.' : 'Leads appear here when you assign an Excel sheet or a team member adds one.'}
           </EmptyState>
         ) : (
           <>

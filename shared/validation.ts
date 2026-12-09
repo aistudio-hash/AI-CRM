@@ -2155,6 +2155,25 @@ export const salesLeadsQuerySchema = z
   })
   .strict();
 export const salesInboundAssignSchema = z.object({ assigneeId: uuidSchema }).strict();
+
+// ---- Sales Operations Head: leads by employee (migration 20270423000200) ----
+/** The employee view of the Operations Head's Lead List: My Leads, All Department Leads, or a designation (with the person chosen, or all of that designation). */
+export const SALES_OH_LEAD_SCOPES = ['ALL', 'MINE', 'DEPARTMENT_HEAD', 'TEAM_LEAD', 'TEAM_MEMBER'] as const;
+export const salesOhLeadsQuerySchema = z
+  .object({
+    /** The Sales department to read (one the Operations Head supervises; the database refuses any other). Omitted: the one open in the header. */
+    departmentId: uuidSchema.optional(),
+    scope: z.enum(SALES_OH_LEAD_SCOPES).default('ALL'),
+    /** One person of that designation (not with ALL / MINE). */
+    personId: uuidSchema.optional(),
+    search: trimmed(120).optional(),
+    filter: z.enum(SALES_LEAD_FILTERS).default('ALL'),
+    sort: z.enum(['assignedAt', 'name', 'company', 'temperature', 'callStatus', 'lastContacted', 'followUp', 'assignee']).default('assignedAt'),
+    dir: z.enum(['asc', 'desc']).default('desc'),
+    ...pageParams
+  })
+  .strict()
+  .refine(q => !q.personId || (q.scope !== 'ALL' && q.scope !== 'MINE'), { message: 'Choose Department Head, Team Lead or Team Member to pick a person.', path: ['personId'] });
 export const salesTasksQuerySchema = z
   .object({ filter: z.enum(SALES_TASK_FILTERS).default('ALL'), search: trimmed(120).optional(), assigneeId: uuidSchema.optional(), ...pageParams })
   .strict();

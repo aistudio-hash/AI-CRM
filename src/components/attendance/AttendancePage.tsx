@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { OPEN_ATTENDANCE_EVENT, takePendingAttendance, type AttendanceView } from './attendanceEvents';
 import { TodayOverview } from './TodayOverview';
 import { BottomSheet } from '../common/BottomSheet';
-import { TeamAttendance } from './TeamAttendance';
+import { TeamAttendance, roleTitle } from './TeamAttendance';
 import { AttendanceCorrections, CorrectionRequestForm } from './AttendanceCorrections';
 import { isOperationsHead } from '../../lib/auth/roleMapping';
 import {
@@ -273,20 +273,28 @@ export const LunchOverview: React.FC = () => {
   const [data, setData] = useState<{ allowanceMinutes: number; rows: LunchRow[] } | null>(null);
   const [error, setError] = useState('');
   const [onlyFlagged, setOnlyFlagged] = useState(false);
+  const [role, setRole] = useState('');
   useEffect(() => { setData(null); attendanceApi.lunchOverview(from, to).then(d => { setError(''); setData(d); }, e => setError(e instanceof Error ? e.message : String(e))); }, [from, to]);
-  const rows = (data?.rows ?? []).filter(r => !onlyFlagged || r.flagged);
+  const roles = [...new Set((data?.rows ?? []).map(r => r.role).filter((r): r is string => !!r))].sort((a, b) => roleTitle(a).localeCompare(roleTitle(b)));
+  const rows = (data?.rows ?? []).filter(r => (!onlyFlagged || r.flagged) && (!role || r.role === role));
   return (
     <section className={card} aria-label="Lunch overview" data-testid="lunch-overview">
       <div className="flex flex-wrap items-end gap-3 mb-3">
         <h2 className="text-base font-extrabold text-slate-900 mr-auto">Lunch breaks{data ? ` (${data.allowanceMinutes} min allowed)` : ''}</h2>
         <RangePicker from={from} to={to} onFrom={setFrom} onTo={setTo} />
+        {roles.length > 1 ? (
+          <label className="text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5 h-10">Role
+            <select className="h-10 rounded-lg border border-slate-200 bg-white px-2 text-sm" value={role} onChange={e => setRole(e.target.value)} data-testid="lunch-role-filter">
+              <option value="">Every role</option>{roles.map(r => <option key={r} value={r}>{roleTitle(r)}</option>)}
+            </select></label>
+        ) : null}
         <label className="text-xs font-semibold text-slate-600 inline-flex items-center gap-1.5 h-10"><input type="checkbox" checked={onlyFlagged} onChange={e => setOnlyFlagged(e.target.checked)} /> Exceeded only</label>
       </div>
       {error ? <p role="alert" className="text-sm text-rose-700">{error}</p> : !data ? <p className="text-xs text-slate-500">Loading…</p> : rows.length === 0 ? <p className="text-xs text-slate-500">No lunch breaks in this period.</p> : (
         <div className="overflow-x-auto"><table className="min-w-full text-xs">
-          <thead className="text-slate-500"><tr>{['Employee', 'Department', 'Day', 'Lunch start', 'Lunch end', 'Total', 'Excess', 'Flag'].map(h => <th key={h} scope="col" className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
+          <thead className="text-slate-500"><tr>{['Employee', ...(roles.length ? ['Role'] : []), 'Department', 'Day', 'Lunch start', 'Lunch end', 'Total', 'Excess', 'Flag'].map(h => <th key={h} scope="col" className="px-2 py-1.5 text-left font-semibold whitespace-nowrap">{h}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-100">{rows.map(r => (
-            <tr key={`${r.profileId}:${r.date}`}><th scope="row" className="px-2 py-1.5 text-left font-semibold">{r.name}</th><td className="px-2 py-1.5">{r.department ?? '-'}</td><td className="px-2 py-1.5">{istDate(r.date)}</td>
+            <tr key={`${r.profileId}:${r.date}`}><th scope="row" className="px-2 py-1.5 text-left font-semibold">{r.name}</th>{roles.length ? <td className="px-2 py-1.5">{r.role ? roleTitle(r.role) : '-'}</td> : null}<td className="px-2 py-1.5">{r.department ?? '-'}</td><td className="px-2 py-1.5">{istDate(r.date)}</td>
               <td className="px-2 py-1.5">{istClock(r.firstStart)}</td><td className="px-2 py-1.5">{istClock(r.lastEnd)}</td><td className="px-2 py-1.5">{minutesLabel(r.minutes)}</td>
               <td className="px-2 py-1.5">{r.exceededMinutes ? `${r.exceededMinutes} min` : '-'}</td><td className={`px-2 py-1.5 font-bold ${r.flagged ? 'text-rose-700' : 'text-emerald-700'}`}>{r.flagged ? 'Exceeded' : 'Within'}</td></tr>
           ))}</tbody>
