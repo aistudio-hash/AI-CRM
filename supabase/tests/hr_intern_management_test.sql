@@ -191,7 +191,9 @@ select test.check(not exists (select 1 from jsonb_array_elements(hr_internships_
                          where r ->> 'employeeKey' in (test.k('im_a'), test.k('im_b'))), 'another department: none of them');
 select test.check((select count(*) = 1 from jsonb_array_elements(hr_internships_list(jsonb_build_object('dueFrom', test.today() + 60, 'dueTo', test.today() + 80)) -> 'rows') r
                     where r ->> 'employeeKey' = test.k('im_b')), 'due date filter');
-select test.check((select count(*) = 1 from jsonb_array_elements(hr_internships_list(jsonb_build_object('joiningFrom', test.today() + 6, 'joiningTo', test.today() + 6, 'reviewStatus', 'PENDING')) -> 'rows') r),
+-- counts this test's own people only: another suite's intern can have a fixed joining date (hr_email_test: 2026-12-15) that equals today + 6 on 9 December
+select test.check((select count(*) = 1 from jsonb_array_elements(hr_internships_list(jsonb_build_object('joiningFrom', test.today() + 6, 'joiningTo', test.today() + 6, 'reviewStatus', 'PENDING')) -> 'rows') r
+                    where r ->> 'employeeKey' in (test.k('im_a'), test.k('im_b'))),
   'joining date and review status filters');
 
 \echo '   back to Employee: out of the active list, the history kept'
