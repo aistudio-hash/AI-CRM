@@ -16,7 +16,8 @@ function check(ok: unknown, label: string, extra?: unknown) {
 type V = { accounts: boolean; supportSide: boolean; ceo: boolean };
 /** The old DepartmentHeadDashboard menu's pages for a variant (its rules, copied from before project 4). */
 function oldPages(v: V): string[] {
-  const work = ['assign', 'work-updates', 'reports', 'work-reports', 'performance', 'top-performers', 'daily', 'activity'];
+  // 'completed-tasks' is the one page added since (Team Tasks: the Completed section, next to Assign)
+  const work = ['assign', 'completed-tasks', 'work-updates', 'reports', 'work-reports', 'performance', 'top-performers', 'daily', 'activity'];
   if (v.accounts) { work.unshift('payments'); work.push('plans'); } else {
     work.push('income');
     if (v.supportSide || v.ceo) work.push('incentive-setup');

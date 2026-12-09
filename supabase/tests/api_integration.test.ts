@@ -18327,6 +18327,89 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Team Tasks: the Completed list (20270425000100): GET /work-tasks/completed is paged and filtered in the database, each person sees only
+// the completed tasks the row-level rules let them see, and reopening sends a task back to the active work with its history kept.
+{
+  console.log('--- team tasks: completed list');
+  const { rows: [aiTeam] } = await db.query(`select t.id, t.department_id from public.teams t where t.department_id = (select id from public.departments where slug = 'ai-studio') order by t.created_at limit 1`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const lead = await mkUser('tcLead', 'api.tc.lead@example.com', 'API TC Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const otherLead = await mkUser('tcOther', 'api.tc.other@example.com', 'API TC Other Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const mem = await mkUser('tcMem', 'api.tc.mem@example.com', 'API TC Zebra Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: aiTeam.id });
+  await db.query(`update public.profiles set manager_id = $1 where id = $2`, [lead, mem]);
+  const ids: string[] = [];
+  const mkTask = async (title: string, priority: string, status: string, completedAt: string | null) => {
+    const { rows: [t] } = await db.query(`insert into public.work_tasks (department_id, team_id, title, priority, assigned_by, assignee_id, status, progress, due_date, completed_at)
+      values ($1, $2, $3, $4, $5, $6, $7, $8, current_date + 2, $9::timestamptz) returning id`,
+      [aiTeam.department_id, aiTeam.id, title, priority, lead, mem, status, status === 'COMPLETED' ? 100 : 40, completedAt]);
+    ids.push(t.id);
+    return t.id as string;
+  };
+  try {
+    const older = await mkTask('API TC older report', 'LOW', 'COMPLETED', '2026-03-10T10:00:00+05:30');
+    const newer = await mkTask('API TC newer report', 'HIGH', 'COMPLETED', '2026-03-20T10:00:00+05:30');
+    const open = await mkTask('API TC still open', 'MEDIUM', 'IN_PROGRESS', null);
+    await db.query(`insert into public.work_task_updates (task_id, author_id, status, progress, note, work_completed) values ($1, $2, 'COMPLETED', 100, 'All done and checked', 'Sent the final report')`, [newer, mem]);
+
+    let r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC');
+    const titles = (r.json?.data?.rows ?? []).map((x: any) => x.title);
+    check(r.status === 200 && r.json.data.total === 2 && titles.join() === 'API TC newer report,API TC older report',
+      'completed list API: the Team Lead sees the finished tasks, the latest first, and not the open one', r);
+    check(!titles.includes('API TC still open') && r.json.data.rows[0].latestRemark === 'Sent the final report' && r.json.data.rows[0].progress === 100
+      && r.json.data.rows[0].assigneeName === 'API TC Zebra Member' && typeof r.json.data.rows[0].completedAt === 'string',
+      'completed list API: a row carries the employee, the progress, when it was completed and the last remarks', r.json?.data?.rows?.[0]);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC&sort=OLDEST');
+    check(r.status === 200 && r.json.data.rows[0].title === 'API TC older report', 'completed list API: oldest first on request', r);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=zebra');
+    check(r.status === 200 && r.json.data.total >= 2, 'completed list API: search by the employee name', r);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC&priority=HIGH');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.rows[0].title === 'API TC newer report', 'completed list API: filter by priority', r);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC&from=2026-03-15&to=2026-03-31');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.rows[0].title === 'API TC newer report', 'completed list API: filter by the completion date', r);
+    r = await api('tcLead', 'GET', `/work-tasks/completed?search=API%20TC&department=${aiTeam.department_id}`);
+    check(r.status === 200 && r.json.data.total === 2 && Array.isArray(r.json.data.departments), 'completed list API: filter by department', r);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC&pageSize=1&page=2');
+    check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows.length === 1 && r.json.data.rows[0].title === 'API TC older report' && r.json.data.page === 2,
+      'completed list API: pages of the requested size', r);
+    r = await api('tcMem', 'GET', '/work-tasks/completed?search=API%20TC');
+    check(r.status === 200 && r.json.data.total === 2, 'completed list API: the employee sees their own finished tasks', r);
+    r = await api('tcOther', 'GET', '/work-tasks/completed?search=API%20TC');
+    check(r.status === 200 && r.json.data.total === 0, 'completed list API: another Team Lead sees none of them', r);
+    r = await api('sa', 'GET', '/work-tasks/completed?search=API%20TC');
+    check(r.status === 200 && r.json.data.total === 2, 'completed list API: the Super Admin reads them', r);
+    r = await api(null, 'GET', '/work-tasks/completed');
+    check(r.status === 401, 'completed list API: signed out, refused', r);
+    for (const [q, why] of [['priority=NOW', 'an unknown priority'], ['from=2026-04-01&to=2026-03-01', 'a range that ends before it starts'], ['pageSize=500', 'a page that is too large'],
+      ['page=0', 'page zero'], ['sort=RANDOM', 'an unknown sort'], ['department=not-a-uuid', 'a malformed department'], ['from=yesterday', 'a malformed date'],
+      [`search=${'x'.repeat(101)}`, 'a search that is too long'], ['assigneeId=x', 'a filter the list does not have']] as const) {
+      r = await api('tcLead', 'GET', `/work-tasks/completed?${q}`);
+      check(r.status === 400 || r.status === 422, `completed list API: ${why} is refused before the database`, r);
+    }
+
+    // The reopened task leaves the Completed list and keeps what it had: the employee's updates and a REOPENED entry that says when it was completed.
+    r = await api('tcLead', 'POST', `/work-tasks/${newer}/reopen`, { reason: 'The last page is missing' });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS', 'completed list API: the Team Lead reopens a completed task', r);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.rows[0].title === 'API TC older report', 'completed list API: a reopened task leaves the Completed list', r);
+    const { rows: [kept] } = await db.query(`select (select count(*) from public.work_task_updates where task_id = $1)::int as updates,
+      (select count(*) from public.work_task_activity where task_id = $1 and kind = 'REOPENED' and data ? 'fromCompletedAt')::int as reopened,
+      (select completed_at from public.work_tasks where id = $1) as completed_at`, [newer]);
+    check(kept.updates >= 1 && kept.reopened === 1 && kept.completed_at === null, 'completed list API: reopening keeps the updates and records the earlier completion', kept);
+    await db.query(`update public.work_tasks set status = 'COMPLETED', progress = 100, completed_at = '2026-03-25T10:00:00+05:30' where id = $1`, [newer]);
+    r = await api('tcLead', 'GET', '/work-tasks/completed?search=API%20TC');
+    check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows[0].reopenCount === 1, 'completed list API: completed again, it is back with the reopen counted once', r);
+    void open; void older;
+  } finally {
+    await db.query(`delete from public.work_tasks where id = any($1::uuid[])`, [ids]);
+    void otherLead;
+  }
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

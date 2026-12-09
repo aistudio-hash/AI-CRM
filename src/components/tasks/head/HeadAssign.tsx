@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { ChevronDown, Search } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { isOverdue, workTasksApi, type DirectAssignee, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
+import { isActiveTask, isOverdue, workTasksApi, type DirectAssignee, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
 import { DueLabel, EmptyState, fmtDate, fmtDateTime, nameOf, PriorityPill, ProgressBar, StatusPill, UpdateTimeline } from '../TaskParts';
 import { TaskWorkUpdates } from '../WorkUpdates';
 import { Card, CardHead, fieldCls, LoadingLine, primaryBtn, Tabs, textareaCls } from './headParts';
@@ -12,19 +12,40 @@ import { TaskAssignPanel, type AssignValues } from '../TaskAssignPanel';
 import type { PickerPerson } from '../PeoplePicker';
 import { useTaskWorkspace } from '../useTaskWorkspace';
 import { TaskCardDelete } from '../TaskCardDelete';
+import { CompletedTasks } from '../CompletedTasks';
 
-type Filter = 'all' | 'progress' | 'completed' | 'overdue';
-export const HeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = props => {
+// the Assign page lists the tasks that are not completed; the completed ones are in the Completed tab
+type Filter = 'all' | 'progress' | 'overdue';
+export const HeadAssign: React.FC<{ data: WorkTaskData; query?: string; onOpenCompleted?: () => void }> = props => {
   const { profile } = useAuth();
-  // an Operations Head gives tasks to Department Heads (20261230000300), never straight to Team Leads
-  if (profile && isOperationsHead(profile)) return <OperationsAssign />;
-  return <DepartmentHeadAssign {...props} />;
+  const [showCompleted, setShowCompleted] = useState(false);
+  // A page that has its own Completed tab passes onOpenCompleted. One that has not (the unified and the Sales Head dashboards) gets an Active | Completed switch here,
+  // so a finished task is never out of reach.
+  const own = !props.onOpenCompleted;
+  const body = profile && isOperationsHead(profile)
+    // an Operations Head gives tasks to Department Heads (20261230000300), never straight to Team Leads
+    ? <OperationsAssign />
+    : <DepartmentHeadAssign {...props} onOpenCompleted={props.onOpenCompleted ?? (() => setShowCompleted(true))} />;
+  if (!own) return body;
+  return (
+    <div className="space-y-4">
+      <div role="tablist" aria-label="Active or completed tasks" className="flex gap-1.5">
+        {([[false, 'Active'], [true, 'Completed']] as const).map(([done, label]) => (
+          <button key={label} type="button" role="tab" aria-selected={showCompleted === done} onClick={() => setShowCompleted(done)} data-testid={`assign-view-${done ? 'COMPLETED' : 'ACTIVE'}`}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${showCompleted === done ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>{label}</button>
+        ))}
+      </div>
+      {showCompleted ? <CompletedTasks title="Completed tasks" /> : body}
+    </div>
+  );
 };
 
-const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = ({ data, query = '' }) => {
+const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string; onOpenCompleted?: () => void }> = ({ data, query = '', onOpenCompleted }) => {
   const { profile } = useAuth();
   const leads = data.people.filter(p => p.role === 'TEAM_HEAD' && p.status === 'ACTIVE' && p.departmentId === profile?.departmentId);
-  const leadTasks = data.tasks.filter(t => t.parentId === null && t.assignedBy === profile?.id);
+  const myRootTasks = data.tasks.filter(t => t.parentId === null && t.assignedBy === profile?.id);
+  const leadTasks = myRootTasks.filter(isActiveTask);
+  const completedCount = myRootTasks.length - leadTasks.length;
   // Team Leads AND Team Members of the teams this head manages, decided by the database (task_direct_assignees). null = the database is older:
   // only Team Leads are offered, as before.
   const [direct, setDirect] = useState<DirectAssignee[] | null | undefined>(undefined);
@@ -56,12 +77,11 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
   const counts = {
     all: leadTasks.length,
     progress: leadTasks.filter(t => t.status === 'IN_PROGRESS').length,
-    completed: leadTasks.filter(t => t.status === 'COMPLETED').length,
     overdue: leadTasks.filter(isOverdue).length
   };
   const q = find.trim().toLowerCase();
   const shown = leadTasks
-    .filter(t => (filter === 'all' ? true : filter === 'progress' ? t.status === 'IN_PROGRESS' : filter === 'completed' ? t.status === 'COMPLETED' : isOverdue(t)))
+    .filter(t => (filter === 'all' ? true : filter === 'progress' ? t.status === 'IN_PROGRESS' : isOverdue(t)))
     .filter(t => !q || t.title.toLowerCase().includes(q) || nameOf(data.people, t.assigneeId).toLowerCase().includes(q));
 
   return (
@@ -85,11 +105,12 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
       </Card>
 
       <TaskTracker tasks={data.tasks} people={data.people} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
-        title="Task tracker" emptyHint="Tasks you assign appear here with their progress." />
+        title="Task tracker" emptyHint="Tasks you assign appear here with their progress." activeOnly onOpenCompleted={onOpenCompleted} />
 
       <section aria-label="Assigned tasks" className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold text-slate-900">Assigned tasks ({leadTasks.length})</h2>
+          {completedCount > 0 && <span className="text-xs text-slate-500" data-testid="assign-completed-note">{completedCount} completed {completedCount === 1 ? 'task is' : 'tasks are'} in the Completed tab.</span>}
           <div className="flex flex-wrap items-center gap-3">
             <label className="relative">
               <span className="sr-only">Search assigned tasks</span>
@@ -103,7 +124,6 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
               options={[
                 { id: 'all', label: 'All', count: counts.all },
                 { id: 'progress', label: 'In progress', count: counts.progress },
-                { id: 'completed', label: 'Completed', count: counts.completed },
                 { id: 'overdue', label: 'Overdue', count: counts.overdue }
               ]}
             />
@@ -112,7 +132,8 @@ const DepartmentHeadAssign: React.FC<{ data: WorkTaskData; query?: string }> = (
         {data.loading ? (
           <LoadingLine />
         ) : leadTasks.length === 0 ? (
-          <EmptyState title="No tasks assigned yet" hint="Tasks you assign appear here with their progress." />
+          <EmptyState title={completedCount > 0 ? 'No active tasks' : 'No tasks assigned yet'}
+            hint={completedCount > 0 ? 'Everything you assigned is completed. See the Completed tab.' : 'Tasks you assign appear here with their progress.'} />
         ) : shown.length === 0 ? (
           <EmptyState title="No task matches" hint="Try another filter or search." />
         ) : (

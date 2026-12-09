@@ -10067,6 +10067,41 @@ export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boo
 export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
 export interface TaskDueDateResult { taskId: string; dueDate: string }
 
+// ---- Team Tasks: the Completed list (20270425000100) ----
+export interface CompletedTaskRow {
+  id: string;
+  parentId: string | null;
+  title: string;
+  priority: 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT';
+  status: 'COMPLETED';
+  /** The final progress: 100 for a completed task. */
+  progress: number;
+  assigneeId: string;
+  assigneeName: string | null;
+  assignedById: string;
+  assignedByName: string | null;
+  departmentId: string;
+  department: string | null;
+  team: string | null;
+  /** The task's deadline (the date now on the task). */
+  dueDate: string | null;
+  completedAt: string;
+  /** Completed after the deadline (India date). */
+  completedLate: boolean;
+  /** What the employee wrote in the final update (the first 500 characters). */
+  latestRemark: string | null;
+  /** How many times a manager reopened the task; each reopening and the completion before it stay in its history. */
+  reopenCount: number;
+}
+export interface CompletedTasksPage {
+  total: number;
+  page: number;
+  pageSize: number;
+  rows: CompletedTaskRow[];
+  /** The departments of every completed task the caller may read (for the filter). */
+  departments: { id: string; name: string }[];
+}
+
 // ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
 export interface MeetingSummaryMdMessage {
   id: string;

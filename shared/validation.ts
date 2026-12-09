@@ -5628,6 +5628,24 @@ export const taskDueDateSchema = z
   .strict();
 export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
 
+// ---- Team Tasks: the Completed list (20270425000100) ----
+// a real calendar date (2026-02-31 is not one), as the database reads it
+const completedTasksDate = isoDate.refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Use a real date, as YYYY-MM-DD.');
+export const completedTasksQuerySchema = z
+  .object({
+    search: z.string().trim().max(100, 'Search for at most 100 characters.').optional(),
+    department: uuidSchema.optional(),
+    priority: z.enum(['LOW', 'MEDIUM', 'HIGH', 'URGENT'], { message: 'Choose Low, Medium, High or Urgent.' }).optional(),
+    from: completedTasksDate.optional(),
+    to: completedTasksDate.optional(),
+    sort: z.enum(['LATEST', 'OLDEST'], { message: 'Sort by latest or oldest completed.' }).default('LATEST'),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(15)
+  })
+  .strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The first date is after the last date.', path: ['to'] });
+export type CompletedTasksQuery = z.infer<typeof completedTasksQuerySchema>;
+
 // ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
 export const meetingSummaryMdSettingsSchema = z.object({
   whatsappEnabled: z.boolean(),

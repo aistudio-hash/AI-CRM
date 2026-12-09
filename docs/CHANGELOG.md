@@ -17,6 +17,11 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Team Tasks: Active and Completed** (docs/TEAM_TASKS_MANAGEMENT.md). A task its employee marks Completed leaves the Active task lists (CEO, Department Head, Team Lead) and appears at once in a new
+  **Completed** section, without a reload: title, employee, department, priority, who delegated it, the deadline, when it was completed, the final progress and the remarks, with search, department, priority and
+  completion-date filters, sort by latest completed and pages, all in the database (`work_tasks_completed`, `GET /work-tasks/completed`). A completed task opens with every update and its history; a reopened one
+  goes back to Active with its history (and when it was first completed) kept. Pending, in-progress and overdue tasks stay Active. Migration `20270425000100_team_tasks_completed.sql`; works before it is run (the Completed
+  section says it is not available yet).
 * **Team Tasks: details and management** (docs/TEAM_TASKS_MANAGEMENT.md). The CEO's *Tasks you assigned* cards open the task's details (progress, every
   update with the status and progress before and after, completion details, the delegation chain, daily-report approvals) and the list has search, filters,
   sorting and live refresh. The person who delegated a task (or someone above them) can comment, send feedback, request changes, reopen a finished task and

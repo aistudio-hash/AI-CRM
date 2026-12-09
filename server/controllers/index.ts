@@ -650,6 +650,7 @@ export const workTasksController = {
   remove: (async ctx => ok(await svc(ctx).workTasks.remove(ctx.params.id))) as Handler,
   // Team Tasks management (20270416000100)
   management: (async ctx => ok(await svc(ctx).workTasks.management(ctx.params.id))) as Handler,
+  completed: (async ctx => ok(await svc(ctx).workTasks.completed(ctx.req.query))) as Handler,
   addNote: (async ctx => ok(await svc(ctx).workTasks.addNote(ctx.params.id, ctx.req.body), 201)) as Handler,
   reopen: (async ctx => ok(await svc(ctx).workTasks.reopen(ctx.params.id, ctx.req.body))) as Handler,
   setDueDate: (async ctx => ok(await svc(ctx).workTasks.setDueDate(ctx.params.id, ctx.req.body))) as Handler

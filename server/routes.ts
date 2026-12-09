@@ -1279,6 +1279,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/training/enrollments/:id/days/:day', handler: training.saveReport, options: S },
   { method: 'POST', path: '/hr/training/enrollments/:id/review', handler: training.review, options: S },
   // Deleting an assigned Task module task (the database checks the caller's role and scope)
+  { method: 'GET', path: '/work-tasks/completed', handler: workTasks.completed },
   { method: 'GET', path: '/work-tasks/:id/delete-preview', handler: workTasks.deletePreview },
   { method: 'DELETE', path: '/work-tasks/:id', handler: workTasks.remove, options: S },
   // Team Tasks: what the person who delegated a task can do with it (the database checks the caller)

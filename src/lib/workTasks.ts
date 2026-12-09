@@ -2,8 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '../services/supabaseClient';
 import { listenToTables } from './realtimeShared';
 import { sharedLoad } from './sharedLoad';
-import { api } from './api/client';
-import type { TaskDeletePreview, TaskDeleteResult, TaskDueDateResult, TaskManagement, TaskNoteKind, TaskNoteResult, TaskReopenResult } from '../../shared/contracts';
+import { api, ApiError } from './api/client';
+import type { CompletedTasksPage, TaskDeletePreview, TaskDeleteResult, TaskDueDateResult, TaskManagement, TaskNoteKind, TaskNoteResult, TaskReopenResult } from '../../shared/contracts';
 
 /**
  * Work tasks (migration 20261008000600_work_tasks.sql):
@@ -207,6 +207,14 @@ export const workTasksApi = {
   takeMyself: (taskId: string, note?: string) => rpc<void>('take_task_myself', { p_task: taskId, p_note: note?.trim() || null }),
   hierarchy: (taskId: string) => rpc<TaskNode>('task_hierarchy', { p_task: taskId }),
   operationsTasks: () => rpc<TaskNode[]>('operations_tasks', {}),
+  /** The CEO's task chains without the completed ones, decided by the database (20270425000100). Before that migration is run the list is the same
+   *  chains with the completed ones left out here. */
+  operationsTasksActive: async (): Promise<TaskNode[]> => {
+    const { data, error } = await db().rpc('operations_tasks_active', {});
+    if (!error) return (data as TaskNode[]) ?? [];
+    if (/operations_tasks_active|PGRST202|schema cache/i.test(`${error.code ?? ''} ${error.message}`)) return (await rpc<TaskNode[]>('operations_tasks', {})).filter(t => t.status !== 'COMPLETED');
+    throw new Error(cleanError(error.message));
+  },
   submitUpdate: (taskId: string, input: { status: TaskStatus; progress: number; note?: string }) =>
     rpc<void>('submit_task_update', { p_task: taskId, p_status: input.status, p_progress: input.progress, p_note: input.note || null }),
   // ---- Work updates v2 (20270117000100): a structured update kept in the task's history; the database checks who may send it ----
@@ -231,8 +239,24 @@ export const workTasksApi = {
   },
   addNote: (taskId: string, input: { kind: TaskNoteKind; body: string }) => api.post<TaskNoteResult>(`/work-tasks/${taskId}/notes`, input),
   reopen: (taskId: string, input: { reason: string; progress?: number | null }) => api.post<TaskReopenResult>(`/work-tasks/${taskId}/reopen`, input),
-  setDueDate: (taskId: string, input: { dueDate: string; reason?: string }) => api.post<TaskDueDateResult>(`/work-tasks/${taskId}/due-date`, input)
+  setDueDate: (taskId: string, input: { dueDate: string; reason?: string }) => api.post<TaskDueDateResult>(`/work-tasks/${taskId}/due-date`, input),
+  // ---- The Completed list (20270425000100): through the API; the database reads what the caller may see and searches, filters, sorts and pages ----
+  /** One page of the completed tasks the signed-in person may read; null when the database has not been given the migration yet (the tab says so). */
+  completed: async (q: CompletedTasksQueryParams = {}): Promise<CompletedTasksPage | null> => {
+    const qs = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== '') qs.set(k, String(v));
+    try {
+      return await api.get<CompletedTasksPage>(`/work-tasks/completed${qs.toString() ? `?${qs}` : ''}`);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 503) return null;
+      throw e;
+    }
+  }
 };
+/** What the Completed list may be asked for (the server validates it with completedTasksQuerySchema). */
+export interface CompletedTasksQueryParams {
+  search?: string; department?: string; priority?: TaskPriority; from?: string; to?: string; sort?: 'LATEST' | 'OLDEST'; page?: number; pageSize?: number;
+}
 
 export interface WorkUpdateInput {
   status: Exclude<TaskStatus, 'ASSIGNED'>;
@@ -376,6 +400,9 @@ export function localDateKey(d: Date = new Date()): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
+
+/** A task is in the Active lists until it is genuinely completed (Pending, In progress, Blocked, Not completed and overdue ones all stay). */
+export const isActiveTask = (t: { status: TaskStatus }) => t.status !== 'COMPLETED';
 
 export const isOverdue = (t: WorkTask) => !!t.dueDate && t.status !== 'COMPLETED' && t.dueDate < localDateKey();
 

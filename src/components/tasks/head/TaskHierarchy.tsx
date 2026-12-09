@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Plus } from 'lucide-react';
 import { listenToTables } from '../../../lib/realtimeShared';
-import { localDateKey, WORK_TASKS_CHANGED_EVENT, workTasksApi, type DirectAssignee, type OperationsAssignee, type TaskNode, type TaskPriority, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
+import { isActiveTask, localDateKey, WORK_TASKS_CHANGED_EVENT, workTasksApi, type DirectAssignee, type OperationsAssignee, type TaskNode, type TaskPriority, type WorkTask, type WorkTaskData } from '../../../lib/workTasks';
 import { fmtDate, PriorityPill, StatusPill, UpdateForm, nameOf } from '../TaskParts';
 import { Card, CardHead, fieldCls, primaryBtn, textareaCls } from './headParts';
 import { TaskTreeNode } from './TaskTreeNode';
@@ -52,7 +52,7 @@ export const OperationsAssign: React.FC = () => {
   const load = useCallback(() => {
     workTasksApi.directAssignees().then(setDirect, () => setDirect(null));
     workTasksApi.operationsAssignees().then(setHeads, e => setError(e instanceof Error ? e.message : String(e)));
-    workTasksApi.operationsTasks().then(setTasks, e => setError(e instanceof Error ? e.message : String(e)));
+    workTasksApi.operationsTasksActive().then(setTasks, e => setError(e instanceof Error ? e.message : String(e)));
   }, []);
   useEffect(load, [load]);
 
@@ -61,7 +61,7 @@ export const OperationsAssign: React.FC = () => {
   const seq = useRef(0);
   const reloadTasks = useCallback(() => {
     const mine = ++seq.current;
-    workTasksApi.operationsTasks().then(rows => { if (mine === seq.current) setTasks(rows); }, () => undefined);
+    workTasksApi.operationsTasksActive().then(rows => { if (mine === seq.current) setTasks(rows); }, () => undefined);
   }, []);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -178,7 +178,8 @@ export const OperationsAssign: React.FC = () => {
  * and send their own update up.
  */
 export const ReceivedTasks: React.FC<{ data: WorkTaskData; meId: string; leads: { id: string; fullName: string; teamId: string | null }[] }> = ({ data, meId, leads }) => {
-  const received = data.tasks.filter(t => t.assigneeId === meId && t.parentId === null && t.assignedBy !== meId);
+  // tasks from the CEO that are not completed yet: a completed one is in the Completed tab
+  const received = data.tasks.filter(t => t.assigneeId === meId && t.parentId === null && t.assignedBy !== meId && isActiveTask(t));
   if (!received.length) return null;
   return (
     <section aria-label="From the CEO" className="space-y-3" data-testid="received-tasks">

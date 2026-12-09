@@ -420,6 +420,48 @@ try {
   check(await countCalls(tl3, 'work_tasks_deletable') >= 2 && await tl3.getByRole('button', { name: 'Open Another team task' }).isVisible(),
     'the list reloads at once: the deleted card is gone, the others stay');
 
+  // ================= Active and Completed (20270425000100): a completed task leaves the Team Lead's Active list for the Completed section, and comes back when reopened
+  const tl4 = await ctx.newPage();
+  tl4.on('pageerror', e => errors.push(String(e)));
+  await tl4.route('**/api/v1/work-tasks/completed**', async route => {
+    const rows = await tl4.evaluate(() => window.__tables.work_tasks.filter(r => r.status === 'COMPLETED').map(r => ({ id: r.id, parentId: null, title: r.title, priority: r.priority, status: 'COMPLETED',
+      progress: r.progress, assigneeId: r.assignee_id, assigneeName: 'Lena Lead', assignedById: r.assigned_by, assignedByName: 'Ashwini Rajput', departmentId: 'd', department: 'Wabastore', team: 'Support A',
+      dueDate: r.due_date, completedAt: r.completed_at, completedLate: false, latestRemark: r.last_update_note, reopenCount: 0 })));
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, data: { total: rows.length, page: 1, pageSize: 10, rows, departments: [] } }) });
+  });
+  await tl4.goto(base);
+  const leadPeople = [...profiles, { id: 'lead', full_name: 'Lena Lead', role: 'TEAM_HEAD', team_id: 't', department_id: 'd', status: 'ACTIVE', position: 'Team Lead' }];
+  await tl4.evaluate(([rows, ppl]) => { window.__profile = { id: 'lead', role: 'TEAM_HEAD', teamId: 't' }; window.__state.viewer = 'employee'; window.__tables.work_tasks.push(...rows); window.__tables.profiles.push(...ppl); window.mountLead(); },
+    [[dbTask('a1', 'Pending job', { assignee_id: 'lead', status: 'ASSIGNED', progress: 0 }), dbTask('a2', 'Running job', { assignee_id: 'lead', status: 'IN_PROGRESS', progress: 50 }),
+      dbTask('a3', 'Overdue job', { assignee_id: 'lead', status: 'IN_PROGRESS', progress: 20, due_date: '2020-01-01' }),
+      dbTask('a4', 'Finished job', { assignee_id: 'lead', status: 'COMPLETED', progress: 100, completed_at: new Date(Date.now() - 3600e3).toISOString(), last_update_note: 'All done' })], leadPeople]);
+  await tl4.getByRole('button', { name: 'Open Running job' }).waitFor();
+  check(await tl4.getByRole('button', { name: 'Open Pending job' }).count() === 1 && await tl4.getByRole('button', { name: 'Open Running job' }).count() === 1,
+    'Active: a pending task and an in-progress task are listed');
+  check(await tl4.getByRole('button', { name: 'Open Overdue job' }).count() === 1, 'Active: an overdue task stays until it is completed');
+  check(await tl4.getByRole('button', { name: 'Open Finished job' }).count() === 0, 'Active: a completed task is not listed');
+  check((await tl4.getByTestId('tl-view-COMPLETED').innerText()).includes('(1)'), 'the Completed tab counts the finished tasks');
+  await tl4.getByTestId('tl-view-COMPLETED').click();
+  await tl4.getByTestId('completed-task').first().waitFor();
+  check(await tl4.getByTestId('completed-task').count() === 1 && (await tl4.getByTestId('completed-task').first().innerText()).includes('Finished job') && (await tl4.getByTestId('completed-task').first().innerText()).includes('All done'),
+    'Completed: the finished task is listed with its remarks');
+  await tl4.getByTestId('tl-view-ACTIVE').click();
+  await tl4.getByRole('button', { name: 'Open Running job' }).waitFor();
+  // the employee completes "Running job": the row changes in the database, the page is told, and nothing is reloaded by hand
+  await tl4.evaluate(() => { const r = window.__tables.work_tasks.find(x => x.id === 'a2'); r.status = 'COMPLETED'; r.progress = 100; r.completed_at = new Date().toISOString(); r.last_update_note = 'Shipped it'; window.dispatchEvent(new Event('crm:work-tasks-changed')); });
+  await tl4.getByRole('button', { name: 'Open Running job' }).waitFor({ state: 'detached' });
+  check(await tl4.getByRole('button', { name: 'Open Pending job' }).count() === 1 && await tl4.getByRole('button', { name: 'Open Overdue job' }).count() === 1,
+    'a task completed in the database leaves the Active list at once, without a reload, and the others stay');
+  check((await tl4.getByTestId('tl-view-COMPLETED').innerText()).includes('(2)'), 'and the Completed count goes up');
+  await tl4.getByTestId('tl-view-COMPLETED').click();
+  await tl4.waitForFunction(() => document.querySelectorAll('[data-testid="completed-task"]').length === 2);
+  check(true, 'Completed: it is listed there');
+  await tl4.getByTestId('tl-view-ACTIVE').click();
+  // a manager reopens it: it is active again
+  await tl4.evaluate(() => { const r = window.__tables.work_tasks.find(x => x.id === 'a2'); r.status = 'IN_PROGRESS'; r.progress = 90; r.completed_at = null; window.dispatchEvent(new Event('crm:work-tasks-changed')); });
+  await tl4.getByRole('button', { name: 'Open Running job' }).waitFor();
+  check((await tl4.getByTestId('tl-view-COMPLETED').innerText()).includes('(1)'), 'a reopened task is active again and leaves the Completed count');
+
   check(errors.length === 0, 'no script errors', errors);
   console.log(`=== ${passed} TASK MANAGEMENT BROWSER CHECKS PASSED ===`);
 } finally {

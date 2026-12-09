@@ -69,6 +69,8 @@ const answers: Record<string, (a: any) => any> = {
   operations_task_assignees: () => [],
   task_direct_assignees: () => [],
   operations_tasks: () => state.tasks,
+  // the Active list: the database leaves the completed tasks out (the Completed section lists those, a page at a time)
+  operations_tasks_active: () => state.tasks.filter((t: any) => t.status !== 'COMPLETED'),
   work_task_details: a => mkDetails(a.p_task),
   task_hierarchy: a => { const n = [...state.tasks].find(x => x.id === a.p_task); if (n) return n; if (a.p_task === 't-mia') return mia; throw new Error('Task not found.'); },
   work_task_delete_preview: () => ({ canDelete: false })
