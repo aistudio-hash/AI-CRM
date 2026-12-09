@@ -37,7 +37,7 @@ export const MyAppointmentsPage: React.FC = () => {
         try {
           res = await fieldVisitApi.myAddedLeads({ status: 'DEMO', page, pageSize });
         } catch (err) {
-          // before migration 20270422000100 the database does not know DEMO: show this page's leads that have a demo
+          // before migration 20270423000100 the database does not know DEMO: show this page's leads that have a demo
           if (!(err instanceof ApiError) || !/Unknown status/i.test(err.message)) throw err;
           const all = await fieldVisitApi.myAddedLeads({ status: 'ALL', page, pageSize });
           res = { ...all, items: all.items.filter(r => r.demo) };

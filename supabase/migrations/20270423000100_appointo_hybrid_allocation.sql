@@ -42,7 +42,7 @@ begin
   if to_regclass('public.field_lead_captures') is null then v_missing := v_missing || '20270412000100_field_lead_quick_capture_and_ceo_assign.sql'::text; end if;
   if to_regprocedure('private.demo_rank_facts(uuid,uuid,text,timestamptz)') is null then v_missing := v_missing || '20270419000100_demo_allocation_and_ba_availability.sql'::text; end if;
   if cardinality(v_missing) > 0 then
-    raise exception 'Appointo (20270422000100) needs these migrations to be run first (in this order): %', array_to_string(v_missing, ', ');
+    raise exception 'Appointo (20270423000100) needs these migrations to be run first (in this order): %', array_to_string(v_missing, ', ');
   end if;
 end $$;
 

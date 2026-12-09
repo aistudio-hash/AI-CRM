@@ -12,14 +12,15 @@ const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleSt
 const MODES: { id: CrocodialDemoReadyMode; label: string; help: string }[] = [
   { id: 'OFF', label: 'Off', help: 'Nothing is recorded and nothing happens.' },
   { id: 'PREVIEW', label: 'Preview', help: 'Each change into a Demo Ready status is listed with what would happen. No lead is handed over.' },
-  { id: 'ON', label: 'On', help: 'A Telecaller’s lead that moves into a Demo Ready status from now on goes to a Business Associate, marked Demo required.' }
+  { id: 'ON', label: 'On', help: 'From now on, a lead that moves into a Demo Ready status is marked Demo required: a Telecaller’s lead goes to a Business Associate; a Business Associate’s own lead goes on their own Demos board.' }
 ];
 export const DEMO_READY_OUTCOME: Record<CrocodialDemoReadyOutcome, string> = {
   PENDING: 'Waiting',
   PREVIEW: 'Preview',
   HANDED_OVER: 'Handed over',
+  OWN_LEAD: 'Business Associate’s own lead',
   NO_BA: 'No Business Associate',
-  NOT_TELECALLER: 'Not a Telecaller’s lead',
+  NOT_TELECALLER: 'Not a Telecaller’s or Business Associate’s lead',
   NOT_A_LEAD: 'Not a lead any more',
   NO_CRM_LEAD: 'No CRM lead',
   SWITCHED_OFF: 'Switched off',
@@ -73,7 +74,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
     if (!scheduled.includes(s)) setScheduled(v => [...v, s]);
     setTypedSched('');
   };
-  /** Appointo (20270422000200): the statuses that mean Scheduled. They follow the same Off / Preview / On as the hand-over above. */
+  /** Appointo (20270423000200): the statuses that mean Scheduled. They follow the same Off / Preview / On as the hand-over above. */
   const saveScheduled = async () => {
     if (busy) return;
     setError(''); setFlash('');
@@ -102,7 +103,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
     if (mode !== 'OFF' && statuses.length === 0) { setError('Choose at least one Crocodial status that means Demo Ready.'); return; }
     if (mode === 'ON' && d?.mode !== 'ON' && !(await confirmAction({
       title: 'Switch the Demo Ready hand-over on?',
-      description: 'From now on, a Telecaller’s lead that moves into one of these statuses in Crocodial is handed to a Business Associate and marked Demo required. Changes before now are not acted on. Check the Preview first.',
+      description: 'From now on, a lead that moves into one of these statuses in Crocodial is marked Demo required: a Telecaller’s lead is handed to a Business Associate, and a Business Associate’s own lead goes on their own Demos board. Changes before now are not acted on. Check the Preview first.',
       details: [`Statuses: ${statuses.join(', ')}`, `${d?.counts.PREVIEW ?? 0} previewed in the last 30 days`],
       confirmLabel: 'Switch on'
     }))) return;
@@ -197,7 +198,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
               ) : null}
 
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2" aria-label="Last 30 days">
-                {(['HANDED_OVER', 'PREVIEW', 'PENDING', 'NO_CRM_LEAD', 'NOT_TELECALLER', 'NO_BA', 'NOT_A_LEAD', 'FAILED',
+                {(['HANDED_OVER', 'OWN_LEAD', 'PREVIEW', 'PENDING', 'NO_CRM_LEAD', 'NOT_TELECALLER', 'NO_BA', 'NOT_A_LEAD', 'FAILED',
                    ...(d.scheduleStatuses?.length ? ['BOOKED', 'PENDING_DETAILS', 'SLOT_UNAVAILABLE'] : [])] as CrocodialDemoReadyOutcome[]).map(k => (
                   <div key={k} className="rounded-lg bg-slate-50 px-2 py-1.5"><p className="text-[11px] text-slate-500">{DEMO_READY_OUTCOME[k]}</p><p className="font-bold tabular-nums">{d.counts[k] ?? 0}</p></div>
                 ))}
@@ -208,7 +209,7 @@ export const CrocodialDemoReadyPanel: React.FC<{ connectionId: string }> = ({ co
                   <ul className="divide-y divide-slate-100" data-testid="demo-ready-recent">
                     {d.recent.map(t => (
                       <li key={t.id} className="py-2">
-                        <p className="font-semibold text-slate-800 break-words">{t.leadName ?? `Crocodial lead ${t.externalLeadId}`} <span className="font-normal text-slate-500">· {DEMO_READY_OUTCOME[t.outcome]}</span></p>
+                        <p className="font-semibold text-slate-800 break-words">{t.leadName ?? `Crocodial lead ${t.externalLeadId}`} <span className="font-normal text-slate-500">· {DEMO_READY_OUTCOME[t.outcome] ?? t.outcome}</span></p>
                         <p className="text-xs text-slate-500 break-words">{t.fromStatus ?? 'new'} → {t.toStatus} · {when(t.observedAt)}{t.kind === 'SCHEDULED' ? ' · Scheduled' : ''}{t.mode === 'PREVIEW' ? ' · seen in Preview' : ''}{t.detail ? ` · ${t.detail}` : ''}</p>
                       </li>
                     ))}

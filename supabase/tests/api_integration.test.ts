@@ -15138,7 +15138,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.id === won[0].json.data.id && r.json.data.repeated, 'demo pipeline API: a double tap books once', r);
   r = await api(winner, 'GET', '/demo-pipeline/mine?page=1&pageSize=10');
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === won[0].json.data.id, 'demo pipeline API: the telecaller\'s bookings', r);
-  // Appointo V1 (20270422000100): nobody speaks Tamil, so the booker must confirm that they interpret; then they are the interpreter
+  // Appointo V1 (20270423000100): nobody speaks Tamil, so the booker must confirm that they interpret; then they are the interpreter
   const loser = won[0] === b1 ? 'dpTc2' : 'dpTc1';
   const loserLead = won[0] === b1 ? l2 : l1;
   r = await api(loser, 'GET', `/demo-pipeline/leads/${loserLead}/slots?serviceCode=${svc}&language=ta&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
@@ -18285,7 +18285,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'delete CRM: the page size is limited', r);
 }
 
-// ---------------------------------------------------------------------------- Appointo: Crocodial "Scheduled" -> automatic booking (20270422000200)
+// ---------------------------------------------------------------------------- Appointo: Crocodial "Scheduled" -> automatic booking (20270423000200)
 {
   console.log('--- Appointo: Crocodial Scheduled statuses and the Telecaller\'s requests to complete');
   await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APISCHED'`);

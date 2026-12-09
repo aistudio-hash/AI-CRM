@@ -318,7 +318,7 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 
 ### L-36 A demo fixture at "now() + N days" depends on the hour the suite runs once demos check availability (verified, scratch database)
 
-- **What:** Appointo V1 (migration `20270422000100`) made the Business Associate's own demo form check working hours, Sundays and holidays.
+- **What:** Appointo V1 (migration `20270423000100`) made the Business Associate's own demo form check working hours, Sundays and holidays.
   `business_associate_test.sql` and `telecaller_ba_sync_test.sql` booked demos at `now() + interval '2 days'`, which falls outside the
   working hours or on a Sunday depending on when the suite runs, so they failed at some hours only.
 - **Rule:** a test demo is booked at a fixed working time: `test.work_at(n, 'HH:MM')` (the n-th Monday–Saturday without an office holiday,

@@ -10,7 +10,7 @@ import { BookDemoDialog } from './BookDemo';
 
 /**
  * Appointo › My appointments, for the Telecaller: the leads they marked "Scheduled" in Crocodial that the sync could not book on its own
- * (migration 20270422000200). Either a detail was missing (the date and time, the product, who interprets) or the time asked for was not
+ * (migration 20270423000200). Either a detail was missing (the date and time, the product, who interprets) or the time asked for was not
  * free; the second case shows the next free times. "Book now" opens the usual booking, where every allocation rule applies again.
  * Nothing shows when there is nothing to complete (or before the migration is run: the API answers an empty list).
  */

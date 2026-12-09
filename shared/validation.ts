@@ -3716,7 +3716,7 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
-/** Appointo (20270422000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
+/** Appointo (20270423000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
 export const crocodialScheduleStatusesSchema = z
   .object({ statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.') })
   .strict();
@@ -5281,7 +5281,7 @@ export const fieldLeadQuickSchema = z
 export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
 export const fieldLeadMyAddedQuerySchema = z
   .object({
-    // DEMO (Appointo V1, migration 20270422000100): only the leads that have a demo, for the Sales Executive's My appointments
+    // DEMO (Appointo V1, migration 20270423000100): only the leads that have a demo, for the Sales Executive's My appointments
     status: z.enum(['PENDING', 'ASSIGNED', 'ALL', 'DEMO']).default('ALL'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20)

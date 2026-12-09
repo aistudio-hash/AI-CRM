@@ -1,5 +1,5 @@
 -- =============================================================================
--- Appointo V1 (migration 20270422000100, docs/superpowers/specs/2026-12-08-appointo-design.md): the hybrid allocation (the relationship
+-- Appointo V1 (migration 20270423000100, docs/superpowers/specs/2026-12-08-appointo-design.md): the hybrid allocation (the relationship
 -- Business Associate, the presenter, the lead owner and the booker stay separate), the mandatory eligibility on every path (booking,
 -- re-match, the legacy BA form, a hand-over reassignment), buffers of existing demos, the idempotency key bound to its lead, an interpreter
 -- only when confirmed, the presenter's scoped read access, the presenter shown to the booker and the creator, and Crocodial call-only
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- Appointo V1: hybrid allocation'
 reset role;
-\i supabase/migrations/20270422000100_appointo_hybrid_allocation.sql
-\i supabase/migrations/20270422000100_appointo_hybrid_allocation.sql
+\i supabase/migrations/20270423000100_appointo_hybrid_allocation.sql
+\i supabase/migrations/20270423000100_appointo_hybrid_allocation.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('apt', 'APT Appointo'), ('apt2', 'APT Other') on conflict (slug) do nothing;

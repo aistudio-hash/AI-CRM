@@ -112,7 +112,7 @@ export const sinceParam = (iso: string | null | undefined): string | undefined =
 
 export interface ResourceSummary { resource: SyncResource; outcome: 'DONE' | 'PARTIAL' | 'FAILED' | 'SKIPPED'; pages: number; rows: number; skipped: number; error?: string }
 export interface ReconcileSummary { batches: number; processed: number; created: number; updated: number; held: number; failed: number; pending: number; enabled: boolean; error?: string }
-export interface DemoReadySummary { processed: number; handedOver: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
+export interface DemoReadySummary { processed: number; handedOver: number; /** a Business Associate's own leads put on their Demos board (20270422000100; absent before it) */ ownLead?: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
 export interface ScheduledSummary { booked: number; pendingDetails: number; slotUnavailable: number; alreadyBooked: number; preview: number; waiting: number; failed: number; mode?: string; error?: string }
 export interface ConnectionSummary { connectionId: string; health: string; resources: ResourceSummary[]; error?: string; reconcile?: ReconcileSummary; demoReady?: DemoReadySummary; scheduled?: ScheduledSummary }
 export interface CrocodialSyncSummary { connections: ConnectionSummary[]; requests: number; note?: string }
@@ -281,7 +281,7 @@ export async function runCrocodialSync(
       summary.reconcile = await reconcileLeads(db, c.id, deadline);
       // Demo Ready -> Business Associate (20270413000100): after the reconciliation, so the CRM links exist; Off unless a manager switched it on
       summary.demoReady = await demoReadyHandovers(db, c.id, deadline);
-      // Scheduled -> Appointo booking (20270422000200): the demo is booked at the time Crocodial holds; Off unless a manager chose the statuses
+      // Scheduled -> Appointo booking (20270423000200): the demo is booked at the time Crocodial holds; Off unless a manager chose the statuses
       summary.scheduled = await scheduledBookings(db, c.id, deadline);
       const failed = summary.resources.find(r => r.outcome === 'FAILED');
       summary.health = failed ? 'ERROR' : 'OK';
@@ -343,7 +343,7 @@ export async function demoReadyHandovers(db: SupabaseClient, connectionId: strin
   if (Date.now() > deadline) return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: 'Left for the next run (no time left in this one).' };
   try {
     const r = await rpc<Partial<DemoReadySummary>>(db, 'croc_demo_ready_process', { p_connection: connectionId, p_limit: limit });
-    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
+    return { processed: r?.processed ?? 0, handedOver: r?.handedOver ?? 0, ownLead: r?.ownLead ?? 0, preview: r?.preview ?? 0, waiting: r?.waiting ?? 0, failed: r?.failed ?? 0, mode: r?.mode };
   } catch (err) {
     return { processed: 0, handedOver: 0, preview: 0, waiting: 0, failed: 0, error: (err as Error).message.slice(0, 200) };
   }
@@ -353,7 +353,7 @@ type BusyFn = (ids: string[], from: Date, to: Date) => Promise<Record<string, { 
 const DAY_MS = 86_400_000;
 
 /**
- * Books the demos of leads that moved into a "Scheduled" status (Appointo V1, 20270422000200). The database settles what it can alone
+ * Books the demos of leads that moved into a "Scheduled" status (Appointo V1, 20270423000200). The database settles what it can alone
  * (switched off, no CRM lead yet, missing date / product: Pending scheduling details) and returns the requests ready to book with their
  * candidate Business Associates; their Google busy times are read here (a calendar that cannot be read counts as busy, as for a booking by
  * hand), then each is booked by croc_schedule_book as the lead's Telecaller, with every allocation rule of demo_book. A time that is not free

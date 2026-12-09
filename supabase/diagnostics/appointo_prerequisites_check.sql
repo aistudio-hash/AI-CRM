@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Appointo prerequisites (READ ONLY: it only reads the catalog and changes nothing; safe on any database).
 -- Paste the whole file into the Supabase SQL editor and run it. One row per migration that Appointo
--- (20270422000100_appointo_hybrid_allocation.sql, then 20270422000200_appointo_crocodial_scheduled.sql) builds on: "run" or "MISSING".
+-- (20270423000100_appointo_hybrid_allocation.sql, then 20270423000200_appointo_crocodial_scheduled.sql) builds on: "run" or "MISSING".
 -- Run every MISSING file, oldest first, one whole file at a time, then the two Appointo files in order. Every migration is safe to run again.
 -- It checks the real objects, not supabase_migrations.schema_migrations (migrations pasted by hand are not recorded there).
 -- (migration_full_audit.sql stops at the December 2026 migrations, so it cannot see these.)
@@ -20,8 +20,9 @@ with need(migration, kind, schema_name, object_name) as (values
   ('20270413000100_crocodial_demo_ready_handover.sql',             'function', 'private', 'croc_demo_ready_close'),
   ('20270419000100_demo_allocation_and_ba_availability.sql',       'function', 'private', 'demo_rank_facts'),
   ('20270419000100_demo_allocation_and_ba_availability.sql',       'table',    'public',  'demo_allocations'),
-  ('20270422000100_appointo_hybrid_allocation.sql (Appointo 1)',   'function', 'private', 'demo_presenter_of'),
-  ('20270422000200_appointo_crocodial_scheduled.sql (Appointo 2)', 'function', 'public',  'croc_schedule_book'))
+  ('20270422000100_demo_ready_ba_own_lead.sql',                   'function', 'private', 'ba_own_lead_demo_required'),
+  ('20270423000100_appointo_hybrid_allocation.sql (Appointo 1)',   'function', 'private', 'demo_presenter_of'),
+  ('20270423000200_appointo_crocodial_scheduled.sql (Appointo 2)', 'function', 'public',  'croc_schedule_book'))
 select n.migration,
        case when (n.kind = 'table' and to_regclass(n.schema_name || '.' || n.object_name) is not null)
               or (n.kind = 'function' and exists (select 1 from pg_proc p join pg_namespace s on s.oid = p.pronamespace

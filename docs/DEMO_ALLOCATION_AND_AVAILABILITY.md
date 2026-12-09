@@ -143,7 +143,7 @@ only) until the migration is run, with the database's message.
   skill list.
 * The calendar grid shows 7 am to 10 pm; time outside still counts and is listed under "Your entries".
 
-## Appointo V1 (migration `20270422000100`)
+## Appointo V1 (migration `20270423000100`)
 
 The demo-booking module is called **Appointo** (design: `docs/superpowers/specs/2026-12-08-appointo-design.md`; plan and audit:
 `docs/superpowers/plans/2026-12-08-appointo-implementation.md`). It reuses everything above: no new table, booking API, calendar or
@@ -200,7 +200,7 @@ Known limits (Appointo V1): an alternate presenter's pages are not woken by a Cr
 `ba_contacts` row only to whoever may read it under RLS, which is the client's Business Associate); they refresh on focus or reload. The
 failing-calendar-is-busy rule has no unit test (it needs a fake Google and a service client); it is one line in `googleBusy`.
 
-### Appointo: booked from a Crocodial "Scheduled" status (migration `20270422000200`)
+### Appointo: booked from a Crocodial "Scheduled" status (migration `20270423000200`)
 
 A lead whose Telecaller sets a chosen "Scheduled" status in Crocodial is booked by the sync through the same `demo_book`, as that Telecaller,
 at the follow-up time saved in Crocodial. Every rule above applies (allocation, availability, skills, language, workload, department, locks).
@@ -209,7 +209,8 @@ Missing details or a time that is not free are never guessed or forced: the Tele
 
 ### Running the Appointo migrations
 
-Run `20270422000100_appointo_hybrid_allocation.sql`, then `20270422000200_appointo_crocodial_scheduled.sql`. Both build on earlier
-migrations, above all `20270419000100_demo_allocation_and_ba_availability.sql`. Each Appointo file first checks that these are there. If one is
+Run `20270423000100_appointo_hybrid_allocation.sql`, then `20270423000200_appointo_crocodial_scheduled.sql`. Both build on earlier
+migrations, above all `20270419000100_demo_allocation_and_ba_availability.sql`, and the second on `20270422000100_demo_ready_ba_own_lead.sql`
+(it keeps that migration's Business Associate own-lead step; do not run `20270422000100` again after it). Each Appointo file first checks that these are there. If one is
 missing it stops before changing anything, with the message "needs these migrations to be run first", naming the files. To see the
 state beforehand, run `supabase/diagnostics/appointo_prerequisites_check.sql` (read only).

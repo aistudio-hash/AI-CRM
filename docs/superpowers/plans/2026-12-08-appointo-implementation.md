@@ -61,7 +61,7 @@ Baseline: `npm run test:db` on unchanged staging (results recorded in the pull r
 - [x] `feature/appointo-integration` from `origin/staging` (user's branch name), upstream unset (no accidental push to staging).
 - [x] scratch PostgreSQL 16; full `test:db` baseline on staging in a separate worktree.
 
-### T1–T8. Migration `supabase/migrations/20270422000100_appointo_hybrid_allocation.sql` (TDD)
+### T1–T8. Migration `supabase/migrations/20270423000100_appointo_hybrid_allocation.sql` (TDD)
 
 Test first: `supabase/tests/appointo_hybrid_allocation_test.sql` (own departments `apt`, `apt2`), added to `run.sh` after
 `demo_allocation_availability_test.sql`. Each check is written, run red against the current functions, then the function changed.
@@ -110,7 +110,7 @@ Test first: `supabase/tests/appointo_hybrid_allocation_test.sql` (own department
 - [ ] Self-review of the diff; merge `origin/staging`; push `feature/appointo-integration`; PR into `staging` only when the owner asks.
 
 ### T12. Crocodial "Scheduled" disposition → automatic booking (spec §12)
-- [x] Migration `20270422000200_appointo_crocodial_scheduled.sql`: `schedule_statuses`, transition `kind` / `details` / `alternatives` /
+- [x] Migration `20270423000200_appointo_crocodial_scheduled.sql`: `schedule_statuses`, transition `kind` / `details` / `alternatives` /
   `demo_id` and outcomes, the trigger and `croc_demo_ready_process` keep Demo Ready unchanged, `private.croc_schedule_details`,
   `croc_schedule_prepare`, `croc_schedule_book` (as the Telecaller, through `demo_book`), `croc_schedule_requests_mine`,
   `croc_demo_ready_schedule_set`, `croc_demo_ready_get` with `scheduleStatuses`.
@@ -121,9 +121,9 @@ Test first: `supabase/tests/appointo_hybrid_allocation_test.sql` (own department
 - [x] Docs: this plan, spec §12, `docs/CROCODIAL_INTEGRATION.md`, `docs/DEMO_ALLOCATION_AND_AVAILABILITY.md`.
 
 ## 4. Rollout and rollback
-- Code first, migration later: before `20270422000100` runs, booking behaves as today (the repository omits the new argument unless an
+- Code first, migration later: before `20270423000100` runs, booking behaves as today (the repository omits the new argument unless an
   interpreter is confirmed, and the old function ignores nothing else); the new `presenter` fields are optional.
-- `20270422000200` runs after `20270422000100`. Before it, the sync step and the requests list fail quietly / answer empty, and the panel
+- `20270423000200` runs after `20270423000100`. Before it, the sync step and the requests list fail quietly / answer empty, and the panel
   hides the Scheduled list. Rollback: empty the Scheduled statuses (or switch the account Off); re-run `20270413000100`'s
   `tg_croc_demo_ready_seen`, `croc_demo_ready_process` and `croc_demo_ready_get` to restore the old definitions (the added columns are harmless).
 - The migration is additive (`create or replace`, one `drop function if exists` of the old `demo_book` signature immediately replaced,

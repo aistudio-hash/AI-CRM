@@ -1,5 +1,5 @@
 -- =============================================================================
--- Appointo V1: a Crocodial "Scheduled" disposition books the demo automatically (migration 20270422000200; design
+-- Appointo V1: a Crocodial "Scheduled" disposition books the demo automatically (migration 20270423000200; design
 -- docs/superpowers/specs/2026-12-08-appointo-design.md, "Crocodial Scheduled disposition"). Off by default; managers only; the linked CRM
 -- lead (never a new one); the time, product and language Crocodial and the CRM hold, never an invented time; booked through demo_book as
 -- the lead's Telecaller with the hybrid allocation; Pending scheduling details; the requested time not free -> alternatives, no booking;
@@ -12,9 +12,9 @@
 reset role;
 \i supabase/migrations/20270413000100_crocodial_demo_ready_handover.sql
 \i supabase/migrations/20270419000100_demo_allocation_and_ba_availability.sql
-\i supabase/migrations/20270422000100_appointo_hybrid_allocation.sql
-\i supabase/migrations/20270422000200_appointo_crocodial_scheduled.sql
-\i supabase/migrations/20270422000200_appointo_crocodial_scheduled.sql
+\i supabase/migrations/20270423000100_appointo_hybrid_allocation.sql
+\i supabase/migrations/20270423000200_appointo_crocodial_scheduled.sql
+\i supabase/migrations/20270423000200_appointo_crocodial_scheduled.sql
 -- the snapshot above recreated the 8-argument demo_book next to Appointo's 9-argument one
 drop function if exists public.demo_book(uuid, text, text, text, timestamptz, text, jsonb, text);
 grant usage on schema test to service_role;

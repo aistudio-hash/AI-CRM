@@ -184,7 +184,7 @@ select test.check((select count(*) = 2 and count(distinct quotation_no) = 1 from
 select test.check(true, 'a quotation is not an invoice');
 
 -- a working day (Mon-Sat, no office holiday) 2 or more days ahead at a time inside the default working hours: the BA's own demo form checks
--- availability like a booking (Appointo V1, migration 20270422000100), so a demo at "now() + 2 days" depended on the time the suite ran
+-- availability like a booking (Appointo V1, migration 20270423000100), so a demo at "now() + 2 days" depended on the time the suite ran
 reset role;
 create or replace function test.work_at(p_n integer, p_hhmm text) returns timestamptz language sql stable security definer set search_path = '' as $$
   select (d::date::text || ' ' || p_hhmm)::timestamp at time zone 'Asia/Kolkata' from generate_series(current_date + 2, current_date + 30, interval '1 day') d
