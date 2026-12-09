@@ -31,7 +31,7 @@ export const THEMES: ThemeInfo[] = [
   { id: 'classic', name: 'Classic Navy', scheme: 'light', swatch: ['#F4F6FA', '#0B1836', '#2556F0'], bar: '#0B1836' },
   { id: 'forest', name: 'Forest Green', scheme: 'light', swatch: ['#F5F7F3', '#15291F', '#3C7A4E'], bar: '#15291F' },
   { id: 'royal', name: 'Royal Purple', scheme: 'light', lightNav: true, swatch: ['#F7F5FC', '#FBFAFF', '#7C3AED'], bar: '#FBFAFF' },
-  { id: 'blush', name: 'Blush Pink', scheme: 'light', lightNav: true, swatch: ['#FCD1DE', '#FFF4F7', '#D9729A'], bar: '#FFF4F7' },
+  { id: 'blush', name: 'Blush Pink', scheme: 'light', lightNav: true, swatch: ['#FFF1F5', '#FFF9FB', '#FCC1D5'], bar: '#FFF9FB' },
   { id: 'dark', name: 'Premium Blue', scheme: 'dark', swatch: ['#0B1220', '#101B30', '#2563EB'], bar: '#101B30' },
   { id: 'midnight', name: 'Midnight Green', scheme: 'dark', swatch: ['#0B120E', '#0E1A12', '#2F8F55'], bar: '#0E1A12' },
   { id: 'charcoal', name: 'Charcoal Orange', scheme: 'dark', swatch: ['#111111', '#161616', '#FF8237'], bar: '#161616' },

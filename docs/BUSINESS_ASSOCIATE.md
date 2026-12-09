@@ -11,7 +11,7 @@ Telecaller lead -> **Convert** (Telecaller's Leads page, only for a lead whose c
 * Converting creates one row in `ba_contacts` that points at the *same* `customers` row (`lead_id`, unique): nothing is copied, a lead converts once (a second attempt is
   refused), and the lead keeps its owner and its place in the Sales pipeline. Without a chosen Business Associate, the one with the fewest open contacts gets it.
   The Department Head / Super Admin can reassign (`POST /ba/contacts/:id/reassign`); the history stays with the contact.
-* Stages (explicit, in `ba_contacts.stage`): New, In Progress, Quotation Pending, Demo Scheduled, Scope of Project Pending, Completed. They move by themselves
+* Stages (explicit, in `ba_contacts.stage`): New, In Progress, Quotation Pending, Demo Scheduled, Proposal Pending (stored as `SCOPE_PENDING`; shown as "Scope of Project Pending" before 9 Dec 2026), Completed. They move by themselves
   (first piece of work, a quotation draft, a booked demo, a completed demo, a finalised document) and the Business Associate can set them.
 
 ## Pages (Home, then the sections in this order)
