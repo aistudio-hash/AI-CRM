@@ -185,7 +185,7 @@ colour, sidebar and accent, plus for a dark theme its page, card and solid-fill 
 | **Cream & Orange**: pale cream yellow page, light cream sidebar, pumpkin `#FF8237` buttons | **Premium Blue**: deep navy page `#0B1220`, royal blue `#2563EB` buttons |
 | **Classic Navy**: cool grey page, deep navy sidebar `#0B1836`, electric blue `#2556F0` buttons | **Charcoal Orange**: charcoal page `#111111`, pumpkin buttons |
 | **Forest Green**: sage page, bottle green sidebar `#15291F`, emerald `#3C7A4E` buttons | **Deep Plum**: plum page `#120E1A`, violet `#7C3AED` buttons |
-| **Blush Pink**: baby pink page and active entry `#FCD1DE`, light blush sidebar `#FFF4F7`, dusty rose buttons `#B84A70` (Dusty Rose `#F196B4` deepened so white text reads), the pinks rose pink to raspberry as the second colour | |
+| **Blush Pink**: light baby pink page `#FFF1F5`, near-white blush sidebar `#FFF9FB`, baby pink active entry `#FCD1DE`, light pink buttons and selected chips `#FCC1D5` with dark rose text (`onFill` in `tailwind.config.js`: light pink is too light for white text), rose links `#B84A70` | |
 
 * **Choosing.** The palette button in the top bar (`ThemePicker` in `src/components/layout/shell.tsx`) lists every theme with a swatch.
   The sun / moon button (`ThemeToggle`) goes to the person's dark theme and back to their light theme: the last ones they picked, else
