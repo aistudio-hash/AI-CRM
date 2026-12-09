@@ -1168,6 +1168,8 @@ export const routes: RouteDef[] = [
 
   { method: 'GET', path: '/telecaller/ba-assignees', handler: ba.assignees },
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
+  // the website, Instagram link and requirements for the Business Associate's research (20270425000100)
+  { method: 'POST', path: '/telecaller/leads/:id/handover-details', handler: ba.handoverDetails },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
   // Telecaller <-> Business Associate synchronisation (20270327000100)

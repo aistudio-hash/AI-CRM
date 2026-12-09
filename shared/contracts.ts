@@ -3793,6 +3793,10 @@ export interface TelecallerLead {
   email: string | null;
   address: string | null;
   leadSource: string | null;
+  /** Absent until 20270425000100 runs. */
+  city?: string | null;
+  /** One of AI_WEBSITE_BUSINESS_TYPES, or older free text. Absent until 20270425000100 runs. */
+  businessCategory?: string | null;
   leadTemperature: LeadTemperature | null;
   callStatus: CallStatus | null;
   followUpDate: string | null;
@@ -3804,6 +3808,9 @@ export interface TelecallerLead {
   /** Set once a Telecaller has converted the lead into a contact for a Business Associate. */
   converted?: { contactId: string; convertedAt: string; businessAssociate: string | null } | null;
 }
+/** What `telecaller_lead_handover_details` (20270425000100) saved for the Business Associate, and what it kept because the BA already had their own. */
+export type TelecallerHandoverDetail = 'website' | 'instagram' | 'requirements';
+export interface TelecallerHandoverDetailsResult { contactId: string; saved: TelecallerHandoverDetail[]; kept: TelecallerHandoverDetail[] }
 // ---------------------------------------------------------------------------
 // Field Visit (Sales: Telecaller, Business Associate, Sales Team Member)
 // ---------------------------------------------------------------------------

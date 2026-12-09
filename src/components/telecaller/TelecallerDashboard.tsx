@@ -116,7 +116,7 @@ export const TelecallerDashboard: React.FC = () => {
         )}
         {page === 'home' && <HomePage go={go} />}
         {page === 'tasks' && <TasksPage key={`tasks-${intent.n}`} initialStatus={intent.status} />}
-        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex items-center gap-1.5"><RequestDemo lead={lead} onDone={reload} /><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
+        {page === 'leads' && <LeadsPage key={`leads-${intent.n}`} scopeFilters openAdd={!!intent.addLead} renderRowAction={(lead, reload) => <span className="inline-flex flex-wrap items-center gap-1.5"><RequestDemo lead={lead} onDone={reload} /><BookDemo lead={lead} onDone={reload} /><ConvertLead lead={lead} onDone={reload} /></span>} />}
         {page === 'demos' && <MyDemosPage key={`demos-${intent.n}`} highlightLeadId={intent.leadId} />}
         {page === 'income' && <OpenWalletInstead />}
         {page === 'call-performance' && <MyCallPerformance profileId={userId} />}
