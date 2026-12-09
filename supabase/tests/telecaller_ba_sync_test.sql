@@ -138,8 +138,16 @@ select test.check((telecaller_demos_list() -> 'items' -> 0 ->> 'demoStatus') = '
 
 \echo '   the BA schedules the demo'
 select test.login('tba_ba');
-create temp table t_demo as select (ba_demo_save(null, test.tba_contact('TBA Hot Lead'), jsonb_build_object('title', 'TBA product demo', 'startsAt', (now() + interval '2 days')::text,
-  'endsAt', (now() + interval '2 days 1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet', 'meetingLink', 'https://meet.google.com/abc-defg-hij')) ->> 'id')::uuid as id;
+-- a working day (Mon-Sat, no office holiday) 2 or more days ahead at a time inside the default working hours: the BA's own demo form checks
+-- availability like a booking (Appointo V1, migration 20270423000100), so a demo at "now() + 2 days" depended on the time the suite ran
+reset role;
+create or replace function test.work_at(p_n integer, p_hhmm text) returns timestamptz language sql stable security definer set search_path = '' as $$
+  select (d::date::text || ' ' || p_hhmm)::timestamp at time zone 'Asia/Kolkata' from generate_series(current_date + 2, current_date + 30, interval '1 day') d
+   where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d offset p_n limit 1 $$;
+grant execute on function test.work_at(integer, text) to anon, authenticated, service_role;
+set role authenticated;
+create temp table t_demo as select (ba_demo_save(null, test.tba_contact('TBA Hot Lead'), jsonb_build_object('title', 'TBA product demo', 'startsAt', test.work_at(0, '11:00')::text,
+  'endsAt', (test.work_at(0, '11:00') + interval '1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet', 'meetingLink', 'https://meet.google.com/abc-defg-hij')) ->> 'id')::uuid as id;
 grant select on t_demo to authenticated;
 select test.check((ba_assigned_leads() -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_SCHEDULED', 'scheduling moves the lead to Demo Scheduled on the BA side');
 select test.check((ba_assigned_leads() -> 'items' -> 0 -> 'demo' ->> 'meetingLink') = 'https://meet.google.com/abc-defg-hij' and (ba_assigned_leads() -> 'items' -> 0 -> 'demo' ->> 'startsAt') is not null, 'the demo date, time and Meet link are on the row');
@@ -152,11 +160,11 @@ select test.must_fail($$select ba_demo_status_set(test.tba_contact('TBA Hot Lead
 select test.check((ba_dashboard_metrics() ->> 'upcomingDemos')::int = 1 and (ba_dashboard_metrics() ->> 'pendingDemos')::int = 0, 'BA cards: one upcoming demo, none pending');
 
 \echo '   reschedule'
-select test.check((ba_demo_save((select id from t_demo), null, jsonb_build_object('startsAt', (now() + interval '3 days')::text, 'endsAt', (now() + interval '3 days 1 hour')::text)) ->> 'status') = 'RESCHEDULED', 'the BA reschedules');
+select test.check((ba_demo_save((select id from t_demo), null, jsonb_build_object('startsAt', test.work_at(1, '11:00')::text, 'endsAt', (test.work_at(1, '11:00') + interval '1 hour')::text)) ->> 'status') = 'RESCHEDULED', 'the BA reschedules');
 select test.check((ba_assigned_leads() -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_RESCHEDULED', 'the BA row shows Rescheduled');
 select test.login('tba_tc');
 select test.check((telecaller_demos_list() -> 'items' -> 0 ->> 'demoStatus') = 'DEMO_RESCHEDULED'
-  and ((telecaller_demos_list() -> 'items' -> 0 -> 'demo' ->> 'startsAt')::timestamptz - now()) between interval '2 days 23 hours' and interval '3 days 1 hour', 'the Telecaller sees Rescheduled with the new date and time');
+  and (telecaller_demos_list() -> 'items' -> 0 -> 'demo' ->> 'startsAt')::timestamptz = test.work_at(1, '11:00'), 'the Telecaller sees Rescheduled with the new date and time');
 select test.check(test.tba_notes('tba_tc', 'TC_DEMO_RESCHEDULED') = 1, 'the Telecaller is notified of the reschedule');
 
 \echo '   the BA adds a summary, completes the demo'
@@ -184,8 +192,8 @@ select telecaller_lead_save(null, jsonb_build_object('name', 'TBA Cancel Lead', 
 select telecaller_lead_demo_required(test.tba_lead('TBA Cancel Lead'), true, null);
 select test.login('tba_ba');
 select test.check((ba_assigned_leads() ->> 'total')::int = 2 and (ba_dashboard_metrics() ->> 'mediocreLeads')::int = 1 and (ba_dashboard_metrics() ->> 'hotLeads')::int = 1, 'BA cards: 2 leads, 1 hot, 1 mediocre');
-create temp table t_demo2 as select (ba_demo_save(null, test.tba_contact('TBA Cancel Lead'), jsonb_build_object('title', 'TBA second demo', 'startsAt', (now() + interval '5 days')::text,
-  'endsAt', (now() + interval '5 days 1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet')) ->> 'id')::uuid as id;
+create temp table t_demo2 as select (ba_demo_save(null, test.tba_contact('TBA Cancel Lead'), jsonb_build_object('title', 'TBA second demo', 'startsAt', test.work_at(3, '11:00')::text,
+  'endsAt', (test.work_at(3, '11:00') + interval '1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet')) ->> 'id')::uuid as id;
 grant select on t_demo2 to authenticated;
 select test.check((ba_demo_status((select id from t_demo2), 'CANCELLED', null, null) ->> 'status') = 'CANCELLED', 'the BA cancels the second demo');
 select test.check((ba_dashboard_metrics() ->> 'cancelledDemos')::int = 1 and (ba_dashboard_metrics() ->> 'completedDemos')::int = 1, 'BA cards: 1 completed, 1 cancelled');
@@ -253,8 +261,8 @@ select test.login('tba_tc');
 select telecaller_lead_save(null, jsonb_build_object('name', 'TBA Confirm Lead', 'company', 'TBA Confirm Co', 'phone', '9811000005', 'leadSource', 'Cold Call'), array[:'tba_svc'], 'HOT', 'INTERESTED');
 select telecaller_lead_demo_required(test.tba_lead('TBA Confirm Lead'), true, null);
 select test.login('tba_ba');
-create temp table t_demo3 as select (ba_demo_save(null, test.tba_contact('TBA Confirm Lead'), jsonb_build_object('title', 'TBA third demo', 'startsAt', (now() + interval '6 days')::text,
-  'endsAt', (now() + interval '6 days 1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet')) ->> 'id')::uuid as id;
+create temp table t_demo3 as select (ba_demo_save(null, test.tba_contact('TBA Confirm Lead'), jsonb_build_object('title', 'TBA third demo', 'startsAt', test.work_at(4, '11:00')::text,
+  'endsAt', (test.work_at(4, '11:00') + interval '1 hour')::text, 'mode', 'ONLINE', 'location', 'Google Meet')) ->> 'id')::uuid as id;
 grant select on t_demo3 to authenticated;
 select ba_demo_status_set(test.tba_contact('TBA Confirm Lead'), 'DEMO_CONFIRMED');
 reset role;

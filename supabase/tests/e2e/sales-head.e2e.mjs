@@ -125,7 +125,7 @@ const sh = await login('sales.head@amuwa.com', { width: 1440, height: 900 }, 'as
 await sh.waitForURL(/\/sales-head\/dashboard\//, { timeout: 15000 }).catch(() => fail('the Sales head did not land on /sales-head/dashboard/…: ' + sh.url()));
 ok('the Sales Department Head opens the Sales Department Head dashboard');
 let labels = await menuLabels(sh);
-const expectedTop = ['Home', 'Sales pipeline', 'Lead assignment', 'Field visits', 'Demos', 'Quotations', 'Team tasks', 'Team', 'Reports and income', 'Sales settings', 'Chat', 'Notifications', 'Raise an issue'];
+const expectedTop = ['Home', 'Sales pipeline', 'Lead assignment', 'Field visits', 'Appointo', 'Quotations', 'Team tasks', 'Team', 'Reports and income', 'Sales settings', 'Chat', 'Notifications', 'Raise an issue'];
 await expect(JSON.stringify(labels.filter(l => expectedTop.includes(l))) === JSON.stringify(expectedTop), 'the menu is in the agreed order (pull request 1.3)', labels);
 await page(sh, 'Lead Assign');
 const assignTabs = await tabsOf(sh, 'Lead assignment');

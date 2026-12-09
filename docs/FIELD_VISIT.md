@@ -190,3 +190,31 @@ Design: `docs/superpowers/specs/2026-12-06-field-lead-quick-capture-design.md`.
   added shows its error banner; the CEO's queue says "Not available". Run the migration before this reaches people.
 * **Tests:** `supabase/tests/field_lead_quick_test.sql`, the "quick field lead" block of `api_integration.test.ts`,
   `ui_quick_lead.test.mjs`, `ba_nav.test.ts`, `sales_head_nav.test.ts`.
+
+## Location timeline and ping interval (migration 20270421000100)
+
+The location sharing above now draws a **timeline** of the visit, and the phone sends positions at a set **interval** instead of on every move.
+
+**Ping interval.** `field_visit_tracking_settings.ping_interval_seconds` (60 to 1800, default **300** = every 5 minutes). Every tracking answer
+(`start`, `points`, the board, the trail) carries it as `pingIntervalSeconds`. The phone then sends the first position when sharing starts, one
+position per interval after that, and the last position it knows when the employee taps Stop. To change it, in the SQL editor:
+`update public.field_visit_tracking_settings set ping_interval_seconds = 600;` (10 minutes). There is no screen for it yet. A database that has not
+had the migration sends no interval, and the phone keeps the older rule (a move of about 25 m, or once a minute).
+
+**Live / Stale / Offline** allow for the interval: Live is a position within 2 minutes or 1.5 intervals (whichever is longer), Stale up to 10 minutes
+or 3 intervals, Offline after that. With the default 5 minute interval: Live up to 7.5 minutes, Stale up to 15.
+
+**Timeline** (`src/services/fieldVisitTimeline.ts`, shown by `RouteTimeline` in My Field Visits and in Active Field Visits). Built in the browser
+from the positions the trail already returns (the latest 500; 2,000 are kept per visit), with no new data and no new permission:
+* a drawing of the route (start in green, latest in red, stays in amber) and a link that opens the route in Google Maps (first, last and at most 8
+  positions between them; Google draws the roads);
+* duration (first to last position), distance (straight lines between positions; a move smaller than the phone's own accuracy, or 30 m, counts as
+  zero), number of positions, and **stays** (positions within 100 m of where the stay began for at least 10 minutes);
+* the positions in time order, each with the distance moved since the one before and any stay.
+
+**Limits, stated in the screens.** It is a sketch of the route made from a few positions, not a road route, and the distance is a minimum.
+The browser still reports a position only while the page is open: with the phone locked or the tab closed there are no positions, and the
+timeline has a gap. A phone app would be needed for background tracking.
+
+Tests: `supabase/tests/field_visit_timeline.test.ts` (interval, freshness with an interval, timeline, link, drawing) and the "ping interval" checks in
+`field_visit_tracking_test.sql`.

@@ -88,9 +88,10 @@ select test.check((select x ->> 'title' = :'company' and x ->> 'body' = 'New mes
 select test.check(position('secret' in :'r8') = 0, 'the client''s text appears nowhere in what is pushed');
 insert into chat_members (conversation_id, profile_id) values (:'cc', test.id('cp_a')) on conflict do nothing;
 update chat_conversations set channel = 'RM' where id = :'cc';
-insert into chat_messages (conversation_id, seq, sender_id, sender_kind, sender_name, body) values (:'cc', 2, :'rm', 'STAFF', 'The RM', 'staff internal price 999') returning id as m8b \gset
+insert into chat_messages (conversation_id, seq, sender_id, sender_kind, sender_name, body) values (:'cc', 2, :'rm', 'STAFF', 'The RM', 'staff internal price quoted') returning id as m8b \gset
 select test.cp_push(:'m8b') as r8b \gset
-select test.check(position('999' in :'r8b') = 0 and not exists (select 1 from jsonb_array_elements(:'r8b'::jsonb) x where x ->> 'profileId' = :'rm'),
+-- the pushed payload carries the conversation id (a random uuid): look for words, never digits, which a uuid can contain
+select test.check(position('internal price' in :'r8b') = 0 and not exists (select 1 from jsonb_array_elements(:'r8b'::jsonb) x where x ->> 'profileId' = :'rm'),
   'a staff message in a client chat never shows its text either, and the RM who wrote it is not notified');
 
 \echo '   a big group: at most 2 devices per person and 40 in all, so one person''s many devices never crowd others out'

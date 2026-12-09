@@ -91,7 +91,7 @@ try {
     check(new URL(page.url()).pathname.endsWith('/interviews'), 'recruiter: Interviews opens its own address', page.url());
     await ctx.close();
   }
-  await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'],
+  await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Appointo', 'AI Studio', 'Automations', 'Governance', 'Communication'],
     phone: ['Home', 'Company', 'Reports', 'Automations', 'Help'], open: ['Automations', 'Lead tags', 'Lead WhatsApp'] });
   // the General team member and Team Lead keep their desktop menus and get five phone tabs
   for (const [which, more] of [['general-member', 'Customers'], ['general-lead', 'Customers']]) {

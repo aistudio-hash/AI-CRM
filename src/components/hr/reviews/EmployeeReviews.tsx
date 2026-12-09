@@ -15,7 +15,8 @@ const errText = (e: unknown, f: string) => (e instanceof Error && e.message ? e.
  * HR dashboard > Employee Confirmations / Internship Reviews (docs/hr-dashboard-upgrade.md, Phases 1 and 4). Every card filters the list; a row opens
  * the review. The database returns only what the viewer may see (HR: everything; Department HR: their department; reviewers: theirs).
  * Employee Confirmations are approved by HR only (20270321000100): no Department Head / CEO columns, and a Confirm button per row that confirms
- * the existing record in the database (Pending and Overdue alike). Internship reviews keep their three reports.
+ * the existing record in the database (Pending and Overdue alike). Since 20270420000100 every HR team member (not only the HR head) may confirm;
+ * `canConfirm` below comes from the database. Internship reviews keep their three reports.
  */
 export const EmployeeReviews: React.FC<{ type: 'PROBATION' | 'INTERNSHIP'; initialFilters?: Filters }> = ({ type, initialFilters }) => {
   const [filters, setFilters] = useState<Filters>(initialFilters ?? {});
@@ -208,7 +209,8 @@ const ConfirmCell: React.FC<{ r: ReviewRow; canConfirm: boolean; busy: boolean; 
   }
   if (r.status !== 'PENDING' && r.status !== 'ON_HOLD') return <span className="text-slate-400">–</span>;
   if (!dueForConfirmation(r)) return <span className="text-slate-500 whitespace-nowrap" data-testid="not-yet-due">Not yet due</span>;
-  if (!canConfirm) return <span className="text-slate-400" title="Only the HR lead, the department's HR or the Super Admin can confirm">–</span>;
+  // not a silent dash: the screen says why there is no button (the database decides, and refuses the call anyway)
+  if (!canConfirm) return <span className="text-slate-400 whitespace-nowrap" title="Only HR can confirm an employee. If you work in HR and see this, ask the Super Admin to check your access." data-testid="confirm-no-access">No access</span>;
   return (
     <button type="button" className={`${btn.green} whitespace-nowrap`} disabled={disabled} onClick={() => onConfirm(r)}
       aria-label={`Confirm ${r.employeeName}`} data-testid="confirm-employee">

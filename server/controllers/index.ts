@@ -53,6 +53,10 @@ export const usersController = {
   verifierDepartments: (async ctx => ok(await svc(ctx).users.verifierDepartments(ctx.params.id))) as Handler,
   offboardingImpact: (async ctx => ok(await svc(ctx).users.offboardingImpact(ctx.params.id))) as Handler,
   offboard: (async ctx => ok(await svc(ctx).users.offboard(ctx.actor, ctx.params.id, ctx.req.body))) as Handler,
+  crmDeleteAccess: (async ctx => ok(await svc(ctx).users.crmDeleteAccess())) as Handler,
+  crmDeletePreview: (async ctx => ok(await svc(ctx).users.crmDeletePreview(ctx.params.id))) as Handler,
+  crmDelete: (async ctx => ok(await svc(ctx).users.crmDelete(ctx.params.id, ctx.req.body))) as Handler,
+  crmDeletedList: (async ctx => ok(await svc(ctx).users.crmDeletedList(ctx.req.query))) as Handler,
   reassignmentQueue: (async ctx => ok(await svc(ctx).users.reassignmentQueue())) as Handler,
   reassignmentResolve: (async ctx => ok(await svc(ctx).users.reassignmentResolve(ctx.params.id, ctx.req.body))) as Handler,
   setVerifierDepartments: (async ctx => ok(await svc(ctx).users.setVerifierDepartments(ctx.params.id, ctx.req.body))) as Handler,
@@ -224,6 +228,7 @@ export const crocodialController = {
   reconcileNow: (async ctx => ok(await svc(ctx).crocodial.reconcileNow(ctx.params.id))) as Handler,
   demoReady: (async ctx => ok(await svc(ctx).crocodial.demoReady(ctx.params.id))) as Handler,
   demoReadySet: (async ctx => ok(await svc(ctx).crocodial.demoReadySet(ctx.params.id, ctx.req.body))) as Handler,
+  scheduleStatusesSet: (async ctx => ok(await svc(ctx).crocodial.scheduleStatusesSet(ctx.params.id, ctx.req.body))) as Handler,
   leadActivity: (async ctx => ok(await svc(ctx).crocodial.leadActivity(ctx.params.id))) as Handler,
   teamLeads: (async ctx => ok(await svc(ctx).crocodial.teamLeads(ctx.req.query))) as Handler,
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
@@ -295,6 +300,9 @@ export const meetingsController = {
   summaries: (async ctx => ok(await svc(ctx).meetings.summaries(ctx.req.query))) as Handler,
   myActions: (async ctx => ok(await svc(ctx).meetings.myActions())) as Handler,
   reportsOverview: (async ctx => ok(await svc(ctx).meetings.reportsOverview(ctx.actor, ctx.req.query))) as Handler,
+  // the Managing Director's WhatsApp of each summary (20270418000100)
+  summaryMdMessages: (async ctx => ok(await svc(ctx).meetings.mdMessageSettings(ctx.actor))) as Handler,
+  summaryMdMessagesSave: (async ctx => ok(await svc(ctx).meetings.setMdMessageSettings(ctx.actor, ctx.req.body))) as Handler,
   reports: (async ctx => ok(await svc(ctx).meetings.reports(ctx.actor, ctx.req.query))) as Handler,
   report: (async ctx => ok(await svc(ctx).meetings.report(ctx.actor, ctx.params.id))) as Handler,
   reportActions: (async ctx => ok(await svc(ctx).meetings.reportActions(ctx.actor, ctx.req.query))) as Handler
@@ -639,7 +647,12 @@ export const payoutController = {
 // Deleting a Task module task (Team Lead / Department Head / Operations Head; the database decides)
 export const workTasksController = {
   deletePreview: (async ctx => ok(await svc(ctx).workTasks.deletePreview(ctx.params.id))) as Handler,
-  remove: (async ctx => ok(await svc(ctx).workTasks.remove(ctx.params.id))) as Handler
+  remove: (async ctx => ok(await svc(ctx).workTasks.remove(ctx.params.id))) as Handler,
+  // Team Tasks management (20270416000100)
+  management: (async ctx => ok(await svc(ctx).workTasks.management(ctx.params.id))) as Handler,
+  addNote: (async ctx => ok(await svc(ctx).workTasks.addNote(ctx.params.id, ctx.req.body), 201)) as Handler,
+  reopen: (async ctx => ok(await svc(ctx).workTasks.reopen(ctx.params.id, ctx.req.body))) as Handler,
+  setDueDate: (async ctx => ok(await svc(ctx).workTasks.setDueDate(ctx.params.id, ctx.req.body))) as Handler
 };
 
 // Task daily reports (Team Member -> Team Lead) and performance approval (Team Member -> Team Lead -> Department Head)
@@ -1140,6 +1153,9 @@ export const businessAssociateController = {
   cancelResearch: (async ctx => ok(await svc(ctx).ba.cancelResearch(ctx.params.id))) as Handler,
   researchPitch: (async ctx => ok(await svc(ctx).ba.researchPitch(ctx.params.id))) as Handler,
   saveResearchPitch: (async ctx => ok(await svc(ctx).ba.saveResearchPitch(ctx.params.id, ctx.req.body))) as Handler,
+  videoPrompts: (async ctx => ok(await svc(ctx).ba.videoPrompts(ctx.params.id))) as Handler,
+  saveVideoPrompt: (async ctx => ok(await svc(ctx).ba.saveVideoPrompt(ctx.params.id, ctx.req.body))) as Handler,
+  deleteVideoPrompt: (async ctx => ok(await svc(ctx).ba.deleteVideoPrompt(ctx.params.id))) as Handler,
   researchPdf: (async ctx => ok(await svc(ctx).ba.researchPdf(ctx.params.id, ctx.req.body))) as Handler,
   researchGoogle: (async ctx => ok(await svc(ctx).ba.researchGoogle(ctx.params.id))) as Handler,
   reviewScope: (async ctx => ok(await svc(ctx).ba.reviewScope(ctx.params.id))) as Handler,
@@ -1153,10 +1169,23 @@ export const businessAssociateController = {
 
 /** The demo pipeline (20270316000100): booking a Business Associate's demo from a lead, BA products and capacity, demo settings. */
 export const demoPipelineController = {
+  // 20270419000100: allocation history, My Availability, the BA's demo board, duplicates
+  allocation: (async ctx => ok(await svc(ctx).demoPipeline.allocation(ctx.params.id))) as Handler,
+  leadDemo: (async ctx => ok(await svc(ctx).demoPipeline.leadDemo(ctx.params.id))) as Handler,
+  availability: (async ctx => ok(await svc(ctx).demoPipeline.availability(ctx.req.query))) as Handler,
+  saveWeeklyHours: (async ctx => ok(await svc(ctx).demoPipeline.saveWeeklyHours(ctx.req.body))) as Handler,
+  addBlock: (async ctx => ok(await svc(ctx).demoPipeline.addBlock(ctx.req.body), 201)) as Handler,
+  updateBlock: (async ctx => ok(await svc(ctx).demoPipeline.updateBlock(ctx.params.id, ctx.req.body))) as Handler,
+  deleteBlock: (async ctx => ok(await svc(ctx).demoPipeline.deleteBlock(ctx.params.id))) as Handler,
+  board: (async ctx => ok(await svc(ctx).demoPipeline.board(ctx.req.query))) as Handler,
+  contactCrocodial: (async ctx => ok(await svc(ctx).demoPipeline.contactCrocodial(ctx.params.id))) as Handler,
+  assignedCalls: (async ctx => ok(await svc(ctx).demoPipeline.assignedCalls(ctx.req.query))) as Handler,
+  duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
   context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
+  schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,
   config: (async ctx => ok(await svc(ctx).demoPipeline.config())) as Handler,
   saveProduct: (async ctx => ok(await svc(ctx).demoPipeline.saveProduct(ctx.params.code, ctx.req.body))) as Handler,
   saveSettings: (async ctx => ok(await svc(ctx).demoPipeline.saveSettings(ctx.req.body))) as Handler,

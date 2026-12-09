@@ -35,6 +35,7 @@ const calls = [];
 const row = (id, name, group, headline, rank, size, extra = {}) => ({ profileId: id, name, department: 'Wabastore', departmentId: 'd', language: 'hi', country: 'IN', peerGroup: group,
   booked: 3, due: 3, held: 2, completed: headline ?? 0, clientNoShows: 1, baNoShows: 0, showRate: 66.7, sales: 1, demoToSale: 50, calls: 240, runningLong: null, handBacks: null,
   headline, evaluated: headline !== null, peerRank: rank, peerSize: size, ...extra });
+let firstWeek = null;
 async function api(route) {
   const u = new URL(route.request().url());
   const p = u.pathname.replace('/api/v1', '');
@@ -43,7 +44,9 @@ async function api(route) {
   if (p === '/demo-pipeline/performance') {
     const role = u.searchParams.get('role');
     const week = u.searchParams.get('week');
-    return ok({ role, weekStart: week, weekEnd: week, status: week < '2026-11-30' ? 'FINAL' : 'PRELIMINARY', headlineMetric: 'DEMOS_COMPLETED', saleWindowDays: 30, total: 3,
+    // a week before the one the page opened on is past, so final (a fixed date here went stale as the calendar moved on)
+    firstWeek ??= week;
+    return ok({ role, weekStart: week, weekEnd: week, status: firstWeek && week < firstWeek ? 'FINAL' : 'PRELIMINARY', headlineMetric: 'DEMOS_COMPLETED', saleWindowDays: 30, total: 3,
       rows: role === 'BA' ? [row('b1', 'Bina BA', 'HI · IN', 4, 1, 1, { runningLong: 2, handBacks: 1, booked: null, calls: null })]
                           : [row('t1', 'Tara Hindi', 'HI · IN', 2, 1, 2), row('t3', 'Tej Hindi', 'HI · IN', 1, 2, 2), row('t2', 'Tamil New', 'TA · IN', null, null, 0)] });
   }

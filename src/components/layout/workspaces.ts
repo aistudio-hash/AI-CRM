@@ -1,6 +1,6 @@
 import type React from 'react';
 import {
-  Bell, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
+  Bell, CalendarCheck, CalendarClock, CalendarDays, CheckSquare, ClipboardList, FileSignature, FileText, Home, Languages, LifeBuoy, ListChecks, MapPinned,
   MessageCircle, PackageCheck, PhoneCall, Plus, Receipt, Settings, Target, Users, PhoneOutgoing, Headphones, FileUp, ClipboardCheck, UsersRound, TrendingUp, SlidersHorizontal, Headset, Wallet, ArrowRightLeft, BadgeIndianRupee, Landmark, FolderOpen, Building2, Sparkles, Workflow, ShieldCheck, Megaphone, Microscope
 } from 'lucide-react';
 
@@ -19,6 +19,8 @@ export type WorkspaceId =
   | 'raise-issue' | 'settings' | 'add-lead'
   // Business Associate: the client research list (its old address, /research, is kept)
   | 'research'
+  // Business Associate: when demos can be booked with them (migration 20270419000100)
+  | 'availability'
   // Telecaller (pull request 1.2)
   | 'calling-lists' | 'my-leads' | 'my-performance'
   // managers (pull requests 1.3, 1.4)
@@ -35,7 +37,8 @@ export interface WorkspaceDef { label: string; segment: string; icon: React.Elem
 export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   home: { label: 'Home', segment: '', icon: Home },
   pipeline: { label: 'Sales pipeline', segment: 'pipeline', icon: Target },
-  demos: { label: 'Demos', segment: 'demos', icon: CalendarClock },
+  // Appointo V1 (docs/superpowers/specs/2026-12-08-appointo-design.md): the demo-booking workspace; its address stays /demos
+  demos: { label: 'Appointo', segment: 'demos', icon: CalendarClock },
   crocodial: { label: 'Crocodial', segment: 'crocodial', icon: PhoneCall },
   'field-visits': { label: 'Field visits', segment: 'field-visits', icon: MapPinned },
   'my-tasks': { label: 'My tasks', segment: 'my-tasks', icon: CheckSquare },
@@ -55,6 +58,7 @@ export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   settings: { label: 'Settings', segment: 'settings', icon: Settings },
   'add-lead': { label: 'Add lead', segment: 'add-lead', icon: Plus },
   research: { label: 'Business research', segment: 'research', icon: Microscope },
+  availability: { label: 'My availability', segment: 'availability', icon: CalendarCheck },
   // the contact sheets a Department Head gives a Telecaller to call (was "Tasks" on the Telecaller's menu)
   'calling-lists': { label: 'Calling lists', segment: 'calling-lists', icon: PhoneOutgoing },
   'my-leads': { label: 'My leads', segment: 'my-leads', icon: Target },

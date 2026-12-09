@@ -6926,7 +6926,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(JSON.stringify(after) === JSON.stringify(before), 'business associate API: a quotation creates no invoice and no payment', { before, after });
 
   // ---- demos
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   const demo = { title: 'Product demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.example.com/abc', internalNotes: 'Show the QR menu' };
   r = await api('ba1', 'POST', '/ba/demos', { contactId, ...demo, endsAt: at(2, 9) });
   check(r.status === 422, 'business associate API: an end before the start is refused', r);
@@ -7699,8 +7700,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const tcId = await who('tca');
   const baId = await who('ba1');
   const day = (offset: number) => new Date(Date.now() + 5.5 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
+  let fvPhone = 0; // each lead its own number: an open lead's number cannot be added again in the department (20270419000100)
   const mkLead = async (token: string, name: string) => {
-    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: '9811234599', leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
+    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: `97000100${String(fvPhone++).padStart(2, '0')}`, leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
     return res;
   };
 
@@ -15136,6 +15138,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.id === won[0].json.data.id && r.json.data.repeated, 'demo pipeline API: a double tap books once', r);
   r = await api(winner, 'GET', '/demo-pipeline/mine?page=1&pageSize=10');
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === won[0].json.data.id, 'demo pipeline API: the telecaller\'s bookings', r);
+  // Appointo V1 (20270423000100): nobody speaks Tamil, so the booker must confirm that they interpret; then they are the interpreter
+  const loser = won[0] === b1 ? 'dpTc2' : 'dpTc1';
+  const loserLead = won[0] === b1 ? l2 : l1;
+  r = await api(loser, 'GET', `/demo-pipeline/leads/${loserLead}/slots?serviceCode=${svc}&language=ta&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'demo pipeline API: free times for a language nobody speaks', r);
+  const taSlot = r.json.data.slots[r.json.data.slots.length - 1];
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0003' });
+  check(r.status === 422 && /interpret/.test(r.json.error.message), 'demo pipeline API (Appointo): without the interpreter confirmation the booking is refused', r);
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0004', interpreterConfirmed: true });
+  check(r.status === 201 && r.json.data.interpreter !== null, 'demo pipeline API (Appointo): with it the booker is the interpreter', r);
   const m = (await db.query(`select count(*)::int n from public.meetings where source_type = 'ba_demo' and source_id = $1 and host_id = $2`, [won[0].json.data.id, baHi])).rows[0].n;
   check(m === 1, 'demo pipeline API: the demo is on the BA\'s calendar');
   r = await api('dpTc1', 'PATCH', `/demo-pipeline/leads/${l1}/locale`, { language: 'hi', country: 'GB', timezone: 'Europe/London' });
@@ -15478,7 +15490,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
   const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
   tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
-  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
+  let syncPhone = 0; // each lead its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: `97000200${String(syncPhone++).padStart(2, '0')}`, leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
 
   // ---- the link
   r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
@@ -15527,7 +15540,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_REQUIRED', 'sync API: Demo Management shows it with Demo Required', r);
   r = await api('sba', 'GET', '/ba/metrics');
   check(r.status === 200 && r.json.data.totalAssignedLeads === 1 && r.json.data.hotLeads === 1 && r.json.data.pendingDemos === 1 && r.json.data.upcomingDemos === 0, 'sync API: BA cards count it as a pending demo', r);
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   r = await api('sba', 'POST', '/ba/demos', { contactId: syncContact, title: 'Sync demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.google.com/abc-defg-hij' });
   check(r.status === 201, 'sync API: the Business Associate schedules the demo', r);
   const syncDemo = r.json.data.id as string;
@@ -16291,7 +16305,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
     values ($1::uuid, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1::text || '/' || gen_random_uuid()::text || '/card.jpg') returning id`, [owner])).rows[0].id as string;
   const mine = await photo(baId);
-  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
+  let qlaPhone = 0; // each request its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: `97000300${String(qlaPhone++).padStart(2, '0')}`,
     photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
   r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ photoId: undefined }));
   check(r.status === 422, 'quick lead API: the photo is required', r);
@@ -16309,6 +16324,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const leadId = r.json.data.id as string;
   r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
   check(r.status === 201 && r.json.data.id === leadId && r.json.data.existing === true, 'quick lead API: the same request again returns the same lead', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', { ...first, clientRequestId: crypto.randomUUID() });
+  check(r.status === 409 && /already a lead/.test(r.json.error.message), 'quick lead API: a new request with the number of an open lead is refused (duplicate)', r);
   const row = (await db.query(`select c.lead_source, c.created_by, r.status from public.customers c join public.field_visit_lead_routes r on r.lead_id = c.id where c.id = $1`, [leadId])).rows[0];
   check(row?.lead_source === 'Field visit' && row.created_by === baId && row.status === 'PENDING', 'quick lead API: a field lead by the caller, waiting for assignment', row);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=PENDING');
@@ -16316,6 +16333,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(item && item.hasPhoto === true && item.location === 'UNAVAILABLE' && item.status === 'PENDING', 'quick lead API: it is in Leads I added', r);
   r = await api('tca', 'GET', '/field-visits/my-added-leads');
   check(r.status === 200 && !(r.json.data.items as any[]).some(x => x.leadId === leadId), "quick lead API: not in somebody else's list", r);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=DEMO');
+  check(r.status === 200 && (r.json.data.items as any[]).every(x => x.demo), 'quick lead API (Appointo): My appointments lists only the leads with a demo', r);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=NOPE');
   check(r.status === 422, 'quick lead API: the status filter is checked', r);
   r = await api('ba1', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
@@ -18029,6 +18048,283 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'AI Studio knowledge search API: not opened through the record panel', r);
   await db.query(`delete from public.ai_studio_learnings where title like 'API KBS%'`);
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
+}
+
+// --- Team Tasks: what the person who delegated a task can do with it (migration 20270416000100) ---
+{
+  const { rows: [aiTeam] } = await db.query(`select t.id, t.department_id from public.teams t where t.department_id = (select id from public.departments where slug = 'ai-studio') order by t.created_at limit 1`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const lead = await mkUser('ttLead', 'api.tt.lead@example.com', 'API TT Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const other = await mkUser('ttOther', 'api.tt.other@example.com', 'API TT Other Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const mem = await mkUser('ttMem', 'api.tt.mem@example.com', 'API TT Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: aiTeam.id });
+  await db.query(`update public.profiles set manager_id = $1 where id = $2`, [lead, mem]);
+  const { rows: [wt] } = await db.query(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, status, progress, due_date)
+    values ($1, $2, 'API TT work task', $3, $4, 'IN_PROGRESS', 40, current_date + 2) returning id`, [aiTeam.department_id, aiTeam.id, lead, mem]);
+  try {
+    let r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === true && r.json.data.canComment === true && r.json.data.canReopen === false && Array.isArray(r.json.data.activity) && Array.isArray(r.json.data.reports),
+      'team tasks: the Team Lead who gave a task is told what they may do with it', r);
+    r = await api('ttMem', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false && r.json.data.canComment === false, 'team tasks: the employee reads it and may not direct their own task', r);
+    r = await api('sa', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false, 'team tasks: the Super Admin reads it, read only', r);
+    r = await api('ttOther', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 404 || r.json.data?.canDirect === false, 'team tasks: another Team Lead cannot direct it', r);
+    r = await api(null, 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 401, 'team tasks: not signed in', r);
+    r = await api('ttLead', 'GET', '/work-tasks/not-a-uuid/management');
+    check(r.status === 400 || r.status === 422, 'team tasks: a malformed id is refused before the database', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === false, 'team tasks: feedback is saved', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === true, 'team tasks: the same message sent twice is one entry', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'SHOUT', body: 'Good start, keep it up' });
+    check(r.status === 400 || r.status === 422, 'team tasks: an unknown kind is refused by the service', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Fine text', authorId: sa.id });
+    check(r.status === 400 || r.status === 422, 'team tasks: the browser cannot name who wrote it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'ab' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a too short message is refused', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'I comment on my own task' });
+    check(r.status === 403, 'team tasks: the employee cannot write as a manager (403)', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot comment', r);
+    r = await api('sa', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Super admin is read only' });
+    check(r.status === 403, 'team tasks: the Super Admin cannot comment (read only)', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'It is not finished' });
+    check(r.status === 409, 'team tasks: an unfinished task cannot be reopened (409)', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01' });
+    check(r.status === 403, 'team tasks: the employee cannot move their own due date (403)', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2000-01-01' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a past due date is refused', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01', reason: 'The client moved the meeting' });
+    check(r.status === 200 && r.json.data.dueDate === '2099-01-01', 'team tasks: the Team Lead moves the due date', r);
+
+    await db.query(`update public.work_tasks set status = 'COMPLETED', progress = 100, completed_at = now() where id = $1`, [wt.id]);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing', progress: 100 });
+    check(r.status === 400 || r.status === 422, 'team tasks: a reopened task cannot be at 100%', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot reopen it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing' });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.progress === 99, 'team tasks: the Team Lead reopens a completed task', r);
+    r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.activity.map((a: any) => a.kind).join() === 'FEEDBACK,DUE_DATE_CHANGED,REOPENED', 'team tasks: the activity keeps every step, oldest first', r.json.data.activity);
+    const { rows: [after] } = await db.query(`select (select count(*) from public.notifications where recipient_id = $1 and entity_id = $2 and type in ('TASK_FEEDBACK', 'TASK_DEADLINE_CHANGED', 'TASK_REOPENED'))::int as told,
+      (select status from public.work_tasks where id = $2) as status`, [mem, wt.id]);
+    check(after.told === 3 && after.status === 'IN_PROGRESS', 'team tasks: the employee is told of each action', after);
+  } finally {
+    await db.query(`delete from public.work_tasks where id = $1`, [wt.id]);
+    void other;
+  }
+}
+
+// ---- Demo allocation and Business Associate availability (20270419000100): a Telecaller books, the allocation history says why that
+// Business Associate was chosen; the BA's own calendar (weekly hours, blocks) refuses to hide a booked demo; the BA's demo board and the
+// calls to their assigned clients; duplicate leads by phone. Each refused for the wrong person.
+{
+  console.log('--- demo allocation and availability');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc = await mk('dalTc', 'api.dal.tc@example.com', 'API DAL Telecaller', 'TELECALLER');
+  const ba = await mk('dalBa', 'api.dal.ba@example.com', 'API DAL BA', 'BUSINESS_ASSOCIATE');
+  await mk('dalBa2', 'api.dal.ba2@example.com', 'API DAL BA Two', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 2 limit 1`)).rows[0].code as string;
+  await db.query(`delete from public.ba_product_skills where service_code = $1`, [svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 9, interval '1 day') d
+                                where extract(dow from d) between 1 and 5 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0].d as string;
+  const lead = (await db.query(
+    `insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API DAL Client', 'API DAL Client', '+919822200001', $1, $2, $3, 'LEAD', 'NEW') returning id`,
+    [wab.id, sales.id, tc])).rows[0].id as string;
+  r = await api('dh', 'PATCH', `/demo-pipeline/business-associates/${ba}`, { skills: [svc] });
+  check(r.status === 200, 'demo allocation API: the Department Head gives the BA the product', r);
+
+  // My availability
+  r = await api('dalBa', 'GET', `/demo-pipeline/availability?from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.editable === true && r.json.data.baId === ba, 'availability API: a BA reads their own calendar', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/availability?from=${day}&to=${day}`);
+  check(r.status === 403, 'availability API: a Telecaller has no availability calendar', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/availability?from=${day}&to=2099-01-01`);
+  check(r.status === 422, 'availability API: at most 62 days at a time', r);
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: [{ weekday: 1, start: '18:00', end: '10:00' }] });
+  check(r.status === 422, 'availability API: a period that ends before it starts is refused', r);
+  const hours = [1, 2, 3, 4, 5].map(weekday => ({ weekday, start: '10:00', end: '18:00' }));
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours });
+  check(r.status === 200 && r.json.data.weekly.length === 5 && r.json.data.defaultHours === false, 'availability API: the BA saves weekly hours (Monday to Friday)', r);
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: false, kind: 'BLOCKED', startsAt: `${day}T10:00:00+05:30`, endsAt: `${day}T11:00:00+05:30`, note: 'Training' });
+  check(r.status === 201 && r.json.data.kind === 'BLOCKED', 'availability API: the BA blocks an hour', r);
+  const blockId = r.json.data.id as string;
+  r = await api('dalBa2', 'DELETE', `/demo-pipeline/availability/blocks/${blockId}`);
+  check(r.status === 404 || r.status === 403, 'availability API: another BA cannot remove it', r);
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: true, kind: 'AVAILABLE', weekday: 6, startTime: '10:00', endTime: '12:00' });
+  check(r.status === 422, 'availability API: extra hours are for a date, not every week', r);
+
+  // booking: the blocked hour is not offered; the allocation is recorded with its reason
+  r = await api('dalTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'demo allocation API: free times are offered', r);
+  const blockedFrom = Date.parse(`${day}T10:00:00+05:30`), blockedTo = Date.parse(`${day}T11:00:00+05:30`);
+  check(!r.json.data.slots.some((x: any) => Date.parse(x.start) < blockedTo && Date.parse(x.end) > blockedFrom), 'demo allocation API: the blocked hour is not offered', r.json.data.slots);
+  const slot = r.json.data.slots[0];
+  r = await api('dalTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-dal-key-0001' });
+  check(r.status === 201 && r.json.data.businessAssociate.id === ba, 'demo allocation API: the Telecaller books; the BA with the product is matched', r);
+  const demoId = r.json.data.id as string;
+  r = await api('dalTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: r.json.data.startsAt, idempotencyKey: 'api-dal-key-0002' });
+  check(r.status === 409, 'demo allocation API: a second upcoming demo for the same lead is refused', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 200 && r.json.data.recorded && r.json.data.bookedFrom === 'TELECALLER' && /was chosen/.test(r.json.data.reason) && !r.json.data.candidates,
+    'demo allocation API: the Telecaller sees why that BA was chosen (not the other candidates)', r);
+  r = await api('dh', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 200 && Array.isArray(r.json.data.candidates) && r.json.data.candidates.some((c: any) => c.chosen && c.baId === ba), 'demo allocation API: the Department Head sees every candidate', r);
+  r = await api('dalBa2', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 404 || r.status === 403, 'demo allocation API: another BA cannot read it', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/leads/${lead}/demo`);
+  check(r.status === 200 && r.json.data.demo?.id === demoId && r.json.data.businessAssociate?.id === ba, 'demo allocation API: the lead\'s demo status for the Telecaller', r);
+
+  // the booked demo cannot be hidden by the BA's own calendar
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: false, kind: 'BLOCKED', startsAt: slot.start, endsAt: slot.end });
+  check(r.status === 409, 'availability API: time holding a booked demo cannot be blocked', r);
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: hours.filter(h => h.weekday !== new Date(`${day}T12:00:00Z`).getUTCDay()) });
+  check(r.status === 409, 'availability API: working hours that leave a booked demo outside are refused', r);
+  r = await api('dalBa', 'DELETE', `/demo-pipeline/availability/blocks/${blockId}`);
+  check(r.status === 200 && r.json.data.removed, 'availability API: the BA removes their own block', r);
+
+  // the BA's demo board, assigned-client calls and a lead's Crocodial history
+  r = await api('dalBa', 'GET', '/demo-pipeline/board?filter=TELECALLER');
+  const item = r.json?.data?.items?.find((x: any) => x.id === demoId);
+  check(r.status === 200 && item && item.origin.kind === 'TELECALLER' && item.allocationReason && r.json.data.cards.telecaller >= 1, 'board API: the BA sees the demo, its source and why it is theirs', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/board');
+  check(r.status === 403, 'board API: a Telecaller has no BA demo board', r);
+  r = await api('dalBa', 'GET', '/demo-pipeline/board?filter=NOPE');
+  check(r.status === 422, 'board API: an unknown filter is refused', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/contacts/${item.contactId}/crocodial`);
+  check(r.status === 200 && r.json.data.linked === false, 'board API: a lead with no Crocodial link says so (nothing invented)', r);
+  r = await api('dalBa2', 'GET', `/demo-pipeline/contacts/${item.contactId}/crocodial`);
+  check(r.status === 404 || r.status === 403, 'board API: another BA cannot read that client\'s calls', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/assigned-calls?from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.totals.total === 0 && r.json.data.demos.scheduled >= 1, 'assigned calls API: totals for the BA\'s clients', r);
+
+  // duplicates by phone
+  r = await api('dalTc', 'GET', `/demo-pipeline/lead-duplicates?phone=${encodeURIComponent('+91 98222 00001')}`);
+  check(r.status === 200 && r.json.data.duplicate && r.json.data.leadId === lead, 'duplicate API: the same number (other spelling) is found', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/lead-duplicates?phone=%2B919822299999');
+  check(r.status === 200 && r.json.data.duplicate === false, 'duplicate API: a new number is not a duplicate', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/lead-duplicates?phone=12');
+  check(r.status === 422, 'duplicate API: too short a number is refused', r);
+}
+
+// --- Delete CRM Profile: only the Super Admin and authorised HR, through the API too (migration 20270418000100) ---
+{
+  const { rows: [hrTeam] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);
+  const { rows: [wabSales] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'wabastore' and t.name = 'Sales'`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const cdHr = await mkUser('cdHr', 'api.cd.hr@example.com', 'API CD Authorised HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: hrTeam.id });
+  await db.query(`insert into public.hr_intern_managers (profile_id) values ($1) on conflict do nothing`, [cdHr]);
+  const v1 = await mkUser('cdV1', 'api.cd.v1@example.com', 'API CD Victim One', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+  const v2 = await mkUser('cdV2', 'api.cd.v2@example.com', 'API CD Victim Two', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+
+  let r = await api('cdHr', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true && r.json.data.scope === 'ALL', 'delete CRM: the authorised HR member may delete', r);
+  r = await api('sa', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true, 'delete CRM: the Super Admin may delete', r);
+  for (const who of ['dh', 'th', 'a', 'reqoh', 'hrmember']) {
+    r = await api(who, 'GET', '/crm-profiles/delete-access');
+    check(r.status === 403 || (r.status === 200 && r.json.data.allowed === false), `delete CRM: ${who} is told they may not delete`, r);
+    r = await api(who, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Direct API attempt' });
+    check(r.status === 403, `delete CRM: a direct API call by ${who} is refused (403)`, r);
+    r = await api(who, 'GET', '/crm-profiles/deleted');
+    check(r.status === 403, `delete CRM: ${who} cannot list deleted profiles (403)`, r);
+  }
+  r = await api(null, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Visitor attempt' });
+  check(r.status === 401, 'delete CRM: a visitor cannot', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${sa.id}/delete`, { reason: 'Protect the MD' });
+  check(r.status === 403, 'delete CRM: HR cannot delete the Managing Director', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, {});
+  check(r.status === 422, 'delete CRM: the reason is mandatory', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work', extra: 1 });
+  check(r.status === 422, 'delete CRM: unknown fields are refused', r);
+  r = await api('cdHr', 'POST', '/crm-profiles/not-a-uuid/delete', { reason: 'Resigned from work' });
+  check(r.status === 422 || r.status === 400, 'delete CRM: a malformed id is refused', r);
+  const { rows: [still] } = await db.query(`select status from public.profiles where id = $1`, [v1]);
+  check(still.status === 'ACTIVE', 'delete CRM: every refusal left the account active', still);
+
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status !== 403, 'delete CRM: the employee works normally before the deletion', r);
+  r = await api('cdHr', 'GET', `/crm-profiles/${v1}/delete-preview`);
+  check(r.status === 200 && r.json.data.name === 'API CD Victim One' && r.json.data.status === 'ACTIVE' && typeof r.json.data.employeeId === 'string', 'delete CRM: the popup data', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED' && r.json.data.deletedAt, 'delete CRM: the authorised HR member deletes the profile', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 409, 'delete CRM: a second request is a conflict, nothing more happens', r);
+  // the same, unexpired token no longer opens anything
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status === 403 && r.json.error.code === 'ACCOUNT_INACTIVE', 'delete CRM: the deleted employee\'s existing session is refused', r);
+  r = await api('cdV1', 'GET', '/me');
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: only their own status can still be read (to show the signed-out message)', r);
+
+  r = await api('sa', 'POST', `/crm-profiles/${v2}/delete`, { reason: 'Contract ended' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: the Super Admin deletes a profile', r);
+  r = await api('sa', 'GET', '/crm-profiles/deleted?q=API%20CD%20Victim');
+  check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows.some((x: any) => x.id === v1 && x.deletedBy === 'API CD Authorised HR' && x.reason === 'Resigned from work'),
+    'delete CRM: Deleted CRM Profiles shows who deleted, and why', r);
+  r = await api('cdHr', 'GET', '/crm-profiles/deleted?pageSize=500');
+  check(r.status === 422, 'delete CRM: the page size is limited', r);
+}
+
+// ---------------------------------------------------------------------------- Appointo: Crocodial "Scheduled" -> automatic booking (20270423000200)
+{
+  console.log('--- Appointo: Crocodial Scheduled statuses and the Telecaller\'s requests to complete');
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APISCHED'`);
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API Scheduled', 'CROCODIAL_TOKEN_APISCHED', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const idOf = (who: string) => JSON.parse(Buffer.from((tokens.get(who) as string).split('.')[1], 'base64url').toString()).sub as string;
+  try {
+    let r = await api('sa', 'GET', `/crocodial/connections/${conn}/demo-ready`);
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '[]', 'scheduled API: no Scheduled status to begin with', r);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'] });
+      check(r.status === 403, `scheduled API: ${who} may not choose the Scheduled statuses`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'], mode: 'ON' });
+    check(r.status === 422, 'scheduled API: unknown fields are refused', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'] });
+    check(r.status === 200, 'scheduled API: (Demo Ready in Preview)', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['Demo Ready'] });
+    check(r.status === 422 && /both Demo Ready and Scheduled/.test(r.json.error.message), 'scheduled API: a status cannot mean both', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: [' Scheduled ', 'Appointment Fixed'] });
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '["appointment fixed","scheduled"]' && r.json.data.mode === 'PREVIEW',
+      'scheduled API: the Super Admin chooses the Scheduled statuses (the mode is unchanged)', r);
+    check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_SCHEDULED_STATUSES_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'scheduled API: the change is audited');
+
+    // the Telecaller's open requests: their own leads only
+    const tc = idOf('tca');
+    const lead = (await db.query(`select id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' order by created_at limit 1`, [tc])).rows[0]?.id as string | undefined;
+    check(!!lead, 'scheduled API: (a lead of Telecaller A)');
+    await db.query(`insert into public.crocodial_status_transitions (connection_id, external_lead_id, from_status, to_status, mode, kind, outcome, customer_id, details, detail)
+                    values ($1, 990001, 'interested', 'scheduled', 'ON', 'SCHEDULED', 'PENDING_DETAILS', $2, '{"missing": ["TIME"]}'::jsonb, 'Pending scheduling details: the appointment date and time.')`, [conn, lead]);
+    r = await api('tca', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && (r.json.data as any[]).some(x => x.leadId === lead && x.outcome === 'PENDING_DETAILS' && JSON.stringify(x.missing) === '["TIME"]'),
+      'scheduled API: the Telecaller sees their lead waiting for its scheduling details', r);
+    r = await api('tcb', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && !(r.json.data as any[]).some(x => x.leadId === lead), 'scheduled API: another Telecaller does not', r);
+    r = await api(null, 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 401, 'scheduled API: signed out, refused', r);
+  } finally {
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

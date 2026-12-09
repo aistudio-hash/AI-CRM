@@ -77,8 +77,8 @@ const login = async (email, viewport, ready) => {
 const navItem = (p, label) => p.locator('nav button').filter({ has: p.locator('span', { hasText: new RegExp(`^${label}$`) }) }).first();
 // the Sales dashboard's menu since pull request 1.1 (src/components/business-associate/baNav.ts): an old page name -> [menu entry, tab]
 const SALES_MENU = {
-  'Dashboard': ['Home'], 'Lead Pipeline': ['Demos', 'Board'], 'Assigned Leads': ['Demos', 'All handovers'], 'Demo Management': ['Demos', 'To schedule'],
-  'Demo Schedule': ['Demos', 'Scheduled'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
+  'Dashboard': ['Home'], 'Lead Pipeline': ['Appointo', 'Board'], 'Assigned Leads': ['Appointo', 'All handovers'], 'Demo Management': ['Appointo', 'To schedule'],
+  'Demo Schedule': ['Appointo', 'Upcoming'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
   'Tasks & Follow-ups': ['Customer follow-ups'], 'Delivery Queue': ['Service delivery'], 'Notification Center': ['Notifications'], 'My Languages': ['Demo languages']
 };
 const openMenu = async p => { if ((p.viewportSize()?.width ?? 1440) < 1024) { await p.getByRole('button', { name: 'Toggle menu' }).click(); await new Promise(r => setTimeout(r, 350)); } };
@@ -93,8 +93,8 @@ const menu = async (p, label) => {
   if (!map || !map[label]) return openPage(p, label);
   await openMenu(p);
   let [entry, tab] = map[label];
-  // a Sales Executive has no Project scope entry: theirs is a tab of Demos
-  if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Demos', 'Project scope'];
+  // a Sales Executive has no Project scope entry: theirs is a tab of Appointo
+  if (entry === 'Project scope' && !(await navItem(p, 'Project scope').count())) [entry, tab] = ['Appointo', 'Project scope'];
   await navItem(p, entry).click();
   await openTab(p, entry, tab);
 };
@@ -233,7 +233,7 @@ await t1.close();
 const b1 = await login('ba.one@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(b1.url()), 'routing: a Business Associate lands on the Business Associate dashboard', b1.url());
 const nav = await menuTexts(b1);
-await expect(nav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Sales pipeline|Demos|Crocodial|My tasks|Quotations|Project scope|Customers|Customer follow-ups|Field visits|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Demo languages|Chat|Notifications|Raise an issue|Settings',
+await expect(nav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Sales pipeline|Appointo|Crocodial|My tasks|Quotations|Project scope|Customers|Customer follow-ups|Field visits|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Demo languages|Chat|Notifications|Raise an issue|Settings',
   'sidebar: the Business Associate menu (pull request 1.1): workspaces, each once', nav);
 const baDesign = await styleOf(b1);
 await expect(sameDesign(baDesign, refDesign, ['page', 'sidebar', 'active', 'inactive', 'header', 'title', 'card']), 'design: the page background, sidebar, active menu item, header, page title and cards are the Department Head dashboard\'s', { baDesign, refDesign });
@@ -583,8 +583,8 @@ await q(`insert into ba_contacts (lead_id, department_id, team_id, telecaller_id
 const sm = await login('rahul@amuwa.com', { width: 1440, height: 900 }, 'text=Quick actions');
 await expect(/\/business-associate\/dashboard\//.test(sm.url()), 'Sales member: lands on the unified Sales dashboard (the Business Associate dashboard)', sm.url());
 const smNav = await menuTexts(sm);
-await expect(smNav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Field visits|Sales pipeline|Demos|Crocodial|My tasks|Customers|Customer follow-ups|Quotations|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Chat|Notifications|Raise an issue|Settings',
-  'Sales member who holds a hand-over: the field-focused menu, with Demos (pull request 1.1)', smNav);
+await expect(smNav.join('|') === 'Attendance|Meetings|Notice Board|Wallet|Home|Field visits|Sales pipeline|Appointo|Crocodial|My tasks|Customers|Customer follow-ups|Quotations|Calendar|Subscriptions|Invoices|Service delivery|Daily reports|Chat|Notifications|Raise an issue|Settings',
+  'Sales member who holds a hand-over: the field-focused menu, with Appointo (pull request 1.1; Appointo V1 renamed Demos)', smNav);
 await expect(smNav.filter(t => t === 'Home').length === 1 && !smNav.includes('My Leads') && !smNav.includes('Demo languages'), 'Sales member: one Home, no second Leads entry, no Demo languages');
 await menu(sm, 'Lead Pipeline');
 await sm.locator('tbody tr:visible, main ul li:visible', { hasText: 'Sunita Rao' }).first().waitFor({ timeout: 15000 }).catch(() => fail('Sales member: the contact handed to them is not in Assigned Leads'));

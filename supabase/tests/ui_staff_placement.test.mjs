@@ -45,6 +45,12 @@ const apiScript = () => {
       window.__bodies.push({ id: m[1], body });
       return json({ id: m[1], role: body.role, departmentId: 'c0000000-0000-4000-8000-000000000001', teamId: body.teamId ?? null, managerId: body.teamLeadId ?? null, salesSubRole: body.salesSubRole ?? null, defaultDashboard: null, membersMoved: 0, pendingReportsMoved: 0 });
     }
+    // Meta Verifier / Technical Consultant: recorded in the same list, in call order
+    const f = p.match(/^\/users\/([^/]+)\/(meta-verifier|technical-consultant)$/);
+    if (f && method === 'POST') {
+      window.__bodies.push({ id: f[1], flag: f[2], body: JSON.parse(init.body) });
+      return json({ id: f[1] });
+    }
     return json({ code: 'NOT_FOUND', message: 'Not found' }, 404);
   };
 };
@@ -96,6 +102,41 @@ try {
     await page.waitForFunction(() => window.__bodies.length === 1);
     const sent = await page.evaluate(() => window.__bodies[0].body);
     check(sent.role === 'DEPARTMENT_HEAD' && sent.departmentId === 'c0000000-0000-4000-8000-000000000001' && !sent.teamId && !sent.teamLeadId, 'a Department Head is placed in the department, with no team', sent);
+    await page.close();
+  }
+  { // a Meta Verifier made Team Lead: the dialog says they stop being one, and which dashboard they open
+    const page = await open('verifier');
+    const roles = await page.locator('[data-testid="placement-role"] option').allInnerTexts();
+    check(roles.some(t => /^Meta Verifier/.test(t)) && roles.some(t => /^Technical Consultant/.test(t)), 'Meta Verifier and Technical Consultant can be chosen', roles);
+    check(await page.locator('[data-testid="placement-role"]').inputValue() === 'META_VERIFIER' && await page.locator('[data-testid="placement-save"]').isDisabled(),
+      'a Meta Verifier starts as Meta Verifier, with nothing to save');
+    check(/Now: Meta Verifier/.test(await page.locator('[data-testid="change-placement-dialog"]').innerText()), '"Now" names the Meta Verifier');
+    await page.locator('[data-testid="placement-role"]').selectOption('TEAM_HEAD');
+    await page.waitForSelector('[data-testid="placement-loses-position"]');
+    check(/stops being a Meta Verifier/.test(await page.locator('[data-testid="placement-loses-position"]').innerText()), 'made Team Lead, the dialog warns they stop being a Meta Verifier');
+    check(/Support Team Lead Dashboard/.test(await page.locator('[data-testid="placement-dashboard"]').innerText()), 'and shows the dashboard they will open');
+    // back to Team Member: only the flag is removed, the placement is not sent again
+    await page.locator('[data-testid="placement-role"]').selectOption('TEAM_MEMBER');
+    check(/Support Team Member Dashboard/.test(await page.locator('[data-testid="placement-dashboard"]').innerText()), 'as a plain Team Member: the Support Team Member dashboard');
+    await page.locator('[data-testid="placement-save"]').click();
+    await page.waitForFunction(() => window.__closed === true);
+    const sent = await page.evaluate(() => window.__bodies);
+    check(sent.length === 1 && sent[0].flag === 'meta-verifier' && sent[0].body.value === false, 'only the Meta Verifier flag is removed', sent);
+    await page.close();
+  }
+  { // a Sales Team Member made Meta Verifier: only Support teams are offered; placement first, then the flag
+    const page = await open('member');
+    await page.locator('[data-testid="placement-role"]').selectOption('META_VERIFIER');
+    const teamsOffered = await page.locator('[data-testid="placement-team"] option').allInnerTexts();
+    check(!teamsOffered.some(t => /sales/i.test(t)) && teamsOffered.some(t => /support/i.test(t)), 'a Meta Verifier is placed only in a Support team', teamsOffered);
+    await page.waitForFunction(() => document.querySelector('[data-testid="placement-team"]')?.value === 'b0000000-0000-4000-8000-000000000002');
+    check(/Meta Verifier Dashboard/.test(await page.locator('[data-testid="placement-dashboard"]').innerText()), 'the dialog shows the Meta Verifier dashboard');
+    await page.waitForFunction(() => document.querySelector('[data-testid="placement-lead"]')?.value === 'a0000000-0000-4000-8000-000000000003');
+    await page.locator('[data-testid="placement-save"]').click();
+    await page.waitForFunction(() => window.__closed === true);
+    const sent = await page.evaluate(() => window.__bodies);
+    check(sent.length === 2 && sent[0].body.role === 'TEAM_MEMBER' && sent[0].body.teamId === 'b0000000-0000-4000-8000-000000000002'
+          && sent[1].flag === 'meta-verifier' && sent[1].body.value === true, 'moved to Support as a Team Member, then made Meta Verifier', sent);
     await page.close();
   }
 } finally {
