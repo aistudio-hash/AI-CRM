@@ -7,7 +7,9 @@ import { fieldVisitApi } from '../lib/api/endpoints';
  * Live location of ONE field visit in progress, from this browser tab (navigator.geolocation.watchPosition).
  *
  * - It starts only when the employee taps "Share live location" on a visit that is in progress, and the browser asks for permission.
- * - Positions are sent sparingly: when the person moved ~25 m, or every 60 s while standing still (never more than one per 15 s).
+ * - Positions are sent sparingly. The CRM tells the phone how often (setting, default every 10 minutes): one position per interval, plus the first
+ *   one when sharing starts and the last one when the employee stops. A database that does not send the setting keeps the older rule: when the
+ *   person moved ~25 m, or every 60 s while standing still (never more than one per 15 s).
  *   A position taken while the phone is offline is kept (up to 200) and sent with its own time when the connection is back.
  * - It stops when the employee taps Stop, when the visit ends, or when the permission is withdrawn. Closing the tab or locking the phone stops
  *   the browser from reporting: there is no background tracking. Managers then see the last position and how old it is.
@@ -44,11 +46,15 @@ export function distanceMeters(a: Pick<TrackedPosition, 'latitude' | 'longitude'
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-/** Whether a new position is worth a write: moved far enough, or quiet for a minute; never twice within 15 s. */
-export function shouldSend(prev: TrackedPosition | null, next: TrackedPosition): boolean {
+/**
+ * Whether a new position is worth a write. With an interval from the server (`intervalMs`): once the interval has passed since the last one sent.
+ * Without it (older database): moved far enough, or quiet for a minute. Never twice within 15 s.
+ */
+export function shouldSend(prev: TrackedPosition | null, next: TrackedPosition, intervalMs?: number): boolean {
   if (!prev) return true;
   const gap = Date.parse(next.recordedAt) - Date.parse(prev.recordedAt);
   if (gap < MIN_GAP_MS) return false;
+  if (intervalMs && intervalMs > 0) return gap >= intervalMs;
   return gap >= MAX_SILENCE_MS || distanceMeters(prev, next) >= MOVE_METERS;
 }
 
@@ -57,18 +63,23 @@ export const LIVE_MS = 2 * 60_000;
 export const STALE_MS = 10 * 60_000;
 
 /**
- * What a manager should read from a visit's tracking state at time `now`: Live (a position in the last 2 minutes and no reported problem),
- * Stale (older, up to 10 minutes, or the phone reported a problem since), Offline (nothing for 10 minutes), Ended, Waiting (sharing just
+ * What a manager should read from a visit's tracking state at time `now`: Live (a position in the last 2 minutes, or 1.5 ping intervals when
+ * that is longer, and no reported problem), Stale (older, up to 10 minutes or 3 intervals, or the phone reported a problem since), Offline (nothing
+ * for longer than that), Ended, Waiting (sharing just
  * started, no position yet) or Not shared (the employee did not start sharing).
  */
-export function freshness(s: Pick<VisitTrackingState, 'trackingStatus' | 'visitStatus' | 'lastLocation' | 'issue' | 'issueAt'>, now: number): Freshness {
+export function freshness(s: Pick<VisitTrackingState, 'trackingStatus' | 'visitStatus' | 'lastLocation' | 'issue' | 'issueAt'> & { pingIntervalSeconds?: number }, now: number): Freshness {
   if (s.trackingStatus === 'OFF') return 'NOT_SHARED';
   if (s.trackingStatus === 'STOPPED' || s.visitStatus !== 'IN_PROGRESS') return 'ENDED';
   if (!s.lastLocation) return 'WAITING';
   const age = now - Date.parse(s.lastLocation.recordedAt);
   const problemSince = s.issue && s.issueAt && Date.parse(s.issueAt) >= Date.parse(s.lastLocation.recordedAt);
-  if (age > STALE_MS) return 'OFFLINE';
-  if (age > LIVE_MS || problemSince) return 'STALE';
+  // with a ping every 10 minutes a position that is 9 minutes old is current: the limits grow with the interval (never below the old ones)
+  const every = (s.pingIntervalSeconds ?? 0) * 1000;
+  const liveMs = Math.max(LIVE_MS, every * 1.5);
+  const staleMs = Math.max(STALE_MS, every * 3);
+  if (age > staleMs) return 'OFFLINE';
+  if (age > liveMs || problemSince) return 'STALE';
   return 'LIVE';
 }
 
@@ -87,6 +98,8 @@ class VisitTracker {
   private flushing = false;
   private started = false;
   private reportedIssue: VisitTrackingIssue | null = null;
+  /** How often to send, from the server (null: the older movement rule). */
+  private pingMs: number | null = null;
 
   constructor() {
     if (typeof window !== 'undefined') {
@@ -111,6 +124,7 @@ class VisitTracker {
     this.queue = [];
     this.lastAccepted = null;
     this.started = false;
+    this.pingMs = null;
     this.reportedIssue = null;
     this.set({ visitId, phase: 'starting', error: null, queued: 0, lastFix: null, lastSentAt: null, server: null });
     this.watchId = navigator.geolocation.watchPosition(
@@ -131,6 +145,7 @@ class VisitTracker {
       try {
         const server = await fieldVisitApi.trackingStart(visitId, fix);
         this.lastAccepted = fix;
+        this.pingMs = server.pingIntervalSeconds ? server.pingIntervalSeconds * 1000 : null;
         this.set({ phase: 'live', server, lastSentAt: new Date().toISOString() });
       } catch (err) {
         this.started = false;
@@ -143,7 +158,7 @@ class VisitTracker {
       }
       return;
     }
-    if (!shouldSend(this.lastAccepted, fix)) return;
+    if (!shouldSend(this.lastAccepted, fix, this.pingMs ?? undefined)) return;
     this.lastAccepted = fix;
     this.queue.push(fix);
     if (this.queue.length > QUEUE_LIMIT) this.queue.splice(0, this.queue.length - QUEUE_LIMIT);
@@ -202,7 +217,12 @@ class VisitTracker {
   /** The employee stops sharing (or the visit ended): collection stops on this phone first, then the server is told. */
   async stop(reason: 'employee' | 'visit-ended' = 'employee') {
     const visitId = this.snap.visitId;
-    if (reason === 'employee') await this.flush();
+    if (reason === 'employee') {
+      // the last position the phone knows closes the path (it may be newer than the last one sent; the server drops it if it is too close to that)
+      const fix = this.snap.lastFix;
+      if (this.started && fix && fix !== this.lastAccepted) { this.queue.push(fix); this.lastAccepted = fix; }
+      await this.flush();
+    }
     this.stopWatching();
     this.queue = [];
     this.set({ phase: 'stopped', queued: 0 });

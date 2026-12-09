@@ -4,7 +4,7 @@ import type {
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -251,6 +251,9 @@ export class CrocodialService {
   }
   // ---- Demo Ready -> Business Associate (20270413000100); the database checks the account's managers
   demoReady(id: string): Promise<CrocodialDemoReady> { return this.repo.demoReady(parse(uuidSchema, id)); }
+  scheduleStatusesSet(id: string, body: unknown): Promise<CrocodialDemoReady> {
+    return this.repo.scheduleStatusesSet(parse(uuidSchema, id), parse(crocodialScheduleStatusesSchema, body ?? {}).statuses);
+  }
   demoReadySet(id: string, body: unknown): Promise<CrocodialDemoReady> {
     const b = parse(crocodialDemoReadySchema, body ?? {});
     return this.repo.demoReadySet(parse(uuidSchema, id), b.mode, b.statuses);

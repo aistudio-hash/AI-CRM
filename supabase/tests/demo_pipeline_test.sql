@@ -11,6 +11,9 @@
 reset role;
 \i supabase/migrations/20270316000100_demo_pipeline_booking.sql
 \i supabase/migrations/20270316000100_demo_pipeline_booking.sql
+-- Appointo V1 (20270423000100) replaced demo_book by a 9-argument version (p_interpreter_confirmed). This suite tests the definitions it
+-- loads above, so that newer overload is set aside (a call would be ambiguous); appointo_hybrid_allocation_test.sql loads it again.
+drop function if exists public.demo_book(uuid, text, text, text, timestamptz, text, jsonb, text, boolean);
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dmp', 'DMP Demos') on conflict (slug) do nothing;

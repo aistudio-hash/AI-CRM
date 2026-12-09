@@ -316,6 +316,17 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
   new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
 
+### L-36 A demo fixture at "now() + N days" depends on the hour the suite runs once demos check availability (verified, scratch database)
+
+- **What:** Appointo V1 (migration `20270423000100`) made the Business Associate's own demo form check working hours, Sundays and holidays.
+  `business_associate_test.sql` and `telecaller_ba_sync_test.sql` booked demos at `now() + interval '2 days'`, which falls outside the
+  working hours or on a Sunday depending on when the suite runs, so they failed at some hours only.
+- **Rule:** a test demo is booked at a fixed working time: `test.work_at(n, 'HH:MM')` (the n-th Monday–Saturday without an office holiday,
+  at least two days ahead, in Asia/Kolkata). Create such a helper as the owner (`reset role` first, then `set role authenticated` again): a
+  function created in schema `test` while the role is `authenticated` fails with "permission denied for schema test".
+- **Also:** a presenter's "recent demo" access must end when the client is reassigned, or a former holder keeps reading the client through the
+  demos they gave as its holder (`business_associate_test.sql` "BA Alpha no longer has it" caught it).
+
 ### L-36 A Zod `superRefine` stays silent while any other field is invalid (verified, `ui_accounts_desk.test.mjs`)
 
 - **What:** the manual income form (round 2, `20270421000100`) checked "Other needs its name" in the schema's `superRefine`. Zod runs a

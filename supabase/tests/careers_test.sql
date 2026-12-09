@@ -82,6 +82,25 @@ select test.check(not (career_assessment((select v from cp where k='attempt'),'{
 select test.must_fail($$select career_assessment((select v from cp where k='attempt'),'{"action":"SAVE","version":1,"answers":{"0":1}}')$$,'stale answer writes refused','CONFLICT');
 select career_assessment((select v from cp where k='attempt'),jsonb_build_object('action','SAVE','version',(career_assessment((select v from cp where k='attempt'))->>'version')::integer,'answers','{"0":1}'::jsonb));
 select test.check(career_assessment((select v from cp where k='attempt'))#>>'{answers,0}'='1','saved answer survives reopening');
+-- locked test page: leaving full screen / switching tab is recorded, two warnings submit the test (migration 20270424000200)
+select test.must_fail($$select career_assessment_flag((select v from cp where k='attempt'),'MINIMISED')$$,'an unknown test event is refused','VALIDATION_ERROR');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')->>'warnings'='1','the first tab switch is warning 1');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'WINDOW_BLUR')->>'warnings'='1','a burst of events within seconds counts once');
+reset role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='two'),'role','authenticated')::text,true);
+set role authenticated;
+select test.must_fail($$select career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')$$,'another candidate cannot flag this attempt','NOT_FOUND');
+reset role;
+update career_attempts set integrity_events=(select jsonb_agg(e||jsonb_build_object('at',now()-interval '1 minute')) from jsonb_array_elements(integrity_events) e) where id=(select v from cp where k='attempt');
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
+set role authenticated;
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'BLOCKED_KEY')->>'warnings'='2','the second warning is the limit');
+reset role;
+select test.check((select submit_reason = 'WARNINGS' and submitted_at is not null from career_attempts where id=(select v from cp where k='attempt')),'the second warning submits the test and records why');
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
+set role authenticated;
+select test.check(career_assessment((select v from cp where k='attempt'))->>'submitted_at' is not null,'the attempt is finished and graded by the server');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')->>'warnings'='2','events after the end are not counted');
 select career_assessment((select v from cp where k='attempt'),jsonb_build_object('action','SUBMIT','version',(career_assessment((select v from cp where k='attempt'))->>'version')::integer,'answers','{"0":1}'::jsonb));
 select test.check((career_assessment((select v from cp where k='attempt'))->>'passed')::boolean,'score is calculated server-side');
 select test.check(career_assessment((select v from cp where k='attempt'),'{"action":"SUBMIT","version":1,"answers":{}}')->>'score'='1','submit retry cannot alter a finalized result');

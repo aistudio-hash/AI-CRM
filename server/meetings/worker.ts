@@ -253,7 +253,13 @@ export async function meetingsQuietly(): Promise<void> {
 // Free / busy of colleagues in Google (for picking a time and for booking pages)
 // ---------------------------------------------------------------------------
 /** Google busy times of these employees (those who connected); employees whose connection fails are simply left out. */
-export async function googleBusy(profileIds: string[], from: Date, to: Date, db: SupabaseClient = getServiceClient()): Promise<Record<string, BusyBlock[]>> {
+/**
+ * Google busy times per person over [from, to). A person without a connected calendar is left out (CRM availability only). A connected
+ * calendar that cannot be read is left out too (`onError: 'skip'`, the Meetings default) or counted busy for the whole window
+ * (`onError: 'busy'`, the demo pipeline: an automatic booking never relies on time it could not verify).
+ */
+export async function googleBusy(profileIds: string[], from: Date, to: Date, db: SupabaseClient = getServiceClient(),
+                                 opts: { onError?: 'skip' | 'busy' } = {}): Promise<Record<string, BusyBlock[]>> {
   const cfg = googleConfig(process.env, appUrl());
   const out: Record<string, BusyBlock[]> = {};
   if (!cfg || !profileIds.length || !hasServiceClient()) return out;
@@ -265,6 +271,7 @@ export async function googleBusy(profileIds: string[], from: Date, to: Date, db:
       out[id] = await freeBusy(await cache.access(c), c.calendar_id || 'primary', from, to);
     } catch (err) {
       if (err instanceof GoogleAuthLostError) await lost(db, id, err);
+      if (opts.onError === 'busy') out[id] = [{ start: from.toISOString(), end: to.toISOString() }];
     }
   }));
   return out;

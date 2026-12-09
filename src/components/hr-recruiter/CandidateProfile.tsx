@@ -8,6 +8,7 @@ import { CallDialog, CorrectionDialog, DecisionDialog, HoldDialog, InterviewDial
 import { CALL_OUTCOME_LABEL, CATEGORY_LABEL, Empty, MODE_LABEL, RESULT_LABEL, ROUND_LABEL, STAGE_LABEL, STEP_LABEL, StagePill, fmtDate, fmtDateTime, useLoad } from './ui';
 import { confirmAction } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { TestReview } from './TestReview';
 
 type Tab = 'details' | 'resume' | 'history' | 'calls' | 'assessment' | 'interviews' | 'notes';
 const TABS: { id: Tab; label: string }[] = [
@@ -151,11 +152,14 @@ export const CandidateProfile: React.FC<{ id: string; ctx: RecruiterContext; onB
         )}
         {tab === 'assessment' && (
           d.assessments.length === 0 ? <Empty title="No assessment yet" hint="Use “Invite to test” to send the candidate an assessment." /> : (
+            <>
             <ul className="divide-y divide-slate-100">{d.assessments.map(a => (
               <li key={a.id} className="py-2.5 text-sm flex flex-wrap justify-between gap-2">
                 <span><span className="font-semibold">{a.title}</span><span className="block text-[11px] text-slate-500">{a.status === 'COMPLETED' ? `Completed ${fmtDateTime(a.completedAt)}` : a.status === 'IN_PROGRESS' ? 'In progress' : `Invited · available until ${fmtDateTime(a.invitedUntil)}`}</span></span>
                 <span className="text-right">{a.status === 'COMPLETED' ? <><span className="font-bold tabular-nums">{a.score}</span><span className={`block text-[11px] font-semibold ${a.passed ? 'text-emerald-700' : 'text-rose-700'}`}>{a.passed ? 'Passed' : 'Not passed'} (pass mark {a.passPercent}%)</span></> : <span className="text-xs text-slate-500">Pending</span>}</span>
               </li>))}</ul>
+            <TestReview applicationId={id} />
+            </>
           )
         )}
         {tab === 'interviews' && (

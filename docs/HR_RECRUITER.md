@@ -200,3 +200,19 @@ Tests: `supabase/tests/hr_assistant_recruitment_test.sql`.
 On a phone the Recruiter has five tabs: Home · Calls · Candidates · Interviews · Reports (`src/components/hr-recruiter/recruiterNav.ts`).
 Each opens its own address. The desktop menu is unchanged, as the approved proposal says
 (`docs/superpowers/specs/2026-12-06-remaining-role-menus-proposal.md`). Tests: `consultant_nav.test.ts` and `ui_role_menus.test.mjs`.
+
+## Question bank (reusable assessment sets)
+
+*Status: built, not yet on the test site. Migration `20270424000100_career_question_bank.sql`.*
+
+* **Where:** Assessment & Test Results > **Question bank**. A Recruiter (or HR leadership) downloads the Excel template, fills one question per row
+  (question, Option A to F, Correct answer as a letter), and imports it with a name, department, time allowed and pass mark. The two sample rows in the
+  template are skipped. Problems are listed with their row numbers and nothing is saved until the file is clean.
+* **Storage:** a set is a row of `career_tests` (the existing immutable test) with new nullable columns `department_id`, `description`, `instructions`,
+  `archived_at`, `source`. Invitations, the candidate's test page, scoring and results are unchanged. To change a set, import a new one and archive the old one.
+* **Department rule (decision, enforced in `recruiter_assessment_invite`):** a set tagged with a department can only be sent for a vacancy of that department;
+  a set with no department is for everyone. An archived set cannot be sent; past results are untouched.
+* **Who:** `private.recruiter_require()` (HR Recruiters and HR leadership). HR Assistants and other departments are refused in the database.
+* **Limits:** 1 to 100 questions, 2 to 6 choices, one correct choice, 1 to 180 minutes, pass mark 1 to 100. Marks per question, negative marking and
+  several correct answers are not supported yet (the scoring function counts one point per question); they wait for the owner's final Excel layout.
+* **Tests:** the question-bank block in `supabase/tests/recruiter_workflow_test.sql`, and `supabase/tests/question_sheet.test.ts` (the Excel reader).

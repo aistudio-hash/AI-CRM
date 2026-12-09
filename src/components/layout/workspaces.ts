@@ -39,7 +39,8 @@ export interface WorkspaceDef { label: string; segment: string; icon: React.Elem
 export const WORKSPACES: Record<WorkspaceId, WorkspaceDef> = {
   home: { label: 'Home', segment: '', icon: Home },
   pipeline: { label: 'Sales pipeline', segment: 'pipeline', icon: Target },
-  demos: { label: 'Demos', segment: 'demos', icon: CalendarClock },
+  // Appointo V1 (docs/superpowers/specs/2026-12-08-appointo-design.md): the demo-booking workspace; its address stays /demos
+  demos: { label: 'Appointo', segment: 'demos', icon: CalendarClock },
   crocodial: { label: 'Crocodial', segment: 'crocodial', icon: PhoneCall },
   'field-visits': { label: 'Field visits', segment: 'field-visits', icon: MapPinned },
   'my-tasks': { label: 'My tasks', segment: 'my-tasks', icon: CheckSquare },

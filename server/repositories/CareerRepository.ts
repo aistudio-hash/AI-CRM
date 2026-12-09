@@ -71,6 +71,9 @@ export class CareerRepository {
   attempt(id: string, data: unknown = null): Promise<CareerAttempt> {
     return this.call('career_assessment', { p_id: id, p_data: data });
   }
+  flagAttempt(id: string, kind: string): Promise<{ warnings: number; limit: number; submitted: boolean }> {
+    return this.call('career_assessment_flag', { p_id: id, p_kind: kind });
+  }
   staffApplications(
     page: number,
   ): Promise<{ items: CareerStaffApplication[]; total: number }> {
