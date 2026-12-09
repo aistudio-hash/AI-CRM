@@ -678,6 +678,7 @@ export const routes: RouteDef[] = [
   // Demo Ready -> Business Associate (20270413000100): Off / Preview / On per account, and its monitor
   { method: 'GET', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReady },
   { method: 'POST', path: '/crocodial/connections/:id/demo-ready', handler: crocodial.demoReadySet, options: S },
+  { method: 'POST', path: '/crocodial/connections/:id/demo-ready/scheduled', handler: crocodial.scheduleStatusesSet, options: S },
   { method: 'POST', path: '/crocodial/lead-links/:id/resolve', handler: crocodial.leadLinkResolve, options: S },
   { method: 'GET', path: '/crocodial/lead-activity/:id', handler: crocodial.leadActivity },
   { method: 'GET', path: '/crocodial/team-leads', handler: crocodial.teamLeads },
@@ -1198,6 +1199,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },
+  { method: 'GET', path: '/demo-pipeline/scheduling-requests', handler: demoPipe.schedulingRequests },
   { method: 'GET', path: '/demo-pipeline/config', handler: demoPipe.config },
   { method: 'PATCH', path: '/demo-pipeline/config', handler: demoPipe.saveSettings },
   { method: 'PATCH', path: '/demo-pipeline/products/:code', handler: demoPipe.saveProduct },

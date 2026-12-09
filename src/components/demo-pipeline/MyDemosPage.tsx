@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, type DemoPerformanceRow, type TelecallerDemoList, type TelecallerDemoMetrics } from '../../../shared/contracts';
+import { DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, type DemoPerformanceRow, type TelecallerDemoList, type TelecallerDemoMetrics, type TelecallerDemoRow } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
 import { FEED_PAGE_SIZE } from '../../lib/paging';
@@ -10,11 +10,19 @@ import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TELECALLER_CHANGED, tcSelect } from '../telecaller/ui';
 import { languageName } from './locales';
+import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
 
 /**
  * My Demos (Telecaller): every lead of this Telecaller that has a demo status, read from the same lead / contact / demo rows the Business
  * Associate works on, so a schedule, a reschedule, a completion or a cancellation shows here as soon as the Business Associate saves it.
  */
+// Appointo V1: the presenter can differ from the client's Business Associate (who keeps the client); show both when they do
+const whoText = (d: TelecallerDemoRow) => {
+  const ba = d.businessAssociate?.name, presenter = d.demo?.presenter?.name;
+  if (presenter && d.demo?.presenter?.id !== d.businessAssociate?.id) return ba ? `${presenter} presents · client's BA ${ba}` : presenter;
+  return ba ?? presenter ?? '';
+};
+
 export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightLeadId }) => {
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
@@ -46,6 +54,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
     <div className="space-y-5">
       <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
       <TelecallerDemoCards metrics={metrics} />
+      <SchedulingRequestsPanel onBooked={load} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3" data-testid="my-demo-week">
@@ -79,7 +88,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3 text-slate-600">{d.businessName || '-'}</td>
                     <td className="px-3 py-3"><QualificationBadge value={d.leadTemperature} /></td>
                     <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} /></td>
-                    <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{d.businessAssociate?.name || '-'}</td>
+                    <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{whoText(d) || '-'}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{dayText(d.demo?.startsAt)}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{d.demo ? `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}` : '-'}</td>
                     <td className="px-3 py-3">{d.demo?.meetingLink && (d.demo.status === 'SCHEDULED' || d.demo.status === 'RESCHEDULED') ? <a href={d.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
@@ -95,7 +104,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                 <div className="flex items-start justify-between gap-3"><div className="min-w-0"><div className="font-semibold text-slate-900 text-sm truncate">{d.businessName || d.clientName}{d.demo?.service ? ` · ${d.demo.service}` : ''}</div><div className="text-xs text-slate-500">{d.clientName}</div></div><DemoWorkflowBadge status={d.demoStatus} /></div>
                 <div className="text-xs text-slate-500">
                   {d.demo ? `${d.demo.clientLocalStart ? `${d.demo.clientLocalStart} (client time)` : `${dayText(d.demo.startsAt)}, ${clockText(d.demo.startsAt)}`}` : 'Not scheduled yet'}
-                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · with {d.businessAssociate?.name || 'a Business Associate'}{d.demo?.youInterpret ? ' · you interpret' : ''}
+                  {d.demo?.language ? ` · ${languageName(d.demo.language)}` : ''} · with {whoText(d) || 'a Business Associate'}{d.demo?.youInterpret ? ' · you interpret' : ''}
                 </div>
                 <div className="flex items-center gap-2"><QualificationBadge value={d.leadTemperature} />{d.demo?.meetingLink && (d.demo.status === 'SCHEDULED' || d.demo.status === 'RESCHEDULED') && <a href={d.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-600 hover:underline">Join Google Meet</a>}</div>
               </li>

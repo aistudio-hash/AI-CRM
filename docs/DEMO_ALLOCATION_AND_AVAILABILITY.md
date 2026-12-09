@@ -142,3 +142,75 @@ only) until the migration is run, with the database's message.
 * "Skills" for ranking are the existing per-product skills (`ba_product_skills`, mandatory) and languages; there is no separate free-text
   skill list.
 * The calendar grid shows 7 am to 10 pm; time outside still counts and is listed under "Your entries".
+
+## Appointo V1 (migration `20270423000100`)
+
+The demo-booking module is called **Appointo** (design: `docs/superpowers/specs/2026-12-08-appointo-design.md`; plan and audit:
+`docs/superpowers/plans/2026-12-08-appointo-implementation.md`). It reuses everything above: no new table, booking API, calendar or
+Crocodial connector. What changed:
+
+* **Hybrid allocation.** Four people stay separate: the lead owner (`customers.owner_id`), the client's Business Associate (the
+  relationship BA, `ba_contacts.assigned_to`), the presenter (`ba_demos.assigned_to`) and the booker (`ba_demos.booked_by`; a field lead's
+  creator is `field_visit_lead_routes.created_by`). A **returning client** (the contact already has a completed demo) gets their own
+  Business Associate as presenter when that person is eligible for the product, speaks the language (or nobody eligible does) and is free
+  (`private.demo_preferred_ba`, ranked first by `private.demo_pick`). Otherwise the best free eligible Business Associate presents, and the
+  client stays with their Business Associate, who is notified (`BA_DEMO_PRESENTED_BY_OTHER`). The allocation reason says which case it was.
+* **Eligibility on every path.** `private.demo_ba_eligible`: an active Team Member Business Associate of the client's department with the
+  product skill. `private.demo_candidates` no longer short-cuts to the holder of a hand-over (that let a Sales Executive be matched). The
+  Business Associate's own form (`ba_demo_save`) refuses a holder who is not a Business Associate ("Only Business Associates give demos"),
+  and checks the same availability as a booking (working hours, blocks, Sundays and holidays, other demos with their buffer), after the
+  original overlap check.
+* **Buffers.** An existing demo occupies `[start − gap, end + max(gap, product buffer))`; a demo without a product has no buffer.
+  `private.demo_rematch` checks with the buffer too.
+* **Idempotency.** A key repeats a booking only for the same booker and the same lead; any other reuse is `CONFLICT`.
+* **Interpreter only when confirmed.** When nobody eligible speaks the client's language, `demo_book` refuses with "Confirm that you will
+  interpret" unless `p_interpreter_confirmed` is true (the Book demo dialog has a checkbox; the button stays disabled until it is ticked). The
+  9-argument `demo_book` replaces the 8-argument one; the API sends the new argument only when it is true, so booking works before the
+  migration (without the check).
+* **Reassignment.** `ba_contact_reassign` moves only the upcoming demos the old holder presents, and only when the new Business Associate
+  gives the product and is free; the rest stay with their presenter (event `REASSIGN_KEPT`, counted as `demosKept` in the answer and the
+  audit). A demo another Business Associate presents is not touched.
+* **The presenter's access.** The presenter opens the client read only (`presenterOnly: true`, no quotations or scope documents), its
+  Crocodial calls and its business research, while the demo is upcoming and for 14 days after it started. A cancelled demo gives nothing,
+  and a reassignment of the client after the demo ends it (`private.demo_presenter_of`).
+* **Who presents, everywhere.** The Telecaller's My appointments shows "X presents · client's BA Y" when they differ (`presenter` on the
+  demo JSON); a Sales Executive's **Appointo › My appointments** lists the demos of the leads they added (`field_lead_my_added` with status
+  `DEMO`), with the time, presenter, status and meeting link.
+* **Google calendar.** For a booking, a connected Google calendar that cannot be read counts as busy for the window
+  (`googleBusy(..., { onError: 'busy' })`); before, it counted as free.
+* **Crocodial call-only imports.** A call, remark or follow-up stored by the sync bumps `ba_contacts.updated_at` of the linked clients (one
+  statement-level trigger per table and event, set-based), so the Business Associate's pages that listen to `ba_contacts` refresh.
+* **Menus.** The workspace is **Appointo** (address `/demos` unchanged). Business Associate tabs: To schedule, Upcoming (was Scheduled),
+  History (was Done), All handovers, Board, Dashboard, My availability (moved from Me; `/availability` still opens it). Telecaller:
+  Appointo › My appointments (was My bookings). Sales Executive: Appointo › My appointments (with the hand-over tabs for one who held a
+  hand-over).
+
+Before the migration is run: bookings work as before (no interpreter check), My appointments falls back to the page's leads that have a
+demo, the presenter is not shown (the fields are optional), and the legacy form keeps its old checks.
+
+Rollback: re-run, in the Supabase SQL editor, the previous definitions of the functions this migration replaces (each one names the migration
+it otherwise follows), `drop function public.demo_book(uuid, text, text, text, timestamptz, text, jsonb, text, boolean)` after restoring the
+8-argument one from `20270419000100`, and drop the six `crocodial_ext_*_touch_ba_*` triggers. The `REASSIGN_KEPT` event kind can stay.
+
+Tests: `supabase/tests/appointo_hybrid_allocation_test.sql` (eligibility, preference and fallback, buffers, keys, interpreter, legacy form,
+presenter access and its end, reassignment, Crocodial wake-up, refusals for other departments and roles), the Appointo checks in
+`supabase/tests/api_integration.test.ts`, `ui_book_demo.test.mjs`, `ui_ba_navigation.test.mjs`, `ba_nav.test.ts`, `tc_nav.test.ts`.
+
+Known limits (Appointo V1): an alternate presenter's pages are not woken by a Crocodial call-only import (Realtime delivers a
+`ba_contacts` row only to whoever may read it under RLS, which is the client's Business Associate); they refresh on focus or reload. The
+failing-calendar-is-busy rule has no unit test (it needs a fake Google and a service client); it is one line in `googleBusy`.
+
+### Appointo: booked from a Crocodial "Scheduled" status (migration `20270423000200`)
+
+A lead whose Telecaller sets a chosen "Scheduled" status in Crocodial is booked by the sync through the same `demo_book`, as that Telecaller,
+at the follow-up time saved in Crocodial. Every rule above applies (allocation, availability, skills, language, workload, department, locks).
+Missing details or a time that is not free are never guessed or forced: the Telecaller completes them from My Demos. Details:
+`docs/CROCODIAL_INTEGRATION.md` ("Scheduled → automatic demo booking").
+
+### Running the Appointo migrations
+
+Run `20270423000100_appointo_hybrid_allocation.sql`, then `20270423000200_appointo_crocodial_scheduled.sql`. Both build on earlier
+migrations, above all `20270419000100_demo_allocation_and_ba_availability.sql`, and the second on `20270422000100_demo_ready_ba_own_lead.sql`
+(it keeps that migration's Business Associate own-lead step; do not run `20270422000100` again after it). Each Appointo file first checks that these are there. If one is
+missing it stops before changing anything, with the message "needs these migrations to be run first", naming the files. To see the
+state beforehand, run `supabase/diagnostics/appointo_prerequisites_check.sql` (read only).

@@ -8717,6 +8717,8 @@ export interface SyncedDemo {
   rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
   /** set for a demo booked through the demo pipeline */
   service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+  /** Appointo V1 (20270423000100, optional): the Business Associate who presents it, who may differ from the client's Business Associate. */
+  presenter?: { id: string; name: string } | null;
 }
 export interface BaAssignedLead {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
@@ -9671,15 +9673,21 @@ export interface FieldLeadMyAddedItem {
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
   /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
   temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
-  demo?: { id: string; startsAt: string; status: string; lifecycle: string } | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string;
+    /** Appointo V1 (20270423000100, optional): who presents it and its meeting link while it is upcoming. */
+    presenter?: string | null; meetingLink?: string | null } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 
 // ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
 export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
-export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'OWN_LEAD' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'OWN_LEAD' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED'
+  // a change into a "Scheduled" status (20270423000200)
+  | 'BOOKED' | 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE' | 'ALREADY_BOOKED';
 export interface CrocodialDemoReadyTransition {
   id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  /** DEMO_READY (hand-over) or SCHEDULED (automatic booking, 20270423000200); absent before that migration. */
+  kind?: 'DEMO_READY' | 'SCHEDULED';
   outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
   businessAssociate: { id: string; name: string } | null;
 }
@@ -9690,6 +9698,21 @@ export interface CrocodialDemoReady {
   recent: CrocodialDemoReadyTransition[];
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
+  /** Statuses that mean "Scheduled" (20270423000200): the demo is booked at the time Crocodial holds. Absent before that migration. */
+  scheduleStatuses?: string[];
+}
+
+// ---- Appointo: Crocodial "Scheduled" disposition -> automatic booking (migration 20270423000200) ----------------------------------------------
+export type CrocodialSchedulingMissing = 'TIME' | 'PRODUCT' | 'INTERPRETER';
+/** A lead the Telecaller marked Scheduled in Crocodial that could not be booked on its own: details missing, or the time asked for was not free. */
+export interface CrocodialSchedulingRequest {
+  id: number; leadId: string; leadName: string; company: string | null; status: string;
+  outcome: 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE'; observedAt: string;
+  missing: CrocodialSchedulingMissing[]; detail: string | null;
+  /** The time Crocodial holds (when one was there). */
+  requestedAt: string | null; serviceCode: string | null; language: string | null; timezone: string | null;
+  /** The next free times around the requested one (SLOT_UNAVAILABLE). */
+  alternatives: DemoSlot[];
 }
 
 // ---------------------------------------------------------------------------

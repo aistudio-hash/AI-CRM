@@ -3716,6 +3716,10 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
+/** Appointo (20270423000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
+export const crocodialScheduleStatusesSchema = z
+  .object({ statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.') })
+  .strict();
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),
@@ -4544,7 +4548,9 @@ export const demoSlotsQuerySchema = z
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
   idempotencyKey: z.string().min(8).max(100),
-  note: optionalText(1000)
+  note: optionalText(1000),
+  // Appointo V1: the booker confirms they interpret when no Business Associate speaks the client's language (never assumed)
+  interpreterConfirmed: z.boolean().optional()
 }).strict();
 export const demoPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(10) }).strict();
 export const staffLocaleSchema = z
@@ -5275,7 +5281,8 @@ export const fieldLeadQuickSchema = z
 export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
 export const fieldLeadMyAddedQuerySchema = z
   .object({
-    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    // DEMO (Appointo V1, migration 20270423000100): only the leads that have a demo, for the Sales Executive's My appointments
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL', 'DEMO']).default('ALL'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
