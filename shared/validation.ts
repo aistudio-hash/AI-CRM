@@ -3761,6 +3761,9 @@ export const crocodialLeadsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict();
+// Crocodial My leads › Demo required (20270426000400): the Crocodial lead number in the path, an optional note for the Business Associate
+export const crocodialLeadIdSchema = z.coerce.number().int().min(1, 'Choose a Crocodial lead.').max(Number.MAX_SAFE_INTEGER);
+export const crocodialLeadDemoRequiredSchema = z.object({ note: z.string().trim().max(1000, 'The note is too long (1,000 characters at most).').optional() }).strict();
 export const crocodialTeamActivityQuerySchema = z
   .object({
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-19.').optional(),

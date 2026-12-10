@@ -1087,3 +1087,24 @@ showed only on the Telecaller's Appointo page, and the lead never reached a Busi
 (mode On, not a preview), the lead is handed to the department's Business Associate as **Demo required**, with the same rules as a Demo Ready
 change (`private.ba_sync_lead`: same department, lead id kept, one BA client per lead, the BA told once). Nothing is booked and the lead is not
 Demo Scheduled until the booking is made. Test: `supabase/tests/croc_scheduled_pending_handover_test.sql`.
+
+## Crocodial My leads: "Demo required" (migration `20270426000400`)
+
+A Telecaller can send one of their Crocodial leads to Appointo from **Crocodial › My leads**: each row has a **Demo required** button.
+The button is not shown in a Team Lead's or head's list, nor in another person's list.
+
+`public.croc_lead_demo_required(p_external_id, p_note)` does the following:
+
+1. It checks the caller is a Telecaller, finds their approved Crocodial mapping in effect now, and finds the lead Crocodial assigns to it.
+   Someone else's lead is `NOT_FOUND`.
+2. It brings the lead into the CRM only while the department's **Leads in the CRM pipeline** is **Preview** or **Import**. Off means the
+   Super Admin keeps Crocodial leads out of the CRM, and the button says so.
+   * A lead with no CRM record yet goes through the same per-lead import the sync uses (`private.croc_reconcile_one`, applied). That
+     links the lead to the department's lead with the same phone or e-mail, or creates the lead for the caller.
+   * A link that already names a CRM lead is never re-applied, so a lead in conflict stays with its owner and is refused.
+3. It calls `telecaller_lead_demo_required`, so the lead goes to Appointo and to the Business Associate exactly as a lead marked Demo
+   required in the CRM does. The note goes to the Business Associate.
+
+Pressing the button twice creates no second lead or Business Associate client. Crocodial itself is not written to.
+
+After sending, the Telecaller can **Schedule the demo now** (the Appointo booking). The row then shows **In Appointo** and the demo status.

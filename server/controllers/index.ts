@@ -234,6 +234,7 @@ export const crocodialController = {
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
   teamActivity: (async ctx => ok(await svc(ctx).crocodial.teamActivity(ctx.req.query))) as Handler,
   leads: (async ctx => ok(await svc(ctx).crocodial.leads(ctx.req.query))) as Handler,
+  leadDemoRequired: (async ctx => ok(await svc(ctx).crocodial.leadDemoRequired(ctx.params.externalId, ctx.req.body))) as Handler,
   refreshCapabilities: (async ctx => ok(await svc(ctx).crocodial.refreshCapabilities())) as Handler,
   // the read of the connections this request started runs after the answer (Cloudflare waitUntil)
   refresh: (async ctx => {
