@@ -18685,6 +18685,43 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'workspace API: nor a visitor', r);
 }
 
+// ---- Crocodial My leads › Demo required (20270426000400): the Telecaller's own Crocodial lead goes to Appointo (the CRM lead is created);
+// a bad id, a long note, someone else's lead, a Business Associate and a visitor are refused. Uses the choose-BA Telecaller above.
+{
+  console.log('--- Crocodial: Demo required on a lead');
+  const tc = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.tc@example.com'`)).rows[0].id as string;
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API demo', 'CROCODIAL_TOKEN_APIDEMO', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true) on conflict (department_id, division) do update set allowed = true`, [wab.id]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled, lead_import) values ($1, $2, 'SALES', true, 'PREVIEW')`, [conn, wab.id]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from)
+                  values ($1, 8801, 'api tc', $2, $3, 'SALES', 'APPROVED', now() - interval '1 day', now() - interval '1 day')`, [conn, tc, wab.id]);
+  await db.query(`insert into public.crocodial_ext_leads (connection_id, external_id, name, company, phone_number, status, assigned_to_ext) values
+                  ($1, 88001, 'API Croc Demo', 'API Croc Demo Co', '+91 98111 00092', 'demo ready', 8801), ($1, 88002, 'API Croc Other', null, '+91 98111 00093', 'interested', 8899)`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', { note: 'Wants the billing demo' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_REQUIRED' && r.json.data.imported === true && r.json.data.externalLeadId === 88001, 'croc demo API: the lead goes to Appointo (CRM lead created)', r);
+  const lead = r.json?.data?.leadId as string;
+  check(Number((await db.query(`select count(*) from public.customers where id = $1 and owner_id = $2 and department_id = $3`, [lead, tc, wab.id])).rows[0].count) === 1, 'croc demo API: the CRM lead is the Telecaller\'s, in their department');
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 200 && r.json.data.leadId === lead && r.json.data.imported === false, 'croc demo API: pressing again changes nothing', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?search=API%20Croc%20Demo');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'croc demo API: it is in the Telecaller\'s Appointo', r);
+  r = await api('cbTc', 'GET', '/crocodial/leads');
+  check(r.status === 200 && r.json.data.items.find((i: any) => i.id === 88001)?.crm?.demoStatus === 'DEMO_REQUIRED', 'croc demo API: My leads shows the demo status', r);
+  for (const [path, body, code, name] of [['/crocodial/leads/abc/demo-required', {}, 422, 'a malformed lead id'], ['/crocodial/leads/88001/demo-required', { note: 'x'.repeat(1001) }, 422, 'a note over 1000 characters'],
+    ['/crocodial/leads/88002/demo-required', {}, 404, 'a lead assigned to somebody else'], ['/crocodial/leads/88001/demo-required', { leadId: lead }, 422, 'an unknown field']] as const) {
+    r = await api('cbTc', 'POST', path, body);
+    check(r.status === code, `croc demo API: ${name} is refused (${code})`, r);
+  }
+  r = await api('cbBaB', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 403, 'croc demo API: a Business Associate is refused', r);
+  r = await api(null, 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 401, 'croc demo API: nor a visitor', r);
+  await db.query(`update public.crocodial_department_links set lead_import = 'OFF' where connection_id = $1`, [conn]);
+  await db.query(`update public.crocodial_ext_leads set assigned_to_ext = 8801 where connection_id = $1 and external_id = 88002`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88002/demo-required', {});
+  check(r.status === 422 && Number((await db.query(`select count(*) from public.customers where name = 'API Croc Other'`)).rows[0].count) === 0, 'croc demo API: with lead import Off nothing is brought into the CRM', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

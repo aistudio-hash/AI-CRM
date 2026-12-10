@@ -28,7 +28,7 @@ const bundle = built.outputFiles[0].text;
 const now = new Date().toISOString();
 const SACHIN = '11111111-1111-4111-8111-111111111111';
 let state;
-const reset = () => { state = { empty: false, head: false, self: false, calls: [] }; };
+const reset = () => { state = { empty: false, head: false, self: false, crm: false, requested: false, demoBody: null, calls: [] }; };
 reset();
 const ok = (res, data) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: true, data })); };
 const person = (id, name, team, made, conn, extra = {}) => ({ profileId: id, name, role: 'TEAM_MEMBER', salesSubRole: 'TELECALLER', teamId: 't1', teamName: team,
@@ -59,15 +59,22 @@ function leads(q) {
   const f = q.get('filter') || 'ALL', s = (q.get('search') || '').toLowerCase(), page = Number(q.get('page') || 1), size = Number(q.get('pageSize') || 25);
   const hit = LEADS.filter(l => (f === 'ALL' || (f === 'NEVER_CALLED' && !l.called) || (f === 'FOLLOW_UP_DUE' && l.followUpDue)) && (!s || l.name.toLowerCase().includes(s)));
   return { enabled: true, person: { id: 'me', name: 'Sachin' }, counts: { all: 30, neverCalled: LEADS.filter(l => !l.called).length, followUpDue: 1 }, total: hit.length,
-    page, pageSize: size, lastSyncAt: now, items: hit.slice((page - 1) * size, page * size) };
+    page, pageSize: size, lastSyncAt: now, items: hit.slice((page - 1) * size, page * size).map(l => !state.crm ? l : { ...l,
+      crm: l.id === 1 && state.requested ? { leadId: 'aaaaaaaa-1111-4111-8111-111111111111', linkStatus: 'LINKED', demoStatus: 'DEMO_REQUIRED', businessAssociate: 'Bina BA', demoStartsAt: null }
+                                         : { leadId: null, linkStatus: 'NOT_ENABLED', demoStatus: null, businessAssociate: null, demoStartsAt: null } }) };
 }
-function api(req, res) {
+function api(req, res, body) {
   const u = new URL(req.url, 'http://x');
   const p = u.pathname.replace(/^\/api\/v1/, '');
   state.calls.push({ method: req.method, path: p, query: Object.fromEntries(u.searchParams), auth: req.headers.authorization || null });
   if (p === '/crocodial/team-activity') return ok(res, team(u.searchParams));
   if (p === '/crocodial/activity') return ok(res, activity(u.searchParams));
   if (p === '/crocodial/leads') return ok(res, leads(u.searchParams));
+  if (req.method === 'POST' && p === '/crocodial/leads/1/demo-required') {
+    state.requested = true; state.demoBody = body ?? null;
+    return ok(res, { id: 'c-1', leadId: 'aaaaaaaa-1111-4111-8111-111111111111', clientName: 'Ravi Patel', businessName: 'Ravi Traders', phone: null, email: null, leadTemperature: null,
+      demoStatus: 'DEMO_REQUIRED', demoStatusChangedAt: now, businessAssociate: { id: 'ba', name: 'Bina BA' }, demo: null, followUpDate: null, lastUpdated: now, externalLeadId: 1, imported: true });
+  }
   if (p === '/crocodial/me') return ok(res, state.self ? { enabled: true, connectionName: 'M Pillar', externalName: 'Supriya', departmentName: 'M Pillar', lastSuccessAt: now, health: 'OK', timezone: 'Asia/Kolkata' } : { enabled: false });
   res.writeHead(404, { 'Content-Type': 'application/json' }); res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: 'no fake' } }));
 }
@@ -161,6 +168,26 @@ try {
     await page.getByLabel('Search Crocodial leads').fill('ravi');
     await page.waitForTimeout(600);
     check(last('/crocodial/leads').query.search === 'ravi' && await page.getByTestId('croc-lead-row').count() === 1, `${label}: search`);
+    check(!(await page.getByRole('button', { name: /^Demo required/ }).count()), `${label}: a Team Lead's or head's own list has no Demo required button`);
+
+    // the Telecaller's My leads: Demo required sends the lead to Appointo; afterwards it shows In Appointo
+    reset(); state.self = true; state.crm = true;
+    await page.goto(base);
+    await page.evaluate(() => window.mountTcLeads());
+    await page.getByTestId('croc-leads-table').waitFor();
+    check(await page.getByRole('button', { name: /^Demo required for / }).count() === 25, `${label}: every lead not in Appointo has Demo required`);
+    await page.getByRole('button', { name: 'Demo required for Ravi Traders' }).click();
+    await page.getByRole('heading', { name: 'Demo required' }).waitFor();
+    await page.getByLabel('Note for the Business Associate').fill('Wants the billing demo');
+    await page.getByRole('button', { name: 'Send to Appointo' }).click();
+    await page.getByTestId('croc-demo-sent').waitFor();
+    check(state.demoBody?.note === 'Wants the billing demo' && state.calls.filter(c => c.method === 'POST').length === 1, `${label}: one request with the note`, state.demoBody);
+    check(/Bina BA/.test(await page.getByTestId('croc-demo-sent').innerText()), `${label}: the Telecaller sees who has it`);
+    check(await page.getByRole('button', { name: 'Schedule the demo now' }).isVisible(), `${label}: and can schedule it at once`);
+    await page.getByRole('button', { name: 'Done' }).click();
+    await page.getByRole('row', { name: /Ravi Patel/ }).getByText('In Appointo').waitFor();
+    check(/Demo Required/.test(await page.getByRole('row', { name: /Ravi Patel/ }).innerText()), `${label}: the row shows Demo Required and In Appointo`);
+    check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: My leads does not scroll sideways`);
     reset();
     await page.goto(base);
     await page.evaluate(() => window.mountLeads());

@@ -1,10 +1,12 @@
 import type {
-  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady,
+  CrocodialLeadDemoRequired,
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema,
+  crocodialLeadIdSchema, crocodialLeadDemoRequiredSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -220,6 +222,12 @@ export class CrocodialService {
   leads(query: unknown): Promise<CrocodialLeads> {
     const q = parse(crocodialLeadsQuerySchema, query ?? {});
     return this.repo.leads(q.profileId ?? null, q.search || null, q.filter ?? 'ALL', q.page ?? 1, q.pageSize ?? 25);
+  }
+  /** Demo required on one of the caller's Crocodial leads (Crocodial is not written to): the database checks the lead is assigned to them. */
+  leadDemoRequired(externalId: unknown, body: unknown): Promise<CrocodialLeadDemoRequired> {
+    const id = parse(crocodialLeadIdSchema, externalId);
+    const b = parse(crocodialLeadDemoRequiredSchema, body ?? {});
+    return this.repo.leadDemoRequired(id, b.note || null);
   }
   /** One person's activity: the caller's own, or (profileId) someone the database lets the caller see. */
   activity(query: unknown): Promise<CrocodialActivity> {
