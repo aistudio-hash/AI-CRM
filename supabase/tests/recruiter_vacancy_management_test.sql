@@ -9,6 +9,9 @@
 reset role;
 \i supabase/migrations/20261227000200_recruiter_vacancy_management.sql
 \i supabase/migrations/20261227000200_recruiter_vacancy_management.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 create temp table rvm (k text primary key, v jsonb);
 grant all on rvm to authenticated;
@@ -82,7 +85,7 @@ select test.must_fail($$select recruiter_vacancy_save(test.rvm_body('RVM Taken',
   'another Recruiter cannot edit it', 'NOT_FOUND');
 select test.check((select count(*) = 0 from jsonb_array_elements(recruiter_vacancies()) x where x ->> 'title' ilike 'RVM %'), 'nor sees it in their list');
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_vacancy_save(test.rvm_body('RVM Assistant', 'wabastore'))$$, 'an HR Assistant is not a Recruiter here', 'FORBIDDEN');
+select test.check(private.is_hr_leadership() and not private.is_hr_recruiter(), 'an HR Assistant is not a Recruiter here: they have the HR Head''s powers (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_vacancy_save(test.rvm_body('RVM Outsider', 'wabastore'))$$, 'an ordinary employee cannot create vacancies', 'FORBIDDEN');
 

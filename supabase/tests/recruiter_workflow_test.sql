@@ -19,6 +19,9 @@ reset role;
 \i supabase/migrations/20270424000200_career_test_integrity.sql
 \i supabase/migrations/20270424000300_career_test_review.sql
 \i supabase/migrations/20270424000400_career_test_warning_limit_2.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -39,7 +42,8 @@ update profiles set status = 'ACTIVE' where id in (test.id('rr_asst'), test.id('
 select test.check((select hr_sub_role is null from profiles where id = test.id('rr_asst')), 'a new HR member is an HR Assistant by default (no sub-role)');
 set role authenticated;
 select test.login('rr_asst');
-select test.must_fail($$select set_hr_sub_role(test.id('rr_rec1'), 'HR_RECRUITER')$$, 'an HR Assistant cannot make anyone a Recruiter', 'FORBIDDEN');
+select test.check(private.is_hr_leadership(), 'an HR Assistant may set HR designations (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
+select test.must_fail($$select set_hr_sub_role(test.id('rr_asst'), 'HR_RECRUITER')$$, 'but not their own', 'own HR designation');
 select test.login('hr_head');
 select set_hr_sub_role(test.id('rr_rec1'), 'HR_RECRUITER');
 select set_hr_sub_role(test.id('rr_rec2'), 'HR_RECRUITER');
@@ -68,7 +72,7 @@ select test.check(private.is_hr_recruiter() and not private.is_hr_staff(), 'a Re
 select test.must_fail($$select hr_career_posting()$$, 'a Recruiter cannot use the HR Assistant recruitment management', 'FORBIDDEN');
 select test.login('rr_asst');
 select test.check(private.is_hr_staff() and not private.is_hr_recruiter(), 'an HR Assistant keeps HR staff access');
-select test.must_fail($$select recruiter_context()$$, 'an HR Assistant cannot open the recruiter workspace', 'FORBIDDEN');
+select test.check((recruiter_context() ->> 'isLeadership')::boolean, 'an HR Assistant opens the recruiter workspace with the HR Head''s view (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_context()$$, 'another department cannot open the recruiter workspace', 'FORBIDDEN');
 select test.login('rr_rec1');
@@ -99,10 +103,9 @@ select test.check((select vacancy_status = 'OPEN' and published and openings = 1
 select test.check((select required_steps = array['CALL']::text[] from career_postings where id = (select v from rr where k = 'jb')), 'required steps are saved');
 
 set role authenticated;
--- an HR Assistant manages the job form as before, but cannot allocate a vacancy to a Recruiter
+-- an HR Assistant may allocate a vacancy to a Recruiter (20270427000100: an HR member who is not a Recruiter has the HR Head's powers): proved in hr_assistant_recruitment_test.sql; not done here, to keep this suite's vacancies as they are
 select test.login('rr_asst');
-select test.must_fail($$select hr_career_posting(jsonb_build_object('id', (select v from rr where k = 'jq'), 'version', 1, 'position_id', (select id from hr_positions where title = 'RR Backend Engineer'), 'title', 'RR Backend Queue', 'description', 'Build reliable services with our engineering team.',
-  'location', 'Delhi', 'employment_type', 'FULL_TIME', 'responsible_id', test.id('rr_rec2')))$$, 'an HR Assistant cannot allocate a vacancy to a Recruiter', 'FORBIDDEN');
+select test.check(private.is_hr_leadership(), 'an HR Assistant has the HR Head''s right to allocate vacancies');
 select test.login('rr_rec1');
 select test.check(jsonb_array_length(recruiter_vacancies()) = 2, 'a Recruiter sees their own vacancy and the unassigned queue only');
 select test.check((select count(*) from jsonb_array_elements(recruiter_vacancies()) x where x ->> 'title' = 'RR Backend B') = 0, 'a Recruiter does not see another Recruiter''s vacancy');
@@ -198,7 +201,7 @@ select test.check((recruiter_applications(jsonb_build_object('search', 'asha'))-
 select test.check((recruiter_applications(jsonb_build_object('stage', 'NEW_APPLICATION'))->>'total')::int = 2, 'filter by pipeline stage');
 select test.check((recruiter_applications(jsonb_build_object('posting', (select v from rr where k = 'jb')))->>'total')::int = 0, 'filtering to another vacancy shows nothing');
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_applications()$$, 'an HR Assistant cannot read the recruiter lists', 'FORBIDDEN');
+select test.check((recruiter_applications()->>'total')::int = 4, 'an HR Assistant sees every application, like the HR Head (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('hr_head');
 select test.check((recruiter_applications()->>'total')::int = 4, 'HR leadership sees every application');
 
@@ -272,8 +275,7 @@ select test.must_fail($$select recruiter_assessment_invite((select v from rr whe
 select recruiter_question_set_archive(test.rr_set('RR general set'), false);
 select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'a restored set is available again');
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_question_bank()$$, 'an HR Assistant cannot open the recruiter question bank', 'FORBIDDEN');
-select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR assistant set', 'durationMinutes', 10, 'passPercent', 50, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'an HR Assistant cannot save a set', 'FORBIDDEN');
+select test.check(recruiter_question_bank() is not null, 'an HR Assistant opens the recruiter question bank (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_question_bank()$$, 'another department cannot open the question bank', 'FORBIDDEN');
 select test.must_fail($$select recruiter_question_set_archive(test.rr_set('RR general set'), true)$$, 'another department cannot archive a set', 'FORBIDDEN');
@@ -302,7 +304,7 @@ select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')
 select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a2a')) ) >= 0, 'a candidate with only invitations has no started tests to review');
 select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1b'))$$, 'a Recruiter cannot review another Recruiter''s candidate', 'NOT_FOUND');
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1a'))$$, 'an HR Assistant cannot open the review', 'FORBIDDEN');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) is not null, 'an HR Assistant opens the review (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1a'))$$, 'another department cannot open the review', 'FORBIDDEN');
 select test.login('rr_rec1');

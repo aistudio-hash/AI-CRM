@@ -9612,10 +9612,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   r = await api('rrec1', 'GET', '/recruiter/context');
   check(r.status === 200 && r.json.data.isRecruiter === true && r.json.data.isLeadership === false, 'recruiter: the workspace opens for a Recruiter', r);
-  // 20261231000300: an HR Assistant uses the Recruitment Portal with a Recruiter's limits (not as a Recruiter, not as leadership)
+  // since 20270427000100 an HR Assistant has the HR Head's powers (no HR Head at the company): not a Recruiter, but HR leadership
   r = await api('rasst', 'GET', '/recruiter/context');
-  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === false,
-    'recruiter: an HR Assistant opens the recruiter workspace as an HR Assistant', r);
+  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === true,
+    'recruiter: an HR Assistant opens the recruiter workspace with the HR Head\'s view', r);
   r = await api('rrec1', 'GET', '/hr/recruitment/careers/postings');
   check(r.status === 403, 'recruiter: a Recruiter cannot use the HR Assistant recruitment screens', r);
   r = await api(null, 'GET', '/recruiter/context');
@@ -9631,9 +9631,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const rrJobA = await mkJob('RR API Job A', rrec1Id, 1);
   const rrJobB = await mkJob('RR API Job B', (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id, 1);
   r = await api('rasst', 'POST', '/hr/recruitment/careers/postings', { id: rrJobA, version: 2, position_id: rrPos.id, title: 'RR API Job A', description: 'An engineering opportunity for the recruiter integration test.', location: 'Mumbai', employment_type: 'FULL_TIME', published: true, closes_at: null, responsible_id: (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id });
-  check(r.status === 403, 'recruiter: an HR Assistant cannot allocate a vacancy', r);
+  check(r.status === 409, 'recruiter: an HR Assistant may allocate a vacancy (20270427000100: the HR Head\'s powers): past the permission check, only the stale version is refused', r);
   r = await api('rasst', 'GET', '/recruiter/vacancies');
-  check(r.status === 200 && !r.json.data.some((v: any) => v.id === rrJobA || v.id === rrJobB), 'recruiter: an HR Assistant does not see vacancies allocated to Recruiters', r);
+  check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: an HR Assistant sees every vacancy, the Recruiters\' included (the HR Head\'s view)', r);
   r = await api('rrec1', 'GET', '/recruiter/vacancies');
   check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && !r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: a Recruiter sees their own vacancy and not another Recruiter\'s', r);
 
@@ -10352,7 +10352,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('hr', 'GET', '/hr/letter-templates/EXPERIENCE/versions/1');
   check(r.status === 200 && same(r.json.data.content, DEFAULT_EXPERIENCE_CONTENT), 'hr letters: Experience Letter version 1 is the official wording', r);
   r = await api('hrmember', 'GET', '/hr/letter-templates/EXPERIENCE');
-  check(r.status === 200 && r.json.data.canEdit === false, 'hr letters: an HR team member reads the template but may not edit', r);
+  check(r.status === 200 && r.json.data.canEdit === true, 'hr letters: an HR team member reads the template and may edit it (20270427000100: the HR Head\'s powers)', r);
   r = await api('hr', 'GET', '/hr/letter-templates/NDA');
   check(r.status === 422, 'hr letters: the NDA has no editable template', r);
 
@@ -10387,8 +10387,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.current.version === pre.template.version, 'hr letters: editing one letter\'s wording does not change the master template', r);
 
   // a new master version: the issued letter does not change
-  r = await api('hrmember', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Regards,' }, baseVersion: pre.template.version });
-  check(r.status === 403, 'hr letters: an HR team member cannot save the master template (403)', r);
+  // an HR team member may save the master template since 20270427000100 (canEdit above); the HR Admin Head saves the new version below
   r = await api('hr', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Warm regards, Amuwa Corporation,' }, baseVersion: pre.template.version, note: 'API test' });
   const v2 = r.json.data;
   check(r.status === 201 && v2.version === pre.template.version + 1 && v2.content.signOff === 'Warm regards, Amuwa Corporation,' && v2.note === 'API test', 'hr letters: the HR Admin Head saves a new version', r);
@@ -12851,7 +12850,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrec1', 'GET', '/hr/offer-templates');
   check(r.status === 403, 'offer templates: nor an HR Recruiter', r);
   r = await api('hrmember', 'GET', '/hr/offer-templates');
-  check(r.status === 200 && r.json.data.canManage === false && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may not manage them)', r);
+  check(r.status === 200 && r.json.data.canManage === true && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may manage them: the HR Head\'s powers since 20270427000100)', r);
   r = await api('hr', 'GET', '/hr/offer-templates');
   const list = r.json.data.templates as any[];
   check(r.status === 200 && r.json.data.canManage === true
@@ -12926,8 +12925,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'offer letters: the download is the stored PDF', r);
 
   const changed = { ...tech.current.content, blocks: tech.current.content.blocks.map((b: any, i: number) => (i === 4 ? { ...b, text: 'In this role, you will lead the new support desk.' } : b)) };
-  r = await api('hrmember', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1 });
-  check(r.status === 403, 'offer templates: an HR team member cannot replace a template', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: { ...changed, blocks: [...changed.blocks, { type: 'paragraph', text: 'Bonus: {bonus}' }] }, letterhead: tech.current.letterhead, baseVersion: 1 });
   check(r.status === 422 && /\{bonus\}/.test(r.json.error.message), 'offer templates: a placeholder that is not a field is refused', r);
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1, note: 'New support desk wording' });
@@ -12946,8 +12944,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   // uploads: a sample (Word / PDF) and a letterhead (PDF); a new designation with its own letterhead
   const docx = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.from('....word/document.xml....')]);
-  r = await api('hrmember', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
-  check(r.status === 403, 'offer templates: an HR team member cannot upload', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
   const sample = r.json.data;
   check(r.status === 201 && sample.kind === 'SAMPLE' && sample.fileName === 'Sample.docx', 'offer templates: the HR Admin Head uploads a Word sample', r);

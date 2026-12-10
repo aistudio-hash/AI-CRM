@@ -150,7 +150,9 @@ select test.must_fail($$select hr_probation_list()$$, 'nor read the list', 'FORB
 select test.login('hrx_tm');
 -- an HR team member (HR Assistant) approves since 20270420000100: proved below on Hrx Prob2, and in hr_review_cycles_test.sql
 select test.check(jsonb_array_length(hr_probation_list()) >= 2, 'but HR staff can see the list');
-select test.check((select bool_and(not (c ->> 'canDecide')::boolean) from jsonb_array_elements(hr_probation_list()) c), 'and it tells them they cannot decide');
+-- 10 Dec 2026 (20270427000100): every HR member who is not a Recruiter has the HR Head's powers, so the list now lets them decide
+select test.check((select bool_and((c ->> 'canDecide')::boolean) from jsonb_array_elements(hr_probation_list()) c where c ->> 'employeeName' in ('Hrx Prob', 'Hrx Prob2')),
+  'and it tells them they can decide (the HR Assistant has the HR Head''s powers)');
 select test.login('hrx_prob');
 select test.must_fail($$select hr_confirm_probation((select id from cyc))$$, 'an employee cannot confirm themselves', 'FORBIDDEN');
 select test.login('dh_wbx');

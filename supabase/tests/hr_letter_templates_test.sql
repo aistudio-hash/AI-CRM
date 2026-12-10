@@ -26,11 +26,9 @@ select test.check((select p -> 'employee' ->> 'monthlySalary' = '₹10,000/- per
 select test.check((select (hr_document_prefill(test.id('hrd_active')::text, 'OFFER') ->> 'ready')::boolean), 'an Offer Letter can be made for a working employee (no "has left" rule)');
 select test.check((select hr_document_prefill(test.id('hrd_active')::text, 'NDA') -> 'template' = 'null'::jsonb), 'the NDA has no editable template (it is the official PDF)');
 
-\echo '   master templates: everyone in HR reads, only HR leadership saves'
-select test.check((select (s -> 'current' ->> 'version')::int = 1 and jsonb_array_length(s -> 'versions') = 1 and not (s ->> 'canEdit')::boolean
-                     from (select hr_letter_template_state('OFFER') s) x), 'an HR Assistant reads the template and its versions, and may not edit');
-select test.must_fail($$select hr_letter_template_save('OFFER', (hr_letter_template_state('OFFER') -> 'current' -> 'content') || '{"signOff": "Regards,"}', 1, 'try')$$,
-  'an HR Assistant cannot save a master template', 'FORBIDDEN');
+\echo '   master templates: everyone in HR reads and saves (not an HR Recruiter)'
+select test.check((select (s -> 'current' ->> 'version')::int = 1 and jsonb_array_length(s -> 'versions') = 1 and (s ->> 'canEdit')::boolean
+                     from (select hr_letter_template_state('OFFER') s) x), 'an HR Assistant reads the template and its versions, and may edit (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.must_fail($$select count(*) from hr_letter_templates$$, 'the template table is not readable directly (only through the functions)', 'permission denied');
 select test.must_fail($$insert into hr_letter_templates (doc_type, version, content) values ('OFFER', 50, '{}')$$, 'nor writable', 'permission denied');
 select test.login('hrd_rec');
