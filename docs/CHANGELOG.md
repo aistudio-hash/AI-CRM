@@ -17,6 +17,7 @@ Management, attendance, notifications and mobile-first UI upgrade (Tasks 01-08).
 changed, and nothing existing was removed. It is therefore a **minor** release.
 
 ### Added
+* **Support allocation, step 1 (tables only)** (docs/SUPPORT_ALLOCATION.md). Migration `20270427000100_support_allocation_schema.sql` adds the per-business-unit Support configuration (Common or Dedicated, versioned, with an effective date), the Support teams it uses, each customer's current Support assignment and its history. Nothing reads them yet and no existing behaviour changes; the routing, access and Super Admin steps follow separately.
 * **Team Tasks: details and management** (docs/TEAM_TASKS_MANAGEMENT.md). The CEO's *Tasks you assigned* cards open the task's details (progress, every
   update with the status and progress before and after, completion details, the delegation chain, daily-report approvals) and the list has search, filters,
   sorting and live refresh. The person who delegated a task (or someone above them) can comment, send feedback, request changes, reopen a finished task and
