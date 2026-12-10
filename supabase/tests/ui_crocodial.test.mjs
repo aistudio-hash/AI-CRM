@@ -29,6 +29,7 @@ const MP = 'dddddddd-0000-4000-8000-000000000001';
 const SACHIN = 'eeeeeeee-0000-4000-8000-000000000001';
 const SUPPORT = 'eeeeeeee-0000-4000-8000-000000000002';
 const now = new Date().toISOString();
+const LE_KEY = 'Abc_def-0123456789Abc_def-0123456789Abc_wxyz';
 let state;
 const reset = () => {
   state = {
@@ -36,7 +37,9 @@ const reset = () => {
       connections: [], departmentLinks: [], mappings: [], externalEmployees: [], externalBranches: [], audit: [],
       departments: [{ id: MP, name: 'M Pillar', slug: 'mpillar' }] },
     calls: [],
-    synced: false
+    synced: false,
+    // (20270427000200) the "Lead edited" events link of the connection
+    leadEvents: { active: false, last4: null, createdAt: null, lastReceivedAt: null, receivedCount: 0, lastEvent: null, pending: false, syncable: false }
   };
 };
 reset();
@@ -124,6 +127,13 @@ function api(req, res, body) {
     o.audit.unshift({ at: now, action: 'CROCODIAL_MAPPING_COUNT_FROM_SET', actorName: 'Root', entityId: m.id, metadata: {} });
     return ok(res, m);
   }
+  const le = p.match(/^\/crocodial\/connections\/([^/]+)\/lead-events$/);
+  if (le) {
+    if (req.method === 'POST') Object.assign(state.leadEvents, { active: true, last4: LE_KEY.slice(-4), createdAt: now, lastReceivedAt: null, receivedCount: 0, lastEvent: null });
+    if (req.method === 'DELETE') Object.assign(state.leadEvents, { active: false, last4: null, createdAt: null });
+    const d = { connectionId: le[1], ...state.leadEvents };
+    return ok(res, req.method === 'POST' ? { ...d, key: LE_KEY, path: '/integrations/crocodial/lead-events' } : d);
+  }
   res.writeHead(404, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ success: false, error: { code: 'NOT_FOUND', message: `No fake for ${req.method} ${p}` } }));
 }
@@ -188,6 +198,23 @@ try {
     check(await health.getByTestId('croc-health-mismatch').getByText(/Vercel \(production\)/).isVisible(),
       `${label}: a second server without the token is pointed out`);
     check(!(await health.getByText(/test-token|Bearer/).count()), `${label}: no token value on the page`);
+    // live updates (20270427000200): off; Create link shows the URL once with the steps; Check again reads the status; Turn off
+    const le = page.getByTestId('croc-lead-events');
+    await le.getByText(/Off: changes reach the CRM/).waitFor();
+    await le.getByRole('button', { name: 'Create link' }).click();
+    const made = le.getByTestId('croc-lead-events-created');
+    await made.waitFor();
+    check(await made.getByLabel('Paste this URL in Crocodial').inputValue() === `${base}/api/v1/integrations/crocodial/lead-events?key=${LE_KEY}`,
+      `${label}: Create link shows the URL to paste in Crocodial`);
+    check(await made.getByText(/Post Data/).first().isVisible() && await le.getByText(/•••• wxyz/).isVisible(), `${label}: with the steps, and the link's last 4 characters`);
+    Object.assign(state.leadEvents, { lastReceivedAt: now, receivedCount: 1, lastEvent: 'leads.update' });
+    await le.getByRole('button', { name: 'Check again' }).click();
+    await le.getByText(/1 received/).waitFor();
+    check(true, `${label}: Check again shows the event Crocodial sent`);
+    await le.getByRole('button', { name: 'Turn off' }).click();
+    await le.getByText(/Off: changes reach the CRM/).waitFor();
+    check(lastCall('DELETE', `/crocodial/connections/${state.o.connections[0].id}/lead-events`) && !(await le.getByTestId('croc-lead-events-created').count()),
+      `${label}: Turn off removes the link and hides the URL`);
     // the account's branch is the context: nothing is mapped to it yet, so nobody can be mapped; selecting it wrote nothing
     check(await page.getByTestId('croc-branch-unmapped').isVisible() && await page.getByTestId('croc-map-blocked').isVisible()
       && !state.calls.some(c => c.path === '/crocodial/department-links'), `${label}: a branch with no department mapped says so, disables mapping and wrote nothing`);

@@ -1108,3 +1108,36 @@ The button is not shown in a Team Lead's or head's list, nor in another person's
 Pressing the button twice creates no second lead or Business Associate client. Crocodial itself is not written to.
 
 After sending, the Telecaller can **Schedule the demo now** (the Appointo booking). The row then shows **In Appointo** and the demo status.
+
+## Live updates: Crocodial's "Lead edited" events (migration `20270427000200`)
+
+**What it does.** When a telecaller changes a lead in Crocodial (status, name, deal value…), Crocodial calls a URL of the CRM, and the CRM
+reads that account's changed leads within seconds instead of at the next scheduled sync. Everything after the read is unchanged: the
+lead links, the status the CRM shows, Demo Ready and Scheduled hand-overs (`croc_reconcile`, `croc_demo_ready_process`,
+`croc_schedule_prepare`). The CRM still sends nothing to Crocodial.
+
+**Set-up (per Admin account).** Super Admin → Crocodial Integration → the account → *Live updates from Crocodial* → **Create link**, copy
+the URL (shown only then). In Crocodial: **Calllog Ai Crm → Post Data → Leads → Lead edited → Set URL**, method **POST**, paste the URL,
+Sign-in **No sign-in**, **Save**. Change a lead's status in Crocodial, then **Check again**: "Last event" shows it. The URL is
+`https://<crm host>/api/v1/integrations/crocodial/lead-events?key=<43 characters>`; the key may also be sent as
+`Authorization: Bearer <key>` or `X-Webhook-Secret`. **Create new link** replaces it at once (the old URL answers 404); **Turn off**
+removes it. Who may do this: whoever manages the connection (the Managing Director, or a CEO who runs every department linked to it).
+
+**What the CRM does with an event.**
+
+| Step | Detail |
+| --- | --- |
+| Key | 32 random bytes; the database keeps the SHA-256 and the last 4 characters (`crocodial_webhooks`). Unknown key: 404, nothing recorded |
+| Content | Only the event's name and Crocodial's lead id are kept, to show "Last event". The rest (phone, status, user) is **not trusted or stored**: the read through the Datalake API is the only source of lead data, so a forged event can change nothing |
+| Read | `runCrocodialSync` for that account with `resources: ['leads']`, no user/branch list, REFRESH context (never a full re-read): the changed leads since the checkpoint, then the reconciliation, Demo Ready and Scheduled steps. On the Worker it runs after the answer (`waitUntil`, 25 s) |
+| Coalescing | At most one read per account every 20 s, none while a lead read holds its lease. An event that arrives during a read is read right after it (up to 3 reads in one go) or by the Worker's 5-minute check (`/internal/crocodial/lead-events`, `croc_webhook_take`), unless `CROCODIAL_SYNC_EVERY_MINUTES` is `off` |
+| Switched off | A connection that is off or not rolled out keeps its events recorded and is read once it is on |
+| Audit | `CROCODIAL_WEBHOOK_SET`, `CROCODIAL_WEBHOOK_REMOVED` (last 4 only) |
+
+**Not possible: CRM → Crocodial status changes.** Checked with the owner in Dec 2026: Post Data only sends Crocodial's events out;
+Custom Webhook makes every request a new lead; the dialer app's `POST /api/v1/leads/{id}` answered 404 at `app.crocodial.app`. Until
+Crocodial confirms an update endpoint and a key allowed to use it, a status changed in the CRM must also be changed in Crocodial.
+
+**Tests.** `supabase/tests/crocodial_lead_events_test.sql` (who may manage, hash only, coalescing, an event during a read, switched-off
+connections, audit), `crocodial_lead_events.test.ts` (key, Crocodial's sample event, the leads-only read), the "Lead edited events link"
+block of `api_integration.test.ts`.

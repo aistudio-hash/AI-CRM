@@ -6,7 +6,7 @@ The integration in two pages, for somebody about to change it. The full referenc
 ## 1. What it is
 
 Crocodial is the outside calling and lead system. The CRM **reads** from it: leads, call logs, follow-ups, remarks, users and
-branches. It never writes to Crocodial. Everything a CRM screen shows comes from the copy in PostgreSQL, with a "last synced" time;
+branches. It never writes to Crocodial. Besides the periodic read, Crocodial's "Lead edited" events start an immediate read (§4). Everything a CRM screen shows comes from the copy in PostgreSQL, with a "last synced" time;
 no browsing request calls Crocodial.
 
 ## 2. The model
@@ -72,15 +72,28 @@ A token is read from the named Worker secret, or stored encrypted in the databas
 | Failure | per account and per resource: one failing does not stop the others. A refused token stops that account only and shows as its health |
 | After the read | `croc_reconcile` links Crocodial leads to CRM customers in batches, within the same time budget |
 
-Only what the API was seen to do is written here. Whether Crocodial offers webhooks, other endpoints or a different rate limit is
+Only what the API was seen to do is written here. Whether Crocodial offers other endpoints or a different rate limit is
 **not verified**: do not build on an endpoint that is not in `server/crocodial/client.ts`. The sync is periodic, not real time; the
 screens say "last synced", and must keep saying it.
+
+**"Lead edited" events (20270427000200, `server/crocodial/webhook.ts`).** Crocodial's dashboard (Calllog Ai Crm → Post Data → Leads →
+Lead edited) can call a URL of ours whenever a lead changes in the dialer app; the owner showed its page and sample payload (Dec 2026).
+A manager creates the URL per Admin account on the Crocodial Integration page (Live updates); the key in it is random, shown once, stored
+as SHA-256 (`crocodial_webhooks`). The event's content is **not trusted or stored**: it only starts a read of that account's changed leads
+through the same read-only API (`runCrocodialSync` with `resources: ['leads']`, no user list, REFRESH context), so a forged event can
+change nothing. Coalesced: at most one read per account every 20 s, none while a lead read holds its lease; an event that arrives during
+a read is read afterwards (`croc_webhook_take`, also from the Worker's 5-minute tick). Still read-only: the CRM sends nothing to Crocodial.
+
+**CRM → Crocodial is not possible today (verified Dec 2026).** The "Post Data" page only sends Crocodial's events out; "Custom Webhook"
+turns every request it receives into a NEW lead (round robin), so it cannot update one; the dialer app's own path
+`POST /api/v1/leads/{id}` answered **404** at `app.crocodial.app` (tested by the owner with an Admin key). A status change made in the CRM
+reaches Crocodial only if Crocodial confirms an update endpoint and a key allowed to use it.
 
 ## 5. Where things are
 
 | | |
 | --- | --- |
-| API client, directory, sync | `server/crocodial/client.ts`, `directory.ts`, `sync.ts`, `keys.ts`, `runtime.ts` |
+| API client, directory, sync | `server/crocodial/client.ts`, `directory.ts`, `sync.ts`, `keys.ts`, `runtime.ts`; events: `webhook.ts` |
 | Service and repository | `server/services/CrocodialService.ts`, `server/repositories/CrocodialRepository.ts` |
 | Field map (every field Crocodial sends, its stored key and CRM column) | `shared/crocodialFields.ts`; `supabase/tests/sales_role_dashboards.test.ts` fails if the sync (`server/crocodial/sync.ts`) and the map list different fields, or a mapped column exists in no migration: add a new field to both |
 | Screens | `src/components/crocodial/` (admin page, team panel, activity, leads, calls) |
