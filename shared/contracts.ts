@@ -8545,6 +8545,10 @@ export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; l
 // ---- Demo pipeline (20270316000100)
 export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
 export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+/** Appointo choose-BA (20270426000100): who could present this lead's demo (the lead's department, with the product), ranked like the allocation.
+ *  `unavailable` is true before that migration is run: the dialog then lets the system choose. */
+export interface DemoBaOption { id: string; name: string; speaks: boolean; preferred: boolean; weekLoad: number; upcoming: number }
+export interface DemoBaOptions { items: DemoBaOption[]; reason: string | null; unavailable?: boolean }
 export interface PipelineDemo {
   id: string;
   contactId: string;

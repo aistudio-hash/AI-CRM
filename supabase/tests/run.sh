@@ -328,6 +328,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/croc_demo_ready_own_lead_test.sql 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/demo_allocation_availability_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_hybrid_allocation_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_crocodial_scheduled_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_choose_ba_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_dev_audit_fixes_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_home_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_task_fields_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

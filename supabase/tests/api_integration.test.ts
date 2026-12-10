@@ -18617,6 +18617,46 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   }
 }
 
+// ---- Appointo choose-BA (20270426000100): the booker sees who could present (the lead's department, with the product), may choose one, and
+// the booking goes to that Business Associate; a BA who may not present, a malformed id or somebody who may not book is refused.
+{
+  console.log('--- Appointo: choose the Business Associate');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc = await mk('cbTc', 'api.cb.tc@example.com', 'API CB Telecaller', 'TELECALLER');
+  const baA = await mk('cbBaA', 'api.cb.baa@example.com', 'API CB BA A', 'BUSINESS_ASSOCIATE');
+  const baB = await mk('cbBaB', 'api.cb.bab@example.com', 'API CB BA B', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 2 limit 1`)).rows[0].code as string;
+  await db.query(`insert into public.ba_product_skills (ba_id, service_code, active) values ($1, $3, true), ($2, $3, true) on conflict (ba_id, service_code) do update set active = true`, [baA, baB, svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 3, current_date + 12, interval '1 day') d
+                                where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d offset 1 limit 1`)).rows[0].d as string;
+  const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+                                values ('API CB Client', 'API CB Client', '+919811100091', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id as string;
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  const ids = (r.json?.data?.items ?? []).map((o: any) => o.id);
+  check(r.status === 200 && ids.includes(baA) && ids.includes(baB) && !ids.includes(tc), 'choose-BA API: the department\'s Business Associates with the product are offered', r);
+  r = await api('a', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  check(r.status === 403 || r.status === 404, 'choose-BA API: somebody who may not book this lead cannot list them', r);
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}&baId=${baB}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'choose-BA API: the chosen BA\'s free times', r);
+  const slot = r.json.data.slots[0];
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&baId=${tc}`);
+  check(r.status === 422, 'choose-BA API: a Telecaller is never a presenter', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0001', baId: 'not-a-uuid' });
+  check(r.status === 422, 'choose-BA API: a malformed Business Associate id is refused', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.businessAssociate.id === baB, 'choose-BA API: the booking goes to the chosen Business Associate', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.repeated, 'choose-BA API: a retried booking books once', r);
+  const n = (await db.query(`select count(*)::int n from public.ba_contacts where lead_id = $1`, [lead])).rows[0].n;
+  check(n === 1, 'choose-BA API: one Business Associate client for the lead');
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

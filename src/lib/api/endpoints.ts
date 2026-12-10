@@ -34,7 +34,7 @@ import type {
   DepartmentEmployeeDirectory, EmployeeRequest, OperationsActivityEntry, OperationsDashboard, OperationsDepartmentDetail, OperationsFunction, OperationsHeadAdmin, OperationsHeadsAdmin, OperationsScopeItem, TeamAssignmentRecord, UnifiedSupervision, UnifiedSupervisionSection,
   ClientAccessMethod, PanelDetails, TcFollowUp, VerificationNote, VerificationRouteReviewItem, WorkflowSettings,
   BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, BaResearchGoogle, BaResearchPdf,
-  CrocodialSchedulingRequest, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
+  CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale,
   QuotationDetail, QuotationList, QuotationSendResult,
   SalesSubRole,
   HeadDivision,
@@ -847,9 +847,10 @@ export interface BaDemoBody { title: string; description?: string | null; starts
 /** The demo pipeline (20270316000100): a telecaller books a Business Associate demo from a lead; heads set products, capacity and demo lengths. */
 export const demoPipelineApi = {
   context: (leadId: string) => api.get<DemoBookingContext>(`/demo-pipeline/leads/${leadId}`),
-  slots: (leadId: string, q: { serviceCode: string; language?: string; clientTimezone: string; from?: string; to?: string }) =>
+  slots: (leadId: string, q: { serviceCode: string; language?: string; clientTimezone: string; from?: string; to?: string; baId?: string }) =>
     api.get<DemoSlots>(`/demo-pipeline/leads/${leadId}/slots`, { ...q }),
-  book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean }) =>
+  baOptions: (leadId: string, q: { serviceCode: string; language?: string }) => api.get<DemoBaOptions>(`/demo-pipeline/leads/${leadId}/business-associates`, { ...q }),
+  book: (leadId: string, body: { serviceCode: string; language?: string; clientTimezone: string; startsAt: string; idempotencyKey: string; note?: string; interpreterConfirmed?: boolean; baId?: string }) =>
     api.post<PipelineDemo>(`/demo-pipeline/leads/${leadId}/book`, body),
   setClientLocale: (leadId: string, body: { language?: string | null; country?: string | null; timezone?: string | null }) => api.patch<{ customerId: string }>(`/demo-pipeline/leads/${leadId}/locale`, body),
   mine: (page = 1, pageSize = 10) => api.get<{ total: number; items: PipelineDemo[] }>('/demo-pipeline/mine', { page, pageSize }),

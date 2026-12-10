@@ -4563,7 +4563,12 @@ const langCode = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, 'Choose the
 const tzName = z.string().trim().min(3, 'Choose the time zone.').max(64);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
 export const demoSlotsQuerySchema = z
-  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional() })
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional(),
+    // Appointo choose-BA (20270426000100): the booker's chosen Business Associate; the database checks they may present (never trusted here)
+    baId: z.string().uuid('Choose the Business Associate.').optional() })
+  .strict();
+export const demoBaOptionsQuerySchema = z
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional() })
   .strict();
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
