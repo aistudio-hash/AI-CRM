@@ -1,5 +1,5 @@
 -- =============================================================================
--- Crocodial "Lead edited" events (migration 20270427000100): only whoever manages the connection creates, sees or removes its link; the
+-- Crocodial "Lead edited" events (migration 20270427000200): only whoever manages the connection creates, sees or removes its link; the
 -- database keeps the key's hash, never the key; an unknown or replaced key records nothing; events start at most one read every 20 seconds
 -- and none while a lead read is running; an event that arrives during a read is never lost (the next read is handed out); a read completed
 -- after the latest event clears it; a switched-off connection keeps its events without reading; only the server may record or take
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- Crocodial: Lead edited events'
 reset role;
-\i supabase/migrations/20270427000100_crocodial_lead_events.sql
-\i supabase/migrations/20270427000100_crocodial_lead_events.sql
+\i supabase/migrations/20270427000200_crocodial_lead_events.sql
+\i supabase/migrations/20270427000200_crocodial_lead_events.sql
 
 delete from crocodial_connections where credential_ref like 'CROCODIAL_TOKEN_LETEST%';
 insert into crocodial_connections (name, credential_ref, enabled) values ('Lead events', 'CROCODIAL_TOKEN_LETEST', true) returning id as c \gset

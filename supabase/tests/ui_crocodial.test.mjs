@@ -38,7 +38,7 @@ const reset = () => {
       departments: [{ id: MP, name: 'M Pillar', slug: 'mpillar' }] },
     calls: [],
     synced: false,
-    // (20270427000100) the "Lead edited" events link of the connection
+    // (20270427000200) the "Lead edited" events link of the connection
     leadEvents: { active: false, last4: null, createdAt: null, lastReceivedAt: null, receivedCount: 0, lastEvent: null, pending: false, syncable: false }
   };
 };
@@ -198,7 +198,7 @@ try {
     check(await health.getByTestId('croc-health-mismatch').getByText(/Vercel \(production\)/).isVisible(),
       `${label}: a second server without the token is pointed out`);
     check(!(await health.getByText(/test-token|Bearer/).count()), `${label}: no token value on the page`);
-    // live updates (20270427000100): off; Create link shows the URL once with the steps; Check again reads the status; Turn off
+    // live updates (20270427000200): off; Create link shows the URL once with the steps; Check again reads the status; Turn off
     const le = page.getByTestId('croc-lead-events');
     await le.getByText(/Off: changes reach the CRM/).waitFor();
     await le.getByRole('button', { name: 'Create link' }).click();

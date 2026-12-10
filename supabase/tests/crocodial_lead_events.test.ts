@@ -1,5 +1,5 @@
 /**
- * Crocodial "Lead edited" events (server/crocodial/webhook.ts, migration 20270427000100):
+ * Crocodial "Lead edited" events (server/crocodial/webhook.ts, migration 20270427000200):
  *   - the key is 43 base64url characters, found in ?key=, "Authorization: Bearer" or X-Webhook-Secret; anything else is ignored;
  *   - the database gets the SHA-256 of the key, never the key; a new key is random every time;
  *   - only the event's name and Crocodial's lead id are taken from the event (the sample Crocodial shows on its Post Data page);

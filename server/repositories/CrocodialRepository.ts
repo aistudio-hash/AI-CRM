@@ -103,7 +103,7 @@ export class CrocodialRepository {
   syncRequest(id: string) { return this.rpc<{ id: string; credentialRef: string | null }>('croc_sync_request', { p_connection: id }); }
   // ---- stored Crocodial keys (20270307000100)
   /** As the signed-in user: refused (FORBIDDEN) unless they manage the connection. */
-  /** (20270427000100) the account's "Lead edited" link: shown, created (only the key's hash and last 4 reach the database), removed */
+  /** (20270427000200) the account's "Lead edited" link: shown, created (only the key's hash and last 4 reach the database), removed */
   leadEventsStatus(id: string) { return this.rpc<CrocodialLeadEventsLink>('croc_webhook_status', { p_connection: id }); }
   leadEventsSet(id: string, hash: string, last4: string) {
     return this.rpc<CrocodialLeadEventsLink>('croc_webhook_set', { p_connection: id, p_token_hash: hash, p_last4: last4 });

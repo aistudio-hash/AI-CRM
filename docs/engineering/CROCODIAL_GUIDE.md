@@ -76,7 +76,7 @@ Only what the API was seen to do is written here. Whether Crocodial offers other
 **not verified**: do not build on an endpoint that is not in `server/crocodial/client.ts`. The sync is periodic, not real time; the
 screens say "last synced", and must keep saying it.
 
-**"Lead edited" events (20270427000100, `server/crocodial/webhook.ts`).** Crocodial's dashboard (Calllog Ai Crm → Post Data → Leads →
+**"Lead edited" events (20270427000200, `server/crocodial/webhook.ts`).** Crocodial's dashboard (Calllog Ai Crm → Post Data → Leads →
 Lead edited) can call a URL of ours whenever a lead changes in the dialer app; the owner showed its page and sample payload (Dec 2026).
 A manager creates the URL per Admin account on the Crocodial Integration page (Live updates); the key in it is random, shown once, stored
 as SHA-256 (`crocodial_webhooks`). The event's content is **not trusted or stored**: it only starts a read of that account's changed leads

@@ -11,7 +11,7 @@ const primary = 'inline-flex items-center justify-center gap-1.5 px-3 py-2 round
 const when = (iso: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '');
 
 /**
- * Live updates from Crocodial (20270427000100): the link to paste in Crocodial (Calllog Ai Crm → Post Data → Leads → Lead edited). When a lead
+ * Live updates from Crocodial (20270427000200): the link to paste in Crocodial (Calllog Ai Crm → Post Data → Leads → Lead edited). When a lead
  * changes in Crocodial, the CRM reads that account's changed leads at once instead of at the next scheduled sync. The link's key is shown
  * only right after it is created (the database keeps its hash); afterwards only its last 4 characters.
  */

@@ -4,7 +4,7 @@ import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { runCrocodialSync } from './sync.js';
 
 /**
- * Crocodial's "Lead edited" events (migration 20270427000100). Crocodial (Calllog AI CRM -> Post Data -> Leads -> Lead edited) sends a request
+ * Crocodial's "Lead edited" events (migration 20270427000200). Crocodial (Calllog AI CRM -> Post Data -> Leads -> Lead edited) sends a request
  * to the URL a manager created for the Admin account whenever someone changes a lead in the dialer app. The event's content is NOT trusted
  * or stored as lead data: the key in the URL only says which account changed something, and the server then reads that account's changed
  * leads through the read-only Datalake API, exactly as the scheduled sync does (and with all its rules: mappings, scopes, lead import,

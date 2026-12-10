@@ -285,7 +285,7 @@ app.post('/internal/crocodial/sync', async c => {
   return c.json(ok(await crocodialSyncQuietly(25_000)));
 });
 
-// Crocodial "Lead edited" events (migration 20270427000100; server/crocodial/webhook.ts). Crocodial calls the URL a manager created for an Admin
+// Crocodial "Lead edited" events (migration 20270427000200; server/crocodial/webhook.ts). Crocodial calls the URL a manager created for an Admin
 // account (Calllog AI CRM -> Post Data -> Leads -> Lead edited), by POST (JSON) or GET (query parameters). The key in the URL names the
 // account; the event itself is not trusted: it only starts a read of that account's changed leads through the read-only API, after the answer.
 // An unknown key gets 404 and records nothing.
