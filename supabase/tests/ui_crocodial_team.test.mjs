@@ -60,7 +60,8 @@ function leads(q) {
   const hit = LEADS.filter(l => (f === 'ALL' || (f === 'NEVER_CALLED' && !l.called) || (f === 'FOLLOW_UP_DUE' && l.followUpDue)) && (!s || l.name.toLowerCase().includes(s)));
   return { enabled: true, person: { id: 'me', name: 'Sachin' }, counts: { all: 30, neverCalled: LEADS.filter(l => !l.called).length, followUpDue: 1 }, total: hit.length,
     page, pageSize: size, lastSyncAt: now, items: hit.slice((page - 1) * size, page * size).map(l => !state.crm ? l : { ...l,
-      crm: l.id === 1 && state.requested ? { leadId: 'aaaaaaaa-1111-4111-8111-111111111111', linkStatus: 'LINKED', demoStatus: 'DEMO_REQUIRED', businessAssociate: 'Bina BA', demoStartsAt: null }
+      crm: l.id === 2 ? { leadId: 'bbbbbbbb-2222-4222-8222-222222222222', linkStatus: 'PROTECTED', demoStatus: null, businessAssociate: null, demoStartsAt: null }
+         : l.id === 1 && state.requested ? { leadId: 'aaaaaaaa-1111-4111-8111-111111111111', linkStatus: 'LINKED', demoStatus: 'DEMO_REQUIRED', businessAssociate: 'Bina BA', demoStartsAt: null }
                                          : { leadId: null, linkStatus: 'NOT_ENABLED', demoStatus: null, businessAssociate: null, demoStartsAt: null } }) };
 }
 function api(req, res, body) {
@@ -175,7 +176,9 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mountTcLeads());
     await page.getByTestId('croc-leads-table').waitFor();
-    check(await page.getByRole('button', { name: /^Demo required for / }).count() === 25, `${label}: every lead not in Appointo has Demo required`);
+    check(await page.getByRole('button', { name: /^Demo required for / }).count() === 24, `${label}: every lead not in Appointo has Demo required`);
+    const past = page.getByRole('row', { name: /Lead 2\b/ });
+    check(await past.getByText('Past lead stage').isVisible() && !(await past.getByRole('button', { name: /^Demo required/ }).count()), `${label}: a lead past the lead stage says so, with no button`);
     await page.getByRole('button', { name: 'Demo required for Ravi Traders' }).click();
     await page.getByRole('heading', { name: 'Demo required' }).waitFor();
     await page.getByLabel('Note for the Business Associate').fill('Wants the billing demo');

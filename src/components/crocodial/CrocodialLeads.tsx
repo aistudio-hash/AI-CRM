@@ -157,7 +157,9 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
                   {hasCrm && <td className={`px-2.5 py-2 whitespace-nowrap ${l.crm?.leadId ? 'text-emerald-700' : 'text-slate-500'}`} title={l.crm?.leadId ?? undefined}>{linkText(l.crm)}</td>}
                   {hasCrm && <td className="px-2.5 py-2 whitespace-nowrap" data-testid="croc-lead-demo">{demoText(l.crm) ? <><span className="font-semibold text-slate-800">{demoText(l.crm)}</span>
                     <span className="block text-[11px] text-slate-500">{[l.crm?.businessAssociate, l.crm?.demoStartsAt ? when(l.crm.demoStartsAt) : null].filter(Boolean).join(' · ') || ' '}</span></> : '—'}</td>}
-                  {canRequest && <td className="px-2.5 py-2 whitespace-nowrap">{demoText(l.crm) ? <span className="text-[11px] font-semibold text-emerald-700">In Appointo</span> : (
+                  {canRequest && <td className="px-2.5 py-2 whitespace-nowrap">{demoText(l.crm) ? <span className="text-[11px] font-semibold text-emerald-700">In Appointo</span>
+                    // linked to a CRM record past the lead stage: Demo required works on leads only (the database refuses it too)
+                    : l.crm?.linkStatus === 'PROTECTED' ? <span className="text-[11px] font-semibold text-slate-500" title="This client is already past the lead stage in the CRM.">Past lead stage</span> : (
                     <button type="button" className="rounded-lg border border-blue-600 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setRequesting(l)}
                       aria-label={`Demo required for ${l.company || l.name || `Crocodial lead ${l.id}`}`}>Demo required</button>)}</td>}
                 </tr>
