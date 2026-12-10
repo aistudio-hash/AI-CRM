@@ -18657,6 +18657,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(n === 1, 'choose-BA API: one Business Associate client for the lead');
 }
 
+// ---- Appointo, the Telecaller's workspace (20270426000300): the assignment status, the department, the filters and the cards; bad filters and
+// other roles are refused. Uses the Telecaller and the booked lead of the choose-BA block above.
+{
+  console.log('--- Appointo: the Telecaller workspace');
+  const lead = (await db.query(`select id from public.customers where name = 'API CB Client'`)).rows[0].id as string;
+  const baB = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.bab@example.com'`)).rows[0].id as string;
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=ASSIGNED');
+  const row = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
+  check(r.status === 200 && row && row.assignmentStatus === 'ASSIGNED' && row.department?.id === wab.id && r.json.data.filtersApplied === true, 'workspace API: the booked lead is Assigned, with its department', r);
+  check((r.json.data.businessAssociates ?? []).some((b: any) => b.id === baB), 'workspace API: the presenter is offered as a filter', r);
+  r = await api('cbTc', 'GET', `/telecaller/demos?baId=${baB}`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the Business Associate filter', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=PENDING_ASSIGNMENT');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the pending filter leaves it out', r);
+  for (const q of ['assignment=MAYBE', 'baId=not-a-uuid', 'from=2026-13-40', 'to=yesterday']) {
+    r = await api('cbTc', 'GET', `/telecaller/demos?${q}`);
+    check(r.status === 422, `workspace API: a bad filter (${q}) is refused`, r);
+  }
+  r = await api('cbTc', 'GET', '/telecaller/demos?from=2026-12-10&to=2026-12-01');
+  check(r.status === 422, 'workspace API: an end before the start is refused', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 200 && r.json.data.assigned >= 1 && r.json.data.scheduled >= 1 && typeof r.json.data.pendingAssignment === 'number', 'workspace API: the Appointo cards', r);
+  r = await api('cbBaB', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 403, 'workspace API: a Business Associate cannot open the Telecaller\'s cards', r);
+  r = await api(null, 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 401, 'workspace API: nor a visitor', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

@@ -1128,6 +1128,7 @@ export const businessAssociateController = {
   touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
   telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
   telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  telecallerAppointoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerAppointoMetrics())) as Handler,
   demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
   baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
   setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,

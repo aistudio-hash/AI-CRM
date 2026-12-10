@@ -16,7 +16,7 @@ import type { DeskExpenseBody, GstPaymentInput, ManualIncomeEditInput, ManualInc
 import type { FieldVisitLeadQueue, FieldVisitLeadRoute, FieldVisitTelecaller, TrackedPosition, TrackingBoard, TrackingTrail, VisitTrackingIssue, VisitTrackingState } from '../../../shared/contracts';
 import type { CrocodialAccount, CrocodialCallsPage, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialKeySaveResult, CrocodialActivity, CrocodialLeads, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRefreshScope, CrocodialHealthReport, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialReconcileRun, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialDivision, CrocodialFilterOption } from '../../../shared/contracts';
 import type { LeadUploadBatch, LeadUploadCheckResult, LeadUploadChunkResult, LeadUploadIssues, LeadUploadRawRow } from '../../../shared/contracts';
-import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
+import type { BaAssignedLeadList, BaDashboardMetrics, TelecallerBaLink, TelecallerAppointoMetrics, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow } from '../../../shared/contracts';
 import type { FieldLeadMyAddedList, FieldLeadQuickResult } from '../../../shared/contracts';
 import type { CrocodialDemoReady, CrocodialDemoReadyMode } from '../../../shared/contracts';
 import type { FieldLeadQuickInput } from '../../../shared/validation';
@@ -913,7 +913,8 @@ export const businessAssociateApi = {
   setDemoWorkflowStatus: (contactId: string, status: string, note?: string | null) => api.post<TelecallerDemoRow>(`/ba/contacts/${contactId}/demo-status`, { status, note: note || undefined }),
   touchContact: (contactId: string, channel: 'CALL' | 'EMAIL' | 'WHATSAPP', note?: string | null) => api.post<{ contactId: string; channel: string }>(`/ba/contacts/${contactId}/touch`, { channel, note: note || undefined }),
   addDemoSummary: (demoId: string, summary: string) => api.post<BaDemo>(`/ba/demos/${demoId}/summary`, { summary }),
-  telecallerDemos: (q: { search?: string; status?: string; page?: number; pageSize?: number }) => api.get<TelecallerDemoList>('/telecaller/demos', q),
+  telecallerDemos: (q: { search?: string; status?: string; page?: number; pageSize?: number; assignment?: string; baId?: string; from?: string; to?: string }) => api.get<TelecallerDemoList>('/telecaller/demos', q),
+  telecallerAppointoMetrics: () => api.get<TelecallerAppointoMetrics | null>('/telecaller/demos/appointo-metrics'),
   telecallerDemoMetrics: () => api.get<TelecallerDemoMetrics>('/telecaller/demo-metrics'),
   demoRequired: (leadId: string, required = true, note?: string | null) => api.post<TelecallerDemoRow>(`/telecaller/leads/${leadId}/demo-required`, { required, note: note || undefined }),
   baLinks: () => api.get<TelecallerBaLink[]>('/telecaller/ba-links'),
