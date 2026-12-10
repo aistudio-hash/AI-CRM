@@ -1,4 +1,5 @@
-import type { CrocodialCallsPage, CrocodialFilterOption } from '../../shared/contracts.js';
+import type { CrocodialCallsPage, CrocodialFilterOption, CrocodialLeadDemoRequired } from '../../shared/contracts.js';
+import { AppError } from '../http/errors.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
@@ -63,6 +64,14 @@ export class CrocodialRepository {
   connectionHealth() { return this.rpc<Omit<CrocodialConnectionHealth, 'current'>[]>('croc_connection_health'); }
   activity(profileId: string | null, from: string | null, to: string | null) {
     return this.rpc<CrocodialActivity>('croc_activity', { p_profile: profileId, p_from: from, p_to: to });
+  }
+  /** (20270426000400) Demo required on a Crocodial lead of the caller: the database links or creates the CRM lead and sends it to Appointo. */
+  async leadDemoRequired(externalId: number, note: string | null): Promise<CrocodialLeadDemoRequired> {
+    const { data, error } = await this.db.rpc('croc_lead_demo_required', { p_external_id: externalId, p_note: note });
+    if (error && (error.code === 'PGRST202' || /could not find the function/i.test(error.message || ''))) {
+      throw new AppError('SERVICE_UNAVAILABLE', 'Demo required from Crocodial needs the latest database update. Ask the Super Admin.');
+    }
+    return unwrap({ data, error }) as CrocodialLeadDemoRequired;
   }
   leads(profileId: string | null, search: string | null, filter: string, page: number, pageSize: number) {
     return this.rpc<CrocodialLeads>('croc_leads', { p_profile: profileId, p_search: search, p_filter: filter, p_page: page, p_page_size: pageSize });

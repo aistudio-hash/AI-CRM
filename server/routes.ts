@@ -668,6 +668,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/activity', handler: crocodial.activity },
   { method: 'GET', path: '/crocodial/team-activity', handler: crocodial.teamActivity },
   { method: 'GET', path: '/crocodial/leads', handler: crocodial.leads },
+  { method: 'POST', path: '/crocodial/leads/:externalId/demo-required', handler: crocodial.leadDemoRequired },
   { method: 'POST', path: '/crocodial/connections/:id/sync', handler: crocodial.syncNow, options: S },
   // the CRM lead pipeline (20270304000100): Super Admin reconciliation, and a lead page's Crocodial activity
   { method: 'GET', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileOverview },
