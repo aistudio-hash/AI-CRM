@@ -1078,3 +1078,12 @@ CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and 
 * Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
 * Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
   `crocodial_sync.test.ts`.
+
+## Scheduled statuses that cannot be booked yet still reach the Business Associate (migration `20270426000200`)
+
+A Crocodial status in the account's **Scheduled** list is booked automatically only when Crocodial has the date, the time and the product
+and the time is free. Before this change, a Scheduled change that waited (`PENDING_DETAILS`) or whose time was taken (`SLOT_UNAVAILABLE`)
+showed only on the Telecaller's Appointo page, and the lead never reached a Business Associate. Now, the first time such a change waits
+(mode On, not a preview), the lead is handed to the department's Business Associate as **Demo required**, with the same rules as a Demo Ready
+change (`private.ba_sync_lead`: same department, lead id kept, one BA client per lead, the BA told once). Nothing is booked and the lead is not
+Demo Scheduled until the booking is made. Test: `supabase/tests/croc_scheduled_pending_handover_test.sql`.
