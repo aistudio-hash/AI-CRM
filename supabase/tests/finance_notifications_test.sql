@@ -249,7 +249,7 @@ select test.check((select count(*) > 0 and bool_and(status = 'QUEUED') from fina
   'the sender never picks up an expense e-mail, even one put back in the queue');
 -- any other e-mail to the same head that this claim took goes back exactly as it was
 update finance_mail_events set status = 'QUEUED', attempts = greatest(attempts - 1, 0), locked_until = null
- where status = 'SENDING' and lower(recipient_email) = any ((select r from fn_old_to)) and kind <> 'EXPENSE_ADDED' and locked_until > now();
+ where status = 'SENDING' and lower(recipient_email) = any (coalesce((select r from fn_old_to), '{}'::text[])) and kind <> 'EXPENSE_ADDED' and locked_until > now();
 update finance_mail_events set status = 'CANCELLED' where event_token = 'old-expense-failed';
 
 \echo '   reports: each department its own part, the company the expense once'
