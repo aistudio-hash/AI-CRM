@@ -110,7 +110,8 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
       mobileTabs={RECRUITER_PHONE_TABS.map(t => ({ ...t, active: route.page === t.id, badge: badgeOf(t.id) }))}
       user={{ name: displayName, role: c?.isLeadership ? 'HR leadership' : c?.isAssistant ? 'HR Assistant' : 'HR Recruiter' }}
       onSignOut={() => void logout()}
-      topLeft={<div className="hidden lg:block text-sm text-slate-500" title={profile?.email}>{profile?.department?.name || 'HR'} · Recruitment</div>}
+      // one line, shown only where the top bar has room: with the Back button, Leave and the availability chips it squeezed into a column, one word per line
+      topLeft={<div className="hidden 2xl:block truncate whitespace-nowrap text-sm text-slate-500" title={profile?.email}>{profile?.department?.name || 'HR'} · Recruitment</div>}
       topActions={<>
         {back && (
           <button type="button" onClick={back.onClick} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-testid="recruitment-back">
