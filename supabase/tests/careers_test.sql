@@ -124,6 +124,14 @@ select hr_career_interview((select v from cp where k='app'),jsonb_build_object('
 insert into cp select 'dh_interview',(hr_career_interview((select v from cp where k='app'),jsonb_build_object('round','DEPARTMENT_HEAD','scheduled_at',now()-interval '1 hour','location','Department office'))->>'id')::uuid;
 select hr_career_interview((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='dh_interview'),'version',1,'status','COMPLETED','recommendation','PROCEED','internal_feedback','Internal department approval'));
 select hr_career_stage((select v from cp where k='app'),'SELECTED',3,'Selected after panel review');
+reset role;
+-- a selection made from the Candidate portal screen is the same act as a Recruiter's (20270424000500)
+select test.check((select count(*) = 1 from recruiter_decisions where application_id = (select v from cp where k='app') and decision = 'SELECTED' and decided_by = test.id('hr_head')), 'a selection from the Candidate portal screen is recorded like a Recruiter decision');
+select test.check((select count(*) = 1 from recruitment_decision_emails where application_id = (select v from cp where k='app') and email_type = 'SELECTION'), 'and it queues the one selection e-mail');
+select test.check(not exists (select 1 from career_mail_jobs m join career_events e on e.id = m.event_id where e.application_id = (select v from cp where k='app') and e.kind = 'CAREER_STAGE_CHANGED' and e.detail ->> 'after' = 'SELECTED'), 'the candidate gets the decision e-mail, not the generic stage message');
+select test.check((select candidate_message = 'Selected after panel review' from career_applications where id = (select v from cp where k='app')), 'the candidate-visible note is kept');
+set role authenticated;
+select test.login('hr_head');
 insert into cp select 'offer',(hr_career_offer((select v from cp where k='app'),jsonb_build_object('title','Portal employment offer','terms','Approved offer terms for the candidate integration test.','expires_at',now()+interval '7 days','joining_date',current_date))->>'id')::uuid;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
@@ -131,7 +139,16 @@ set role authenticated;
 select test.check(jsonb_array_length(career_offers())=0,'draft offer is invisible to candidate');
 select test.check(career_interviews()::text not like '%Internal panel%','internal interview feedback is never returned to candidate');
 select test.must_fail($$select career_offers((select v from cp where k='offer'),'{"response":"ACCEPTED","version":1}')$$,'candidate cannot accept an unpublished offer','NOT_FOUND');
-select test.login('hr_head');
+reset role;
+-- the HR Assistant / Member releases offers (no HR head needed); someone outside HR cannot
+insert into teams (department_id, name, division) select d.id, 'CT HR Team', 'GENERAL' from departments d where d.slug = 'hr' and not exists (select 1 from teams x where x.department_id = d.id and x.name = 'CT HR Team');
+select test.create_auth_user('ct_hrm', 'ct.hrm@example.com', '{"full_name":"CT HR Member"}',
+  jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_department_id', test.dept('hr'), 'provisioned_team_id', test.team('hr', 'CT HR Team')));
+update profiles set status = 'ACTIVE' where id = test.id('ct_hrm');
+set role authenticated;
+select test.login('tm_a');
+select test.must_fail($$select hr_career_offer((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='offer'),'version',1,'action','RELEASE'))$$,'someone outside HR cannot release an offer','FORBIDDEN');
+select test.login('ct_hrm');
 select hr_career_offer((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='offer'),'version',1,'action','RELEASE'));
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
