@@ -32,6 +32,7 @@ Calls marked **(my call)** were not decided by the owner; they can be overruled 
 
 - No WhatsApp for expenses is added anywhere (there is none today; keep it so).
 - Payment e-mails to the head (payment recorded / verified) are **unchanged**: only expense mails stop.
+- Sales is out of scope for covering credit (owner's decision: Support only for now).
 - Usage data (WhatsApp account, campaigns, AI calls, RCS and voice, monthly deliverables) is **not** in the one format; it is entered on the customer's
   page. Old files that carry it still import during the changeover.
 - Sales lead uploads (`Upload Leads`) and the Department Head's Sheet Upload to Telecallers are **not** customer sheets and keep their own formats.
@@ -128,8 +129,17 @@ Calls marked **(my call)** were not decided by the owner; they can be overruled 
   `covering_reason`, and the absence that allowed it (leave id / away id / no punch). The credit field the reports read (`rm_id` for recharges, the
   equivalent for payment requests) is the collector when covering. Refused with a clear message if the RM is not absent at that moment.
 - **Accounts sees** "Collected by Priya, covering for Asha (on leave)" in the verification queue. The RM and their manager are notified once.
-- **Credit counts only when Accounts confirms** the money arrived (as today). RM performance and any later incentive use the stored credit.
-- The owner of the customer does not change.
+- **Owner's decision (2026-12-10): the payment is recorded in the name of the person who collected it, for every payment Support sends to Accounts**
+  (Panel / Message recharges, renewals, part payments). The collector gets the person-level credit: RM performance, the person's income figures and
+  **any Support incentive paid on that payment**. For payment requests and payments, which have no credit column today, a credit column is added
+  (`credited_to`, defaulting to today's rule so nothing else changes) and the person-level reports and the Support incentive rules read it.
+- **Department income does not change:** the collector is in the same department, so department totals stay the same.
+- **Credit counts only when Accounts confirms** the money arrived (as today).
+- The owner of the customer does not change; only that payment is credited to the collector. When the owner is back, their customers' payments count
+  for them again.
+- **Payments already in the CRM are not changed**; the rule applies to payments sent after it goes live.
+- **Support only for now** (owner's decision): Sales leads and Sales payments (`send_lead_to_accounts`) keep today's rules; the same rule can be added
+  for Sales later.
 
 ## 6. Permissions summary
 
@@ -167,7 +177,8 @@ reason; phone width.
 1. Stop expense mails (one small migration).
 2. The head as owner + one format (import, Add Customer, Google Sheet sync, templates).
 3. Shared support: head-owned customers in the existing Support desk, and the 5.4 rules for when the desk is switched off (small).
-4. "I'm away" and covering credit on payments sent to Accounts.
+4. "I'm away" and covering credit on payments sent to Accounts (recharges, renewals, part payments; the credit column, the person-level reports and the
+   Support incentive rules that read it).
 
 ## 10. Left to the owner / open
 
