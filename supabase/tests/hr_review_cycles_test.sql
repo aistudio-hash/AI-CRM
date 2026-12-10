@@ -134,9 +134,10 @@ select test.must_fail($$select hr_review_save(test.cyc('rv_emp'), 'CEO', '{"rati
 select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'the CEO does not confirm either', 'FORBIDDEN');
 select test.login('rv_hrtm');
 select test.must_fail($$select hr_review_reassign(test.cyc('rv_emp'), 'DH', test.id('dh_wbx'), 'add one')$$, 'HR cannot assign a Department Head reviewer to a confirmation', 'approved by HR only');
--- an HR Assistant (a Team Member of the HR department, 'Team Member' on screen) confirms since 20270420000100 (proved below); the final decisions stay with the HR heads
+-- an HR Assistant (a Team Member of the HR department, 'Team Member' on screen) confirms since 20270420000100 (proved below), and since 20270427000100
+-- (no HR Head at the company) also records the final decisions (Extend / Not confirm / Hold); not done here, so the cycle stays open for what follows
 select test.check((hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Assistant sees the Confirm button');
-select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"CONFIRM","reason":"Ready to confirm now"}')$$, 'nor record the decision', 'FORBIDDEN');
+select test.check((hr_review_detail(test.cyc('rv_emp')) ->> 'canDecide')::boolean, 'and may record the final decision (the HR Head''s powers)');
 select test.login('hr_head');
 select test.check((hr_review_detail(test.cyc('rv_emp')) ->> 'overall') = 'AWAITING_HR_DECISION', 'a started confirmation waits for HR alone');
 select test.check((hr_reviews_list() ->> 'canConfirm')::boolean, 'the HR Department Head sees the Confirm button');
@@ -228,7 +229,7 @@ select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list
 select test.check((hr_review_confirm(test.cyc('rv_jan')) ->> 'duplicate')::boolean, 'a second press by the HR Assistant changes nothing');
 select test.must_fail($$select hr_confirm_probation(test.cyc('rv_jan'))$$, 'nor does the old Confirm start it twice', 'already in progress');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"HOLD","reason":"Waiting for the project result","nextReviewDate":"2099-01-01"}')$$,
-  'the final decisions (hold, extend, not confirm) stay with the HR heads', 'FORBIDDEN');
+  'the final decisions (hold, extend, not confirm) are the HR Assistant''s too since 20270427000100: past the permission check, only the date is refused', 'Choose the next review date');
 reset role;
 select test.check((select status = 'CONFIRMING' and approved_by = test.id('rv_hrtm') and approved_at is not null and decided_by = test.id('rv_hrtm') and decision = 'CONFIRM'
                      from hr_probation_cycles where id = test.cyc('rv_jan')),
@@ -240,8 +241,9 @@ select test.check((select count(*) = 1 from audit_logs where action = 'EMPLOYEE_
 select test.as_id(test.id('rv_hrtm'));
 select test.check(private.rv_can_confirm(c) and not private.rv_can_confirm(jsonb_populate_record(null::public.hr_probation_cycles, to_jsonb(c) || jsonb_build_object('profile_id', test.id('rv_hrtm')))),
   'an HR Assistant confirms other people, never themselves') from hr_probation_cycles c where c.id = test.cyc('rv_emp');
-select test.check(not private.rv_can_confirm(jsonb_populate_record(null::public.hr_probation_cycles, to_jsonb(c) || jsonb_build_object('cycle_type', 'INTERNSHIP'))),
-  'and an internship is not confirmed here') from hr_probation_cycles c where c.id = test.cyc('rv_emp');
+-- since 20270427000100 the HR Assistant has the HR Head's right on an internship too; the internship itself is refused by its type, as for the HR Head
+select test.check((select cycle_type = 'INTERNSHIP' from hr_probation_cycles where id = test.cyc('rv_two')), 'fixture: rv_two is an internship');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_two'))$$, 'and an internship is not confirmed here', 'internship review');
 set role authenticated;
 select test.login('rv_recr');
 select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Recruiter does not get the Confirm button');
@@ -301,7 +303,7 @@ select test.login('rv_hrtm');
 select test.must_fail($$select hr_review_reassign(test.cyc('rv_two'), 'DH', test.id('rv_two'), 'self')$$, 'the employee cannot review themselves', 'not the employee');
 select test.check(hr_review_reassign(test.cyc('rv_two'), 'DH', test.id('dh_wbx'), 'Department Head is back') -> 'dh' -> 'reviewer' ->> 'id' = test.id('dh_wbx')::text,
   'HR reassigns the pending review');
-select test.must_fail($$select hr_review_confirm(test.cyc('rv_two'))$$, 'the Confirm button is not for internships', 'FORBIDDEN');
+select test.must_fail($$select hr_review_confirm(test.cyc('rv_two'))$$, 'the Confirm button is not for internships', 'FORBIDDEN|internship review');
 reset role;
 select test.check((select config_issue is null from hr_probation_cycles where id = test.cyc('rv_two')), 'the configuration issue is cleared');
 select test.check((select count(*) >= 1 from hr_review_assignments where cycle_id = test.cyc('rv_two') and changed_by = test.id('rv_hrtm') and to_id = test.id('dh_wbx')),
@@ -338,8 +340,12 @@ select test.login('hr_head');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance is far below what the role needs"}')$$,
   'without the CEO report an internship decision is refused by default', 'both needed');
 select test.login('rv_hrtm');
+-- since 20270427000100 the HR Assistant may also decide with a report missing (the HR Head's powers): past the permission check, only the short reason is refused
+select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"short","exceptional":true}')$$,
+  'the HR Assistant may decide with a report missing (a reason is still required)', 'reason');
+select test.login('rv_recr');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance is far below what the role needs","exceptional":true}')$$,
-  'only the HR Department Head may decide with a report missing', 'FORBIDDEN');
+  'an HR Recruiter may not', 'FORBIDDEN|not found');
 select test.login('hr_head');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"short","exceptional":true}')$$, 'a reason is required', 'reason');
 select test.check(hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance far below what the role needs; the CEO is on leave and agreed by phone","exceptional":true}') ->> 'status' = 'NOT_CONTINUED',

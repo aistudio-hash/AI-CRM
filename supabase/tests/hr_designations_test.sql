@@ -86,20 +86,26 @@ select test.must_fail($$update employee_personal_details set designation = 'Team
 update employee_personal_details set designation = 'HR Assistant' where profile_id = test.id('hd_c');
 select test.check((select hr_sub_role = 'HR_ASSISTANT' from profiles where id = test.id('hd_c')), 'and it can be moved to an HR designation');
 
-\echo '   permissions: HR Admin Head is not a Super Admin or an Operations Head; Assistant and Recruiter are not leadership'
+\echo '   permissions: HR Admin Head is not a Super Admin or an Operations Head; the Assistant has the HR Head''s powers (20270427000100), the Recruiter is not leadership'
 set role authenticated;
 select test.login('hr_head');
 select test.check(private.is_hr_leadership() and not private.is_super_admin(), 'HR Admin Head has HR leadership and no Super Admin permission');
 select test.must_fail($$select set_operations_head(test.id('hd_a'), true, 'x')$$, 'HR Admin Head cannot make an Operations Head', 'FORBIDDEN|permission|Only');
 select test.must_fail($$select recruitment_email_admin_list()$$, 'HR Admin Head cannot use Super Admin technical functions', 'FORBIDDEN');
 select test.login('hd_a');
-select test.check(not private.is_hr_leadership() and private.is_hr_staff() and not private.is_hr_recruiter(), 'HR Assistant: HR staff, no leadership, no recruiter access');
-select test.must_fail($$select set_hr_sub_role(test.id('hd_c'), 'HR_RECRUITER')$$, 'HR Assistant cannot change designations', 'FORBIDDEN');
+select test.check(private.is_hr_leadership() and private.is_hr_staff() and not private.is_hr_recruiter() and not private.is_super_admin(),
+  'HR Assistant: the HR Head''s powers (no HR Head at the company, 10 Dec 2026), not a Recruiter, not a Super Admin');
+select test.check(set_hr_sub_role(test.id('hd_c'), 'HR_RECRUITER') ->> 'hrSubRole' = 'HR_RECRUITER', 'the HR Assistant changes another HR member''s designation');
+select test.must_fail($$select set_hr_sub_role(test.id('hd_a'), 'HR_RECRUITER')$$, 'but not their own', 'own HR designation');
+select test.must_fail($$select set_operations_head(test.id('hd_c'), true, 'x')$$, 'nor makes an Operations Head', 'FORBIDDEN|permission|Only');
+select test.must_fail($$select recruitment_email_admin_list()$$, 'nor uses Super Admin technical functions', 'FORBIDDEN');
 select test.login('hd_b');
 select test.check(not private.is_hr_leadership() and not private.is_hr_staff() and private.is_hr_recruiter(), 'HR Recruiter: recruiter access only, no HR staff, no leadership');
 select test.must_fail($$select recruiter_vacancy_assign(gen_random_uuid(), null)$$, 'HR Recruiter cannot allocate vacancies', 'FORBIDDEN');
 select test.login('hr_head');
 select set_hr_sub_role(test.id('hd_c'), 'HR_RECRUITER');
+select test.must_fail($$select set_hr_sub_role(test.id('hr_head'), 'HR_ASSISTANT')$$, 'nobody changes their own HR designation (the HR Admin Head included)', 'own HR designation');
+select test.login('hd_a');
 select test.must_fail($$select set_hr_sub_role(test.id('hr_head'), 'HR_ASSISTANT')$$, 'the HR Admin Head cannot be turned into an HR Assistant', 'Team Members');
 reset role;
 \echo '   ok: HR designations'
