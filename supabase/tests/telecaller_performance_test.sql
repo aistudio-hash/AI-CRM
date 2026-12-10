@@ -17,6 +17,9 @@ reset role;
 \i supabase/migrations/20270312000200_attendance_statement.sql
 \i supabase/migrations/20270312000300_telecaller_performance.sql
 \i supabase/migrations/20270312000300_telecaller_performance.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 do $$
 begin

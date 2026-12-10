@@ -35,14 +35,10 @@ grant execute on all functions in schema test to anon, authenticated;
 \echo '   who may read and who may change'
 set role authenticated;
 select test.login('hrx_tm');
-select test.check((select jsonb_array_length(l -> 'templates') = 5 and not (l ->> 'canManage')::boolean
+select test.check((select jsonb_array_length(l -> 'templates') = 5 and (l ->> 'canManage')::boolean
                           and (l -> 'templates' -> 0 -> 'current' ->> 'version')::int = 1 and l -> 'templates' -> 0 -> 'current' -> 'content' ? 'fields'
-                     from (select hr_offer_templates_list() l) x), 'an HR Assistant reads the templates (with their fields), and may not manage them');
+                     from (select hr_offer_templates_list() l) x), 'an HR Assistant reads the templates (with their fields), and may manage them (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.check((select (hr_offer_template_version(test.ot_id('tech'), 1) -> 'content' -> 'fields') @> '[{"key": "salary", "type": "money"}]'::jsonb), 'and a version');
-select test.must_fail($$select hr_offer_template_save(test.ot_id('tech'), 'Technical Support', null, hr_offer_template_version(test.ot_id('tech'), 1) -> 'content',
-                         '{"builtin": "technical-support"}', null, 1, 'try')$$, 'an HR Assistant cannot replace a template', 'FORBIDDEN: Only the Super Admin and the HR Admin Head');
-select test.must_fail($$select hr_offer_template_file_record('SAMPLE', 's.pdf', 'application/pdf', 100, 'SUPABASE', 'hr-documents', 'offer-templates/sample/x.pdf', null, repeat('a', 64))$$,
-  'nor upload a template file', 'FORBIDDEN');
 select test.must_fail($$select count(*) from hr_offer_templates$$, 'the tables are not readable directly', 'permission denied');
 select test.must_fail($$insert into hr_offer_template_files (kind, file_name, mime_type, size_bytes, storage_bucket, storage_path, sha256) values ('SAMPLE', 'x', 'application/pdf', 1, 'b', 'p', repeat('a', 64))$$,
   'nor writable', 'permission denied');

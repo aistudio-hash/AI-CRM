@@ -9,6 +9,9 @@
 \echo '--- 94. HR designations: HR Assistant, HR Recruiter, HR Admin Head'
 reset role;
 \i supabase/migrations/20261222000500_hr_department_designations.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 insert into teams (department_id, name, division) select d.id, 'HD HR Team', 'GENERAL' from departments d where d.slug = 'hr' and not exists (select 1 from teams t where t.department_id = d.id and t.name = 'HD HR Team');
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
