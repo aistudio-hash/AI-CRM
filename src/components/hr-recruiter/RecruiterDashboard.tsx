@@ -122,8 +122,9 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
       topLeft={<div className="hidden 2xl:block truncate whitespace-nowrap text-sm text-slate-500" title={profile?.email}>{profile?.department?.name || 'HR'} · Recruitment</div>}
       topActions={<>
         {back && (
-          <button type="button" onClick={back.onClick} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-testid="recruitment-back">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">{back.label}</span>
+          // the label only on very wide screens: with it the top bar did not fit a 1366 px laptop (Sign out was pushed off the screen)
+          <button type="button" onClick={back.onClick} title={back.label} aria-label={back.label} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-testid="recruitment-back">
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden 2xl:inline">{back.label}</span>
           </button>
         )}
         <LeaveCenter /><NotificationBell />
