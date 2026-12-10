@@ -14,6 +14,9 @@ reset role;
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
 -- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
 \i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 do $$
 begin
