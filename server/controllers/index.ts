@@ -207,6 +207,10 @@ export const crocodialController = {
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
   saveKey: (async ctx => ok(await svc(ctx).crocodial.saveKeyFromBody(ctx.params.id, ctx.req.body, ctx.actor.id))) as Handler,
   removeKey: (async ctx => ok(await svc(ctx).crocodial.removeKey(ctx.params.id, ctx.actor.id))) as Handler,
+  // the "Lead edited" events link: the key is in the answer to its creation only
+  leadEventsStatus: (async ctx => ok(await svc(ctx).crocodial.leadEventsStatus(ctx.params.id))) as Handler,
+  leadEventsCreate: (async ctx => ok(await svc(ctx).crocodial.leadEventsCreate(ctx.params.id, ctx.actor.id))) as Handler,
+  leadEventsClear: (async ctx => ok(await svc(ctx).crocodial.leadEventsClear(ctx.params.id))) as Handler,
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,

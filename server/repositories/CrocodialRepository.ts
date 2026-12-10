@@ -1,7 +1,7 @@
 import type { CrocodialCallsPage, CrocodialFilterOption, CrocodialLeadDemoRequired } from '../../shared/contracts.js';
 import { AppError } from '../http/errors.js';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady } from '../../shared/contracts.js';
+import type { CrocodialAccount, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialConnectionHealth, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncStatus, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialTeamLeads, CrocodialStatusMappingResult, CrocodialDivision, CrocodialDemoReady, CrocodialLeadEventsLink } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The Crocodial integration's database functions, called with the signed-in user's own login (the database decides who may do what). */
@@ -103,6 +103,12 @@ export class CrocodialRepository {
   syncRequest(id: string) { return this.rpc<{ id: string; credentialRef: string | null }>('croc_sync_request', { p_connection: id }); }
   // ---- stored Crocodial keys (20270307000100)
   /** As the signed-in user: refused (FORBIDDEN) unless they manage the connection. */
+  /** (20270427000100) the account's "Lead edited" link: shown, created (only the key's hash and last 4 reach the database), removed */
+  leadEventsStatus(id: string) { return this.rpc<CrocodialLeadEventsLink>('croc_webhook_status', { p_connection: id }); }
+  leadEventsSet(id: string, hash: string, last4: string) {
+    return this.rpc<CrocodialLeadEventsLink>('croc_webhook_set', { p_connection: id, p_token_hash: hash, p_last4: last4 });
+  }
+  leadEventsClear(id: string) { return this.rpc<CrocodialLeadEventsLink>('croc_webhook_clear', { p_connection: id }); }
   canManageCheck(id: string) { return this.rpc<void>('croc_can_manage_check', { p_connection: id }); }
   /** Service role only: the ciphertext, fingerprint and last 4 of a key the server encrypted (never the key itself). */
   tokenStore(id: string, ciphertext: string, fingerprint: string, last4: string, actorId: string) {
