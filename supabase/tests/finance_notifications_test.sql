@@ -229,9 +229,11 @@ select test.check((select count(*) > 0 and bool_and(status = 'SENT') from financ
 -- and nobody can send an old expense e-mail again: not "Send again" on a failed / unsent / recipient-less one, not the sender
 select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-alpha'), null, 'old-expense-failed', '{"description":"old"}'::jsonb);
 update finance_mail_events set status = 'FAILED', detail = 'provider down' where event_token = 'old-expense-failed';
+create temp table fn_old_failed as select id from finance_mail_events where event_token = 'old-expense-failed' limit 1;
+grant all on fn_old_failed to authenticated;
 set role authenticated;
 select test.login('acc_m');
-select test.must_fail($$select accounts_finance_mail_retry((select id from finance_mail_events where event_token = 'old-expense-failed' limit 1))$$,
+select test.must_fail($$select accounts_finance_mail_retry((select id from fn_old_failed))$$,
   'Accounts cannot send an old expense e-mail again', 'switched off');
 select test.check((select bool_and(not (i ->> 'canRetry')::boolean) from jsonb_array_elements(accounts_finance_mail_list(null, 200) -> 'items') i where i ->> 'kind' = 'EXPENSE_ADDED'),
   'the e-mail log offers no "Send again" for an expense e-mail');
