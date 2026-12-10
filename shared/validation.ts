@@ -4659,7 +4659,13 @@ export const baAssignedLeadsQuerySchema = z
     ...syncPageParams
   })
   .strict();
-export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+// a calendar day (YYYY-MM-DD) that exists: 2026-13-40 is refused here, not by the database
+const appointoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
+  .refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Enter a valid date.');
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams,
+  // Appointo, the Telecaller's workspace (20270426000300)
+  assignment: z.enum(['PENDING_ASSIGNMENT', 'ASSIGNED']).optional(), baId: z.string().uuid().optional(),
+  from: appointoDay.optional(), to: appointoDay.optional() }).strict();
 export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
 export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
 export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();

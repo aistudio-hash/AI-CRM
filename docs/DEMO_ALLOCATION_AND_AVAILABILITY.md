@@ -253,3 +253,38 @@ presenter; idempotency; one demo and one client per lead; the `NO_BA` notice onc
 **Not in this change (known limits).** The three-option demo status (Demo Ready / Scheduled / Done) and the extra lead views and date filters
 asked for in the integration request are not built here: the demo lifecycle has more states (rescheduled, cancelled, no-show, follow-up) and
 the demo incentive depends on "Completed with the authorised person present", so collapsing it needs the owner's decision.
+
+## Appointo, the Telecaller's workspace (migration `20270426000300`)
+
+The Telecaller's **Appointo › My appointments** page lists every lead of theirs that has a demo status. It reads the same lead, Business
+Associate contact (`ba_contacts`) and demo (`ba_demos`) rows the Business Associate works on. Nothing is copied, so no duplicate can appear.
+
+* **Cards:** Demo Ready Leads, Pending Assignment, Assigned, Scheduled (upcoming), Completed, Cancelled (`telecaller_appointo_metrics`).
+  A card sets the matching filter.
+* **Table columns:** Lead ID, Customer, Business, Contact, Department, Call status (the Crocodial disposition), Demo Ready date, Call remarks
+  (the latest Crocodial remark, else the hand-over note), Business Associate, Demo date and time, Assignment status, Demo status, Action.
+  The call status and the demo status are separate fields.
+* **Assignment status:** *Assigned* once a demo is booked (Scheduled, Confirmed, Rescheduled, Completed, No-show, Follow-up), or an upcoming
+  booking exists. Otherwise it is *Pending assignment*. The rule is `private.tc_assignment`.
+* **Filters** (`telecaller_appointo_list`): demo status, assignment status, Business Associate (the client's BA or the presenter), date range
+  (IST, the demo's date, else the status change), and search (name, business, phone or lead id). Bad values are refused:
+  `VALIDATION_ERROR` from the database, 422 from the API.
+* **Assign Business Associate** opens the usual booking (`BookDemoDialog` with `assign`). It offers only the lead's department's eligible
+  Business Associates (`demo_ba_options`); the first one is the recommendation, with upcoming demos and this week's load. The free slot is
+  reserved atomically by `demo_book_for_ba` (one booking per idempotency key).
+  * Customer requirements, Telecaller remarks (pre-filled) and additional notes are sent as the booking note, at most 1000 characters.
+  * "Send to Business Associate" books the demo; the presenter is notified by the existing booking notification.
+* **Who sees it:** the Telecaller only (`private.require_telecaller`). Another Telecaller sees none of these leads, a Business Associate is
+  refused, and `anon` has no execute.
+* **Crocodial My leads** (`croc_leads`) gains `crm`: the linked CRM lead id and its demo status, Business Associate and time. Only a LINKED or
+  PROTECTED link names the CRM lead. A link in conflict (for example `OWNER_CONFLICT`) may point at someone else's lead, so it names none.
+  Crocodial stays read-only: nothing is written back.
+* **Before the migration is run:** the API answers the older list and cards. The new filters are ignored (`filtersApplied: false`), and
+  the new columns show "-".
+
+Known limits (not built here):
+
+* Offline (in-person) demo mode: a booking made in Appointo is online (Google Meet).
+* A Telecaller cannot reschedule; the Business Associate does.
+* The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
+  form records Completed or Follow-up required.

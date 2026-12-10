@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList, BaResearchGoogle, BaResearchPdf
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerAppointoMetrics, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ClientDocumentUrl, ServicePrice, TelecallerLead, TelecallerLeadList, BaResearchGoogle, BaResearchPdf
 } from '../../shared/contracts.js';
 import { quotationContentSchema, scopeContentSchema, type ScopeSection } from '../../shared/baContent.js';
 import {
@@ -59,6 +59,7 @@ export class BusinessAssociateService {
   touchContact(contactId: unknown, body: unknown) { const b = parse(baContactTouchSchema, body); return this.repo.touchContact(parse(uuidSchema, contactId), b.channel, b.note ?? null); }
   telecallerDemos(query: unknown): Promise<TelecallerDemoList> { return this.repo.telecallerDemos(parse(telecallerDemosQuerySchema, query ?? {})); }
   telecallerDemoMetrics(): Promise<TelecallerDemoMetrics> { return this.repo.telecallerDemoMetrics(); }
+  telecallerAppointoMetrics(): Promise<TelecallerAppointoMetrics | null> { return this.repo.telecallerAppointoMetrics(); }
   demoRequired(leadId: unknown, body: unknown): Promise<TelecallerDemoRow> {
     const b = parse(telecallerDemoRequiredSchema, body ?? {});
     return this.repo.demoRequired(parse(uuidSchema, leadId), b.required, b.note ?? null);

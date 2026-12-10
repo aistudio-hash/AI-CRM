@@ -7431,6 +7431,8 @@ export interface CrocodialLeads {
     id: number; name: string | null; company: string | null; city: string | null; status: string | null; source: string | null; phone: string | null;
     called: boolean | null; dialerOutcome: string | null; remarkCount: number | null; nextFollowupAt: string | null; followUpDue: boolean | null;
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
+    /** the linked CRM lead and its demo (20270426000300); absent before that migration or when the lead is not linked */
+    crm?: { leadId: string | null; linkStatus: string; demoStatus: string | null; businessAssociate: string | null; demoStartsAt: string | null } | null;
   }[];
 }
 export interface CrocodialTeamActivity {
@@ -8777,8 +8779,17 @@ export interface TelecallerDemoRow {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
   demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
   followUpDate: string | null; lastUpdated: string;
+  // Appointo, the Telecaller's workspace (20270426000300): absent before that migration is run
+  department?: { id: string; name: string } | null;
+  crocodial?: { status: string | null; lastRemark: string | null; demoReadyAt: string | null } | null;
+  demoReadyAt?: string | null;
+  assignmentStatus?: TelecallerAssignmentStatus;
+  handoverNote?: string | null;
 }
-export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export const TELECALLER_ASSIGNMENT_STATUSES = ['PENDING_ASSIGNMENT', 'ASSIGNED'] as const;
+export type TelecallerAssignmentStatus = (typeof TELECALLER_ASSIGNMENT_STATUSES)[number];
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[]; businessAssociates?: { id: string; name: string }[]; filtersApplied?: boolean }
+export interface TelecallerAppointoMetrics { demoReady: number; pendingAssignment: number; assigned: number; scheduled: number; completed: number; cancelled: number }
 export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
 export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers

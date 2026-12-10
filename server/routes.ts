@@ -1177,6 +1177,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/ba/contacts/:id/touch', handler: ba.touchContact },
   { method: 'POST', path: '/ba/demos/:id/summary', handler: ba.addDemoSummary },
   { method: 'GET', path: '/telecaller/demos', handler: ba.telecallerDemos },
+  { method: 'GET', path: '/telecaller/demos/appointo-metrics', handler: ba.telecallerAppointoMetrics },
   { method: 'GET', path: '/telecaller/demo-metrics', handler: ba.telecallerDemoMetrics },
   { method: 'POST', path: '/telecaller/leads/:id/demo-required', handler: ba.demoRequired },
   { method: 'GET', path: '/telecaller/ba-links', handler: ba.baLinks },
