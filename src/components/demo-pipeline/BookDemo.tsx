@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Languages } from 'lucide-react';
-import type { DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
+import type { DemoBaOptions, DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
@@ -38,6 +38,10 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<PipelineDemo | null>(null);
+  // Appointo choose-BA (20270426000100): who could present (the lead's department, with the product). One: chosen for the booker; several:
+  // the system's best free match unless the booker picks one. The database checks the choice again; nothing here is trusted.
+  const [baOptions, setBaOptions] = useState<DemoBaOptions | null>(null);
+  const [baId, setBaId] = useState('');
   // why this Business Associate was chosen (migration 20270419000100); absent before it is run, so a failure just hides the line
   const [why, setWhy] = useState<string | null>(null);
   const key = useRef(newKey());
@@ -53,11 +57,23 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     }, err => setError(errorMessage(err)));
   }, [leadId]);
 
+  useEffect(() => {
+    setBaOptions(null); setBaId('');
+    if (!service) return;
+    let live = true;
+    demoPipelineApi.baOptions(leadId, { serviceCode: service, language: language || undefined }).then(o => {
+      if (!live) return;
+      setBaOptions(o);
+      if (o.items.length === 1) setBaId(o.items[0].id);
+    }, () => { if (live) setBaOptions({ items: [], reason: null, unavailable: true }); });
+    return () => { live = false; };
+  }, [leadId, service, language]);
+
   const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
     if (!tz) { setError('Choose the client\'s time zone.'); return; }
     setBusy('find'); if (!keepError) setError(null); setChosen(null); setInterpret(false);
-    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined })); }
+    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined, ...(baId ? { baId } : {}) })); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(null); }
   };
@@ -68,7 +84,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     setBusy('book'); setError(null);
     try {
       const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined,
-        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}) });
+        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}), ...(baId ? { baId } : {}) });
       setBooked(d);
       onBooked?.(d);
       demoPipelineApi.allocation(d.id).then(a => setWhy(a.recorded ? a.reason : null), () => undefined);
@@ -81,7 +97,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   };
 
   return (
-    <Dialog title="Book a demo" description={ctx ? `${ctx.lead.company || ctx.lead.name} · the system picks the Business Associate` : undefined} onClose={onClose}>
+    <Dialog title="Book a demo" description={ctx ? `${ctx.lead.company || ctx.lead.name} · ${baId ? 'with the Business Associate you choose' : 'the system picks the Business Associate'}` : undefined} onClose={onClose}>
       {!ctx && !error ? <Spinner label="Loading…" /> : booked ? (
         <div className="space-y-3" data-testid="demo-booked">
           <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -120,11 +136,20 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
                 {zones.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
               </select>
             </Field>
+            {service && baOptions && !baOptions.unavailable && (
+              <Field label="Business Associate" htmlFor="bd-ba">
+                <select id="bd-ba" className={tcInput} value={baId} onChange={e => { setBaId(e.target.value); setSlots(null); setChosen(null); }} disabled={baOptions.items.length === 0} data-testid="demo-ba-select">
+                  {baOptions.items.length !== 1 && <option value="">{baOptions.items.length ? 'Best free match (the system chooses)' : 'No Business Associate available'}</option>}
+                  {baOptions.items.map(o => <option key={o.id} value={o.id}>{o.name}{o.preferred ? ' (the client\'s own BA)' : ''}{o.speaks ? '' : ' (you interpret)'} · {o.upcoming} upcoming</option>)}
+                </select>
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Field label="From" htmlFor="bd-from"><input id="bd-from" type="date" className={tcInput} value={from} min={today()} onChange={e => setFrom(e.target.value)} /></Field>
               <Field label="To" htmlFor="bd-to"><input id="bd-to" type="date" className={tcInput} value={to} min={from || today()} onChange={e => setTo(e.target.value)} /></Field>
             </div>
           </div>
+          {baOptions?.reason && <p className="text-sm text-amber-700" data-testid="demo-ba-none">{baOptions.reason}</p>}
           <button type="button" className={tcBtn.secondary} onClick={() => void find()} disabled={busy !== null}>{busy === 'find' ? 'Finding…' : 'Find free times'}</button>
           {slots && (
             slots.slots.length === 0 ? <p className="text-sm text-amber-700">{slots.reason || 'No free time found.'}</p> : (

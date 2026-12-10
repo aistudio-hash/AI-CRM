@@ -1217,6 +1217,7 @@ export const routes: RouteDef[] = [
   // Demo pipeline: a telecaller books a Business Associate demo from a lead (20270316000100)
   { method: 'GET', path: '/demo-pipeline/leads/:id', handler: demoPipe.context },
   { method: 'GET', path: '/demo-pipeline/leads/:id/slots', handler: demoPipe.slots },
+  { method: 'GET', path: '/demo-pipeline/leads/:id/business-associates', handler: demoPipe.baOptions },
   { method: 'POST', path: '/demo-pipeline/leads/:id/book', handler: demoPipe.book, options: S },
   { method: 'PATCH', path: '/demo-pipeline/leads/:id/locale', handler: demoPipe.setCustomerLocale },
   { method: 'GET', path: '/demo-pipeline/mine', handler: demoPipe.mine },

@@ -10,6 +10,7 @@ import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, TELECALLER_CHANGED, tcSelect } from '../telecaller/ui';
 import { languageName } from './locales';
+import { DemoReadyPanel } from './DemoReadyPanel';
 import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
 
 /**
@@ -54,6 +55,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
     <div className="space-y-5">
       <PageTitle title="My Demos" subtitle="The demos of your leads. The Business Associate schedules and runs them; every status change appears here. The demo incentive counts when the demo is completed with the authorised person present." />
       <TelecallerDemoCards metrics={metrics} />
+      <DemoReadyPanel onBooked={load} />
       <SchedulingRequestsPanel onBooked={load} />
       {error && <ErrorBanner message={error} onRetry={load} />}
       {mine?.row && (
