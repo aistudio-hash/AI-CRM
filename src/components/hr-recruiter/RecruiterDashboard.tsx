@@ -90,8 +90,16 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
     navigateTo(page === 'notifications' ? `${base}/notifications` : `${base}${nav?.segment ? `/${nav.segment}` : ''}${id ? `/${id}` : ''}`);
   }, [userId]);
 
-  const displayName = profile?.fullName || user?.name || 'HR Recruiter';
+  const displayName = profile?.fullName || user?.name || 'HR';
   const c = ctx.data;
+  // the person's own designation, from the profile at once and the recruitment context once loaded. HR members (and the Managing Director)
+  // open this workspace too: "HR Recruiter" is shown only to an HR Recruiter, never as a default while the context loads.
+  const roleLabel = c?.designation
+    || (profile?.role === 'SUPER_ADMIN' ? 'Managing Director'
+      : profile?.hrSubRole === 'HR_RECRUITER' ? 'HR Recruiter'
+      : profile?.role === 'DEPARTMENT_HEAD' ? 'HR Department Head'
+      : profile?.hrSubRole === 'HR_ASSISTANT' ? 'HR Assistant'
+      : 'HR');
   const chatUnread = useChatNavBadge();
   // a notification about a chat message (or any "open chat" request) opens the Chat page
   useOpenChatRequest(useCallback(() => go('chat'), [go]));
@@ -102,20 +110,21 @@ export const RecruiterDashboard: React.FC<{ /** The HR Assistant's way back to t
   return (
     <DashboardShell
       title="Amuwa HR"
-      subtitle="Recruiter"
+      subtitle="Recruitment"
       ariaLabel="HR Recruiter navigation"
       groups={groups}
       active={route.page}
       onSelect={id => go(id as RecruiterPage)}
       mobileTabs={RECRUITER_PHONE_TABS.map(t => ({ ...t, active: route.page === t.id, badge: badgeOf(t.id) }))}
-      user={{ name: displayName, role: c?.isLeadership ? 'HR leadership' : c?.isAssistant ? 'HR Assistant' : 'HR Recruiter' }}
+      user={{ name: displayName, role: roleLabel }}
       onSignOut={() => void logout()}
       // one line, shown only where the top bar has room: with the Back button, Leave and the availability chips it squeezed into a column, one word per line
       topLeft={<div className="hidden 2xl:block truncate whitespace-nowrap text-sm text-slate-500" title={profile?.email}>{profile?.department?.name || 'HR'} · Recruitment</div>}
       topActions={<>
         {back && (
-          <button type="button" onClick={back.onClick} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-testid="recruitment-back">
-            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden sm:inline">{back.label}</span>
+          // the label only on very wide screens: with it the top bar did not fit a 1366 px laptop (Sign out was pushed off the screen)
+          <button type="button" onClick={back.onClick} title={back.label} aria-label={back.label} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold text-indigo-700 hover:bg-indigo-50" data-testid="recruitment-back">
+            <ArrowLeft className="w-4 h-4" aria-hidden="true" /> <span className="hidden 2xl:inline">{back.label}</span>
           </button>
         )}
         <LeaveCenter /><NotificationBell />
