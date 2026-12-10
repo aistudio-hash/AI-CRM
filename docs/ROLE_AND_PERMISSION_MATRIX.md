@@ -112,6 +112,9 @@ HR Head did. The HR Admin Head role stays in the system, unused for now.
 | Telecaller performance settings, final placement after training | HR Department Head | + HR Assistant |
 | Told about waiting vacancies, new applications, failed candidate e-mails | HR Department Head | + HR Assistant |
 
-Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation. Open: the
-automatic choice of one HR reviewer per review cycle still picks only the HR Department Head (with none, the slot stays empty; HR can still
-decide).
+Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation.
+
+Since `20270427000200`, the automatic steps that name ONE HR person use `private.hr_default_reviewer()`: the HR Department Head if there
+is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
+They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
+reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
