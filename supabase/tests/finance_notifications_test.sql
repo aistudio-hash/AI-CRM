@@ -226,6 +226,29 @@ update finance_mail_events set status = 'SENDING', locked_until = now() - interv
 select test.check((select count(*) > 0 and bool_and(status = 'CANCELLED' and detail = 'Expense e-mails to Department Heads were switched off.') from finance_mail_events where event_token in ('old-expense-waiting', 'old-expense-stuck')),
   'a waiting expense e-mail is cancelled, not sent later');
 select test.check((select count(*) > 0 and bool_and(status = 'SENT') from finance_mail_events where event_token = 'old-expense-sent'), 'a sent one stays in the log');
+-- and nobody can send an old expense e-mail again: not "Send again" on a failed / unsent / recipient-less one, not the sender
+select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-alpha'), null, 'old-expense-failed', '{"description":"old"}'::jsonb);
+update finance_mail_events set status = 'FAILED', detail = 'provider down' where event_token = 'old-expense-failed';
+set role authenticated;
+select test.login('acc_m');
+select test.must_fail($$select accounts_finance_mail_retry((select id from finance_mail_events where event_token = 'old-expense-failed' limit 1))$$,
+  'Accounts cannot send an old expense e-mail again', 'switched off');
+select test.check((select bool_and(not (i ->> 'canRetry')::boolean) from jsonb_array_elements(accounts_finance_mail_list(null, 200) -> 'items') i where i ->> 'kind' = 'EXPENSE_ADDED'),
+  'the e-mail log offers no "Send again" for an expense e-mail');
+reset role;
+select test.check((select status = 'FAILED' from finance_mail_events where event_token = 'old-expense-failed' limit 1), 'the old expense row stays as it was');
+update finance_mail_events set status = 'QUEUED', next_attempt_at = now() - interval '1 minute' where event_token = 'old-expense-failed';
+set role service_role;
+create temp table fn_old_to as select array_agg(lower(recipient_email)) r from finance_mail_events where event_token = 'old-expense-failed' and recipient_email is not null;
+grant all on fn_old_to to service_role;
+select finance_mail_claim(50, 'live', 600, (select r from fn_old_to));
+reset role;
+select test.check((select count(*) > 0 and bool_and(status = 'QUEUED') from finance_mail_events where event_token = 'old-expense-failed'),
+  'the sender never picks up an expense e-mail, even one put back in the queue');
+-- any other e-mail to the same head that this claim took goes back exactly as it was
+update finance_mail_events set status = 'QUEUED', attempts = greatest(attempts - 1, 0), locked_until = null
+ where status = 'SENDING' and lower(recipient_email) = any ((select r from fn_old_to)) and kind <> 'EXPENSE_ADDED' and locked_until > now();
+update finance_mail_events set status = 'CANCELLED' where event_token = 'old-expense-failed';
 
 \echo '   reports: each department its own part, the company the expense once'
 set role authenticated;
