@@ -96,3 +96,22 @@ and "CEO".
 | Department Head, Team Lead, Team Member | No | No |
 
 The database functions check the caller (`private.dashboard_explorer_actor`); the CEO flag grants nothing here.
+
+## HR Assistant = HR Head (migration 20270427000100)
+
+Owner decision, 10 Dec 2026: the company has one HR Assistant and two HR Recruiters and no HR Head, so the HR Assistant does everything the
+HR Head did. The HR Admin Head role stays in the system, unused for now.
+
+| | Before | Since 20270427000100 |
+| --- | --- | --- |
+| Who counts as HR leadership (`private.is_hr_leadership()`) | Managing Director, HR Department Head | Managing Director, **every active HR member who is not an HR Recruiter** (Department Head, Team Lead, Team Member; with or without the "HR Assistant" designation) |
+| Allocate vacancies, all recruitment, correct a final decision | HR Department Head | + HR Assistant |
+| Set HR designations | HR Department Head | + HR Assistant, **never their own** (Managing Director excepted) |
+| Letter and offer templates, paid-leave settings, office locations | HR Department Head | + HR Assistant |
+| Review / internship decisions (Extend, Not confirm, Hold), exceptional decisions | HR Department Head / Team Lead | + HR Assistant, never for themselves |
+| Telecaller performance settings, final placement after training | HR Department Head | + HR Assistant |
+| Told about waiting vacancies, new applications, failed candidate e-mails | HR Department Head | + HR Assistant |
+
+Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation. Open: the
+automatic choice of one HR reviewer per review cycle still picks only the HR Department Head (with none, the slot stays empty; HR can still
+decide).
