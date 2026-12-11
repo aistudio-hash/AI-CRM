@@ -22,6 +22,9 @@ reset role;
 -- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+-- 11 Dec 2026: HR staff invite to a test under the same rules as a Recruiter (archived set, another department's set)
+\i supabase/migrations/20270428000300_hr_test_invite_same_rules.sql
+\i supabase/migrations/20270428000300_hr_test_invite_same_rules.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -267,11 +270,19 @@ insert into career_tests (title, duration_minutes, pass_percent, questions, depa
 set role authenticated;
 select test.login('rr_rec1');
 select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'a set for another department cannot be used on this vacancy', 'VALIDATION_ERROR');
+-- HR staff (an HR member who is not a Recruiter) follow the same rule, and can still send the vacancy's own department set (20270428000300)
+select test.login('rr_asst');
+select test.must_fail($$select hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'HR staff cannot send a set for another department either', 'another department');
+select test.check(hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR HR set'), now() + interval '2 days') is not null, 'HR staff can send a set for the vacancy''s own department');
+select test.login('rr_rec1');
 -- archive: hidden from new invitations, restorable, and not for outsiders
 select recruiter_question_set_archive(test.rr_set('RR general set'), true);
 select test.check(not exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'an archived set leaves the invitation list');
 select test.check(exists (select 1 from jsonb_array_elements(recruiter_question_bank(true)) x where x->>'title' = 'RR general set' and (x->>'archived')::boolean), 'the bank can still show archived sets');
 select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'an archived set cannot be sent', 'VALIDATION_ERROR');
+select test.login('rr_asst');
+select test.must_fail($$select hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'HR staff cannot send an archived set either', 'archived');
+select test.login('rr_rec1');
 select recruiter_question_set_archive(test.rr_set('RR general set'), false);
 select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'a restored set is available again');
 select test.login('rr_asst');

@@ -118,3 +118,12 @@ Since `20270428000200`, the automatic steps that name ONE HR person use `private
 is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
 They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
 reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
+
+## HR test invitations: one set of rules (migration 20270428000300)
+
+Owner decision, 11 Dec 2026. Inviting a candidate to a portal test follows the same rules for HR staff (`public.hr_career_invite`) and for HR
+Recruiters (`public.recruiter_assessment_invite`): the question set must not be archived, and a set made for a department can only be sent to a
+vacancy of that department (a set with no department, a general one, can go anywhere). The refusals read the same:
+`VALIDATION_ERROR: This question set is archived...` and `...is for another department...`. The training-day invitation
+(`hr_career_training_invite`) is unchanged. The migration reads `archived_at` and `department_id` as JSON, so a database that has not run the
+question bank migration (20270424000100) behaves as before.
