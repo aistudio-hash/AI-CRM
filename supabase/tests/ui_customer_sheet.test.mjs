@@ -74,7 +74,7 @@ try {
     const { page, errors } = await open('form');
     const select = page.getByLabel(/Relationship Manager|Assign|Looked after/i).first();
     const options = await select.locator('option').evaluateAll(os => os.map(o => ({ v: o.value, t: o.textContent })));
-    check(options.some(o => o.v === HEAD.id && /Me \(Department Head\)/.test(o.t)), 'Add Customer: a Support-side head can choose themselves', options);
+    check(options.some(o => o.v === HEAD.id && /, Department Head \(me\)$/.test((o.t || '').trim()) && !/\(me\).*\(me\)/.test(o.t || '')), 'Add Customer: a Support-side head can choose themselves', options);
     check(errors.length === 0, 'form: no script errors', errors);
     await page.close();
     for (const side of [null, 'SALES']) {

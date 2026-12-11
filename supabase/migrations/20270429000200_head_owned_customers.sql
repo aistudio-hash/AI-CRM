@@ -14,9 +14,13 @@
 --    one of the head's Support team members asks for the e-mail. The customer is placed in the department's Support team by the existing trigger.
 --  * public.create_support_customer (Add Customer form): the head may choose themselves; the Super Admin may choose such a head.
 --  * private.import_set_acquisition ("Brought by"): a head counts on their side.
+--  * private.head_owner_refusal(profile): why a head cannot be named right now, in plain words (side not Support, no Support team, or working
+--    in a department the existing assignment rule does not let them own customers in), so nobody sees the bare FORBIDDEN of the trigger.
+--  * private.customer_department_of(profile): the department a customer of this owner is stored in, the same rule as tg_customers_before_write
+--    (a head: the department of their team, e.g. D Talk for a Wabatalk head; anyone else: their own). The duplicate checks use it.
 --
 -- These three are copies of their latest definitions (20261121000100 for the import and "Brought by", 20270127000100 for the form), changed
--- only where a head is concerned. Nothing is deleted. Safe to run twice. Run after 20270428000100_stop_expense_mails.sql.
+-- only where a head is concerned. Nothing is deleted. Safe to run twice. Run after 20270429000100_support_allocation_schema.sql.
 -- =============================================================================
 
 create or replace function private.head_owns_customers(p_profile uuid)
@@ -26,6 +30,43 @@ returns boolean language sql stable security definer set search_path = '' as $$
      and private.lead_team_of(p_profile) is not null
 $$;
 revoke all on function private.head_owns_customers(uuid) from public, anon, authenticated;
+
+-- the department a customer of this owner is stored in (mirrors private.tg_customers_before_write)
+create or replace function private.customer_department_of(p_owner uuid)
+returns uuid language sql stable security definer set search_path = '' as $$
+  select case when p.team_id is null then (select t.department_id from public.teams t where t.id = private.lead_team_of(p.id))
+              else p.department_id end
+    from public.profiles p where p.id = p_owner
+$$;
+revoke all on function private.customer_department_of(uuid) from public, anon, authenticated;
+
+-- null when the caller may name this Department Head as Relationship Manager now; otherwise the reason, in plain words
+create or replace function private.head_owner_refusal(p_head uuid)
+returns text language plpgsql stable security definer set search_path = '' as $$
+declare
+  h public.profiles;
+  v_self boolean;
+begin
+  select * into h from public.profiles where id = p_head and status = 'ACTIVE' and role = 'DEPARTMENT_HEAD';
+  if h.id is null then
+    return 'Choose an active team member to assign this customer to.';
+  end if;
+  v_self := h.id = private.my_id();
+  if h.head_division is distinct from 'SUPPORT' then
+    return case when v_self then 'Your side isn''t set to Support. Ask the Managing Director to set it, or name a Support team member.'
+                else format('%s''s side isn''t set to Support. Set it first, or name a Support team member.', h.full_name) end;
+  end if;
+  if private.lead_team_of(h.id) is null then
+    return case when v_self then 'Your department has no Support team yet. Ask the Managing Director to add one, or name a Support team member.'
+                else format('%s''s department has no Support team yet. Add one first, or name a Support team member.', h.full_name) end;
+  end if;
+  if not private.can_assign_customer_owner(h.id) then
+    return format('You can be the Relationship Manager only while you work in %s. Switch to it, or name a Support team member here.',
+                  coalesce((select d.name from public.departments d where d.id = h.department_id), 'your own department'));
+  end if;
+  return null;
+end $$;
+revoke all on function private.head_owner_refusal(uuid) from public, anon, authenticated;
 
 -- "Brought by": a head counts on their side
 create or replace function private.import_set_acquisition(p_customer uuid, p_type text, p_name text)
@@ -181,8 +222,8 @@ begin
             from public.profiles h
            where h.status = 'ACTIVE' and h.role = 'DEPARTMENT_HEAD' and (h.id = me.id or me.role = 'SUPER_ADMIN')
              and (lower(h.full_name) = lower(v_member) or lower(h.email) = lower(v_member));
-          if not private.head_owns_customers(owner.id) then
-            raise exception 'VALIDATION_ERROR: Your side isn''t set to Support. Ask the Managing Director to set it, or name a Support team member.';
+          if private.head_owner_refusal(owner.id) is not null then
+            raise exception 'VALIDATION_ERROR: %', private.head_owner_refusal(owner.id);
           end if;
         else
           select count(*) into v_count
@@ -208,7 +249,7 @@ begin
 
         -- existing customer (same mobile in the department): update instead of adding twice
         select * into c from public.customers x
-         where x.department_id = owner.department_id and private.mobile10(x.phone) = v_mobile
+         where x.department_id = private.customer_department_of(owner.id) and private.mobile10(x.phone) = v_mobile
          order by (x.lifecycle_stage = 'CUSTOMER') desc, x.created_at limit 1;
         if c.id is not null then
           if not private.may_update_support_customer(c.id) then
@@ -235,7 +276,7 @@ begin
           v_updated := v_updated + 1;
           perform private.log_customer_activity(v_id, 'CUSTOMER_IMPORTED', format('Details updated from the Excel import by %s', me.full_name));
         else
-          dup := private.find_duplicate_customer(owner.department_id, v_email, null, null);
+          dup := private.find_duplicate_customer(private.customer_department_of(owner.id), v_email, null, null);
           perform private.raise_duplicate_customer(dup);
           insert into public.customers (owner_id, name, company, phone, email, city, address, business_category, customer_since,
                                         notes, segment, status, lifecycle_stage, channel)
@@ -504,6 +545,11 @@ begin
     raise exception 'FORBIDDEN: Sign in again.' using errcode = '42501';
   end if;
   select * into owner from public.profiles where id = coalesce(p_assignee, me.id) and status = 'ACTIVE';
+  -- 20270429000200: a Department Head chosen by themselves (or by the Super Admin) is told plainly why they cannot be chosen now
+  if owner.role = 'DEPARTMENT_HEAD' and owner.team_id is null and (owner.id = me.id or me.role = 'SUPER_ADMIN')
+     and private.head_owner_refusal(owner.id) is not null then
+    raise exception 'VALIDATION_ERROR: %', private.head_owner_refusal(owner.id) using errcode = 'P0001';
+  end if;
   if owner.id is null or (owner.team_id is null and not (private.head_owns_customers(owner.id) and (owner.id = me.id or me.role = 'SUPER_ADMIN'))) then
     raise exception 'VALIDATION_ERROR: Choose an active team member to assign this customer to.' using errcode = 'P0001';
   end if;
@@ -518,7 +564,7 @@ begin
     raise exception 'FORBIDDEN: You cannot assign customers to this user.' using errcode = '42501';
   end if;
   perform private.check_support_customer_fields(p_name, p_email, p_phone, p_segment, p_status, v_service);
-  perform private.raise_duplicate_customer(private.find_duplicate_customer(owner.department_id, p_email, p_phone, null));
+  perform private.raise_duplicate_customer(private.find_duplicate_customer(private.customer_department_of(owner.id), p_email, p_phone, null));
 
   insert into public.customers (owner_id, name, company, phone, email, segment, status, notes,
                                 service_code, service_interest, service_details, requirement, channel, lifecycle_stage)

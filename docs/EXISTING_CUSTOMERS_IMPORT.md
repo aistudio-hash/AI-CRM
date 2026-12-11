@@ -121,8 +121,8 @@ select p.full_name as "Support Team Member", case p.role when 'TEAM_HEAD' then '
  order by t.name, p.role desc, p.full_name;
 ```
 
-Only active Support Team Members and Team Leads can look after customers; the Department Head uploads the file and
-names them. The upload rules above are unchanged.
+Only active Support Team Members and Team Leads can look after customers (and, since `20270429000200`, a Support-side
+Department Head themselves, see the next section); the Department Head uploads the file and names them. The upload rules above are unchanged.
 
 ## One customer sheet, and a Support-side head as Relationship Manager (migration `20270429000200_head_owned_customers.sql`)
 
@@ -140,5 +140,14 @@ Design: `docs/superpowers/specs/2026-12-10-customer-sheet-head-owners-cover-cred
   - The customer is placed in the department's Support team (the existing rule for a head's own records, `private.lead_team_of`), so the Support
     desk, Team Lead lists, tickets and recharges find it; recharges credit the head as Relationship Manager.
   - "Brought by" may name the head too (their side is the division).
-  - A head whose side later changes keeps their customers; new rows naming them are refused with the message above.
+  - A head whose side later changes keeps their customers; new rows naming them are refused with the message above (to the Super Admin it names
+    the head: "<name>'s side isn't set to Support. Set it first, or name a Support team member."). A Support-side head whose department has no
+    Support team is told that instead.
+  - **Known limit (owner to decide):** a head who works in several departments can be the Relationship Manager only while working in their own
+    (home) department, because the existing assignment rule (`private.can_assign_customer_owner`) compares the head's home department with the
+    active one. In another department they get "You can be the Relationship Manager only while you work in <home department>. Switch to it, or
+    name a Support team member here." Placing the customer in the active department instead would change that rule and the customer trigger.
+  - A head whose own department is a facet such as Wabatalk: their customers are stored in the department of their team (D Talk), and the
+    "same mobile / same e-mail" checks look there too (`private.customer_department_of`), so a second upload or sync updates and never adds twice.
+  - For the Super Admin, a Support member who shares a full name with any active head now needs the CRM e-mail (before, the member was chosen).
 - Tests: `supabase/tests/head_owned_customers_test.sql`, the "head sheet sync" block of `api_integration.test.ts`, `ui_customer_sheet.test.mjs`.

@@ -12,6 +12,13 @@ reset role;
 create temp table hoc_side as select id, head_division from profiles where id in (test.id('dh_wab'), test.id('dh_wbx'));
 update profiles set head_division = 'SUPPORT' where id = test.id('dh_wab');
 update profiles set head_division = null where id = test.id('dh_wbx');
+do $$ begin
+  if not exists (select 1 from profiles where email = 'hoc.wt@amuwa.com') then
+    perform test.create_auth_user('hoc_wt', 'hoc.wt@amuwa.com', '{"full_name":"HOC Wabatalk Head"}',
+      jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.wtid(), 'provisioned_head_division', 'SUPPORT'));
+  end if;
+end $$;
+create temp table hoc_name as select id, full_name from profiles where id = test.id('sup_plain');
 create temp table hoc (k text primary key, j jsonb);
 grant all on hoc to authenticated, service_role;
 insert into hoc values
@@ -22,7 +29,11 @@ insert into hoc values
   ('lead_head', '{"customers":[{"row":3,"mobile":"9311700015","name":"HOC Lead Head","businessName":"HOC LH (TEST)","member":"DH Wabastore"}]}'),
   ('later',     '{"customers":[{"row":3,"mobile":"9311700016","name":"HOC Later","businessName":"HOC Later (TEST)","member":"DH Wabastore"}]}'),
   ('sa_head',   '{"customers":[{"row":3,"mobile":"9311700017","name":"HOC By SA","businessName":"HOC SA (TEST)","member":"DH Wabastore"}]}'),
-  ('member',    '{"customers":[{"row":3,"mobile":"9311700018","name":"HOC Member","businessName":"HOC Member (TEST)","member":"DH Wabastore"}]}');
+  ('member',    '{"customers":[{"row":3,"mobile":"9311700018","name":"HOC Member","businessName":"HOC Member (TEST)","member":"DH Wabastore"}]}'),
+  ('wt_home',   '{"customers":[{"row":3,"mobile":"9311700019","name":"HOC Shared Home","businessName":"HOC SH (TEST)","member":"wt.p@amuwa.com"}]}'),
+  ('wt_other',  '{"customers":[{"row":3,"mobile":"9311700020","name":"HOC Shared Other","businessName":"HOC SO (TEST)","member":"wt.p@amuwa.com"}]}'),
+  ('facet',     '{"customers":[{"row":3,"mobile":"9311700021","name":"HOC Facet","businessName":"HOC Facet (TEST)","member":"hoc.wt@amuwa.com","email":"hoc.facet@example.com"}]}'),
+  ('facet_nm',  '{"customers":[{"row":3,"mobile":"9311700022","name":"HOC Facet NM","businessName":"HOC Facet NM (TEST)","member":"hoc.wt@amuwa.com"}]}');
 set role authenticated;
 
 \echo '   the head names themselves'
@@ -40,6 +51,23 @@ select test.check((select count(*) = 3 and bool_and(c.owner_id = test.id('dh_wab
 select test.check((select private.support_member_of(id) = test.id('dh_wab') from hoc_c where name = 'HOC Own Name'), 'recharges find the head as the customer''s RM');
 select test.check((select acquisition_division = 'SUPPORT' and acquired_by = test.id('dh_wab') from customers where id = (select id from hoc_c where name = 'HOC Brought')),
   'and "Brought by" records the head, on the Support side');
+
+\echo '   the same sheet imported again (the Google Sheet sync) updates, never adds twice'
+set role authenticated;
+select test.login('dh_wab');
+select test.check((select (r -> 'summary' ->> 'updated')::int = 1 and (r -> 'summary' ->> 'added')::int = 0
+                     from (select import_customer_data((select j from hoc where k = 'own_name'), true) r) x), 'importing the head''s row again updates it');
+reset role;
+select test.check((select count(*) = 1 from customers where private.mobile10(phone) = '9311700011'), 'there is still one customer with that mobile');
+
+\echo '   a name the head shares with one of their Support team members'
+update profiles set full_name = 'DH Wabastore' where id = test.id('sup_plain');
+set role authenticated;
+select test.login('dh_wab');
+select test.check((select import_customer_data((select j from hoc where k = 'lead_head'), false) -> 'errors' -> 0 ->> 'message' ilike 'More than one member is called "DH Wabastore"%'),
+  'asks for the CRM e-mail');
+reset role;
+update profiles p set full_name = n.full_name from hoc_name n where p.id = n.id;
 
 \echo '   the Support team sees the head''s customers'
 set role authenticated;
@@ -80,7 +108,11 @@ insert into hoc_f select 'form', create_support_customer('HOC Form', 'HOC Form C
 select test.check((select owner_id = test.id('dh_wab') from customers where id = (select id from hoc_f where k = 'form')), 'Add Customer: the head can choose themselves');
 select test.login('sup_th');
 select test.must_fail($$select create_support_customer('HOC Form TL', 'HOC Form TL Co', '+91 98450 70712', 'hoc.form.tl@example.com', 'RETAIL', 'ACTIVE',
-  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('dh_wab'))$$, 'Add Customer: a Team Lead cannot choose the head', 'FORBIDDEN|Support team|active team member');
+  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('dh_wab'))$$, 'Add Customer: a Team Lead cannot choose the head', 'Choose an active team member to assign this customer to');
+select test.login('sa');
+insert into hoc_f select 'form_sa', create_support_customer('HOC Form SA', 'HOC Form SA Co', '+91 98450 70713', 'hoc.form.sa@example.com', 'RETAIL', 'ACTIVE',
+  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('dh_wab'));
+select test.check((select owner_id = test.id('dh_wab') from customers where id = (select id from hoc_f where k = 'form_sa')), 'Add Customer: the Super Admin can choose the head');
 
 \echo '   a head who leaves the Support side keeps their customers but gets no new ones'
 reset role;
@@ -89,7 +121,44 @@ select test.check((select count(*) = 3 from customers where id in (select id fro
 set role authenticated;
 select test.login('sa');
 select test.check((select import_customer_data((select j from hoc where k = 'later'), false) -> 'errors' -> 0 ->> 'message'
-                   = 'Your side isn''t set to Support. Ask the Managing Director to set it, or name a Support team member.'),
-  'a new row naming them is refused with the message');
+                   = 'DH Wabastore''s side isn''t set to Support. Set it first, or name a Support team member.'),
+  'a new row naming them is refused, the message naming the head');
 reset role;
 update profiles p set head_division = s.head_division from hoc_side s where p.id = s.id;
+
+\echo '   a head who works in several departments (the shared Support head: Wabastar home, Whatsbox and Wabatalk)'
+set role authenticated;
+select test.login('wt_p');
+select test.hdr(test.dept('whatsbox'), 'SUPPORT');
+select test.check((select import_customer_data((select j from hoc where k = 'wt_other'), false) -> 'errors' -> 0 ->> 'message'
+                   = 'You can be the Relationship Manager only while you work in ' || (select name from departments where id = test.dept('wabastar'))
+                     || '. Switch to it, or name a Support team member here.'),
+  'working in another department, the head is told to switch (not a bare FORBIDDEN)');
+select test.must_fail($$select create_support_customer('HOC Form Other', 'HOC Form Other Co', '+91 98450 70714', 'hoc.form.other@example.com', 'RETAIL', 'ACTIVE',
+  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('wt_p'))$$, 'Add Customer: the same in the form', 'only while you work in');
+select test.hdr(test.dept('wabastar'), 'SUPPORT');
+select test.check((select (import_customer_data((select j from hoc where k = 'wt_home'), true) ->> 'committed')::boolean), 'in their own department it is saved');
+reset role;
+select test.check((select owner_id = test.id('wt_p') and department_id = test.dept('wabastar') from customers where private.mobile10(phone) = '9311700019'),
+  'and the customer is the head''s, in that department');
+select test.nohdr();
+
+\echo '   a head whose own department is Wabatalk (its customers are D Talk''s): no duplicates on a second import'
+select test.check((select private.customer_department_of(test.id('hoc_wt')) = test.dept('dtalk') and private.customer_department_of(test.id('sup_plain')) = department_id
+                     from profiles where id = test.id('sup_plain')),
+  'a head''s customers are stored in the department of their team; a member''s in their own');
+set role authenticated;
+select test.login('hoc_wt');
+select test.nohdr();
+select test.check((select (import_customer_data((select j from hoc where k = 'facet'), true) ->> 'committed')::boolean)
+              and (select (import_customer_data((select j from hoc where k = 'facet_nm'), true) ->> 'committed')::boolean), 'the Wabatalk head''s rows are saved');
+select test.check((select (r -> 'summary' ->> 'updated')::int = 1 and (r -> 'summary' ->> 'added')::int = 0
+                     from (select import_customer_data((select j from hoc where k = 'facet'), true) r) x), 'a second import of a row with an e-mail updates it');
+select test.check((select (r -> 'summary' ->> 'updated')::int = 1 and (r -> 'summary' ->> 'added')::int = 0
+                     from (select import_customer_data((select j from hoc where k = 'facet_nm'), true) r) x), 'and of a row without one');
+select test.must_fail($$select create_support_customer('HOC Facet Again', 'HOC FA Co', '9311700022', null, 'RETAIL', 'ACTIVE',
+  '[{"serviceCode":"AI_CRM"}]'::jsonb, null, 'Phone', null, test.id('hoc_wt'))$$, 'Add Customer: the same mobile is found as a duplicate', 'CONFLICT|already');
+reset role;
+select test.check((select count(*) = 2 and bool_and(department_id = test.dept('dtalk') and owner_id = test.id('hoc_wt')) from customers
+                    where private.mobile10(phone) in ('9311700021', '9311700022')),
+  'one customer per mobile, in D Talk, the head''s');
