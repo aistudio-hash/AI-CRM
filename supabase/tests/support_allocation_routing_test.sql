@@ -171,6 +171,7 @@ delete from public.notifications where entity_id in (select id from public.custo
 delete from public.customer_activities where customer_id in (select id from public.customers where company like 'SASR %');
 delete from public.customers where company like 'SASR %';
 delete from auth.users where email like 'sas.%@amuwa.com';
+delete from test.users where name like 'sas\_%';
 delete from public.teams where department_id in (select id from public.departments where slug like 'sas-%');
 delete from public.departments where slug like 'sas-%';
 alter table public.audit_logs enable trigger audit_logs_protect;

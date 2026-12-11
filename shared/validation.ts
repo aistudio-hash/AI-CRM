@@ -5942,6 +5942,42 @@ export const crocodialConnectionRemoveSchema = z
   .strict();
 
 // ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300). The database checks the hours, the interview stage and the gate again.
+// ---------------------------------------------------------------------------
+const interviewProposalNote = z.string().trim().max(500, 'Keep the note under 500 characters.');
+const interviewProposalTime = z.string().datetime({ offset: true });
+/** The candidate proposes one time */
+export const candidateInterviewProposeSchema = z.object({ startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict();
+/** The candidate answers HR's proposal: accept it, propose another time, decline it, or withdraw their own */
+export const candidateInterviewReplySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('ACCEPT') }).strict(),
+  z.object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('DECLINE'), note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
+/** HR proposes one time */
+export const recruiterInterviewProposeSchema = z
+  .object({
+    round: z.enum(INTERVIEW_ROUNDS).default('HR'),
+    startsAt: interviewProposalTime,
+    location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'),
+    mode: z.enum(INTERVIEW_MODES).optional(),
+    note: interviewProposalNote.optional()
+  })
+  .strict();
+/** HR answers the candidate's proposal: accept it (with the place), propose another time, decline it (with the reason), or withdraw their own */
+export const recruiterInterviewReplySchema = z.discriminatedUnion('action', [
+  z
+    .object({ action: z.literal('ACCEPT'), round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'), mode: z.enum(INTERVIEW_MODES).optional() })
+    .strict(),
+  z
+    .object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).optional(), mode: z.enum(INTERVIEW_MODES).optional(), note: interviewProposalNote.optional() })
+    .strict(),
+  z.object({ action: z.literal('DECLINE'), note: recruiterText(500).min(3, 'Write why, so the candidate can suggest another time.') }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
+
+// ---------------------------------------------------------------------------
 // Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
 // ---------------------------------------------------------------------------
 const demoWhatsAppTemplateSchema = z
