@@ -10,6 +10,8 @@ import type {
   CareerAttempt,
   CareerInterview,
   CareerStaffApplication,
+  CandidateInterviewProposals,
+  InterviewProposal,
   CareerOffer,
   CareerDocument,
   CareerTraining,
@@ -97,6 +99,16 @@ export class CareerRepository {
       p_application: application,
       p_data: data,
     });
+  }
+  /** Interview times proposed by the candidate and by HR (the candidate's own applications only) */
+  interviewProposals(): Promise<CandidateInterviewProposals> {
+    return this.call('career_interview_proposals', {});
+  }
+  proposeInterview(application: string, startsAt: string, note: string | null): Promise<InterviewProposal> {
+    return this.call('career_interview_propose', { p_application: application, p_starts_at: startsAt, p_note: note });
+  }
+  replyInterview(proposal: string, action: string, startsAt: string | null, note: string | null): Promise<InterviewProposal> {
+    return this.call('career_interview_reply', { p_proposal: proposal, p_action: action, p_starts_at: startsAt, p_note: note });
   }
   interviews(): Promise<CareerInterview[]> {
     return this.call('career_interviews', {});

@@ -17,6 +17,8 @@ import { randomUUID } from 'node:crypto';
 import { matchesSignature } from '../storage/signature.js';
 import type { CareerFile, CareerUpload } from '../../shared/contracts.js';
 import {
+  candidateInterviewProposeSchema,
+  candidateInterviewReplySchema,
   careerApplySchema,
   careerJobQuerySchema,
   careerPostingSchema,
@@ -97,6 +99,17 @@ export class CareerService {
   }
   interviews() {
     return this.repo.interviews();
+  }
+  interviewProposals() {
+    return this.repo.interviewProposals();
+  }
+  proposeInterview(applicationId: string, body: unknown) {
+    const b = parse(candidateInterviewProposeSchema, body);
+    return this.repo.proposeInterview(parse(uuidSchema, applicationId), b.startsAt, b.note ?? null);
+  }
+  replyInterview(proposalId: string, body: unknown) {
+    const b = parse(candidateInterviewReplySchema, body);
+    return this.repo.replyInterview(parse(uuidSchema, proposalId), b.action, 'startsAt' in b ? b.startsAt : null, 'note' in b ? (b.note ?? null) : null);
   }
   offers() {
     return this.repo.offers();
