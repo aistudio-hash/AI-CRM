@@ -10,6 +10,7 @@ import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProvider
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
+import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
@@ -1378,6 +1379,15 @@ export const leadWhatsAppApi = {
     api.post<LeadWhatsAppSettings>('/sales/lead-whatsapp/settings', body),
   history: (customerId: string) => api.get<LeadWhatsAppMessage[]>(`/leads/${customerId}/whatsapp`),
   resend: (customerId: string) => api.post<LeadWhatsAppMessage>(`/leads/${customerId}/whatsapp/retry`, {})
+};
+
+/** Demo WhatsApp (20270429000200): the settings (Super Admin, Sales Department Head), a demo's messages to the client, Send again. */
+export const demoWhatsAppApi = {
+  settings: () => api.get<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings'),
+  saveSettings: (body: { enabled: boolean; booked: DemoWhatsAppTemplate; rescheduled: DemoWhatsAppTemplate; cancelled: DemoWhatsAppTemplate }) =>
+    api.post<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings', body),
+  forDemo: (demoId: string) => api.get<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp`),
+  retry: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp/retry`, {})
 };
 
 /** Email Management (20270201000100): the Super Admin's settings; the history for everyone (scoped by the database). */
