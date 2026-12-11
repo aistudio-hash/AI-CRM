@@ -6,7 +6,8 @@
 -- When an online Business Associate demo (ba_demos) is scheduled and has its joining link (a typed ba_demos.meeting_link, else the Google Meet
 -- link on its meeting, meetings.meet_link), one message is queued for the lead:
 --   BOOKED       the first message about this demo (template demo_confirmation_ba)
---   RESCHEDULED  the time, the Business Associate or the link changed after the lead was told (amuwa_demo_rescheduled)
+--   RESCHEDULED  the time or the link changed after the lead was told (amuwa_demo_rescheduled). A new Business Associate with a new Meet
+--                link is such a change; a new Business Associate keeping a link typed by hand is not (the client's time and link stand)
 --   CANCELLED    the demo was cancelled after the lead was told (amuwa_demo_cancelled)
 -- Which of BOOKED / RESCHEDULED is decided when the message is sent, so a demo moved twice before anything went out sends one BOOKED with the
 -- latest time. A message never goes before its Meet link exists.
@@ -16,8 +17,9 @@
 --                              3 attempts) -> FAILED; DRY_RUN (decided, not sent), SKIPPED (with the reason) and SUPERSEDED (a later change
 --                              replaced it before it went). A FAILED message tells the Business Associate and the Telecaller.
 --
--- Unique key DEMOWA|<demo>|<intent>|<start epoch>|<md5 of the link>: saving the same demo again, a double click, a retried request or a
--- second sync adds nothing. The triggers never block saving a demo: problems become warnings. Re-runnable. Nothing is sent by this migration,
+-- A message is queued only when the time or link differs from the demo's latest message (one not replaced): saving the same demo again, a
+-- double click, a retried request or a second sync adds nothing, and a demo moved back to its first time is announced again. Unique key
+-- DEMOWA|<demo>|ANNOUNCE|<start epoch>|<md5 of the link>|<n>. The triggers never block saving a demo: problems become warnings. Re-runnable. Nothing is sent by this migration,
 -- and it starts switched OFF with no template approved.
 -- =============================================================================
 
@@ -186,13 +188,25 @@ begin
     if d.starts_at <= now() or v_link is null then
       return; -- nothing to tell yet: the message waits for the link (the meetings trigger calls again when it arrives)
     end if;
-    v_key := format('DEMOWA|%s|ANNOUNCE|%s|%s', d.id, extract(epoch from d.starts_at)::bigint, md5(v_link));
-    if exists (select 1 from public.demo_whatsapp_dispatches where dedupe_key = v_key) then
-      return; -- this time and link were already queued (a re-save, a double click, a second sync)
+    -- one change at a time for a demo (its own save and its meeting's new link can come together)
+    perform pg_advisory_xact_lock(hashtext('demo_whatsapp_queue:' || d.id::text));
+    if exists (select 1 from (select x.starts_at, x.meet_link from public.demo_whatsapp_dispatches x
+                               where x.demo_id = d.id and x.intent = 'ANNOUNCE' and x.status <> 'SUPERSEDED'
+                               order by x.created_at desc limit 1) last
+                where last.starts_at = d.starts_at and last.meet_link = v_link) then
+      return; -- the latest message already has this time and link (a re-save, a double click, a second sync)
     end if;
     -- an older message not sent yet is replaced by this one (the lead gets only the latest)
     update public.demo_whatsapp_dispatches set status = 'SUPERSEDED', detail = 'Replaced by a later change to the demo.', updated_at = now()
      where demo_id = d.id and intent = 'ANNOUNCE' and status in ('PENDING', 'RETRY');
+    if exists (select 1 from (select x.starts_at, x.meet_link from public.demo_whatsapp_dispatches x
+                               where x.demo_id = d.id and x.intent = 'ANNOUNCE' and x.status <> 'SUPERSEDED'
+                               order by x.created_at desc limit 1) last
+                where last.starts_at = d.starts_at and last.meet_link = v_link) then
+      return; -- moved back before the change went out: the lead already has this time and link
+    end if;
+    v_key := format('DEMOWA|%s|ANNOUNCE|%s|%s|%s', d.id, extract(epoch from d.starts_at)::bigint, md5(v_link),
+                    (select count(*) + 1 from public.demo_whatsapp_dispatches x where x.demo_id = d.id and x.intent = 'ANNOUNCE'));
     insert into public.demo_whatsapp_dispatches (demo_id, intent, starts_at, meet_link, dedupe_key, recipient_masked)
     values (d.id, 'ANNOUNCE', d.starts_at, v_link, v_key, case when v_phone is not null then '+91XXXXXX' || right(v_phone, 4) end)
     on conflict (dedupe_key) do nothing;
@@ -352,7 +366,9 @@ begin
   end if;
   select * into x from public.demo_whatsapp_dispatches where demo_id = p_demo and status <> 'SUPERSEDED' order by created_at desc limit 1;
   -- the e-mail to the client is independent of WhatsApp: a client without an address is "not available", never "failed"
-  select nullif(btrim(l.email), '') into v_email from public.ba_contacts c join public.customers l on l.id = c.lead_id where c.id = d.contact_id;
+  -- the same address the meeting e-mail uses (the lead's, else the one on the BA contact)
+  select coalesce(nullif(btrim(l.email), ''), nullif(btrim(c.profile ->> 'email'), '')) into v_email
+    from public.ba_contacts c left join public.customers l on l.id = c.lead_id where c.id = d.contact_id;
   if v_email is not null then
     select o.status, o.kind, coalesce(o.sent_at, o.created_at) into v_mail_status, v_mail_kind, v_mail_at
       from public.meeting_mail_outbox o join public.meetings m on m.id = o.meeting_id
@@ -430,6 +446,7 @@ declare
   v_kind text;
   v_link text;
   v_ok boolean;
+  v_stuck uuid;
 begin
   if p_mode not in ('dry_run', 'live') then
     raise exception 'VALIDATION_ERROR: Unknown mode.' using errcode = 'P0001';
@@ -437,11 +454,20 @@ begin
   select * into s from public.demo_whatsapp_settings where id;
 
   -- A live attempt whose result was never recorded (the server stopped) is not repeated: it might have been sent.
-  update public.demo_whatsapp_dispatches
-     set status = case when p_mode = 'live' then 'FAILED' else 'PENDING' end,
-         detail = case when p_mode = 'live' then 'The result of the last attempt was not recorded (the server stopped). It was not repeated so the client is not sent it twice; check the provider and use "Send again".' else detail end,
-         failed_at = case when p_mode = 'live' then v_now else failed_at end, locked_until = null, updated_at = v_now
-   where status = 'PROCESSING' and locked_until < v_now;
+  -- The Business Associate and the Telecaller are told, as for any failure.
+  for v_stuck in
+    with u as (
+      update public.demo_whatsapp_dispatches
+         set status = case when p_mode = 'live' then 'FAILED' else 'PENDING' end,
+             detail = case when p_mode = 'live' then 'The result of the last attempt was not recorded (the server stopped). It was not repeated so the client is not sent it twice; check the provider and use "Send again".' else detail end,
+             failed_at = case when p_mode = 'live' then v_now else failed_at end, locked_until = null, updated_at = v_now
+       where status = 'PROCESSING' and locked_until < v_now
+      returning demo_id, status
+    )
+    select distinct demo_id from u where status = 'FAILED'
+  loop
+    perform private.demo_wa_notify_failed(v_stuck, 'The result of the WhatsApp message was not recorded');
+  end loop;
 
   for x in
     select * from public.demo_whatsapp_dispatches q
@@ -463,6 +489,10 @@ begin
     end;
     if v_why is not null then
       update public.demo_whatsapp_dispatches set status = 'SKIPPED', kind = v_kind, detail = v_why, locked_until = null, updated_at = v_now where id = x.id;
+      if v_why like 'NO_VALID_NUMBER:%' then
+        -- nobody else will tell the client: the BA and the Telecaller share the link themselves
+        perform private.demo_wa_notify_failed(x.demo_id, 'The client has no valid WhatsApp or mobile number');
+      end if;
       continue;
     end if;
     if x.intent = 'ANNOUNCE' and v_link is null then
@@ -474,7 +504,9 @@ begin
                         when 'RESCHEDULED' then s.rescheduled_approved and s.rescheduled_template is not null
                         else s.cancelled_approved and s.cancelled_template is not null end;
     if p_mode = 'live' and not v_ok then
-      continue; -- waits until that template is approved
+      -- waits until that template is approved, out of the way of the messages that can go
+      update public.demo_whatsapp_dispatches set next_attempt_at = v_now + interval '15 minutes', updated_at = v_now where id = x.id;
+      continue;
     end if;
     update public.demo_whatsapp_dispatches set status = 'PROCESSING', kind = v_kind, attempts = x.attempts + 1,
            locked_until = v_now + make_interval(secs => greatest(30, coalesce(p_lease_seconds, 300))), updated_at = v_now

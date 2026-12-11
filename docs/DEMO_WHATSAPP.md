@@ -9,19 +9,24 @@ when the demo moves (time, Business Associate or link) and a short one when it i
 | Event | Message | Template (default name) |
 | --- | --- | --- |
 | An online demo is scheduled and its Meet link exists | BOOKED | `demo_confirmation_ba` |
-| The time, the Business Associate or the link changes after the client was told | RESCHEDULED | `amuwa_demo_rescheduled` |
+| The time or the link changes after the client was told (a new BA gives a new Meet link) | RESCHEDULED | `amuwa_demo_rescheduled` |
 | The demo is cancelled after the client was told | CANCELLED | `amuwa_demo_cancelled` |
 
 * **Never before the link.** A demo booked while the BA's Google is not connected waits; the message goes once the link exists.
-* **Never twice.** One row per demo, time and link (`DEMOWA|<demo>|<intent>|<start>|<md5 link>`): a re-save, a double click, a retried request,
-  a second sync or a delivery report add nothing. A demo moved twice before anything went sends one BOOKED with the latest time.
-* **In person:** no WhatsApp. **No valid Indian mobile number:** SKIPPED with the reason.
+* **Never twice.** A message is queued only when the time or link differs from the demo's latest message: a re-save, a double click, a
+  retried request, a second sync or a delivery report add nothing. A demo moved twice before anything went sends one BOOKED with the latest
+  time; moved back before the change went, nothing more is sent; moved back after it went, the first time is sent again.
+* **A new BA keeping a link typed by hand** (not Google Meet) sends nothing: the client's time and link stand. A new BA without a connected
+  Google has no link yet: the message waits for it.
+* **In person:** no WhatsApp. **No valid Indian mobile number:** SKIPPED with the reason, and the BA and the Telecaller are told to share the
+  link themselves.
 * **Cancelled before the client was told:** SKIPPED ("the client was never told"). In test mode a test-run message counts as told.
 * **Times** are in the demo's client time zone (`ba_demos.client_timezone`), else Asia/Kolkata: `15 Dec 2026`, `03:00 PM`.
 * **Failed** (3 attempts: now, +10 min, +30 min, or a FAILED delivery report): the presenting BA and the Telecaller (and whoever booked it) get
-  one notification each, "WhatsApp to <client> failed", and the BA can use **Send again**. They can always copy the link by hand.
+  one notification each, "WhatsApp to <client> failed", and the BA can use **Send again**. A live attempt whose result was lost (the server
+  stopped) is FAILED, not repeated, and told the same way. They can always copy the link by hand.
 * **E-mail is independent.** The CRM e-mails the client too when the lead has an address (`docs/MEETINGS_GOOGLE_CALENDAR.md`). Without an
-  address the screens show "E-mail not available", never "failed", and nothing is blocked.
+  address (the lead's, else the BA contact's) the screens show "E-mail not available", never "failed", and nothing is blocked.
 
 ## The templates submitted to Meta (Utility, English)
 
@@ -54,7 +59,8 @@ Meta sample values: `Ravi`, `15 Dec 2026`, `03:00 PM`, `Priya`, `https://meet.go
 ## Settings and going live
 
 Super Admin (Automations › Demo WhatsApp) and Sales Department Head (Settings › Demo WhatsApp). It starts **switched off with no template
-approved**. Changing a template's name or language withdraws its approval.
+approved**. Changing a template's name or language withdraws its approval. In live mode a message whose template is not approved yet waits
+(it is looked at again every 15 minutes) and never holds up the others.
 
 Server: `AUTOMATION_MODE_DEMO_WHATSAPP` = `off` | `dry_run` (default) | `live` (falls back to `AUTOMATION_MODE`). Live also needs Wabastore
 (`WABASTORE_WEBHOOK_URL`, `WABASTORE_API_KEY`) and an approved template; `AUTOMATION_TEST_RECIPIENTS` still limits who receives it.

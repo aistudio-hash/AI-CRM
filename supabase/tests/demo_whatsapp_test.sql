@@ -46,7 +46,8 @@ insert into customers (name, company, phone, email, department_id, team_id, owne
   ('DWA Asha', 'Asha Foods', '+919855500002', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
   ('DWA Off', 'Off Co', '+919855500003', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
   ('DWA Shop', 'Shop Co', '+919855500004', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
-  ('DWA NoNumber', 'No Number Co', '12345', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial');
+  ('DWA NoNumber', 'No Number Co', '12345', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
+  ('DWA Back', 'Back Co', '+919855500006', null, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial');
 insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by)
   select l.id, test.dept('dwa'), test.dwa_team(), test.id('dwa_tc'), test.id('dwa_ba1'), test.id('dwa_tc') from customers l where l.name like 'DWA %';
 create or replace function test.dwa_contact(p_name text) returns uuid language sql stable as $$
@@ -113,6 +114,9 @@ select test.check((select (j ->> 'startsAt')::timestamptz = (select starts_at fr
   'the demo moved twice goes once, as BOOKED, with the latest time');
 select test.check((select status = 'SKIPPED' and detail like 'NO_VALID_NUMBER%' from demo_whatsapp_dispatches where demo_id = (select id from dwa where k = 'nonum')),
   'a client without a valid mobile number is skipped, with the reason');
+select test.check((select count(*) = 2 from notifications where type = 'DEMO_WHATSAPP_FAILED' and entity_id = (select id from dwa where k = 'nonum')
+                     and recipient_id in (test.id('dwa_ba1'), test.id('dwa_tc'))),
+  'and the BA and the Telecaller are told to share the link themselves');
 select demo_whatsapp_finish((test.dwa_job(jobs, (select id from dwa where k = 'ravi')) ->> 'id')::uuid, 'DRY_RUN') from dwa_jobs where n = 1;
 select demo_whatsapp_finish((test.dwa_job(jobs, (select id from dwa where k = 'asha')) ->> 'id')::uuid, 'ACCEPTED', null, 200, 'wamid.asha1') from dwa_jobs where n = 1;
 select test.check(jsonb_array_length(test.dwa_claim('dry_run')) = 0, 'nothing is claimed twice');
@@ -121,6 +125,9 @@ select test.check(jsonb_array_length(test.dwa_claim('dry_run')) = 0, 'nothing is
 update ba_demos set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = (select id from dwa where k = 'asha');
 insert into dwa_jobs (jobs) select test.dwa_claim('live');
 select test.check(jsonb_array_length((select jobs from dwa_jobs where n = 2)) = 0, 'live: nothing goes while the template is not approved');
+select test.check((select next_attempt_at > now() + interval '14 minutes' from demo_whatsapp_dispatches where demo_id = (select id from dwa where k = 'asha') and status = 'PENDING'),
+  'and the waiting message steps aside for 15 minutes (it never blocks messages whose template is approved)');
+update demo_whatsapp_dispatches set next_attempt_at = now() where demo_id = (select id from dwa where k = 'asha') and status = 'PENDING';
 update demo_whatsapp_settings set booked_approved = true, rescheduled_approved = true, cancelled_approved = true where id;
 insert into dwa_jobs (jobs) select test.dwa_claim('live');
 select test.check((select test.dwa_job(jobs, (select id from dwa where k = 'asha')) ->> 'kind' = 'RESCHEDULED'
@@ -172,8 +179,8 @@ begin
   end loop;
   perform test.check(r ->> 'status' = 'FAILED', 'the third failed attempt is FAILED');
 end $$;
-select test.check((select count(*) = 1 from notifications where recipient_id = test.id('dwa_ba1') and type = 'DEMO_WHATSAPP_FAILED'), 'the presenting BA is told once');
-select test.check((select count(*) = 1 from notifications where recipient_id = test.id('dwa_tc') and type = 'DEMO_WHATSAPP_FAILED'), 'the Telecaller is told once');
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('dwa_ba1') and type = 'DEMO_WHATSAPP_FAILED' and entity_id = (select id from dwa where k = 'fail')), 'the presenting BA is told once');
+select test.check((select count(*) = 1 from notifications where recipient_id = test.id('dwa_tc') and type = 'DEMO_WHATSAPP_FAILED' and entity_id = (select id from dwa where k = 'fail')), 'the Telecaller is told once');
 
 \echo '   who may see the status, and who may send it again'
 set role authenticated;
@@ -197,6 +204,31 @@ select test.check((demo_whatsapp_settings_save('{"enabled":true,"booked":{"templ
   'a renamed template loses its approval');
 select test.must_fail($$select demo_whatsapp_settings_save('{"enabled":true,"booked":{"templateName":"Bad Name!"},"rescheduled":{},"cancelled":{}}'::jsonb)$$, 'a template name is checked', 'lower case');
 reset role;
+
+\echo '   moved and moved back'
+insert into dwa values ('back', test.dwa_book('DWA Back', 4));
+select test.dwa_link((select id from dwa where k = 'back'), 'https://meet.google.com/bac-kkkk-one');
+update demo_whatsapp_dispatches set status = 'ACCEPTED', accepted_at = now() where demo_id = (select id from dwa where k = 'back') and status = 'PENDING';
+select starts_at as dwa_back_at from ba_demos where id = (select id from dwa where k = 'back') \gset
+update ba_demos set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = (select id from dwa where k = 'back');
+update ba_demos set starts_at = starts_at - interval '1 hour', ends_at = ends_at - interval '1 hour' where id = (select id from dwa where k = 'back');
+select test.check(test.dwa_rows((select id from dwa where k = 'back'), 'PENDING') = 0,
+  'moved back before the change went out: nothing to send (the client already has that time)');
+update ba_demos set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = (select id from dwa where k = 'back');
+update demo_whatsapp_dispatches set status = 'ACCEPTED', accepted_at = now() where demo_id = (select id from dwa where k = 'back') and status = 'PENDING';
+update ba_demos set starts_at = starts_at - interval '1 hour', ends_at = ends_at - interval '1 hour' where id = (select id from dwa where k = 'back');
+select test.check((select count(*) = 1 from demo_whatsapp_dispatches where demo_id = (select id from dwa where k = 'back') and status = 'PENDING' and starts_at = :'dwa_back_at'),
+  'moved back after the new time was sent: the first time is sent again');
+
+\echo '   a live attempt whose result was lost is not repeated, and the BA is told'
+update demo_whatsapp_dispatches set status = 'PROCESSING', locked_until = now() - interval '1 minute'
+ where demo_id = (select id from dwa where k = 'back') and status = 'PENDING';
+delete from notifications where type = 'DEMO_WHATSAPP_FAILED' and entity_id = (select id from dwa where k = 'back');
+select demo_whatsapp_claim(1, 'live', 300, now());
+select test.check((select count(*) = 1 from demo_whatsapp_dispatches where demo_id = (select id from dwa where k = 'back') and status = 'FAILED' and detail like 'The result of the last attempt%'),
+  'it is FAILED, not sent twice');
+select test.check((select count(*) = 1 from notifications where type = 'DEMO_WHATSAPP_FAILED' and entity_id = (select id from dwa where k = 'back') and recipient_id = test.id('dwa_ba1')),
+  'and the presenting BA is told');
 
 \echo '   the migration again changes nothing'
 select count(*) as dwa_rows from demo_whatsapp_dispatches \gset
