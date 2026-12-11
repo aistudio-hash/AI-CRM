@@ -72,6 +72,16 @@ function api(req, res, body) {
     o.audit.unshift({ at: now, action: 'CROCODIAL_CONNECTION_CREATED', actorName: 'Root', entityId: c.id, metadata: {} });
     return ok(res, c);
   }
+  // (20270428000300) removing a connection: like the database, refused while it is on or when the name typed is not its name
+  const rm = p.match(/^\/crocodial\/connections\/([^/]+)\/remove$/);
+  if (rm && req.method === 'POST') {
+    const c = o.connections.find(x => x.id === rm[1]);
+    if (c.enabled) return fail(res, 409, 'CONFLICT', 'Switch the connection off before removing it.');
+    if ((body.confirmName ?? '').trim().toLowerCase() !== c.name.trim().toLowerCase()) return fail(res, 422, 'VALIDATION_ERROR', `Type the connection's name (${c.name}) to remove it.`);
+    o.connections = o.connections.filter(x => x.id !== c.id);
+    o.departmentLinks = o.departmentLinks.filter(x => x.connectionId !== c.id);
+    return ok(res, o);
+  }
   const t = p.match(/^\/crocodial\/connections\/([^/]+)\/test$/);
   if (t) {
     o.connections[0].health = 'OK'; o.connections[0].lastSuccessAt = now; o.connections[0].timezone = 'Asia/Kolkata';
@@ -289,6 +299,21 @@ try {
     check(await lf.getByTestId('croc-link-served').getByText(/already serves Whatsbox · Support/).isVisible() && await lf.getByLabel('CRM department').isDisabled()
       && await lf.getByRole('button', { name: /Link \(stays off\)|Move to this branch/ }).isDisabled(),
       `${label}: a branch that already serves a Support department says so and offers no second one`);
+    // (20270428000300) remove the connection to set it up again: only once it is off, and only with its name typed
+    const rmBox = page.getByTestId('croc-remove');
+    check(await rmBox.getByRole('button', { name: 'Remove connection' }).isDisabled() && await rmBox.getByText(/Switch the connection off to remove it/).isVisible(),
+      `${label}: a connection that is on cannot be removed`);
+    await page.getByRole('button', { name: 'Switch off' }).first().click();
+    await rmBox.getByRole('button', { name: 'Remove connection' }).and(page.locator(':not([disabled])')).waitFor();
+    await rmBox.getByRole('button', { name: 'Remove connection' }).click();
+    await rmBox.getByLabel(/Type M Pillar to confirm/).fill('M Pilla');
+    check(await rmBox.getByRole('button', { name: 'Remove permanently' }).isDisabled() && !state.calls.some(c => /\/remove$/.test(c.path)),
+      `${label}: the name must be typed before anything is asked`);
+    await rmBox.getByLabel(/Type M Pillar to confirm/).fill('m pillar');
+    await rmBox.getByRole('button', { name: 'Remove permanently' }).click();
+    await page.getByText(/M Pillar was removed/).waitFor();
+    check(lastCall('POST', `/crocodial/connections/cccccccc-0000-4000-8000-000000000001/remove`)?.body.confirmName === 'm pillar' && !(await page.getByTestId('croc-connection').count()),
+      `${label}: Remove permanently asks the server with the typed name, and the connection is gone from the page`);
     check(errors.length === 0, `${label}: no script errors`, errors);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: nothing runs off the screen`);
     await ctx.close();

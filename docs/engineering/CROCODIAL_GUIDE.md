@@ -89,6 +89,11 @@ turns every request it receives into a NEW lead (round robin), so it cannot upda
 `POST /api/v1/leads/{id}` answered **404** at `app.crocodial.app` (tested by the owner with an Admin key). A status change made in the CRM
 reaches Crocodial only if Crocodial confirms an update endpoint and a key allowed to use it.
 
+**Removing a connection (20270428000300, `croc_connection_remove`).** The Super Admin can remove a switched-off connection, name typed to
+confirm, only if nobody was ever approved on it and no Crocodial lead is linked to a CRM lead through it; every connection table cascades,
+CRM data is untouched, audited first. **Trap (department mapping):** linking is two calls (create the link, then set its branch); when the
+branch step is refused the link stays with no branch. The screen now lists such a link with where it is and moves it instead of hiding it.
+
 ## 5. Where things are
 
 | | |
