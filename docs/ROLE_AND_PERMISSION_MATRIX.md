@@ -97,6 +97,28 @@ and "CEO".
 
 The database functions check the caller (`private.dashboard_explorer_actor`); the CEO flag grants nothing here.
 
+## HR Assistant = HR Head (migration 20270427000100)
+
+Owner decision, 10 Dec 2026: the company has one HR Assistant and two HR Recruiters and no HR Head, so the HR Assistant does everything the
+HR Head did. The HR Admin Head role stays in the system, unused for now.
+
+| | Before | Since 20270427000100 |
+| --- | --- | --- |
+| Who counts as HR leadership (`private.is_hr_leadership()`) | Managing Director, HR Department Head | Managing Director, **every active HR member who is not an HR Recruiter** (Department Head, Team Lead, Team Member; with or without the "HR Assistant" designation) |
+| Allocate vacancies, all recruitment, correct a final decision | HR Department Head | + HR Assistant |
+| Set HR designations | HR Department Head | + HR Assistant, **never their own** (Managing Director excepted) |
+| Letter and offer templates, paid-leave settings, office locations | HR Department Head | + HR Assistant |
+| Review / internship decisions (Extend, Not confirm, Hold), exceptional decisions | HR Department Head / Team Lead | + HR Assistant, never for themselves |
+| Telecaller performance settings, final placement after training | HR Department Head | + HR Assistant |
+| Told about waiting vacancies, new applications, failed candidate e-mails | HR Department Head | + HR Assistant |
+
+Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation.
+
+Since `20270428000200`, the automatic steps that name ONE HR person use `private.hr_default_reviewer()`: the HR Department Head if there
+is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
+They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
+reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
+
 ## Task Reports: View Report (docs/TASK_REPORTS_VIEW_REPORT.md)
 
 | Who | Reads an employee's submitted daily reports (Task Reports > Reports > View Report) |

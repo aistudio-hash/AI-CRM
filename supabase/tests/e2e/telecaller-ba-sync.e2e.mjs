@@ -190,12 +190,7 @@ const tcSched = await row(tcPage, 'QA Hot Lead').innerText();
 await expect(/11:00 am/i.test(tcSched) && /QA Business Associate/.test(tcSched), 'the Telecaller\'s My Demos shows Demo Scheduled, the date, the time and the Business Associate - without a refresh', tcSched);
 await expect((await q(`select count(*)::int n from notifications where recipient_id = $1 and type = 'TC_DEMO_SCHEDULED'`, [tc.id]))[0].n === 1, 'the Telecaller got exactly one "demo scheduled" notification');
 
-// confirm, then reschedule
-await row(baPage, 'QA Hot Lead').getByRole('button', { name: 'Actions for QA Hot Lead' }).click();
-await baPage.getByRole('menuitem', { name: 'Mark Demo Confirmed' }).click();
-await waitRow(baPage, 'QA Hot Lead', 'Demo Confirmed');
-await waitRow(tcPage, 'QA Hot Lead', 'Demo Confirmed');
-ok('Demo Confirmed shows on both dashboards');
+// reschedule (the Business Associate no longer marks Demo Confirmed by hand: Demo Ready, Demo Scheduled, Demo Done)
 await row(baPage, 'QA Hot Lead').getByRole('button', { name: 'Actions for QA Hot Lead' }).click();
 await baPage.getByRole('menuitem', { name: 'Reschedule Demo' }).click();
 await baPage.locator('#dm-date').fill(dayPlus(3));
@@ -220,12 +215,12 @@ await baPage.reload();
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
 await allDemoStatuses(baPage);
 await row(baPage, 'QA Hot Lead').getByRole('button', { name: 'Actions for QA Hot Lead' }).click();
-await baPage.getByRole('menuitem', { name: 'Mark Demo Completed' }).click();
+await baPage.getByRole('menuitem', { name: 'Mark Demo Done' }).click();
 await baPage.locator('#dm-fb').fill('Went well');
 await baPage.getByRole('button', { name: 'Mark completed' }).click();
-await waitRow(baPage, 'QA Hot Lead', 'Demo Completed');
-await waitRow(tcPage, 'QA Hot Lead', 'Demo Completed');
-ok('Mark Demo Completed: Demo Completed on both dashboards');
+await waitRow(baPage, 'QA Hot Lead', 'Demo Done');
+await waitRow(tcPage, 'QA Hot Lead', 'Demo Done');
+ok('Mark Demo Done: Demo Done on both dashboards');
 await baPage.screenshot({ path: `${OUT}/sync-2-ba-completed.png`, fullPage: true });
 await tcPage.screenshot({ path: `${OUT}/sync-2-telecaller-completed.png`, fullPage: true });
 
@@ -295,14 +290,14 @@ await tcPage.reload(); await baPage.reload();
 await tcPage.getByRole('heading', { name: 'My Demos' }).waitFor({ timeout: 15000 });
 await baPage.getByRole('heading', { name: 'Demo Management' }).waitFor({ timeout: 15000 });
 await allDemoStatuses(baPage);
-await waitRow(tcPage, 'QA Hot Lead', 'Demo Completed'); await waitRow(baPage, 'QA Hot Lead', 'Demo Completed');
+await waitRow(tcPage, 'QA Hot Lead', 'Demo Done'); await waitRow(baPage, 'QA Hot Lead', 'Demo Done');
 await waitRow(tcPage, 'QA Cancel Lead', 'Demo Cancelled'); await waitRow(baPage, 'QA Cancel Lead', 'Demo Cancelled');
 ok('after a refresh both dashboards show the same statuses');
 const tcFresh = await newContext(); const baFresh = await newContext();
 await login(tcFresh, TC, 'text=Today\'s Focus'); await login(baFresh, BA, 'nav button');
 await menu(tcFresh, 'My Demos'); await menu(baFresh, 'Demo Management');
 await allDemoStatuses(baFresh);
-await waitRow(tcFresh, 'QA Hot Lead', 'Demo Completed'); await waitRow(baFresh, 'QA Hot Lead', 'Demo Completed');
+await waitRow(tcFresh, 'QA Hot Lead', 'Demo Done'); await waitRow(baFresh, 'QA Hot Lead', 'Demo Done');
 ok('after signing out and in again (fresh browser sessions) the data is the same');
 const dup = (await q(`select (select count(*)::int from customers where name like 'QA % Lead') leads, (select count(*)::int from ba_contacts c join customers l on l.id = c.lead_id where l.name like 'QA % Lead') contacts,
   (select count(*)::int from ba_demos d join ba_contacts c on c.id = d.contact_id join customers l on l.id = c.lead_id where l.name like 'QA % Lead') demos`))[0];

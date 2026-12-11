@@ -3797,6 +3797,9 @@ export const crocodialLeadsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict();
+// Crocodial My leads › Demo required (20270426000400): the Crocodial lead number in the path, an optional note for the Business Associate
+export const crocodialLeadIdSchema = z.coerce.number().int().min(1, 'Choose a Crocodial lead.').max(Number.MAX_SAFE_INTEGER);
+export const crocodialLeadDemoRequiredSchema = z.object({ note: z.string().trim().max(1000, 'The note is too long (1,000 characters at most).').optional() }).strict();
 export const crocodialTeamActivityQuerySchema = z
   .object({
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-19.').optional(),
@@ -4599,7 +4602,12 @@ const langCode = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, 'Choose the
 const tzName = z.string().trim().min(3, 'Choose the time zone.').max(64);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
 export const demoSlotsQuerySchema = z
-  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional() })
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional(),
+    // Appointo choose-BA (20270426000100): the booker's chosen Business Associate; the database checks they may present (never trusted here)
+    baId: z.string().uuid('Choose the Business Associate.').optional() })
+  .strict();
+export const demoBaOptionsQuerySchema = z
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional() })
   .strict();
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
@@ -4690,7 +4698,13 @@ export const baAssignedLeadsQuerySchema = z
     ...syncPageParams
   })
   .strict();
-export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+// a calendar day (YYYY-MM-DD) that exists: 2026-13-40 is refused here, not by the database
+const appointoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
+  .refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Enter a valid date.');
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams,
+  // Appointo, the Telecaller's workspace (20270426000300)
+  assignment: z.enum(['PENDING_ASSIGNMENT', 'ASSIGNED']).optional(), baId: z.string().uuid().optional(),
+  from: appointoDay.optional(), to: appointoDay.optional() }).strict();
 export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
 export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
 export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
@@ -5909,6 +5923,12 @@ export const recruiterQuestionSetSchema = z
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
+// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
+export const crocodialConnectionRemoveSchema = z
+  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
+  .strict();
+
 // ---------------------------------------------------------------------------
 // Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
 // ---------------------------------------------------------------------------
@@ -5923,3 +5943,17 @@ export const employeeDailyReportsQuerySchema = z
   .strict()
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
+// ---------------------------------------------------------------------------
+const demoWhatsAppTemplateSchema = z
+  .object({
+    templateName: z.string().trim().max(255).regex(/^[a-z0-9_]*$/, 'The template name uses lower case letters, digits and underscores only, exactly as registered with the provider.').nullable().optional(),
+    templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'The template language looks like en or en_US.').optional(),
+    templateApproved: z.boolean()
+  })
+  .strict();
+export const demoWhatsAppSettingsSchema = z
+  .object({ enabled: z.boolean(), booked: demoWhatsAppTemplateSchema, rescheduled: demoWhatsAppTemplateSchema, cancelled: demoWhatsAppTemplateSchema })
+  .strict();

@@ -1078,3 +1078,104 @@ CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and 
 * Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
 * Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
   `crocodial_sync.test.ts`.
+
+## Scheduled statuses that cannot be booked yet still reach the Business Associate (migration `20270426000200`)
+
+A Crocodial status in the account's **Scheduled** list is booked automatically only when Crocodial has the date, the time and the product
+and the time is free. Before this change, a Scheduled change that waited (`PENDING_DETAILS`) or whose time was taken (`SLOT_UNAVAILABLE`)
+showed only on the Telecaller's Appointo page, and the lead never reached a Business Associate. Now, the first time such a change waits
+(mode On, not a preview), the lead is handed to the department's Business Associate as **Demo required**, with the same rules as a Demo Ready
+change (`private.ba_sync_lead`: same department, lead id kept, one BA client per lead, the BA told once). Nothing is booked and the lead is not
+Demo Scheduled until the booking is made. Test: `supabase/tests/croc_scheduled_pending_handover_test.sql`.
+
+## Crocodial My leads: "Demo required" (migration `20270426000400`)
+
+A Telecaller can send one of their Crocodial leads to Appointo from **Crocodial › My leads**: each row has a **Demo required** button.
+The button is not shown in a Team Lead's or head's list, nor in another person's list.
+
+`public.croc_lead_demo_required(p_external_id, p_note)` does the following:
+
+1. It checks the caller is a Telecaller, finds their approved Crocodial mapping in effect now, and finds the lead Crocodial assigns to it.
+   Someone else's lead is `NOT_FOUND`.
+2. It brings the lead into the CRM only while the department's **Leads in the CRM pipeline** is **Preview** or **Import**. Off means the
+   Super Admin keeps Crocodial leads out of the CRM, and the button says so.
+   * A lead with no CRM record yet goes through the same per-lead import the sync uses (`private.croc_reconcile_one`, applied). That
+     links the lead to the department's lead with the same phone or e-mail, or creates the lead for the caller.
+   * A link that already names a CRM lead is never re-applied, so a lead in conflict stays with its owner and is refused.
+3. It calls `telecaller_lead_demo_required`, so the lead goes to Appointo and to the Business Associate exactly as a lead marked Demo
+   required in the CRM does. The note goes to the Business Associate.
+
+Pressing the button twice creates no second lead or Business Associate client. Crocodial itself is not written to.
+
+After sending, the Telecaller can **Schedule the demo now** (the Appointo booking). The row then shows **In Appointo** and the demo status.
+
+## Live updates: Crocodial's "Lead edited" events (migration `20270427000200`)
+
+**What it does.** When a telecaller changes a lead in Crocodial (status, name, deal value…), Crocodial calls a URL of the CRM, and the CRM
+reads that account's changed leads within seconds instead of at the next scheduled sync. Everything after the read is unchanged: the
+lead links, the status the CRM shows, Demo Ready and Scheduled hand-overs (`croc_reconcile`, `croc_demo_ready_process`,
+`croc_schedule_prepare`). The CRM still sends nothing to Crocodial.
+
+**Set-up (per Admin account).** Super Admin → Crocodial Integration → the account → *Live updates from Crocodial* → **Create link**, copy
+the URL (shown only then). In Crocodial: **Calllog Ai Crm → Post Data → Leads → Lead edited → Set URL**, method **POST**, paste the URL,
+Sign-in **No sign-in**, **Save**. Change a lead's status in Crocodial, then **Check again**: "Last event" shows it. The URL is
+`https://<crm host>/api/v1/integrations/crocodial/lead-events?key=<43 characters>`; the key may also be sent as
+`Authorization: Bearer <key>` or `X-Webhook-Secret`. **Create new link** replaces it at once (the old URL answers 404); **Turn off**
+removes it. Who may do this: whoever manages the connection (the Managing Director, or a CEO who runs every department linked to it).
+
+**What the CRM does with an event.**
+
+| Step | Detail |
+| --- | --- |
+| Key | 32 random bytes; the database keeps the SHA-256 and the last 4 characters (`crocodial_webhooks`). Unknown key: 404, nothing recorded |
+| Content | Only the event's name and Crocodial's lead id are kept, to show "Last event". The rest (phone, status, user) is **not trusted or stored**: the read through the Datalake API is the only source of lead data, so a forged event can change nothing |
+| Read | `runCrocodialSync` for that account with `resources: ['leads']`, no user/branch list, REFRESH context (never a full re-read): the changed leads since the checkpoint, then the reconciliation, Demo Ready and Scheduled steps. On the Worker it runs after the answer (`waitUntil`, 25 s) |
+| Coalescing | At most one read per account every 20 s, none while a lead read holds its lease. An event that arrives during a read is read right after it (up to 3 reads in one go) or by the Worker's 5-minute check (`/internal/crocodial/lead-events`, `croc_webhook_take`), unless `CROCODIAL_SYNC_EVERY_MINUTES` is `off` |
+| Switched off | A connection that is off or not rolled out keeps its events recorded and is read once it is on |
+| Audit | `CROCODIAL_WEBHOOK_SET`, `CROCODIAL_WEBHOOK_REMOVED` (last 4 only) |
+
+**Not possible: CRM → Crocodial status changes.** Checked with the owner in Dec 2026: Post Data only sends Crocodial's events out;
+Custom Webhook makes every request a new lead; the dialer app's `POST /api/v1/leads/{id}` answered 404 at `app.crocodial.app`. Until
+Crocodial confirms an update endpoint and a key allowed to use it, a status changed in the CRM must also be changed in Crocodial.
+
+**Tests.** `supabase/tests/crocodial_lead_events_test.sql` (who may manage, hash only, coalescing, an event during a read, switched-off
+connections, audit), `crocodial_lead_events.test.ts` (key, Crocodial's sample event, the leads-only read), the "Lead edited events link"
+block of `api_integration.test.ts`.
+
+## Department mapping: a link left without a branch, and a branch that already serves a division (screen only, no migration)
+
+Linking a department to a branch is two calls: `croc_department_link_save` creates the link (off), then `croc_department_link_branch_set`
+sets its branch. When the branch already served another department in that division, the second call was refused
+("This branch already serves Digitree Infotech Support…") but the link from the first call stayed, **with no branch**. The Department
+mapping dropdown left out every department already linked on the connection, so that department disappeared from the list (seen on the
+Ashwini connection: Whatsbox, Digitree and Wabastore Support allowed in the Rollout but not offered).
+
+Now (`src/components/crocodial/CrocodialBranchLinks.tsx`):
+
+* A branch that already serves a department in the chosen division says so, and the form offers nothing, so the half-done link can't happen.
+* A department already linked on the connection is still listed, with where it is linked ("Whatsbox (linked: not tied to a branch)").
+  Choosing it **moves that one link** to the selected branch (`croc_department_link_branch_set`, audited); its switch and people are kept,
+  and no second link is created. The database still refuses a branch that serves another department in that division.
+
+Existing links are not changed by this. To repair one left without a branch: pick the branch it should serve, choose the division and the
+department, and press **Move to this branch**.
+
+## Removing a connection to set it up again (migration `20270428000300`)
+
+Super Admin > Crocodial Integration > a connection > **Remove connection**. The button works only while the connection is switched off;
+it opens a panel where the connection's name is typed, then **Remove permanently** calls `public.croc_connection_remove(id, name)`
+(`POST /crocodial/connections/:id/remove`, body `{ confirmName }`).
+
+The database refuses unless: the caller is the Super Admin; the connection is switched off; the typed name is its name (case and spaces
+ignored); **nobody was ever approved** on it (an approved mapping, even if revoked later, means its calls counted for someone); and **no
+Crocodial lead is linked to a CRM lead** through it. A connection that fails these is switched off instead, as before.
+
+What it deletes: the connection row and, through `on delete cascade`, everything stored under it (department links, branches, Crocodial
+users, pending or never-approved mapping requests, synced calls / leads / remarks / follow-ups, status mappings, sync state, Demo Ready
+settings, its "Lead edited" events link). What it never touches: CRM customers, employees, departments, the rollout, other connections.
+The removal is audited first (`CROCODIAL_CONNECTION_REMOVED`, with the name and the counts removed).
+
+Afterwards **Add connection** with the same name and the same server setting (for example `CROCODIAL_TOKEN_ASHWINI`) sets it up afresh:
+Test connection, link each department to its branch (it starts off), map and approve people, switch on.
+
+Before the migration is run, the button answers with an error from the server and nothing is removed.

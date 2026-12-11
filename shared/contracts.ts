@@ -7438,8 +7438,12 @@ export interface CrocodialLeads {
     id: number; name: string | null; company: string | null; city: string | null; status: string | null; source: string | null; phone: string | null;
     called: boolean | null; dialerOutcome: string | null; remarkCount: number | null; nextFollowupAt: string | null; followUpDue: boolean | null;
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
+    /** the linked CRM lead and its demo (20270426000300); absent before that migration or when the lead is not linked */
+    crm?: { leadId: string | null; linkStatus: string; demoStatus: string | null; businessAssociate: string | null; demoStartsAt: string | null } | null;
   }[];
 }
+/** Crocodial My leads › Demo required (20270426000400): the lead as Appointo shows it, with the Crocodial lead and whether it was imported now. */
+export type CrocodialLeadDemoRequired = TelecallerDemoRow & { externalLeadId: number; imported: boolean };
 export interface CrocodialTeamActivity {
   connectedEmployees: number;
   label: string;
@@ -8552,6 +8556,10 @@ export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; l
 // ---- Demo pipeline (20270316000100)
 export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
 export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+/** Appointo choose-BA (20270426000100): who could present this lead's demo (the lead's department, with the product), ranked like the allocation.
+ *  `unavailable` is true before that migration is run: the dialog then lets the system choose. */
+export interface DemoBaOption { id: string; name: string; speaks: boolean; preferred: boolean; weekLoad: number; upcoming: number }
+export interface DemoBaOptions { items: DemoBaOption[]; reason: string | null; unavailable?: boolean }
 export interface PipelineDemo {
   id: string;
   contactId: string;
@@ -8752,7 +8760,7 @@ export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
 export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
 export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
   DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
-  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Completed', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
+  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Done', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
 };
 /** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
 export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
@@ -8780,8 +8788,17 @@ export interface TelecallerDemoRow {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
   demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
   followUpDate: string | null; lastUpdated: string;
+  // Appointo, the Telecaller's workspace (20270426000300): absent before that migration is run
+  department?: { id: string; name: string } | null;
+  crocodial?: { status: string | null; lastRemark: string | null; demoReadyAt: string | null } | null;
+  demoReadyAt?: string | null;
+  assignmentStatus?: TelecallerAssignmentStatus;
+  handoverNote?: string | null;
 }
-export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export const TELECALLER_ASSIGNMENT_STATUSES = ['PENDING_ASSIGNMENT', 'ASSIGNED'] as const;
+export type TelecallerAssignmentStatus = (typeof TELECALLER_ASSIGNMENT_STATUSES)[number];
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[]; businessAssociates?: { id: string; name: string }[]; filtersApplied?: boolean }
+export interface TelecallerAppointoMetrics { demoReady: number; pendingAssignment: number; assigned: number; scheduled: number; completed: number; cancelled: number }
 export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
 export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
@@ -10431,6 +10448,26 @@ export interface RecruiterAssessmentReview {
 }
 
 // ---------------------------------------------------------------------------
+// Crocodial "Lead edited" events (migration 20270427000200)
+// ---------------------------------------------------------------------------
+/** An Admin account's link for Crocodial's "Lead edited" events. Never the key itself, only its last 4 characters. */
+export interface CrocodialLeadEventsLink {
+  connectionId: string;
+  active: boolean;
+  last4: string | null;
+  createdAt: string | null;
+  lastReceivedAt: string | null;
+  receivedCount: number;
+  lastEvent: string | null;
+  /** an event is waiting for its read */
+  pending: boolean;
+  /** the connection may be synced now (switched on, linked to a rolled-out department) */
+  syncable: boolean;
+}
+/** A new link: the key is in the answer this once (the database keeps only its hash). */
+export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
+
+// ---------------------------------------------------------------------------
 // Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
 // ---------------------------------------------------------------------------
 export interface EmployeeDailyReport {
@@ -10460,4 +10497,34 @@ export interface EmployeeDailyReports {
   /** A next page exists */
   hasMore: boolean;
   reports: EmployeeDailyReport[];
+}
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
+// ---------------------------------------------------------------------------
+export type DemoWhatsAppStatus = 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'ACCEPTED' | 'DELIVERED' | 'READ' | 'RETRY' | 'FAILED' | 'SKIPPED' | 'SUPERSEDED';
+export interface DemoWhatsAppTemplate { templateName: string | null; templateLanguage: string; templateApproved: boolean }
+export interface DemoWhatsAppSettings {
+  enabled: boolean;
+  booked: DemoWhatsAppTemplate;
+  rescheduled: DemoWhatsAppTemplate;
+  cancelled: DemoWhatsAppTemplate;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  counts: { queued: number; sent: number; failed: number; skipped: number; dryRun: number };
+  /** What the SERVER does with a message right now (its configuration, not these switches). */
+  delivery?: { mode: 'off' | 'dry_run' | 'live'; ready: boolean; note: string };
+}
+export interface DemoWhatsAppMessage {
+  id: string; intent: 'ANNOUNCE' | 'CANCEL'; kind: 'BOOKED' | 'RESCHEDULED' | 'CANCELLED' | null; status: DemoWhatsAppStatus;
+  /** masked: +91XXXXXX1234 */
+  recipient: string | null; startsAt: string; attempts: number; detail: string | null; nextAttemptAt: string | null;
+  acceptedAt: string | null; deliveredAt: string | null; failedAt: string | null; createdAt: string; updatedAt: string;
+  /** the caller may use "Send again" (the presenting Business Associate or their manager, on a failed, skipped or test-run message) */
+  canRetry?: boolean;
+}
+/** A demo's messages to the client. The e-mail is independent of WhatsApp: NOT_AVAILABLE when the client has no address (never "failed"). */
+export interface DemoMessageStatus {
+  whatsapp: DemoWhatsAppMessage | null;
+  email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
 }

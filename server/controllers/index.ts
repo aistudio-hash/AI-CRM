@@ -203,10 +203,15 @@ export const crocodialController = {
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,
   account: (async ctx => ok(await svc(ctx).crocodial.account(ctx.params.id))) as Handler,
   connectionSave: (async ctx => ok(await svc(ctx).crocodial.connectionSave(ctx.req.body))) as Handler,
+  connectionRemove: (async ctx => ok(await svc(ctx).crocodial.connectionRemove(ctx.params.id, ctx.req.body))) as Handler,
   testConnection: (async ctx => ok(await svc(ctx).crocodial.testConnection(ctx.params.id, ctx.req.headers.host))) as Handler,
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
   saveKey: (async ctx => ok(await svc(ctx).crocodial.saveKeyFromBody(ctx.params.id, ctx.req.body, ctx.actor.id))) as Handler,
   removeKey: (async ctx => ok(await svc(ctx).crocodial.removeKey(ctx.params.id, ctx.actor.id))) as Handler,
+  // the "Lead edited" events link: the key is in the answer to its creation only
+  leadEventsStatus: (async ctx => ok(await svc(ctx).crocodial.leadEventsStatus(ctx.params.id))) as Handler,
+  leadEventsCreate: (async ctx => ok(await svc(ctx).crocodial.leadEventsCreate(ctx.params.id, ctx.actor.id))) as Handler,
+  leadEventsClear: (async ctx => ok(await svc(ctx).crocodial.leadEventsClear(ctx.params.id))) as Handler,
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,
@@ -234,6 +239,7 @@ export const crocodialController = {
   activity: (async ctx => ok(await svc(ctx).crocodial.activity(ctx.req.query))) as Handler,
   teamActivity: (async ctx => ok(await svc(ctx).crocodial.teamActivity(ctx.req.query))) as Handler,
   leads: (async ctx => ok(await svc(ctx).crocodial.leads(ctx.req.query))) as Handler,
+  leadDemoRequired: (async ctx => ok(await svc(ctx).crocodial.leadDemoRequired(ctx.params.externalId, ctx.req.body))) as Handler,
   refreshCapabilities: (async ctx => ok(await svc(ctx).crocodial.refreshCapabilities())) as Handler,
   // the read of the connections this request started runs after the answer (Cloudflare waitUntil)
   refresh: (async ctx => {
@@ -249,6 +255,13 @@ export const leadWhatsAppController = {
   setSettings: (async ctx => ok(await svc(ctx).leadWhatsApp.setSettings(ctx.req.body))) as Handler,
   history: (async ctx => ok(await svc(ctx).leadWhatsApp.history(ctx.params.id))) as Handler,
   resend: (async ctx => ok(await svc(ctx).leadWhatsApp.resend(ctx.params.id))) as Handler
+};
+// Demo WhatsApp (20270430000200): settings, a demo's message status, Send again
+export const demoWhatsAppController = {
+  settings: (async ctx => ok(await svc(ctx).demoWhatsApp.settings())) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).demoWhatsApp.saveSettings(ctx.req.body))) as Handler,
+  forDemo: (async ctx => ok(await svc(ctx).demoWhatsApp.forDemo(ctx.params.id))) as Handler,
+  retry: (async ctx => ok(await svc(ctx).demoWhatsApp.retry(ctx.params.id))) as Handler
 };
 
 export const meetingsController = {
@@ -1130,6 +1143,7 @@ export const businessAssociateController = {
   touchContact: (async ctx => ok(await svc(ctx).ba.touchContact(ctx.params.id, ctx.req.body), 201)) as Handler,
   telecallerDemos: (async ctx => ok(await svc(ctx).ba.telecallerDemos(ctx.req.query))) as Handler,
   telecallerDemoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerDemoMetrics())) as Handler,
+  telecallerAppointoMetrics: (async ctx => ok(await svc(ctx).ba.telecallerAppointoMetrics())) as Handler,
   demoRequired: (async ctx => ok(await svc(ctx).ba.demoRequired(ctx.params.id, ctx.req.body))) as Handler,
   baLinks: (async ctx => ok(await svc(ctx).ba.baLinks())) as Handler,
   setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
@@ -1202,6 +1216,7 @@ export const demoPipelineController = {
   duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
   context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
+  baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
   schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,

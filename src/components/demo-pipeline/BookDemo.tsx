@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { CalendarPlus, Languages } from 'lucide-react';
-import type { DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
+import type { DemoBaOptions, DemoBookingContext, DemoSlots, PipelineDemo } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
@@ -23,7 +23,18 @@ export const BookDemo: React.FC<{ lead: { id: string; name: string }; onDone?: (
   );
 };
 
-export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void }> = ({ leadId, onClose, onBooked }) => {
+/** The note sent with the booking, from the Assign form's three boxes; the database keeps at most 1000 characters of it. */
+export const assignNote = (requirements: string, remarks: string, notes: string): string => {
+  const parts = [['Customer requirements', requirements], ['Telecaller remarks', remarks], ['Additional notes', notes]]
+    .map(([k, v]) => [k, v.trim()]).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
+  return parts.join('\n').slice(0, 1000);
+};
+
+/**
+ * `assign` (Telecaller Appointo, 20270426000300): the same booking, presented as "Assign Business Associate", with the customer's requirements,
+ * the Telecaller's remarks (pre-filled from the last Crocodial remark or the hand-over note) and additional notes sent to the presenter.
+ */
+export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onBooked?: (d: PipelineDemo) => void; assign?: { remarks?: string | null; department?: string | null } }> = ({ leadId, onClose, onBooked, assign }) => {
   const [ctx, setCtx] = useState<DemoBookingContext | null>(null);
   const [language, setLanguage] = useState('');
   const [tz, setTz] = useState('');
@@ -35,9 +46,16 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   // nobody speaks the client's language at the chosen time: the booker must say they interpret (never assumed; Appointo V1)
   const [interpret, setInterpret] = useState(false);
   const [note, setNote] = useState('');
+  const [requirements, setRequirements] = useState('');
+  const [remarks, setRemarks] = useState(assign?.remarks ?? '');
+  const noteText = assign ? assignNote(requirements, remarks, note) : note.trim();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [booked, setBooked] = useState<PipelineDemo | null>(null);
+  // Appointo choose-BA (20270426000100): who could present (the lead's department, with the product). One: chosen for the booker; several:
+  // the system's best free match unless the booker picks one. The database checks the choice again; nothing here is trusted.
+  const [baOptions, setBaOptions] = useState<DemoBaOptions | null>(null);
+  const [baId, setBaId] = useState('');
   // why this Business Associate was chosen (migration 20270419000100); absent before it is run, so a failure just hides the line
   const [why, setWhy] = useState<string | null>(null);
   const key = useRef(newKey());
@@ -53,11 +71,23 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     }, err => setError(errorMessage(err)));
   }, [leadId]);
 
+  useEffect(() => {
+    setBaOptions(null); setBaId('');
+    if (!service) return;
+    let live = true;
+    demoPipelineApi.baOptions(leadId, { serviceCode: service, language: language || undefined }).then(o => {
+      if (!live) return;
+      setBaOptions(o);
+      if (o.items.length === 1) setBaId(o.items[0].id);
+    }, () => { if (live) setBaOptions({ items: [], reason: null, unavailable: true }); });
+    return () => { live = false; };
+  }, [leadId, service, language]);
+
   const find = async (keepError = false) => {
     if (!service) { setError('Choose the product to demo.'); return; }
     if (!tz) { setError('Choose the client\'s time zone.'); return; }
     setBusy('find'); if (!keepError) setError(null); setChosen(null); setInterpret(false);
-    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined })); }
+    try { setSlots(await demoPipelineApi.slots(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, from: from || undefined, to: to || undefined, ...(baId ? { baId } : {}) })); }
     catch (err) { setError(errorMessage(err)); }
     finally { setBusy(null); }
   };
@@ -67,8 +97,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
     lock.current = true;
     setBusy('book'); setError(null);
     try {
-      const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: note.trim() || undefined,
-        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}) });
+      const d = await demoPipelineApi.book(leadId, { serviceCode: service, language: language || undefined, clientTimezone: tz, startsAt: chosen, idempotencyKey: key.current, note: noteText || undefined,
+        ...(needsInterpreter && interpret ? { interpreterConfirmed: true } : {}), ...(baId ? { baId } : {}) });
       setBooked(d);
       onBooked?.(d);
       demoPipelineApi.allocation(d.id).then(a => setWhy(a.recorded ? a.reason : null), () => undefined);
@@ -81,7 +111,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   };
 
   return (
-    <Dialog title="Book a demo" description={ctx ? `${ctx.lead.company || ctx.lead.name} · the system picks the Business Associate` : undefined} onClose={onClose}>
+    <Dialog title={assign ? 'Assign Business Associate' : 'Book a demo'} description={ctx ? `${ctx.lead.company || ctx.lead.name}${assign?.department ? ` · ${assign.department}` : ''} · ${baId ? 'with the Business Associate you choose' : 'the system picks the Business Associate'}` : undefined} onClose={onClose}>
       {!ctx && !error ? <Spinner label="Loading…" /> : booked ? (
         <div className="space-y-3" data-testid="demo-booked">
           <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
@@ -99,6 +129,13 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
               {ctx.existingBa.name} is this client's Business Associate and keeps the client. For a returning client they present when free; otherwise
               the best free Business Associate presents.
             </p>
+          )}
+          {assign && ctx && (
+            <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 p-3" data-testid="assign-lead-summary">
+              <div><dt className="text-[11px] text-slate-500">Customer</dt><dd className="font-semibold text-slate-900">{ctx.lead.name}</dd></div>
+              <div><dt className="text-[11px] text-slate-500">Business</dt><dd className="text-slate-700">{ctx.lead.company || '-'}</dd></div>
+              <div><dt className="text-[11px] text-slate-500">Contact</dt><dd className="text-slate-700">{ctx.lead.phone || '-'}</dd></div>
+            </dl>
           )}
           {(ctx?.upcoming.length ?? 0) > 0 && <p className="text-sm text-amber-700">An upcoming demo is already booked: {ctx!.upcoming[0].clientLocalStart}.</p>}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -120,11 +157,20 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
                 {zones.map(z => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
               </select>
             </Field>
+            {service && baOptions && !baOptions.unavailable && (
+              <Field label="Business Associate" htmlFor="bd-ba">
+                <select id="bd-ba" className={tcInput} value={baId} onChange={e => { setBaId(e.target.value); setSlots(null); setChosen(null); }} disabled={baOptions.items.length === 0} data-testid="demo-ba-select">
+                  {baOptions.items.length !== 1 && <option value="">{baOptions.items.length ? 'Best free match (the system chooses)' : 'No Business Associate available'}</option>}
+                  {baOptions.items.map((o, i) => <option key={o.id} value={o.id}>{o.name}{assign && i === 0 && baOptions.items.length > 1 ? ' (recommended)' : ''}{o.preferred ? ' (the client\'s own BA)' : ''}{o.speaks ? '' : ' (you interpret)'} · {o.upcoming} upcoming{assign ? ` · ${o.weekLoad} this week` : ''}</option>)}
+                </select>
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <Field label="From" htmlFor="bd-from"><input id="bd-from" type="date" className={tcInput} value={from} min={today()} onChange={e => setFrom(e.target.value)} /></Field>
               <Field label="To" htmlFor="bd-to"><input id="bd-to" type="date" className={tcInput} value={to} min={from || today()} onChange={e => setTo(e.target.value)} /></Field>
             </div>
           </div>
+          {baOptions?.reason && <p className="text-sm text-amber-700" data-testid="demo-ba-none">{baOptions.reason}</p>}
           <button type="button" className={tcBtn.secondary} onClick={() => void find()} disabled={busy !== null}>{busy === 'find' ? 'Finding…' : 'Find free times'}</button>
           {slots && (
             slots.slots.length === 0 ? <p className="text-sm text-amber-700">{slots.reason || 'No free time found.'}</p> : (
@@ -148,10 +194,19 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
               <span>No Business Associate speaks this language. I will join the demo and interpret, and the client agrees.</span>
             </label>
           )}
-          <Field label="Note for the Business Associate" htmlFor="bd-note"><input id="bd-note" className={tcInput} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="What the client wants to see (optional)" /></Field>
+          {assign ? (
+            <div className="space-y-3">
+              <Field label="Customer requirements" htmlFor="bd-req"><textarea id="bd-req" rows={2} className={tcInput} maxLength={600} value={requirements} onChange={e => setRequirements(e.target.value)} placeholder="What the customer wants to see" /></Field>
+              <Field label="Telecaller remarks" htmlFor="bd-remarks"><textarea id="bd-remarks" rows={2} className={tcInput} maxLength={600} value={remarks} onChange={e => setRemarks(e.target.value)} /></Field>
+              <Field label="Additional notes" htmlFor="bd-note"><textarea id="bd-note" rows={2} className={tcInput} maxLength={600} value={note} onChange={e => setNote(e.target.value)} /></Field>
+              {noteText.length >= 1000 && <p className="text-xs text-amber-700">The Business Associate receives the first 1000 characters.</p>}
+            </div>
+          ) : (
+            <Field label="Note for the Business Associate" htmlFor="bd-note"><input id="bd-note" className={tcInput} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="What the client wants to see (optional)" /></Field>
+          )}
           <div className="flex justify-end gap-2">
             <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
-            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null || (needsInterpreter && !interpret)}>{busy === 'book' ? 'Booking…' : 'Book demo'}</button>
+            <button type="button" className={tcBtn.primary} onClick={() => void book()} disabled={!chosen || busy !== null || (needsInterpreter && !interpret)}>{busy === 'book' ? (assign ? 'Sending…' : 'Booking…') : assign ? 'Send to Business Associate' : 'Book demo'}</button>
           </div>
         </div>
       )}
