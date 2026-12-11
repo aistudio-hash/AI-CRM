@@ -5,6 +5,7 @@ import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
 import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
 import { changesDemos } from './meetings/demoKick.js';
+import { applyDemoDeliveryReport, demoWhatsAppQuietly, runDemoWhatsApp } from './demos/whatsapp.js';
 import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
@@ -224,9 +225,12 @@ app.post('/internal/whatsapp/status', async c => {
   if (!body || !ref || ref.length > 200) throw new AppError('VALIDATION_ERROR', 'Send the message reference and its status.');
   if (!status) return c.json(ok({ matched: false, ignored: true }));
   const detail = typeof body.detail === 'string' ? body.detail.slice(0, 300) : null;
-  // the same endpoint serves the paid-invoice and the lead welcome messages: the reference belongs to one of them
+  // the same endpoint serves the paid-invoice, the lead welcome and the demo messages: the reference belongs to one of them
+  if (ref.startsWith('demo-whatsapp:')) return c.json(ok(await applyDemoDeliveryReport(ref, status, detail)));
   const invoice = await applyDeliveryReport(ref, status, detail);
-  return c.json(ok(invoice.matched ? invoice : await applyLeadDeliveryReport(ref, status, detail)));
+  if (invoice.matched) return c.json(ok(invoice));
+  const lead = await applyLeadDeliveryReport(ref, status, detail);
+  return c.json(ok(lead.matched ? lead : await applyDemoDeliveryReport(ref, status, detail)));
 });
 
 // BolifyAI call results for the reminder calls: POST { call_id, status, duration?, detail? } with "Authorization: Bearer <BOLIFY_CALLBACK_SECRET>"
@@ -402,6 +406,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
   const invoiceWhatsApp = await runInvoiceWhatsApp(new StorageRepository());
   // Lead welcome WhatsApp ("our services", once when a lead is first given to a sales person): the retries and anything left waiting.
   const leadWhatsApp = await runLeadWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
+  const demoWhatsApp = await runDemoWhatsApp().catch(err => ({ error: err instanceof Error ? err.message : 'failed' }));
   // Crocodial (read-only): leads, call logs, follow-ups and remarks of the connections that are switched on, at most every
   // CROCODIAL_SYNC_EVERY_MINUTES (default 60) each; a long first pull continues on the next runs. Never throws.
   const crocodial = await crocodialSyncQuietly(15_000);
@@ -434,7 +439,7 @@ app.on(['GET', 'POST'], '/internal/automations/dispatch', async c => {
     const { error } = await getServiceClient().rpc('email_purge_old');
     if (error && !/email_purge_old/.test(error.message)) log('error', 'email log purge failed', c, { message: error.message });
   }
-  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
+  return c.json(ok({ ...(await runDispatch({ limit: 50, budgetMs: 25_000 })), attendancePlaces, meetings, mdSummaries, quotationsExpired, ticketsEscalated, tcFollowups, hr, welcomeEmails, recruitmentEmails, financeMail, subscriptionReminders, subscriptionMessages, invoiceWhatsApp, leadWhatsApp, demoWhatsApp, crocodial, razorpayPayouts, performance, topPerformers, reportAnalysis, training, careers }));
 });
 
 // Supabase "Send Email" auth hook: Supabase hands every sign-up / reset / invite e-mail to the CRM, which sends it through its own mail setup
@@ -800,7 +805,7 @@ function adapt(route: RouteDef) {
     // a lead may have just got its first sales person: send its welcome WhatsApp now (the scheduled dispatch is the safety net)
     if (assignsLeads(request.method, request.path)) await afterResponse(c, leadWhatsAppQuietly());
     // a demo may have just been booked, moved or given to another BA: sync its Google event (and Meet link) now
-    if (changesDemos(request.method, request.path)) await afterResponse(c, meetingsQuietly());
+    if (changesDemos(request.method, request.path)) await afterResponse(c, meetingsQuietly().then(demoWhatsAppQuietly));
     if (result.after) await afterResponse(c, result.after());
     if (result.setCookie) c.header('Set-Cookie', result.setCookie);
     return c.json(ok(result.data), (result.status ?? 200) as 200);
