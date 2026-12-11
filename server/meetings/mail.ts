@@ -9,7 +9,7 @@ import { toText, type RenderedEmail } from '../automations/templates.js';
  */
 
 export type MeetingMailKind = 'REQUEST_RECEIVED' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'DECLINED' | 'PROPOSED' | 'REMINDER_24H' | 'REMINDER_1H' | 'QUEUE_CONFIRMED'
-  // demo pipeline (20270317000100): another Business Associate takes the demo (same time, same link); the demo starts a little late
+  // demo pipeline (20270317000100): another Business Associate takes the demo (same time; the link is theirs, 20270430000100); the demo starts a little late
   | 'HOST_CHANGED' | 'RUNNING_LATE';
 
 export interface MailMeeting {
@@ -35,6 +35,8 @@ export interface MailMeeting {
   /** CLIENT_MEETING (20270122000200): the invitation to the client carries the agenda, the company and the host's details. */
   kind?: string;
   clientCompany?: string | null;
+  /** 'ba_demo' for a Business Associate demo (20270430000100): its client is e-mailed by the CRM, never invited by Google. */
+  sourceType?: string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -116,7 +118,7 @@ export function whenText(startIso: string, endIso: string, tz: string): string {
 
 function whereHtml(m: MailMeeting): string {
   if (m.meetLink) return `<a href="${esc(m.meetLink)}">${esc(m.meetLink)}</a>`;
-  if (m.mode === 'GOOGLE_MEET') return 'Google Meet (the joining link follows in the calendar invitation)';
+  if (m.mode === 'GOOGLE_MEET') return m.sourceType === 'ba_demo' ? 'Google Meet (your Business Associate will share the joining link)' : 'Google Meet (the joining link follows in the calendar invitation)';
   if (m.mode === 'PHONE') return 'Phone call' + (m.location ? ` — ${esc(m.location)}` : '');
   return esc(m.location || 'To be confirmed');
 }
@@ -184,7 +186,7 @@ ${row('Reference', esc(m.reference))}</table>`;
     }
     case 'HOST_CHANGED':
       subject = `Your demo is now with ${m.hostName}: ${m.title}`;
-      body = `<p>Your demo stays at the same time and with the same link. <b>${esc(m.hostName)}</b> will now give it.</p>${facts}${manage}`;
+      body = `<p>Your demo stays at the same time. <b>${esc(m.hostName)}</b> will now give it${m.meetLink ? ', with the meeting link below' : ''}.</p>${facts}${manage}`;
       break;
     case 'RUNNING_LATE':
       subject = `Starting a little late: ${m.title}`;
