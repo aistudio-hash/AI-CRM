@@ -612,6 +612,8 @@ export const accountsDeskApi = {
   // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
   otherTransactions: (q: { kind?: OtherKind; search?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<OtherTransactionsPage>('/accounts/desk/other-transactions', { ...q }),
+  otherLabel: () => api.get<{ label: string }>('/accounts/desk/other-label'),
+  saveOtherLabel: (label: string) => api.patch<{ label: string }>('/accounts/desk/other-label', { label }),
   addOther: (body: OtherTransactionInput) => api.post<OtherTransaction>('/accounts/desk/other-transactions', body),
   updateOther: (kind: OtherKind, id: string, body: OtherTransactionInput) => api.patch<OtherTransaction>(`/accounts/desk/other-transactions/${kind}/${id}`, body),
   otherHistory: (kind: OtherKind, id: string) => api.get<OtherHistoryEntry[]>(`/accounts/desk/other-transactions/${kind}/${id}/history`),
