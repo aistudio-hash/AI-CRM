@@ -287,6 +287,8 @@ try {
     const lf = page.getByTestId('croc-link-form');
     await lf.getByLabel('Division').selectOption('SUPPORT');
     const opt = lf.getByLabel('CRM department').locator('option', { hasText: 'Whatsbox (linked: not tied to a branch)' });
+    // Refresh reloads the overview asynchronously: wait for the reloaded list before counting (a missing option still fails the count)
+    await opt.first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
     check(await opt.count() === 1, `${label}: a Support department linked without a branch is still listed, with where it is linked`);
     await lf.getByLabel('CRM department').selectOption(WB);
     const linkPosts = state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length;

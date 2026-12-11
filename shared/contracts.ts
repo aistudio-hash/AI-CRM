@@ -10461,7 +10461,7 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
-// HR: "Add Team Member" from a selected candidate (migration 20270430000200): what the Employee Requests form starts from
+// HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
 // (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
 // ---------------------------------------------------------------------------
 export interface CareerEmployeePrefill {
@@ -10477,4 +10477,34 @@ export interface CareerEmployeePrefill {
   /** The joining date of the candidate's offer (an accepted one first); null when there is no offer */
   joiningDate: string | null;
   offerStatus: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
+// ---------------------------------------------------------------------------
+export type DemoWhatsAppStatus = 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'ACCEPTED' | 'DELIVERED' | 'READ' | 'RETRY' | 'FAILED' | 'SKIPPED' | 'SUPERSEDED';
+export interface DemoWhatsAppTemplate { templateName: string | null; templateLanguage: string; templateApproved: boolean }
+export interface DemoWhatsAppSettings {
+  enabled: boolean;
+  booked: DemoWhatsAppTemplate;
+  rescheduled: DemoWhatsAppTemplate;
+  cancelled: DemoWhatsAppTemplate;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  counts: { queued: number; sent: number; failed: number; skipped: number; dryRun: number };
+  /** What the SERVER does with a message right now (its configuration, not these switches). */
+  delivery?: { mode: 'off' | 'dry_run' | 'live'; ready: boolean; note: string };
+}
+export interface DemoWhatsAppMessage {
+  id: string; intent: 'ANNOUNCE' | 'CANCEL'; kind: 'BOOKED' | 'RESCHEDULED' | 'CANCELLED' | null; status: DemoWhatsAppStatus;
+  /** masked: +91XXXXXX1234 */
+  recipient: string | null; startsAt: string; attempts: number; detail: string | null; nextAttemptAt: string | null;
+  acceptedAt: string | null; deliveredAt: string | null; failedAt: string | null; createdAt: string; updatedAt: string;
+  /** the caller may use "Send again" (the presenting Business Associate or their manager, on a failed, skipped or test-run message) */
+  canRetry?: boolean;
+}
+/** A demo's messages to the client. The e-mail is independent of WhatsApp: NOT_AVAILABLE when the client has no address (never "failed"). */
+export interface DemoMessageStatus {
+  whatsapp: DemoWhatsAppMessage | null;
+  email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
 }

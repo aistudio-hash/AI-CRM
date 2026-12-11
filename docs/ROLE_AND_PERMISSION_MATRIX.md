@@ -119,7 +119,7 @@ is one, otherwise the longest-serving active HR member who is not an HR Recruite
 They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
 reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
 
-## HR test invitations: one set of rules (migration 20270430000100)
+## HR test invitations: one set of rules (migration 20270501000100)
 
 Owner decision, 11 Dec 2026. Inviting a candidate to a portal test follows the same rules for HR staff (`public.hr_career_invite`) and for HR
 Recruiters (`public.recruiter_assessment_invite`): the question set must not be archived, and a set made for a department can only be sent to a
@@ -128,7 +128,7 @@ vacancy of that department (a set with no department, a general one, can go anyw
 (`hr_career_training_invite`) is unchanged. The migration reads `archived_at` and `department_id` as JSON, so a database that has not run the
 question bank migration (20270424000100) behaves as before.
 
-## Add Team Member from a selected candidate (migration 20270430000200)
+## Add Team Member from a selected candidate (migration 20270501000200)
 
 Owner decision, 11 Dec 2026. On the HR dashboard, the candidate's Offer, joining & induction screen has **Add as team member** once the candidate is
 selected (stage SELECTED, JOINING, TRAINING or COMPLETED). It opens **Employee Requests** with the form already started from the application:

@@ -9673,7 +9673,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.submitted.name === 'Riya Candidate' && Array.isArray(r.json.data.notes) && r.json.data.can.decide === true, 'recruiter: the profile keeps the candidate\'s submitted data apart from the recruiter\'s records', r);
   r = await api('rrec1', 'GET', '/recruiter/applications?stage=NOT_A_STAGE');
   check(r.status === 422, 'recruiter: filters are validated', r);
-  // HR: Add Team Member from a selected candidate (20270430000200): HR staff only, a selected candidate only, read only
+  // HR: Add Team Member from a selected candidate (20270501000200): HR staff only, a selected candidate only, read only
   const prefillUrl = `/hr/recruitment/careers/applications/${appA}/employee-prefill`;
   r = await api('rasst', 'GET', prefillUrl);
   check(r.status === 422, 'prefill: a candidate who is not selected cannot be added as a team member (422)', r);
@@ -18828,6 +18828,46 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
     && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
     'croc remove API: it is gone and the removal is audited');
+}
+
+// 20270430000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
+{
+  const modeBefore = process.env.AUTOMATION_MODE_DEMO_WHATSAPP;
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'dry_run';
+  const baOneId = (await db.query(`select id from profiles where email = 'ba.one@amuwa.com'`)).rows[0].id as string;
+  let w = await api('sa', 'GET', '/sales/demo-whatsapp/settings');
+  check(w.status === 200 && w.json.data.booked.templateName === 'demo_confirmation_ba' && w.json.data.rescheduled.templateName && w.json.data.cancelled.templateName
+    && w.json.data.enabled === false && w.json.data.delivery?.mode === 'dry_run', 'demo WhatsApp: the Super Admin reads the three templates; it starts off, in test mode', w);
+  const tpl = { templateName: 'demo_confirmation_ba', templateLanguage: 'en', templateApproved: false };
+  w = await api('ba1', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 403, 'demo WhatsApp: a Business Associate cannot change the settings', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: { ...tpl, templateName: 'Bad Name' }, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 422, 'demo WhatsApp: a template name is checked', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  check(w.status === 200 && w.json.data.enabled, 'demo WhatsApp: the Super Admin switches it on', w);
+  // a demo of ba1's client with its Meet link (what the Google sync writes)
+  const contact = (await db.query(`select c.id, c.lead_id from ba_contacts c where c.assigned_to = $1 order by c.created_at limit 1`, [baOneId])).rows[0];
+  await db.query(`update customers set phone = '+919820066001', whatsapp = null where id = $1`, [contact.lead_id]);
+  const demo = (await db.query(`insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
+    values ($1, 'WA demo', now() + interval '6 days', now() + interval '6 days 45 minutes', 'ONLINE', 'Google Meet', $2, 'SCHEDULED', $2) returning id`, [contact.id, baOneId])).rows[0].id as string;
+  await db.query(`update meetings set meet_link = 'https://meet.google.com/api-wapp-one' where source_type = 'ba_demo' and source_id = $1`, [demo]);
+  w = await api('ba1', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 200 && w.json.data.whatsapp?.status === 'PENDING' && w.json.data.whatsapp.recipient === '+91XXXXXX6001' && w.json.data.email?.status,
+    'demo WhatsApp: the BA sees the queued message (number masked) and the e-mail status', w);
+  w = await api('ba2', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot see it', w);
+  w = await api('ba1', 'GET', '/ba/demos/not-an-id/whatsapp');
+  check(w.status === 422, 'demo WhatsApp: a malformed demo id is refused', w);
+  await db.query(`update demo_whatsapp_dispatches set status = 'FAILED', detail = 'Provider unavailable' where demo_id = $1`, [demo]);
+  w = await api('ba2', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot send it again', w);
+  w = await api('ba1', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 200 && ['PENDING', 'DRY_RUN'].includes(w.json.data.whatsapp?.status), 'demo WhatsApp: the presenting BA sends it again (a test run here)', w);
+  check((await db.query(`select count(*)::int as n from demo_whatsapp_dispatches where demo_id = $1 and status in ('ACCEPTED', 'DELIVERED', 'READ')`, [demo])).rows[0].n === 0,
+    'demo WhatsApp: nothing was really sent');
+  await db.query(`delete from ba_demos where id = $1`, [demo]);
+  await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
