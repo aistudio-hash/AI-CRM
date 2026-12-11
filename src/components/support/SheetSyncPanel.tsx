@@ -85,7 +85,7 @@ export const SheetSyncPanel: React.FC = () => {
               {conn ? <Pill tone="green">Connected</Pill> : conn === null ? <Pill tone="slate">Not connected</Pill> : null}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Keep one shared Google Sheet (the one-sheet template above) and send it to the CRM with <b>CRM Sync &gt; Sync now</b> inside the sheet: only new and
+              Keep one shared Google Sheet in the Add Customer sheet (one row per customer) and send it to the CRM with <b>CRM Sync &gt; Sync now</b> inside the sheet: only new and
               changed rows are sent, each row gets its result in a "CRM Status" column, and a mobile number that is already a customer is never added twice.
               Customers are saved with your permissions. Client passwords are never taken from the sheet: clients get an e-mail to set their own.
             </p>

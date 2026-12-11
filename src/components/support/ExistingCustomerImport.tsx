@@ -19,8 +19,10 @@ import { userMessage } from '../../lib/feedback/errors';
  *      login uses the password the team chose (Supabase Auth keeps only its hash; the CRM never stores it) and the client is
  *      e-mailed the dashboard address, login e-mail and password; without one the client gets an e-mail to set their own.
  */
-const ONE_SHEET_TEMPLATE = '/templates/Existing_Customers_One_Sheet.xlsx';
-const TABS_TEMPLATE = '/templates/Existing_Customers_Services_Usage.xlsx';
+// One customer sheet everywhere (design 2026-12-10, 5.2): the Add Customer template. Older files (the one-sheet and the multi-tab ones) are
+// still read, with OLD_SHEET_NOTICE, but no longer offered.
+const CUSTOMER_TEMPLATE = '/templates/Customer_Upload_Template.xlsx';
+export const OLD_SHEET_NOTICE = 'This is the old customer sheet. It was read, but next time use the one-row-per-customer sheet (Download template).';
 const MAX_BYTES = 5 * 1024 * 1024;
 
 export type Step = { kind: 'idle' } | { kind: 'checking' } | { kind: 'checked'; file: string; parsed: ParsedImport; result: CustomerDataImportResult } | { kind: 'saving' } | { kind: 'saved'; result: CustomerDataImportResult };
@@ -97,11 +99,10 @@ export const ExistingCustomerImport: React.FC<{ onDone?: () => void }> = ({ onDo
             <span className="w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 font-bold flex items-center justify-center shrink-0">1</span>
             <div>
               <div className="font-bold text-slate-900 text-sm">Download the template</div>
-              <p className="mt-0.5">One sheet for the whole Support team: one row per customer and service they bought (more rows for campaigns and months). Keep the headings; the grey rows are examples and are skipped.</p>
-              <a href={ONE_SHEET_TEMPLATE} download className={`${btn.secondary} mt-2`}>
-                <Download className="w-4 h-4" aria-hidden="true" /> Excel template (one sheet)
+              <p className="mt-0.5">The same sheet as Add Customer: one row per customer, with its Relationship Manager, client login and up to 5 services. Keep the headings; the example row is skipped.</p>
+              <a href={CUSTOMER_TEMPLATE} download="Customer_Upload_Template.xlsx" className={`${btn.secondary} mt-2`}>
+                <Download className="w-4 h-4" aria-hidden="true" /> Download template
               </a>
-              <a href={TABS_TEMPLATE} download className="block mt-2 text-[11px] text-slate-500 underline">The older template with one tab per kind of data</a>
             </div>
           </li>
           <li className="flex gap-3">
@@ -189,6 +190,9 @@ export const Preview: React.FC<{ step: Extract<Step, { kind: 'checked' }>; savin
         </div>
         {errors.length ? <Pill tone="red">{errors.length} problem{errors.length === 1 ? '' : 's'} to fix</Pill> : <Pill tone="green">Ready to save</Pill>}
       </div>
+      {parsed.format !== 'customer-rows' && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status" data-testid="old-sheet-notice">{OLD_SHEET_NOTICE}</p>
+      )}
       <Summary s={result.summary} />
 
       {errors.length > 0 ? (
