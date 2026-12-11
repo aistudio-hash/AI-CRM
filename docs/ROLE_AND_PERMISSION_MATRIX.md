@@ -118,3 +118,15 @@ Since `20270428000200`, the automatic steps that name ONE HR person use `private
 is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
 They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
 reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
+
+## Task Reports: View Report (docs/TASK_REPORTS_VIEW_REPORT.md)
+
+| Who | Reads an employee's submitted daily reports (Task Reports > Reports > View Report) |
+| --- | --- |
+| Superadmin | Every department's Team Leads and Team Members and the Department Heads (not AI Studio, which has its own reports) |
+| Operations Head | The people of the departments they are in charge of |
+| Department Head | The Team Leads and Team Members of their department (their division and team scope) |
+| Team Lead | Their own Team Members |
+| Team Member, HR as such, client, visitor | No |
+
+Checked in the database (`public.employee_daily_reports`: the person must be in the caller's `private.daily_report_people()`, every report passes `private.can_view_report()`); the screen decides nothing.

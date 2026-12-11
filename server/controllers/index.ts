@@ -1139,6 +1139,7 @@ export const businessAssociateController = {
   setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
+  handoverDetails: (async ctx => ok(await svc(ctx).ba.handoverDetails(ctx.params.id, ctx.req.body))) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
   heldBySalesExecutives: (async ctx => ok(await svc(ctx).ba.heldBySalesExecutives())) as Handler,
   contacts: (async ctx => ok(await svc(ctx).ba.contacts(ctx.req.query))) as Handler,
@@ -1291,6 +1292,8 @@ export const workReportsController = {
   // (20270401000100) the hierarchy view and one report in full
   hierarchy: (async ctx => ok(await svc(ctx).workReports.hierarchy(ctx.req.query))) as Handler,
   view: (async ctx => ok(await svc(ctx).workReports.view(ctx.params.id))) as Handler,
+  // (20270428000100) Task Reports > View Report
+  employeeDailyReports: (async ctx => ok(await svc(ctx).workReports.employeeDailyReports(ctx.params.id, ctx.req.query))) as Handler,
   department: (async ctx => ok(await svc(ctx).workReports.department(ctx.req.query))) as Handler,
   submitPackage: (async ctx => ok(await svc(ctx).workReports.submitPackage(ctx.req.body))) as Handler,
   operations: (async ctx => ok(await svc(ctx).workReports.operations(ctx.req.query))) as Handler,
