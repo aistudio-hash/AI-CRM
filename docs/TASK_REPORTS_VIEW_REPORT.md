@@ -1,6 +1,6 @@
 # Task Reports: View Report (an employee's daily reports, read in place)
 
-Migration `supabase/migrations/20270428000200_employee_daily_reports_view.sql` (one new function; safe to run twice; no table, column, policy,
+Migration `supabase/migrations/20270428000100_employee_daily_reports_view.sql` (one new function; safe to run twice; no table, column, policy,
 trigger or existing function is changed; nothing is deleted). The code works before the migration is run: the page and the new button are there, and
 the window says the reports could not be loaded until the function exists.
 

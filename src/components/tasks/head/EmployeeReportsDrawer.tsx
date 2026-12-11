@@ -10,7 +10,7 @@ import { periodRange, type ReportPeriod } from './viewReportPeriod';
 /**
  * Task Reports > View Report: one employee's submitted daily reports, with what they actually wrote (Work Completed, Work Pending, Additional Note),
  * newest first, read in a side panel without leaving Task Reports. The database decides whose reports the caller may read
- * (employee_daily_reports, 20270428000200); this component only asks, and shows the refusal in words if there is one.
+ * (employee_daily_reports, 20270428000100); this component only asks, and shows the refusal in words if there is one.
  */
 
 const PAGE = 20;
