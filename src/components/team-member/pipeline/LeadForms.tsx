@@ -16,6 +16,7 @@ import { SendToAccountsDialog } from './SendToAccountsDialog';
 import { ConversationSection } from './LeadConversations';
 import { CrocodialLeadActivityCard } from '../../crocodial/CrocodialLeadActivityCard';
 import { LeadWhatsAppStatus } from '../../leads/LeadWhatsApp';
+import { AppointoSummary, SendToAppointoButton, useSeAppointo } from '../../demo-pipeline/SendToAppointo';
 import {
   blockDecimals,
   Avatar,
@@ -786,6 +787,8 @@ export const EditLeadView: React.FC<{
   const [overview, setOverview] = useState<PaymentOverview | null>(null);
   // Which journey the selected services follow, and where the customer is on it
   const { journey } = useJourney(id);
+  // Appointo for a Sales Executive's own lead (Send to Appointo / View in Appointo, the demo's time, BA and status)
+  const appointo = useSeAppointo([id]);
   // AI Website client onboarding: the one saved record of this lead (or the lead's own details to start from), sent when it was changed
   const [aiw, setAiw] = useState<AiWebsiteDraft>(emptyAiWebsiteDraft);
   const [aiwDirty, setAiwDirty] = useState(false);
@@ -1028,8 +1031,24 @@ export const EditLeadView: React.FC<{
                 <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
               </a>
             )}
+            {/* Appointo (20270429000100): shown to a Sales Executive only; the database decides */}
+            {appointo.enabled && (
+              <SendToAppointoButton
+                lead={{ id: lead.id, name: lead.company || lead.name }}
+                state={appointo.byLead[lead.id]}
+                className={btn.primary}
+                onSent={(_s, m) => { setError(null); setNotice(m); }}
+                onError={m => setError(m)}
+              />
+            )}
           </div>
         </div>
+        {appointo.enabled && appointo.byLead[lead.id]?.appointoStatus && (
+          <div className="px-5 pb-4 -mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-600" aria-label="Appointo">
+            <span className="font-semibold text-slate-700">Appointo:</span>
+            <AppointoSummary state={appointo.byLead[lead.id]} />
+          </div>
+        )}
 
         <div className="px-5 pb-5 border-t border-slate-100 pt-4">
           <div className="flex items-center justify-between">

@@ -4659,6 +4659,9 @@ export const baAssignedLeadsQuerySchema = z
     temperature: z.enum(LEAD_TEMPERATURES).optional(),
     demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
     demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
+    // Appointo: Sales Executive (20270429000100): the request source and the Appointo status, independent filters
+    source: z.enum(['TELECALLER', 'SALES_EXECUTIVE']).optional(),
+    appointo: z.enum(['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE']).optional(),
     ...syncPageParams
   })
   .strict();
@@ -5856,6 +5859,8 @@ export const baDemoBoardQuerySchema = z
   .object({
     filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
     search: z.string().trim().max(100).optional(),
+    // Appointo: Sales Executive (20270429000100): who asked for the demo, separate from the status filter
+    source: z.enum(['ALL', 'TELECALLER', 'SALES_EXECUTIVE']).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20)
   })
@@ -5883,3 +5888,22 @@ export const recruiterQuestionSetSchema = z
   .strict();
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
+
+// --- Appointo: Sales Executive → Appointo → Business Associate (migration 20270429000100) ---------------------------------------------
+export const seSendToAppointoSchema = z.object({ note: optionalText(1000) }).strict();
+/** My Leads: the ids of the page's leads (comma separated), at most 100. */
+export const seAppointoStatusQuerySchema = z
+  .object({
+    ids: z.string().trim().min(1, 'Choose the leads.').max(3800)
+      .transform(v => [...new Set(v.split(',').map(x => x.trim()).filter(Boolean))])
+      .pipe(z.array(z.string().uuid('Choose the leads.')).min(1, 'Choose the leads.').max(100, 'Ask for at most 100 leads.'))
+  })
+  .strict();
+export const seAppointoListQuerySchema = z
+  .object({
+    status: z.enum(['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE']).optional(),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .strict();

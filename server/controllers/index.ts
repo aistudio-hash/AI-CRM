@@ -1203,6 +1203,10 @@ export const demoPipelineController = {
   contactCrocodial: (async ctx => ok(await svc(ctx).demoPipeline.contactCrocodial(ctx.params.id))) as Handler,
   assignedCalls: (async ctx => ok(await svc(ctx).demoPipeline.assignedCalls(ctx.req.query))) as Handler,
   duplicate: (async ctx => ok(await svc(ctx).demoPipeline.duplicate(ctx.req.query))) as Handler,
+  // Appointo: Sales Executive → Appointo → Business Associate (20270429000100)
+  sendToAppointo: (async ctx => ok(await svc(ctx).demoPipeline.sendToAppointo(ctx.params.id, ctx.req.body))) as Handler,
+  appointoStatus: (async ctx => ok(await svc(ctx).demoPipeline.appointoStatus(ctx.req.query))) as Handler,
+  appointoMine: (async ctx => ok(await svc(ctx).demoPipeline.appointoMine(ctx.req.query))) as Handler,
   context: (async ctx => ok(await svc(ctx).demoPipeline.context(ctx.params.id))) as Handler,
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
