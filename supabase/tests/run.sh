@@ -160,6 +160,8 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/chat_company_readable_test.sql 2>&
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/task_delegation_detail_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/support_allocation_schema_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/support_allocation_routing_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/support_allocation_access_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/support_allocation_desk_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/team_lead_direct_scope_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/team_lead_strict_isolation_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
