@@ -84,8 +84,9 @@ export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy
 
 async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting, tellOwner = false): Promise<boolean> {
   const owner = organiserOf(m);
-  // the calendar used is reported (20270429000100): a demo whose presenter changed meanwhile has this event removed, not recorded
-  const result = (p: Record<string, unknown>) => db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p, ...(tellOwner ? { p_owner: owner } : {}) });
+  // the calendar used is reported (mtg_sync_done, 20270429000100): a demo whose presenter changed meanwhile has this event removed, not recorded
+  const result = (p: Record<string, unknown>) =>
+    tellOwner ? db.rpc('mtg_sync_done', { p_id: m.id, p_version: m.version, ...p, p_owner: owner }) : db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
   const c = await cache.connection(owner);
   if (!c) {
     await result({ p_ok: true, p_skipped: true });

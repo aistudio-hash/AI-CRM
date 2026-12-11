@@ -166,14 +166,14 @@ insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, ass
 insert into dmo values ('race', :'id');
 select (test.dmo_meeting((select id from dmo where k = 'race'))).version as race_version \gset
 update ba_demos set assigned_to = test.id('dmo_ba2') where id = (select id from dmo where k = 'race');
-select mtg_sync_result((test.dmo_meeting((select id from dmo where k = 'race'))).id, :race_version, true, 'ev-dmo-race', 'primary',
+select mtg_sync_done((test.dmo_meeting((select id from dmo where k = 'race'))).id, :race_version, true, 'ev-dmo-race', 'primary',
   'https://meet.google.com/old-race-lnk', p_owner => test.id('dmo_ba1'));
 select test.check((select count(*) = 1 from meeting_stale_events where event_id = 'ev-dmo-race' and owner_id = test.id('dmo_ba1') and done_at is null),
   'the event made on the old presenter''s calendar is queued for removal');
 select test.check((select m.google_event_id is null and m.google_owner_id is null and m.meet_link is null and m.google_sync_status = 'PENDING'
                      from test.dmo_meeting((select id from dmo where k = 'race')) m),
   'its link is not kept, and the demo goes to the new presenter''s calendar');
-select mtg_sync_result((test.dmo_meeting((select id from dmo where k = 'race'))).id, (test.dmo_meeting((select id from dmo where k = 'race'))).version,
+select mtg_sync_done((test.dmo_meeting((select id from dmo where k = 'race'))).id, (test.dmo_meeting((select id from dmo where k = 'race'))).version,
   true, 'ev-dmo-race-2', 'primary', 'https://meet.google.com/new-race-lnk', p_owner => test.id('dmo_ba2'));
 select test.check((select m.google_event_id = 'ev-dmo-race-2' and m.google_owner_id = test.id('dmo_ba2') and m.meet_link = 'https://meet.google.com/new-race-lnk'
                      from test.dmo_meeting((select id from dmo where k = 'race')) m),

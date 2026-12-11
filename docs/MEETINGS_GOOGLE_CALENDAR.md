@@ -412,7 +412,7 @@ Business Associate's** Google Calendar, never on the Telecaller's (who booked it
 - **A BA change moves the event:** `private.mtg_demo_host_moved` (in `tg_meetings_touch`) records the old event in
   `public.meeting_stale_events`, clears the event and the Meet link (a typed `ONLINE_LINK` stays), and the sync creates a new event on the new
   BA's calendar. The Worker deletes the old event first (`mtg_stale_claim` / `mtg_stale_done`; a failure waits 5, 10, 20, 40 minutes and is
-  given up after 5 attempts). The Worker reports the calendar it used (`mtg_sync_result(..., p_owner)`): an event made on the old BA's
+  given up after 5 attempts). The Worker reports the calendar it used (`mtg_sync_done`, the same as `mtg_sync_result` plus `p_owner`): an event made on the old BA's
   calendar while the BA changed is queued for deletion the same way and its link is never kept.
 - **Demos booked before migration 20270429000100:** an event already on the booker's calendar (the client a Google guest) stays there, and
   Google keeps telling that client, as before (the CRM queues no e-mail for it), until its BA changes. Until the migration is run the Worker

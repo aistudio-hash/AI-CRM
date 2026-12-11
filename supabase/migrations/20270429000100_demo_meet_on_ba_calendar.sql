@@ -140,11 +140,11 @@ $$;
 revoke all on function public.mtg_stale_done(bigint, boolean, text) from public, anon, authenticated;
 grant execute on function public.mtg_stale_done(bigint, boolean, text) to service_role;
 
--- the worker's result, now told whose calendar it used (p_owner; absent from older workers). A demo whose presenter changed while its
--- event was being made on the old presenter's calendar: that event is queued for deletion and the meeting goes to the new presenter (a
--- link from the old event is never kept). Otherwise as in 20270113000100.
-drop function if exists public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean);
-create or replace function public.mtg_sync_result(p_id uuid, p_version integer, p_ok boolean, p_event_id text default null,
+-- the worker's result, told whose calendar it used (p_owner). A demo whose presenter changed while its event was being made on the old
+-- presenter's calendar: that event is queued for deletion and the meeting goes to the new presenter (a link from the old event is never
+-- kept). Otherwise as mtg_sync_result (20270113000100), which stays for older workers: a new name, not an overload of it, so no call is
+-- ever ambiguous.
+create or replace function public.mtg_sync_done(p_id uuid, p_version integer, p_ok boolean, p_event_id text default null,
   p_calendar_id text default null, p_meet_link text default null, p_error text default null, p_skipped boolean default false,
   p_event_removed boolean default false, p_owner uuid default null)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -190,8 +190,8 @@ begin
     end if;
   end if;
 end $$;
-revoke all on function public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) from public, anon, authenticated;
-grant execute on function public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) to service_role;
+revoke all on function public.mtg_sync_done(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) from public, anon, authenticated;
+grant execute on function public.mtg_sync_done(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- The demo's client is no longer a Google guest (the worker leaves them out of the event), so the CRM e-mails them itself: confirmed,
