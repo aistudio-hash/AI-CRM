@@ -18851,7 +18851,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
-// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270430000300) ---
+// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270502000100) ---
 // ('dhsup' is Wabastore's Support-side head, made in the hand-over queue block; a department has one Support head, so no side is switched here)
 {
   const head = (await db.query(`select id, full_name, department_id from public.profiles where email = 'dh.support@amuwa.com'`)).rows[0];

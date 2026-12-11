@@ -21,7 +21,7 @@ Add Customer form lets a Support-side head choose themselves.
 ## Global Constraints
 
 - Branch `claude/customer-sheet-head-owners` from `staging`; pull request into `staging`.
-- Migration `supabase/migrations/20270430000300_head_owned_customers.sql` (later than every migration on `staging` and `main`, and than
+- Migration `supabase/migrations/20270502000100_head_owned_customers.sql` (later than every migration on `staging` and `main`, and than
   `20270428000100` of pull request #534; re-check right before committing). Safe to run twice, one script, no temp tables, nothing deleted.
 - A head may own a customer only when **all** hold: active, `role = 'DEPARTMENT_HEAD'`, `head_division = 'SUPPORT'`, `private.lead_team_of(id)`
   is not null (the department has a Support team). A CEO with that side counts.
@@ -47,7 +47,7 @@ Add Customer form lets a Support-side head choose themselves.
 ### Task 1: The database (head as Relationship Manager)
 
 **Files:**
-- Create: `supabase/migrations/20270430000300_head_owned_customers.sql`
+- Create: `supabase/migrations/20270502000100_head_owned_customers.sql`
 - Create: `supabase/tests/head_owned_customers_test.sql`
 - Modify: `supabase/tests/run.sh` (one line for the new test, right after the `import_brought_by_test.sql` line)
 
@@ -141,5 +141,5 @@ Add Customer form lets a Support-side head choose themselves.
   (who may name them, the message for other heads, where their customers sit); the Google Sheet sync needs no new script.
 - [ ] **Step 2:** `git fetch origin staging && git merge origin/staging`; `npm run typecheck`, `npm run build`, `npm run test:unit`, `test:db`,
   `test:api`. Expected: all pass, or failures shown to fail identically on `staging` (AGENTS.md §6).
-- [ ] **Step 3:** Push; open the pull request into `staging`: what changed, **migration: `20270430000300_head_owned_customers.sql`** (after
+- [ ] **Step 3:** Push; open the pull request into `staging`: what changed, **migration: `20270502000100_head_owned_customers.sql`** (after
   `20270428000100` of #534), checks with results, what was not tested.
