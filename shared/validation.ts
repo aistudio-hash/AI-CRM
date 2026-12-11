@@ -4862,6 +4862,9 @@ export const otherTransactionSchema = z
   })
   .strict();
 export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+// (20270428000200) The name shown on the Other card of Department Income (a display label only)
+export const otherLabelSchema = z.object({ label: trimmed(40).min(2, 'The name must be 2 to 40 characters.').refine(v => !/[<>]/.test(v), 'The name cannot contain < or >.') }).strict();
+export type OtherLabelInput = z.infer<typeof otherLabelSchema>;
 export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
 export const otherTransactionsQuerySchema = z
   .object({

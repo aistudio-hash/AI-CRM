@@ -4,7 +4,7 @@
  * accountant's desk pages (GST, Customers) only for the people the database gives the desk; the waiting counts on their tabs.
  */
 import { accountsMenu } from '../../src/components/accounts/accountsNav.js';
-import { allPages, validateMenu, workspaceOfPage } from '../../src/components/layout/roleNav.js';
+import { allPages, pageFromPath, pathOfPage, validateMenu, workspaceOfPage } from '../../src/components/layout/roleNav.js';
 import { WORKSPACES } from '../../src/components/layout/workspaces.js';
 
 let passed = 0;
@@ -34,9 +34,19 @@ for (const desk of [true, false]) {
   check(desk ? workspaceOfPage(m, 'customers')?.id === 'customers' && workspaceOfPage(m, 'customers')?.tabs.length === 1 : workspaceOfPage(m, 'customers') === undefined,
     desk ? 'Customers is its own sidebar entry for the desk' : 'no Customers entry without the desk');
   const order = m.groups[0].workspaces.map(w => w.id);
-  const want = ['home', 'payments', 'finance', ...(desk ? ['customers', 'gst'] : []), 'finance-email', 'reports'];
+  const want = ['home', 'payments', 'finance', 'finance-email', 'reports', ...(desk ? ['gst', 'customers'] : [])];
   check(JSON.stringify(order) === JSON.stringify(want), `sidebar order: ${want.join(', ')}`, order);
   check(!workspaceOfPage(m, 'expenses')?.tabs.some(t => t.page === 'customers'), 'Customers is no longer a Finance tab');
   check(workspaceOfPage(m, 'business-reports')?.id === 'reports' && workspaceOfPage(m, 'work-reports')?.id === 'reports', 'Reports: Business reports and Daily reports');
+}
+{
+  const m = accountsMenu({ desk: true });
+  const fin = m.groups[0].workspaces.find(w => w.id === 'finance')!;
+  check(JSON.stringify(fin.tabs.map(t => t.label)) === JSON.stringify(['Income', 'Department Income', 'Income by Division', 'Customer Revenue', 'Expenses', 'Payout Requests', 'Wallet Credits']),
+    'Finance sub-menu: the seven items in the required order', fin.tabs.map(t => t.label));
+  const paths = allPages(m).map(p => pathOfPage(m, p));
+  check(new Set(paths).size === paths.length, 'every page has its own address', paths);
+  for (const p of allPages(m)) check(pageFromPath(m, pathOfPage(m, p).split('/').filter(Boolean), 'overview') === p, `address of ${p} opens ${p}`);
+  check(pathOfPage(m, 'department-income') === 'finance/department-income' && pathOfPage(m, 'gst') === 'gst' && pathOfPage(m, 'customers') === 'customers', 'Finance pages sit under /finance; GST and Customers have their own addresses');
 }
 console.log(`=== ${passed} ACCOUNTS MENU CHECKS PASSED ===`);

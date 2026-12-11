@@ -649,6 +649,7 @@ try {
     await page.fill('input[aria-label="Search customers"]', 'asha');
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1);
     await page.click('[data-testid="ledger-name"]');
+    check(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'customer-modal-close' || !!document.activeElement?.closest('[role="dialog"]')), 'opening moves the focus into the dialog');
     await page.waitForSelector('[data-testid="customer-history"] [data-testid="history-invoice"]');
     const hist = await page.textContent('[data-testid="customer-history"]');
     check(hist.includes('GST/26-27/001') && hist.includes('WhatsApp API') && hist.includes('Partially Paid') && hist.includes('Current services') && hist.includes('AI Chatbot'),
@@ -671,9 +672,20 @@ try {
     await page.click('button[aria-label="Download invoice GST/26-27/001"]');
     await page.waitForFunction(() => (window.__pdf || []).some(x => x.includes('action=download')));
     check(true, 'Download asks for the invoice PDF as a download');
-    await page.click('button:has-text("Back to customers")');
-    await page.waitForSelector('[data-testid="desk-customers"]:not(.hidden)');
-    check((await page.inputValue('input[aria-label="Search customers"]')) === 'asha' && (await page.locator('[data-testid="ledger-row"]').count()) === 1, 'Back returns to the table with the search kept');
+    // the same dialog: a dialog with a Close button, Escape closes it, the focus goes back to the name, the page behind keeps its search
+    check(await page.evaluate(() => { const d = document.querySelector('[data-testid="customer-modal"] [role="dialog"]'); return !!d && d.getAttribute('aria-modal') === 'true'; }), 'the history is a modal dialog');
+    check(await page.evaluate(() => !!document.activeElement?.closest('[role="dialog"]')), 'the focus stays inside the dialog');
+    check(await page.evaluate(() => document.body.style.overflow === 'hidden'), 'the page behind does not scroll while the dialog is open');
+    check(await page.evaluate(() => getComputedStyle(document.querySelector('.acc-modal-panel')).animationName !== 'none'), 'the dialog fades and scales in');
+    await page.keyboard.press('Escape');
+    await page.waitForSelector('[data-testid="customer-modal"]', { state: 'detached' });
+    check(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'ledger-name'), 'Escape closes it and the focus returns to the customer name');
+    await page.click('button[aria-label="View history of Asha Rao"]');
+    await page.waitForSelector('[data-testid="customer-modal"] [data-testid="history-invoice"]');
+    check((await page.locator('[data-testid="customer-history"]').count()) === 1, 'View History opens the same customer details');
+    await page.click('[data-testid="customer-modal-close"]');
+    await page.waitForSelector('[data-testid="customer-modal"]', { state: 'detached' });
+    check((await page.inputValue('input[aria-label="Search customers"]')) === 'asha' && (await page.locator('[data-testid="ledger-row"]').count()) === 1, 'Close returns to the table with the search kept');
     await page.fill('input[aria-label="Search customers"]', 'bina');
     // the Asha search also has one row: wait for Bina's
     await page.waitForFunction(() => document.querySelectorAll('[data-testid="ledger-row"]').length === 1 && document.querySelector('[data-testid="ledger-row"]').textContent.includes('Bina'));
