@@ -102,6 +102,8 @@ const EMERGENCY = 'label:has-text("Emergency contact") input';
   check(sent && sent.fullName === 'Riya Candidate' && sent.email === 'riya.candidate@example.com' && sent.details.joiningDate === JOIN && sent.details.contactNumber === '+919847650355' && sent.departmentId === HR && sent.role === 'TEAM_MEMBER',
     'what is sent is the ordinary employee request, with the candidate\'s details', sent);
   check(await page.evaluate(() => window.__reads.length) === 1, 'the candidate was read once (not on every key press)');
+  // the form clears when the answer arrives, a moment after the request is recorded: wait for it instead of reading it at once (slower machines)
+  await page.waitForFunction(() => !document.querySelector('[data-testid="employee-prefill-banner"]'), null, { timeout: 5000 });
   check(await page.inputValue(NAME) === '' && !(await page.isVisible('[data-testid="employee-prefill-banner"]')), 'after sending, the form and the banner are cleared');
   await page.close();
 }
