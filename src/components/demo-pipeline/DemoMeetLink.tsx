@@ -4,7 +4,7 @@ import { meetingsApi } from '../../lib/api/meetings';
 import { openGoogleCalendarSettings } from '../meetings/meetingEvents';
 
 /**
- * The joining link of a Business Associate demo, as the Business Associate and the Telecaller see it (20270429000100).
+ * The joining link of a Business Associate demo, as the Business Associate and the Telecaller see it (20270430000100).
  *
  * An online demo gets its Google Meet link from the presenting Business Associate's own Google Calendar, a few seconds after it is booked.
  * Until then the cell says "Meet link pending"; to a Business Associate whose Google is not connected it says why, with a way to connect.

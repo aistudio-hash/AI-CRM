@@ -1,5 +1,5 @@
 // Browser test of the demo joining link (src/components/demo-pipeline/DemoMeetLink.tsx) on the Business Associate's Demo Management and the
-// Telecaller's My Demos, against a fake API (20270429000100): a live online demo without a link says "Meet link pending" (to a Business
+// Telecaller's My Demos, against a fake API (20270430000100): a live online demo without a link says "Meet link pending" (to a Business
 // Associate whose Google is not connected: "No Meet link yet: connect Google", which opens Meetings); a demo with a link shows "Join Google Meet"
 // and "Copy Meeting Link"; an in-person demo says "In person"; the connect-Google banner shows only when Google is not connected.
 import { createRequire } from 'node:module';

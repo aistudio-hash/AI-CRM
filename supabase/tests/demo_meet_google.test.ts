@@ -1,5 +1,5 @@
 /**
- * Demo Meet link on the presenter's calendar (migration 20270429000100; no database, no network): a demo's client is never a Google guest
+ * Demo Meet link on the presenter's calendar (migration 20270430000100; no database, no network): a demo's client is never a Google guest
  * and Google never e-mails about a demo; the CRM e-mails the client and waits for the Meet link; a demo is organised by its presenter; an
  * event left on a previous presenter's calendar is removed without any e-mail. Run: npm run test:unit
  */
@@ -65,7 +65,7 @@ check(organiserOf({ googleOwnerId: null, createdBy: 'tc', hostId: 'ba', sourceTy
 check(organiserOf({ googleOwnerId: 'ba1', createdBy: 'tc', hostId: 'ba2', sourceType: 'ba_demo' }) === 'ba1', 'an existing event is changed where it is');
 check(organiserOf({ googleOwnerId: null, createdBy: 'c', hostId: 'h', sourceType: null }) === 'c', 'any other meeting: the creator, as before');
 
-// before migration 20270429000100 (its worker functions are missing) a demo is synced exactly as before: the booker's calendar, the
+// before migration 20270430000100 (its worker functions are missing) a demo is synced exactly as before: the booker's calendar, the
 // client a Google guest; an event made before it stays where it is
 check(missingFunction({ code: 'PGRST202' }) && missingFunction({ code: '42883' }) && !missingFunction({ code: '57014' }) && !missingFunction(null),
   'a missing worker function is recognised (and only that)');

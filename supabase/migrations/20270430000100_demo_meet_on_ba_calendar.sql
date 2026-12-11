@@ -76,7 +76,7 @@ begin
     new.google_sync_after := now();
     return new;
   end if;
-  -- (20270429000100) a demo given to another Business Associate: its event moves to the new presenter's calendar
+  -- (20270430000100) a demo given to another Business Associate: its event moves to the new presenter's calendar
   new := private.mtg_demo_host_moved(new, old);
   if (new.title, new.description, new.starts_at, new.ends_at, new.status, new.mode, new.location, new.host_id, new.timezone)
      is distinct from (old.title, old.description, old.starts_at, old.ends_at, old.status, old.mode, old.location, old.host_id, old.timezone)
@@ -223,7 +223,7 @@ begin
     case new.mode when 'IN_PERSON' then 'IN_PERSON' else 'GOOGLE_MEET' end, new.location, new.meeting_link,
     case new.status when 'CANCELLED' then 'CANCELLED' when 'COMPLETED' then 'COMPLETED' else 'SCHEDULED' end,
     c.email, c.name, c.phone, null, c.customer_id);
-  -- (20270429000100) the client's e-mail for this change (one per kind and meeting version: a repeat adds nothing)
+  -- (20270430000100) the client's e-mail for this change (one per kind and meeting version: a repeat adds nothing)
   select * into m from public.meetings where source_type = 'ba_demo' and source_id = new.id;
   if m.id is null then
     return;

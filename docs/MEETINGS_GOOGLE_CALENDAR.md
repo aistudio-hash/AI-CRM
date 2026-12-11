@@ -401,7 +401,7 @@ Meeting summaries**. All other meeting kinds are unchanged. See [MEETING_SUMMARI
 - Who sees a meeting is unchanged: its host, organiser, invited colleagues and the host's delegates (`mtg_list`, `mtg_can_view`); an unrelated employee gets "not found".
 - **Tests:** `supabase/tests/notice_meeting_delivery_test.sql` (a Team Lead's and a Department Head's meetings, a move and a cancellation reaching the invited employee, an unrelated department refused).
 
-## Demo Meet link on the Business Associate's own calendar (20270429000100)
+## Demo Meet link on the Business Associate's own calendar (20270430000100)
 
 A Business Associate demo (`ba_demos`, mirrored into `meetings` with `source_type = 'ba_demo'`) is now organised on the **presenting
 Business Associate's** Google Calendar, never on the Telecaller's (who booked it) or a Sales Executive's.
@@ -414,7 +414,7 @@ Business Associate's** Google Calendar, never on the Telecaller's (who booked it
   BA's calendar. The Worker deletes the old event first (`mtg_stale_claim` / `mtg_stale_done`; a failure waits 5, 10, 20, 40 minutes and is
   given up after 5 attempts). The Worker reports the calendar it used (`mtg_sync_done`, the same as `mtg_sync_result` plus `p_owner`): an event made on the old BA's
   calendar while the BA changed is queued for deletion the same way and its link is never kept.
-- **Demos booked before migration 20270429000100:** an event already on the booker's calendar (the client a Google guest) stays there, and
+- **Demos booked before migration 20270430000100:** an event already on the booker's calendar (the client a Google guest) stays there, and
   Google keeps telling that client, as before (the CRM queues no e-mail for it), until its BA changes. Until the migration is run the Worker
   syncs every demo exactly as before (it sees `mtg_stale_claim` is missing).
 - **Google never writes to the client:** for a demo the lead is not a Google guest and every insert, patch and delete is sent with

@@ -77,14 +77,14 @@ type ClaimedMeeting = CalendarMeeting & {
 };
 /**
  * Whose Google Calendar holds the event: the one the database names (the creator, or the host for meetings nobody created). A Business
- * Associate demo is always on its presenter's calendar (20270429000100), whoever booked it.
+ * Associate demo is always on its presenter's calendar (20270430000100), whoever booked it.
  */
 export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy' | 'hostId' | 'sourceType'>): string =>
   m.googleOwnerId ?? (m.sourceType === 'ba_demo' ? m.hostId : m.createdBy ?? m.hostId);
 
 async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting, tellOwner = false): Promise<boolean> {
   const owner = organiserOf(m);
-  // the calendar used is reported (mtg_sync_done, 20270429000100): a demo whose presenter changed meanwhile has this event removed, not recorded
+  // the calendar used is reported (mtg_sync_done, 20270430000100): a demo whose presenter changed meanwhile has this event removed, not recorded
   const result = (p: Record<string, unknown>) =>
     tellOwner ? db.rpc('mtg_sync_done', { p_id: m.id, p_version: m.version, ...p, p_owner: owner }) : db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
   const c = await cache.connection(owner);
@@ -125,7 +125,7 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting,
 export const missingFunction = (e: { code?: string } | null | undefined): boolean => !!e && (e.code === 'PGRST202' || e.code === '42883');
 
 /**
- * Until migration 20270429000100 runs, the database still keeps a demo on its booker's calendar and queues no CRM e-mail to the client:
+ * Until migration 20270430000100 runs, the database still keeps a demo on its booker's calendar and queues no CRM e-mail to the client:
  * the demo is then synced as before (Google invites the client), not as a presenter-owned, client-free event.
  */
 /**
@@ -188,7 +188,7 @@ export function mailDecision(o: ClaimedMail, now = Date.now()): 'SEND' | 'SKIP' 
   if (o.kind === 'QUEUE_CONFIRMED') {
     return m.mode === 'GOOGLE_MEET' && !m.meetLink && m.googleSyncStatus === 'PENDING' && now - new Date(m.updatedAt).getTime() < 15 * 60_000 ? 'DEFER' : 'SEND';
   }
-  // a demo's client (20270429000100) is never a Google guest: always the CRM's e-mail. An online demo's confirmation, new time or new
+  // a demo's client (20270430000100) is never a Google guest: always the CRM's e-mail. An online demo's confirmation, new time or new
   // presenter waits (until the demo starts) for the Meet link the presenter's calendar makes, so the e-mail carries it. A sync that keeps
   // failing (a FAILED status for more than 30 minutes: retries are minutes apart, the sixth failure is final) no longer holds the e-mail
   if (m.sourceType === 'ba_demo' && !o.toProfileId) {
@@ -274,7 +274,7 @@ export async function runMeetingsDispatch(opts: { budgetMs?: number; limit?: num
     if (cfg && Date.now() < deadline) {
       const cache = new TokenCache(db, cfg);
       // events left on a previous presenter's calendar (a demo moved to another Business Associate): removed without any e-mail.
-      // Absent before migration 20270429000100: nothing to do.
+      // Absent before migration 20270430000100: nothing to do.
       const stale = await db.rpc('mtg_stale_claim', { p_limit: limit });
       for (const s of (stale.error ? [] : stale.data ?? []) as StaleEvent[]) {
         if (Date.now() > deadline) break;
