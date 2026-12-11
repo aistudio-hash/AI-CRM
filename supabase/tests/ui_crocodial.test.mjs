@@ -287,8 +287,8 @@ try {
     const lf = page.getByTestId('croc-link-form');
     await lf.getByLabel('Division').selectOption('SUPPORT');
     const opt = lf.getByLabel('CRM department').locator('option', { hasText: 'Whatsbox (linked: not tied to a branch)' });
-    // Refresh reloads the lists asynchronously: wait for the option instead of counting before the answer arrives (the check below still fails if it never appears)
-    await opt.first().waitFor({ state: 'attached', timeout: 5000 }).catch(() => {});
+    // Refresh reloads the overview asynchronously: wait for the reloaded list before counting (a missing option still fails the count)
+    await opt.first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
     check(await opt.count() === 1, `${label}: a Support department linked without a branch is still listed, with where it is linked`);
     await lf.getByLabel('CRM department').selectOption(WB);
     const linkPosts = state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length;
@@ -314,7 +314,6 @@ try {
     await rmBox.getByLabel(/Type M Pillar to confirm/).fill('m pillar');
     await rmBox.getByRole('button', { name: 'Remove permanently' }).click();
     await page.getByText(/M Pillar was removed/).waitFor();
-    await page.getByTestId('croc-connection').waitFor({ state: 'detached', timeout: 5000 }).catch(() => {});   // the list reloads after the message: wait, then check it is gone
     check(lastCall('POST', `/crocodial/connections/cccccccc-0000-4000-8000-000000000001/remove`)?.body.confirmName === 'm pillar' && !(await page.getByTestId('croc-connection').count()),
       `${label}: Remove permanently asks the server with the typed name, and the connection is gone from the page`);
     check(errors.length === 0, `${label}: no script errors`, errors);

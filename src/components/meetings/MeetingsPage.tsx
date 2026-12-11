@@ -9,7 +9,7 @@ import type {
 import { errorMessage } from '../../lib/api/client';
 import { meetingsApi, type BookingLinkInput, type NewMeeting } from '../../lib/api/meetings';
 import { SideDrawer } from '../common/SideDrawer';
-import { takePendingHrMeetingRequest, takePendingMeeting, takePendingMeetingReport, useMeetingsChanged, useOpenMeetingReportRequest, useOpenMeetingRequest } from './meetingEvents';
+import { takePendingGoogleSettings, takePendingHrMeetingRequest, takePendingMeeting, takePendingMeetingReport, useMeetingsChanged, useOpenMeetingReportRequest, useOpenMeetingRequest } from './meetingEvents';
 import { HrMeetingRequests } from '../issues/HrMeetingRequests';
 import { MeetingDecisionsTab, MySummariesTab, SummaryPanel, SummaryReportDrawer } from './MeetingSummaries';
 import { AvailabilityPill, MyAvailabilityPanel, useCeoPresence, usePresenceOf } from './CeoPresence';
@@ -122,7 +122,7 @@ export const MeetingsPage: React.FC = () => {
   // a meeting request to HR opened from a notification (it used to be on Raise an Issue): the HR meeting requests tab, on that request
   const [hrPending] = useState(() => takePendingHrMeetingRequest());
   const [hrOpenId, setHrOpenId] = useState<string | null>(hrPending?.id ?? null);
-  const [tab, setTab] = useState<Tab>(hrPending ? 'hr' : 'calendar');
+  const [tab, setTab] = useState<Tab>(() => (hrPending ? 'hr' : takePendingGoogleSettings() ? 'settings' : 'calendar'));
   const [google, setGoogle] = useState<GoogleCalendarStatus | null>(null);
   const [approvals, setApprovals] = useState<Meeting[]>([]);
   // The CEO (Super Admin) does not ask themselves for time: their "New meeting" goes straight onto their own calendar.
@@ -146,6 +146,7 @@ export const MeetingsPage: React.FC = () => {
   useOpenMeetingRequest(useCallback((id?: string) => {
     const hr = takePendingHrMeetingRequest();
     if (hr) { setTab('hr'); setHrOpenId(hr.id ?? null); }
+    if (takePendingGoogleSettings()) setTab('settings');
     if (id) setOpenId(id);
     reload();
   }, [reload]));

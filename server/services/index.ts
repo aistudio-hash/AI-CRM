@@ -20,11 +20,13 @@ import { AccountsFinanceService } from './AccountsFinanceService.js';
 import { AccountsDeskService } from './AccountsDeskService.js';
 import { MeetingService } from './MeetingService.js';
 import { LeadWhatsAppService } from './LeadWhatsAppService.js';
+import { DemoWhatsAppService } from './DemoWhatsAppService.js';
 import { CrocodialService } from './CrocodialService.js';
 import { SearchService } from './SearchService.js';
 import { SearchRepository } from '../repositories/SearchRepository.js';
 import { CrocodialRepository } from '../repositories/CrocodialRepository.js';
 import { LeadWhatsAppRepository } from '../repositories/LeadWhatsAppRepository.js';
+import { DemoWhatsAppRepository } from '../repositories/DemoWhatsAppRepository.js';
 import { MeetingRepository } from '../repositories/MeetingRepository.js';
 import { BusinessReportService } from './BusinessReportService.js';
 import { DepartmentIncomeService } from './DepartmentIncomeService.js';
@@ -188,6 +190,7 @@ export function createServices(db: SupabaseClient) {
     // Intern management (20270320000100): the named HR members only (the database checks)
     internships: new InternshipService(new InternshipRepository(db)),
     leadWhatsApp: new LeadWhatsAppService(new LeadWhatsAppRepository(db)),
+    demoWhatsApp: new DemoWhatsAppService(new DemoWhatsAppRepository(db)),
     crocodial: new CrocodialService(new CrocodialRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
     // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems

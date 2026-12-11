@@ -10,6 +10,8 @@ import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, StatCard, TELECALLER_CHANGED, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { BookDemoDialog } from './BookDemo';
+import { DemoMessages } from './DemoWhatsApp';
+import { DemoMeetLink, useMeetLinkFollowUp, waitsForMeetLink } from './DemoMeetLink';
 import { languageName } from './locales';
 import { DemoReadyPanel } from './DemoReadyPanel';
 import { SchedulingRequestsPanel } from './SchedulingRequestsPanel';
@@ -73,6 +75,8 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
   const pick = (a: string, st: string) => { clear(); setAssignment(a); setStatus(st); };
   const canAssign = (d: TelecallerDemoRow) => d.assignmentStatus === 'PENDING_ASSIGNMENT' && d.demoStatus !== 'DEMO_CANCELLED' && d.demoStatus !== 'DEMO_COMPLETED';
   useEffect(load, [load]);
+  // the Meet link arrives a few seconds after a booking, on the meeting (which the live reload does not watch)
+  useMeetLinkFollowUp(!!data?.items.some(d => waitsForMeetLink(d.demo, liveDemo(d))), load, data);
   // the Business Associate's changes reach this Telecaller as notifications (their own row of the notifications table), their own lead edits as customers rows
   useLiveReload(load, ['notifications', 'customers'], [TELECALLER_CHANGED]);
 
@@ -137,9 +141,9 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
         ) : (
           <>
           <div className="hidden md:block overflow-x-auto">
-            <table className="w-full text-left text-[13px] min-w-[1400px]" data-testid="my-demos-table">
+            <table className="w-full text-left text-[13px] min-w-[1520px]" data-testid="my-demos-table">
               <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
-                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
+                {['Lead ID', 'Customer', 'Business', 'Contact', 'Department', 'Call status', 'Demo Ready date', 'Call remarks', 'Business Associate', 'Demo date', 'Demo time', 'Meeting link', 'Assignment status', 'Demo status', 'Action'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {data.items.map(d => (
@@ -156,6 +160,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                     <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{whoText(d) || '-'}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{dayText(d.demo?.startsAt)}</td>
                     <td className="px-3 py-3 whitespace-nowrap">{d.demo ? `${clockText(d.demo.startsAt)} – ${clockText(d.demo.endsAt)}` : '-'}</td>
+                    <td className="px-3 py-3"><DemoMeetLink demo={d.demo} live={liveDemo(d)} viewer="telecaller" compact /></td>
                     <td className="px-3 py-3"><AssignmentBadge value={d.assignmentStatus} /></td>
                     <td className="px-3 py-3"><DemoWorkflowBadge status={d.demoStatus} /></td>
                     <td className="px-3 py-3 whitespace-nowrap">
@@ -165,7 +170,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                       </div>
                     </td>
                   </tr>
-                  {open === d.id && <tr className="bg-slate-50/60"><td colSpan={14} className="p-0"><div className="sticky left-0 w-[min(calc(100vw-6rem),1100px)] px-4 py-3"><Details d={d} /></div></td></tr>}
+                  {open === d.id && <tr className="bg-slate-50/60"><td colSpan={15} className="p-0"><div className="sticky left-0 w-[min(calc(100vw-6rem),1100px)] px-4 py-3"><Details d={d} /></div></td></tr>}
                   </React.Fragment>
                 ))}
               </tbody>
@@ -181,7 +186,7 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
                 </div>
                 {(d.assignmentStatus || d.crocodial?.status) && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500"><AssignmentBadge value={d.assignmentStatus} />{d.crocodial?.status && <span>Call: {d.crocodial.status}</span>}</div>}
                 {canAssign(d) && <button type="button" className={tcBtn.primary} onClick={() => setAssigning(d)} aria-label={`Assign a Business Associate for ${d.businessName || d.clientName}`}>Assign Business Associate</button>}
-                <div className="flex items-center gap-2"><QualificationBadge value={d.leadTemperature} />{d.demo?.meetingLink && (d.demo.status === 'SCHEDULED' || d.demo.status === 'RESCHEDULED') && <a href={d.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-600 hover:underline">Join Google Meet</a>}</div>
+                <div className="flex items-center gap-2"><QualificationBadge value={d.leadTemperature} />{liveDemo(d) && <span className="text-xs"><DemoMeetLink demo={d.demo} live viewer="telecaller" /></span>}</div>
               </li>
             ))}
           </ul>
@@ -194,6 +199,9 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
   );
 };
 
+/** A demo still to happen: the one whose joining link matters. */
+const liveDemo = (d: TelecallerDemoRow) => d.demo?.status === 'SCHEDULED' || d.demo?.status === 'RESCHEDULED';
+
 const Details: React.FC<{ d: TelecallerDemoRow }> = ({ d }) => (
   <dl className="grid grid-cols-1 sm:grid-cols-3 gap-x-6 gap-y-2 text-[13px]" data-testid="my-demo-details">
     <div><dt className="text-[11px] text-slate-500">Lead ID</dt><dd className="font-mono text-xs break-all">{d.leadId}</dd></div>
@@ -203,7 +211,8 @@ const Details: React.FC<{ d: TelecallerDemoRow }> = ({ d }) => (
     <div className="sm:col-span-3"><dt className="text-[11px] text-slate-500">Hand-over note</dt><dd className="whitespace-pre-wrap">{d.handoverNote || '-'}</dd></div>
     {d.demo && <div><dt className="text-[11px] text-slate-500">Product · language</dt><dd>{d.demo.service || '-'}{d.demo.language ? ` · ${languageName(d.demo.language)}` : ''}</dd></div>}
     {d.demo && <div><dt className="text-[11px] text-slate-500">Mode</dt><dd>{d.demo.mode === 'IN_PERSON' ? 'In person' : 'Online'}{d.demo.location ? ` · ${d.demo.location}` : ''}</dd></div>}
-    {d.demo?.meetingLink && (d.demo.status === 'SCHEDULED' || d.demo.status === 'RESCHEDULED') && <div><dt className="text-[11px] text-slate-500">Meeting</dt><dd><a href={d.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">Join Google Meet</a></dd></div>}
+    {liveDemo(d) && <div><dt className="text-[11px] text-slate-500">Meeting</dt><dd><DemoMeetLink demo={d.demo} live viewer="telecaller" /></dd></div>}
+    {d.demo && <div className="sm:col-span-2"><dt className="text-[11px] text-slate-500">Messages to the client</dt><dd><DemoMessages demoId={d.demo.id} viewer="telecaller" /></dd></div>}
     <div><dt className="text-[11px] text-slate-500">Last updated</dt><dd>{stampText(d.lastUpdated)}</dd></div>
   </dl>
 );
