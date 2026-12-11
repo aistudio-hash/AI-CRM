@@ -10,6 +10,7 @@ import { Card } from '../tasks/head/headParts';
 import { ErrorBanner, Pager, Spinner } from '../team-member/pipeline/shared';
 import { EmptyState, StatCard, TELECALLER_CHANGED, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { BookDemoDialog } from './BookDemo';
+import { DemoMessages } from './DemoWhatsApp';
 import { DemoMeetLink, useMeetLinkFollowUp, waitsForMeetLink } from './DemoMeetLink';
 import { languageName } from './locales';
 import { DemoReadyPanel } from './DemoReadyPanel';
@@ -211,6 +212,7 @@ const Details: React.FC<{ d: TelecallerDemoRow }> = ({ d }) => (
     {d.demo && <div><dt className="text-[11px] text-slate-500">Product · language</dt><dd>{d.demo.service || '-'}{d.demo.language ? ` · ${languageName(d.demo.language)}` : ''}</dd></div>}
     {d.demo && <div><dt className="text-[11px] text-slate-500">Mode</dt><dd>{d.demo.mode === 'IN_PERSON' ? 'In person' : 'Online'}{d.demo.location ? ` · ${d.demo.location}` : ''}</dd></div>}
     {liveDemo(d) && <div><dt className="text-[11px] text-slate-500">Meeting</dt><dd><DemoMeetLink demo={d.demo} live viewer="telecaller" /></dd></div>}
+    {d.demo && <div className="sm:col-span-2"><dt className="text-[11px] text-slate-500">Messages to the client</dt><dd><DemoMessages demoId={d.demo.id} viewer="telecaller" /></dd></div>}
     <div><dt className="text-[11px] text-slate-500">Last updated</dt><dd>{stampText(d.lastUpdated)}</dd></div>
   </dl>
 );

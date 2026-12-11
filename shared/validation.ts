@@ -5943,3 +5943,17 @@ export const employeeDailyReportsQuerySchema = z
   .strict()
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
+// ---------------------------------------------------------------------------
+const demoWhatsAppTemplateSchema = z
+  .object({
+    templateName: z.string().trim().max(255).regex(/^[a-z0-9_]*$/, 'The template name uses lower case letters, digits and underscores only, exactly as registered with the provider.').nullable().optional(),
+    templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'The template language looks like en or en_US.').optional(),
+    templateApproved: z.boolean()
+  })
+  .strict();
+export const demoWhatsAppSettingsSchema = z
+  .object({ enabled: z.boolean(), booked: demoWhatsAppTemplateSchema, rescheduled: demoWhatsAppTemplateSchema, cancelled: demoWhatsAppTemplateSchema })
+  .strict();
