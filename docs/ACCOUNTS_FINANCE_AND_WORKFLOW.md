@@ -135,3 +135,17 @@ The owner approved the proposal in `docs/superpowers/specs/2026-12-06-remaining-
 Phone tabs: Home · Payments · Finance · Reports · **Me**. Me opens Notifications.
 
 Tests: `supabase/tests/accounts_nav.test.ts` (exactly the old pages, with and without the desk) and `ui_role_menus.test.mjs`.
+
+## Expense e-mails switched off (migration `20270428000100_stop_expense_mails.sql`)
+
+The owner's decision (2026-12-10): **adding an expense no longer sends the Department Head any message.** This applies to every way an expense is
+added or changed: Accounts Desk, an expense split between departments, the older single-department form, edits, and imports (which never sent
+anything). There never was a WhatsApp for expenses.
+
+- The trigger that queued them (`expense_allocations_mail`) is dropped, so nothing is queued any more.
+- Expense e-mails still waiting when the migration ran were cancelled (status **Cancelled**, "Expense e-mails to Department Heads were switched off."),
+  so they are never sent later. An e-mail being sent at that very moment was left to finish.
+- **Unchanged:** the payment e-mails to the head (payment recorded, payment verified), the sender, and the Accounts e-mail log, which still lists the
+  old expense e-mails as they were. Section 5's "expense allocated" e-mail is no longer produced.
+- Tests: `supabase/tests/finance_notifications_test.sql` (no expense queues anything; waiting ones cancelled) and the finance-mail block of
+  `supabase/tests/api_integration.test.ts` (the sender is now tested with a payment e-mail).
