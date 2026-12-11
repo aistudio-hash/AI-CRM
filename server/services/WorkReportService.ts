@@ -4,6 +4,8 @@ import type {
 } from '../../shared/contracts.js';
 import { dailyReportHierarchyQuerySchema, operationsPeopleQuerySchema, reportDailySummaryQuerySchema, reportWeekQuerySchema, reportWeeklyReviewSchema, reportWeeklySaveSchema, reportListQuerySchema, reportMemberApprovalsQuerySchema, reportPackageSchema, reportRangeQuerySchema, reportReviewSchema, reportSaveSchema, uuidSchema } from '../../shared/validation.js';
 import { REPORT_STATUSES } from '../../shared/reportFields.js';
+import type { EmployeeDailyReports } from '../../shared/contracts.js';
+import { employeeDailyReportsQuerySchema } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import type { WorkReportRepository } from '../repositories/WorkReportRepository.js';
@@ -38,6 +40,10 @@ export class WorkReportService {
   // (20270401000100) daily reports visible through the whole hierarchy at once, no approval needed
   hierarchy(query: unknown): Promise<DailyReportHierarchy> { return this.repo.hierarchy(parse(dailyReportHierarchyQuerySchema, query ?? {})); }
   view(id: string): Promise<DailyReportView> { return this.repo.view(parse(uuidSchema, id)); }
+  // (20270428000100) Task Reports > View Report: one employee's daily reports in full (the database checks the caller's authority over the employee)
+  employeeDailyReports(id: string, query: unknown): Promise<EmployeeDailyReports> {
+    return this.repo.employeeDailyReports(parse(uuidSchema, id), parse(employeeDailyReportsQuerySchema, query ?? {}));
+  }
   teamBox(query: unknown): Promise<TeamReportBox> { const q = parse(reportRangeQuerySchema, query); return this.repo.teamBox(q.from, q.to); }
   department(query: unknown): Promise<DepartmentReportBox> { const q = parse(reportRangeQuerySchema, query); return this.repo.department(q.from, q.to); }
   submitPackage(body: unknown): Promise<ReportPackage> { return this.repo.submitPackage(parse(reportPackageSchema, body)); }

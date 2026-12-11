@@ -3,8 +3,9 @@ import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 /** A panel that slides in from the right. Escape or a click outside closes it; focus moves into it while open. */
-export const SideDrawer: React.FC<{ title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode }> = ({
-  title, subtitle, onClose, children, actions
+export const SideDrawer: React.FC<{ title: string; subtitle?: string; onClose: () => void; children: React.ReactNode; actions?: React.ReactNode;
+  /** A wider panel on larger screens (long text to read); still the full width of a phone. */ wide?: boolean }> = ({
+  title, subtitle, onClose, children, actions, wide
 }) => {
   const panel = useRef<HTMLDivElement>(null);
   const opener = useRef<Element | null>(null);
@@ -34,7 +35,7 @@ export const SideDrawer: React.FC<{ title: string; subtitle?: string; onClose: (
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className="absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl border-l border-slate-200 flex flex-col outline-none animate-in slide-in-from-right"
+        className={`absolute right-0 top-0 h-full w-full ${wide ? 'max-w-md sm:max-w-xl lg:max-w-2xl' : 'max-w-md'} bg-white shadow-2xl border-l border-slate-200 flex flex-col outline-none animate-in slide-in-from-right`}
       >
         <div className="flex items-start justify-between gap-3 px-5 py-4 border-b border-slate-100">
           <div className="min-w-0">

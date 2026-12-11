@@ -1981,6 +1981,12 @@ export const telecallerLeadSchema = z
     phone: leadCreateSchema.shape.phone,
     email: leadCreateSchema.shape.email,
     address: leadCreateSchema.shape.address,
+    /** where the business is and what it does: the Business Associate's research reads both (20270425000100) */
+    city: leadCreateSchema.shape.city,
+    businessCategory: z.preprocess(
+      v => (v === '' ? null : v),
+      z.enum(AI_WEBSITE_BUSINESS_TYPES, { errorMap: () => ({ message: 'Choose the type of business.' }) }).nullable().optional()
+    ),
     leadSource: leadCreateSchema.shape.leadSource,
     notes: leadCreateSchema.shape.notes,
     services: serviceCodes.min(1, 'Select the service the customer is interested in.'),
@@ -2029,6 +2035,36 @@ export const baContactUpdateSchema = z
 export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the note.') }).strict();
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
 export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
+
+// ---- Telecaller hand-over details (20270425000100): the website, Instagram link and requirements the Business Associate's research needs ----
+/** A website typed without https:// gets it; an empty field is "not given". */
+const handoverWebsite = z.preprocess(
+  v => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return null;
+    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  },
+  z.string().max(2000, 'The website address is too long.').regex(/^https?:\/\/[^\s/]+\.[^\s]+$/i, 'Enter the website, for example https://example.com.').nullable().optional()
+);
+/** An Instagram link, instagram.com/name or @name; all become https://instagram.com/name. */
+const handoverInstagram = z.preprocess(
+  v => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return null;
+    const handle = /^@?([A-Za-z0-9._]{1,30})$/.exec(t);
+    if (handle) return `https://instagram.com/${handle[1]}`;
+    if (/^(www\.)?instagram\.com\//i.test(t)) return `https://${t}`;
+    return t;
+  },
+  z.string().max(500, 'The Instagram link is too long.').regex(/^https?:\/\/(www\.)?instagram\.com\/[^\s]+$/i, 'Enter the Instagram link (instagram.com/…) or the @name.').nullable().optional()
+);
+export const telecallerHandoverDetailsSchema = z
+  .object({ website: handoverWebsite, instagram: handoverInstagram, requirements: optionalText(5000) })
+  .strict()
+  .refine(v => !!(v.website || v.instagram || v.requirements), { message: 'Add the website, the Instagram link or the client\'s requirements.' });
+export type TelecallerHandoverDetailsInput = z.infer<typeof telecallerHandoverDetailsSchema>;
 
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
@@ -5889,3 +5925,18 @@ export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean(
 export const crocodialConnectionRemoveSchema = z
   .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
+// ---------------------------------------------------------------------------
+/** The reports of one employee, newest first; from / to are office-time dates (both left out: all time). The database checks the caller's authority. */
+export const employeeDailyReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+    offset: z.coerce.number().int().min(0).max(100000).default(0)
+  })
+  .strict()
+  .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
+export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
