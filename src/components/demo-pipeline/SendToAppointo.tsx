@@ -25,11 +25,13 @@ export function useSeAppointo(leadIds: string[]) {
   const [byLead, setByLead] = useState<Record<string, SeAppointoLead>>({});
   const key = [...leadIds].sort().join(',');
   const seq = useRef(0);
+  // someone who is not a Sales Executive is answered enabled = false once; their role does not change while the page is open, so stop asking
+  const notSe = useRef(false);
   const load = useCallback(() => {
-    if (!key) { setByLead({}); return; }
+    if (!key || notSe.current) { setByLead({}); return; }
     const n = ++seq.current;
     demoPipelineApi.appointoStatus(key.split(',').slice(0, 100)).then(
-      r => { if (n !== seq.current) return; setEnabled(r.enabled); setByLead(Object.fromEntries(r.items.map(i => [i.leadId, i]))); },
+      r => { if (n !== seq.current) return; notSe.current = !r.enabled; setEnabled(r.enabled); setByLead(Object.fromEntries(r.items.map(i => [i.leadId, i]))); },
       () => { if (n === seq.current) setEnabled(false); } // the trigger is an extra: a failure hides it, the lead screens keep working
     );
   }, [key]);

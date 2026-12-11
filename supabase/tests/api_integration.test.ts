@@ -18768,6 +18768,63 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
+// ---- Appointo for a Sales Executive (20270429000100): Send to Appointo on their own lead (to a Business Associate of their department), the
+// status for My Leads, their Appointo list, the Business Associate's source filter; another role, a bad id, an unknown field, a bad filter and a
+// visitor are refused. Uses the choose-BA block's Sales team and Business Associates.
+{
+  console.log('--- Appointo: Sales Executive send to Appointo');
+  const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+    ['api.se.appointo@example.com', JSON.stringify({ full_name: 'API SE Appointo' }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+  await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = null where id = $1`, [u.id]);
+  tokens.set('apiSe', tokenFor(u.id));
+  const se = u.id as string;
+  const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, created_by, lifecycle_stage, lead_status, lead_source)
+                                values ('API SE Royal', 'API SE Royal Salon', '+919811100094', $1, $2, $3, $3, 'LEAD', 'NEW', 'Referral') returning id`, [wab.id, sales.id, se])).rows[0].id as string;
+  r = await api('apiSe', 'GET', `/demo-pipeline/appointo/status?ids=${lead}`);
+  check(r.status === 200 && r.json.data.enabled === true && r.json.data.items[0]?.canSend === true && r.json.data.items[0]?.appointoStatus === null, 'SE Appointo API: a new lead can be sent', r);
+  r = await api('cbTc', 'GET', `/demo-pipeline/appointo/status?ids=${lead}`);
+  check(r.status === 200 && r.json.data.enabled === false, 'SE Appointo API: anyone else sees no button', r);
+  r = await api('apiSe', 'GET', '/demo-pipeline/appointo/status?ids=not-a-uuid');
+  check(r.status === 422, 'SE Appointo API: a malformed id is refused', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/send-to-appointo`, {});
+  check(r.status === 403, 'SE Appointo API: a Telecaller cannot send a Sales Executive\'s lead', r);
+  r = await api('apiSe', 'POST', `/demo-pipeline/leads/${lead}/send-to-appointo`, { baId: se });
+  check(r.status === 422, 'SE Appointo API: the Business Associate cannot be chosen from the browser', r);
+  r = await api('apiSe', 'POST', '/demo-pipeline/leads/abc/send-to-appointo', {});
+  check(r.status === 422, 'SE Appointo API: a malformed lead id is refused', r);
+  r = await api(null, 'POST', `/demo-pipeline/leads/${lead}/send-to-appointo`, {});
+  check(r.status === 401, 'SE Appointo API: nor a visitor', r);
+  r = await api('apiSe', 'POST', `/demo-pipeline/leads/${lead}/send-to-appointo`, { note: 'Wants online booking' });
+  check(r.status === 200 && r.json.data.alreadySent === false && r.json.data.demoStatus === 'DEMO_REQUIRED' && r.json.data.appointoStatus === 'DEMO_READY' && r.json.data.businessAssociate,
+    'SE Appointo API: the lead is sent, Demo Ready with a Business Associate', r);
+  const ba = r.json.data.businessAssociate.id as string;
+  r = await api('apiSe', 'POST', `/demo-pipeline/leads/${lead}/send-to-appointo`, {});
+  check(r.status === 200 && r.json.data.alreadySent === true, 'SE Appointo API: pressing again changes nothing', r);
+  const rows = (await db.query(`select (select count(*)::int from public.ba_contacts where lead_id = $1) n, c.owner_id, c.lead_source, c.department_id, b.department_id ba_dept
+                                from public.customers c, public.profiles b where c.id = $1 and b.id = $2`, [lead, ba])).rows[0];
+  check(rows.n === 1 && rows.owner_id === se && rows.lead_source === 'Referral' && rows.ba_dept === rows.department_id,
+    'SE Appointo API: one contact, the owner and the source kept, the Business Associate of the same department', rows);
+  r = await api('apiSe', 'GET', '/demo-pipeline/appointo/mine?status=DEMO_READY');
+  const mine = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
+  check(r.status === 200 && mine && mine.canSchedule === true && mine.request.source === 'SALES_EXECUTIVE' && mine.request.requestedBy?.id === se && r.json.data.counts.demoReady >= 1,
+    'SE Appointo API: it is in the Sales Executive\'s Appointo as Demo Ready', r);
+  r = await api('apiSe', 'GET', '/demo-pipeline/appointo/mine?status=DEMO_CANCELLED');
+  check(r.status === 422, 'SE Appointo API: only the three statuses are filters', r);
+  r = await api('cbTc', 'GET', '/demo-pipeline/appointo/mine');
+  check(r.status === 403, 'SE Appointo API: a Telecaller has no Sales Executive list', r);
+  tokens.set('apiSeBa', tokenFor(ba));
+  r = await api('apiSeBa', 'GET', '/ba/assigned-leads?source=SALES_EXECUTIVE&appointo=DEMO_READY');
+  const seen = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
+  check(r.status === 200 && seen && seen.request?.sourceLabel === 'Sales Executive' && seen.request?.leadGeneration?.recorded === 'Referral' && r.json.data.sourceCounts?.SALES_EXECUTIVE >= 1,
+    'SE Appointo API: the Business Associate sees it with the Sales Executive source and the lead\'s own source', r);
+  r = await api('apiSeBa', 'GET', '/ba/assigned-leads?source=TELECALLER');
+  check(r.status === 200 && !(r.json.data.items ?? []).some((i: any) => i.leadId === lead), 'SE Appointo API: the Telecaller filter leaves it out', r);
+  r = await api('apiSeBa', 'GET', '/ba/assigned-leads?source=CUSTOMER');
+  check(r.status === 422, 'SE Appointo API: an unknown source is refused', r);
+  r = await api('apiSeBa', 'GET', '/demo-pipeline/board?source=SALES_EXECUTIVE&filter=ALL');
+  check(r.status === 200, 'SE Appointo API: the demo board takes the source filter', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
