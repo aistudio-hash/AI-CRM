@@ -5,11 +5,13 @@
 import { registerUnifiedDepartments } from '../auth/departmentRoles';
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
 import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
+import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
+import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
@@ -923,6 +925,8 @@ export const businessAssociateApi = {
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
+  handoverDetails: (leadId: string, body: { website?: string | null; instagram?: string | null; requirements?: string | null }) =>
+    api.post<TelecallerHandoverDetailsResult>(`/telecaller/leads/${leadId}/handover-details`, body),
   contacts: (q: { search?: string; stage?: string; filter?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
   contact: (id: string) => api.get<BaContactDetail>(`/ba/contacts/${id}`),
   updateContact: (id: string, body: { requirements?: string | null; profile?: Record<string, string>; nextFollowUp?: string | null; stage?: string }) => api.patch<BaContactDetail>(`/ba/contacts/${id}`, body),
@@ -1380,6 +1384,15 @@ export const leadWhatsAppApi = {
     api.post<LeadWhatsAppSettings>('/sales/lead-whatsapp/settings', body),
   history: (customerId: string) => api.get<LeadWhatsAppMessage[]>(`/leads/${customerId}/whatsapp`),
   resend: (customerId: string) => api.post<LeadWhatsAppMessage>(`/leads/${customerId}/whatsapp/retry`, {})
+};
+
+/** Demo WhatsApp (20270430000200): the settings (Super Admin, Sales Department Head), a demo's messages to the client, Send again. */
+export const demoWhatsAppApi = {
+  settings: () => api.get<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings'),
+  saveSettings: (body: { enabled: boolean; booked: DemoWhatsAppTemplate; rescheduled: DemoWhatsAppTemplate; cancelled: DemoWhatsAppTemplate }) =>
+    api.post<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings', body),
+  forDemo: (demoId: string) => api.get<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp`),
+  retry: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp/retry`, {})
 };
 
 /** Email Management (20270201000100): the Super Admin's settings; the history for everyone (scoped by the database). */

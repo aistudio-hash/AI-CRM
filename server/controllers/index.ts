@@ -256,6 +256,13 @@ export const leadWhatsAppController = {
   history: (async ctx => ok(await svc(ctx).leadWhatsApp.history(ctx.params.id))) as Handler,
   resend: (async ctx => ok(await svc(ctx).leadWhatsApp.resend(ctx.params.id))) as Handler
 };
+// Demo WhatsApp (20270430000200): settings, a demo's message status, Send again
+export const demoWhatsAppController = {
+  settings: (async ctx => ok(await svc(ctx).demoWhatsApp.settings())) as Handler,
+  saveSettings: (async ctx => ok(await svc(ctx).demoWhatsApp.saveSettings(ctx.req.body))) as Handler,
+  forDemo: (async ctx => ok(await svc(ctx).demoWhatsApp.forDemo(ctx.params.id))) as Handler,
+  retry: (async ctx => ok(await svc(ctx).demoWhatsApp.retry(ctx.params.id))) as Handler
+};
 
 export const meetingsController = {
   list: (async ctx => ok(await svc(ctx).meetings.list(ctx.req.query))) as Handler,
@@ -1140,6 +1147,7 @@ export const businessAssociateController = {
   setBaLink: (async ctx => ok(await svc(ctx).ba.setBaLink(ctx.params.id, ctx.req.body))) as Handler,
   assignees: (async ctx => ok(await svc(ctx).ba.assignees())) as Handler,
   convertLead: (async ctx => ok(await svc(ctx).ba.convertLead(ctx.params.id, ctx.req.body), 201)) as Handler,
+  handoverDetails: (async ctx => ok(await svc(ctx).ba.handoverDetails(ctx.params.id, ctx.req.body))) as Handler,
   reassign: (async ctx => ok(await svc(ctx).ba.reassign(ctx.params.id, ctx.req.body))) as Handler,
   heldBySalesExecutives: (async ctx => ok(await svc(ctx).ba.heldBySalesExecutives())) as Handler,
   contacts: (async ctx => ok(await svc(ctx).ba.contacts(ctx.req.query))) as Handler,
@@ -1292,6 +1300,8 @@ export const workReportsController = {
   // (20270401000100) the hierarchy view and one report in full
   hierarchy: (async ctx => ok(await svc(ctx).workReports.hierarchy(ctx.req.query))) as Handler,
   view: (async ctx => ok(await svc(ctx).workReports.view(ctx.params.id))) as Handler,
+  // (20270428000100) Task Reports > View Report
+  employeeDailyReports: (async ctx => ok(await svc(ctx).workReports.employeeDailyReports(ctx.params.id, ctx.req.query))) as Handler,
   department: (async ctx => ok(await svc(ctx).workReports.department(ctx.req.query))) as Handler,
   submitPackage: (async ctx => ok(await svc(ctx).workReports.submitPackage(ctx.req.body))) as Handler,
   operations: (async ctx => ok(await svc(ctx).workReports.operations(ctx.req.query))) as Handler,

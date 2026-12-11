@@ -3,6 +3,7 @@ import type {
   DailyReportHierarchy, DailyReportView, DailyDepartmentSummary, WeeklyBoard, WeeklyDepartmentReport, WeeklyPendingItem, WeeklyRoutingItem, OperationsPeopleDaily,
   DepartmentReportBox, MemberApprovalList, ReportTaskOption, ReportsDepartmentDetail, OperationsReportBoard, ReportContext, ReportInbox, ReportPackage, TeamReportBox, WorkReportDetail, WorkReportSummary
 } from '../../shared/contracts.js';
+import type { EmployeeDailyReports } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /**
@@ -51,6 +52,10 @@ export class WorkReportRepository {
   }
   /** (20270401000100) One daily report in full, for its author and every higher authority of its hierarchy. */
   view(id: string) { return this.rpc<DailyReportView>('daily_report_view', { p_id: id }); }
+  /** (20270428000100) One employee's submitted daily reports with their written content; the database checks the caller's authority over the employee. */
+  employeeDailyReports(employeeId: string, q: { from?: string; to?: string; limit: number; offset: number }) {
+    return this.rpc<EmployeeDailyReports>('employee_daily_reports', { p_employee: employeeId, p_from: q.from ?? null, p_to: q.to ?? null, p_limit: q.limit, p_offset: q.offset });
+  }
   teamBox(from: string, to: string) { return this.rpc<TeamReportBox>('work_reports_team_box', { p_from: from, p_to: to }); }
   department(from: string, to: string) { return this.rpc<DepartmentReportBox>('work_reports_department', { p_from: from, p_to: to }); }
   submitPackage(p: { from: string; to: string; periodType: string; note?: string | null }) {

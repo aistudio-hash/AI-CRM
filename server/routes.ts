@@ -37,6 +37,7 @@ import {
   noticesController as notices,
   meetingsController as meetings,
   leadWhatsAppController as leadWhatsApp,
+  demoWhatsAppController as demoWhatsApp,
   crocodialController as crocodial,
   leadTagsController as leadTags,
   searchController as search,
@@ -578,6 +579,8 @@ export const routes: RouteDef[] = [
   // (20270401000100) every submitted daily report of the caller's hierarchy, at once, no approval needed; fixed paths before /work-reports/:id
   { method: 'GET', path: '/work-reports/hierarchy', handler: workReports.hierarchy },
   { method: 'GET', path: '/work-reports/hierarchy/reports/:id', handler: workReports.view },
+  // (20270428000100) Task Reports > View Report: one employee's daily reports in full; fixed paths before /work-reports/:id
+  { method: 'GET', path: '/work-reports/employee/:id/daily-reports', handler: workReports.employeeDailyReports },
   { method: 'GET', path: '/work-reports/department', handler: workReports.department },
   { method: 'POST', path: '/work-reports/package', handler: workReports.submitPackage, options: S },
   // daily summary, weekly department report (Department Head -> Operations Head -> HR); fixed paths before /work-reports/:id
@@ -695,6 +698,11 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },
   { method: 'GET', path: '/leads/:id/whatsapp', handler: leadWhatsApp.history },
   { method: 'POST', path: '/leads/:id/whatsapp/retry', handler: leadWhatsApp.resend, options: S },
+  // Demo WhatsApp (20270430000200): the client gets the demo's time, BA and Meet link
+  { method: 'GET', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.settings },
+  { method: 'POST', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.saveSettings, options: S },
+  { method: 'GET', path: '/ba/demos/:id/whatsapp', handler: demoWhatsApp.forDemo },
+  { method: 'POST', path: '/ba/demos/:id/whatsapp/retry', handler: demoWhatsApp.retry, options: S },
   { method: 'GET', path: '/meetings', handler: meetings.list },
   { method: 'POST', path: '/meetings', handler: meetings.create, options: S },
   { method: 'GET', path: '/meetings/approvals', handler: meetings.approvals },
@@ -1173,6 +1181,8 @@ export const routes: RouteDef[] = [
 
   { method: 'GET', path: '/telecaller/ba-assignees', handler: ba.assignees },
   { method: 'POST', path: '/telecaller/leads/:id/convert', handler: ba.convertLead, options: S },
+  // the website, Instagram link and requirements for the Business Associate's research (20270425000100)
+  { method: 'POST', path: '/telecaller/leads/:id/handover-details', handler: ba.handoverDetails },
 
   { method: 'GET', path: '/ba/home', handler: ba.home },
   // Telecaller <-> Business Associate synchronisation (20270327000100)

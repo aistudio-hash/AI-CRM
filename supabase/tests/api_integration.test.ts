@@ -18782,7 +18782,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
-// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270429000200) ---
+// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270430000300) ---
 // ('dhsup' is Wabastore's Support-side head, made in the hand-over queue block; a department has one Support head, so no side is switched here)
 {
   const head = (await db.query(`select id, full_name, department_id from public.profiles where email = 'dh.support@amuwa.com'`)).rows[0];
@@ -18813,6 +18813,117 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await api('dhsup', 'DELETE', '/customers/sheet-sync');
 }
 
+// ---- Telecaller hand-over details (20270425000100): city and type of business on the lead; website, Instagram and requirements for the BA
+{
+  const svc = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
+  let r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Details Lead', company: 'Handover Sweets', phone: '9811299042', leadSource: 'Cold Call', services: [svc],
+    leadTemperature: 'HOT', callStatus: 'INTERESTED', city: 'Pune', businessCategory: 'Restaurant / Food' });
+  check(r.status === 201 && r.json.data.city === 'Pune' && r.json.data.businessCategory === 'Restaurant / Food', 'hand-over details API: the lead keeps its city and type of business', r);
+  const hdLead = r.json.data.id as string;
+  r = await api('tca', 'POST', '/telecaller/leads', { name: 'Handover Bad Type', company: 'X', phone: '9811299043', leadSource: 'Cold Call', services: [svc], leadTemperature: 'HOT', callStatus: 'PENDING', businessCategory: 'Sweets' });
+  check(r.status === 422, 'hand-over details API: a type of business outside the list is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example' });
+  const linked = r.status === 200;   // a Telecaller linked to a BA hands the lead over on save; otherwise Convert first
+  if (!linked) {
+    check(r.status === 422 && /Hand this lead over/.test(r.json.error.message), 'hand-over details API: a lead not yet with a Business Associate is refused', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/convert`, {});
+    check(r.status === 201, 'hand-over details API: the lead is converted', r);
+    r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'handover.example', instagram: '@handover.sweets', requirements: 'Online orders' });
+  }
+  check(r.status === 200 && r.json.data.saved.includes('website'), 'hand-over details API: the Telecaller sends the website', r);
+  const contact = (await db.query(`select profile, requirements from ba_contacts where lead_id = $1`, [hdLead])).rows[0];
+  check(contact.profile.website === 'https://handover.example', 'hand-over details API: the website (https:// added) is in the BA client\'s profile', contact);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://handover.example' });
+  check(r.status === 200 && r.json.data.saved.length === 0, 'hand-over details API: sending it again saves nothing twice', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, {});
+  check(r.status === 422, 'hand-over details API: an empty request is refused', r);
+  r = await api('tca', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { instagram: 'https://facebook.com/x' });
+  check(r.status === 422, 'hand-over details API: a link that is not Instagram is refused', r);
+  r = await api('tcb', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 404, 'hand-over details API: another Telecaller cannot add details to this lead', r);
+  r = await api('ba1', 'POST', `/telecaller/leads/${hdLead}/handover-details`, { website: 'https://other.example' });
+  check(r.status === 403, 'hand-over details API: nor can a Business Associate use the Telecaller route', r);
+}
+
+// --- Task Reports > View Report (20270428000100): one employee's daily reports, in full, for the people who manage them --------------------------------
+{
+  const depts = (await db.query(`insert into public.departments (slug, name) values ('evr-a', 'EVR Alpha'), ('evr-b', 'EVR Beta') returning id, slug`)).rows as { id: string; slug: string }[];
+  const dId = (slug: string) => depts.find(d => d.slug === slug)!.id;
+  const teamA = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-a')])).rows[0].id as string;
+  const teamB = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-b')])).rows[0].id as string;
+  const mk = async (name: string, body: Record<string, unknown>) => {
+    const res = await api('sa', 'POST', '/users', { email: `evr.${name}@amuwa.com`, fullName: `EVR ${name}`, password: 'Sup3rSecret!', ...body });
+    check(res.status === 201, `view report: ${name} account created`, res);
+    tokens.set(`evr_${name}`, tokenFor(res.json.data.id));
+    return res.json.data.id as string;
+  };
+  const dhA = await mk('dha', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-a') });
+  await mk('dhb', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-b') });
+  const tlA = await mk('tla', { role: 'TEAM_HEAD', teamId: teamA });
+  const m1 = await mk('m1', { role: 'TEAM_MEMBER', teamId: teamA });
+  const mB = await mk('mb', { role: 'TEAM_MEMBER', teamId: teamB });
+  const today = (await db.query(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).rows[0].d as string;
+  const text1 = 'Designed the festival banner for the campaign and shared the proof with the client';
+  const text2 = 'Prepared the monthly report for the Beta team and sent it to the manager today';
+  const submit = async (who: string, content: Record<string, unknown>) => {
+    let x = await api(who, 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today, content });
+    check(x.status === 201, `view report: ${who} saves a report`, x);
+    const id = x.json.data.id as string;
+    x = await api(who, 'POST', `/work-reports/${id}/submit`, {});
+    // a Team Member with no Team Lead (team B has none) is submitted to the Department Head
+    check(x.status === 200 && ['SUBMITTED', 'PENDING_DEPARTMENT_HEAD'].includes(x.json.data.status), `view report: ${who} submits it`, x);
+    return id;
+  };
+  const id1 = await submit('evr_m1', { workCompleted: text1, pendingWork: 'Waiting for the client logo', remarks: 'Call at 4 pm' });
+  await submit('evr_mb', { workCompleted: text2 });
+  const url = (emp: string, q = '') => `/work-reports/employee/${emp}/daily-reports${q}`;
+
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.employee.name === 'EVR m1' && r.json.data.employee.department === 'EVR Alpha' && r.json.data.reports.length === 1
+    && r.json.data.reports[0].workCompleted === text1 && r.json.data.reports[0].workPending === 'Waiting for the client logo' && r.json.data.reports[0].additionalNote === 'Call at 4 pm'
+    && r.json.data.reports[0].id === id1 && r.json.data.reports[0].assignedTaskCount === 0 && r.json.data.hasMore === false,
+    'view report: the Team Lead reads the written content of their Team Member\'s report (no task linked)', r);
+  r = await api('evr_dha', 'GET', url(m1, `?from=${today}&to=${today}`));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].submittedAt, 'view report: the Department Head reads it too, by date range, with the submission time', r);
+  r = await api('evr_dhb', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === text2, 'view report: a Department Head reads a Team Member who has no Team Lead (reports to them directly)', r);
+  r = await api('evr_dha', 'GET', url(tlA));
+  check(r.status === 200 && r.json.data.employee.level === 'TEAM_LEAD' && r.json.data.reports.length === 0, 'view report: the Department Head may open their Team Lead (no report yet: an empty list)', r);
+  r = await api('sa', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports[0].workCompleted === text2, 'view report: the Superadmin reads any department', r);
+  // an edit and resubmission shows the latest text
+  r = await api('evr_m1', 'POST', `/work-reports/previous/${id1}/resubmit`, { workCompleted: `${text1} and two Instagram stories`, pendingWork: 'Logo received', remarks: 'Moved the call' });
+  check(r.status === 200, 'view report: the Team Member edits and resubmits', r);
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === `${text1} and two Instagram stories` && r.json.data.reports[0].workPending === 'Logo received'
+    && r.json.data.reports[0].editCount === 1, 'view report: the Team Lead sees the edited text, in the same single report', r);
+  // refusals
+  r = await api('evr_tla', 'GET', url(mB));
+  check(r.status === 403, 'view report: a Team Lead cannot read a Team Member of another department (403)', r);
+  r = await api('evr_dhb', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Department Head cannot read another department\'s Team Member (403)', r);
+  r = await api('evr_dhb', 'GET', url(tlA));
+  check(r.status === 403, 'view report: nor its Team Lead (403)', r);
+  r = await api('evr_tla', 'GET', url(dhA));
+  check(r.status === 403, 'view report: a Team Lead cannot read the Department Head\'s reports (403)', r);
+  r = await api('evr_m1', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Team Member has no View Report (403)', r);
+  r = await api('evr_tla', 'GET', url('00000000-0000-4000-8000-000000000999'));
+  check(r.status === 403 && /only for the people who report to you/.test(r.json.error?.message ?? ''), 'view report: an unknown id is refused the same way (403), so ids cannot be probed', r);
+  r = await api('evr_tla', 'GET', url('not-an-id'));
+  check(r.status === 422, 'view report: an id that is not an id is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, `?from=${today}&to=2020-01-01`));
+  check(r.status === 422, 'view report: a backwards range is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?limit=500'));
+  check(r.status === 422, 'view report: a page size over 100 is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?role=SUPER_ADMIN'));
+  check(r.status === 422, 'view report: the browser cannot send a role (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?from=2020-01-01&to=2020-01-02'));
+  check(r.status === 200 && r.json.data.reports.length === 0, 'view report: a period with no report is an empty list, not an error', r);
+  r = await api(null, 'GET', url(m1));
+  check(r.status === 401, 'view report: not for visitors (401)', r);
+}
+
 {
   console.log('--- Crocodial: removing a connection');
   const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
@@ -18835,6 +18946,46 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
     && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
     'croc remove API: it is gone and the removal is audited');
+}
+
+// 20270430000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
+{
+  const modeBefore = process.env.AUTOMATION_MODE_DEMO_WHATSAPP;
+  process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'dry_run';
+  const baOneId = (await db.query(`select id from profiles where email = 'ba.one@amuwa.com'`)).rows[0].id as string;
+  let w = await api('sa', 'GET', '/sales/demo-whatsapp/settings');
+  check(w.status === 200 && w.json.data.booked.templateName === 'demo_confirmation_ba' && w.json.data.rescheduled.templateName && w.json.data.cancelled.templateName
+    && w.json.data.enabled === false && w.json.data.delivery?.mode === 'dry_run', 'demo WhatsApp: the Super Admin reads the three templates; it starts off, in test mode', w);
+  const tpl = { templateName: 'demo_confirmation_ba', templateLanguage: 'en', templateApproved: false };
+  w = await api('ba1', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 403, 'demo WhatsApp: a Business Associate cannot change the settings', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: { ...tpl, templateName: 'Bad Name' }, rescheduled: tpl, cancelled: tpl });
+  check(w.status === 422, 'demo WhatsApp: a template name is checked', w);
+  w = await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: true, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  check(w.status === 200 && w.json.data.enabled, 'demo WhatsApp: the Super Admin switches it on', w);
+  // a demo of ba1's client with its Meet link (what the Google sync writes)
+  const contact = (await db.query(`select c.id, c.lead_id from ba_contacts c where c.assigned_to = $1 order by c.created_at limit 1`, [baOneId])).rows[0];
+  await db.query(`update customers set phone = '+919820066001', whatsapp = null where id = $1`, [contact.lead_id]);
+  const demo = (await db.query(`insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
+    values ($1, 'WA demo', now() + interval '6 days', now() + interval '6 days 45 minutes', 'ONLINE', 'Google Meet', $2, 'SCHEDULED', $2) returning id`, [contact.id, baOneId])).rows[0].id as string;
+  await db.query(`update meetings set meet_link = 'https://meet.google.com/api-wapp-one' where source_type = 'ba_demo' and source_id = $1`, [demo]);
+  w = await api('ba1', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 200 && w.json.data.whatsapp?.status === 'PENDING' && w.json.data.whatsapp.recipient === '+91XXXXXX6001' && w.json.data.email?.status,
+    'demo WhatsApp: the BA sees the queued message (number masked) and the e-mail status', w);
+  w = await api('ba2', 'GET', `/ba/demos/${demo}/whatsapp`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot see it', w);
+  w = await api('ba1', 'GET', '/ba/demos/not-an-id/whatsapp');
+  check(w.status === 422, 'demo WhatsApp: a malformed demo id is refused', w);
+  await db.query(`update demo_whatsapp_dispatches set status = 'FAILED', detail = 'Provider unavailable' where demo_id = $1`, [demo]);
+  w = await api('ba2', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 403, 'demo WhatsApp: another BA cannot send it again', w);
+  w = await api('ba1', 'POST', `/ba/demos/${demo}/whatsapp/retry`);
+  check(w.status === 200 && ['PENDING', 'DRY_RUN'].includes(w.json.data.whatsapp?.status), 'demo WhatsApp: the presenting BA sends it again (a test run here)', w);
+  check((await db.query(`select count(*)::int as n from demo_whatsapp_dispatches where demo_id = $1 and status in ('ACCEPTED', 'DELIVERED', 'READ')`, [demo])).rows[0].n === 0,
+    'demo WhatsApp: nothing was really sent');
+  await db.query(`delete from ba_demos where id = $1`, [demo]);
+  await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
+  if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
