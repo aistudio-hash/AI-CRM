@@ -6926,7 +6926,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(JSON.stringify(after) === JSON.stringify(before), 'business associate API: a quotation creates no invoice and no payment', { before, after });
 
   // ---- demos
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   const demo = { title: 'Product demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.example.com/abc', internalNotes: 'Show the QR menu' };
   r = await api('ba1', 'POST', '/ba/demos', { contactId, ...demo, endsAt: at(2, 9) });
   check(r.status === 422, 'business associate API: an end before the start is refused', r);
@@ -7002,65 +7003,17 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 404, 'business associate API: another Business Associate cannot download it', r);
   r = await api('dh', 'GET', `/ba/scope/${scopeId}/file`);
   check(r.status === 200, 'business associate API: the Department Head can', r);
-  // ---- client research on the web (20270225000100): Tavily first, Claude's web search when the Tavily credits are used up
-  {
-    const webCalls: { path: string; body: any; auth: string }[] = [];
-    let tavilyStatus = 200;
-    const web = http.createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on('data', c => chunks.push(c));
-      req.on('end', () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString() || '{}');
-        webCalls.push({ path: req.url || '', body, auth: String(req.headers.authorization || '') });
-        const send = (st: number, x: unknown) => res.writeHead(st, { 'content-type': 'application/json' }).end(JSON.stringify(x));
-        if (req.url === '/search') return tavilyStatus !== 200 ? send(tavilyStatus, { detail: { error: 'limit' } })
-          : send(200, { results: [{ url: 'https://hot.example.com/', title: 'Hot Co', content: 'Hot Co runs restaurants in Pune.' }], usage: { credits: 1 } });
-        if (req.url === '/extract') return send(200, { results: [{ url: 'https://hot.example.com/', raw_content: 'Restaurants with home delivery.' }], usage: { credits: 1 } });
-        const fields = { industry: { value: 'Restaurants', basis: 'VERIFIED', sources: [1] }, marketingChannels: { value: 'Home delivery apps', basis: 'ASSUMPTION', sources: [] } };
-        const sources = body.tools ? [{ url: 'https://hot.example.com/', title: 'Hot Co' }] : undefined;
-        send(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify({ summary: 'Restaurants in Pune.', fields, missingInformation: [], sources }) }],
-          usage: { input_tokens: 1000, output_tokens: 200, server_tool_use: body.tools ? { web_search_requests: 2 } : undefined } });
-      });
-    });
-    await new Promise<void>(rs => web.listen(0, '127.0.0.1', rs));
-    const base = `http://127.0.0.1:${(web.address() as any).port}`;
-    Object.assign(process.env, { ANTHROPIC_API_KEY: 'test-key', ANTHROPIC_API_BASE_URL: base, TAVILY_API_KEY: 'tvly-test-key', TAVILY_API_BASE_URL: base });
-    try {
-      r = await api('ba1', 'GET', `/ba/contacts/${contactId}/research`);
-      check(r.status === 200 && r.json.data === null, 'client research API: nothing is stored before the first research', r);
-      r = await api('ba2', 'POST', `/ba/contacts/${contactId}/research`, {});
-      check(r.status === 404 && webCalls.length === 0, 'client research API: another Business Associate cannot research this client (no web call is made)', r);
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, { force: 'yes' });
-      check(r.status === 422, 'client research API: the body is checked', r);
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, {});
-      check(r.status === 200 && r.json.data.provider === 'TAVILY' && !r.json.data.cached && r.json.data.suggestions.fields.industry.value === 'Restaurants'
-        && r.json.data.suggestions.fields.marketingChannels.basis === 'ASSUMPTION' && r.json.data.usage.tavilyCredits === 2, 'client research API: Tavily researches the client for about 2 credits; the suggestions keep Verified / Assumption', r);
-      const sentToWeb = JSON.stringify(webCalls.map(c => c.body));
-      check(webCalls.some(c => c.path === '/search' && c.auth === 'Bearer tvly-test-key') && !/@|9811234|\+91/.test(sentToWeb), 'client research API: the Tavily key is used on the server, and no phone number or e-mail leaves the CRM', sentToWeb.slice(0, 400));
-      const n = webCalls.length;
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, {});
-      check(r.status === 200 && r.json.data.cached && webCalls.length === n, 'client research API: a second click within 30 days returns the stored result with no new web call', r);
-      r = await api('dh', 'GET', `/ba/contacts/${contactId}/research`);
-      check(r.status === 200 && r.json.data?.provider === 'TAVILY', 'client research API: the Department Head can read the last research', r);
-      tavilyStatus = 432;
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, { force: true });
-      check(r.status === 200 && r.json.data.provider === 'CLAUDE' && r.json.data.usage.fallbackReason === 'TAVILY_CREDITS_USED_UP' && r.json.data.usage.claudeWebSearches === 2,
-        'client research API: when the Tavily credits are used up, Claude\'s web search takes over', r);
-      const tavilyCallsBefore = webCalls.filter(c => c.path === '/search').length;
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, { force: true });
-      check(r.status === 200 && r.json.data.provider === 'CLAUDE' && webCalls.filter(c => c.path === '/search').length === tavilyCallsBefore, 'client research API: for the rest of the month Tavily is skipped (no wasted calls)', r);
-      await db.query(`update public.ba_research_state set tavily_paused_until = null`);
-      process.env.BA_RESEARCH_FALLBACK = 'none';
-      r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, { force: true });
-      check(r.status === 503 && /used up/.test(r.json.error.message), 'client research API: with the fallback switched off, the user is told the credits are used up', r);
-      check((await db.query(`select tavily_paused_until > now() as p from public.ba_research_state`)).rows[0].p === true, 'client research API: and Tavily is paused even then');
-    } finally {
-      web.close();
-      await db.query(`update public.ba_research_state set tavily_paused_until = null`);
-      await db.query(`delete from public.ba_client_research where contact_id = $1`, [contactId]);
-      for (const k of ['TAVILY_API_KEY', 'TAVILY_API_BASE_URL', 'BA_RESEARCH_FALLBACK']) delete process.env[k];
-    }
-  }
+  // ---- client research on the web: the old Tavily + Claude endpoint is gone (research runs in the research worker, with no Claude call).
+  // The last stored result can still be read; nothing can start a paid web research from the API any more.
+  r = await api('ba1', 'GET', `/ba/contacts/${contactId}/research`);
+  check(r.status === 200 && r.json.data === null, 'client research API: the last stored result is still readable', r);
+  r = await api('ba1', 'POST', `/ba/contacts/${contactId}/research`, {});
+  check(r.status === 404 || r.status === 405, 'client research API: there is no endpoint that runs a paid (Claude) web research', r);
+  // ---- Google Maps details of the research: off without a server key, refused for another user's client
+  r = await api('ba1', 'GET', `/ba/contacts/${contactId}/research-google`);
+  check(r.status === 200 && r.json.data.configured === false && Object.keys(r.json.data.places).length === 0, 'research Google details: no GOOGLE_PLACES_API_KEY, so nothing is asked of Google', r);
+  r = await api('ba2', 'GET', `/ba/contacts/${contactId}/research-google`);
+  check(r.status === 404, 'research Google details: another Business Associate cannot read them', r);
   fake.server.close();
   aiServer.close();
   for (const k of ['STORAGE_PROVIDER', 'R2_ENDPOINT', 'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY', 'R2_BUCKET', 'ANTHROPIC_API_KEY', 'ANTHROPIC_API_BASE_URL']) delete process.env[k];
@@ -7747,8 +7700,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const tcId = await who('tca');
   const baId = await who('ba1');
   const day = (offset: number) => new Date(Date.now() + 5.5 * 3600e3 + offset * 86400e3).toISOString().slice(0, 10);
+  let fvPhone = 0; // each lead its own number: an open lead's number cannot be added again in the department (20270419000100)
   const mkLead = async (token: string, name: string) => {
-    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: '9811234599', leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
+    const res = await api(token, 'POST', '/telecaller/leads', { name, company: `${name} Co`, phone: `97000100${String(fvPhone++).padStart(2, '0')}`, leadSource: 'Field visit', services: [(await db.query(`select code from crm_services order by code limit 1`)).rows[0].code], leadTemperature: 'WARM', callStatus: 'PENDING' });
     return res;
   };
 
@@ -9658,10 +9612,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   r = await api('rrec1', 'GET', '/recruiter/context');
   check(r.status === 200 && r.json.data.isRecruiter === true && r.json.data.isLeadership === false, 'recruiter: the workspace opens for a Recruiter', r);
-  // 20261231000300: an HR Assistant uses the Recruitment Portal with a Recruiter's limits (not as a Recruiter, not as leadership)
+  // since 20270427000100 an HR Assistant has the HR Head's powers (no HR Head at the company): not a Recruiter, but HR leadership
   r = await api('rasst', 'GET', '/recruiter/context');
-  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === false,
-    'recruiter: an HR Assistant opens the recruiter workspace as an HR Assistant', r);
+  check(r.status === 200 && r.json.data.isAssistant === true && r.json.data.isRecruiter === false && r.json.data.isLeadership === true,
+    'recruiter: an HR Assistant opens the recruiter workspace with the HR Head\'s view', r);
   r = await api('rrec1', 'GET', '/hr/recruitment/careers/postings');
   check(r.status === 403, 'recruiter: a Recruiter cannot use the HR Assistant recruitment screens', r);
   r = await api(null, 'GET', '/recruiter/context');
@@ -9677,9 +9631,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const rrJobA = await mkJob('RR API Job A', rrec1Id, 1);
   const rrJobB = await mkJob('RR API Job B', (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id, 1);
   r = await api('rasst', 'POST', '/hr/recruitment/careers/postings', { id: rrJobA, version: 2, position_id: rrPos.id, title: 'RR API Job A', description: 'An engineering opportunity for the recruiter integration test.', location: 'Mumbai', employment_type: 'FULL_TIME', published: true, closes_at: null, responsible_id: (await db.query(`select id from public.profiles where email = 'rr.rec2@amuwa.com'`)).rows[0].id });
-  check(r.status === 403, 'recruiter: an HR Assistant cannot allocate a vacancy', r);
+  check(r.status === 409, 'recruiter: an HR Assistant may allocate a vacancy (20270427000100: the HR Head\'s powers): past the permission check, only the stale version is refused', r);
   r = await api('rasst', 'GET', '/recruiter/vacancies');
-  check(r.status === 200 && !r.json.data.some((v: any) => v.id === rrJobA || v.id === rrJobB), 'recruiter: an HR Assistant does not see vacancies allocated to Recruiters', r);
+  check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: an HR Assistant sees every vacancy, the Recruiters\' included (the HR Head\'s view)', r);
   r = await api('rrec1', 'GET', '/recruiter/vacancies');
   check(r.status === 200 && r.json.data.some((v: any) => v.id === rrJobA) && !r.json.data.some((v: any) => v.id === rrJobB), 'recruiter: a Recruiter sees their own vacancy and not another Recruiter\'s', r);
 
@@ -10398,7 +10352,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('hr', 'GET', '/hr/letter-templates/EXPERIENCE/versions/1');
   check(r.status === 200 && same(r.json.data.content, DEFAULT_EXPERIENCE_CONTENT), 'hr letters: Experience Letter version 1 is the official wording', r);
   r = await api('hrmember', 'GET', '/hr/letter-templates/EXPERIENCE');
-  check(r.status === 200 && r.json.data.canEdit === false, 'hr letters: an HR team member reads the template but may not edit', r);
+  check(r.status === 200 && r.json.data.canEdit === true, 'hr letters: an HR team member reads the template and may edit it (20270427000100: the HR Head\'s powers)', r);
   r = await api('hr', 'GET', '/hr/letter-templates/NDA');
   check(r.status === 422, 'hr letters: the NDA has no editable template', r);
 
@@ -10433,8 +10387,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.current.version === pre.template.version, 'hr letters: editing one letter\'s wording does not change the master template', r);
 
   // a new master version: the issued letter does not change
-  r = await api('hrmember', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Regards,' }, baseVersion: pre.template.version });
-  check(r.status === 403, 'hr letters: an HR team member cannot save the master template (403)', r);
+  // an HR team member may save the master template since 20270427000100 (canEdit above); the HR Admin Head saves the new version below
   r = await api('hr', 'POST', '/hr/letter-templates/OFFER', { content: { ...pre.template.content, signOff: 'Warm regards, Amuwa Corporation,' }, baseVersion: pre.template.version, note: 'API test' });
   const v2 = r.json.data;
   check(r.status === 201 && v2.version === pre.template.version + 1 && v2.content.signOff === 'Warm regards, Amuwa Corporation,' && v2.note === 'API test', 'hr letters: the HR Admin Head saves a new version', r);
@@ -12897,7 +12850,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   r = await api('rrec1', 'GET', '/hr/offer-templates');
   check(r.status === 403, 'offer templates: nor an HR Recruiter', r);
   r = await api('hrmember', 'GET', '/hr/offer-templates');
-  check(r.status === 200 && r.json.data.canManage === false && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may not manage them)', r);
+  check(r.status === 200 && r.json.data.canManage === true && r.json.data.templates.length === 5, 'offer templates: an HR team member reads the five templates (and may manage them: the HR Head\'s powers since 20270427000100)', r);
   r = await api('hr', 'GET', '/hr/offer-templates');
   const list = r.json.data.templates as any[];
   check(r.status === 200 && r.json.data.canManage === true
@@ -12972,8 +12925,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'offer letters: the download is the stored PDF', r);
 
   const changed = { ...tech.current.content, blocks: tech.current.content.blocks.map((b: any, i: number) => (i === 4 ? { ...b, text: 'In this role, you will lead the new support desk.' } : b)) };
-  r = await api('hrmember', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1 });
-  check(r.status === 403, 'offer templates: an HR team member cannot replace a template', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: { ...changed, blocks: [...changed.blocks, { type: 'paragraph', text: 'Bonus: {bonus}' }] }, letterhead: tech.current.letterhead, baseVersion: 1 });
   check(r.status === 422 && /\{bonus\}/.test(r.json.error.message), 'offer templates: a placeholder that is not a field is refused', r);
   r = await api('hr', 'POST', `/hr/offer-templates/${tech.id}`, { designation: 'Technical Support', content: changed, letterhead: tech.current.letterhead, baseVersion: 1, note: 'New support desk wording' });
@@ -12992,8 +12944,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
   // uploads: a sample (Word / PDF) and a letterhead (PDF); a new designation with its own letterhead
   const docx = Buffer.concat([Buffer.from('PK\u0003\u0004'), Buffer.from('....word/document.xml....')]);
-  r = await api('hrmember', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
-  check(r.status === 403, 'offer templates: an HR team member cannot upload', r);
+  // an HR team member may do this too since 20270427000100 (canManage above); not done here, to keep the template versions below as they are
   r = await api('hr', 'POST', '/hr/offer-templates/files', { kind: 'SAMPLE', fileName: 'Sample.docx', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dataBase64: docx.toString('base64') });
   const sample = r.json.data;
   check(r.status === 201 && sample.kind === 'SAMPLE' && sample.fileName === 'Sample.docx', 'offer templates: the HR Admin Head uploads a Word sample', r);
@@ -14722,6 +14673,48 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
                                           (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'CONFIRMATION_EMPLOYEE') as mails
                                      from public.hr_probation_cycles c where id = $1`, [cyc])).rows[0];
     check(['CONFIRMING', 'APPROVED'].includes(saved.status) && saved.at && saved.n === 1 && saved.mails === 1, 'reviews API: saved once, with the time, one decision and one confirmation e-mail', saved);
+    // HR's Extend button (20270423000300): a second employee, overdue by 20 days
+    await db.query(`delete from public.hr_probation_cycles where employee_key = $1::text`, [promoId]);
+    const ext = (await db.query(
+      `insert into public.hr_probation_cycles (employee_key, profile_id, employee_name, employee_email, employee_code, department_id, department_name, joining_date, probation_end, original_end)
+       select $1::text, p.id, p.full_name, p.email, 'EMP-EXT', p.department_id, d.name, (private.hr_today() - 200), (private.hr_today() - 20), (private.hr_today() - 20)
+         from public.profiles p join public.departments d on d.id = p.department_id where p.id = $1::uuid returning id, probation_end::text as pend`, [promoId])).rows[0];
+    try {
+      const body = { days: 30, reason: 'Targets missed; agreed an improvement plan', expectedEnd: ext.pend };
+      r = await api('a', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 404 || r.status === 403, 'extend API: the employee cannot extend a probation (not their own, not anyone\'s)', r);
+      r = await api('dh', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 403 || r.status === 404, 'extend API: the Department Head cannot extend (refused, or not even visible)', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { reason: 'No duration given here' });
+      check(r.status === 422, 'extend API: a duration or a date is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, newDate: '2099-01-01', reason: 'Both given here' });
+      check(r.status === 422, 'extend API: not both a duration and a date', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 30, reason: 'abc' });
+      check(r.status === 422, 'extend API: a reason is required', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 400, reason: 'Far too long an extension' });
+      check(r.status === 422, 'extend API: more than 365 days is refused before the database', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { ...body, expectedEnd: due.d });
+      check(r.status === 409, 'extend API: a stale screen (the end date moved) is refused', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.extensionCount === 1 && r.json.data.round === 2 && r.json.data.status === 'PENDING' && r.json.data.daysLeft === 10 && r.json.data.overall !== 'OVERDUE'
+            && r.json.data.extensions.length === 1 && r.json.data.extensions[0].by?.name, 'extend API: HR extends 30 days; the end date, round, history and approver are saved and the Overdue state is gone', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, body);
+      check(r.status === 200 && r.json.data.duplicate === true && r.json.data.extensionCount === 1, 'extend API: the same request again changes nothing', r);
+      const saved2 = (await db.query(`select (select count(*)::int from public.hr_review_extensions x where x.cycle_id = c.id) as hist,
+                                             (select count(*)::int from public.hr_email_events e where e.cycle_id = c.id and e.kind = 'PROBATION_EXTENDED_EMPLOYEE') as mails,
+                                             (select count(*)::int from public.audit_logs a where a.action = 'EMPLOYEE_PROBATION_EXTENDED' and a.entity_id = c.id) as audits,
+                                             (c.probation_end - c.original_end) as moved
+                                        from public.hr_probation_cycles c where c.id = $1`, [ext.id])).rows[0];
+      check(saved2.hist === 1 && saved2.mails === 1 && saved2.audits === 1 && saved2.moved === 30, 'extend API: one history row, one e-mail queued, one audit entry; the original end date is kept', saved2);
+      r = await api('hr', 'GET', '/hr/reviews?window=OVERDUE');
+      check(r.status === 200 && !r.json.data.rows.some((x: any) => x.id === ext.id), 'extend API: the extended employee left the Overdue list', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/confirm`, { note: 'Confirmed after the extension' });
+      check(r.status === 200 && r.json.data.status === 'CONFIRMING', 'extend API: Confirm still works after an extension', r);
+      r = await api('hr', 'POST', `/hr/reviews/${ext.id}/extend`, { days: 15, reason: 'Too late to extend now' });
+      check(r.status === 409, 'extend API: a confirmed employee cannot be extended', r);
+    } finally {
+      await db.query(`delete from public.hr_probation_cycles where id = $1`, [ext.id]);
+    }
     // holidays
     r = await api('a', 'POST', '/hr/holidays', { day: '2027-01-26', name: 'Republic Day' });
     check(r.status === 403, 'reviews API: only HR manages the holiday calendar', r);
@@ -15184,6 +15177,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 201 && r.json.data.id === won[0].json.data.id && r.json.data.repeated, 'demo pipeline API: a double tap books once', r);
   r = await api(winner, 'GET', '/demo-pipeline/mine?page=1&pageSize=10');
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === won[0].json.data.id, 'demo pipeline API: the telecaller\'s bookings', r);
+  // Appointo V1 (20270423000100): nobody speaks Tamil, so the booker must confirm that they interpret; then they are the interpreter
+  const loser = won[0] === b1 ? 'dpTc2' : 'dpTc1';
+  const loserLead = won[0] === b1 ? l2 : l1;
+  r = await api(loser, 'GET', `/demo-pipeline/leads/${loserLead}/slots?serviceCode=${svc}&language=ta&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'demo pipeline API: free times for a language nobody speaks', r);
+  const taSlot = r.json.data.slots[r.json.data.slots.length - 1];
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0003' });
+  check(r.status === 422 && /interpret/.test(r.json.error.message), 'demo pipeline API (Appointo): without the interpreter confirmation the booking is refused', r);
+  r = await api(loser, 'POST', `/demo-pipeline/leads/${loserLead}/book`, { serviceCode: svc, language: 'ta', clientTimezone: 'Asia/Kolkata', startsAt: taSlot.start, idempotencyKey: 'api-dp-key-0004', interpreterConfirmed: true });
+  check(r.status === 201 && r.json.data.interpreter !== null, 'demo pipeline API (Appointo): with it the booker is the interpreter', r);
   const m = (await db.query(`select count(*)::int n from public.meetings where source_type = 'ba_demo' and source_id = $1 and host_id = $2`, [won[0].json.data.id, baHi])).rows[0].n;
   check(m === 1, 'demo pipeline API: the demo is on the BA\'s calendar');
   r = await api('dpTc1', 'PATCH', `/demo-pipeline/leads/${l1}/locale`, { language: 'hi', country: 'GB', timezone: 'Europe/London' });
@@ -15526,7 +15529,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const baId = await mkPerson('sync.ba@amuwa.com', 'Sync Biz', 'BUSINESS_ASSOCIATE');
   const baOtherId = await mkPerson('sync.ba2@amuwa.com', 'Sync Biz Two', 'BUSINESS_ASSOCIATE');
   tokens.set('stc', tokenFor(tcId)); tokens.set('stc2', tokenFor(tcOtherId)); tokens.set('sba', tokenFor(baId)); tokens.set('sba2', tokenFor(baOtherId));
-  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: '9811234599', leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
+  let syncPhone = 0; // each lead its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const lead = (name: string, extra: Record<string, unknown> = {}) => ({ name, company: `${name} Co`, phone: `97000200${String(syncPhone++).padStart(2, '0')}`, leadSource: 'Cold Call', services: [serviceCode], leadTemperature: 'HOT', callStatus: 'INTERESTED', address: '5 MG Road, Pune', notes: 'Wants a website', ...extra });
 
   // ---- the link
   r = await api('stc', 'PATCH', `/telecaller/ba-links/${tcId}`, { baId });
@@ -15575,7 +15579,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].demoStatus === 'DEMO_REQUIRED', 'sync API: Demo Management shows it with Demo Required', r);
   r = await api('sba', 'GET', '/ba/metrics');
   check(r.status === 200 && r.json.data.totalAssignedLeads === 1 && r.json.data.hotLeads === 1 && r.json.data.pendingDemos === 1 && r.json.data.upcomingDemos === 0, 'sync API: BA cards count it as a pending demo', r);
-  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); return d.toISOString(); };
+  // never a Sunday: the BA's own demo form checks the working hours (Mon-Sat 10:00-18:00 India by default; Appointo V1)
+  const at = (days: number, h = 10) => { const d = new Date(Date.now() + days * 86400e3); d.setUTCHours(h, 0, 0, 0); if (days > 0 && d.getUTCDay() === 0) d.setUTCDate(d.getUTCDate() + 1); return d.toISOString(); };
   r = await api('sba', 'POST', '/ba/demos', { contactId: syncContact, title: 'Sync demo', startsAt: at(2), endsAt: at(2, 11), mode: 'ONLINE', location: 'Google Meet', meetingLink: 'https://meet.google.com/abc-defg-hij' });
   check(r.status === 201, 'sync API: the Business Associate schedules the demo', r);
   const syncDemo = r.json.data.id as string;
@@ -15586,10 +15591,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
   r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
   check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
-  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  // the new time is 4 days out, never 3: when today is a Friday (UTC), 2 days out is a Sunday that moves to Monday, which IS 3 days out, so the
+  // "reschedule" was to the same time and the demo stayed SCHEDULED. 4 days out can never equal the first time (day 2 or, from a Sunday, day 3).
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(4), endsAt: at(4, 11) });
   check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
   r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
-  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(3)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(4)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
   check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
@@ -15635,8 +15642,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // ---------------------------------------------------------------------------
-// Accounts desk (20270323000100): only the accountant in accounts_desk_members; manual income, finance e-mail address, Sales / Support
-// expenses, GST, customers. Everyone else gets 403 from the database.
+// Accounts desk (20270323000100): every active Accounts staff member (20270423000100) and the accountants in accounts_desk_members; manual
+// income, finance e-mail address, Sales / Support expenses, GST, customers. The Accounts head, other departments and the Super Admin get 403.
 // ---------------------------------------------------------------------------
 {
   console.log('--- accounts desk');
@@ -15647,12 +15654,11 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
   const expenseReqs: string[] = [];
   try {
+    // since 20270423000100 every active Accounts staff member has the desk, without being on the list
     let r = await api('accm', 'GET', '/accounts/desk/me');
-    check(r.status === 200 && r.json.data.desk === false, 'desk API: an accountant without the desk is told so', r);
+    check(r.status === 200 && r.json.data.desk === true, 'desk API: an Accounts staff member has the desk without being on the list', r);
     r = await api('accm', 'GET', '/accounts/desk/gst');
-    check(r.status === 403, 'desk API: and the database refuses the desk data', r);
-    r = await api('accm', 'GET', '/accounts/desk/finance-email');
-    check(r.status === 403, 'desk API: the finance e-mail address too', r);
+    check(r.status === 200, 'desk API: and the database lets her read the desk data', r);
     await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
     r = await api('accm', 'GET', '/accounts/desk/me');
     check(r.status === 200 && r.json.data.desk === true, 'desk API: the authorised accountant has the desk', r);
@@ -15662,7 +15668,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
         check(r.status === 403, `desk API: ${who} is refused ${path}`, r);
       }
     }
-    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 10, source: 'Cash', requestId: rid() });
+    const mi = { clientName: 'API desk client', paymentMethod: 'UPI' };
+    r = await api('accdh', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 10, ...mi, requestId: rid() });
     check(r.status === 403, 'desk API: the Accounts head cannot add manual income', r);
 
     r = await api('accm', 'GET', '/accounts/desk/finance-email');
@@ -15670,23 +15677,36 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 
     const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     const shared = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
-    check(before.income === shared.income + before.manualIncome, 'desk API: the desk total is the shared income plus manual income', { before, shared });
+    check(before.income === shared.income && shared.manualIncome === before.manualIncome, 'desk API: the desk and the shared summary are one set of figures, manual income included (20270421000100)', { before, shared });
     const req = rid();
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
-    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore', 'desk API: manual income for a department', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, source: 'Bank transfer', reference: 'API-DESK-1', requestId: req });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 422, 'desk API: Wabastore (Sales and Support) needs the side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
+    check(r.status === 201 && r.json.data.replayed === false && r.json.data.department === 'Wabastore' && r.json.data.division === 'SALES' && r.json.data.clientName === 'API desk client'
+      && r.json.data.paymentMethod === 'BANK_TRANSFER', 'desk API: manual income for a department with its side, client and method', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 1200.5, ...mi, paymentMethod: 'BANK_TRANSFER', reference: 'API-DESK-1', requestId: req });
     check(r.status === 201 && r.json.data.replayed === true, 'desk API: a retry returns the same entry', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 201 && r.json.data.isOther === true, 'desk API: manual income under Other', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', date: today, amount: 300, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: Other needs its name', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: -1, source: 'UPI', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: 'OTHER', otherName: 'Consulting', division: 'SALES', date: today, amount: 300, ...mi, requestId: rid() });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 50, paymentMethod: 'UPI', requestId: rid() });
+    check(r.status === 422, 'desk API: the client name is required', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: -1, ...mi, requestId: rid() });
     check(r.status === 422, 'desk API: a negative amount is refused', r);
-    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, date: today, amount: 5, source: 'UPI', reference: 'api-desk-1', requestId: rid() });
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { department: wabId, division: 'SALES', date: today, amount: 5, ...mi, reference: 'api-desk-1', requestId: rid() });
     check(r.status === 409, 'desk API: the same reference twice is a conflict', r);
     const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
     check(Math.round((after.income - before.income) * 100) === 150050, 'desk API: total income grows by the manual income', { before, after });
-    check((await api('accm', 'GET', '/accounts/finance/summary')).json.data.income === shared.income, 'desk API: the shared summary other users read is unchanged');
+    const sharedAfter = (await api('accm', 'GET', '/accounts/finance/summary')).json.data;
+    check(Math.round((sharedAfter.income - shared.income) * 100) === 150050 && sharedAfter.income === after.income && Math.round((sharedAfter.otherIncome - (shared.otherIncome ?? 0)) * 100) === 30000,
+      'desk API: the shared summary every Accounts screen reads grows by the same amount, once (Other included)', { shared, sharedAfter });
+    r = await api('accm', 'GET', '/accounts/finance/departments');
+    const fd = r.json.data;
+    check(r.status === 200 && fd[fd.length - 1].isOther === true && fd[fd.length - 1].departmentId === null && fd.find((x: any) => x.departmentId === wabId).manualSales >= 1200.5,
+      'desk API: the shared department boxes end with Other and count the Sales manual income', fd);
     r = await api('accm', 'GET', '/accounts/desk/department-income');
     const rows = r.json.data.rows;
     check(r.status === 200 && rows[rows.length - 1].isOther === true && rows[rows.length - 1].income === 300 && rows.find((x: any) => x.departmentId === wabId).manualIncome >= 1200.5,
@@ -15722,6 +15742,21 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200, 'desk API: the side of an expense can be changed', r);
     r = await api('accdh', 'PATCH', `/accounts/desk/expenses/${salesId}/side`, { division: 'SALES' });
     check(r.status === 403, 'desk API: but not by another accountant', r);
+    // Other expenses (20270421000100)
+    const e3 = rid(); expenseReqs.push(e3);
+    const otherExp = { date: today, description: 'Desk API other 75', category: 'Bank', amount: 75, status: 'PAID', allocations: [], requestId: e3 };
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: null, other: true });
+    check(r.status === 201, 'desk API: an expense booked to Other', r);
+    r = await api('accm', 'POST', '/accounts/desk/expenses', { expense: otherExp, division: 'SALES', other: true });
+    check(r.status === 422, 'desk API: Other has no side', r);
+    r = await api('accm', 'GET', '/accounts/desk/expenses?other=true&pageSize=100');
+    check(r.status === 200 && r.json.data.items.some((x: any) => x.description === 'Desk API other 75' && x.isOther) && r.json.data.items.every((x: any) => x.isOther), 'desk API: the Other filter lists only Other', r);
+    r = await api('accm', 'GET', '/accounts/desk/expense-categories');
+    check(r.status === 200 && r.json.data.other.total >= 75, 'desk API: Other has its own expense total', r.json.data.other);
+    r = await api('accm', 'GET', '/accounts/finance/expenses?search=Desk%20API%20other%2075');
+    check(r.status === 200 && r.json.data.items[0]?.isOther === true, 'desk API: the shared expense list labels it Other', r);
+    r = await api('accdh', 'POST', '/accounts/desk/expenses', { expense: { ...otherExp, requestId: rid() }, division: null, other: true });
+    check(r.status === 403, 'desk API: another accountant cannot book to Other', r);
 
     // GST
     r = await api('accm', 'GET', '/accounts/desk/gst?pageSize=100');
@@ -15737,6 +15772,25 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     }
     r = await api('accm', 'GET', '/accounts/desk/gst?status=MAYBE');
     check(r.status === 422, 'desk API: an unknown GST status is refused', r);
+    // the GST dashboard (20270421000100)
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?pageSize=100');
+    const g = r.json.data;
+    check(r.status === 200 && g.counts.ALL === g.counts.PAID + g.counts.PARTIAL + g.counts.UNPAID && g.total === g.counts.ALL
+      && Math.round((g.summary.paid + g.summary.unpaid) * 100) === Math.round(g.summary.invoiced * 100), 'desk API: the GST dashboard counts and cards add up', g.summary);
+    for (const st of ['PAID', 'PARTIAL', 'UNPAID']) {
+      r = await api('accm', 'GET', `/accounts/desk/gst-invoices?status=${st}&pageSize=100`);
+      check(r.status === 200 && r.json.data.items.every((x: any) => x.status === st) && r.json.data.total === g.counts[st], `desk API: the GST dashboard ${st} filter`, r);
+    }
+    r = await api('accm', 'GET', `/accounts/desk/gst-invoices?departmentId=${wabId}&pageSize=100`);
+    check(r.status === 200 && r.json.data.items.every((x: any) => x.departmentId === wabId), 'desk API: the GST dashboard department filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'desk API: a reversed date range is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-invoices?status=PENDING');
+    check(r.status === 422, 'desk API: the GST dashboard takes Paid, Partial or Unpaid', r);
+    for (const who of ['accdh', 'a', 'sa']) {
+      r = await api(who, 'GET', '/accounts/desk/gst-invoices');
+      check(r.status === 403, `desk API: ${who} is refused the GST dashboard`, r);
+    }
 
     // customers
     r = await api('accm', 'GET', '/accounts/desk/customers?pageSize=5');
@@ -15745,6 +15799,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
       const c = r.json.data.items[0];
       const h = await api('accm', 'GET', `/accounts/desk/customers/${c.customerId}/history`);
       check(h.status === 200 && h.json.data.customer.customerId === c.customerId, 'desk API: View History is fetched by the customer id', h);
+      const hs = h.json.data.summary;
+      check(hs && Array.isArray(h.json.data.transactions) && hs.invoiceCount === h.json.data.invoices.filter((i: any) => !i.cancelled).length
+        && Math.round(hs.invoiced * 100) === Math.round(h.json.data.invoices.filter((i: any) => !i.cancelled).reduce((a: number, i: any) => a + i.amount, 0) * 100),
+        'desk API: View History has its summary and transactions, the invoiced total from its invoices', hs);
     }
     r = await api('accm', 'GET', `/accounts/desk/customers/${crypto.randomUUID()}/history`);
     check(r.status === 404, 'desk API: an unknown customer is not found', r);
@@ -16339,7 +16397,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const photo = async (owner: string) => (await db.query(`insert into public.field_lead_photos (uploader_id, file_name, mime_type, size_bytes, status, storage_path)
     values ($1::uuid, 'card.jpg', 'image/jpeg', 90000, 'READY', 'leads/' || $1::text || '/' || gen_random_uuid()::text || '/card.jpg') returning id`, [owner])).rows[0].id as string;
   const mine = await photo(baId);
-  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: '9811234599',
+  let qlaPhone = 0; // each request its own number (20270419000100: an open lead's number cannot be added again in the department)
+  const body = (extra: Record<string, unknown> = {}) => ({ clientRequestId: crypto.randomUUID(), name: 'QLA Api Owner', company: 'QLA Api Sweets', phone: `97000300${String(qlaPhone++).padStart(2, '0')}`,
     photoId: mine, location: { status: 'UNAVAILABLE', reason: 'Location permission was denied.' }, ...extra });
   r = await api('ba1', 'POST', '/field-visits/quick-leads', body({ photoId: undefined }));
   check(r.status === 422, 'quick lead API: the photo is required', r);
@@ -16357,6 +16416,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const leadId = r.json.data.id as string;
   r = await api('ba1', 'POST', '/field-visits/quick-leads', first);
   check(r.status === 201 && r.json.data.id === leadId && r.json.data.existing === true, 'quick lead API: the same request again returns the same lead', r);
+  r = await api('ba1', 'POST', '/field-visits/quick-leads', { ...first, clientRequestId: crypto.randomUUID() });
+  check(r.status === 409 && /already a lead/.test(r.json.error.message), 'quick lead API: a new request with the number of an open lead is refused (duplicate)', r);
   const row = (await db.query(`select c.lead_source, c.created_by, r.status from public.customers c join public.field_visit_lead_routes r on r.lead_id = c.id where c.id = $1`, [leadId])).rows[0];
   check(row?.lead_source === 'Field visit' && row.created_by === baId && row.status === 'PENDING', 'quick lead API: a field lead by the caller, waiting for assignment', row);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=PENDING');
@@ -16364,6 +16425,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(item && item.hasPhoto === true && item.location === 'UNAVAILABLE' && item.status === 'PENDING', 'quick lead API: it is in Leads I added', r);
   r = await api('tca', 'GET', '/field-visits/my-added-leads');
   check(r.status === 200 && !(r.json.data.items as any[]).some(x => x.leadId === leadId), "quick lead API: not in somebody else's list", r);
+  r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=DEMO');
+  check(r.status === 200 && (r.json.data.items as any[]).every(x => x.demo), 'quick lead API (Appointo): My appointments lists only the leads with a demo', r);
   r = await api('ba1', 'GET', '/field-visits/my-added-leads?status=NOPE');
   check(r.status === 422, 'quick lead API: the status filter is checked', r);
   r = await api('ba1', 'GET', `/field-visits/quick-leads/${leadId}/photo-url`);
@@ -18012,6 +18075,45 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KB%'`);
 }
 
+// --- "Reports to" when adding a Team Member, and changing role / team / Team Lead (Managing Director / CEO) ---------
+{
+  r = await api('sa', 'POST', '/users', { email: 'rt.lead@amuwa.com', fullName: 'RT Lead', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 201, 'reports-to API: a Team Lead to report to', r);
+  const rtLead = r.json.data.id as string;
+  r = await api('sa', 'POST', '/users', { email: 'rt.one@amuwa.com', fullName: 'RT One', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 201 && r.json.data.managerId === rtLead, 'reports-to API: the Managing Director adds a Team Member under the chosen Team Lead', r);
+  const rtOne = r.json.data.id as string;
+  r = await api('dh', 'POST', '/users', { email: 'rt.bad@amuwa.com', fullName: 'RT Bad', password: 'Sup3rSecret!', role: 'TEAM_MEMBER', teamId: support.id, teamLeadId: rtLead });
+  check(r.status === 422 && /Team Lead of the chosen team/.test(r.json.error.message), 'reports-to API: the Team Lead must lead the chosen team', r);
+  check(Number((await db.query(`select count(*) from auth.users where email = 'rt.bad@amuwa.com'`)).rows[0].count) === 0, 'reports-to API: and no account was left behind');
+  r = await api('dh', 'POST', '/users', { email: 'rt.bad2@amuwa.com', fullName: 'RT Bad', password: 'Sup3rSecret!', role: 'TEAM_HEAD', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 422, 'reports-to API: only a Team Member reports to a Team Lead', r);
+
+  r = await api('dh', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 403, 'placement API: a plain Department Head cannot change roles here', r);
+  r = await api('a', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 403, 'placement API: nor a Team Member', r);
+  r = await api(null, 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: sales.id });
+  check(r.status === 401, 'placement API: nor a signed-out caller', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'DEPARTMENT_HEAD', teamId: sales.id });
+  check(r.status === 422, 'placement API: a Department Head has no team', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead });
+  check(r.status === 409, 'placement API: nothing to change is refused', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id, teamLeadId: rtLead, salesSubRole: 'BUSINESS_ASSOCIATE' });
+  check(r.status === 200 && r.json.data.salesSubRole === 'BUSINESS_ASSOCIATE' && r.json.data.managerId === rtLead, 'placement API: the Managing Director gives a Sales role (Business Associate) in the same step', r);
+  r = await api('sa', 'POST', `/users/${rtOne}/placement`, { role: 'TEAM_HEAD', teamId: support.id, note: 'API promote' });
+  check(r.status === 200 && r.json.data.role === 'TEAM_HEAD' && r.json.data.teamId === support.id && r.json.data.salesSubRole === null, 'placement API: promoted to Team Lead of another team; the Sales role is cleared', r);
+  r = await api('sa', 'POST', `/users/${rtLead}/placement`, { role: 'TEAM_MEMBER', teamId: support.id, teamLeadId: rtOne });
+  check(r.status === 200 && r.json.data.role === 'TEAM_MEMBER' && r.json.data.managerId === rtOne, 'placement API: a Team Lead demoted to a Team Member of another team, under the chosen Team Lead', r);
+  r = await api('sa', 'GET', `/users/${rtLead}`);
+  check(r.status === 200 && r.json.data.managerId === rtOne, 'placement API: the profile shows who they report to', r);
+  check(Number((await db.query(`select count(*) from audit_logs where action = 'STAFF_PLACEMENT_CHANGED' and entity_id in ($1, $2)`, [rtOne, rtLead])).rows[0].count) === 3, 'placement API: every change is audited');
+  check(Number((await db.query(`select count(*) from notifications where recipient_id = $1 and type = 'ROLE_CHANGED'`, [rtOne])).rows[0].count) >= 2, 'placement API: the person is told (their dashboard reloads)');
+  const saId = (await db.query(`select id from profiles where role = 'SUPER_ADMIN' order by created_at limit 1`)).rows[0].id as string;
+  r = await api('sa', 'POST', `/users/${saId}/placement`, { role: 'TEAM_MEMBER', teamId: sales.id });
+  check(r.status === 403, 'placement API: the Managing Director account is never changed', r);
+}
+
 // ---------------------------------------------------------------------------
 // AI Studio Phase 10c (migration 20270415003000, plan §26): the knowledge base in the CRM's search
 // ---------------------------------------------------------------------------
@@ -18038,6 +18140,632 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422, 'AI Studio knowledge search API: not opened through the record panel', r);
   await db.query(`delete from public.ai_studio_learnings where title like 'API KBS%'`);
   await db.query(`delete from public.ai_studio_kb_links where title like 'API KBS%'`);
+}
+
+// --- Team Tasks: what the person who delegated a task can do with it (migration 20270416000100) ---
+{
+  const { rows: [aiTeam] } = await db.query(`select t.id, t.department_id from public.teams t where t.department_id = (select id from public.departments where slug = 'ai-studio') order by t.created_at limit 1`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const lead = await mkUser('ttLead', 'api.tt.lead@example.com', 'API TT Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const other = await mkUser('ttOther', 'api.tt.other@example.com', 'API TT Other Lead', { provisioned_role: 'TEAM_HEAD', provisioned_team_id: aiTeam.id });
+  const mem = await mkUser('ttMem', 'api.tt.mem@example.com', 'API TT Member', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: aiTeam.id });
+  await db.query(`update public.profiles set manager_id = $1 where id = $2`, [lead, mem]);
+  const { rows: [wt] } = await db.query(`insert into public.work_tasks (department_id, team_id, title, assigned_by, assignee_id, status, progress, due_date)
+    values ($1, $2, 'API TT work task', $3, $4, 'IN_PROGRESS', 40, current_date + 2) returning id`, [aiTeam.department_id, aiTeam.id, lead, mem]);
+  try {
+    let r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === true && r.json.data.canComment === true && r.json.data.canReopen === false && Array.isArray(r.json.data.activity) && Array.isArray(r.json.data.reports),
+      'team tasks: the Team Lead who gave a task is told what they may do with it', r);
+    r = await api('ttMem', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false && r.json.data.canComment === false, 'team tasks: the employee reads it and may not direct their own task', r);
+    r = await api('sa', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.canDirect === false, 'team tasks: the Super Admin reads it, read only', r);
+    r = await api('ttOther', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 404 || r.json.data?.canDirect === false, 'team tasks: another Team Lead cannot direct it', r);
+    r = await api(null, 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 401, 'team tasks: not signed in', r);
+    r = await api('ttLead', 'GET', '/work-tasks/not-a-uuid/management');
+    check(r.status === 400 || r.status === 422, 'team tasks: a malformed id is refused before the database', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === false, 'team tasks: feedback is saved', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'FEEDBACK', body: 'Good start, keep it up' });
+    check(r.status === 201 && r.json.data.duplicate === true, 'team tasks: the same message sent twice is one entry', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'SHOUT', body: 'Good start, keep it up' });
+    check(r.status === 400 || r.status === 422, 'team tasks: an unknown kind is refused by the service', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Fine text', authorId: sa.id });
+    check(r.status === 400 || r.status === 422, 'team tasks: the browser cannot name who wrote it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'ab' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a too short message is refused', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'I comment on my own task' });
+    check(r.status === 403, 'team tasks: the employee cannot write as a manager (403)', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot comment', r);
+    r = await api('sa', 'POST', `/work-tasks/${wt.id}/notes`, { kind: 'COMMENT', body: 'Super admin is read only' });
+    check(r.status === 403, 'team tasks: the Super Admin cannot comment (read only)', r);
+
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'It is not finished' });
+    check(r.status === 409, 'team tasks: an unfinished task cannot be reopened (409)', r);
+    r = await api('ttMem', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01' });
+    check(r.status === 403, 'team tasks: the employee cannot move their own due date (403)', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2000-01-01' });
+    check(r.status === 400 || r.status === 422, 'team tasks: a past due date is refused', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/due-date`, { dueDate: '2099-01-01', reason: 'The client moved the meeting' });
+    check(r.status === 200 && r.json.data.dueDate === '2099-01-01', 'team tasks: the Team Lead moves the due date', r);
+
+    await db.query(`update public.work_tasks set status = 'COMPLETED', progress = 100, completed_at = now() where id = $1`, [wt.id]);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing', progress: 100 });
+    check(r.status === 400 || r.status === 422, 'team tasks: a reopened task cannot be at 100%', r);
+    r = await api('ttOther', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'Not my member at all' });
+    check(r.status === 403 || r.status === 404, 'team tasks: another Team Lead cannot reopen it', r);
+    r = await api('ttLead', 'POST', `/work-tasks/${wt.id}/reopen`, { reason: 'The last case is missing' });
+    check(r.status === 200 && r.json.data.status === 'IN_PROGRESS' && r.json.data.progress === 99, 'team tasks: the Team Lead reopens a completed task', r);
+    r = await api('ttLead', 'GET', `/work-tasks/${wt.id}/management`);
+    check(r.status === 200 && r.json.data.activity.map((a: any) => a.kind).join() === 'FEEDBACK,DUE_DATE_CHANGED,REOPENED', 'team tasks: the activity keeps every step, oldest first', r.json.data.activity);
+    const { rows: [after] } = await db.query(`select (select count(*) from public.notifications where recipient_id = $1 and entity_id = $2 and type in ('TASK_FEEDBACK', 'TASK_DEADLINE_CHANGED', 'TASK_REOPENED'))::int as told,
+      (select status from public.work_tasks where id = $2) as status`, [mem, wt.id]);
+    check(after.told === 3 && after.status === 'IN_PROGRESS', 'team tasks: the employee is told of each action', after);
+  } finally {
+    await db.query(`delete from public.work_tasks where id = $1`, [wt.id]);
+    void other;
+  }
+}
+
+// ---- Demo allocation and Business Associate availability (20270419000100): a Telecaller books, the allocation history says why that
+// Business Associate was chosen; the BA's own calendar (weekly hours, blocks) refuses to hide a booked demo; the BA's demo board and the
+// calls to their assigned clients; duplicate leads by phone. Each refused for the wrong person.
+{
+  console.log('--- demo allocation and availability');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc = await mk('dalTc', 'api.dal.tc@example.com', 'API DAL Telecaller', 'TELECALLER');
+  const ba = await mk('dalBa', 'api.dal.ba@example.com', 'API DAL BA', 'BUSINESS_ASSOCIATE');
+  await mk('dalBa2', 'api.dal.ba2@example.com', 'API DAL BA Two', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 2 limit 1`)).rows[0].code as string;
+  await db.query(`delete from public.ba_product_skills where service_code = $1`, [svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 2, current_date + 9, interval '1 day') d
+                                where extract(dow from d) between 1 and 5 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d limit 1`)).rows[0].d as string;
+  const lead = (await db.query(
+    `insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status) values ('API DAL Client', 'API DAL Client', '+919822200001', $1, $2, $3, 'LEAD', 'NEW') returning id`,
+    [wab.id, sales.id, tc])).rows[0].id as string;
+  r = await api('dh', 'PATCH', `/demo-pipeline/business-associates/${ba}`, { skills: [svc] });
+  check(r.status === 200, 'demo allocation API: the Department Head gives the BA the product', r);
+
+  // My availability
+  r = await api('dalBa', 'GET', `/demo-pipeline/availability?from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.editable === true && r.json.data.baId === ba, 'availability API: a BA reads their own calendar', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/availability?from=${day}&to=${day}`);
+  check(r.status === 403, 'availability API: a Telecaller has no availability calendar', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/availability?from=${day}&to=2099-01-01`);
+  check(r.status === 422, 'availability API: at most 62 days at a time', r);
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: [{ weekday: 1, start: '18:00', end: '10:00' }] });
+  check(r.status === 422, 'availability API: a period that ends before it starts is refused', r);
+  const hours = [1, 2, 3, 4, 5].map(weekday => ({ weekday, start: '10:00', end: '18:00' }));
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours });
+  check(r.status === 200 && r.json.data.weekly.length === 5 && r.json.data.defaultHours === false, 'availability API: the BA saves weekly hours (Monday to Friday)', r);
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: false, kind: 'BLOCKED', startsAt: `${day}T10:00:00+05:30`, endsAt: `${day}T11:00:00+05:30`, note: 'Training' });
+  check(r.status === 201 && r.json.data.kind === 'BLOCKED', 'availability API: the BA blocks an hour', r);
+  const blockId = r.json.data.id as string;
+  r = await api('dalBa2', 'DELETE', `/demo-pipeline/availability/blocks/${blockId}`);
+  check(r.status === 404 || r.status === 403, 'availability API: another BA cannot remove it', r);
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: true, kind: 'AVAILABLE', weekday: 6, startTime: '10:00', endTime: '12:00' });
+  check(r.status === 422, 'availability API: extra hours are for a date, not every week', r);
+
+  // booking: the blocked hour is not offered; the allocation is recorded with its reason
+  r = await api('dalTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'demo allocation API: free times are offered', r);
+  const blockedFrom = Date.parse(`${day}T10:00:00+05:30`), blockedTo = Date.parse(`${day}T11:00:00+05:30`);
+  check(!r.json.data.slots.some((x: any) => Date.parse(x.start) < blockedTo && Date.parse(x.end) > blockedFrom), 'demo allocation API: the blocked hour is not offered', r.json.data.slots);
+  const slot = r.json.data.slots[0];
+  r = await api('dalTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-dal-key-0001' });
+  check(r.status === 201 && r.json.data.businessAssociate.id === ba, 'demo allocation API: the Telecaller books; the BA with the product is matched', r);
+  const demoId = r.json.data.id as string;
+  r = await api('dalTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: r.json.data.startsAt, idempotencyKey: 'api-dal-key-0002' });
+  check(r.status === 409, 'demo allocation API: a second upcoming demo for the same lead is refused', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 200 && r.json.data.recorded && r.json.data.bookedFrom === 'TELECALLER' && /was chosen/.test(r.json.data.reason) && !r.json.data.candidates,
+    'demo allocation API: the Telecaller sees why that BA was chosen (not the other candidates)', r);
+  r = await api('dh', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 200 && Array.isArray(r.json.data.candidates) && r.json.data.candidates.some((c: any) => c.chosen && c.baId === ba), 'demo allocation API: the Department Head sees every candidate', r);
+  r = await api('dalBa2', 'GET', `/demo-pipeline/demos/${demoId}/allocation`);
+  check(r.status === 404 || r.status === 403, 'demo allocation API: another BA cannot read it', r);
+  r = await api('dalTc', 'GET', `/demo-pipeline/leads/${lead}/demo`);
+  check(r.status === 200 && r.json.data.demo?.id === demoId && r.json.data.businessAssociate?.id === ba, 'demo allocation API: the lead\'s demo status for the Telecaller', r);
+
+  // the booked demo cannot be hidden by the BA's own calendar
+  r = await api('dalBa', 'POST', '/demo-pipeline/availability/blocks', { recurring: false, kind: 'BLOCKED', startsAt: slot.start, endsAt: slot.end });
+  check(r.status === 409, 'availability API: time holding a booked demo cannot be blocked', r);
+  r = await api('dalBa', 'PATCH', '/demo-pipeline/availability/weekly', { hours: hours.filter(h => h.weekday !== new Date(`${day}T12:00:00Z`).getUTCDay()) });
+  check(r.status === 409, 'availability API: working hours that leave a booked demo outside are refused', r);
+  r = await api('dalBa', 'DELETE', `/demo-pipeline/availability/blocks/${blockId}`);
+  check(r.status === 200 && r.json.data.removed, 'availability API: the BA removes their own block', r);
+
+  // the BA's demo board, assigned-client calls and a lead's Crocodial history
+  r = await api('dalBa', 'GET', '/demo-pipeline/board?filter=TELECALLER');
+  const item = r.json?.data?.items?.find((x: any) => x.id === demoId);
+  check(r.status === 200 && item && item.origin.kind === 'TELECALLER' && item.allocationReason && r.json.data.cards.telecaller >= 1, 'board API: the BA sees the demo, its source and why it is theirs', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/board');
+  check(r.status === 403, 'board API: a Telecaller has no BA demo board', r);
+  r = await api('dalBa', 'GET', '/demo-pipeline/board?filter=NOPE');
+  check(r.status === 422, 'board API: an unknown filter is refused', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/contacts/${item.contactId}/crocodial`);
+  check(r.status === 200 && r.json.data.linked === false, 'board API: a lead with no Crocodial link says so (nothing invented)', r);
+  r = await api('dalBa2', 'GET', `/demo-pipeline/contacts/${item.contactId}/crocodial`);
+  check(r.status === 404 || r.status === 403, 'board API: another BA cannot read that client\'s calls', r);
+  r = await api('dalBa', 'GET', `/demo-pipeline/assigned-calls?from=${day}&to=${day}`);
+  check(r.status === 200 && r.json.data.totals.total === 0 && r.json.data.demos.scheduled >= 1, 'assigned calls API: totals for the BA\'s clients', r);
+
+  // duplicates by phone
+  r = await api('dalTc', 'GET', `/demo-pipeline/lead-duplicates?phone=${encodeURIComponent('+91 98222 00001')}`);
+  check(r.status === 200 && r.json.data.duplicate && r.json.data.leadId === lead, 'duplicate API: the same number (other spelling) is found', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/lead-duplicates?phone=%2B919822299999');
+  check(r.status === 200 && r.json.data.duplicate === false, 'duplicate API: a new number is not a duplicate', r);
+  r = await api('dalTc', 'GET', '/demo-pipeline/lead-duplicates?phone=12');
+  check(r.status === 422, 'duplicate API: too short a number is refused', r);
+}
+
+// ---------------------------------------------------------------------------
+// Sales Operations Head: leads by employee (20270423000200)
+// ---------------------------------------------------------------------------
+{
+  const ohDept = (await db.query(`select department_id from public.profiles where id = $1`, [salesHeadId])).rows[0].department_id as string;
+  const otherDept = (await db.query(`select id from public.departments where id <> $1 and facet_of is null order by slug limit 1`, [ohDept])).rows[0].id as string;
+  const foreignMember = (await db.query(`select id from public.profiles where role = 'TEAM_MEMBER' and department_id <> $1 and status = 'ACTIVE' limit 1`, [ohDept])).rows[0].id as string;
+  r = await api('sa', 'POST', '/users', { email: 'api.oh.leads@amuwa.com', fullName: 'API OH Leads', password: 'Sup3rSecret!', role: 'DEPARTMENT_HEAD', departmentId: ohDept, headDivision: 'SALES', operationsHead: true });
+  check(r.status === 201 && r.json.data.isOperationsHead === true, 'OH lead filter API: a Sales Operations Head is created', r);
+  const ohId = r.json.data.id as string;
+  tokens.set('ohl', tokenFor(ohId));
+  const before = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  const owner = async (id: string) => (await db.query(`select owner_id from public.customers where id = $1`, [id])).rows[0]?.owner_id;
+  r = await api('ohl', 'GET', '/sales-head/oh-lead-filter');
+  check(r.status === 200 && r.json.data.departments.some((d: any) => d.id === ohDept) && r.json.data.people.some((p: any) => p.id === memberA && p.designation === 'TEAM_MEMBER' && p.departmentId === ohDept)
+    && r.json.data.people.some((p: any) => p.id === salesHeadId && p.designation === 'DEPARTMENT_HEAD') && !r.json.data.people.some((p: any) => p.id === ohId || p.id === foreignMember),
+    'OH lead filter API: the departments and the people by designation come from the database (not the Operations Head, not another department)', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&pageSize=100`);
+  const allTotal = r.json?.data?.total;
+  check(r.status === 200 && allTotal >= 1 && r.json.data.counts.all === allTotal && r.json.data.scope.scope === 'ALL', 'OH lead filter API: All Department Leads, with the counts of that view', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&pageSize=100`);
+  check(r.status === 200 && r.json.data.total >= 1 && r.json.data.total < allTotal && r.json.data.items.every((l: any) => l.assigneeId === memberA) && r.json.data.counts.all === r.json.data.total,
+    'OH lead filter API: a Team Member\'s leads only, and the counts follow the choice', r);
+  const memberTotal = r.json?.data?.total;
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}&filter=HOT&pageSize=100`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === memberA && l.temperature === 'HOT') && r.json.data.counts.all === memberTotal,
+    'OH lead filter API: the status filter and the employee filter work together', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=MINE`);
+  check(r.status === 200 && r.json.data.items.every((l: any) => l.assigneeId === ohId), 'OH lead filter API: My Leads are the Operations Head\'s own', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?scope=TEAM_LEAD`);
+  check(r.status === 200 && r.json.data.scope.departmentId === ohDept, 'OH lead filter API: no department given means the one that is open', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=EVERYONE`);
+  check(r.status === 422, 'OH lead filter API: an unknown employee view is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&personId=${memberA}`);
+  check(r.status === 422, 'OH lead filter API: a person cannot be combined with All Department Leads', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL&filter=NOPE`);
+  check(r.status === 422, 'OH lead filter API: an unknown status filter is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${otherDept}&scope=ALL`);
+  check(r.status === 403, 'OH lead filter API: a department the Operations Head does not supervise is refused', r);
+  r = await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${foreignMember}`);
+  check(r.status === 404, 'OH lead filter API: a person of another department is not found', r);
+  for (const who of ['sh', 'a', 'dh']) {
+    r = await api(who, 'GET', '/sales-head/oh-lead-filter');
+    check(r.status === 403, `OH lead filter API: ${who === 'sh' ? 'a Sales Department Head' : who === 'a' ? 'a Team Member' : 'another Department Head'} has no Operations Head filter`, r);
+    r = await api(who, 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=ALL`);
+    check(r.status === 403, `OH lead filter API: nor the list (${who})`, r);
+  }
+  r = await api(null, 'GET', '/sales-head/oh-leads?scope=ALL');
+  check(r.status === 401, 'OH lead filter API: nobody signed out', r);
+  const after = (await db.query(`select (select count(*) from public.customers)::int c, (select count(*) from public.customer_activities)::int a`)).rows[0];
+  check(after.c === before.c && after.a === before.a, 'OH lead filter API: filtering created no lead and no record', { before, after });
+  const someLead = (await db.query(`select id, owner_id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' limit 1`, [memberA])).rows[0];
+  await api('ohl', 'GET', `/sales-head/oh-leads?departmentId=${ohDept}&scope=TEAM_MEMBER&personId=${memberA}`);
+  check(someLead && (await owner(someLead.id)) === memberA, 'OH lead filter API: filtering re-owned nothing', someLead);
+}
+
+// --- Accounts desk round 3 (20270422000100): Other transactions (add, edit, history), supporting documents, the GST register, the Customers
+//     ledger. Only the authorised accountant; everyone else gets 403 from the database. -------------------------------------------------
+{
+  console.log('--- accounts desk: Other, GST register, Customers');
+  const accmId = (await db.query(`select id from public.profiles where email = 'acc.m@amuwa.com'`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const reqs: string[] = [];
+  try {
+    await db.query(`insert into public.accounts_desk_members (profile_id) values ($1) on conflict do nothing`, [accmId]);
+    const inc = { kind: 'INCOME', title: 'API interest', date: today, amount: 700, category: 'Interest', paymentMethod: 'BANK_TRANSFER', reference: 'API-R3-INT' };
+    for (const who of ['accdh', 'a', 'sa']) {
+      for (const path of ['/accounts/desk/other-transactions', '/accounts/desk/gst-register', '/accounts/desk/customer-ledger']) {
+        const x = await api(who, 'GET', path);
+        check(x.status === 403, `round 3 API: ${who} is refused ${path}`, x);
+      }
+      const x = await api(who, 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: rid() });
+      check(x.status === 403, `round 3 API: ${who} cannot add an Other transaction`, x);
+    }
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const req = rid();
+    reqs.push(req);
+    let r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.kind === 'INCOME' && r.json.data.title === 'API interest' && r.json.data.amount === 700 && r.json.data.replayed === false, 'round 3 API: Other income is added', r);
+    const incId = r.json.data.id as string;
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, requestId: req });
+    check(r.status === 201 && r.json.data.id === incId && r.json.data.replayed === true, 'round 3 API: a retry returns the same entry', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, departmentId: rid(), requestId: rid() });
+    check(r.status === 422, 'round 3 API: a department cannot be sent with an Other transaction', r);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { ...inc, kind: 'TRANSFER', requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type is Income or Expense', r);
+    const expReq = rid();
+    reqs.push(expReq);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { kind: 'EXPENSE', title: 'API stationery', date: today, amount: 250, category: 'Office', paymentMethod: 'CASH', requestId: expReq });
+    check(r.status === 201 && r.json.data.kind === 'EXPENSE', 'round 3 API: an Other expense is added', r);
+    const expId = r.json.data.id as string;
+    let after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 700 && after.expenses - before.expenses === 250, 'round 3 API: the shared totals count each once', { before, after });
+
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 900, requestId: rid() });
+    check(r.status === 200 && r.json.data.amount === 900 && r.json.data.editCount === 1, 'round 3 API: an edit saves the new amount', r);
+    after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 900, 'round 3 API: the edit replaces the amount in the totals (no duplicate)', { before, after });
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, requestId: rid() });
+    check(r.status === 422, 'round 3 API: the type in the path and the body must agree', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${incId}`, { ...inc, kind: 'EXPENSE', requestId: rid() });
+    check(r.status === 404, 'round 3 API: an income cannot be edited as an expense', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/other-transactions/INCOME/${incId}`, { ...inc, amount: 1, requestId: rid() });
+    check(r.status === 403, 'round 3 API: the Accounts head cannot edit it', r);
+    r = await api('accm', 'GET', `/accounts/desk/other-transactions/INCOME/${incId}/history`);
+    check(r.status === 200 && r.json.data[0].action === 'OTHER_INCOME_EDITED' && r.json.data[0].before.amount === 700 && r.json.data[0].after.amount === 900, 'round 3 API: the history has the before and after', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?kind=EXPENSE&search=API%20stationery');
+    check(r.status === 200 && r.json.data.total === 1 && r.json.data.items[0].id === expId && typeof r.json.data.totals.net === 'number', 'round 3 API: the list with its filters and totals', r);
+    r = await api('accm', 'GET', '/accounts/desk/other-transactions?from=2026-02-01&to=2026-01-01');
+    check(r.status === 422, 'round 3 API: a backwards date range is refused', r);
+
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'page.html', mimeType: 'text/html', sizeBytes: 100 });
+    check(r.status === 422, 'round 3 API: a document must be an image or a PDF', r);
+    r = await api('accm', 'POST', '/accounts/desk/finance-documents', { fileName: 'big.pdf', mimeType: 'application/pdf', sizeBytes: 6 * 1024 * 1024 });
+    check(r.status === 422, 'round 3 API: at most 5 MB', r);
+    r = await api('accm', 'GET', `/accounts/desk/finance-documents/${rid()}/url`);
+    check(r.status === 404, 'round 3 API: an unknown document is not found', r);
+
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?pageSize=100');
+    check(r.status === 200 && typeof r.json.data.summary.gstReceived === 'number' && r.json.data.summary.invoiceCount === r.json.data.counts.ALL
+      && r.json.data.items.every((i: any) => Math.abs(i.gstPaid + i.gstOutstanding - i.totalGst) < 0.001), 'round 3 API: the GST register with GST received and outstanding', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=SALES&pageSize=100');
+    check(r.status === 200 && r.json.data.items.every((i: any) => i.division === 'SALES'), 'round 3 API: the Sales / Support filter', r);
+    r = await api('accm', 'GET', '/accounts/desk/gst-register?division=BOTH');
+    check(r.status === 422, 'round 3 API: an unknown side is refused', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?pageSize=100');
+    check(r.status === 200 && new Set(r.json.data.items.map((i: any) => i.customerId)).size === r.json.data.items.length
+      && r.json.data.items.every((i: any) => Math.abs(i.paid + i.outstanding - i.invoiced) < 0.001), 'round 3 API: the Customers ledger, one row per customer', r);
+    r = await api('accm', 'GET', '/accounts/desk/customer-ledger?status=OVERDUE');
+    check(r.status === 422, 'round 3 API: an unknown status is refused', r);
+  } finally {
+    await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.accounts_desk_members where profile_id = $1`, [accmId]);
+  }
+}
+
+// --- Delete CRM Profile: only the Super Admin and authorised HR, through the API too (migration 20270418000100) ---
+{
+  const { rows: [hrTeam] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'hr' order by t.created_at limit 1`);
+  const { rows: [wabSales] } = await db.query(`select t.id from public.teams t join public.departments d on d.id = t.department_id where d.slug = 'wabastore' and t.name = 'Sales'`);
+  const mkUser = async (key: string, email: string, name: string, meta: Record<string, unknown>) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, ...meta })]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const cdHr = await mkUser('cdHr', 'api.cd.hr@example.com', 'API CD Authorised HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: hrTeam.id });
+  await db.query(`insert into public.hr_intern_managers (profile_id) values ($1) on conflict do nothing`, [cdHr]);
+  const v1 = await mkUser('cdV1', 'api.cd.v1@example.com', 'API CD Victim One', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+  const v2 = await mkUser('cdV2', 'api.cd.v2@example.com', 'API CD Victim Two', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: wabSales.id });
+
+  let r = await api('cdHr', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true && r.json.data.scope === 'ALL', 'delete CRM: the authorised HR member may delete', r);
+  r = await api('sa', 'GET', '/crm-profiles/delete-access');
+  check(r.status === 200 && r.json.data.allowed === true, 'delete CRM: the Super Admin may delete', r);
+  for (const who of ['dh', 'th', 'a', 'reqoh', 'hrmember']) {
+    r = await api(who, 'GET', '/crm-profiles/delete-access');
+    check(r.status === 403 || (r.status === 200 && r.json.data.allowed === false), `delete CRM: ${who} is told they may not delete`, r);
+    r = await api(who, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Direct API attempt' });
+    check(r.status === 403, `delete CRM: a direct API call by ${who} is refused (403)`, r);
+    r = await api(who, 'GET', '/crm-profiles/deleted');
+    check(r.status === 403, `delete CRM: ${who} cannot list deleted profiles (403)`, r);
+  }
+  r = await api(null, 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Visitor attempt' });
+  check(r.status === 401, 'delete CRM: a visitor cannot', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${sa.id}/delete`, { reason: 'Protect the MD' });
+  check(r.status === 403, 'delete CRM: HR cannot delete the Managing Director', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, {});
+  check(r.status === 422, 'delete CRM: the reason is mandatory', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work', extra: 1 });
+  check(r.status === 422, 'delete CRM: unknown fields are refused', r);
+  r = await api('cdHr', 'POST', '/crm-profiles/not-a-uuid/delete', { reason: 'Resigned from work' });
+  check(r.status === 422 || r.status === 400, 'delete CRM: a malformed id is refused', r);
+  const { rows: [still] } = await db.query(`select status from public.profiles where id = $1`, [v1]);
+  check(still.status === 'ACTIVE', 'delete CRM: every refusal left the account active', still);
+
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status !== 403, 'delete CRM: the employee works normally before the deletion', r);
+  r = await api('cdHr', 'GET', `/crm-profiles/${v1}/delete-preview`);
+  check(r.status === 200 && r.json.data.name === 'API CD Victim One' && r.json.data.status === 'ACTIVE' && typeof r.json.data.employeeId === 'string', 'delete CRM: the popup data', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED' && r.json.data.deletedAt, 'delete CRM: the authorised HR member deletes the profile', r);
+  r = await api('cdHr', 'POST', `/crm-profiles/${v1}/delete`, { reason: 'Resigned from work' });
+  check(r.status === 409, 'delete CRM: a second request is a conflict, nothing more happens', r);
+  // the same, unexpired token no longer opens anything
+  r = await api('cdV1', 'GET', '/notifications');
+  check(r.status === 403 && r.json.error.code === 'ACCOUNT_INACTIVE', 'delete CRM: the deleted employee\'s existing session is refused', r);
+  r = await api('cdV1', 'GET', '/me');
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: only their own status can still be read (to show the signed-out message)', r);
+
+  r = await api('sa', 'POST', `/crm-profiles/${v2}/delete`, { reason: 'Contract ended' });
+  check(r.status === 200 && r.json.data.status === 'REVOKED', 'delete CRM: the Super Admin deletes a profile', r);
+  r = await api('sa', 'GET', '/crm-profiles/deleted?q=API%20CD%20Victim');
+  check(r.status === 200 && r.json.data.total === 2 && r.json.data.rows.some((x: any) => x.id === v1 && x.deletedBy === 'API CD Authorised HR' && x.reason === 'Resigned from work'),
+    'delete CRM: Deleted CRM Profiles shows who deleted, and why', r);
+  r = await api('cdHr', 'GET', '/crm-profiles/deleted?pageSize=500');
+  check(r.status === 422, 'delete CRM: the page size is limited', r);
+}
+
+// ---------------------------------------------------------------------------- Appointo: Crocodial "Scheduled" -> automatic booking (20270423000200)
+{
+  console.log('--- Appointo: Crocodial Scheduled statuses and the Telecaller\'s requests to complete');
+  await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_APISCHED'`);
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API Scheduled', 'CROCODIAL_TOKEN_APISCHED', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const idOf = (who: string) => JSON.parse(Buffer.from((tokens.get(who) as string).split('.')[1], 'base64url').toString()).sub as string;
+  try {
+    let r = await api('sa', 'GET', `/crocodial/connections/${conn}/demo-ready`);
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '[]', 'scheduled API: no Scheduled status to begin with', r);
+    for (const who of ['a', 'tca', 'dh']) {
+      r = await api(who, 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'] });
+      check(r.status === 403, `scheduled API: ${who} may not choose the Scheduled statuses`, r);
+    }
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['scheduled'], mode: 'ON' });
+    check(r.status === 422, 'scheduled API: unknown fields are refused', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready`, { mode: 'PREVIEW', statuses: ['demo ready'] });
+    check(r.status === 200, 'scheduled API: (Demo Ready in Preview)', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: ['Demo Ready'] });
+    check(r.status === 422 && /both Demo Ready and Scheduled/.test(r.json.error.message), 'scheduled API: a status cannot mean both', r);
+    r = await api('sa', 'POST', `/crocodial/connections/${conn}/demo-ready/scheduled`, { statuses: [' Scheduled ', 'Appointment Fixed'] });
+    check(r.status === 200 && JSON.stringify(r.json.data.scheduleStatuses) === '["appointment fixed","scheduled"]' && r.json.data.mode === 'PREVIEW',
+      'scheduled API: the Super Admin chooses the Scheduled statuses (the mode is unchanged)', r);
+    check((await db.query(`select count(*)::int n from public.audit_logs where action = 'CROCODIAL_SCHEDULED_STATUSES_SET' and entity_id = $1`, [conn])).rows[0].n === 1, 'scheduled API: the change is audited');
+
+    // the Telecaller's open requests: their own leads only
+    const tc = idOf('tca');
+    const lead = (await db.query(`select id from public.customers where owner_id = $1 and lifecycle_stage = 'LEAD' order by created_at limit 1`, [tc])).rows[0]?.id as string | undefined;
+    check(!!lead, 'scheduled API: (a lead of Telecaller A)');
+    await db.query(`insert into public.crocodial_status_transitions (connection_id, external_lead_id, from_status, to_status, mode, kind, outcome, customer_id, details, detail)
+                    values ($1, 990001, 'interested', 'scheduled', 'ON', 'SCHEDULED', 'PENDING_DETAILS', $2, '{"missing": ["TIME"]}'::jsonb, 'Pending scheduling details: the appointment date and time.')`, [conn, lead]);
+    r = await api('tca', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && (r.json.data as any[]).some(x => x.leadId === lead && x.outcome === 'PENDING_DETAILS' && JSON.stringify(x.missing) === '["TIME"]'),
+      'scheduled API: the Telecaller sees their lead waiting for its scheduling details', r);
+    r = await api('tcb', 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 200 && !(r.json.data as any[]).some(x => x.leadId === lead), 'scheduled API: another Telecaller does not', r);
+    r = await api(null, 'GET', '/demo-pipeline/scheduling-requests');
+    check(r.status === 401, 'scheduled API: signed out, refused', r);
+  } finally {
+    await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+  }
+}
+
+// --- Accounts desk round 4 (20270423000100): every active Accounts staff member; Add Income with title, category and an existing customer;
+//     Edit of a manual entry (totals by the difference, audited); Received From / Paid To on Other. ---------------------------------------
+{
+  console.log('--- accounts desk round 4: every Accounts staff member, editable department income');
+  const wabId = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const custId = (await db.query(`select id from public.customers order by created_at limit 1`)).rows[0].id as string;
+  const rid = () => crypto.randomUUID();
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const reqs: string[] = [];
+  try {
+    // nobody on the hand-kept list: the role alone gives the desk
+    await db.query(`delete from public.accounts_desk_members`);
+    let r = await api('accm', 'GET', '/accounts/desk/me');
+    check(r.status === 200 && r.json.data.desk === true, 'round 4 API: an Accounts staff member has the desk with an empty list', r);
+    const form = { department: wabId, division: 'SALES', title: 'API setup fee', customerId: custId, amount: 2500, category: 'Service fee', date: today, paymentMethod: 'UPI', reference: 'API-R4-1' };
+    for (const who of ['accdh', 'a', 'sa']) {
+      r = await api(who, 'POST', '/accounts/desk/manual-income', { ...form, requestId: rid() });
+      check(r.status === 403, `round 4 API: ${who} cannot add income`, r);
+    }
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, title: 'x', requestId: rid() });
+    check(r.status === 422, 'round 4 API: the income title is checked', r);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, customerId: 'Asha', requestId: rid() });
+    check(r.status === 422, 'round 4 API: a customer is an id', r);
+    const before = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    const req = rid();
+    reqs.push(req);
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, requestId: req });
+    check(r.status === 201 && r.json.data.title === 'API setup fee' && r.json.data.category === 'Service fee' && r.json.data.customerId === custId && !!r.json.data.customerName
+      && r.json.data.division === 'SALES' && r.json.data.replayed === false, 'round 4 API: income added with its title, category and the existing customer', r);
+    const id = r.json.data.id as string;
+    r = await api('accm', 'POST', '/accounts/desk/manual-income', { ...form, requestId: req });
+    check(r.status === 201 && r.json.data.id === id && r.json.data.replayed === true, 'round 4 API: a retry returns the same entry', r);
+    r = await api('accdh', 'PATCH', `/accounts/desk/manual-income/${id}`, { ...form, amount: 1, requestId: rid() });
+    check(r.status === 403, 'round 4 API: the Accounts head cannot edit it', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/manual-income/${id}`, { ...form, amount: 3000, division: 'SUPPORT', requestId: rid() });
+    check(r.status === 200 && r.json.data.amount === 3000 && r.json.data.division === 'SUPPORT' && r.json.data.editCount === 1, 'round 4 API: an Accounts staff member edits it (amount included)', r);
+    const after = (await api('accm', 'GET', '/accounts/desk/summary')).json.data;
+    check(after.income - before.income === 3000, 'round 4 API: the totals move by the edited amount, once', { before, after });
+    r = await api('accm', 'GET', `/accounts/desk/other-transactions/INCOME/${id}/history`);
+    check(r.status === 200 && r.json.data[0].action === 'MANUAL_INCOME_EDITED' && r.json.data[0].before.amount === 2500 && r.json.data[0].after.amount === 3000 && !!r.json.data[0].by,
+      'round 4 API: the history has who edited and the amount before and after', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/manual-income/${rid()}`, { ...form, requestId: rid() });
+    check(r.status === 404, 'round 4 API: an unknown entry', r);
+    // Other: Received From / Paid To
+    const oreq = rid();
+    reqs.push(oreq);
+    r = await api('accm', 'POST', '/accounts/desk/other-transactions', { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 300, category: 'Stationery', paymentMethod: 'CASH', party: 'Ink World', requestId: oreq });
+    check(r.status === 201 && r.json.data.party === 'Ink World', 'round 4 API: an Other expense keeps Paid To', r);
+    const oid = r.json.data.id as string;
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${oid}`, { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 350, category: 'Stationery', paymentMethod: 'CASH', party: 'Ink World Traders', requestId: rid() });
+    check(r.status === 200 && r.json.data.party === 'Ink World Traders' && r.json.data.amount === 350, 'round 4 API: Edit changes the amount and Paid To', r);
+    r = await api('accm', 'PATCH', `/accounts/desk/other-transactions/EXPENSE/${oid}`, { kind: 'EXPENSE', title: 'API printer ink', date: today, amount: 360, category: 'Stationery', paymentMethod: 'CASH', requestId: rid() });
+    check(r.status === 200 && r.json.data.party === 'Ink World Traders' && r.json.data.amount === 360, 'round 4 API: an older screen (no party) keeps Paid To', r);
+  } finally {
+    await db.query(`delete from public.manual_income_entries where request_id = any($1::uuid[])`, [reqs]);
+    await db.query(`delete from public.department_expenses where request_id = any($1::uuid[])`, [reqs]);
+  }
+}
+
+// ---- Appointo choose-BA (20270426000100): the booker sees who could present (the lead's department, with the product), may choose one, and
+// the booking goes to that Business Associate; a BA who may not present, a malformed id or somebody who may not book is refused.
+{
+  console.log('--- Appointo: choose the Business Associate');
+  const mk = async (key: string, email: string, name: string, sub: string) => {
+    const { rows: [u] } = await db.query(`insert into auth.users (email, raw_user_meta_data, raw_app_meta_data) values ($1, $2::jsonb, $3::jsonb) returning id`,
+      [email, JSON.stringify({ full_name: name }), JSON.stringify({ provider: 'email', providers: ['email'], provisioned_by: sa.id, provisioned_role: 'TEAM_MEMBER', provisioned_team_id: sales.id })]);
+    await db.query(`update public.profiles set status = 'ACTIVE', sales_sub_role = $2 where id = $1`, [u.id, sub]);
+    tokens.set(key, tokenFor(u.id));
+    return u.id as string;
+  };
+  const tc = await mk('cbTc', 'api.cb.tc@example.com', 'API CB Telecaller', 'TELECALLER');
+  const baA = await mk('cbBaA', 'api.cb.baa@example.com', 'API CB BA A', 'BUSINESS_ASSOCIATE');
+  const baB = await mk('cbBaB', 'api.cb.bab@example.com', 'API CB BA B', 'BUSINESS_ASSOCIATE');
+  const svc = (await db.query(`select code from public.crm_services where is_active order by sort_order offset 2 limit 1`)).rows[0].code as string;
+  await db.query(`insert into public.ba_product_skills (ba_id, service_code, active) values ($1, $3, true), ($2, $3, true) on conflict (ba_id, service_code) do update set active = true`, [baA, baB, svc]);
+  const day = (await db.query(`select d::date::text as d from generate_series(current_date + 3, current_date + 12, interval '1 day') d
+                                where extract(dow from d) between 1 and 6 and not exists (select 1 from public.office_holidays h where h.day = d::date) order by d offset 1 limit 1`)).rows[0].d as string;
+  const lead = (await db.query(`insert into public.customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status)
+                                values ('API CB Client', 'API CB Client', '+919811100091', $1, $2, $3, 'LEAD', 'NEW') returning id`, [wab.id, sales.id, tc])).rows[0].id as string;
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  const ids = (r.json?.data?.items ?? []).map((o: any) => o.id);
+  check(r.status === 200 && ids.includes(baA) && ids.includes(baB) && !ids.includes(tc), 'choose-BA API: the department\'s Business Associates with the product are offered', r);
+  r = await api('a', 'GET', `/demo-pipeline/leads/${lead}/business-associates?serviceCode=${svc}`);
+  check(r.status === 403 || r.status === 404, 'choose-BA API: somebody who may not book this lead cannot list them', r);
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&from=${day}&to=${day}&baId=${baB}`);
+  check(r.status === 200 && r.json.data.slots.length > 0, 'choose-BA API: the chosen BA\'s free times', r);
+  const slot = r.json.data.slots[0];
+  r = await api('cbTc', 'GET', `/demo-pipeline/leads/${lead}/slots?serviceCode=${svc}&clientTimezone=Asia/Kolkata&baId=${tc}`);
+  check(r.status === 422, 'choose-BA API: a Telecaller is never a presenter', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0001', baId: 'not-a-uuid' });
+  check(r.status === 422, 'choose-BA API: a malformed Business Associate id is refused', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.businessAssociate.id === baB, 'choose-BA API: the booking goes to the chosen Business Associate', r);
+  r = await api('cbTc', 'POST', `/demo-pipeline/leads/${lead}/book`, { serviceCode: svc, clientTimezone: 'Asia/Kolkata', startsAt: slot.start, idempotencyKey: 'api-cb-key-0002', baId: baB });
+  check(r.status === 201 && r.json.data.repeated, 'choose-BA API: a retried booking books once', r);
+  const n = (await db.query(`select count(*)::int n from public.ba_contacts where lead_id = $1`, [lead])).rows[0].n;
+  check(n === 1, 'choose-BA API: one Business Associate client for the lead');
+}
+
+// ---- Appointo, the Telecaller's workspace (20270426000300): the assignment status, the department, the filters and the cards; bad filters and
+// other roles are refused. Uses the Telecaller and the booked lead of the choose-BA block above.
+{
+  console.log('--- Appointo: the Telecaller workspace');
+  const lead = (await db.query(`select id from public.customers where name = 'API CB Client'`)).rows[0].id as string;
+  const baB = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.bab@example.com'`)).rows[0].id as string;
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=ASSIGNED');
+  const row = (r.json?.data?.items ?? []).find((i: any) => i.leadId === lead);
+  check(r.status === 200 && row && row.assignmentStatus === 'ASSIGNED' && row.department?.id === wab.id && r.json.data.filtersApplied === true, 'workspace API: the booked lead is Assigned, with its department', r);
+  check((r.json.data.businessAssociates ?? []).some((b: any) => b.id === baB), 'workspace API: the presenter is offered as a filter', r);
+  r = await api('cbTc', 'GET', `/telecaller/demos?baId=${baB}`);
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the Business Associate filter', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?assignment=PENDING_ASSIGNMENT');
+  check(r.status === 200 && !r.json.data.items.some((i: any) => i.leadId === lead), 'workspace API: the pending filter leaves it out', r);
+  for (const q of ['assignment=MAYBE', 'baId=not-a-uuid', 'from=2026-13-40', 'to=yesterday']) {
+    r = await api('cbTc', 'GET', `/telecaller/demos?${q}`);
+    check(r.status === 422, `workspace API: a bad filter (${q}) is refused`, r);
+  }
+  r = await api('cbTc', 'GET', '/telecaller/demos?from=2026-12-10&to=2026-12-01');
+  check(r.status === 422, 'workspace API: an end before the start is refused', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 200 && r.json.data.assigned >= 1 && r.json.data.scheduled >= 1 && typeof r.json.data.pendingAssignment === 'number', 'workspace API: the Appointo cards', r);
+  r = await api('cbBaB', 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 403, 'workspace API: a Business Associate cannot open the Telecaller\'s cards', r);
+  r = await api(null, 'GET', '/telecaller/demos/appointo-metrics');
+  check(r.status === 401, 'workspace API: nor a visitor', r);
+}
+
+// ---- Crocodial My leads › Demo required (20270426000400): the Telecaller's own Crocodial lead goes to Appointo (the CRM lead is created);
+// a bad id, a long note, someone else's lead, a Business Associate and a visitor are refused. Uses the choose-BA Telecaller above.
+{
+  console.log('--- Crocodial: Demo required on a lead');
+  const tc = (await db.query(`select p.id from public.profiles p join auth.users u on u.id = p.id where u.email = 'api.cb.tc@example.com'`)).rows[0].id as string;
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API demo', 'CROCODIAL_TOKEN_APIDEMO', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  await db.query(`insert into public.crocodial_rollout (department_id, division, allowed) values ($1, 'SALES', true) on conflict (department_id, division) do update set allowed = true`, [wab.id]);
+  await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled, lead_import) values ($1, $2, 'SALES', true, 'PREVIEW')`, [conn, wab.id]);
+  await db.query(`insert into public.crocodial_employee_mappings (connection_id, external_employee_id, external_name, profile_id, department_id, division, status, approved_at, effective_from)
+                  values ($1, 8801, 'api tc', $2, $3, 'SALES', 'APPROVED', now() - interval '1 day', now() - interval '1 day')`, [conn, tc, wab.id]);
+  await db.query(`insert into public.crocodial_ext_leads (connection_id, external_id, name, company, phone_number, status, assigned_to_ext) values
+                  ($1, 88001, 'API Croc Demo', 'API Croc Demo Co', '+91 98111 00092', 'demo ready', 8801), ($1, 88002, 'API Croc Other', null, '+91 98111 00093', 'interested', 8899)`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', { note: 'Wants the billing demo' });
+  check(r.status === 200 && r.json.data.demoStatus === 'DEMO_REQUIRED' && r.json.data.imported === true && r.json.data.externalLeadId === 88001, 'croc demo API: the lead goes to Appointo (CRM lead created)', r);
+  const lead = r.json?.data?.leadId as string;
+  check(Number((await db.query(`select count(*) from public.customers where id = $1 and owner_id = $2 and department_id = $3`, [lead, tc, wab.id])).rows[0].count) === 1, 'croc demo API: the CRM lead is the Telecaller\'s, in their department');
+  r = await api('cbTc', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 200 && r.json.data.leadId === lead && r.json.data.imported === false, 'croc demo API: pressing again changes nothing', r);
+  r = await api('cbTc', 'GET', '/telecaller/demos?search=API%20Croc%20Demo');
+  check(r.status === 200 && r.json.data.items.some((i: any) => i.leadId === lead), 'croc demo API: it is in the Telecaller\'s Appointo', r);
+  r = await api('cbTc', 'GET', '/crocodial/leads');
+  check(r.status === 200 && r.json.data.items.find((i: any) => i.id === 88001)?.crm?.demoStatus === 'DEMO_REQUIRED', 'croc demo API: My leads shows the demo status', r);
+  for (const [path, body, code, name] of [['/crocodial/leads/abc/demo-required', {}, 422, 'a malformed lead id'], ['/crocodial/leads/88001/demo-required', { note: 'x'.repeat(1001) }, 422, 'a note over 1000 characters'],
+    ['/crocodial/leads/88002/demo-required', {}, 404, 'a lead assigned to somebody else'], ['/crocodial/leads/88001/demo-required', { leadId: lead }, 422, 'an unknown field']] as const) {
+    r = await api('cbTc', 'POST', path, body);
+    check(r.status === code, `croc demo API: ${name} is refused (${code})`, r);
+  }
+  r = await api('cbBaB', 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 403, 'croc demo API: a Business Associate is refused', r);
+  r = await api(null, 'POST', '/crocodial/leads/88001/demo-required', {});
+  check(r.status === 401, 'croc demo API: nor a visitor', r);
+  await db.query(`update public.crocodial_department_links set lead_import = 'OFF' where connection_id = $1`, [conn]);
+  await db.query(`update public.crocodial_ext_leads set assigned_to_ext = 8801 where connection_id = $1 and external_id = 88002`, [conn]);
+  r = await api('cbTc', 'POST', '/crocodial/leads/88002/demo-required', {});
+  check(r.status === 422 && Number((await db.query(`select count(*) from public.customers where name = 'API Croc Other'`)).rows[0].count) === 0, 'croc demo API: with lead import Off nothing is brought into the CRM', r);
+}
+
+{
+  console.log('--- Crocodial: Lead edited events link');
+  // switched off, so no event starts a read here (no Crocodial request from a test); the read itself is covered by the unit test
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API lead events', 'CROCODIAL_TOKEN_APILE', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 403, 'croc lead events API: a team member cannot create the link', r);
+  r = await api('dh', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 403, 'croc lead events API: nor can a Department Head who does not run it see it', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 401, 'croc lead events API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  const key = r.json?.data?.key as string;
+  check(r.status === 200 && /^[A-Za-z0-9_-]{43}$/.test(key) && r.json.data.path === '/integrations/crocodial/lead-events' && r.json.data.last4 === key.slice(-4) && r.json.data.active,
+    'croc lead events API: the Managing Director creates the link; the key is in this answer only', r);
+  const row = (await db.query(`select token_hash from public.crocodial_webhooks where connection_id = $1`, [conn])).rows[0];
+  check(row.token_hash === crypto.createHash('sha256').update(key).digest('hex'), 'croc lead events API: the database holds its SHA-256, not the key');
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active && !('key' in r.json.data) && r.json.data.receivedCount === 0, 'croc lead events API: the status never shows the key again', r);
+  // Crocodial's own sample event (Post Data -> Lead edited), with made-up values
+  const sample = { event: 'leads.update', event_name: 'Lead edited', sent_at: '2026-12-10T15:46:10+05:30', account_id: 1, user: { id: 1, name: 'x', mobile: '0' },
+    params: { id: 1201 }, request: { current_lead_status: 'Interested' }, response: { success: true, data: { id: 1201, current_lead_status: 'Interested' } } };
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${key}`, sample);
+  check(r.status === 200 && r.json.data.received === true, 'croc lead events API: Crocodial\'s POST is accepted without a sign-in', r);
+  r = await api(null, 'GET', `/integrations/crocodial/lead-events?key=${key}&event=leads.update&params%5Bid%5D=1202`);
+  check(r.status === 200, 'croc lead events API: so is the GET form', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample, undefined, { authorization: `Bearer ${key}` });
+  check(r.status === 200, 'croc lead events API: and the key as Authorization: Bearer', r);
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.json.data.receivedCount === 3 && r.json.data.lastEvent === 'leads.update' && r.json.data.syncable === false, 'croc lead events API: every event is recorded', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_ext_leads where connection_id = $1`, [conn])).rows[0].count) === 0,
+    'croc lead events API: the event\'s content is never stored as lead data');
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${'x'.repeat(43)}`, sample);
+  check(r.status === 404, 'croc lead events API: an unknown key gets 404', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample);
+  check(r.status === 404, 'croc lead events API: so does a request without a key', r);
+  const old = key;
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 200 && r.json.data.key !== old && r.json.data.receivedCount === 0, 'croc lead events API: a new link replaces the old one', r);
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${old}`, sample);
+  check(r.status === 404, 'croc lead events API: the old URL stops working at once', r);
+  r = await api('sa', 'DELETE', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active === false, 'croc lead events API: turning it off', r);
+  check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action in ('CROCODIAL_WEBHOOK_SET', 'CROCODIAL_WEBHOOK_REMOVED')`, [conn])).rows[0].count) === 3,
+    'croc lead events API: creating, replacing and removing are audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

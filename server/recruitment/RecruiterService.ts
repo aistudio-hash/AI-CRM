@@ -5,7 +5,7 @@ import type {
 } from '../../shared/contracts.js';
 import {
   recruiterCallSchema, recruiterDecisionCorrectionSchema, recruiterDecisionSchema, recruiterDecisionsQuerySchema, recruiterFiltersSchema,
-  recruiterInterviewSchema, recruiterInviteSchema, recruiterNoteSchema, recruiterPipelineQuerySchema, recruiterStageSchema, recruiterVacanciesQuerySchema,
+  recruiterInterviewSchema, recruiterInviteSchema, recruiterNoteSchema, recruiterPipelineQuerySchema, recruiterQuestionSetArchiveSchema, recruiterQuestionSetSchema, recruiterStageSchema, recruiterVacanciesQuerySchema,
   recruiterVacancyAssignSchema, recruiterVacancySaveSchema, recruiterVacancyStatusSchema, recruitmentEmailAdminQuerySchema, uuidSchema
 } from '../../shared/validation.js';
 import { AppError } from '../http/errors.js';
@@ -55,6 +55,10 @@ export class RecruiterService {
     const b = parse(recruiterInviteSchema, body);
     return this.repo.invite(parse(uuidSchema, id), b.testId, b.until);
   }
+  assessmentReview(id: string) { return this.repo.assessmentReview(parse(uuidSchema, id)); }
+  questionBank(query: unknown) { return this.repo.questionBank((query as { archived?: string } | undefined)?.archived === 'true'); }
+  saveQuestionSet(body: unknown) { return this.repo.saveQuestionSet(parse(recruiterQuestionSetSchema, body)); }
+  archiveQuestionSet(id: string, body: unknown) { return this.repo.archiveQuestionSet(parse(uuidSchema, id), parse(recruiterQuestionSetArchiveSchema, body).archived); }
   calls(): Promise<RecruiterCallLists> { return this.repo.calls(); }
   saveCall(id: string, body: unknown): Promise<RecruiterCall> { return this.repo.saveCall(parse(uuidSchema, id), parse(recruiterCallSchema, body)); }
   interviews(): Promise<{ items: RecruiterInterviewListItem[] }> { return this.repo.interviews(); }

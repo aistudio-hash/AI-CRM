@@ -539,7 +539,7 @@ Leads, follow-ups and remarks are mapped the same way: their `assigned_to.id` / 
 
 - `private.croc_person_calls`: the calls attributed to a person;
 - `private.croc_call_summary`: the call figures;
-- `private.croc_demo_summary`: the CRM demo figures;
+- `private.croc_demo_summary`: the CRM demo figures (since `20270416000100` from `private.croc_demo_rows`: the demos a person gives, and a Telecaller's handed-over leads' demos);
 - `private.croc_person_state`: whether the person is connected and synced.
 
 Every Sales screen uses them: "My Crocodial Activity", the management view, and the Sales head's Telecaller and Business Associate sections.
@@ -993,7 +993,7 @@ Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.
 * **Acting on it:** after each sync's reconciliation, the sync calls `croc_demo_ready_process` (service role) for the account:
   * The CRM lead is found through the LINKED Crocodial link. Without a link, the change waits and is retried every 15 minutes; after 3
     days it is closed as "No CRM lead".
-  * The lead must still be a lead, and its owner must be a Telecaller.
+  * The lead must still be a lead, and its owner must be a Telecaller, or (since `20270422000100`) a Business Associate; see below.
   * Preview records which Business Associate would get it.
   * On calls the existing `private.ba_sync_lead(lead, temperature, true)`. This gives one hand-over per lead, marked Demo required,
     with a notification; it is audited as `CROCODIAL_DEMO_READY_HANDOVER`.
@@ -1006,3 +1006,138 @@ Design: `docs/superpowers/specs/2026-12-06-crocodial-demo-ready-handover-design.
   * the "Demo Ready" block in `crocodial_sync.test.ts`
   * the "Crocodial Demo Ready" block of `api_integration.test.ts`
   * `ui_demo_ready.test.mjs`
+
+## "Scheduled" → automatic demo booking in Appointo (migration `20270423000200`)
+
+Design: `docs/superpowers/specs/2026-12-08-appointo-design.md` §12. **Built switched off** (no status chosen).
+
+* **Where:** the same "Demo Ready → Business Associate" panel, "Crocodial statuses that mean Scheduled". Same managers, same Off /
+  Preview / On. A status cannot mean both Demo Ready and Scheduled. Audited as `CROCODIAL_SCHEDULED_STATUSES_SET`.
+* **Not instant:** Crocodial has no webhooks. The change is seen by the next incremental sync, then booked in the same run.
+* **What is read from Crocodial, never invented:** the time is the latest open follow-up in the future, else the lead's
+  `next_followup_at` in the future. The product is the `products` text (or a `product` custom field) matching exactly one CRM product,
+  else the lead's only CRM product. The language is the CRM lead's, else a `language` custom field.
+* **Acting on it** (`scheduledBookings` after `demoReadyHandovers`):
+  * The CRM lead comes from the LINKED link, as for Demo Ready.
+  * The owner must be an active Telecaller.
+  * Missing details: the outcome is "Pending scheduling details". The Telecaller is told once and the request is looked at again every
+    15 minutes for 7 days.
+  * Otherwise the Worker reads the candidates' Google busy times and `croc_schedule_book` books as the Telecaller through `demo_book`.
+  * A time that is not free: the outcome is "Time not free", with the next three free times. Nothing is booked.
+  * Preview only says what would happen.
+* **No duplicates:** one booking key per change, a settled change returns its result, a lead with a demo coming up is "already booked".
+* **Known limit:** after "Time not free", a new follow-up time alone does not start a new attempt; only a new change into a Scheduled
+  status does. The Telecaller books from My Demos (the free times are shown), or moves the lead out of Scheduled and back.
+* **Telecaller:** notified on booking; My Demos lists what is left to complete, with "Book now".
+* **Tests:**
+  * `appointo_crocodial_scheduled_test.sql`
+  * the "scheduled" checks of `crocodial_sync.test.ts`
+  * the "Appointo: Crocodial Scheduled" block of `api_integration.test.ts`
+  * `ui_book_demo.test.mjs`
+
+## Demos (CRM): a Telecaller's demos are counted (migration `20270416000100`)
+
+Asked by the owner on 7 December 2026: the Crocodial page's **Demos (CRM)** read 0 / 0 for the connected employees, who are mostly
+Telecallers.
+
+* **Before:** a person's CRM demos were only the demos **assigned** to them (`ba_demos.assigned_to`), that is, the Business Associate who
+  gives the demo. A Telecaller who handed the lead over got nothing.
+* **Now** (`private.croc_demo_rows`), a person's demos are:
+  * the demos they give, as before;
+  * for a **Telecaller**, the demos of the leads they handed over. That is the lead's owner when the owner is a Telecaller, otherwise the
+    Telecaller recorded on the hand-over (`ba_contacts.telecaller_id`), the same rule as `private.ba_contact_telecaller`, which the
+    Telecaller's My Demos already uses.
+* A Business Associate's figures, and anyone else's, are unchanged.
+* **Where it shows:** every figure built on `private.croc_demo_summary`: the Crocodial team page (each person's row and the cards),
+  My Crocodial Activity, and the Sales role dashboards.
+* **Team totals count a demo once.** A demo whose Telecaller and Business Associate are both connected employees appears on both rows but
+  only once in the totals (`croc_team_activity`).
+* **Still only CRM demos.** Crocodial has no demo data. A lead marked Demo Ready in Crocodial becomes a demo only when a Business Associate
+  books it (Schedule Demo), after the Demo Ready hand-over gave them the lead.
+* Read-only: no table, row or permission changes. Before the migration is run, the old figures show.
+* Test: `supabase/tests/crocodial_telecaller_demos_test.sql`. It compares a Business Associate's figures with the old body.
+
+## Demo Ready: a Business Associate's own lead (migration `20270422000100`)
+
+Asked by the owner on 8 December 2026. Before this, a lead assigned in Crocodial to a Business Associate's own user (so owned by them in the
+CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and nothing happened.
+
+* **Now, with the hand-over On:** such a lead goes on that Business Associate's **Demos** board with the demo status **Demo required**,
+  and they are notified ("<lead> was marked Demo Ready in Crocodial. Schedule the demo."). Nothing is handed to anyone else, and the lead
+  stays theirs. The outcome is **Business Associate's own lead** (`OWN_LEAD`), audited as `CROCODIAL_DEMO_READY_OWN_LEAD`, and the run
+  summary counts it as `ownLead`.
+* **Who counts:** an **active** Business Associate (`sales_sub_role = BUSINESS_ASSOCIATE`). A lead owned by anyone else (a Sales Executive,
+  a Team Lead, a suspended Business Associate) is still not acted on. Its reason now reads "owned by neither a Telecaller nor a Business
+  Associate".
+* **A lead already with a Business Associate** (an earlier hand-over) keeps its contact, and that Business Associate is the one asked.
+* **An open demo is not overwritten.** Demo required is set only when the lead has no demo status, or its last demo is over (completed,
+  cancelled, no-show, follow-up); otherwise the change is recorded as "already has an open demo", with no new notification.
+* **Preview** lists "would mark Demo required on their Demos board" and changes nothing.
+* **Not changed:** the Telecaller's hand-over, the switch-on rule (only changes after the switch count), and booking: the Business Associate
+  still books the demo with Schedule Demo.
+* Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
+* Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
+  `crocodial_sync.test.ts`.
+
+## Scheduled statuses that cannot be booked yet still reach the Business Associate (migration `20270426000200`)
+
+A Crocodial status in the account's **Scheduled** list is booked automatically only when Crocodial has the date, the time and the product
+and the time is free. Before this change, a Scheduled change that waited (`PENDING_DETAILS`) or whose time was taken (`SLOT_UNAVAILABLE`)
+showed only on the Telecaller's Appointo page, and the lead never reached a Business Associate. Now, the first time such a change waits
+(mode On, not a preview), the lead is handed to the department's Business Associate as **Demo required**, with the same rules as a Demo Ready
+change (`private.ba_sync_lead`: same department, lead id kept, one BA client per lead, the BA told once). Nothing is booked and the lead is not
+Demo Scheduled until the booking is made. Test: `supabase/tests/croc_scheduled_pending_handover_test.sql`.
+
+## Crocodial My leads: "Demo required" (migration `20270426000400`)
+
+A Telecaller can send one of their Crocodial leads to Appointo from **Crocodial › My leads**: each row has a **Demo required** button.
+The button is not shown in a Team Lead's or head's list, nor in another person's list.
+
+`public.croc_lead_demo_required(p_external_id, p_note)` does the following:
+
+1. It checks the caller is a Telecaller, finds their approved Crocodial mapping in effect now, and finds the lead Crocodial assigns to it.
+   Someone else's lead is `NOT_FOUND`.
+2. It brings the lead into the CRM only while the department's **Leads in the CRM pipeline** is **Preview** or **Import**. Off means the
+   Super Admin keeps Crocodial leads out of the CRM, and the button says so.
+   * A lead with no CRM record yet goes through the same per-lead import the sync uses (`private.croc_reconcile_one`, applied). That
+     links the lead to the department's lead with the same phone or e-mail, or creates the lead for the caller.
+   * A link that already names a CRM lead is never re-applied, so a lead in conflict stays with its owner and is refused.
+3. It calls `telecaller_lead_demo_required`, so the lead goes to Appointo and to the Business Associate exactly as a lead marked Demo
+   required in the CRM does. The note goes to the Business Associate.
+
+Pressing the button twice creates no second lead or Business Associate client. Crocodial itself is not written to.
+
+After sending, the Telecaller can **Schedule the demo now** (the Appointo booking). The row then shows **In Appointo** and the demo status.
+
+## Live updates: Crocodial's "Lead edited" events (migration `20270427000200`)
+
+**What it does.** When a telecaller changes a lead in Crocodial (status, name, deal value…), Crocodial calls a URL of the CRM, and the CRM
+reads that account's changed leads within seconds instead of at the next scheduled sync. Everything after the read is unchanged: the
+lead links, the status the CRM shows, Demo Ready and Scheduled hand-overs (`croc_reconcile`, `croc_demo_ready_process`,
+`croc_schedule_prepare`). The CRM still sends nothing to Crocodial.
+
+**Set-up (per Admin account).** Super Admin → Crocodial Integration → the account → *Live updates from Crocodial* → **Create link**, copy
+the URL (shown only then). In Crocodial: **Calllog Ai Crm → Post Data → Leads → Lead edited → Set URL**, method **POST**, paste the URL,
+Sign-in **No sign-in**, **Save**. Change a lead's status in Crocodial, then **Check again**: "Last event" shows it. The URL is
+`https://<crm host>/api/v1/integrations/crocodial/lead-events?key=<43 characters>`; the key may also be sent as
+`Authorization: Bearer <key>` or `X-Webhook-Secret`. **Create new link** replaces it at once (the old URL answers 404); **Turn off**
+removes it. Who may do this: whoever manages the connection (the Managing Director, or a CEO who runs every department linked to it).
+
+**What the CRM does with an event.**
+
+| Step | Detail |
+| --- | --- |
+| Key | 32 random bytes; the database keeps the SHA-256 and the last 4 characters (`crocodial_webhooks`). Unknown key: 404, nothing recorded |
+| Content | Only the event's name and Crocodial's lead id are kept, to show "Last event". The rest (phone, status, user) is **not trusted or stored**: the read through the Datalake API is the only source of lead data, so a forged event can change nothing |
+| Read | `runCrocodialSync` for that account with `resources: ['leads']`, no user/branch list, REFRESH context (never a full re-read): the changed leads since the checkpoint, then the reconciliation, Demo Ready and Scheduled steps. On the Worker it runs after the answer (`waitUntil`, 25 s) |
+| Coalescing | At most one read per account every 20 s, none while a lead read holds its lease. An event that arrives during a read is read right after it (up to 3 reads in one go) or by the Worker's 5-minute check (`/internal/crocodial/lead-events`, `croc_webhook_take`), unless `CROCODIAL_SYNC_EVERY_MINUTES` is `off` |
+| Switched off | A connection that is off or not rolled out keeps its events recorded and is read once it is on |
+| Audit | `CROCODIAL_WEBHOOK_SET`, `CROCODIAL_WEBHOOK_REMOVED` (last 4 only) |
+
+**Not possible: CRM → Crocodial status changes.** Checked with the owner in Dec 2026: Post Data only sends Crocodial's events out;
+Custom Webhook makes every request a new lead; the dialer app's `POST /api/v1/leads/{id}` answered 404 at `app.crocodial.app`. Until
+Crocodial confirms an update endpoint and a key allowed to use it, a status changed in the CRM must also be changed in Crocodial.
+
+**Tests.** `supabase/tests/crocodial_lead_events_test.sql` (who may manage, hash only, coalescing, an event during a read, switched-off
+connections, audit), `crocodial_lead_events.test.ts` (key, Crocodial's sample event, the leads-only read), the "Lead edited events link"
+block of `api_integration.test.ts`.

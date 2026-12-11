@@ -325,3 +325,29 @@ export async function renderScopePdf(s: BaScope & { issuedOn?: string | null; se
   w.footers();
   return w.doc.save({ useObjectStreams: false });
 }
+
+// ---------------------------------------------------------------------------
+// Business research (the Business Associate's edited copy of the stored research report)
+// ---------------------------------------------------------------------------
+/** Each section's body is plain text: a line starting with "- " is drawn as a bullet, any other line as a paragraph. */
+export async function renderResearchPdf(r: { title: string; subtitle?: string | null; sections: { heading: string; body: string }[]; issuedAt: string }): Promise<Uint8Array> {
+  const w = await start('BUSINESS RESEARCH', r.title.length > 60 ? `${r.title.slice(0, 57)}...` : r.title, r.title, r.issuedAt);   // the footer reference stays clear of the page number
+  w.title(r.title, r.subtitle || dateText(r.issuedAt));
+  for (const s of r.sections) {
+    if (!s.heading.trim() && !s.body.trim()) continue;
+    if (s.heading.trim()) w.h(s.heading.trim());
+    let bullets: string[] = [];
+    const flush = () => { if (bullets.length) { w.bullets(bullets); bullets = []; } };
+    for (const line of s.body.replace(/\r\n?/g, '\n').split('\n')) {
+      const t = line.trim();
+      if (/^[-*•]\s+/.test(t)) { bullets.push(t.replace(/^[-*•]\s+/, '')); continue; }
+      flush();
+      if (t) w.text(t);
+    }
+    flush();
+  }
+  w.space(10);
+  w.text('Prepared from public information found online and reviewed by the Business Associate. Items marked "to confirm" are not verified facts.', { size: 8.5, color: MUTED });
+  w.footers();
+  return w.doc.save({ useObjectStreams: false });
+}

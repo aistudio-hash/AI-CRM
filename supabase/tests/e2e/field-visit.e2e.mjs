@@ -296,7 +296,7 @@ await sh.screenshot({ path: `${OUT}/fv-4-assign.png` });
 const b1 = await loginGeo('fv.ba@amuwa.com', 'aside nav button');
 await b1.waitForURL(/\/business-associate\/dashboard\//, { timeout: 15000 }).catch(() => fail('the Business Associate did not land on /business-associate/dashboard/…: ' + b1.url()));
 labels = await menuLabels(b1);
-await expect(['Home', 'Sales pipeline', 'Field visits', 'Demos'].every(l => labels.includes(l)), 'Business Associate: the menu has Sales pipeline, Field visits and Demos', labels);
+await expect(['Home', 'Sales pipeline', 'Field visits', 'Appointo'].every(l => labels.includes(l)), 'Business Associate: the menu has Sales pipeline, Field visits and Appointo', labels);
 const baTabs = await fvTabs(b1);
 await expect(JSON.stringify(baTabs) === JSON.stringify(FV_TABS_SALES), 'Business Associate: Field visits has Overview, Leads I added, Assigned, My visits, History', baTabs);
 await fvTab(b1, 'Assigned');

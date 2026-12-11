@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, CalendarPlus, Columns3, Download, Eye, FilePlus2, FileSignature, Globe, List, Microscope, Phone, PhoneCall, Search, Sparkles } from 'lucide-react';
+import { ArrowLeft, CalendarPlus, Columns3, Download, Eye, FilePlus2, Globe, List, Microscope, Phone, PhoneCall, Search, Sparkles } from 'lucide-react';
 import {
   BA_CONTACT_CHANNELS, BA_LEAD_FILTERS, BA_STAGES, BA_STAGE_LABELS,
   type BaContactChannel, type BaContactDetail, type BaContactList, type BaContactRow, type BaLeadFilter, type BaStage
@@ -70,8 +70,9 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
   const n = (f: BaLeadFilter) => fc[f] ?? 0;
   const rows = data?.items ?? [];
   const filtered = !!(query || stage || filter !== 'ALL');
-  const actions = (c: BaContactRow) => (
-    <div className="flex flex-wrap gap-1.5" onClick={e => e.stopPropagation()}>
+  // the table keeps the buttons on one line (wrapped, they stacked and made every row ~230px tall); cards and the phone list wrap
+  const actions = (c: BaContactRow, oneLine = false) => (
+    <div className={`flex gap-1.5 ${oneLine ? 'flex-nowrap whitespace-nowrap' : 'flex-wrap'}`} onClick={e => e.stopPropagation()}>
       <button type="button" className={tcBtn.row} onClick={() => onOpen(c.id)} aria-label={`Open ${c.name}`}><Eye className="w-3.5 h-3.5" aria-hidden="true" /> Open</button>
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => setLogFor(c)} aria-label={`Log contact with ${c.name}`}><PhoneCall className="w-3.5 h-3.5" aria-hidden="true" /> Log contact</button>}
       {!c.converted && <button type="button" className={tcBtn.row} onClick={() => go('demos', { contactId: c.id, newDemo: true })} aria-label={`Schedule a demo for ${c.name}`}><CalendarPlus className="w-3.5 h-3.5" aria-hidden="true" /> Demo</button>}
@@ -183,7 +184,7 @@ const ContactList: React.FC<{ go: BaNavigate; initialStage?: string; initialFilt
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{researchText(c)}</td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{dateText(c.nextFollowUp)}</td>
                       <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{demoText(c)}</td>
-                      <td className="px-4 py-3">{actions(c)}</td>
+                      <td className="px-4 py-3">{actions(c, true)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -290,18 +291,17 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
 
   return (
     <div className="space-y-5">
-      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Assigned Leads</button>
+      <button type="button" className={tcBtn.secondary} onClick={onBack}><ArrowLeft className="w-4 h-4" aria-hidden="true" /> Back to Lead Pipeline</button>
       <PageTitle
         title={c.name}
         subtitle={[c.company, c.leadSource && `Source: ${c.leadSource}`, c.telecaller && `Handed over by ${c.telecaller}`].filter(Boolean).join(' · ')}
         actions={
           <>
-            {!c.converted && <button type="button" className={tcBtn.primary} onClick={() => setLogging(true)}><PhoneCall className="w-4 h-4" aria-hidden="true" /> Log contact</button>}
-            <button type="button" className={tcBtn.secondary} onClick={() => go('quotation', { contactId: c.id })}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Quotation</button>
+            <button type="button" className={tcBtn.primary} onClick={() => go('research', { contactId: c.id })}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
+            {!c.converted && <button type="button" className={tcBtn.secondary} onClick={() => setLogging(true)}><PhoneCall className="w-4 h-4" aria-hidden="true" /> Log contact</button>}
             <button type="button" className={tcBtn.secondary} onClick={() => go('demos', { contactId: c.id, newDemo: true })}><CalendarPlus className="w-4 h-4" aria-hidden="true" /> Schedule demo</button>
+            <button type="button" className={tcBtn.secondary} onClick={() => go('quotation', { contactId: c.id })}><FilePlus2 className="w-4 h-4" aria-hidden="true" /> Quotation</button>
             <button type="button" className={tcBtn.secondary} onClick={() => go('digital-profile', { contactId: c.id })}><Globe className="w-4 h-4" aria-hidden="true" /> Digital profile</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => go('research', { contactId: c.id })}><Microscope className="w-4 h-4" aria-hidden="true" /> Business research</button>
-            <button type="button" className={tcBtn.secondary} onClick={() => go('scope', { contactId: c.id })}><FileSignature className="w-4 h-4" aria-hidden="true" /> Scope of Project</button>
           </>
         }
       />
@@ -322,7 +322,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
               <Fact label="Assigned">{`${dateText(c.assignedAt)} to ${c.businessAssociate || 'you'}`}</Fact>
               <Fact label="Telecaller">{c.telecaller}</Fact>
               <Fact label="Last contacted">{c.lastContactedAt ? dateTimeText(c.lastContactedAt) : 'Not yet'}</Fact>
-              <Fact label="Business research">{c.researchedAt ? `Done ${dateText(c.researchedAt)}` : 'Not yet'}</Fact>
+              <Fact label="Business research"><button type="button" className="text-blue-600 hover:underline font-medium" onClick={() => go('research', { contactId: c.id })}>{c.researchedAt ? `Done ${dateText(c.researchedAt)}: open` : 'Not yet: start research'}</button></Fact>
               <div className="sm:col-span-2"><Fact label="Hand-over note">{c.handoverNote}</Fact></div>
               <div className="sm:col-span-2"><Fact label="Lead notes">{c.notes}</Fact></div>
             </dl>
@@ -337,7 +337,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
                 <Field label="Next follow-up" htmlFor="ba-follow"><input id="ba-follow" type="date" className={tcInput} value={followUp} onChange={e => setFollowUp(e.target.value)} /></Field>
                 <button type="button" className={tcBtn.primary} disabled={saving} onClick={() => void run(() => businessAssociateApi.updateContact(c.id, { requirements: requirements.trim() || null, nextFollowUp: followUp || null }), 'Saved.')}>{saving ? 'Saving…' : 'Save'}</button>
               </div>
-              <p className="text-xs text-slate-500">The business profile (industry, goals, current tools…) is kept in <button type="button" className="text-blue-600 underline" onClick={() => go('scope', { contactId: c.id })}>Scope of Project</button>; quotations and the scope read the same facts.</p>
+              <p className="text-xs text-slate-500">What we know about the business (website, Instagram, reviews, competitors) is in <button type="button" className="text-blue-600 underline" onClick={() => go('research', { contactId: c.id })}>Business research</button>, with a report to download.</p>
             </div>
           </Section>
 
@@ -367,7 +367,7 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
                   {BA_STAGES.map(s => <option key={s} value={s}>{BA_STAGE_LABELS[s]}</option>)}
                 </select>
               </Field>
-              <p className="text-xs text-slate-500">The stage moves by itself as you log contact, draft a quotation, book and complete a demo and finalise the scope. Stages that state a fact (demo scheduled or completed, quotation sent, conversion submitted) need that fact first. A client becomes Converted only when Accounts confirms the payment.</p>
+              <p className="text-xs text-slate-500">The stage moves by itself as you log contact, draft a quotation, book and complete a demo. Stages that state a fact (demo scheduled or completed, quotation sent, conversion submitted) need that fact first. A client becomes Converted only when Accounts confirms the payment.</p>
             </div>
           </Section>
 
@@ -393,19 +393,6 @@ const ContactDetail: React.FC<{ id: string; go: BaNavigate; onBack: () => void }
             )}
           </Section>
 
-          <Section title="Scope of Project" actions={<button type="button" className={tcBtn.link} onClick={() => go('scope', { contactId: c.id })}>Open</button>}>
-            {c.scopes.length === 0 ? <p className="text-sm text-slate-500">No scope document yet.</p> : (
-              <ul className="space-y-3">
-                {c.scopes.map(s => (
-                  <li key={s.id} className="text-sm flex items-start justify-between gap-2">
-                    <div><button type="button" className="font-semibold text-slate-900 hover:text-blue-700 text-left" onClick={() => go('scope', { contactId: c.id, scopeId: s.id })}>Version {s.version}</button>
-                      <div className="text-xs text-slate-500">{dateText(s.updatedAt)}</div><DocBadge status={s.status} aiGenerated={s.aiGenerated} reviewed={s.reviewed} /></div>
-                    {s.hasPdf && <button type="button" className={tcBtn.link} aria-label={`Download scope version ${s.version}`} onClick={() => void download(() => businessAssociateApi.scopeFile(s.id, 'download'))}><Download className="w-3.5 h-3.5 inline" aria-hidden="true" /> PDF</button>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Section>
         </div>
       </div>
     </div>

@@ -7,7 +7,7 @@ import { BILLING_LABEL, InvoicePill, KIND_LABEL, PaymentPill, rechargeDay, recha
 /** The records as a table on desktop and as cards on a phone (the same content). */
 export const RechargeTable: React.FC<{ items: SupportRecharge[]; showKind?: boolean; showRecorder?: boolean; onView: (id: string) => void; onEdit?: (r: SupportRecharge) => void }> = ({ items, showKind, showRecorder, onView, onEdit }) => (
   <>
-    <div className="hidden md:block overflow-x-auto">
+    <div className="relative hidden md:block overflow-x-auto">
       <table className="w-full text-sm" data-testid="recharge-table">
         <thead className="bg-slate-50 text-[11px] uppercase tracking-wide text-slate-500">
           <tr>

@@ -120,10 +120,11 @@ GST is chosen once per order by Accounts and a payment is only the money receive
   to a Client Dashboard login is not edited here (the field is locked): it goes through the existing secure e-mail correction.
   The API is `GET|PATCH /api/v1/pipeline/customers/:id/accounts/customer-details`.
 
-## Accounts desk (one authorised accountant)
+## Accounts desk (every Accounts staff member)
 
-Manual income (with Other), the finance e-mail address inside Finance e-mails, Sales / Support expenses, GST and Customers for the accountant
-listed in `accounts_desk_members` only. See [ACCOUNTS_DESK.md](ACCOUNTS_DESK.md).
+Manual income (with Other, editable), the finance e-mail address inside Finance e-mails, Sales / Support expenses, GST and Customers. Since
+`20270423000100`, every active Accounts Team Head / Team Member (before it: only the accountants listed in `accounts_desk_members`); not the
+Accounts Department Head. See [ACCOUNTS_DESK.md](ACCOUNTS_DESK.md).
 
 
 ## Payment proof, return with a reason, onboarding on confirmation (UAT SALES-004 / 005 / 011)

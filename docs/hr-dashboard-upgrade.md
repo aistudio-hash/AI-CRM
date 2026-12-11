@@ -215,7 +215,9 @@ The employee's name opens the review page, as "View details" did.
 **Confirm** (`POST /hr/reviews/:id/confirm`, `{ note? }` -> `hr_review_confirm`):
 
 - Who: the HR Department Head / Team Head, the department's own HR (Department HR) and the Super Admin (`private.rv_can_decide`, the same people who record
-  the final decision). Never the employee. HR Assistants, Department Heads, CEOs and Team Leads cannot confirm; the database refuses (`FORBIDDEN` / `NOT_FOUND`).
+  the final decision) **and, since `20270420000100`, every other active member of the HR department except an HR Recruiter (HR Assistants, who are
+  Team Members of the HR department: see "HR team members can confirm" below)**. Never the employee. Department Heads of other departments, CEOs, Team Leads,
+  Recruiters and ordinary Team Members cannot confirm; the database refuses (`FORBIDDEN` / `NOT_FOUND`).
   The list's `canConfirm` only decides whether the button is shown.
 - What: confirms the **existing** record (Pending / Upcoming, Overdue, Awaiting HR decision or On hold) through the existing path: CONFIRMING, the confirmation
   e-mails queued and sent, APPROVED once sent (paid leave follows APPROVED, as before). No new record is created.
@@ -237,7 +239,7 @@ record whose confirmation e-mail is still queued already reads Confirmed: HR's d
 
 The button opens "Are you sure you want to confirm this employee?" (Cancel / Confirm Employee), disables itself while the request runs, and on success the
 row, the Overdue / Pending / Confirmed cards and any open filter update at once; the list is then reloaded from the server. Viewers who are not allowed to
-confirm (`canConfirm` false) see a dash; the database refuses them anyway. No migration belongs to this screen change.
+confirm (`canConfirm` false) see "No access" (it was a bare dash until `20270420000100`); the database refuses them anyway. No migration belongs to this screen change.
 
 **What else changed for probation cycles:** no Department Head / CEO reviewer is assigned (`rv_assign`), reminders go to HR only (`rv_remind`, e-mail wording
 "press Confirm in Employee Confirmations"), `hr_review_my_queue` lists internships only (the Department Head / CEO menu entry is now **Internship Reviews**),
@@ -271,3 +273,58 @@ Phone tabs: Home · People · Recruitment · Letters · Help. Each opens the fir
 Notifications. A tab whose entries the person does not have is left out. Other departments' sidebars are unchanged.
 
 Tests: `hr_nav.test.ts` (every entry in exactly one section) and `ui_hr_shell.test.mjs`.
+
+## HR team members can confirm (migration `20270420000100_hr_team_can_confirm_employees.sql`)
+
+**Problem (verified in the code and the SQL tests; the production profile row of the person who reported it was not read).** On HR > Employee Confirmations the
+Confirm column showed a dash for an HR Assistant (a `TEAM_MEMBER` of the HR department, shown as "Team Member"; the report was for Payal Chinchghare) although she
+could see every overdue employee. The screen draws the button only when `hr_reviews_list` returns `canConfirm = true`, and three database gates refused every HR
+member who is not the HR Department Head / Team Head, Department HR or the Super Admin: `hr_reviews_list.canConfirm`, `hr_review_confirm` (`rv_can_decide`) and
+`hr_confirm_probation` (`can_confirm_probation` **and** `rv_can_decide`). Viewing was fine (`rv_can_view` -> `is_hr_staff()`), confirming was not: the screen's own
+tests used an HR Assistant as the person who *cannot* confirm.
+
+**Change (owner's decision: HR confirms, directly).** New `private.rv_can_confirm(cycle)` = everything `rv_can_decide` allows, **plus** `private.is_hr_staff()` (an active
+member of the HR department who is not an HR Recruiter) for **PROBATION** cycles, never for oneself. It replaces the guard in `hr_review_confirm` and `hr_confirm_probation`
+and feeds `canConfirm` (now `is_hr_staff() or department_hr_scope() is not null or HR head`). Deliberately **not** changed: `rv_can_decide` (the final decisions Extend / Not
+confirm / Hold and every internship decision stay with the HR heads and the Super Admin), `can_confirm_probation` (close, retry the e-mail, correct the confirmation date),
+the e-mail queue, paid leave and the confirmation path itself (CONFIRMING -> e-mail -> APPROVED). Department HR keeps its own department only. The migration is safe to run
+twice, deletes nothing, and the code works before and after it (before it, those members see "No access").
+
+Tests: `hr_review_cycles_test.sql` (an HR Assistant confirms an overdue employee: saved with approver and time, leaves the Overdue list, second press changes nothing, one
+e-mail, audited; refused: Recruiter, Team Lead, ordinary Team Member, oneself, internships, the final decisions), `hr_email_test.sql` (HR team member approves through the
+older `hr_confirm_probation`), `ui_hr_reviews.test.mjs` ("No access"). The suites that re-run `20270321000100` now re-run this migration right after it.
+
+## Extend probation (migration `20270423000300_hr_probation_extend.sql`)
+
+**Need.** HR could only Confirm. Extending a probation meant the full "final decision" form, which the HR team members who confirm do not get. Employee Confirmations now has an
+**Extend** column right before **Confirm** (order: Status, Extend, Confirm).
+
+**Who.** Exactly who may press Confirm (`private.rv_can_confirm`: HR heads, Department HR, the Super Admin and, since `20270420000100`, every active HR team member except a Recruiter),
+never for oneself, never for an internship. The list's `canConfirm` shows the button; others see "No access". The database refuses everybody else (`FORBIDDEN` / `NOT_FOUND`).
+
+**What the button does** (`public.hr_review_extend(cycle, days, new_date, reason, expected_end)`, API `POST /hr/reviews/:id/extend`). The modal shows the employee, the joining date and the
+current end date; the duration is 15 / 30 / 60 / 90 days or a custom date (after the current end, at most 12 months later); the revised end date is calculated; a reason is required.
+"Confirm Extension" saves; "Cancel" sends nothing. In one transaction the function:
+
+- moves `probation_end` through the existing engine `private.rv_extend` (round + 1, `original_end` kept, the old reminders and overdue reminders dropped, the next reminders follow the new date);
+- writes the **history**: `hr_review_extensions` (old date, new date, reason, who, when) and `hr_review_decisions` (`EXTEND`, details `source: HR_EXTEND`, `wasOverdue`, `days`);
+- records the approving HR user (`decided_by`), writes the audit entry `EMPLOYEE_PROBATION_EXTENDED` and the in-app notice to the HR people;
+- keeps the cycle `PENDING`: the employee stays eligible for Confirm. Overdue is derived from the new date (`private.rv_overall`), so it disappears when the revised date has not passed and
+  stays (with the new number of days) when it has;
+- queues **one** e-mail to the employee (`PROBATION_EXTENDED_EMPLOYEE`, key `…:cycle:round`) with the previous and revised dates (the reason stays inside HR). The server sends it at once through the
+  same sender as the confirmation e-mail (Resend, dry-run / live as configured); on failure it stays queued for the next automatic run. Nothing is sent twice.
+
+**No duplicates.** `expected_end` is the end date the screen showed. If it moved meanwhile (someone else extended or confirmed) the call is refused with `CONFLICT`. The same person pressing the same
+extension again within five minutes gets the first result back (`duplicate: true`) and nothing is written or sent. A confirmed (`CONFIRMING` / `APPROVED`) or otherwise decided employee cannot be
+extended (`CONFLICT`).
+
+**Screen.** After an extension the Status column reads **Probation Extended** (until the revised date passes, when it reads Overdue again, as before), the Confirmation Date column shows the new date
+with "was <original>", and the Confirm button stays available even when the revised date is more than 10 days away (an extended employee is never "Not yet due"). Confirm itself is unchanged:
+Confirmed, overdue removed, confirmation date recorded, no further extension, one confirmation e-mail.
+
+**Rollout.** Run `20270423000300_hr_probation_extend.sql` in the Supabase SQL editor (it adds the e-mail kind to `hr_email_events_kind_check`, redefines the per-cycle sender `hr_email_claim_cycle` to include
+the new kind, and adds `hr_review_extend`; safe to run twice, deletes nothing). Before it is run the Extend request fails with a clear error and nothing changes; the rest of the page works.
+
+Tests: `hr_review_cycles_test.sql` (refusals for Recruiter, Team Lead, Team Member, Department Head, Operations Head, the employee, internships, stale date, invalid input; overdue stays overdue after a short
+extension and clears after a long one; history, decision log, audit and one e-mail each; duplicate press; Confirm after an extension; extension after confirmation refused), `ui_hr_reviews.test.mjs` (column
+order, modal, calculated date, validation, failure keeps the modal open, request body, "Probation Extended", "No access"), `hr_email_templates.test.ts`, `api_integration.test.ts` (HTTP statuses).

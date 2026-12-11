@@ -8,8 +8,8 @@
 export const MENU_MAP = [
   // Sales Executive / Business Associate (1.1)
   [/\/business-associate\/dashboard\//, {
-    'Dashboard': ['Home'], 'Lead Pipeline': ['Demos', 'Board'], 'Assigned Leads': ['Demos', 'All handovers'], 'Demo Management': ['Demos', 'To schedule'],
-    'Demo Schedule': ['Demos', 'Scheduled'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
+    'Dashboard': ['Home'], 'Lead Pipeline': ['Appointo', 'Board'], 'Assigned Leads': ['Appointo', 'All handovers'], 'Demo Management': ['Appointo', 'To schedule'],
+    'Demo Schedule': ['Appointo', 'Upcoming'], 'Quotation': ['Quotations', 'Mine'], 'Scope of Project': ['Project scope'], 'My Customers': ['Customers'],
     'Tasks & Follow-ups': ['Customer follow-ups'], 'Delivery Queue': ['Service delivery'], 'Notification Center': ['Notifications'], 'My Languages': ['Demo languages'],
     'Leads': ['Sales pipeline'], 'My Leads': ['Sales pipeline'], 'Potential': ['Sales pipeline', 'Potential customers'], 'Customer onboarding': ['Sales pipeline', 'Onboarding'],
     'Part payments': ['Sales pipeline', 'Payment status'], 'Field Visit': ['Field visits'], 'Field Visit Overview': ['Field visits'],
@@ -18,7 +18,7 @@ export const MENU_MAP = [
   }],
   // Telecaller (1.2)
   [/\/telecaller\/dashboard\//, {
-    'Leads': ['My leads'], 'Tasks': ['Calling lists'], 'My Demos': ['Demos'], 'My Call Performance': ['My performance'], 'Daily Reports': ['Daily reports'],
+    'Leads': ['My leads'], 'Tasks': ['Calling lists'], 'My Demos': ['Appointo'], 'My Call Performance': ['My performance'], 'Daily Reports': ['Daily reports'],
     'Notification Center': ['Notifications'], 'Raise an Issue': ['Raise an issue'], 'Field Visit': ['Field visits'], 'Field Visit Overview': ['Field visits'],
     'My Field Visits': ['Field visits', 'My visits'], 'Visit History': ['Field visits', 'History'], 'Department Head Assigned Leads': ['Field visits', 'Assigned']
   }],
@@ -31,7 +31,7 @@ export const MENU_MAP = [
     'Business Associate List': ['Team', 'Business Associates'], 'Performance Management': ['Team', 'Team performance'], 'Top Performers': ['Team', 'Rankings'],
     'Internship Reviews': ['Team', 'Internship reviews'], 'Top Performers & Rankings': ['Team', 'Rankings'], 'Sales Reports': ['Reports and income'], 'Daily Reports': ['Reports and income', 'Daily reports'],
     'Department Income': ['Reports and income', 'Department income'], 'Incentive setup': ['Reports and income', 'Incentive setup'],
-    'Demo performance': ['Demos'], 'Demo setup': ['Demos', 'Setup'], 'Service Prices': ['Sales settings', 'Service prices'], 'Client Notices': ['Sales settings', 'Client notices'],
+    'Demo performance': ['Appointo'], 'Demo setup': ['Appointo', 'Setup'], 'Service Prices': ['Sales settings', 'Service prices'], 'Client Notices': ['Sales settings', 'Client notices'],
     'Lead tags': ['Sales settings', 'Lead tags'], 'Lead Welcome WhatsApp': ['Sales settings', 'Welcome WhatsApp'], 'Notification Center': ['Notifications'],
     'Raise an Issue': ['Raise an issue'], 'Operations Dashboard': ['Home']
   }],
@@ -40,7 +40,7 @@ export const MENU_MAP = [
     'Team Customers': ['Team customers'], 'Assign Task': ['Team tasks'], 'Team Members & Access': ['Team'], 'Performance Management': ['Team', 'Team performance'],
     'Telecaller Performance': ['Team', 'Telecaller performance'], 'Incentive setup': ['Team', 'Incentive setup'], 'Daily Reports': ['Daily reports'],
     'Notification Center': ['Notifications'], 'Raise an Issue': ['Raise an issue'], 'Field Visits': ['Field visits'], 'Overview': ['Home'],
-    'My Leads': ['Sales pipeline'], 'Leads': ['Sales pipeline'], 'Quotations': ['Quotations'], 'Demo performance': ['Demos']
+    'My Leads': ['Sales pipeline'], 'Leads': ['Sales pipeline'], 'Quotations': ['Quotations'], 'Demo performance': ['Appointo']
   }],
   // Support Team Member and Team Lead (1.4)
   [/\/support-member\/dashboard\//, {
@@ -82,7 +82,7 @@ export const SUPER_ADMIN_MENU = {
   'Departments': ['Company'], 'Team Members': ['Company', 'Team members'], 'Wallet': ['Company', 'Wallet'], 'Performance Management': ['Company', 'Performance'],
   'Top Performers & Rankings': ['Company', 'Rankings'], 'Department Income': ['Money and reports'], 'Incentive Section': ['Money and reports', 'Incentives'],
   'Quotations': ['Money and reports', 'Quotations'], 'Business Reports': ['Money and reports', 'Business reports'], 'Reports & Performance': ['Money and reports', 'Reports and performance'],
-  'Demo setup': ['Demos'], 'Demo performance': ['Demos', 'Performance'], 'Lead Welcome WhatsApp': ['Automations'], 'Lead tags': ['Automations', 'Lead tags'],
+  'Demo setup': ['Appointo'], 'Demo performance': ['Appointo', 'Performance'], 'Lead Welcome WhatsApp': ['Automations'], 'Lead tags': ['Automations', 'Lead tags'],
   'Crocodial Integration': ['Automations', 'Crocodial'], 'Crocodial Activity': ['Automations', 'Crocodial activity'], 'Security & Audit Logs': ['Governance'],
   'Dashboard Explorer': ['Governance', 'Dashboard explorer'], 'Notification Center': ['Communication'], 'Chat': ['Communication', 'Chat'],
   'Notification Health': ['Communication', 'Notification health'], 'Email Management': ['Communication', 'E-mail'], 'Overview': ['Home']

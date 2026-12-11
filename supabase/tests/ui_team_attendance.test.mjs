@@ -57,6 +57,16 @@ try {
   check(await page.locator('[data-testid="team-table"] tr.bg-rose-50\\/40').count() === 3, 'the three people unavailable for work are highlighted');
   check(await page.locator('[data-testid="team-table"] tr[data-late="true"].bg-amber-50\\/60').count() === 1
     && /Lalit Late/.test(await page.locator('[data-testid="team-table"] tr[data-late="true"]').innerText()), 'the late arrival is highlighted (and nobody else)');
+  // a Department Head is listed like everybody else: titled by role (not the raw key) and filterable by role
+  const tbl = await page.getByTestId('team-table').innerText();
+  check(/Department Head/.test(tbl) && !/DEPARTMENT_HEAD/.test(tbl), 'a Department Head without a designation is titled "Department Head", not the raw role key');
+  const roleOpts = await page.getByTestId('team-role-filter').locator('option').allInnerTexts();
+  check(roleOpts.includes('Every role') && roleOpts.includes('Department Head') && roleOpts.length === 3, 'the Role filter lists the roles the database returned', roleOpts);
+  await page.getByTestId('team-role-filter').selectOption('DEPARTMENT_HEAD');
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="team-table"] tbody tr').length === 1);
+  check((await page.locator('[data-testid="team-table"] tbody').innerText()).includes('Priya Present'), 'filtering by Department Head leaves only the Department Heads');
+  await page.getByTestId('team-role-filter').selectOption('');
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid="team-table"] tbody tr').length === 6);
   check(/Late = punched in after 10:30/.test(await page.locator('p', { hasText: 'Reporting time' }).innerText()), 'the rule is explained: Late only after 10:30');
   await page.getByTestId('team-card-ABSENT').click();
   await page.waitForFunction(() => window.__calls.filter(c => c.fn === 'attendance_team_overview').at(-1).args.p_status === 'ABSENT');

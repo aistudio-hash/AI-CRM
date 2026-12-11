@@ -11,6 +11,7 @@ import { SideDrawer } from '../common/SideDrawer';
 import { relabelRoles } from '../../../shared/roleNames';
 import { promptInput } from '../feedback/AppFeedback';
 import { Paged } from '../common/Paged';
+import { MdSummaryMessagesCard } from './MdSummaryMessages';
 
 /**
  * Post-meeting summaries (Minutes of Meeting) of internal team meetings, and the CEO's Meeting Decisions (migration 20270124000200).
@@ -346,7 +347,7 @@ const SummaryForm: React.FC<{
         <span className="text-slate-500">Meeting</span><span className="font-medium">{m.title} <span className="text-slate-400">· {m.reference}</span></span>
         <span className="text-slate-500">When</span><span>{when(m.startsAt, m.endsAt)}</span>
         <span className="text-slate-500">Department</span><span>{m.department ?? '—'}{m.team ? ` · ${m.team}` : ''}{m.division ? ` · ${m.division === 'SALES' ? 'Sales' : 'Support'}` : ''}</span>
-        <span className="text-slate-500">Host</span><span>{m.host?.name ?? '—'}{m.organiser && m.organiser.id !== m.host?.id ? ` · organised by ${m.organiser.name}` : ''}</span>
+        <span className="text-slate-500">Host</span><span>{m.host?.name ?? '—'}{m.organiser && m.organiser.id !== m.host?.id ? ` · organised by ${m.organiser.name}` : ''}{m.with ? ` · with ${m.with.name} (Managing Director)` : ''}</span>
         <span className="text-slate-500">Attended</span><span>{attended.map(a => a.name).join(', ') || '—'}</span>
         <span className="text-slate-500">Summary by</span><span>{s.owner ? `${s.owner.name} · ${relabelRoles(s.owner.roleLabel)}` : '—'}</span>
       </div>
@@ -857,6 +858,7 @@ export const MeetingDecisionsTab: React.FC<{ reloadKey: number; onOpenReport: (i
 
   return (
     <div className="space-y-5">
+      <MdSummaryMessagesCard />
       <div className="flex flex-wrap items-end gap-2">
         <div role="group" aria-label="Period" className="inline-flex rounded-lg border border-slate-300 overflow-hidden text-sm">
           {([['TODAY', 'Today'], ['WEEK', 'This week'], ['MONTH', 'This month'], ['CUSTOM', 'Custom']] as [Period, string][]).map(([id, label]) => (

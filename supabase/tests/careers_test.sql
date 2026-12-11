@@ -82,6 +82,25 @@ select test.check(not (career_assessment((select v from cp where k='attempt'),'{
 select test.must_fail($$select career_assessment((select v from cp where k='attempt'),'{"action":"SAVE","version":1,"answers":{"0":1}}')$$,'stale answer writes refused','CONFLICT');
 select career_assessment((select v from cp where k='attempt'),jsonb_build_object('action','SAVE','version',(career_assessment((select v from cp where k='attempt'))->>'version')::integer,'answers','{"0":1}'::jsonb));
 select test.check(career_assessment((select v from cp where k='attempt'))#>>'{answers,0}'='1','saved answer survives reopening');
+-- locked test page: leaving full screen / switching tab is recorded, two warnings submit the test (migration 20270424000200)
+select test.must_fail($$select career_assessment_flag((select v from cp where k='attempt'),'MINIMISED')$$,'an unknown test event is refused','VALIDATION_ERROR');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')->>'warnings'='1','the first tab switch is warning 1');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'WINDOW_BLUR')->>'warnings'='1','a burst of events within seconds counts once');
+reset role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='two'),'role','authenticated')::text,true);
+set role authenticated;
+select test.must_fail($$select career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')$$,'another candidate cannot flag this attempt','NOT_FOUND');
+reset role;
+update career_attempts set integrity_events=(select jsonb_agg(e||jsonb_build_object('at',now()-interval '1 minute')) from jsonb_array_elements(integrity_events) e) where id=(select v from cp where k='attempt');
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
+set role authenticated;
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'BLOCKED_KEY')->>'warnings'='2','the second warning is the limit');
+reset role;
+select test.check((select submit_reason = 'WARNINGS' and submitted_at is not null from career_attempts where id=(select v from cp where k='attempt')),'the second warning submits the test and records why');
+select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
+set role authenticated;
+select test.check(career_assessment((select v from cp where k='attempt'))->>'submitted_at' is not null,'the attempt is finished and graded by the server');
+select test.check(career_assessment_flag((select v from cp where k='attempt'),'TAB_HIDDEN')->>'warnings'='2','events after the end are not counted');
 select career_assessment((select v from cp where k='attempt'),jsonb_build_object('action','SUBMIT','version',(career_assessment((select v from cp where k='attempt'))->>'version')::integer,'answers','{"0":1}'::jsonb));
 select test.check((career_assessment((select v from cp where k='attempt'))->>'passed')::boolean,'score is calculated server-side');
 select test.check(career_assessment((select v from cp where k='attempt'),'{"action":"SUBMIT","version":1,"answers":{}}')->>'score'='1','submit retry cannot alter a finalized result');
@@ -105,6 +124,14 @@ select hr_career_interview((select v from cp where k='app'),jsonb_build_object('
 insert into cp select 'dh_interview',(hr_career_interview((select v from cp where k='app'),jsonb_build_object('round','DEPARTMENT_HEAD','scheduled_at',now()-interval '1 hour','location','Department office'))->>'id')::uuid;
 select hr_career_interview((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='dh_interview'),'version',1,'status','COMPLETED','recommendation','PROCEED','internal_feedback','Internal department approval'));
 select hr_career_stage((select v from cp where k='app'),'SELECTED',3,'Selected after panel review');
+reset role;
+-- a selection made from the Candidate portal screen is the same act as a Recruiter's (20270424000500)
+select test.check((select count(*) = 1 from recruiter_decisions where application_id = (select v from cp where k='app') and decision = 'SELECTED' and decided_by = test.id('hr_head')), 'a selection from the Candidate portal screen is recorded like a Recruiter decision');
+select test.check((select count(*) = 1 from recruitment_decision_emails where application_id = (select v from cp where k='app') and email_type = 'SELECTION'), 'and it queues the one selection e-mail');
+select test.check(not exists (select 1 from career_mail_jobs m join career_events e on e.id = m.event_id where e.application_id = (select v from cp where k='app') and e.kind = 'CAREER_STAGE_CHANGED' and e.detail ->> 'after' = 'SELECTED'), 'the candidate gets the decision e-mail, not the generic stage message');
+select test.check((select candidate_message = 'Selected after panel review' from career_applications where id = (select v from cp where k='app')), 'the candidate-visible note is kept');
+set role authenticated;
+select test.login('hr_head');
 insert into cp select 'offer',(hr_career_offer((select v from cp where k='app'),jsonb_build_object('title','Portal employment offer','terms','Approved offer terms for the candidate integration test.','expires_at',now()+interval '7 days','joining_date',current_date))->>'id')::uuid;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);
@@ -112,7 +139,16 @@ set role authenticated;
 select test.check(jsonb_array_length(career_offers())=0,'draft offer is invisible to candidate');
 select test.check(career_interviews()::text not like '%Internal panel%','internal interview feedback is never returned to candidate');
 select test.must_fail($$select career_offers((select v from cp where k='offer'),'{"response":"ACCEPTED","version":1}')$$,'candidate cannot accept an unpublished offer','NOT_FOUND');
-select test.login('hr_head');
+reset role;
+-- the HR Assistant / Member releases offers (no HR head needed); someone outside HR cannot
+insert into teams (department_id, name, division) select d.id, 'CT HR Team', 'GENERAL' from departments d where d.slug = 'hr' and not exists (select 1 from teams x where x.department_id = d.id and x.name = 'CT HR Team');
+select test.create_auth_user('ct_hrm', 'ct.hrm@example.com', '{"full_name":"CT HR Member"}',
+  jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_department_id', test.dept('hr'), 'provisioned_team_id', test.team('hr', 'CT HR Team')));
+update profiles set status = 'ACTIVE' where id = test.id('ct_hrm');
+set role authenticated;
+select test.login('tm_a');
+select test.must_fail($$select hr_career_offer((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='offer'),'version',1,'action','RELEASE'))$$,'someone outside HR cannot release an offer','FORBIDDEN');
+select test.login('ct_hrm');
 select hr_career_offer((select v from cp where k='app'),jsonb_build_object('id',(select v from cp where k='offer'),'version',1,'action','RELEASE'));
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',(select v from cp where k='one'),'role','authenticated')::text,true);

@@ -16,6 +16,13 @@ its subscription terms. After running the migration (then `20261212000100_sales_
 
 Both migrations are safe to run again, delete nothing and send nothing. Run each whole file once.
 
+## Known case: Daily Reports -> Department Reports
+
+The Daily Reports screens need `20270326000100_daily_report_previous_reports.sql` and `20270401000100_daily_report_direct_visibility.sql` (and the
+report migrations before them). Run the single repair file `20270416000100_daily_reports_repair.sql` instead of the old files one by one: it brings
+every Daily Reports object to the current definition without overwriting other modules, keeps every report, and stops with the file to run first if
+another module's table is missing. Read-only check: `supabase/diagnostics/daily_reports_check.sql`. Details: `docs/DAILY_REPORTS_REPAIR.md`.
+
 ## Full audit of every migration
 
 `supabase/diagnostics/migration_full_audit.sql` (read only) checks, for **every** migration file, that the tables and the functions (schemas `public` and `private`) the file creates exist in the

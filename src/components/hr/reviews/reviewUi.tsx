@@ -26,7 +26,7 @@ const OVERALL: Record<string, [string, Tone]> = {
   UPCOMING: ['Upcoming', 'slate'], IN_REVIEW: ['In review', 'indigo'], AWAITING_HR_DECISION: ['Awaiting HR decision', 'orange'], OVERDUE: ['Overdue', 'red'],
   ON_HOLD: ['On hold', 'orange'], CONFIRMING: ['Confirmed (e-mail queued)', 'green'], APPROVED: ['Confirmed', 'green'], NOT_CONFIRMED: ['Not confirmed', 'red'],
   DISMISSED: ['Closed', 'slate'], COMPLETED: ['Internship completed', 'green'], CONVERTED: ['Converted to full-time', 'green'], NOT_CONTINUED: ['Not continued', 'red'],
-  PENDING: ['Pending', 'slate']
+  PENDING: ['Pending', 'slate'], PROBATION_EXTENDED: ['Probation Extended', 'indigo']
 };
 export const OverallStatus: React.FC<{ status: string }> = ({ status }) => {
   const [label, tone] = OVERALL[status] ?? [status, 'slate' as Tone];

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerAppointoMetrics, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -22,10 +22,21 @@ export class BusinessAssociateRepository {
   setDemoWorkflowStatus(contactId: string, status: string, note: string | null) { return this.rpc<TelecallerDemoRow>('ba_demo_status_set', { p_contact: contactId, p_status: status, p_note: note }); }
   addDemoSummary(demoId: string, summary: string) { return this.rpc<BaDemo>('ba_demo_summary_add', { p_demo: demoId, p_summary: summary }); }
   touchContact(contactId: string, channel: string, note: string | null) { return this.rpc<{ contactId: string; channel: string }>('ba_contact_touch', { p_contact: contactId, p_channel: channel, p_note: note }); }
-  telecallerDemos(i: { search?: string; status?: string; page: number; pageSize: number }) {
-    return this.rpc<TelecallerDemoList>('telecaller_demos_list', { p_status: i.status ?? null, p_search: i.search || null, p_page: i.page, p_page_size: i.pageSize });
+  /** The Telecaller's Appointo list (20270426000300); before that migration the older list answers, without the new filters and columns. */
+  async telecallerDemos(i: { search?: string; status?: string; page: number; pageSize: number; assignment?: string; baId?: string; from?: string; to?: string }): Promise<TelecallerDemoList> {
+    const { data, error } = await this.db.rpc('telecaller_appointo_list', { p_status: i.status ?? null, p_search: i.search || null, p_assignment: i.assignment ?? null,
+      p_ba: i.baId ?? null, p_from: i.from ?? null, p_to: i.to ?? null, p_page: i.page, p_page_size: i.pageSize });
+    if (!(error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || '')))) return { ...(unwrap({ data, error }) as TelecallerDemoList), filtersApplied: true };
+    const old = await this.rpc<TelecallerDemoList>('telecaller_demos_list', { p_status: i.status ?? null, p_search: i.search || null, p_page: i.page, p_page_size: i.pageSize });
+    return { ...old, filtersApplied: !(i.assignment || i.baId || i.from || i.to) };
   }
   telecallerDemoMetrics() { return this.rpc<TelecallerDemoMetrics>('telecaller_demo_metrics'); }
+  /** Appointo counts (20270426000300); null before that migration is run. */
+  async telecallerAppointoMetrics(): Promise<TelecallerAppointoMetrics | null> {
+    const { data, error } = await this.db.rpc('telecaller_appointo_metrics');
+    if (error && (error.code === 'PGRST202' || /Could not find the function/i.test(error.message || ''))) return null;
+    return unwrap({ data, error }) as TelecallerAppointoMetrics;
+  }
   demoRequired(leadId: string, required: boolean, note: string | null) { return this.rpc<TelecallerDemoRow>('telecaller_lead_demo_required', { p_lead: leadId, p_required: required, p_note: note }); }
   baLinks() { return this.rpc<TelecallerBaLink[]>('telecaller_ba_links_list'); }
   setBaLink(telecallerId: string, baId: string | null) { return this.rpc<{ telecallerId: string; baId: string | null; baName?: string }>('telecaller_ba_link_set', { p_telecaller: telecallerId, p_ba: baId }); }
@@ -68,14 +79,7 @@ export class BusinessAssociateRepository {
     return this.rpc<BaDemo>('ba_demo_status', { p_id: id, p_status: status, p_feedback: feedback ?? null, p_follow_up: followUp ?? null });
   }
 
-  // client research (web)
-  researchBegin(contactId: string, force: boolean) { return this.rpc<ResearchBegin>('ba_research_begin', { p_contact: contactId, p_force: force }); }
-  researchRecord(contactId: string, key: string, r: { provider: string; suggestions: unknown; sources: unknown; usage: unknown; tavilyExhausted: boolean }) {
-    return this.rpc<BaClientResearch>('ba_research_record', {
-      p_contact: contactId, p_key: key, p_provider: r.provider, p_suggestions: r.suggestions, p_sources: r.sources, p_usage: r.usage, p_tavily_exhausted: r.tavilyExhausted
-    });
-  }
-  researchPauseTavily(contactId: string) { return this.rpc<null>('ba_research_pause_tavily', { p_contact: contactId }); }
+  // client research (web): the last stored result, read only (the web research itself now runs in the research worker)
   researchLatest(contactId: string) { return this.rpc<BaClientResearch | null>('ba_research_latest', { p_contact: contactId }); }
 
   // Digital Profile (website and social checks)
@@ -90,6 +94,16 @@ export class BusinessAssociateRepository {
   researchStatus(contactId: string) { return this.rpc<BaResearchStatus>('ba_research_status', { p_contact: contactId }); }
   researchPitch(contactId: string) { return this.rpc<BaResearchPitch | null>('ba_research_pitch_get', { p_contact: contactId }); }
   saveResearchPitch(contactId: string, reportId: string | null, body: string) { return this.rpc<BaResearchPitch>('ba_research_pitch_save', { p_contact: contactId, p_report: reportId, p_body: body }); }
+  videoPrompts(contactId: string) { return this.rpc<BaVideoPrompt[]>('ba_video_prompt_list', { p_contact: contactId }); }
+  async saveVideoPrompt(contactId: string, reportId: string | null, language: string, settings: Record<string, unknown>, body: string, requestKey?: string) {
+    const args = { p_contact: contactId, p_report: reportId, p_language: language, p_settings: settings, p_body: body };
+    if (!requestKey) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
+    const r = await this.db.rpc('ba_video_prompt_save', { ...args, p_request_key: requestKey });
+    // before 20270420000200 runs the keyed save does not exist: save without the retry guard
+    if (r.error && (r.error.code === 'PGRST202' || /Could not find the function/i.test(r.error.message || ''))) return this.rpc<BaVideoPrompt>('ba_video_prompt_save', args);
+    return unwrap(r) as BaVideoPrompt;
+  }
+  deleteVideoPrompt(id: string) { return this.rpc<null>('ba_video_prompt_delete', { p_id: id }); }
 
   scopeContext(contactId: string) { return this.rpc<ScopeContext>('ba_scope_context', { p_contact: contactId }); }
   scopes(contactId: string) { return this.rpc<BaScopeRow[]>('ba_scope_list', { p_contact: contactId }); }
@@ -119,16 +133,6 @@ export interface DigitalProfileBegin {
   scopeWebsite: string | null;
   researchWebsite: string | null;
   researchSources: { url: string; title?: string }[];
-}
-export interface ResearchBegin {
-  cached: BaClientResearch | null;
-  key?: string;
-  business?: string;
-  city?: string | null;
-  businessCategory?: string | null;
-  website?: string | null;
-  industry?: string | null;
-  tavilyPaused?: boolean;
 }
 export interface ScopeContext {
   contactId: string;

@@ -181,6 +181,12 @@ Each figure is shown against the period before. The biggest need comes first. **
 | GET | `/demo-pipeline/language-gap?from&to&page&pageSize` |
 | GET | `/demo-pipeline/language-gap/export?from&to` |
 
+## Allocation, availability and the Sales Executive's bookings (migration `20270419000100_demo_allocation_and_ba_availability.sql`)
+
+Same department only, ranking by language, earlier work with the client, business category, workload and round robin, an allocation record
+with its reason, the Business Associate's own availability calendar (My availability), the demo dashboard and Crocodial › Assigned clients,
+Sales Executives booking demos for the field leads they added, and duplicate checks by phone: `docs/DEMO_ALLOCATION_AND_AVAILABILITY.md`.
+
 ## Still to come (later pull requests)
 
 - **The interpreter's own incentive share** (phase 3 follow-up): the interpreter is always the telecaller who booked the demo, and they already earn the telecaller share of the demo incentive. A separate CEO-set interpreter amount needs a new incentive event type.

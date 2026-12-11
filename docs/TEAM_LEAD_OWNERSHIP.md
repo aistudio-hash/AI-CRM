@@ -132,3 +132,42 @@ Super Admin has set it by hand): a Support Team Lead now sees their own and thei
 Head / Operations Head / Super Admin everything in scope. Tickets can be raised for the customers a person sees. To go back:
 `select public.set_support_desk_department_wide(true);` as the Super Admin (audited), or `POST /api/v1/access/support-desk {"departmentWide": true}`.
 Tests: `supabase/tests/task_skip_level_test.sql`.
+
+## Choosing the Team Lead, and changing a person's role or team (Managing Director / CEO)
+
+Migration: `20270415003200_staff_placement_change.sql` (run it in the Supabase SQL editor; safe to run twice).
+
+**Reports to, when adding a Team Member.** Team Members → Add Team Member has a **Reports to (Team Lead)** list for a new Team Member.
+It lists the active Team Leads of the chosen team. The Managing Director, a CEO and a Department Head see it; a Team Lead's new member goes
+under that Team Lead automatically, and AI Studio keeps its own picker. A team with one Team Lead pre-selects them. "Decide later" leaves the
+member waiting for a Team Lead (Employee Directory → Awaiting a Team Lead). The server checks the Team Lead leads the chosen team *before* the
+account is made, and `assign_direct_lead` checks again; a refusal never leaves a half-made account (`POST /users`, field `teamLeadId`).
+
+**Change role / team.** In the members list the Managing Director and a CEO have **Change role / team** on every active person except the
+Managing Director account, CEOs and themselves. One dialog sets:
+
+* the role: Team Member, Team Lead or Department Head (promotion **and** demotion);
+* the team (a Department Head has none) and, for a Team Member, the Team Lead they report to;
+* the Sales role (Team Member of a Sales team only; cleared otherwise);
+* when a Team Lead leaves their team: the Team Lead of that team their Team Members report to now (required when the team has another
+  active Team Lead; otherwise the members wait for one).
+
+`POST /users/:id/placement` → `UserService.changePlacement` (Zod `staffPlacementSchema`) → `public.staff_change_placement`, which decides:
+
+| Caller | May change |
+| --- | --- |
+| Managing Director | anyone except the Managing Director account and a CEO (Make / Remove CEO stays separate) |
+| CEO (Department Head with `is_operations_head`) | people placed in a department the CEO oversees (`private.scopes_of`), only into such a department; may make a Department Head there |
+| Department Head, Team Lead, Team Member | nothing here (`FORBIDDEN`); a Department Head keeps the Employee Directory and Make Team Lead |
+
+In the same transaction it moves the pending daily reports to the new Team Lead, moves the person's customers to the new team (as
+`assign_user` does; a Department Head may own no customers), writes `team_assignments` history and a `STAFF_PLACEMENT_CHANGED` audit row
+(before / after), and tells the person and the new Team Lead(s).
+
+**The dashboard switches by itself.** A role change raises `ROLE_CHANGED` (profiles trigger); a change of team, Team Lead or Sales role raises
+it from the function. When the person's open CRM receives a new `ROLE_CHANGED` / `TEAM_ASSIGNED` notification (live, or when the tab is shown
+again) it reloads their profile, shows "Your role or team was changed", and opens the new dashboard. No sign-out needed
+(`hasNewPlacementChange` in `src/lib/notifications/notificationSync.ts`).
+
+Tests: `supabase/tests/staff_placement_change_test.sql` (database, including the refused cases), the "reports-to API" / "placement API"
+block in `api_integration.test.ts`, and `staff_placement.test.ts` (unit).

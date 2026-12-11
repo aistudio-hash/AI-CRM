@@ -49,7 +49,7 @@ try {
     check(await panel.getByRole('radio', { name: /^Off/ }).isChecked(), `${label}: it starts Off`);
     check(await panel.getByRole('checkbox', { name: 'demo ready' }).isVisible() && await panel.getByRole('checkbox', { name: 'interested' }).isVisible(), `${label}: the statuses seen on the account can be chosen`);
     const text = await panel.innerText();
-    check(/Gupta Sweets/.test(text) && /Preview: would hand it to Biz One/.test(text) && /Crocodial lead 7001/.test(text) && /Not a Telecaller’s lead/.test(text), `${label}: the latest changes say what happened, in plain words`, text);
+    check(/Gupta Sweets/.test(text) && /Preview: would hand it to Biz One/.test(text) && /Crocodial lead 7001/.test(text) && /Not a Telecaller’s or Business Associate’s lead/.test(text) && /Rao Traders/.test(text) && /Business Associate’s own lead/.test(text) && /Biz One's own lead: Demo required on their Demos board/.test(text), `${label}: the latest changes say what happened, in plain words`, text);
 
     await panel.getByRole('radio', { name: /^On/ }).check();
     await panel.getByRole('button', { name: 'Save' }).click();

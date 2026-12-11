@@ -56,7 +56,7 @@ check(groups.length === 3 && groups[1].label === 'Selling', 'the desktop menu ke
 check(JSON.stringify(groups.flatMap(g => g.items.map(i => i.id))) === JSON.stringify(['home', 'pipeline', 'demos', 'chat']), 'one desktop entry per workspace, in order', groups);
 check(groups[1].items[0].label === 'Sales pipeline' && groups[1].items[0].icon === WORKSPACES.pipeline.icon, 'entries take the catalogue\'s label and icon');
 const search = searchEntries(menu);
-check(search.some(e => e.navId === 'demos-b' && e.label === 'Scheduled' && e.parent === 'Demos'), 'search finds a workspace tab under its workspace', search);
+check(search.some(e => e.navId === 'demos-b' && e.label === 'Scheduled' && e.parent === 'Appointo'), 'search finds a workspace tab under its workspace', search);
 check(search.some(e => e.navId === 'leads' && e.label === 'Sales pipeline' && !e.parent), 'a workspace is found by its own name', search);
 check(allPages(menu).length === 6, 'all pages are listed once');
 

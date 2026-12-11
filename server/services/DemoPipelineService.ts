@@ -1,6 +1,7 @@
-import type { DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { DemoBaOptions, DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
-  baDemoProfileSchema, customerLocaleSchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baAssignedCallsQuerySchema, baAvailabilityBlockSchema, baAvailabilityQuerySchema, baDemoBoardQuerySchema, baWeeklyHoursSchema, leadDuplicateQuerySchema,
+  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
@@ -20,7 +21,8 @@ const serviceCode = (v: unknown) => parse(demoSlotsQuerySchema.shape.serviceCode
 export class DemoPipelineService {
   constructor(
     private readonly repo: DemoPipelineRepository,
-    private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to),
+    // a connected calendar that cannot be read counts as busy: the demo is never booked on unverified time (Appointo V1)
+    private readonly busy: Busy = (ids, from, to) => googleBusy(ids, from, to, undefined, { onError: 'busy' }),
     private readonly deliver: Deliver = () => runMeetingsDispatch({ budgetMs: 6_000 })
   ) {}
 
@@ -62,34 +64,42 @@ export class DemoPipelineService {
     return r;
   }
 
-  /** Google busy times of the candidate BAs over the window (a failing calendar is simply left out). */
-  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date): Promise<Record<string, unknown>> {
-    const ids = await this.repo.candidates(lead, service, language);
+  /** Google busy times of the candidate BAs over the window (a connected calendar that fails is busy for the whole window; see googleBusy). */
+  private async busyFor(lead: string, service: string, language: string | null, from: Date, to: Date, ba?: string): Promise<Record<string, unknown>> {
+    // a chosen Business Associate: only their calendar (the database still checks they are a candidate)
+    const ids = ba ? [ba] : await this.repo.candidates(lead, service, language);
     if (!ids.length) return {};
     try { return await this.busy(ids, from, to); } catch { return {}; }
   }
 
   context(lead: unknown): Promise<DemoBookingContext> { return this.repo.context(parse(uuidSchema, lead)); }
 
+  baOptions(lead: unknown, query: unknown): Promise<DemoBaOptions> {
+    const q = parse(demoBaOptionsQuerySchema, query ?? {});
+    return this.repo.baOptions(parse(uuidSchema, lead), q.serviceCode, q.language ?? null);
+  }
+
   async slots(lead: unknown, query: unknown): Promise<DemoSlots> {
     const id = parse(uuidSchema, lead);
     const q = parse(demoSlotsQuerySchema, query ?? {});
     const from = q.from ? new Date(`${q.from}T00:00:00Z`) : new Date();
     const to = q.to ? new Date(new Date(`${q.to}T00:00:00Z`).getTime() + 2 * DAY) : new Date(Date.now() + 15 * DAY);
-    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to);
+    const busy = await this.busyFor(id, q.serviceCode, q.language ?? null, new Date(from.getTime() - DAY), to, q.baId);
     // a language nobody speaks is the hiring signal of the language gap report (recorded once a day per lead; never fails the search)
     if (q.language) await this.repo.logLanguageRequest(id, q.serviceCode, q.language).catch(() => undefined);
-    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy });
+    return this.repo.slots(id, { service: q.serviceCode, language: q.language ?? null, tz: q.clientTimezone, from: q.from ?? null, to: q.to ?? null, busy, ba: q.baId ?? null });
   }
 
   async book(lead: unknown, body: unknown): Promise<PipelineDemo> {
     const id = parse(uuidSchema, lead);
     const b = parse(demoBookSchema, body);
     const start = new Date(b.startsAt);
-    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4));
-    return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null });
+    const busy = await this.busyFor(id, b.serviceCode, b.language ?? null, new Date(start.getTime() - DAY / 4), new Date(start.getTime() + DAY / 4), b.baId);
+    return this.repo.book(id, { service: b.serviceCode, language: b.language ?? null, tz: b.clientTimezone, start: start.toISOString(), key: b.idempotencyKey, busy, note: b.note ?? null,
+      interpreterConfirmed: b.interpreterConfirmed === true, ba: b.baId ?? null });
   }
 
+  schedulingRequests() { return this.repo.schedulingRequests(); }
   mine(query: unknown) {
     const { page, pageSize } = parse(demoPageQuerySchema, query ?? {});
     return this.repo.mine((page - 1) * pageSize, pageSize);
@@ -114,4 +124,26 @@ export class DemoPipelineService {
     const b = parse(customerLocaleSchema, body);
     return this.repo.setCustomerLocale(parse(uuidSchema, customer), { language: b.language ?? null, country: b.country ?? null, timezone: b.timezone ?? null });
   }
+
+  // ---- allocation history, My Availability, the BA's demo board, duplicates (20270419000100). The database decides who may see or change it.
+  allocation(demo: unknown) { return this.repo.allocation(parse(uuidSchema, demo)); }
+  leadDemo(lead: unknown) { return this.repo.leadDemo(parse(uuidSchema, lead)); }
+  availability(query: unknown) {
+    const q = parse(baAvailabilityQuerySchema, query ?? {});
+    return this.repo.availability(q.from, q.to, q.baId ?? null);
+  }
+  saveWeeklyHours(body: unknown) { return this.repo.saveWeeklyHours(parse(baWeeklyHoursSchema, body).hours); }
+  addBlock(body: unknown) { return this.repo.saveBlock(null, parse(baAvailabilityBlockSchema, body)); }
+  updateBlock(id: unknown, body: unknown) { return this.repo.saveBlock(parse(uuidSchema, id), parse(baAvailabilityBlockSchema, body)); }
+  deleteBlock(id: unknown) { return this.repo.deleteBlock(parse(uuidSchema, id)); }
+  board(query: unknown) {
+    const q = parse(baDemoBoardQuerySchema, query ?? {});
+    return this.repo.board(q.filter, q.search || null, q.page, q.pageSize);
+  }
+  contactCrocodial(contact: unknown) { return this.repo.contactCrocodial(parse(uuidSchema, contact)); }
+  assignedCalls(query: unknown) {
+    const q = parse(baAssignedCallsQuerySchema, query ?? {});
+    return this.repo.assignedCalls(q.from, q.to, q.page, q.pageSize);
+  }
+  duplicate(query: unknown) { return this.repo.duplicate(parse(leadDuplicateQuerySchema, query ?? {}).phone); }
 }

@@ -8,7 +8,7 @@ import { socialLinks } from './social.mjs';
 const NOMINATIM = 'https://nominatim.openstreetmap.org/search';
 
 /** An Instagram tag as a handle: "https://instagram.com/x", "@x" or "x" -> "x"; anything else -> null. */
-const handleOf = raw => {
+export const handleOf = raw => {
   const t = String(raw ?? '').trim();
   if (!t) return null;
   if (/^https?:\/\//i.test(t)) return socialLinks([t]).instagramHandle;
@@ -16,9 +16,17 @@ const handleOf = raw => {
   return /^[A-Za-z0-9._]{1,30}$/.test(h) ? h : null;
 };
 
-/** findBusiness({ business, city }) -> { name, address, website, instagram, sourceUrl, mapTag } of the business's own map listing, or null when none matches. */
-export async function findBusiness({ business, city }, { fetchImpl = fetch } = {}) {
+/** findBusiness({ business, city }) -> { name, address, website, instagram, sourceUrl, mapTag } of the business's own map listing, or null when none matches.
+ *  fallback (optional, geoapify.mjs business): asked when Nominatim has no matching listing or does not answer. */
+export async function findBusiness({ business, city }, { fetchImpl = fetch, fallback = null } = {}) {
   if (!business?.trim() || !city?.trim()) return null;
+  let own = null;
+  try { own = await nominatimBusiness({ business, city }, fetchImpl); } catch { own = null; }
+  if (own || !fallback) return own;
+  try { return await fallback({ business, city }); } catch { return null; }
+}
+
+async function nominatimBusiness({ business, city }, fetchImpl) {
   await nominatimTurn();
   const res = await fetchImpl(`${NOMINATIM}?format=jsonv2&limit=5&extratags=1&q=${encodeURIComponent(`${business}, ${city}`)}`,
     { headers: { 'User-Agent': AGENT }, signal: AbortSignal.timeout(15_000) });

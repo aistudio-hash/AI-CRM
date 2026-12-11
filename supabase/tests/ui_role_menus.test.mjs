@@ -91,7 +91,7 @@ try {
     check(new URL(page.url()).pathname.endsWith('/interviews'), 'recruiter: Interviews opens its own address', page.url());
     await ctx.close();
   }
-  await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Demos', 'AI Studio', 'Automations', 'Governance', 'Communication'],
+  await menuOf('super-admin', { workspaces: ['Home', 'Company', 'Money and reports', 'Appointo', 'AI Studio', 'Automations', 'Governance', 'Communication'],
     phone: ['Home', 'Company', 'Reports', 'Automations', 'Help'], open: ['Automations', 'Lead tags', 'Lead WhatsApp'] });
   // the General team member and Team Lead keep their desktop menus and get five phone tabs
   for (const [which, more] of [['general-member', 'Customers'], ['general-lead', 'Customers']]) {
@@ -100,6 +100,8 @@ try {
     const labels = await barLabels(page);
     check(JSON.stringify(labels) === JSON.stringify(['Home', 'Leads', 'Customers', 'Tasks', 'Me']), `${which}: phone tabs Home, Leads, Customers, Tasks, Me`, labels);
     await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).click();
+    // the tab is marked once its page has opened: wait for it (at most 5 s), then check
+    await bar(page).locator('[aria-current="page"]', { hasText: more }).first().waitFor({ timeout: 5000 }).catch(() => {});
     check(await bar(page).getByRole('button', { name: new RegExp(`^${more}`) }).getAttribute('aria-current') === 'page', `${which}: ${more} opens and is marked`);
     check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)), `${which}: nothing scrolls sideways on a phone`);
     await ctx.close();

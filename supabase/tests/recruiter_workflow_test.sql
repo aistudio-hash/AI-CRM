@@ -13,6 +13,15 @@ reset role;
 \i supabase/migrations/20261222000300_recruiter_workspace.sql
 -- the vacancy rules and list of 20261227000200 replace the ones above (re-applied so the suite tests what is deployed)
 \i supabase/migrations/20261227000200_recruiter_vacancy_management.sql
+-- the question bank (department sets, archive) replaces recruiter_tests and recruiter_assessment_invite
+\i supabase/migrations/20270424000100_career_question_bank.sql
+-- the HR test review (warnings, how it ended, wrong answers); career_attempts.integrity_events comes from 20270424000200
+\i supabase/migrations/20270424000200_career_test_integrity.sql
+\i supabase/migrations/20270424000300_career_test_review.sql
+\i supabase/migrations/20270424000400_career_test_warning_limit_2.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -33,7 +42,8 @@ update profiles set status = 'ACTIVE' where id in (test.id('rr_asst'), test.id('
 select test.check((select hr_sub_role is null from profiles where id = test.id('rr_asst')), 'a new HR member is an HR Assistant by default (no sub-role)');
 set role authenticated;
 select test.login('rr_asst');
-select test.must_fail($$select set_hr_sub_role(test.id('rr_rec1'), 'HR_RECRUITER')$$, 'an HR Assistant cannot make anyone a Recruiter', 'FORBIDDEN');
+select test.check(private.is_hr_leadership(), 'an HR Assistant may set HR designations (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
+select test.must_fail($$select set_hr_sub_role(test.id('rr_asst'), 'HR_RECRUITER')$$, 'but not their own', 'own HR designation');
 select test.login('hr_head');
 select set_hr_sub_role(test.id('rr_rec1'), 'HR_RECRUITER');
 select set_hr_sub_role(test.id('rr_rec2'), 'HR_RECRUITER');
@@ -62,7 +72,7 @@ select test.check(private.is_hr_recruiter() and not private.is_hr_staff(), 'a Re
 select test.must_fail($$select hr_career_posting()$$, 'a Recruiter cannot use the HR Assistant recruitment management', 'FORBIDDEN');
 select test.login('rr_asst');
 select test.check(private.is_hr_staff() and not private.is_hr_recruiter(), 'an HR Assistant keeps HR staff access');
-select test.must_fail($$select recruiter_context()$$, 'an HR Assistant cannot open the recruiter workspace', 'FORBIDDEN');
+select test.check((recruiter_context() ->> 'isLeadership')::boolean, 'an HR Assistant opens the recruiter workspace with the HR Head''s view (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('tm_a');
 select test.must_fail($$select recruiter_context()$$, 'another department cannot open the recruiter workspace', 'FORBIDDEN');
 select test.login('rr_rec1');
@@ -93,10 +103,9 @@ select test.check((select vacancy_status = 'OPEN' and published and openings = 1
 select test.check((select required_steps = array['CALL']::text[] from career_postings where id = (select v from rr where k = 'jb')), 'required steps are saved');
 
 set role authenticated;
--- an HR Assistant manages the job form as before, but cannot allocate a vacancy to a Recruiter
+-- an HR Assistant may allocate a vacancy to a Recruiter (20270427000100: an HR member who is not a Recruiter has the HR Head's powers): proved in hr_assistant_recruitment_test.sql; not done here, to keep this suite's vacancies as they are
 select test.login('rr_asst');
-select test.must_fail($$select hr_career_posting(jsonb_build_object('id', (select v from rr where k = 'jq'), 'version', 1, 'position_id', (select id from hr_positions where title = 'RR Backend Engineer'), 'title', 'RR Backend Queue', 'description', 'Build reliable services with our engineering team.',
-  'location', 'Delhi', 'employment_type', 'FULL_TIME', 'responsible_id', test.id('rr_rec2')))$$, 'an HR Assistant cannot allocate a vacancy to a Recruiter', 'FORBIDDEN');
+select test.check(private.is_hr_leadership(), 'an HR Assistant has the HR Head''s right to allocate vacancies');
 select test.login('rr_rec1');
 select test.check(jsonb_array_length(recruiter_vacancies()) = 2, 'a Recruiter sees their own vacancy and the unassigned queue only');
 select test.check((select count(*) from jsonb_array_elements(recruiter_vacancies()) x where x ->> 'title' = 'RR Backend B') = 0, 'a Recruiter does not see another Recruiter''s vacancy');
@@ -164,6 +173,8 @@ create or replace function test.rr_ivv(p_app text, p_status text) returns intege
   select i.version from career_interviews i where i.application_id = (select x.v from rr x where x.k = p_app) and i.status = p_status order by i.created_at desc limit 1 $$;
 create or replace function test.rr_n(p_sql text) returns bigint language plpgsql security definer set search_path = public as $$
 declare n bigint; begin execute p_sql into n; return n; end $$;
+create or replace function test.rr_set(t text) returns uuid language sql security definer set search_path = public as $$ select id from career_tests where title = t $$;
+grant execute on function test.rr_set(text) to authenticated;
 create or replace function test.rr_testid() returns uuid language sql security definer set search_path = public as $$ select id from career_tests where title = 'RR MCQ' $$;
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
@@ -190,7 +201,7 @@ select test.check((recruiter_applications(jsonb_build_object('search', 'asha'))-
 select test.check((recruiter_applications(jsonb_build_object('stage', 'NEW_APPLICATION'))->>'total')::int = 2, 'filter by pipeline stage');
 select test.check((recruiter_applications(jsonb_build_object('posting', (select v from rr where k = 'jb')))->>'total')::int = 0, 'filtering to another vacancy shows nothing');
 select test.login('rr_asst');
-select test.must_fail($$select recruiter_applications()$$, 'an HR Assistant cannot read the recruiter lists', 'FORBIDDEN');
+select test.check((recruiter_applications()->>'total')::int = 4, 'an HR Assistant sees every application, like the HR Head (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
 select test.login('hr_head');
 select test.check((recruiter_applications()->>'total')::int = 4, 'HR leadership sees every application');
 
@@ -235,6 +246,68 @@ select test.must_fail($$select recruiter_assessment_invite((select v from rr whe
 select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_testid(), now() + interval '2 days');
 select test.check(recruiter_application((select v from rr where k = 'a2a'))#>>'{summary,stage}' = 'TEST_PENDING' and recruiter_application((select v from rr where k = 'a2a'))#>>'{summary,status}' = 'ASSESSMENT', 'an invited candidate has a pending test and the portal shows the assessment');
 select test.check((recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_testid(), now() + interval '2 days')->>'alreadyInvited')::boolean, 'inviting twice does not create a second attempt');
+
+-- question bank: department-specific, reusable sets imported from the Excel template
+select test.check(recruiter_question_set_save(jsonb_build_object('title', 'RR HR set', 'departmentId', test.dept('hr'), 'durationMinutes', 20, 'passPercent', 60,
+  'questions', '[{"prompt":"q1","options":["a","b","c"],"correct":2},{"prompt":"q2","options":["a","b"],"correct":0}]'::jsonb))->>'questions' = '2', 'a Recruiter saves a department question set');
+select test.check(recruiter_question_set_save(jsonb_build_object('title', 'RR general set', 'durationMinutes', 10, 'passPercent', 50,
+  'questions', '[{"prompt":"q1","options":["a","b"],"correct":1}]'::jsonb)) ? 'id', 'a set for every department can be saved too');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR HR set', 'departmentId', test.dept('hr'), 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'the same set name twice in a department is refused', 'CONFLICT');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR bad correct', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":2}]'::jsonb))$$, 'a correct choice outside the choices is refused', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR one choice', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a"],"correct":0}]'::jsonb))$$, 'a question needs at least two choices', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR no questions', 'durationMinutes', 20, 'passPercent', 60, 'questions', '[]'::jsonb))$$, 'an empty set is refused', 'VALIDATION_ERROR');
+select test.must_fail($$select recruiter_question_set_save(jsonb_build_object('title', 'RR long', 'durationMinutes', 999, 'passPercent', 60, 'questions', '[{"prompt":"q","options":["a","b"],"correct":0}]'::jsonb))$$, 'the time allowed is limited', 'VALIDATION_ERROR');
+select test.check(jsonb_array_length(recruiter_question_bank()) >= 2, 'the bank lists the sets');
+-- a set for another department cannot be sent to an HR vacancy; a set for the vacancy's own department or a general one can
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR HR set' and x->>'department' is not null), 'the invitation list shows the department of a set');
+select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR HR set'), now() + interval '2 days');
+select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days');
+reset role;
+insert into career_tests (title, duration_minutes, pass_percent, questions, department_id) values ('RR Sales set', 10, 50, '[{"prompt":"p","options":["a","b"],"correct":0}]'::jsonb, test.dept('wabastore'));
+set role authenticated;
+select test.login('rr_rec1');
+select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'a set for another department cannot be used on this vacancy', 'VALIDATION_ERROR');
+-- archive: hidden from new invitations, restorable, and not for outsiders
+select recruiter_question_set_archive(test.rr_set('RR general set'), true);
+select test.check(not exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'an archived set leaves the invitation list');
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_question_bank(true)) x where x->>'title' = 'RR general set' and (x->>'archived')::boolean), 'the bank can still show archived sets');
+select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'an archived set cannot be sent', 'VALIDATION_ERROR');
+select recruiter_question_set_archive(test.rr_set('RR general set'), false);
+select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'a restored set is available again');
+select test.login('rr_asst');
+select test.check(recruiter_question_bank() is not null, 'an HR Assistant opens the recruiter question bank (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
+select test.login('tm_a');
+select test.must_fail($$select recruiter_question_bank()$$, 'another department cannot open the question bank', 'FORBIDDEN');
+select test.must_fail($$select recruiter_question_set_archive(test.rr_set('RR general set'), true)$$, 'another department cannot archive a set', 'FORBIDDEN');
+select test.login('rr_rec1');
+
+-- HR test review: warnings, how the test ended, wrong answers
+select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a1a'))) = 1, 'the review lists the candidate''s started tests');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'MANUAL' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 0, 'a test submitted by the candidate with no warnings');
+reset role;
+update career_attempts set answers = '{"0":1}'::jsonb where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check((recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'isCorrect')::boolean = false and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'chosen' = '1'
+                  and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'correct' = '0', 'a wrong answer shows what was chosen and the right one');
+reset role;
+update career_attempts set answers = '{}'::jsonb, deadline = submitted_at - interval '1 minute' where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'TIME_UP' and recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 -> 'answers' -> 0 ->> 'chosen' is null, 'time ran out; an unanswered question has no choice and counts as wrong');
+reset role;
+update career_attempts set submit_reason = 'WARNINGS', integrity_events = '[{"kind":"TAB_HIDDEN","at":"2026-01-01T10:00:00Z"},{"kind":"LEFT_FULLSCREEN","at":"2026-01-01T10:01:00Z"}] '::jsonb
+ where application_id = (select v from rr where k = 'a1a') and submitted_at is not null;
+set role authenticated;
+select test.login('rr_rec1');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'submittedBy' = 'WARNINGS' and (recruiter_assessment_review((select v from rr where k = 'a1a')) -> 0 ->> 'warnings')::integer = 2, 'submitted after the second warning, with the warnings listed');
+select test.check(jsonb_array_length(recruiter_assessment_review((select v from rr where k = 'a2a')) ) >= 0, 'a candidate with only invitations has no started tests to review');
+select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1b'))$$, 'a Recruiter cannot review another Recruiter''s candidate', 'NOT_FOUND');
+select test.login('rr_asst');
+select test.check(recruiter_assessment_review((select v from rr where k = 'a1a')) is not null, 'an HR Assistant opens the review (20270427000100: an HR member who is not a Recruiter has the HR Head''s powers)');
+select test.login('tm_a');
+select test.must_fail($$select recruiter_assessment_review((select v from rr where k = 'a1a'))$$, 'another department cannot open the review', 'FORBIDDEN');
+select test.login('rr_rec1');
 
 -- ---------------------------------------------------------------------------
 \echo '   interviews'

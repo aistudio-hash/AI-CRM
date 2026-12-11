@@ -11,7 +11,8 @@ import { attendanceApi } from '../lib/attendance';
 import { relabelRoles } from '../../shared/roleNames';
 import { categoryOf, type NotificationCategory } from '../lib/notifications/notificationCategory';
 import { applySoundPrefs, armAudioUnlock, onSoundPrefsChange, playNotificationSound } from '../lib/notifications/notificationSound';
-import { backoffMs, pickNotificationToChime, reconnectDelayMs } from '../lib/notifications/notificationSync';
+import { backoffMs, hasNewPlacementChange, pickNotificationToChime, reconnectDelayMs } from '../lib/notifications/notificationSync';
+import { toast } from '../lib/feedback/feedbackStore';
 import { notifyNotificationsChanged } from '../lib/notifications/notificationsChanged';
 
 /**
@@ -130,8 +131,10 @@ const NotificationContext = createContext<NotificationContextType | undefined>(u
 const PAGE_SIZE = 100;
 
 export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { profile } = useAuth();
+  const { profile, refreshProfile } = useAuth();
   const { departments } = useDepartments();
+  const refreshProfileRef = useRef(refreshProfile);
+  refreshProfileRef.current = refreshProfile;
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
@@ -153,6 +156,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     if (seen.current) {
       const pick = pickNotificationToChime(page.items, seen.current, profileId);
       if (pick) playNotificationSound(pick.category, pick.id);
+      // the Managing Director / a CEO changed this person's role or team: reload the profile, so the dashboard switches without signing out
+      if (hasNewPlacementChange(page.items, seen.current)) {
+        void refreshProfileRef.current().then(
+          () => toast.info('Your role or team was changed. Your dashboard has been updated.'),
+          () => undefined);
+      }
     } else {
       seen.current = new Set();
     }

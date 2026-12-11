@@ -74,11 +74,15 @@ export class CareerService {
   assessments() {
     return this.repo.assessments();
   }
-  attempt(id: string, body?: unknown) {
-    return this.repo.attempt(
-      parse(uuidSchema, id),
-      body === undefined ? null : parse(careerAttemptSchema, body),
-    );
+  async attempt(id: string, body?: unknown) {
+    const attemptId = parse(uuidSchema, id);
+    const data = body === undefined ? null : parse(careerAttemptSchema, body);
+    if (data?.action === 'FLAG') {
+      // locked test page: record the event (the database submits the test at the limit), then return the attempt with the warning count
+      const flag = await this.repo.flagAttempt(attemptId, data.kind);
+      return { ...(await this.repo.attempt(attemptId)), warnings: flag.warnings, warning_limit: flag.limit };
+    }
+    return this.repo.attempt(attemptId, data);
   }
   staffApplications(query: unknown) {
     return this.repo.staffApplications(parse(careerJobQuerySchema, query).page);

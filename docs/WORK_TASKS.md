@@ -47,3 +47,7 @@ check the hierarchy; reads follow it (RLS). Tests: `supabase/tests/rls_test.sql`
 The Team Lead who gave a task, and the Department Head / Operations Head whose department and function it is in, can delete it from the task workspace
 (**Delete task**, with a confirmation). Team Members cannot, and the Super Admin's access is unchanged. Sub-tasks, updates and per-task daily reports go with it.
 See docs/TASK_DELETION.md.
+
+## Team Tasks: the CEO's list, task details and management actions
+
+See docs/TEAM_TASKS_MANAGEMENT.md.

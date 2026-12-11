@@ -148,9 +148,11 @@ select test.login('tm_a');
 select test.must_fail($$select hr_confirm_probation((select id from cyc))$$, 'a sales member cannot approve a confirmation', 'FORBIDDEN');
 select test.must_fail($$select hr_probation_list()$$, 'nor read the list', 'FORBIDDEN');
 select test.login('hrx_tm');
-select test.must_fail($$select hr_confirm_probation((select id from cyc))$$, 'an HR team member (not a lead) cannot approve', 'FORBIDDEN');
+-- an HR team member (HR Assistant) approves since 20270420000100: proved below on Hrx Prob2, and in hr_review_cycles_test.sql
 select test.check(jsonb_array_length(hr_probation_list()) >= 2, 'but HR staff can see the list');
-select test.check((select bool_and(not (c ->> 'canDecide')::boolean) from jsonb_array_elements(hr_probation_list()) c), 'and it tells them they cannot decide');
+-- 10 Dec 2026 (20270427000100): every HR member who is not a Recruiter has the HR Head's powers, so the list now lets them decide
+select test.check((select bool_and((c ->> 'canDecide')::boolean) from jsonb_array_elements(hr_probation_list()) c where c ->> 'employeeName' in ('Hrx Prob', 'Hrx Prob2')),
+  'and it tells them they can decide (the HR Assistant has the HR Head''s powers)');
 select test.login('hrx_prob');
 select test.must_fail($$select hr_confirm_probation((select id from cyc))$$, 'an employee cannot confirm themselves', 'FORBIDDEN');
 select test.login('dh_wbx');
@@ -191,8 +193,9 @@ select test.check(hr_dismiss_probation((select id from cyc_over), 'Confirmed on 
   'the employee''s Department Head can close a cycle with a reason');
 -- confirmation is HR's approval alone (20270321000100): the employee's Department Head cannot confirm
 select test.must_fail($$select hr_confirm_probation((select id from cyc_prob2), date '2027-03-20')$$, 'but only HR confirms (not the Department Head)', 'FORBIDDEN');
+select test.login('hrx_tm');
+select test.check(hr_confirm_probation((select id from cyc_prob2), date '2027-03-20') ->> 'status' = 'CONFIRMING', 'and an HR team member (HR Assistant, not a lead) confirms one (20270420000100)');
 select test.login('hr_head');
-select test.check(hr_confirm_probation((select id from cyc_prob2), date '2027-03-20') ->> 'status' = 'CONFIRMING', 'and HR confirms one');
 select test.must_fail($$select hr_confirm_probation((select id from cyc_prob2), date '2000-01-01')$$, 'a confirmation in progress cannot be decided again', 'already in progress');
 reset role;
 select test.check((select status = 'Training / Probation' from hr_employees where id = 'HRX-HRX_PROB2'), 'the HR record does not change before the confirmation e-mail is sent');

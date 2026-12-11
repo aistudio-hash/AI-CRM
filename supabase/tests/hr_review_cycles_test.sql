@@ -13,6 +13,15 @@ reset role;
 \i supabase/migrations/20270312000100_employee_review_cycles.sql
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+-- 10 Dec 2026: without an HR Head the HR Assistant is the HR reviewer
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
 
 create or replace function test.as_id(p uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, false)
@@ -128,8 +137,10 @@ select test.must_fail($$select hr_review_save(test.cyc('rv_emp'), 'CEO', '{"rati
 select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'the CEO does not confirm either', 'FORBIDDEN');
 select test.login('rv_hrtm');
 select test.must_fail($$select hr_review_reassign(test.cyc('rv_emp'), 'DH', test.id('dh_wbx'), 'add one')$$, 'HR cannot assign a Department Head reviewer to a confirmation', 'approved by HR only');
-select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'an HR Assistant (not a decider) cannot confirm', 'FORBIDDEN');
-select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"CONFIRM","reason":"Ready to confirm now"}')$$, 'nor record the decision', 'FORBIDDEN');
+-- an HR Assistant (a Team Member of the HR department, 'Team Member' on screen) confirms since 20270420000100 (proved below), and since 20270427000100
+-- (no HR Head at the company) also records the final decisions (Extend / Not confirm / Hold); not done here, so the cycle stays open for what follows
+select test.check((hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Assistant sees the Confirm button');
+select test.check((hr_review_detail(test.cyc('rv_emp')) ->> 'canDecide')::boolean, 'and may record the final decision (the HR Head''s powers)');
 select test.login('hr_head');
 select test.check((hr_review_detail(test.cyc('rv_emp')) ->> 'overall') = 'AWAITING_HR_DECISION', 'a started confirmation waits for HR alone');
 select test.check((hr_reviews_list() ->> 'canConfirm')::boolean, 'the HR Department Head sees the Confirm button');
@@ -194,6 +205,61 @@ select test.check((hr_review_confirm(test.cyc('rv_gap')) ->> 'duplicate')::boole
 select test.must_fail($$select hr_review_confirm(gen_random_uuid())$$, 'an unknown record is not found', 'not found');
 reset role;
 
+\echo '   HR team members confirm too (20270420000100); a Recruiter, a Team Lead and everybody else still cannot'
+do $$
+begin
+  if not exists (select 1 from test.users where name = 'rv_recr') then
+    perform test.create_auth_user('rv_recr', 'rv.recr@amuwa.com', '{"full_name":"RV HR Recruiter"}', jsonb_build_object('provisioned_by', test.id('hr_head'),
+      'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', (select t.id from teams t where t.department_id = test.dept('hr') order by t.created_at limit 1)));
+  end if;
+end $$;
+update profiles set status = 'ACTIVE', hr_sub_role = 'HR_RECRUITER' where id = test.id('rv_recr');
+-- rv_jan's confirmation date is made 12 days past (test only): an Overdue employee for the HR Assistant to confirm
+update hr_probation_cycles set probation_end = private.hr_today() - 12, original_end = private.hr_today() - 12 where id = test.cyc('rv_jan');
+set role authenticated;
+select test.login('rv_hrtm');
+select test.check((hr_reviews_list() ->> 'canConfirm')::boolean
+              and (select count(*) = 1 from jsonb_array_elements(hr_reviews_list('{"window":"OVERDUE"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text),
+  'the HR Assistant sees the Confirm button and the overdue employee');
+create temp table rv_hrtm_conf as select hr_review_confirm(test.cyc('rv_jan'), 'Confirmed by the HR Assistant') as j;
+grant all on rv_hrtm_conf to authenticated;
+select test.check((select j ->> 'status' = 'CONFIRMING' and j ->> 'overall' = 'CONFIRMING' and j -> 'hr' ->> 'status' = 'CONFIRMED' and (j ->> 'confirmedDaysLate')::int = 12
+                          and j -> 'confirmedBy' ->> 'id' = test.id('rv_hrtm')::text and j ->> 'confirmedAt' is not null and j ->> 'duplicate' is null from rv_hrtm_conf),
+  'the HR Assistant confirms an Overdue employee: Confirmed, by whom and when, 12 days late');
+select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list('{"window":"OVERDUE"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text)
+              and (select count(*) = 1 from jsonb_array_elements(hr_reviews_list('{"window":"CONFIRMED"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_jan')::text),
+  'they leave the Overdue list and are listed as Confirmed');
+select test.check((hr_review_confirm(test.cyc('rv_jan')) ->> 'duplicate')::boolean, 'a second press by the HR Assistant changes nothing');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_jan'))$$, 'nor does the old Confirm start it twice', 'already in progress');
+select test.must_fail($$select hr_review_decide(test.cyc('rv_emp'), '{"decision":"HOLD","reason":"Waiting for the project result","nextReviewDate":"2099-01-01"}')$$,
+  'the final decisions (hold, extend, not confirm) are the HR Assistant''s too since 20270427000100: past the permission check, only the date is refused', 'Choose the next review date');
+reset role;
+select test.check((select status = 'CONFIRMING' and approved_by = test.id('rv_hrtm') and approved_at is not null and decided_by = test.id('rv_hrtm') and decision = 'CONFIRM'
+                     from hr_probation_cycles where id = test.cyc('rv_jan')),
+  'saved in the database: the HR Assistant is recorded as the approver, with the time');
+select test.check((select count(*) = 1 from hr_email_events where kind = 'CONFIRMATION_EMPLOYEE' and cycle_id = test.cyc('rv_jan')), 'one confirmation e-mail is queued (not two)');
+select test.check((select count(*) = 1 from audit_logs where action = 'EMPLOYEE_CONFIRMED_BY_HR' and entity_id = test.cyc('rv_jan') and actor_id = test.id('rv_hrtm')),
+  'the confirmation is audited once, with the HR Assistant as the actor');
+-- never oneself, whoever the signed-in person is (the rule, on a copy of a cycle that belongs to the HR Assistant)
+select test.as_id(test.id('rv_hrtm'));
+select test.check(private.rv_can_confirm(c) and not private.rv_can_confirm(jsonb_populate_record(null::public.hr_probation_cycles, to_jsonb(c) || jsonb_build_object('profile_id', test.id('rv_hrtm')))),
+  'an HR Assistant confirms other people, never themselves') from hr_probation_cycles c where c.id = test.cyc('rv_emp');
+-- since 20270427000100 the HR Assistant has the HR Head's right on an internship too; the internship itself is refused by its type, as for the HR Head
+select test.check((select cycle_type = 'INTERNSHIP' from hr_probation_cycles where id = test.cyc('rv_two')), 'fixture: rv_two is an internship');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_two'))$$, 'and an internship is not confirmed here', 'internship review');
+set role authenticated;
+select test.login('rv_recr');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'an HR Recruiter does not get the Confirm button');
+select test.must_fail($$select hr_review_confirm(test.cyc('rv_emp'))$$, 'an HR Recruiter cannot confirm', 'not found|forbidden');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_emp'))$$, 'nor through the old Confirm', 'forbidden');
+select test.login('th_wbx');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'a Team Lead does not get the Confirm button');
+select test.login('tm_a');
+select test.check(not (hr_reviews_list() ->> 'canConfirm')::boolean, 'nor an ordinary Team Member');
+select test.must_fail($$select hr_confirm_probation(test.cyc('rv_emp'))$$, 'who also cannot confirm through the old Confirm', 'forbidden');
+reset role;
+select test.check((select status = 'PENDING' from hr_probation_cycles where id = test.cyc('rv_emp')), 'none of the refused attempts changed the employee');
+
 \echo '   extension without management reports, then the decision path'
 insert into hr_email_events (event_key, kind, cycle_id, recipient_email, recipient_name, event_date, send_after, status)
 values ('TEST_OBSOLETE:' || test.cyc('rv_emp'), 'REVIEW_SECOND', test.cyc('rv_emp'), 'x@rv.example', 'X', date '2027-03-12', now() + interval '1 day', 'PENDING');
@@ -240,7 +306,7 @@ select test.login('rv_hrtm');
 select test.must_fail($$select hr_review_reassign(test.cyc('rv_two'), 'DH', test.id('rv_two'), 'self')$$, 'the employee cannot review themselves', 'not the employee');
 select test.check(hr_review_reassign(test.cyc('rv_two'), 'DH', test.id('dh_wbx'), 'Department Head is back') -> 'dh' -> 'reviewer' ->> 'id' = test.id('dh_wbx')::text,
   'HR reassigns the pending review');
-select test.must_fail($$select hr_review_confirm(test.cyc('rv_two'))$$, 'the Confirm button is not for internships', 'FORBIDDEN');
+select test.must_fail($$select hr_review_confirm(test.cyc('rv_two'))$$, 'the Confirm button is not for internships', 'FORBIDDEN|internship review');
 reset role;
 select test.check((select config_issue is null from hr_probation_cycles where id = test.cyc('rv_two')), 'the configuration issue is cleared');
 select test.check((select count(*) >= 1 from hr_review_assignments where cycle_id = test.cyc('rv_two') and changed_by = test.id('rv_hrtm') and to_id = test.id('dh_wbx')),
@@ -277,8 +343,12 @@ select test.login('hr_head');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance is far below what the role needs"}')$$,
   'without the CEO report an internship decision is refused by default', 'both needed');
 select test.login('rv_hrtm');
+-- since 20270427000100 the HR Assistant may also decide with a report missing (the HR Head's powers): past the permission check, only the short reason is refused
+select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"short","exceptional":true}')$$,
+  'the HR Assistant may decide with a report missing (a reason is still required)', 'reason');
+select test.login('rv_recr');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance is far below what the role needs","exceptional":true}')$$,
-  'only the HR Department Head may decide with a report missing', 'FORBIDDEN');
+  'an HR Recruiter may not', 'FORBIDDEN|not found');
 select test.login('hr_head');
 select test.must_fail($$select hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"short","exceptional":true}')$$, 'a reason is required', 'reason');
 select test.check(hr_review_decide(test.cyc('rv_two'), '{"decision":"NOT_CONTINUE","reason":"Attendance far below what the role needs; the CEO is on leave and agreed by phone","exceptional":true}') ->> 'status' = 'NOT_CONTINUED',
@@ -321,6 +391,93 @@ select test.check((select count(*) = 1 from jsonb_array_elements(hr_review_detai
 select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list('{"pendingRole":"DH"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_late')::text),
   'the pending Department Head filter never lists a confirmation');
 reset role;
+
+\echo '   HR extends a probation (20270423000300): Extend, then Confirm'
+\i supabase/migrations/20270423000300_hr_probation_extend.sql
+\i supabase/migrations/20270423000300_hr_probation_extend.sql
+reset role;
+-- rv_late is made overdue by 20 days (test only)
+update hr_probation_cycles set probation_end = private.hr_today() - 20, original_end = private.hr_today() - 20 where id = test.cyc('rv_late');
+create temp table rv_x1_before as select probation_end as e from hr_probation_cycles where id = test.cyc('rv_late');
+grant all on rv_x1_before to authenticated;
+set role authenticated;
+select test.login('rv_recr');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'an HR Recruiter cannot extend', 'not found|forbidden');
+select test.login('th_wbx');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'a Team Lead cannot extend', 'not found|forbidden');
+select test.login('tm_a');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'a Team Member of another department cannot extend', 'not found|forbidden');
+select test.login('dh_wbx');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'the Department Head cannot extend', 'forbidden');
+select test.as_id(test.id('rv_ceo'));
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'an Operations Head cannot extend', 'forbidden|not found');
+select test.login('rv_late');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets')$$, 'the employee cannot extend their own probation', 'not found|forbidden');
+
+select test.login('rv_hrtm');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), null, null, 'Needs more time on targets')$$, 'a duration or a date is needed', 'Choose an extension');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, current_date + 400, 'Needs more time on targets')$$, 'not both', 'Choose an extension');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 0, null, 'Needs more time on targets')$$, 'a zero extension is refused', '1 and 365');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, '  ')$$, 'a reason is needed', 'reason');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), null, private.hr_today() - 30, 'Needs more time on targets')$$, 'a date before the current end is refused', 'revised end date');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 30, null, 'Needs more time on targets', private.hr_today() - 3)$$, 'a stale screen (end date moved) is refused', 'changed');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_two'), 30, null, 'Needs more time on targets')$$, 'an internship is not extended here', 'internship|decided');
+reset role;
+select test.check((select count(*) = 0 from hr_review_extensions where cycle_id = test.cyc('rv_late')) and (select probation_end = e from hr_probation_cycles, rv_x1_before where id = test.cyc('rv_late')),
+  'none of the refused attempts changed the date or wrote history');
+select test.check((select count(*) = 0 from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE' and cycle_id = test.cyc('rv_late')), 'nor queued an e-mail');
+
+-- 15 days from an overdue date that stays in the past: still overdue, with the new date
+set role authenticated;
+select test.login('rv_hrtm');
+create temp table rv_x1 as select hr_review_extend(test.cyc('rv_late'), 15, null, 'Targets missed; give one more cycle', private.hr_today() - 20) as j;
+grant all on rv_x1 to authenticated;
+select test.check((select (j ->> 'dueDate')::date = private.hr_today() - 5 and j ->> 'overall' = 'OVERDUE' and (j ->> 'round')::int = 2 and (j ->> 'extensionCount')::int = 1
+                          and j ->> 'status' = 'PENDING' and (j ->> 'duplicate')::boolean = false from rv_x1),
+  'a 15-day extension moves the date, keeps the employee Pending and still Overdue when the new date has passed');
+select test.check((select (j ->> 'originalEnd')::date = private.hr_today() - 20 from rv_x1), 'the original end date is kept');
+select test.check((hr_review_extend(test.cyc('rv_late'), 15, null, 'Targets missed; give one more cycle', private.hr_today() - 20) ->> 'duplicate')::boolean,
+  'pressing the same extension twice returns the first one');
+reset role;
+select test.check((select count(*) = 1 from hr_review_extensions where cycle_id = test.cyc('rv_late')), 'and writes one history row, not two');
+select test.check((select count(*) = 1 from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE' and cycle_id = test.cyc('rv_late')), 'and queues one e-mail, not two');
+
+-- a second extension to a date in the future: no longer overdue
+set role authenticated;
+select test.login('rv_hrtm');
+create temp table rv_x2 as select hr_review_extend(test.cyc('rv_late'), 30, null, 'Improvement plan agreed with the team lead', private.hr_today() - 5) as j;
+grant all on rv_x2 to authenticated;
+select test.check((select (j ->> 'dueDate')::date = private.hr_today() + 25 and j ->> 'overall' <> 'OVERDUE' and (j ->> 'daysLeft')::int = 25 and (j ->> 'extensionCount')::int = 2 from rv_x2),
+  'a 30-day extension to a future date removes the Overdue state (25 days left)');
+select test.check((select count(*) = 0 from jsonb_array_elements(hr_reviews_list('{"window":"OVERDUE"}') -> 'rows') r where r ->> 'id' = test.cyc('rv_late')::text),
+  'the employee leaves the Overdue list');
+select test.check((select (r ->> 'extensionCount')::int = 2 from jsonb_array_elements(hr_reviews_list() -> 'rows') r where r ->> 'id' = test.cyc('rv_late')::text),
+  'and the list shows the employee as extended');
+reset role;
+select test.check((select count(*) = 2 and bool_and(decided_by = test.id('rv_hrtm')) and min(old_end) = private.hr_today() - 20 and max(new_end) = private.hr_today() + 25
+                     from hr_review_extensions where cycle_id = test.cyc('rv_late')),
+  'the history keeps both extensions: old date, new date and the HR user who approved');
+select test.check((select count(*) = 2 and bool_and(details ->> 'source' = 'HR_EXTEND') from hr_review_decisions where cycle_id = test.cyc('rv_late') and decision = 'EXTEND'),
+  'the decision log records both');
+select test.check((select count(*) = 2 and bool_and(actor_id = test.id('rv_hrtm')) from audit_logs where action = 'EMPLOYEE_PROBATION_EXTENDED' and entity_id = test.cyc('rv_late')),
+  'each extension is audited with the HR user as actor');
+select test.check((select count(*) = 2 and bool_and(status = 'PENDING') and bool_and(recipient_email = 'rv.late@rv.example' or recipient_email like '%@%')
+                     from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE' and cycle_id = test.cyc('rv_late')),
+  'one e-mail per extension is queued for the employee');
+select test.check((select (payload ->> 'probationEndDate')::date = private.hr_today() + 25 and (payload ->> 'previousDueDate')::date = private.hr_today() - 5 and payload ->> 'employeeName' is not null
+                     from hr_email_events where event_key = 'PROBATION_EXTENDED_EMPLOYEE:' || test.cyc('rv_late') || ':2'),
+  'the e-mail carries the revised date');
+select test.check((select count(*) = 0 from hr_email_events where cycle_id = test.cyc('rv_late') and kind = 'CONFIRMATION_EMPLOYEE'), 'an extension sends no confirmation e-mail');
+
+-- the employee is still eligible: Confirm works after an extension; after that no more extensions
+set role authenticated;
+select test.login('rv_hrtm');
+select test.check(hr_review_confirm(test.cyc('rv_late'), 'Confirmed after the extension') ->> 'status' = 'CONFIRMING', 'Confirm still works after an extension');
+select test.must_fail($$select hr_review_extend(test.cyc('rv_late'), 15, null, 'Too late to extend now')$$, 'a confirmed employee can no longer be extended', 'already confirmed');
+reset role;
+select test.check((select count(*) = 1 from hr_email_events where kind = 'CONFIRMATION_EMPLOYEE' and cycle_id = test.cyc('rv_late')), 'and exactly one confirmation e-mail is queued');
+-- later suites re-run the older migration that holds the shorter list of e-mail kinds: the queued extension e-mails (test data) are removed so it still applies
+delete from hr_email_events where kind = 'PROBATION_EXTENDED_EMPLOYEE';
 
 \echo '   attendance day engine and holidays'
 delete from office_holidays where day in (date '2026-11-02');

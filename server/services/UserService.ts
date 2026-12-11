@@ -1,4 +1,4 @@
-import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile } from '../../shared/contracts.js';
+import type { DepartmentAccessInfo, DepartmentHeadAccess, MyDepartmentScopes, VerifierDepartments, OffboardingImpact, OffboardingResult, ReassignmentItem, OperationsHeadReviewItem, OperationsOverviewRow, Paginated, Profile, StaffPlacementResult } from '../../shared/contracts.js';
 import {
   departmentAccessApplySchema,
   departmentAccessSchema,
@@ -6,6 +6,7 @@ import {
   headDivisionSchema,
   operationsHeadSchema,
   salesSubRoleSchema,
+  staffPlacementSchema,
   userAssignSchema,
   technicalConsultantSchema,
   metaVerifierSchema,
@@ -19,6 +20,7 @@ import {
   reassignResolveSchema,
   DEPARTMENT_HR_DESIGNATION
 } from '../../shared/validation.js';
+import { crmProfileDeleteSchema, deletedCrmProfilesQuerySchema, type CrmDeleteAccess, type CrmDeletePreview, type CrmDeleteResult, type DeletedCrmProfileList } from '../../shared/crmProfileDeletion.js';
 import type { Actor } from '../auth/authenticate.js';
 import { assertCanAssignRole, assertManager, assertNotSuperAdminTarget } from '../authz/policies.js';
 import { parse } from '../http/validate.js';
@@ -99,7 +101,7 @@ export class UserService {
       if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD' && actor.role !== 'TEAM_HEAD') throw new AppError('FORBIDDEN', 'Only the Super Admin, the Department Head or the Team Lead can set a Sales role.');
       if (!input.teamId || (await this.profiles.teamDivision(input.teamId)) !== 'SALES') throw new AppError('VALIDATION_ERROR', 'A Sales role can only be given to a member of a Sales team.');
     }
-    const { details, salesSubRole, aiStudioProjectIds, aiStudioLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
+    const { details, salesSubRole, aiStudioProjectIds, aiStudioLeadId, teamLeadId, additionalAccess: requestedAccess, operationsHead, departmentIds: _departmentIds, verifierDepartmentIds, ...account } = input;
     void _departmentIds;
     // A Meta Verifier who verifies for several departments: the Super Admin (or the Operations Head who owns them) gives them in the same step; the database
     // re-checks who may, and the account is not left half-made if it refuses.
@@ -108,6 +110,13 @@ export class UserService {
       throw new AppError('FORBIDDEN', 'Only the Super Admin or an Operations Head can give a Meta Verifier other departments.');
     }
     if (operationsHead && actor.role !== 'SUPER_ADMIN') throw new AppError('FORBIDDEN', 'Only the Super Admin can make an Operations Head.');
+    // "Reports to": checked before the account exists, so a wrong Team Lead never leaves a half-made account (the database checks again)
+    if (teamLeadId && actor.role !== 'TEAM_HEAD') {
+      const lead = await this.profiles.findById(teamLeadId).catch(() => null);
+      if (!lead || lead.role !== 'TEAM_HEAD' || lead.status !== 'ACTIVE' || lead.teamId !== input.teamId) {
+        throw new AppError('VALIDATION_ERROR', 'Choose an active Team Lead of the chosen team.');
+      }
+    }
     // Whole departments are set by operations_head_assign_new; (department, function) pairs are for the older request shape and for a Department Head.
     const additionalAccess = wholeDepartments ? undefined : requestedAccess;
     if (wholeDepartments) {
@@ -168,6 +177,16 @@ export class UserService {
         throw err;
       }
     }
+    // a Team Lead's own new member reports to them already; anyone else names the Team Lead
+    if (teamLeadId && actor.role !== 'TEAM_HEAD') {
+      try {
+        await this.profiles.assignDirectLead(id, teamLeadId);
+      } catch (err) {
+        // Never leave a Team Member under another Team Lead than the one that was asked for.
+        await this.authAdmin.deleteUser(id).catch(() => undefined);
+        throw err;
+      }
+    }
     if (salesSubRole) {
       try {
         await this.profiles.setSalesSubRole(id, salesSubRole);
@@ -224,6 +243,17 @@ export class UserService {
     return this.profiles.findById(userId);
   }
 
+  /** Managing Director / CEO: change a person's role, team, Team Lead and Sales role in one step. The database decides who may and where. */
+  async changePlacement(actor: Actor, id: string, body: unknown): Promise<StaffPlacementResult> {
+    if (actor.role !== 'SUPER_ADMIN' && actor.role !== 'DEPARTMENT_HEAD') {
+      throw new AppError('FORBIDDEN', 'Only the Managing Director or a CEO can change a person\'s role or team.');
+    }
+    const userId = parse(uuidSchema, id);
+    const input = parse(staffPlacementSchema, body);
+    await this.refuseSuperAdminTarget(userId);
+    return this.profiles.changePlacement(userId, input);
+  }
+
   /** Give a Sales team member a Sales role (Telecaller, ...) or clear it. The database lets only the Super Admin and the Department Head of that department do it. */
   async setSalesSubRole(actor: Actor, id: string, body: unknown): Promise<Profile> {
     assertManager(actor);
@@ -271,6 +301,35 @@ export class UserService {
     const result = await this.profiles.offboard(userId, input.replacementId ?? null, input.status, input.reason ?? null);
     await this.authAdmin.setSignInBlocked(userId, true);
     return result;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Delete CRM Profile (20270418000100): only the Super Admin, the HR members named for Team Members and a Department HR (own department).
+  // The database decides and refuses everybody else with FORBIDDEN, whatever this layer lets through; the API adds no rule of its own.
+  // ---------------------------------------------------------------------------
+  crmDeleteAccess(): Promise<CrmDeleteAccess> {
+    return this.profiles.crmDeleteAccess();
+  }
+
+  crmDeletePreview(id: string): Promise<CrmDeletePreview> {
+    return this.profiles.crmDeletePreview(parse(uuidSchema, id));
+  }
+
+  /**
+   * One transaction in the database: the open work goes to the Reassignment Required queue, the account is revoked with who / when / why,
+   * the person's Auth sessions are ended and it is audited. Then the sign-in is banned, as for any status change (a failed ban is logged;
+   * the revoked profile is refused by every request anyway).
+   */
+  async crmDelete(id: string, body: unknown): Promise<CrmDeleteResult> {
+    const userId = parse(uuidSchema, id);
+    const { reason } = parse(crmProfileDeleteSchema, body ?? {});
+    const result = await this.profiles.crmDelete(userId, reason);
+    await this.authAdmin.setSignInBlocked(userId, true);
+    return result;
+  }
+
+  crmDeletedList(query: unknown): Promise<DeletedCrmProfileList> {
+    return this.profiles.crmDeletedList(parse(deletedCrmProfilesQuerySchema, query ?? {}));
   }
 
   reassignmentQueue(): Promise<ReassignmentItem[]> {

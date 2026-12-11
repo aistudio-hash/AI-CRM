@@ -74,13 +74,15 @@ The database enforces every rule (`security definer` functions and RLS); the API
 | Approve the Managing Director's meeting requests | only the Managing Director | — | — | — | — | — |
 | Meeting Decisions (meeting summary reports) | yes | own scope's summaries | own scope's summaries | own team | attended | — |
 | Create Department Heads / CEOs | yes | no | no | no | no | request only |
+| Delete CRM Profile (soft deletion; `docs/DELETE_CRM_PROFILE.md`) | yes, any department (never a Managing Director) | no | no | no | no | only the HR members named for Team Members (any department); a Department HR: Team Leads / Team Members of their own department |
 
 Details live with each feature:
 
 - `docs/OPERATIONS_HEAD.md` and `docs/FUNCTION_SCOPES.md` (CEO scopes);
 - `docs/CEO_MEETING_APPROVAL.md` (the Managing Director's time);
 - `docs/MEETING_SUMMARIES.md`;
-- `docs/ATTENDANCE_PUNCH.md` and `docs/ATTENDANCE_MANAGEMENT.md`.
+- `docs/ATTENDANCE_PUNCH.md` and `docs/ATTENDANCE_MANAGEMENT.md`;
+- `docs/DELETE_CRM_PROFILE.md` (Delete CRM and Deleted CRM Profiles).
 
 Those documents were written before the rename and may still say "Super Admin" or "Operations Head": read them as "Managing Director"
 and "CEO".
@@ -94,3 +96,25 @@ and "CEO".
 | Department Head, Team Lead, Team Member | No | No |
 
 The database functions check the caller (`private.dashboard_explorer_actor`); the CEO flag grants nothing here.
+
+## HR Assistant = HR Head (migration 20270427000100)
+
+Owner decision, 10 Dec 2026: the company has one HR Assistant and two HR Recruiters and no HR Head, so the HR Assistant does everything the
+HR Head did. The HR Admin Head role stays in the system, unused for now.
+
+| | Before | Since 20270427000100 |
+| --- | --- | --- |
+| Who counts as HR leadership (`private.is_hr_leadership()`) | Managing Director, HR Department Head | Managing Director, **every active HR member who is not an HR Recruiter** (Department Head, Team Lead, Team Member; with or without the "HR Assistant" designation) |
+| Allocate vacancies, all recruitment, correct a final decision | HR Department Head | + HR Assistant |
+| Set HR designations | HR Department Head | + HR Assistant, **never their own** (Managing Director excepted) |
+| Letter and offer templates, paid-leave settings, office locations | HR Department Head | + HR Assistant |
+| Review / internship decisions (Extend, Not confirm, Hold), exceptional decisions | HR Department Head / Team Lead | + HR Assistant, never for themselves |
+| Telecaller performance settings, final placement after training | HR Department Head | + HR Assistant |
+| Told about waiting vacancies, new applications, failed candidate e-mails | HR Department Head | + HR Assistant |
+
+Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation.
+
+Since `20270428000200`, the automatic steps that name ONE HR person use `private.hr_default_reviewer()`: the HR Department Head if there
+is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
+They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
+reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.

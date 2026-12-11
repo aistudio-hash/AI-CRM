@@ -161,6 +161,8 @@ export interface Profile {
   isOperationsHead?: boolean;
   /** Sales role of a Sales team member (Telecaller, Business Associate, ...); null for everybody else. */
   salesSubRole?: SalesSubRole | null;
+  /** The Team Lead a Team Member reports to directly (profiles.manager_id), when one is named. */
+  managerId?: string | null;
   /** HR designation of an HR employee: HR Assistant (the existing HR dashboard) or HR Recruiter (the recruiter dashboard); null for everybody else. */
   /** HR_DEPARTMENT: the HR of one business department (e.g. Digitree), placed in that department; HR scope = that department only. */
   hrSubRole?: 'HR_ASSISTANT' | 'HR_RECRUITER' | 'HR_DEPARTMENT' | null;
@@ -1288,11 +1290,19 @@ export interface FinanceSummary {
   expenseCount: number;
   /** income - expenses */
   net: number;
+  /** (20270421000100) income = verified payments + manual income; Other is part of the company totals */
+  verifiedIncome?: number;
+  verifiedCount?: number;
+  manualIncome?: number;
+  manualCount?: number;
+  otherIncome?: number;
+  otherExpenses?: number;
 }
 
-/** One department's earnings and expenses (Account Dashboard, Department Income). */
+/** One department's earnings and expenses (Account Dashboard, Department Income). The last row is Other (20270421000100). */
 export interface DepartmentFinance {
-  departmentId: string;
+  /** null for Other (a financial classification, not a department) */
+  departmentId: string | null;
   name: string;
   slug: string;
   income: number;
@@ -1300,6 +1310,17 @@ export interface DepartmentFinance {
   expenses: number;
   expenseCount: number;
   expensesPending: number;
+  isOther?: boolean;
+  verifiedIncome?: number;
+  verifiedCount?: number;
+  manualIncome?: number;
+  manualCount?: number;
+  /** manual income entered on the Sales / Support side */
+  manualSales?: number;
+  manualSupport?: number;
+  net?: number;
+  /** Other only: the typed names of its income */
+  categories?: { name: string; amount: number; count: number }[];
 }
 
 export interface IncomeRow {
@@ -1343,6 +1364,8 @@ export interface ExpenseRow {
   source: ExpenseSource;
   createdBy: string | null;
   canChange: boolean;
+  /** booked to Other, no department (20270421000100; absent before it) */
+  isOther?: boolean;
 }
 export interface ExpensesPage extends Paginated<ExpenseRow> {
   sum: number;
@@ -2868,7 +2891,9 @@ export type HrEmailKind =
   | 'BIRTHDAY' | 'ANNIVERSARY' | 'PROBATION_REMINDER_EMPLOYEE' | 'PROBATION_REMINDER_HR' | 'PROBATION_OVERDUE_HR'
   | 'CONFIRMATION_EMPLOYEE' | 'CONFIRMATION_HR' | 'REVIEW_FIRST' | 'REVIEW_SECOND' | 'PERFORMANCE_REVIEW_MEETING'
   // intern management (20270320000100)
-  | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED';
+  | 'INTERNSHIP_ASSIGNED' | 'INTERNSHIP_DUE_SOON' | 'INTERNSHIP_OVERDUE' | 'INTERNSHIP_EXTENDED' | 'INTERNSHIP_COMPLETED'
+  // HR's Extend button on Employee Confirmations (20270423000300)
+  | 'PROBATION_EXTENDED_EMPLOYEE';
 export type HrEmailStatus = 'PENDING' | 'SENDING' | 'RETRY' | 'SENT' | 'FAILED' | 'SKIPPED' | 'DRY_RUN';
 
 export type HrAutomationCode = 'BIRTHDAY' | 'ANNIVERSARY' | 'CONFIRMATION';
@@ -4045,7 +4070,8 @@ export const BA_STAGE_LABELS: Record<BaStage, string> = {
   QUOTATION_PENDING: 'Quotation Pending',
   QUOTATION_SENT: 'Quotation Sent',
   NEGOTIATION: 'Negotiation',
-  SCOPE_PENDING: 'Scope of Project Pending',
+  // label only (owner, 9 Dec 2026: Scope of Project is gone for Business Associates); the stored value stays SCOPE_PENDING
+  SCOPE_PENDING: 'Proposal Pending',
   CONVERSION_SUBMITTED: 'Conversion Submitted',
   COMPLETED: 'Completed',
   LOST: 'Lost / Closed'
@@ -4300,7 +4326,8 @@ export interface ResearchRecommendation {
   priority: 'HIGH' | 'MEDIUM' | 'LOW';
 }
 /** A service worth raising with any client. Unlike a recommendation it has no finding behind it, and says so. */
-export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string }
+/** Pitched to every client apart from the recommendations (AIQR always): the talking points say what the product does, never what the client lacks. The optional fields came 8 Dec 2026 (older reports have `why` only). */
+export interface ResearchSuggestion { serviceCode: string; serviceName: string; label: 'SUGGESTION'; why: string; problem?: string; benefit?: string; discoveryQuestion?: string; demoFeature?: string; note?: string }
 export type BaResearchJobStatus = 'QUEUED' | 'IN_PROGRESS' | 'COMPLETED' | 'PARTIAL' | 'FAILED' | 'CANCELLED';
 export interface BaResearchJob {
   id: string;
@@ -4330,7 +4357,34 @@ export interface ResearchCompetitor {
   relevance?: 'direct' | 'adjacent';
   reason?: string | null;
   checkedAt: string;
+  // ---- BA competitor research (8 Dec 2026): every field optional, so reports stored before it still read ----
+  /** The other compared features; missing on older reports (read as "to confirm"). */
+  moreSignals?: Partial<Record<'ecommerce' | 'instagram' | 'google_listing', ResearchState>>;
+  /** The page each verified feature was seen on. */
+  signalEvidence?: Partial<Record<ResearchCompareKey, string>>;
+  /** How sure the research is that this is a real nearby competitor, and why. */
+  confidence?: 'CONFIRMED' | 'LIKELY' | 'UNVERIFIED';
+  confidenceEvidence?: string[];
+  distanceM?: number | null;
+  specialty?: string | null;
+  instagram?: { handle: string | null; url: string | null; followers: number | null; followersText: string | null; posts: number | null } | null;
+  google?: { url: string | null; rating: number | null; reviews: number | null } | null;
 }
+/** Every feature the competitor comparison looks at. */
+export type ResearchCompareKey = 'website' | 'booking' | 'whatsapp' | 'chat' | 'ecommerce' | 'instagram' | 'google_listing' | 'mobile';
+/** What a competitor shows that this client does not (gap: checked on both sides) or may not (ask: the client's side could not be checked). */
+export interface ResearchCompetitorAdvantage {
+  key: ResearchCompareKey | 'google_rating' | 'instagram_followers';
+  kind: 'gap' | 'ask';
+  label: string;
+  competitors: string[];
+  evidence: { name: string; url: string | null; detail: string | null }[];
+  serviceCode: string | null;
+  serviceName: string | null;
+  question: string;
+}
+/** A nearby business on the open map that no web page confirmed: listed, never compared. */
+export interface ResearchNearbyPlace { name: string; distanceM: number | null; sourceUrl: string | null; website: string | null; confidence: 'LIKELY' | 'UNVERIFIED'; evidence: string[] }
 /** A nearby business that was NOT listed as a competitor, with the reason and the source it was found in. */
 export interface ResearchRejectedCompetitor { name: string; code?: string; reason: string | null; sourceUrl: string | null }
 export interface ResearchCompetitorSection {
@@ -4344,27 +4398,56 @@ export interface ResearchCompetitorSection {
   rejected?: ResearchRejectedCompetitor[];
   /** Big chains: shown as a reference, never as a local competitor. */
   reference?: ResearchRejectedCompetitor[];
+  /** BA competitor research: what competitors show that the client lacks or may lack, each with a product and a question. */
+  advantages?: ResearchCompetitorAdvantage[];
+  /** Nearby on the open map, not confirmed by any page: listed, never compared. */
+  nearby?: ResearchNearbyPlace[];
+  /** The client's specialisation the competitors were matched against. */
+  ownSpecialty?: string | null;
 }
 /** A Google rating and review count. `origin` says where it was read: "website" is what the client's own site states (not checked on Google). */
-export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string }
+export interface ResearchReviews { state: ResearchState; origin: 'website' | 'google'; rating: number | null; count: number | null; evidenceUrl: string | null; detail: string | null; checkedAt: string;
+  /** Google Places: the place ID only (Google's terms allow nothing else to be stored); the rating is read live (BaResearchGoogle). */ placeId?: string | null }
 /** What the worker stores. Every section is optional: a report holds what was actually researched and nothing else. */
 export interface BaResearchReport {
   business?: { name: string; category: string | null; city: string | null; /** The website the research used (null when none was on file). */ website?: string | null;
-    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null } };
+    /** The business's own OpenStreetMap listing, when no website was on file and one was found by name and city. */ mapListing?: { address: string | null; url: string; tag?: string | null };
+    /** The business's Google Maps listing (Places API place ID). Its details are shown live, never stored. */ googlePlaceId?: string | null };
   /** Set when this report reuses an earlier one: which job it came from, when that was saved and which sections were researched again. */
   reusedFrom?: { jobId: string | null; savedAt: string | null; refreshed: ('website' | 'social' | 'reviews' | 'competitors')[] };
-  /** General suggestions with no finding behind them (AIQR, AI CRM), kept apart from the recommendations. */
+  /** Products pitched to every client with no finding behind them (AIQR always, then others up to 5 products in all), kept apart from the recommendations. */
   suggestions?: ResearchSuggestion[];
   identity?: { confidence: 'CONFIRMED' | 'LIKELY' | 'UNCERTAIN'; evidence: string[] };
   competitors?: ResearchCompetitorSection;
   reviews?: ResearchReviews;
   /** The Instagram handle the client's website links to (null when none was found). */
-  social?: { instagramHandle: string | null };
+  social?: { instagramHandle: string | null; /** From a cited Instagram page only (n8n research). */ instagramFollowers?: number | null };
   findings: ResearchFinding[];
   recommendations: ResearchRecommendation[];
   /** Findings that could not be checked: to confirm with the client, never counted as gaps. */
   toConfirm: ResearchFindingKey[];
   sources: { url: string; title: string | null; provider: string; checkedAt: string }[];
+  /** n8n research only (server/ba/n8nResearch.ts): the written summary, its strengths and opportunities, and ratings found on any listing site, each with its source. */
+  summary?: ResearchNarrative;
+  /** n8n research only (8 Dec 2026): what the report cost, estimated from the API's token counts (the bill is in the Anthropic console). */
+  cost?: ResearchCost;
+}
+/** BA research cost record (n8n budget guard, Rs 5 a report). */
+export interface ResearchCost {
+  totalInr: number; budgetInr: number | null; reservedInr: number | null; inrPerUsd: number | null; withinBudget: boolean;
+  searches: number; searchesAllowed: number | null; writer: string | null; models: string[];
+  search: { inputTokens: number; outputTokens: number; searchInr: number; readingInr: number };
+  writing: { inputTokens: number; outputTokens: number; cacheWriteTokens: number; inr: number } | null;
+}
+export interface ResearchNarrativePoint { title: string; detail: string; sourceUrl: string | null }
+export interface ResearchNarrative {
+  headline: string;
+  text: string;
+  researchedWith: string;
+  strengths: ResearchNarrativePoint[];
+  opportunities: ResearchNarrativePoint[];
+  unknowns: ResearchNarrativePoint[];
+  ratings: { site: string; rating: number | null; reviews: number | null; sourceUrl: string; checkedOn: string; branch: string | null }[];
 }
 export interface BaResearchReportRow {
   id: string;
@@ -4384,6 +4467,29 @@ export interface BaResearchPitch {
   body: string;
   updatedAt: string;
   updatedBy: string | null;
+}
+// ---- BA "Personalized Business Journey Video" prompts (20270420000100): every save is a version; written in the browser from the stored report ----
+export interface BaVideoPrompt {
+  id: string;
+  contactId: string;
+  reportId: string | null;
+  language: string;
+  settings: Record<string, unknown>;
+  body: string;
+  createdAt: string;
+  createdBy: string | null;
+}
+/** A PDF made on request and not stored: the file name and its bytes (base64). */
+/** Google Maps details of the places a research report names, fetched live (not stored). Shown with "Google Maps" attribution. */
+export interface BaResearchGooglePlace { name: string | null; address: string | null; rating: number | null; reviewCount: number | null; mapsUrl: string; status: string | null }
+export interface BaResearchGoogle {
+  /** False when the server has no GOOGLE_PLACES_API_KEY: the page then shows plain Google Maps links. */
+  configured: boolean;
+  places: Record<string, BaResearchGooglePlace>;
+}
+export interface BaResearchPdf {
+  fileName: string;
+  base64: string;
 }
 export interface ServicePrice {
   serviceCode: string;
@@ -4567,6 +4673,19 @@ export interface SalesLeadList {
   pageSize: number;
   counts: { all: number; hot: number; warm: number; cold: number; unassigned: number; assigned: number; followUp: number; converted: number };
   items: SalesLeadRow[];
+}
+// ---- Sales Operations Head: leads by employee (migration 20270423000200) ----
+export type SalesOhLeadScope = 'ALL' | 'MINE' | 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'TEAM_MEMBER';
+/** What the filter bar offers (public.sales_oh_lead_filter_options): the Sales departments the Operations Head supervises and, for each, its active people by designation. */
+export interface SalesOhLeadFilterOptions {
+  /** the supervised Sales department that is open in the header (null when the open one is not a Sales department of theirs) */
+  activeDepartmentId: string | null;
+  departments: { id: string; name: string; slug: string }[];
+  people: { id: string; name: string; designation: Exclude<SalesOhLeadScope, 'ALL' | 'MINE'>; departmentId: string; team: string | null; subRole: string | null }[];
+}
+/** The Lead List answer for an employee view: the usual list, with the department and employee view it was read for. The counts are those of that view. */
+export interface SalesOhLeadList extends SalesLeadList {
+  scope: { departmentId: string; scope: SalesOhLeadScope; personId: string | null };
 }
 export interface SalesLeadDetail extends SalesLeadRow {
   details: Record<string, unknown> | null;
@@ -5814,6 +5933,8 @@ export interface VisitTrackingState {
   issueAt: string | null;
   lastLocation: TrackedPosition | null;
   points: number;
+  /** How often the phone sends a position, in seconds (setting; absent on a database without migration 20270421000100). */
+  pingIntervalSeconds?: number;
   /** Only in answers to a batch of positions: how many were stored (the rest were too close in time, or outside the visit). */
   saved?: number;
 }
@@ -7310,8 +7431,12 @@ export interface CrocodialLeads {
     id: number; name: string | null; company: string | null; city: string | null; status: string | null; source: string | null; phone: string | null;
     called: boolean | null; dialerOutcome: string | null; remarkCount: number | null; nextFollowupAt: string | null; followUpDue: boolean | null;
     lastInteractionAt: string | null; createdAt: string | null; calls: number;
+    /** the linked CRM lead and its demo (20270426000300); absent before that migration or when the lead is not linked */
+    crm?: { leadId: string | null; linkStatus: string; demoStatus: string | null; businessAssociate: string | null; demoStartsAt: string | null } | null;
   }[];
 }
+/** Crocodial My leads › Demo required (20270426000400): the lead as Appointo shows it, with the Crocodial lead and whether it was imported now. */
+export type CrocodialLeadDemoRequired = TelecallerDemoRow & { externalLeadId: number; imported: boolean };
 export interface CrocodialTeamActivity {
   connectedEmployees: number;
   label: string;
@@ -7681,6 +7806,8 @@ export interface MeetingSummaryView {
     startsAt: string; endsAt: string; timezone: string;
     department: string | null; departmentId: string | null; division: string | null; team: string | null;
     host: MeetingSummaryPerson | null; organiser: MeetingSummaryPerson | null;
+    /** a meeting with the Managing Director (20270416000100): the Managing Director; the requester is `host` */
+    with?: MeetingSummaryPerson | null;
   };
   attendance: MeetingSummaryAttendee[];
   can: { confirmAttendance: boolean; edit: boolean; submit: boolean; amend: boolean; assignOwner: boolean; clarify: boolean; flag: boolean; reply: boolean; updateActions: boolean };
@@ -8422,6 +8549,10 @@ export interface InvoiceSeriesSetResult { type: 'GST' | 'NON_GST'; fy: string; l
 // ---- Demo pipeline (20270316000100)
 export interface DemoSlot { start: string; end: string; localStart: string; localLabel: string; needsInterpreter: boolean }
 export interface DemoSlots { slots: DemoSlot[]; durationMinutes: number; clientTimezone: string; reason: string | null }
+/** Appointo choose-BA (20270426000100): who could present this lead's demo (the lead's department, with the product), ranked like the allocation.
+ *  `unavailable` is true before that migration is run: the dialog then lets the system choose. */
+export interface DemoBaOption { id: string; name: string; speaks: boolean; preferred: boolean; weekLoad: number; upcoming: number }
+export interface DemoBaOptions { items: DemoBaOption[]; reason: string | null; unavailable?: boolean }
 export interface PipelineDemo {
   id: string;
   contactId: string;
@@ -8631,6 +8762,8 @@ export interface SyncedDemo {
   rescheduleCount: number; noShow: string | null; feedback: string | null; followUpNotes: string | null; updatedAt: string;
   /** set for a demo booked through the demo pipeline */
   service?: string | null; language?: string | null; clientLocalStart?: string | null; youInterpret?: boolean;
+  /** Appointo V1 (20270423000100, optional): the Business Associate who presents it, who may differ from the client's Business Associate. */
+  presenter?: { id: string; name: string } | null;
 }
 export interface BaAssignedLead {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; location: string | null; businessCategory: string | null;
@@ -8648,8 +8781,17 @@ export interface TelecallerDemoRow {
   id: string; leadId: string; clientName: string; businessName: string | null; phone: string | null; email: string | null; leadTemperature: LeadTemperature | null;
   demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; businessAssociate: { id: string; name: string } | null; demo: SyncedDemo | null;
   followUpDate: string | null; lastUpdated: string;
+  // Appointo, the Telecaller's workspace (20270426000300): absent before that migration is run
+  department?: { id: string; name: string } | null;
+  crocodial?: { status: string | null; lastRemark: string | null; demoReadyAt: string | null } | null;
+  demoReadyAt?: string | null;
+  assignmentStatus?: TelecallerAssignmentStatus;
+  handoverNote?: string | null;
 }
-export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[] }
+export const TELECALLER_ASSIGNMENT_STATUSES = ['PENDING_ASSIGNMENT', 'ASSIGNED'] as const;
+export type TelecallerAssignmentStatus = (typeof TELECALLER_ASSIGNMENT_STATUSES)[number];
+export interface TelecallerDemoList { total: number; page: number; pageSize: number; items: TelecallerDemoRow[]; businessAssociates?: { id: string; name: string }[]; filtersApplied?: boolean }
+export interface TelecallerAppointoMetrics { demoReady: number; pendingAssignment: number; assigned: number; scheduled: number; completed: number; cancelled: number }
 export interface TelecallerDemoMetrics { totalLeads: number; myDemos: number; demosRequired: number; demosScheduled: number; demosCompleted: number; demosCancelled: number }
 export interface TelecallerBaLink { telecallerId: string; telecaller: string; baId: string; businessAssociate: string; departmentId: string; updatedAt: string }
 // ---- (20270323000100) Accounts desk: the authorised accountant's manual income, finance e-mail address, expense sides, GST and customers
@@ -8667,6 +8809,19 @@ export interface ManualIncomeEntry {
   reference: string | null;
   status: 'ACTIVE' | 'VOID';
   voidReason: string | null;
+  /** (20270421000100) */
+  division?: 'SALES' | 'SUPPORT' | null;
+  clientName?: string | null;
+  paymentMethod?: string | null;
+  /** (20270423000100) title, category, the existing CRM customer, the supporting document and the edit stamp */
+  title?: string | null;
+  category?: string | null;
+  customerId?: string | null;
+  customerName?: string | null;
+  document?: { id: string; name: string; mime: string } | null;
+  updatedBy?: string | null;
+  updatedAt?: string | null;
+  editCount?: number;
   createdBy: string | null;
   createdAt: string;
   replayed?: boolean;
@@ -8684,6 +8839,10 @@ export interface DeskDepartmentIncomeRow {
   manualCount: number;
   income: number;
   expenses: number;
+  expenseCount?: number;
+  net?: number;
+  manualSales?: number;
+  manualSupport?: number;
   /** Other only: the typed names */
   categories?: { name: string; amount: number; count: number }[];
 }
@@ -8712,7 +8871,7 @@ export interface DeskExpenseDepartment {
   unsetCount: number;
   total: number;
 }
-export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number }
+export interface DeskExpenseCategories { departments: DeskExpenseDepartment[]; companyTotal: number; companyWide: number; other?: { total: number; count: number } }
 export interface DeskExpenseRow {
   id: string;
   date: string;
@@ -8723,6 +8882,7 @@ export interface DeskExpenseRow {
   part: number;
   status: 'PAID' | 'PENDING';
   division: ExpenseSide | null;
+  isOther?: boolean;
   departments: { departmentId: string; department: string; amount: number; sides: ExpenseSide[] }[];
 }
 export interface DeskExpensesPage { items: DeskExpenseRow[]; total: number; sum: number; page: number; pageSize: number }
@@ -8767,6 +8927,40 @@ export interface GstPaymentRecord {
   recordedAt?: string;
 }
 export interface GstHistory { invoice: GstInvoiceRow; payments: GstPaymentRecord[] }
+/** (20270421000100) The GST dashboard: one invoice, its tax as stored on it and its payment status from the payment records. */
+export type InvoicePayStatus = 'PAID' | 'PARTIAL' | 'UNPAID';
+export interface GstDashboardRow {
+  invoiceId: string;
+  customerId: string;
+  invoiceNumber: string;
+  invoiceDate: string;
+  customerName: string;
+  businessName: string | null;
+  gstin: string | null;
+  departmentId: string | null;
+  department: string | null;
+  taxable: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
+  totalGst: number;
+  total: number;
+  amountPaid: number;
+  balance: number;
+  /** recorded, not yet verified */
+  pending: number;
+  status: InvoicePayStatus;
+  taxTreatment: 'INTRA_STATE' | 'INTER_STATE';
+  paidOn: string | null;
+}
+export interface GstDashboardPage {
+  items: GstDashboardRow[];
+  total: number;
+  counts: { ALL: number } & Record<InvoicePayStatus, number>;
+  summary: { taxable: number; gst: number; cgst: number; sgst: number; igst: number; invoiced: number; paid: number; unpaid: number };
+  page: number;
+  pageSize: number;
+}
 export interface DeskCustomerRow {
   customerId: string;
   name: string;
@@ -8791,6 +8985,7 @@ export interface DeskCustomerHistory {
     department: string | null;
     collected: number;
     pending: number;
+    outstanding?: number;
     paymentStatus: 'PAID' | 'PARTIAL' | 'AWAITING_VERIFICATION' | 'UNPAID';
     services: string | null;
   }[];
@@ -8802,14 +8997,115 @@ export interface DeskCustomerHistory {
     taxable: number;
     gst: number;
     cancelled: boolean;
-    paymentStatus: 'PAID' | 'ISSUED' | 'CANCELLED';
+    /** ISSUED: before 20270421000100; then PAID / PARTIAL / UNPAID from the payment records */
+    paymentStatus: 'PAID' | 'PARTIAL' | 'UNPAID' | 'ISSUED' | 'CANCELLED';
     paidOn: string | null;
-    gstStatus: GstStatus | null;
-    gstRemaining: number | null;
+    gstStatus?: GstStatus | null;
+    gstRemaining?: number | null;
+    department?: string | null;
+    amountPaid?: number;
+    outstanding?: number;
+    cgst?: number;
+    sgst?: number;
+    igst?: number;
+    /** (20270422000100) Sales or Support, the buyer's GSTIN and the tax treatment on the invoice */
+    division?: 'SALES' | 'SUPPORT' | null;
+    gstin?: string | null;
+    taxTreatment?: 'INTRA_STATE' | 'INTER_STATE' | null;
     items: { name: string; particulars: string; serviceCode: string | null; amount: number; gst: number }[];
   }[];
   services: { serviceCode: string; name: string; plan: string | null; price: number | null; billingCycle: string | null; status: string | null; startedOn: string | null; renewsOn: string | null; current: boolean }[];
+  /** (20270421000100) every payment of the customer, newest first */
+  transactions?: { key: string; date: string; type: string; amount: number; status: string; method: string | null; reference: string | null; service: string | null; department: string | null }[];
+  summary?: { purchases: number; billed: number; paid: number; outstanding: number; invoiced: number; invoiceCount: number };
+  /** (20270422000100) the payment receipts on file (opened with /payment-proofs/:id/url) */
+  receipts?: { id: string; name: string; mime: string; uploadedAt: string; source: string | null; paymentId: string | null }[];
+  /** (20270422000100) reversed and rejected payments and cancelled invoices */
+  adjustments?: { kind: 'PAYMENT_REVERSED' | 'PAYMENT_REJECTED' | 'INVOICE_CANCELLED'; date: string; amount: number; reference: string | null; method: string | null; note: string | null }[];
+  /** false: the CRM records no discounts on invoices, so none can be shown */
+  discountsRecorded?: boolean;
   hasHistory: boolean;
+}
+
+// ---- (20270422000100) Other transactions, the Customers ledger and the GST register (the accountant's desk) ----
+export type OtherKind = 'INCOME' | 'EXPENSE';
+export interface OtherTransaction {
+  kind: OtherKind;
+  id: string;
+  title: string;
+  category: string | null;
+  amount: number;
+  date: string;
+  paymentMethod: string | null;
+  description: string | null;
+  reference: string | null;
+  /** expenses only: PAID / PENDING */
+  status?: string | null;
+  /** (20270423000100) Received From (income) / Paid To (expense) */
+  party?: string | null;
+  document: { id: string; name: string; mime: string } | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+  editCount: number;
+  replayed?: boolean;
+}
+export interface OtherTotals { income: number; expenses: number; net: number }
+export interface OtherTransactionsPage {
+  items: OtherTransaction[];
+  total: number;
+  selection: OtherTotals;
+  totals: OtherTotals & { incomeCount: number; expenseCount: number };
+  page: number;
+  pageSize: number;
+}
+export interface OtherHistoryEntry { action: string; at: string; by: string | null; before: Record<string, unknown> | null; after: Record<string, unknown> | null }
+export interface FinanceDocumentUploadTicket {
+  attachment: { id: string; name: string; mime: string; size: number };
+  bucket: string;
+  path: string;
+  provider: 'R2' | 'SUPABASE';
+  token: string;
+  upload?: { url: string; headers: Record<string, string> };
+}
+export interface GstRegisterRow extends GstDashboardRow {
+  division: 'SALES' | 'SUPPORT' | null;
+  gstPaid: number;
+  gstOutstanding: number;
+}
+export interface GstRegisterPage {
+  items: GstRegisterRow[];
+  total: number;
+  counts: { ALL: number } & Record<InvoicePayStatus, number>;
+  summary: GstDashboardPage['summary'] & { gstReceived: number; gstOutstanding: number; invoiceCount: number };
+  page: number;
+  pageSize: number;
+}
+export type CustomerLedgerStatus = 'PAID' | 'PARTIAL' | 'UNPAID' | 'NO_INVOICE';
+export interface CustomerLedgerRow {
+  customerId: string;
+  name: string;
+  company: string | null;
+  phone: string | null;
+  email: string | null;
+  customerCode: string | null;
+  departmentId: string | null;
+  department: string | null;
+  businessType: 'SALES' | 'SUPPORT' | 'BOTH' | null;
+  invoiceCount: number;
+  invoiced: number;
+  paid: number;
+  outstanding: number;
+  status: CustomerLedgerStatus;
+  lastActivityAt: string | null;
+}
+export interface CustomerLedgerPage {
+  items: CustomerLedgerRow[];
+  total: number;
+  summary: { customers: number; invoiced: number; paid: number; outstanding: number };
+  page: number;
+  pageSize: number;
 }
 
 // ---- Daily Report: Previous Reports (migration 20270326000100) ----
@@ -9583,14 +9879,23 @@ export interface FieldLeadQuickResult { id: string; existing: boolean }
 export interface FieldLeadMyAddedItem {
   leadId: string; name: string; company: string | null; phone: string | null; status: 'PENDING' | 'ASSIGNED'; createdAt: string;
   assignedTo: string | null; assignedAt: string | null; stage: string; hasPhoto: boolean; location: 'CAPTURED' | 'UNAVAILABLE' | null;
+  /** 20270419000100 (optional: older databases do not send them): the lead's status, its hand-over and its next / latest demo. */
+  temperature?: 'HOT' | 'WARM' | 'COLD' | null; demoStatus?: string | null; businessAssociate?: string | null;
+  demo?: { id: string; startsAt: string; status: string; lifecycle: string;
+    /** Appointo V1 (20270423000100, optional): who presents it and its meeting link while it is upcoming. */
+    presenter?: string | null; meetingLink?: string | null } | null;
 }
 export interface FieldLeadMyAddedList { total: number; page: number; pageSize: number; items: FieldLeadMyAddedItem[] }
 
 // ---- Crocodial "Demo Ready" -> Business Associate hand-over (migration 20270413000100) ------------------------------------------------------
 export type CrocodialDemoReadyMode = 'OFF' | 'PREVIEW' | 'ON';
-export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED';
+export type CrocodialDemoReadyOutcome = 'PENDING' | 'PREVIEW' | 'HANDED_OVER' | 'OWN_LEAD' | 'NO_BA' | 'NOT_TELECALLER' | 'NOT_A_LEAD' | 'NO_CRM_LEAD' | 'SWITCHED_OFF' | 'FAILED'
+  // a change into a "Scheduled" status (20270423000200)
+  | 'BOOKED' | 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE' | 'ALREADY_BOOKED';
 export interface CrocodialDemoReadyTransition {
   id: number; externalLeadId: number; fromStatus: string | null; toStatus: string; observedAt: string; mode: 'PREVIEW' | 'ON';
+  /** DEMO_READY (hand-over) or SCHEDULED (automatic booking, 20270423000200); absent before that migration. */
+  kind?: 'DEMO_READY' | 'SCHEDULED';
   outcome: CrocodialDemoReadyOutcome; detail: string | null; processedAt: string | null; leadId: string | null; leadName: string | null;
   businessAssociate: { id: string; name: string } | null;
 }
@@ -9601,6 +9906,21 @@ export interface CrocodialDemoReady {
   recent: CrocodialDemoReadyTransition[];
   /** Statuses seen on the account's leads (lower case), to choose from. */
   statusesSeen: string[];
+  /** Statuses that mean "Scheduled" (20270423000200): the demo is booked at the time Crocodial holds. Absent before that migration. */
+  scheduleStatuses?: string[];
+}
+
+// ---- Appointo: Crocodial "Scheduled" disposition -> automatic booking (migration 20270423000200) ----------------------------------------------
+export type CrocodialSchedulingMissing = 'TIME' | 'PRODUCT' | 'INTERPRETER';
+/** A lead the Telecaller marked Scheduled in Crocodial that could not be booked on its own: details missing, or the time asked for was not free. */
+export interface CrocodialSchedulingRequest {
+  id: number; leadId: string; leadName: string; company: string | null; status: string;
+  outcome: 'PENDING_DETAILS' | 'SLOT_UNAVAILABLE'; observedAt: string;
+  missing: CrocodialSchedulingMissing[]; detail: string | null;
+  /** The time Crocodial holds (when one was there). */
+  requestedAt: string | null; serviceCode: string | null; language: string | null; timezone: string | null;
+  /** The next free times around the requested one (SLOT_UNAVAILABLE). */
+  alternatives: DemoSlot[];
 }
 
 // ---------------------------------------------------------------------------
@@ -9906,3 +10226,236 @@ export interface AiStudioLearning extends AiStudioLearningSummary {
 export interface AiStudioKbSaved { id: string; created: boolean }
 export interface AiStudioLearningSaved { id: string; duplicate: boolean; version?: number }
 export interface AiStudioArchived { id: string; archived: boolean }
+
+// ---------------------------------------------------------------------------
+// Staff placement change (Managing Director / CEO): the result of staff_change_placement
+// ---------------------------------------------------------------------------
+export interface StaffPlacementResult {
+  id: string;
+  role: Role;
+  departmentId: string | null;
+  teamId: string | null;
+  /** The Team Lead the person reports to now (Team Members only). */
+  managerId: string | null;
+  salesSubRole: SalesSubRole | null;
+  defaultDashboard: string | null;
+  /** Team Members of a former Team Lead moved to the successor (or left waiting for a Team Lead). */
+  membersMoved: number;
+  pendingReportsMoved: number;
+}
+
+// ---------------------------------------------------------------------------
+// Team Tasks: what the person who delegated a task can do with it (20270416000100)
+// ---------------------------------------------------------------------------
+export const TASK_NOTE_KINDS = ['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'] as const;
+export type TaskNoteKind = (typeof TASK_NOTE_KINDS)[number];
+export interface TaskActivityEntry {
+  id: number;
+  kind: TaskNoteKind | 'REOPENED' | 'DUE_DATE_CHANGED';
+  at: string;
+  actorId: string | null;
+  actorName: string | null;
+  note: string | null;
+  /** REOPENED: fromStatus, fromProgress, toStatus, toProgress. DUE_DATE_CHANGED: from, to. */
+  data: Record<string, unknown>;
+}
+/** The existing approval step on a task: a Team Member's daily report is approved or returned by their Team Lead. */
+export interface TaskReportApproval {
+  id: string; reportDate: string; progress: number; status: 'PENDING' | 'APPROVED' | 'RETURNED';
+  reviewedByName: string | null; reviewedAt: string | null; reviewRemarks: string | null;
+}
+/** GET /work-tasks/:id/management: what the signed-in person may do with the task, its activity, and its daily-report approvals. */
+export interface TaskManagement {
+  canDirect: boolean; canComment: boolean; canRequestChanges: boolean; canReopen: boolean; canChangeDueDate: boolean;
+  activity: TaskActivityEntry[];
+  reports: TaskReportApproval[];
+}
+export interface TaskNoteResult { id: number; kind: TaskNoteKind; duplicate: boolean }
+export interface TaskReopenResult { taskId: string; status: 'IN_PROGRESS'; progress: number }
+export interface TaskDueDateResult { taskId: string; dueDate: string }
+
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
+export interface MeetingSummaryMdMessage {
+  id: string;
+  channel: 'WHATSAPP';
+  status: 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'SENT' | 'RETRY' | 'FAILED' | 'SKIPPED';
+  detail: string | null;
+  attempts: number;
+  createdAt: string;
+  sentAt: string | null;
+  meetingTitle: string;
+  recipient: string;
+}
+export interface MeetingSummaryMdSettings {
+  whatsappEnabled: boolean;
+  templateName: string | null;
+  templateLanguage: string;
+  templateApproved: boolean;
+  /** Where the messages go: the mobile number on the Managing Director's own profile. */
+  mobile: string | null;
+  recent: MeetingSummaryMdMessage[];
+}
+
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100)
+// ---------------------------------------------------------------------------
+export type AvailabilityKind = 'AVAILABLE' | 'BLOCKED' | 'BREAK' | 'MEETING';
+export interface BaAvailabilityBlock {
+  id: string;
+  kind: AvailabilityKind;
+  recurring: boolean;
+  startsAt: string | null;
+  endsAt: string | null;
+  weekday: number | null;
+  startTime: string | null;
+  endTime: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  note: string | null;
+  updatedAt: string;
+}
+export interface BaAvailability {
+  baId: string;
+  name: string;
+  timezone: string;
+  editable: boolean;
+  from: string;
+  to: string;
+  defaultHours: boolean;
+  weekly: { weekday: number; start: string; end: string }[];
+  blocks: BaAvailabilityBlock[];
+  demos: { id: string; startsAt: string; endsAt: string; status: string; title: string; client: string; contactId: string }[];
+  meetings: { id: string; startsAt: string; endsAt: string; title: string }[];
+  leave: { start: string; end: string }[];
+  holidays: string[];
+  demoMinutes: number[];
+}
+export interface DemoAllocation {
+  demoId: string;
+  recorded: boolean;
+  at?: string;
+  bookedFrom?: 'TELECALLER' | 'SALES_EXECUTIVE' | 'BUSINESS_ASSOCIATE' | 'OTHER';
+  bookedBy?: string | null;
+  businessAssociate: string | null;
+  reason: string;
+  candidateCount?: number;
+  candidates?: { baId: string; name: string; free: boolean; chosen: boolean; languageRank: number; categoryDemos: number; weekLoad: number; upcoming: number }[] | null;
+}
+export type DemoLifecycle = 'SCHEDULED' | 'IN_PROGRESS' | 'COMPLETED' | 'FOLLOW_UP_REQUIRED' | 'CONVERTED' | 'NOT_INTERESTED' | 'RESCHEDULED' | 'CANCELLED' | 'CUSTOMER_DID_NOT_ATTEND';
+export interface LeadOrigin { kind: 'TELECALLER' | 'FIELD_VISIT' | 'OTHER'; label: string; by: { id: string; name: string } | null }
+export interface BaDemoBoardItem {
+  id: string;
+  contactId: string;
+  leadId: string;
+  startsAt: string;
+  endsAt: string;
+  status: 'SCHEDULED' | 'RESCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  lifecycle: DemoLifecycle;
+  demoStatus: string | null;
+  mode: 'ONLINE' | 'IN_PERSON';
+  location: string | null;
+  language: string | null;
+  service: string | null;
+  meetingLink: string | null;
+  rescheduleCount: number;
+  startedAt: string | null;
+  endedAt: string | null;
+  feedback: string | null;
+  client: { name: string; company: string | null; phone: string | null; category: string | null; temperature: 'HOT' | 'WARM' | 'COLD' | null; callStatus: string | null;
+            nextFollowUpAt: string | null; stage: string; language: string | null };
+  requirements: string | null;
+  origin: LeadOrigin;
+  fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
+  crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
+  allocationReason: string | null;
+}
+export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
+export interface BaDemoBoard {
+  filter: BaDemoBoardFilter;
+  page: number;
+  pageSize: number;
+  total: number;
+  cards: { total: number; today: number; upcoming: number; completed: number; pending: number; rescheduled: number; cancelled: number; converted: number;
+           telecaller: number; fieldVisit: number; hot: number; warm: number; cold: number };
+  items: BaDemoBoardItem[];
+}
+export interface CrocCall { at: string; type: string | null; connected: boolean | null; seconds: number | null; by: string; byMe: boolean }
+export interface BaContactCrocodial {
+  linked: boolean;
+  externalLeadId?: number;
+  externalStatus?: string | null;
+  lastSyncAt?: string | null;
+  calls?: { total: number; connected: number; missed: number; talkSeconds: number; lastCallAt: string | null };
+  callHistory?: CrocCall[];
+  remarks?: { at: string; text: string; by: string }[];
+  followups?: { scheduledAt: string | null; done: boolean | null; note: string | null }[];
+}
+export interface BaAssignedCalls {
+  from: string;
+  to: string;
+  linkedClients: number;
+  totals: { total: number; connected: number; missed: number; talkSeconds: number; mine: number; others: number };
+  followupsDue: number;
+  demos: { scheduled: number; completed: number; pending: number };
+  total: number;
+  page: number;
+  pageSize: number;
+  items: (CrocCall & { contactId: string; client: string })[];
+}
+export interface LeadDemoStatus {
+  leadId: string;
+  temperature: 'HOT' | 'WARM' | 'COLD' | null;
+  demoStatus: string | null;
+  stage?: string;
+  businessAssociate: { id: string; name: string } | null;
+  demo: (PipelineDemo & { lifecycle: DemoLifecycle; allocationReason: string | null }) | null;
+}
+export interface LeadDuplicate {
+  duplicate: boolean;
+  leadId?: string | null;
+  name?: string;
+  company?: string | null;
+  canOpen?: boolean;
+  stage?: string;
+  source?: string | null;
+  owner?: string | null;
+  hasBusinessAssociate?: boolean;
+}
+
+// --- HR Recruiter: question bank (migration 20270424000100) -------------------------------------------------------------------------
+export interface RecruiterQuestionSet {
+  id: string; title: string; description: string | null; instructions: string | null;
+  departmentId: string | null; department: string | null; durationMinutes: number; passPercent: number; questions: number;
+  source: 'MANUAL' | 'EXCEL'; archived: boolean; createdAt: string; createdBy: string | null; timesUsed: number;
+}
+
+// --- HR Recruiter: how a portal test went (migration 20270424000300) -------------------------------------------------------------
+export interface RecruiterAssessmentReview {
+  attemptId: string; title: string; startedAt: string; submittedAt: string | null; score: number | null; passed: boolean | null;
+  passPercent: number; questionCount: number;
+  /** leave-full-screen / tab / window events, counted by the CRM (the limit submits the test) */
+  warnings: number; events: { kind: 'LEFT_FULLSCREEN' | 'TAB_HIDDEN' | 'WINDOW_BLUR' | 'NO_FULLSCREEN' | 'BLOCKED_KEY'; at: string }[];
+  /** how it ended: the candidate pressed Submit, the time ran out, or the warning limit submitted it; null while it is still running */
+  submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;
+  answers: { number: number; prompt: string; options: string[]; correct: number; chosen: number | null; isCorrect: boolean }[];
+}
+
+// ---------------------------------------------------------------------------
+// Crocodial "Lead edited" events (migration 20270427000200)
+// ---------------------------------------------------------------------------
+/** An Admin account's link for Crocodial's "Lead edited" events. Never the key itself, only its last 4 characters. */
+export interface CrocodialLeadEventsLink {
+  connectionId: string;
+  active: boolean;
+  last4: string | null;
+  createdAt: string | null;
+  lastReceivedAt: string | null;
+  receivedCount: number;
+  lastEvent: string | null;
+  /** an event is waiting for its read */
+  pending: boolean;
+  /** the connection may be synced now (switched on, linked to a rolled-out department) */
+  syncable: boolean;
+}
+/** A new link: the key is in the answer this once (the database keeps only its hash). */
+export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }

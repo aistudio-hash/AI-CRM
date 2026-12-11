@@ -338,6 +338,8 @@ export const userCreateSchema = z
     /** AI Studio only: the project(s) of a new Team Lead / Team Member, and (when a Department Head or the Super Admin adds a Team Member) their Team Lead. */
     aiStudioProjectIds: z.array(uuidSchema).max(30).optional(),
     aiStudioLeadId: uuidSchema.optional(),
+    /** The Team Lead a new Team Member reports to (any department; the Managing Director, a CEO or the Department Head choose it). Must lead the chosen team. */
+    teamLeadId: uuidSchema.optional(),
     /** Joining date, date of birth, blood group, emergency contact, designation. */
     details: memberDetailsSchema.optional()
   })
@@ -389,6 +391,10 @@ export const userCreateSchema = z
   .refine(u => !u.aiStudioLeadId || u.role === 'TEAM_MEMBER', {
     message: 'Only a Team Member has a Team Lead to choose.',
     path: ['aiStudioLeadId']
+  })
+  .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', {
+    message: 'Only a Team Member reports to a Team Lead.',
+    path: ['teamLeadId']
   })
   .refine(u => !u.aiStudioProjectIds?.length || u.role === 'TEAM_HEAD' || u.role === 'TEAM_MEMBER', {
     message: 'Projects are given to Team Leads and Team Members.',
@@ -1399,6 +1405,16 @@ export const biometricPunchSchema = z
   .object({ email: emailSchema, punchedAt: z.string().datetime({ offset: true, message: 'punchedAt must be an ISO date-time with an offset.' }) })
   .strict();
 
+// ---- Business Associate research from n8n (server/ba/n8nResearch.ts): the callback n8n sends when a research job ends
+export const n8nResearchCallbackSchema = z
+  .object({
+    crmJobId: uuidSchema,
+    ok: z.boolean(),
+    report: z.record(z.unknown()).optional(),
+    error: z.string().max(500).optional(),
+    job: z.object({ businessName: z.string().max(200), city: z.string().max(200), website: z.string().max(300), category: z.string().max(200) }).partial().optional()
+  });
+
 export const leaveSubmitSchema = z
   .object({
     leaveType: z.enum(['FULL_DAY', 'HALF_DAY']),
@@ -1986,6 +2002,21 @@ export const baContactsQuerySchema = z.object({ search: trimmed(120).optional(),
 export const baContactLogSchema = z.object({ channel: z.enum(BA_CONTACT_CHANNELS), note: optionalText(2000) }).strict();
 /** The Business Associate's edited sales pitch (20270403000500). reportId: the research report it was written from. */
 export const baResearchPitchSchema = z.object({ reportId: z.string().uuid().nullable(), body: z.string().trim().min(1, 'The pitch is empty. Write it or rebuild it from the research.').max(20000, 'The pitch is too long (at most 20,000 characters).') }).strict();
+/** A saved "Business Journey Video" prompt (20270420000100): the text, its language and the settings it was generated with. */
+export const baVideoPromptSchema = z.object({
+  reportId: z.string().uuid().nullable(),
+  language: z.string().trim().min(1, 'Choose the language of the video.').max(40),
+  settings: z.record(z.string(), z.unknown()).refine(s => JSON.stringify(s).length <= 20000, 'The video settings are too long.'),
+  body: z.string().trim().min(1, 'The video prompt is empty. Generate it from the research first.').max(40000, 'The video prompt is too long (at most 40,000 characters).'),
+  /** one key per prompt text (20270420000200): a retried save with the same key returns the saved version instead of adding another */
+  requestKey: z.string().uuid().optional()
+}).strict();
+/** The Business Associate's edited business research, downloaded as a PDF. Nothing is stored; the database still checks the client is theirs. */
+export const baResearchPdfSchema = z.object({
+  title: z.string().trim().min(1, 'Give the document a title.').max(200),
+  subtitle: z.string().trim().max(300).nullable().optional(),
+  sections: z.array(z.object({ heading: z.string().max(200), body: z.string().max(20000, 'A section is too long (at most 20,000 characters).') }).strict()).min(1).max(30)
+}).strict().refine(d => d.sections.reduce((n, x) => n + x.heading.length + x.body.length, 0) <= 100000, 'The document is too long (at most 100,000 characters in all).');
 export const baContactUpdateSchema = z
   .object({
     requirements: optionalText(5000),
@@ -2047,7 +2078,6 @@ export const baAiExtraSchema = z.object({ instructions: optionalText(600) }).str
 export const baQuotationAiSchema = baAiExtraSchema;
 export const baScopeAiSchema = baAiExtraSchema.extend({ section: z.enum(SCOPE_SECTIONS).optional() });
 // Business Associate: client research (web). force = search again even when a result of the last 30 days is stored.
-export const baResearchSchema = z.object({ force: z.boolean().optional() }).strict();
 // Business Associate: Digital Profile. website = the address to check; left out, the Scope profile's (or a verified research) website is used.
 export const baDigitalProfileSchema = z.object({ website: trimmed(300).optional() }).strict();
 
@@ -2125,6 +2155,25 @@ export const salesLeadsQuerySchema = z
   })
   .strict();
 export const salesInboundAssignSchema = z.object({ assigneeId: uuidSchema }).strict();
+
+// ---- Sales Operations Head: leads by employee (migration 20270423000200) ----
+/** The employee view of the Operations Head's Lead List: My Leads, All Department Leads, or a designation (with the person chosen, or all of that designation). */
+export const SALES_OH_LEAD_SCOPES = ['ALL', 'MINE', 'DEPARTMENT_HEAD', 'TEAM_LEAD', 'TEAM_MEMBER'] as const;
+export const salesOhLeadsQuerySchema = z
+  .object({
+    /** The Sales department to read (one the Operations Head supervises; the database refuses any other). Omitted: the one open in the header. */
+    departmentId: uuidSchema.optional(),
+    scope: z.enum(SALES_OH_LEAD_SCOPES).default('ALL'),
+    /** One person of that designation (not with ALL / MINE). */
+    personId: uuidSchema.optional(),
+    search: trimmed(120).optional(),
+    filter: z.enum(SALES_LEAD_FILTERS).default('ALL'),
+    sort: z.enum(['assignedAt', 'name', 'company', 'temperature', 'callStatus', 'lastContacted', 'followUp', 'assignee']).default('assignedAt'),
+    dir: z.enum(['asc', 'desc']).default('desc'),
+    ...pageParams
+  })
+  .strict()
+  .refine(q => !q.personId || (q.scope !== 'ALL' && q.scope !== 'MINE'), { message: 'Choose Department Head, Team Lead or Team Member to pick a person.', path: ['personId'] });
 export const salesTasksQuerySchema = z
   .object({ filter: z.enum(SALES_TASK_FILTERS).default('ALL'), search: trimmed(120).optional(), assigneeId: uuidSchema.optional(), ...pageParams })
   .strict();
@@ -2566,6 +2615,7 @@ export const careerTestSchema = z.object({ title:trimmed(160).min(2),duration_mi
 export const careerInviteSchema=z.object({application_id:uuidSchema,test_id:uuidSchema,available_until:z.string().datetime({offset:true})}).strict();
 export const careerAttemptSchema=z.discriminatedUnion('action',[
  z.object({action:z.literal('START')}).strict(),
+ z.object({action:z.literal('FLAG'),kind:z.enum(['LEFT_FULLSCREEN','TAB_HIDDEN','WINDOW_BLUR','NO_FULLSCREEN','BLOCKED_KEY'])}).strict(),
  z.object({action:z.enum(['SAVE','SUBMIT']),version:z.number().int().positive(),answers:z.record(z.string().regex(/^(0|[1-9][0-9]{0,2})$/),z.number().int().min(0).max(7))}).strict()
 ]);
 export const careerStageSchema=z.object({application_id:uuidSchema,stage:z.enum(['SCREENING','INTERVIEW','SELECTED','ON_HOLD','REJECTED']),version:z.number().int().positive(),message:trimmed(1000).nullable()}).strict();
@@ -3686,6 +3736,10 @@ export const crocodialDemoReadySchema = z
   })
   .strict()
   .refine(b => b.mode === 'OFF' || b.statuses.length > 0, { message: 'Choose at least one Crocodial status that means Demo Ready.', path: ['statuses'] });
+/** Appointo (20270423000200): the Crocodial statuses that mean "Scheduled" (an empty list switches the automatic booking off). */
+export const crocodialScheduleStatusesSchema = z
+  .object({ statuses: z.array(z.string().trim().min(1).max(120, 'A status can be at most 120 characters.')).max(20, 'Choose at most 20 statuses.') })
+  .strict();
 export const crocodialLinksQuerySchema = z
   .object({
     status: z.enum(['LINKED', 'PENDING_CREATE', 'PENDING_LINK', 'UNMAPPED_ASSIGNEE', 'OUT_OF_SCOPE', 'NOT_ENABLED', 'AMBIGUOUS', 'OWNER_CONFLICT', 'PROTECTED', 'IGNORED', 'FAILED']).optional(),
@@ -3707,6 +3761,9 @@ export const crocodialLeadsQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).optional()
   })
   .strict();
+// Crocodial My leads › Demo required (20270426000400): the Crocodial lead number in the path, an optional note for the Business Associate
+export const crocodialLeadIdSchema = z.coerce.number().int().min(1, 'Choose a Crocodial lead.').max(Number.MAX_SAFE_INTEGER);
+export const crocodialLeadDemoRequiredSchema = z.object({ note: z.string().trim().max(1000, 'The note is too long (1,000 characters at most).').optional() }).strict();
 export const crocodialTeamActivityQuerySchema = z
   .object({
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a date like 2026-11-19.').optional(),
@@ -4509,12 +4566,19 @@ const langCode = z.string().trim().toLowerCase().regex(/^[a-z]{2}$/, 'Choose the
 const tzName = z.string().trim().min(3, 'Choose the time zone.').max(64);
 const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.');
 export const demoSlotsQuerySchema = z
-  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional() })
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional(), clientTimezone: tzName, from: isoDay.optional(), to: isoDay.optional(),
+    // Appointo choose-BA (20270426000100): the booker's chosen Business Associate; the database checks they may present (never trusted here)
+    baId: z.string().uuid('Choose the Business Associate.').optional() })
+  .strict();
+export const demoBaOptionsQuerySchema = z
+  .object({ serviceCode: z.string().regex(/^[A-Z][A-Z0-9_]{1,59}$/, 'Choose the product.'), language: langCode.optional() })
   .strict();
 export const demoBookSchema = demoSlotsQuerySchema.omit({ from: true, to: true }).extend({
   startsAt: z.string().datetime({ offset: true, message: 'Choose one of the times offered.' }),
   idempotencyKey: z.string().min(8).max(100),
-  note: optionalText(1000)
+  note: optionalText(1000),
+  // Appointo V1: the booker confirms they interpret when no Business Associate speaks the client's language (never assumed)
+  interpreterConfirmed: z.boolean().optional()
 }).strict();
 export const demoPageQuerySchema = z.object({ page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(10) }).strict();
 export const staffLocaleSchema = z
@@ -4598,7 +4662,13 @@ export const baAssignedLeadsQuerySchema = z
     ...syncPageParams
   })
   .strict();
-export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams }).strict();
+// a calendar day (YYYY-MM-DD) that exists: 2026-13-40 is refused here, not by the database
+const appointoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Enter a valid date.')
+  .refine(v => { const d = new Date(`${v}T00:00:00Z`); return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v; }, 'Enter a valid date.');
+export const telecallerDemosQuerySchema = z.object({ search: trimmed(120).optional(), status: z.enum(DEMO_WORKFLOW_STATUSES).optional(), ...syncPageParams,
+  // Appointo, the Telecaller's workspace (20270426000300)
+  assignment: z.enum(['PENDING_ASSIGNMENT', 'ASSIGNED']).optional(), baId: z.string().uuid().optional(),
+  from: appointoDay.optional(), to: appointoDay.optional() }).strict();
 export const baDemoWorkflowStatusSchema = z.object({ status: z.enum(BA_SETTABLE_DEMO_STATUSES), note: optionalText(1000) }).strict();
 export const baDemoSummarySchema = z.object({ summary: trimmed(2000).min(1, 'Write the demo summary.') }).strict();
 export const baContactTouchSchema = z.object({ channel: z.enum(['CALL', 'EMAIL', 'WHATSAPP']), note: optionalText(1000) }).strict();
@@ -4615,17 +4685,34 @@ export const manualIncomeSchema = z
     /** a revenue department id, or "OTHER" (then `otherName` is required) */
     department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
     otherName: optionalText(80),
+    /** Sales or Support, for a department that has both (20270421000100); Other has none */
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    /** the payer typed by hand; optional when an existing CRM customer is chosen (20270423000100) */
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment method.' }) }),
     date: pastIsoDate,
     amount: money2,
-    source: trimmed(80).min(2, 'Enter the income source.'),
+    /** kept for older screens; the client name is stored as the source when it is missing */
+    source: trimmed(80).min(2, 'Enter the income source.').optional(),
     description: optionalText(500),
     reference: optionalText(120),
-    requestId: uuidSchema
+    requestId: uuidSchema,
+    // (20270423000100) optional here so older screens keep working; the Add Income form sends all of them
+    title: trimmed(120).min(2, 'Enter the income title.').optional(),
+    category: trimmed(80).min(2, 'Choose the income category.').optional(),
+    customerId: uuidSchema.nullable().optional(),
+    documentId: uuidSchema.nullable().optional()
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
     if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
       ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the department or income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
     }
   });
 export type ManualIncomeInput = z.infer<typeof manualIncomeSchema>;
@@ -4640,13 +4727,60 @@ export const manualIncomeQuerySchema = z.object({
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
 });
 export const voidReasonSchema = z.object({ reason: trimmed(500).min(3, 'Give the reason (at least 3 characters).') }).strict();
+// ---- (20270423000100) Department income: title, category, customer, document; editing a manual entry
+export const INCOME_CATEGORIES = ['Service fee', 'Subscription', 'Product sale', 'Recharge', 'Consulting', 'Commission', 'Interest', 'Refund received', 'Miscellaneous'] as const;
+/** The Add / Edit Income form: everything the database requires of a new or edited entry (the request id is ignored on an edit). */
+export const manualIncomeEditSchema = z
+  .object({
+    department: z.union([uuidSchema, z.literal(MANUAL_INCOME_OTHER)], { errorMap: () => ({ message: 'Choose the department.' }) }),
+    otherName: optionalText(80),
+    division: z.enum(['SALES', 'SUPPORT']).nullable().optional(),
+    title: trimmed(120).min(2, 'Enter the income title.'),
+    customerId: uuidSchema.nullable().optional(),
+    clientName: trimmed(200).min(2, 'Enter the customer or payer name.').optional(),
+    amount: money2,
+    category: trimmed(80).min(2, 'Choose the income category.'),
+    date: pastIsoDate,
+    paymentMethod: z.enum(['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'], { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    reference: optionalText(120),
+    description: optionalText(500),
+    documentId: uuidSchema.nullable().optional(),
+    requestId: uuidSchema
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (!v.clientName && !v.customerId) {
+      ctx.addIssue({ code: 'custom', path: ['clientName'], message: 'Choose the customer or type the payer name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && (!v.otherName || v.otherName.length < 2)) {
+      ctx.addIssue({ code: 'custom', path: ['otherName'], message: 'Type the Other income category name.' });
+    }
+    if (v.department === MANUAL_INCOME_OTHER && v.division) {
+      ctx.addIssue({ code: 'custom', path: ['division'], message: 'Other has no Sales or Support side.' });
+    }
+  });
+export type ManualIncomeEditInput = z.infer<typeof manualIncomeEditSchema>;
 export const EXPENSE_SIDES = ['SALES', 'SUPPORT'] as const;
 export const deskExpenseSideSchema = z.object({ division: z.enum(EXPENSE_SIDES).nullable() }).strict();
-export const deskExpenseBodySchema = z.object({ expense: expenseSchema, division: z.enum(EXPENSE_SIDES).nullable() }).strict();
+export const deskExpenseBodySchema = z
+  .object({
+    expense: expenseSchema,
+    division: z.enum(EXPENSE_SIDES).nullable(),
+    /** booked to Other (20270421000100): no department, no side */
+    other: z.boolean().optional()
+  })
+  .strict()
+  .superRefine((v, ctx) => {
+    if (v.other && (v.division || v.expense.departmentId || (v.expense.allocations?.length ?? 0) > 0)) {
+      ctx.addIssue({ code: 'custom', path: ['other'], message: 'An expense for Other has no department and no Sales or Support side.' });
+    }
+  });
 export type DeskExpenseBody = z.infer<typeof deskExpenseBodySchema>;
 export const deskExpensesQuerySchema = z.object({
   departmentId: uuidSchema.optional(),
   division: z.enum(['SALES', 'SUPPORT', 'UNSET']).optional(),
+  /** only the expenses booked to Other */
+  other: booleanParam.optional(),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20)
@@ -4665,12 +4799,94 @@ export const gstPaymentSchema = z
   .object({ amount: money2, paidOn: pastIsoDate, reference: optionalText(120), note: optionalText(500), requestId: uuidSchema })
   .strict();
 export type GstPaymentInput = z.infer<typeof gstPaymentSchema>;
+// (20270421000100) the GST dashboard: every invoice with its payment status from the payment records
+export const GST_INVOICE_STATUSES = ['PAID', 'PARTIAL', 'UNPAID'] as const;
+export const gstInvoicesQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
 export const deskCustomersQuerySchema = z.object({
   search: z.string().trim().max(100).optional(),
   filter: z.enum(['WITH_PURCHASES', 'NO_PURCHASES']).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(25)
 });
+// (20270422000100) Other transactions with edits and a supporting document; the Customers ledger; the GST register
+export const OTHER_KINDS = ['INCOME', 'EXPENSE'] as const;
+export const OTHER_PAYMENT_METHODS = ['UPI', 'BANK_TRANSFER', 'CASH', 'CARD', 'CHEQUE', 'OTHER'] as const;
+export const otherTransactionSchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) }),
+    title: trimmed(120).min(2, 'Enter the transaction title.'),
+    date: pastIsoDate,
+    amount: money2,
+    category: trimmed(80).min(2, 'Enter the category.'),
+    paymentMethod: z.enum(OTHER_PAYMENT_METHODS, { errorMap: () => ({ message: 'Choose the payment mode.' }) }),
+    description: optionalText(500),
+    reference: optionalText(120),
+    /** a supporting document uploaded first (POST /accounts/desk/finance-documents) */
+    documentId: uuidSchema.nullable().optional(),
+    /** one entry per request id: a retry never adds it twice (ignored on an edit) */
+    requestId: uuidSchema,
+    /** (20270423000100) Received From (income) / Paid To (expense); left out by older screens, which keeps the stored value */
+    party: optionalText(200)
+  })
+  .strict();
+export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
+export const otherTransactionsQuerySchema = z
+  .object({
+    kind: z.enum(OTHER_KINDS).optional(),
+    search: z.string().trim().max(100).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export const FINANCE_DOCUMENT_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'application/pdf'] as const;
+export const FINANCE_DOCUMENT_MAX_BYTES = 5 * 1024 * 1024;
+export const financeDocumentUploadSchema = z
+  .object({
+    fileName: z.string().trim().min(1, 'The file needs a name.').max(200),
+    mimeType: z.enum(FINANCE_DOCUMENT_TYPES, { errorMap: () => ({ message: 'The document must be an image (PNG, JPEG or WebP) or a PDF.' }) }),
+    sizeBytes: z.coerce.number().int().positive().max(FINANCE_DOCUMENT_MAX_BYTES, 'Files can be at most 5 MB.')
+  })
+  .strict();
+export const gstRegisterQuerySchema = z
+  .object({
+    status: z.enum(GST_INVOICE_STATUSES).optional(),
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type GstRegisterQuery = z.infer<typeof gstRegisterQuerySchema>;
+export const CUSTOMER_LEDGER_STATUSES = ['PAID', 'PARTIAL', 'UNPAID', 'NO_INVOICE'] as const;
+export const customerLedgerQuerySchema = z
+  .object({
+    search: z.string().trim().max(100).optional(),
+    departmentId: uuidSchema.optional(),
+    division: z.enum(EXPENSE_SIDES).optional(),
+    status: z.enum(CUSTOMER_LEDGER_STATUSES).optional(),
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(25)
+  })
+  .refine(v => !v.from || !v.to || v.to >= v.from, { path: ['to'], message: 'The end date must be on or after the start date.' });
+export type CustomerLedgerQuery = z.infer<typeof customerLedgerQuerySchema>;
 
 // ---- Meeting invitations to a whole team / department (migration 20270325000100) ----
 export const meetingDirectoryGroupQuerySchema = z.object({ group: z.enum(['TEAM', 'DEPARTMENT'], { message: 'Choose your team or your department.' }) }).strict();
@@ -5245,7 +5461,8 @@ export const fieldLeadQuickSchema = z
 export type FieldLeadQuickInput = z.infer<typeof fieldLeadQuickSchema>;
 export const fieldLeadMyAddedQuerySchema = z
   .object({
-    status: z.enum(['PENDING', 'ASSIGNED', 'ALL']).default('ALL'),
+    // DEMO (Appointo V1, migration 20270423000100): only the leads that have a demo, for the Sales Executive's My appointments
+    status: z.enum(['PENDING', 'ASSIGNED', 'ALL', 'DEMO']).default('ALL'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
@@ -5538,3 +5755,131 @@ export const aiStudioLearningQuerySchema = z
   })
   .strict();
 export type AiStudioLearningQuery = z.infer<typeof aiStudioLearningQuerySchema>;
+
+// ---------------------------------------------------------------------------
+// Staff placement change: the Managing Director / a CEO changes a person's role, team, Team Lead and Sales role (staff_change_placement)
+// ---------------------------------------------------------------------------
+export const staffPlacementSchema = z
+  .object({
+    role: assignableRoleSchema,
+    /** A Department Head's department (a Team Lead / Team Member takes the department of their team). */
+    departmentId: uuidSchema.nullable().optional(),
+    teamId: uuidSchema.nullable().optional(),
+    /** The Team Lead a Team Member reports to; empty keeps the current one in the same team (or the team's only Team Lead). */
+    teamLeadId: uuidSchema.nullable().optional(),
+    /** When a Team Lead leaves their team: the Team Lead of that team their Team Members report to now. */
+    successorLeadId: uuidSchema.nullable().optional(),
+    /** The Sales role after the change (Team Member of a Sales team only); empty is a Sales Executive. */
+    salesSubRole: z.enum(SALES_SUB_ROLES).nullable().optional(),
+    note: optionalText(500)
+  })
+  .strict()
+  .refine(u => (u.role === 'DEPARTMENT_HEAD' ? !u.teamId : !!u.teamId), {
+    message: 'A Department Head has no team; a Team Lead or Team Member needs a team.',
+    path: ['teamId']
+  })
+  .refine(u => !u.teamLeadId || u.role === 'TEAM_MEMBER', { message: 'Only a Team Member reports to a Team Lead.', path: ['teamLeadId'] })
+  .refine(u => !u.salesSubRole || u.role === 'TEAM_MEMBER', { message: 'A Sales role is given to a Team Member of a Sales team.', path: ['salesSubRole'] });
+export type StaffPlacementInput = z.infer<typeof staffPlacementSchema>;
+
+// ---------------------------------------------------------------------------
+// Team Tasks: comment, feedback, request changes, reopen, new due date (20270416000100). The database decides who may do it.
+// ---------------------------------------------------------------------------
+export const taskNoteSchema = z
+  .object({
+    kind: z.enum(['COMMENT', 'FEEDBACK', 'CHANGES_REQUESTED'], { message: 'Choose comment, feedback or request changes.' }),
+    body: z.string().trim().min(3, 'Write at least 3 characters.').max(2000, 'Keep it under 2000 characters.')
+  })
+  .strict();
+export type TaskNoteInput = z.infer<typeof taskNoteSchema>;
+export const taskReopenSchema = z
+  .object({
+    reason: z.string().trim().min(5, 'Say why the task is reopened (at least 5 characters).').max(2000, 'Keep the reason under 2000 characters.'),
+    progress: z.number().int('Progress is a whole number.').min(0, 'Progress is 0 to 99%.').max(99, 'Progress of a reopened task is 0 to 99%.').nullable().optional()
+  })
+  .strict();
+export type TaskReopenInput = z.infer<typeof taskReopenSchema>;
+export const taskDueDateSchema = z
+  .object({
+    dueDate: isoDate,
+    reason: optionalText(500)
+  })
+  .strict();
+export type TaskDueDateInput = z.infer<typeof taskDueDateSchema>;
+
+// ---- Meeting summaries to the Managing Director by WhatsApp (20270418000100) ----
+export const meetingSummaryMdSettingsSchema = z.object({
+  whatsappEnabled: z.boolean(),
+  templateName: z.string().trim().max(100).regex(/^[a-z0-9_]*$/, 'The template name has only lower-case letters, digits and underscores, as in Wabastore.').optional().nullable(),
+  templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'Enter the template language as in Wabastore, e.g. en or en_US.').default('en'),
+  templateApproved: z.boolean()
+}).refine(v => !v.templateApproved || !!v.templateName, { message: 'Enter the template name before marking it approved.', path: ['templateName'] });
+export type MeetingSummaryMdSettingsInput = z.infer<typeof meetingSummaryMdSettingsSchema>;
+
+// ---------------------------------------------------------------------------
+// Demo allocation and Business Associate availability (20270419000100). The database decides who may read or change what.
+// ---------------------------------------------------------------------------
+const availHhmm = z.string().regex(/^([01][0-9]|2[0-3]):[0-5][0-9]$/, 'Enter a time as HH:MM.');
+export const baAvailabilityQuerySchema = z
+  .object({ from: isoDate, to: isoDate, baId: uuidSchema.optional() })
+  .strict()
+  .refine(q => q.to >= q.from, { message: 'The end date is before the start date.', path: ['to'] });
+export const baWeeklyHoursSchema = z
+  .object({
+    hours: z
+      .array(z.object({ weekday: z.number().int().min(0).max(6), start: availHhmm, end: z.union([availHhmm, z.literal('24:00')]) }).strict()
+        .refine(p => p.end === '24:00' || p.end > p.start, { message: 'Each period ends after it starts.', path: ['end'] }))
+      .max(28, 'At most 28 periods.')
+  })
+  .strict();
+export const baAvailabilityBlockSchema = z.discriminatedUnion('recurring', [
+  z.object({
+    recurring: z.literal(false),
+    kind: z.enum(['AVAILABLE', 'BLOCKED', 'BREAK', 'MEETING'], { message: 'Choose available, blocked, break or meeting.' }),
+    startsAt: z.string().datetime({ offset: true, message: 'Choose the start.' }),
+    endsAt: z.string().datetime({ offset: true, message: 'Choose the end.' }),
+    note: optionalText(300)
+  }).strict(),
+  z.object({
+    recurring: z.literal(true),
+    kind: z.enum(['BLOCKED', 'BREAK', 'MEETING'], { message: 'Weekly time is blocked, a break or a meeting.' }),
+    weekday: z.number().int().min(0).max(6),
+    startTime: availHhmm,
+    endTime: availHhmm,
+    validFrom: isoDate.nullable().optional(),
+    validUntil: isoDate.nullable().optional(),
+    note: optionalText(300)
+  }).strict()
+]);
+export type BaAvailabilityBlockInput = z.infer<typeof baAvailabilityBlockSchema>;
+export const baDemoBoardQuerySchema = z
+  .object({
+    filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
+    search: z.string().trim().max(100).optional(),
+    page: z.coerce.number().int().min(1).max(10000).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(20)
+  })
+  .strict();
+export const baAssignedCallsQuerySchema = z
+  .object({ from: isoDate, to: isoDate, page: z.coerce.number().int().min(1).max(10000).default(1), pageSize: z.coerce.number().int().min(1).max(100).default(20) })
+  .strict();
+export const leadDuplicateQuerySchema = z.object({ phone: z.string().trim().min(6, 'Enter the phone number.').max(40) }).strict();
+
+// --- HR Recruiter: question bank (migration 20270424000100) -----------------------------------------------------------------------
+/** A reusable multiple-choice set, read from the Excel template; the database checks the same rules again. */
+export const recruiterQuestionSetSchema = z
+  .object({
+    title: recruiterText(160).min(2, 'Give the set a name.'),
+    departmentId: uuidSchema.optional(),
+    durationMinutes: z.coerce.number().int('Enter whole minutes.').min(1, 'At least 1 minute.').max(180, 'At most 180 minutes.'),
+    passPercent: z.coerce.number().int('Enter a whole percent.').min(1, 'At least 1 percent.').max(100, 'At most 100 percent.'),
+    description: recruiterText(500).optional().transform(v => (v ? v : undefined)),
+    instructions: recruiterText(2000).optional().transform(v => (v ? v : undefined)),
+    questions: z
+      .array(z.object({ prompt: recruiterText(2000).min(1), options: z.array(recruiterText(500).min(1)).min(2).max(6), correct: z.number().int().min(0).max(5) }).strict())
+      .min(1, 'The set has no questions.')
+      .max(100, 'A set can have at most 100 questions.')
+  })
+  .strict();
+export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
+export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();

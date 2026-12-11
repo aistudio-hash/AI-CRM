@@ -11,6 +11,14 @@ reset role;
 \i supabase/migrations/20270223000100_department_hr_and_confirmation_email.sql
 -- ... and the HR-only confirmation (20270321000100) that replaces some of those functions, so the latest definitions are tested
 \i supabase/migrations/20270321000100_hr_only_employee_confirmation.sql
+-- ... and the HR team's Confirm (20270420000100), the latest definition of the confirmation functions
+\i supabase/migrations/20270420000100_hr_team_can_confirm_employees.sql
+-- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+\i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+-- 10 Dec 2026: without an HR Head the HR Assistant is the HR reviewer
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
 select set_config('request.jwt.claims', '', false);
 
 select test.check((select division = 'GENERAL' from teams where id = test.team('digitree', 'Digitree HR')), 'Digitree has its own General "Digitree HR" team');

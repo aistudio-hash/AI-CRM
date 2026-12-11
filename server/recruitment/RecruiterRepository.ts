@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   RecruiterApplicationDetail, RecruiterApplicationPage, RecruiterCall, RecruiterCallLists, RecruiterContext, RecruiterDecisionListItem, RecruiterDecisionResult,
-  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterPipeline, RecruiterReports,
+  RecruiterFilterOptions, RecruiterInterview, RecruiterInterviewListItem, RecruiterOverview, RecruiterPerson, RecruiterAssessmentReview, RecruiterPipeline, RecruiterQuestionSet, RecruiterReports,
   RecruiterVacancy, RecruiterVacancyDetail, RecruitmentEmailRecord
 } from '../../shared/contracts.js';
 import type { RecruiterFilters } from '../../shared/validation.js';
@@ -40,6 +40,10 @@ export class RecruiterRepository {
   stage(id: string, action: string, comment?: string) { return this.rpc<{ applicationId: string; stage: string }>('recruiter_stage', { p_application: id, p_action: action, p_comment: comment ?? null }); }
   tests() { return this.rpc<{ id: string; title: string; durationMinutes: number; passPercent: number; questions: number }[]>('recruiter_tests'); }
   invite(id: string, test: string, until: string) { return this.rpc<{ id: string; alreadyInvited: boolean }>('recruiter_assessment_invite', { p_application: id, p_test: test, p_until: until }); }
+  assessmentReview(id: string) { return this.rpc<RecruiterAssessmentReview[]>('recruiter_assessment_review', { p_application: id }); }
+  questionBank(archived: boolean) { return this.rpc<RecruiterQuestionSet[]>('recruiter_question_bank', { p_archived: archived }); }
+  saveQuestionSet(data: unknown) { return this.rpc<{ id: string; questions: number }>('recruiter_question_set_save', { p_data: data }); }
+  archiveQuestionSet(id: string, archived: boolean) { return this.rpc<{ id: string; archived: boolean }>('recruiter_question_set_archive', { p_id: id, p_archived: archived }); }
   calls() { return this.rpc<RecruiterCallLists>('recruiter_calls'); }
   saveCall(id: string, data: unknown) { return this.rpc<RecruiterCall>('recruiter_call_save', { p_application: id, p_data: data }); }
   interviews() { return this.rpc<{ items: RecruiterInterviewListItem[] }>('recruiter_interviews'); }

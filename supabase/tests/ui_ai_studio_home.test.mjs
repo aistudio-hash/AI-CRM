@@ -75,6 +75,8 @@ try {
   await desk.locator('[data-testid="home-overdue"]').click();
   await desk.getByRole('button', { name: /Export button spacing/ }).click();
   await desk.getByRole('dialog').waitFor();
+  // the window opens with "Loading the task…" and fills in when the task arrives: wait for it (at most 5 s), then check
+  await desk.getByRole('dialog').getByText('Export button spacing').first().waitFor({ timeout: 5000 }).catch(() => {});
   check((await desk.getByRole('dialog').innerText()).includes('Export button spacing'), 'a task in a list opens in its window');
   await desk.keyboard.press('Escape');
   check(!(await tabBar(desk).isVisible()), 'on a desktop the phone tab bar is not shown');

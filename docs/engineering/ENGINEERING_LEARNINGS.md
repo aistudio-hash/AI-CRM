@@ -125,6 +125,16 @@ Each entry: **Problem** / **Where** / **Cause** / **What did not work** (if anyt
 - **Finding:** two third-party keys committed in September 2026 were removed from the files in November, with no record of rotation.
 - **Prevention:** a committed secret is rotated at the provider. Editing it out changes nothing.
 
+### L-33 A bare "You do not have permission" is often a missing grant, not a rule
+
+- **Problem:** the Managing Director could not open Governance → Audit logs on the live CRM. `audit_log_search` ran as the caller
+  (security invoker), and `audit_logs` has column-level grants; on a database whose grants differ, Postgres refuses with its own
+  `permission denied for table ...` (42501). `fromDatabaseError` turns a 42501 without our `FORBIDDEN: ...` text into the generic
+  message, so it looked like a role rule. (Verified on a scratch database: the old function fails that way, the new one does not.)
+- **Fix:** 20270417000100: the viewer functions are `security definer` and apply the same scope as the row-level policies, in the query.
+- **Prevention:** a read function that many roles call should not depend on the caller's table and column grants. When a refusal has no
+  reason text, look for a missing grant first.
+
 ## Process and tooling
 
 ### L-17 The unit suite was not in CI, and CI can be silently off
@@ -256,3 +266,104 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Check used:** for every function a branch redefines, compare the JSON keys, `raise exception` messages and `private.*` calls of each
   definition with the previous one, and read every difference that is lost. On the AI Studio stack it found these two and three intended
   changes (a reworded message, 5d's sign-off message, `ai_studio_on_task` in place of `ai_studio_can_see_task`).
+
+### L-32 A test that measures "last week" shares people with a suite that books things "now" (verified, scratch database)
+
+- **What:** `demo_performance_test.sql` counted the demos of last week for `dm_tc`. `demo_runtime_test.sql`, which runs earlier, books demos
+  for the same people at `now()` ± 90 minutes. In the first hour or so of an India week (just after Monday 00:00 IST) some of those fall in
+  the previous week, so "2 of 3 booked" became 2 of 5 and the database suite failed on `staging` and on every branch. Re-running the same
+  file on the database it left behind reproduced it; mid-week it always passed.
+- **Rule:** a test that checks exact counts for a past period uses a period no other suite's "now" can reach (here the week before last), or
+  its own people. A test that relies on another suite's "now" data counts it across both sides of the boundary it may straddle.
+- **Also:** time-of-day failures look like flakes. Note the India time of a failure (`TZ=Asia/Kolkata date`) before re-running.
+
+### L-33 A browser test that reads `innerText` sees the text as drawn, not as written (verified, `ui_team_tasks.test.mjs`)
+
+- **What:** four checks of the Team Tasks browser test failed on the first run although the screen was right: a badge written `Overdue`, a label `Work started` and a
+  pill `Latest` are drawn in capitals by Tailwind's `uppercase`, and Playwright's `innerText` applies `text-transform`.
+- **Rule:** assert visible text from a styled label with a case-insensitive pattern (`/overdue/i`), or read `textContent`, or match with `getByText`. Do not "fix" it by removing the
+  style. Assert exact wording (`Completed 2 days late`) only on text that is not transformed.
+
+### L-34 A permission that only some roles hold can be undone by an older, wider action (verified, `delete_crm_profile_test.sql`)
+
+- **What:** Delete CRM (`20270418000100`) is for the Super Admin and authorised HR only, and it closes the account with the existing status
+  `REVOKED`. The existing status change (`set_user_status`, the "Restore" in Team Members & Access) is open to a person's managers, so a
+  Department Head could have restored a profile HR had just deleted: the new rule would have been one click deep.
+- **Rule:** when a new, narrower permission reuses an existing state, look for every action that can leave that state and give it the same
+  rule (here a `before update of status` trigger on `profiles` that only the deleting authority passes; sessions without a signed-in person,
+  such as the SQL editor, are not blocked). Test the reverse action by a role that may do the forward one elsewhere.
+
+### L-35 Never write `document.body.style.overflow` yourself: the app already locks the page for any full-screen pop-up (verified, `ui_team_tasks_scroll.test.mjs`)
+
+- **What:** after the Team Tasks details closed, the page behind stayed frozen until a refresh. `watchOverlays()` (`src/lib/overlayScrollLock.ts`, started in `main.tsx`) locks the page for
+  any fixed, high-z-index element that covers 90% of the screen, using the counted lock in `src/lib/scrollLock.ts`. `TaskDetails` also saved and restored `body.style.overflow` by hand.
+  The panel saved `''` and set `hidden`; a frame later the watcher saved `hidden`; on close the panel restored `''` and the watcher then restored `hidden`. This is the same mistake
+  `scrollLock.ts` was written to end, made again by a component that did not use it.
+- **Rule:** a pop-up that needs the page locked calls `lockScroll()` and releases what it returns. Do not read or write `document.body.style.overflow` in a component. A full-screen pop-up is
+  locked by the watcher anyway; calling `lockScroll()` too is harmless because locks are counted.
+- **Test it with the watcher running:** a browser harness that does not call `watchOverlays()` never shows this bug (the earlier Team Tasks tests passed). The harness for the details now
+  starts it, and the test closes the panel every way and with another lock held in either order.
+- **Also:** do not put a callback prop in the dependency list of an effect that locks the page or moves focus (a parent that passes a new function each render re-runs it); keep the latest
+  in a ref. Size full-screen panels with `dvh`, not `vh`.
+
+### L-36 An allocation record taken after the insert sees a world the insert already changed (verified, scratch database)
+
+- **What:** the first version of `demo_book` (migration `20270419000100`) listed the candidate Business Associates for the allocation record
+  after it had inserted the hand-over (`ba_contacts`) and the demo. The hand-over fixes the client's Business Associate, so the candidate
+  query returned only that person, and "the Department Head sees every candidate" failed: the record said one candidate where there were three.
+- **Rule:** whatever explains a decision (candidates, ranks, "why") is computed in the same transaction **before** the rows the decision
+  writes, and passed to the code that records it (`private.demo_allocation_candidates`, then `private.demo_allocation_record`).
+- **Also:** `demo_pipeline_test.sql` re-applies the old migration `20270316000100`, so it tests the old definitions of the demo functions; the
+  new ones are tested by `demo_allocation_availability_test.sql`, which re-applies `20270419000100` (the same pattern as L-30 / L-31).
+
+### L-36 A demo fixture at "now() + N days" depends on the hour the suite runs once demos check availability (verified, scratch database)
+
+- **What:** Appointo V1 (migration `20270423000100`) made the Business Associate's own demo form check working hours, Sundays and holidays.
+  `business_associate_test.sql` and `telecaller_ba_sync_test.sql` booked demos at `now() + interval '2 days'`, which falls outside the
+  working hours or on a Sunday depending on when the suite runs, so they failed at some hours only.
+- **Rule:** a test demo is booked at a fixed working time: `test.work_at(n, 'HH:MM')` (the n-th Monday–Saturday without an office holiday,
+  at least two days ahead, in Asia/Kolkata). Create such a helper as the owner (`reset role` first, then `set role authenticated` again): a
+  function created in schema `test` while the role is `authenticated` fails with "permission denied for schema test".
+- **Also:** a presenter's "recent demo" access must end when the client is reassigned, or a former holder keeps reading the client through the
+  demos they gave as its holder (`business_associate_test.sql` "BA Alpha no longer has it" caught it).
+
+### L-36 A Zod `superRefine` stays silent while any other field is invalid (verified, `ui_accounts_desk.test.mjs`)
+
+- **What:** the manual income form (round 2, `20270421000100`) checked "Other needs its name" in the schema's `superRefine`. Zod runs a
+  refinement only after the object itself has parsed, so with the payment method still empty the form showed "Choose the payment method"
+  and nothing about the missing name; the person fixed one field, pressed Save again and only then saw the second message.
+- **Rule:** a rule that ties two fields together stays in the schema (the server needs it), and a form that shows all its errors at once also
+  checks it itself before calling `safeParse` (as `ManualIncomeForm` does for the department, the side and the Other name).
+
+### L-37 A shared figure that one role reads with an addition becomes two figures (verified, scratch database)
+
+- **What:** round 1 of the Accounts desk (`20270323000100`) added manual income on top of the shared Accounts totals only for the desk
+  accountant. The other accountants, the Super Admin overview and Super Admin → Departments → Accounts kept verified payments only, so the
+  company had two incomes for the same month, and every consistency test had to know which one it was comparing.
+- **Rule:** an amount that belongs in the company's figures goes into the one shared function each screen reads (here
+  `private.manual_income_active` inside `accounts_finance_summary`, `_by_department`, `_trend`, `dashboard_overview_departments` and
+  `dashboard_company_overview`); a role-specific function returns the shared result rather than adding to it. `accounts_desk_round2_test.sql`
+  checks that the desk, the shared, the Super Admin company and the Super Admin departments figures are equal.
+
+### L-38 Widening a function's result makes every earlier file that defines it impossible to re-run (verified, scratch database)
+
+- **What:** `20270422000100` added a `division` column to `private.desk_invoice_rows` (a `returns table` function), with `drop function if
+  exists` first so it runs twice. The earlier file `20270421000100` defines it with `create or replace` and the old columns; once round 3 had
+  run, re-applying round 2 failed with `cannot change return type of existing function`. Production never re-runs round 2, but three database
+  tests re-apply it inside their transaction (the L-30 pattern), so the suite stopped there.
+- **Rule:** when a migration changes a function's result columns, search `supabase/tests/` for files that `\i` an earlier migration defining
+  it; there, `drop function if exists` it before that `\i` and re-apply the new migration after it (as `accounts_desk_test.sql`,
+  `accounts_desk_round2_test.sql` and `accounts_other_customers_gst_test.sql` do). Say in the feature's rollout notes that the earlier file
+  needs the drop if anyone re-runs it by hand.
+
+### L-39 A feature gated by an empty hand-kept list is "merged and deployed" but invisible (verified, CI and Cloudflare checks on `f345212`)
+
+- **What:** the Accounts desk (rounds 1 to 3, `20270323000100` to `20270422000100`) showed Customers, GST, manual income and the Other "+"
+  only to profiles listed in `accounts_desk_members`. Every migration left the list empty, and `GET /accounts/desk/me` turned any refusal or
+  error into `false`, so the dashboard quietly kept the old menu. The pull requests were merged to `main` and Cloudflare Workers Builds
+  deployed them successfully, yet the owner saw nothing on the live CRM and reported the work as "not reflected in production".
+- **Rule:** when access to a new screen depends on data the owner must add by hand (a list, a flag, a setting), say so as the **first** item
+  of the pull request and of the rollout notes, give the exact statement and a read-only check, and prefer a rule derived from the role when
+  the owner agrees. "Merged" and "deployed" are not "visible": state which login will see the feature and what that login needs.
+- **Fixed by:** `20270423000100` (every active Accounts staff member, decided by the owner) and the round-4 line of
+  `supabase/diagnostics/accounts_desk_check.sql`.
