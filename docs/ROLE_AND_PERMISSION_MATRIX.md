@@ -127,3 +127,19 @@ vacancy of that department (a set with no department, a general one, can go anyw
 `VALIDATION_ERROR: This question set is archived...` and `...is for another department...`. The training-day invitation
 (`hr_career_training_invite`) is unchanged. The migration reads `archived_at` and `department_id` as JSON, so a database that has not run the
 question bank migration (20270424000100) behaves as before.
+
+## Add Team Member from a selected candidate (migration 20270428000400)
+
+Owner decision, 11 Dec 2026. On the HR dashboard, the candidate's Offer, joining & induction screen has **Add as team member** once the candidate is
+selected (stage SELECTED, JOINING, TRAINING or COMPLETED). It opens **Employee Requests** with the form already started from the application:
+name, e-mail (the candidate's sign-in address), phone, the joining date of the offer (an accepted offer's, else the released or draft one) and
+the department of the position. A banner names the candidate and the position and says to check every field; **Clear** empties the form.
+
+- **Read only.** `public.hr_candidate_employee_prefill(application)` only reads. The request is made with the ordinary form and goes to the same
+  approver as any employee request; nothing about who may add an employee changes. The role, side, birth date, blood group and emergency
+  contact (which an application does not hold) stay for HR to fill in.
+- **Who:** HR staff (the HR Assistant and the HR Admin Head) and the Super Admin. An HR Recruiter, another department, an employee and a candidate
+  are refused. Only a selected candidate can be read.
+- **API:** `GET /hr/recruitment/careers/applications/:id/employee-prefill` (route, controller, service, repository, then the function).
+- The screen asks through `src/components/employees/candidatePrefill.ts`; a request made before the Employee Requests page is on screen waits and
+  is used once. The form accepts a joining date up to a year ahead, so a far-away offer date has to be corrected by HR.

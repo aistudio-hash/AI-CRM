@@ -9659,6 +9659,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.submitted.name === 'Riya Candidate' && Array.isArray(r.json.data.notes) && r.json.data.can.decide === true, 'recruiter: the profile keeps the candidate\'s submitted data apart from the recruiter\'s records', r);
   r = await api('rrec1', 'GET', '/recruiter/applications?stage=NOT_A_STAGE');
   check(r.status === 422, 'recruiter: filters are validated', r);
+  // HR: Add Team Member from a selected candidate (20270428000400): HR staff only, a selected candidate only, read only
+  const prefillUrl = `/hr/recruitment/careers/applications/${appA}/employee-prefill`;
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 422, 'prefill: a candidate who is not selected cannot be added as a team member (422)', r);
+  await db.query(`update public.career_applications set stage = 'SELECTED' where id = $1`, [appA]);
+  await db.query(`insert into public.career_offers(application_id, title, terms, expires_at, joining_date, status) values ($1, 'RR API offer', 'terms', now() + interval '10 days', date '2031-02-03', 'ACCEPTED')`, [appA]);
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.fullName === 'Riya Candidate' && r.json.data.email === 'rr.cand@example.com' && r.json.data.contactNumber === '9847650355'
+    && r.json.data.joiningDate === '2031-02-03' && r.json.data.designation === 'RR API Engineer' && r.json.data.departmentId === hrDeptId,
+    'prefill: an HR Assistant gets the selected candidate\'s name, e-mail, phone, joining date, position and department', r);
+  r = await api('hr', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.applicationId === appA, 'prefill: the HR Admin Head gets it too', r);
+  r = await api('rrec1', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: an HR Recruiter cannot use it (adding an employee is HR Assistant work)', r);
+  r = await api('a', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: another department cannot use it', r);
+  r = await api(null, 'GET', prefillUrl);
+  check(r.status === 401, 'prefill: signed-out requests are refused', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/not-a-uuid/employee-prefill');
+  check(r.status === 422, 'prefill: the application id is validated', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/00000000-0000-4000-8000-000000000001/employee-prefill');
+  check(r.status === 404, 'prefill: an unknown application is not found', r);
+  await db.query(`delete from public.career_offers where application_id = $1 and title = 'RR API offer'`, [appA]);
+  await db.query(`update public.career_applications set stage = 'SUBMITTED' where id = $1`, [appA]);
 
   r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/calls`, { action: 'RECORD' });
   check(r.status === 422, 'recruiter: a call cannot be completed without its outcome', r);

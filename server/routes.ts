@@ -1043,6 +1043,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/recruitment/careers/documents', handler: career.staffDocument, options: S },
   { method: 'POST', path: '/hr/recruitment/careers/training', handler: career.staffTraining, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/applications', handler: career.staffApplications },
+  { method: 'GET', path: '/hr/recruitment/careers/applications/:id/employee-prefill', handler: career.employeePrefill },
   { method: 'POST', path: '/hr/recruitment/careers/stage', handler: career.stage, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/tests', handler: career.tests },
   { method: 'POST', path: '/hr/recruitment/careers/tests', handler: career.saveTest, options: S },
