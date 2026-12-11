@@ -5,6 +5,7 @@
 import { registerUnifiedDepartments } from '../auth/departmentRoles';
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
 import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
+import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
@@ -925,6 +926,8 @@ export const businessAssociateApi = {
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
+  handoverDetails: (leadId: string, body: { website?: string | null; instagram?: string | null; requirements?: string | null }) =>
+    api.post<TelecallerHandoverDetailsResult>(`/telecaller/leads/${leadId}/handover-details`, body),
   contacts: (q: { search?: string; stage?: string; filter?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
   contact: (id: string) => api.get<BaContactDetail>(`/ba/contacts/${id}`),
   updateContact: (id: string, body: { requirements?: string | null; profile?: Record<string, string>; nextFollowUp?: string | null; stage?: string }) => api.patch<BaContactDetail>(`/ba/contacts/${id}`, body),

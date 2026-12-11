@@ -143,3 +143,15 @@ the department of the position. A banner names the candidate and the position an
 - **API:** `GET /hr/recruitment/careers/applications/:id/employee-prefill` (route, controller, service, repository, then the function).
 - The screen asks through `src/components/employees/candidatePrefill.ts`; a request made before the Employee Requests page is on screen waits and
   is used once. The form accepts a joining date up to a year ahead, so a far-away offer date has to be corrected by HR.
+
+## Task Reports: View Report (docs/TASK_REPORTS_VIEW_REPORT.md)
+
+| Who | Reads an employee's submitted daily reports (Task Reports > Reports > View Report) |
+| --- | --- |
+| Superadmin | Every department's Team Leads and Team Members and the Department Heads (not AI Studio, which has its own reports) |
+| Operations Head | The people of the departments they are in charge of |
+| Department Head | The Team Leads and Team Members of their department (their division and team scope) |
+| Team Lead | Their own Team Members |
+| Team Member, HR as such, client, visitor | No |
+
+Checked in the database (`public.employee_daily_reports`: the person must be in the caller's `private.daily_report_people()`, every report passes `private.can_view_report()`); the screen decides nothing.
