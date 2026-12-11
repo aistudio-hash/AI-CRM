@@ -19,6 +19,9 @@ reset role;
 -- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+-- 10 Dec 2026: without an HR Head the HR Assistant is the HR reviewer
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
 
 create or replace function test.as_id(p uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, false)
