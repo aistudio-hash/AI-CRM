@@ -44,7 +44,9 @@ set session_replication_role = origin;
 
 insert into customers (name, company, phone, email, department_id, team_id, owner_id, lifecycle_stage, lead_status, lead_temperature, lead_source) values
   ('DMO Lead', 'Patil Traders', '+919844400001', 'patil.traders@example.com', test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
-  ('DMO Typed', 'Shah Textiles', '+919844400002', null, test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial');
+  ('DMO Typed', 'Shah Textiles', '+919844400002', null, test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
+  ('DMO Legacy', 'Kale Foods', '+919844400003', 'kale.foods@example.com', test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial'),
+  ('DMO Race', 'Joshi Steel', '+919844400004', null, test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial');
 insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by)
   select l.id, test.dept('dmo'), test.dmo_team(), test.id('dmo_tc'), test.id('dmo_ba1'), test.id('dmo_tc') from customers l where l.name like 'DMO %';
 create or replace function test.dmo_contact(p_name text) returns uuid language sql stable as $$
@@ -146,6 +148,55 @@ select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'RESCHED
   'saving the demo again sends nothing more');
 update ba_demos set status = 'CANCELLED' where id = (select id from dmo where k = 'demo');
 select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'CANCELLED') = 1, 'a cancelled demo queues one cancellation e-mail');
+
+\echo '   a failed removal waits before it is tried again'
+insert into meeting_stale_events (owner_id, calendar_id, event_id) values (test.id('dmo_ba1'), 'primary', 'ev-dmo-backoff');
+select test.check((select count(*) = 1 from jsonb_array_elements(mtg_stale_claim(50)) x where x ->> 'eventId' = 'ev-dmo-backoff'), 'a new stale event is handed out');
+select mtg_stale_done((select id from meeting_stale_events where event_id = 'ev-dmo-backoff'), false, 'Google is down');
+select test.check((select count(*) = 0 from jsonb_array_elements(mtg_stale_claim(50)) x where x ->> 'eventId' = 'ev-dmo-backoff'),
+  'after a failure it is not handed out again at the next run');
+update meeting_stale_events set last_tried_at = now() - interval '6 minutes' where event_id = 'ev-dmo-backoff';
+select test.check((select count(*) = 1 from jsonb_array_elements(mtg_stale_claim(50)) x where x ->> 'eventId' = 'ev-dmo-backoff'), 'but is, five minutes later');
+
+\echo '   the presenter changes while the event is being made on the old calendar'
+insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
+  values (test.dmo_contact('DMO Race'), 'Demo', date_trunc('hour', now()) + interval '5 days', date_trunc('hour', now()) + interval '5 days 45 minutes',
+          'ONLINE', 'Google Meet', test.id('dmo_ba1'), 'SCHEDULED', test.id('dmo_tc'))
+  returning id \gset
+insert into dmo values ('race', :'id');
+select (test.dmo_meeting((select id from dmo where k = 'race'))).version as race_version \gset
+update ba_demos set assigned_to = test.id('dmo_ba2') where id = (select id from dmo where k = 'race');
+select mtg_sync_result((test.dmo_meeting((select id from dmo where k = 'race'))).id, :race_version, true, 'ev-dmo-race', 'primary',
+  'https://meet.google.com/old-race-lnk', p_owner => test.id('dmo_ba1'));
+select test.check((select count(*) = 1 from meeting_stale_events where event_id = 'ev-dmo-race' and owner_id = test.id('dmo_ba1') and done_at is null),
+  'the event made on the old presenter''s calendar is queued for removal');
+select test.check((select m.google_event_id is null and m.google_owner_id is null and m.meet_link is null and m.google_sync_status = 'PENDING'
+                     from test.dmo_meeting((select id from dmo where k = 'race')) m),
+  'its link is not kept, and the demo goes to the new presenter''s calendar');
+select mtg_sync_result((test.dmo_meeting((select id from dmo where k = 'race'))).id, (test.dmo_meeting((select id from dmo where k = 'race'))).version,
+  true, 'ev-dmo-race-2', 'primary', 'https://meet.google.com/new-race-lnk', p_owner => test.id('dmo_ba2'));
+select test.check((select m.google_event_id = 'ev-dmo-race-2' and m.google_owner_id = test.id('dmo_ba2') and m.meet_link = 'https://meet.google.com/new-race-lnk'
+                     from test.dmo_meeting((select id from dmo where k = 'race')) m),
+  'the new presenter''s event and link are recorded');
+
+\echo '   a demo booked before the migration stays on the booker''s calendar, and Google keeps telling its client'
+insert into ba_demos (contact_id, title, starts_at, ends_at, mode, location, assigned_to, status, created_by)
+  values (test.dmo_contact('DMO Legacy'), 'Demo', date_trunc('hour', now()) + interval '6 days', date_trunc('hour', now()) + interval '6 days 45 minutes',
+          'ONLINE', 'Google Meet', test.id('dmo_ba1'), 'SCHEDULED', test.id('dmo_tc'))
+  returning id \gset
+insert into dmo values ('legacy', :'id');
+update meetings set google_event_id = 'ev-dmo-legacy', google_calendar_id = 'primary', google_owner_id = test.id('dmo_tc'),
+       meet_link = 'https://meet.google.com/leg-acyy-lnk'
+ where id = (test.dmo_meeting((select id from dmo where k = 'legacy'))).id;
+update ba_demos set starts_at = starts_at + interval '1 hour', ends_at = ends_at + interval '1 hour' where id = (select id from dmo where k = 'legacy');
+select test.check((select m.google_owner_id = test.id('dmo_tc') and m.google_event_id = 'ev-dmo-legacy' and m.meet_link = 'https://meet.google.com/leg-acyy-lnk'
+                     from test.dmo_meeting((select id from dmo where k = 'legacy')) m),
+  'its new time is changed on the same event, with the same link');
+select test.check(test.dmo_mails((select id from dmo where k = 'legacy'), 'RESCHEDULED') = 0, 'and no second e-mail from the CRM (Google tells the client)');
+update ba_demos set assigned_to = test.id('dmo_ba2') where id = (select id from dmo where k = 'legacy');
+select test.check((select count(*) = 1 from meeting_stale_events where event_id = 'ev-dmo-legacy' and owner_id = test.id('dmo_tc')),
+  'given to another BA, it leaves the booker''s calendar');
+select test.check(test.dmo_mails((select id from dmo where k = 'legacy'), 'HOST_CHANGED') = 1, 'and the CRM tells the client, with the new link');
 
 \echo '   the migration again changes nothing'
 select count(*) as dmo_stale from meeting_stale_events \gset
