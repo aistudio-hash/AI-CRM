@@ -102,11 +102,16 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   check(p.customer.name === 'Ravi' && p.customer.company === 'Ravi Traders' && p.customer.phone === '+919820000123' && p.customer.email === null, 'the customer', p.customer);
   check(p.appointment.date === '15 Dec 2026' && p.appointment.time === '03:00 PM' && p.appointment.endTime === '03:45 PM' && p.appointment.meetLink === 'https://meet.google.com/abc-defg-hij'
     && p.appointment.serviceName === 'WhatsApp API', 'the appointment, in the client\'s time zone, with the Meet link', p.appointment);
-  check(p.businessAssociate.name === 'Priya' && p.requestedBy.name === 'Sam' && p.requestSource === 'SALES_EXECUTIVE' && p.department.name === 'Wabastore',
+  check(p.businessAssociate.name === 'Priya' && p.requestedBy.name === 'Sam' && p.requestSource === 'SALES_EXECUTIVE' && p.departmentInfo.name === 'Wabastore',
     'the BA, who asked for it, from where, and the department');
-  check(p.whatsapp.template === 'demo_confirmation_ba' && p.whatsapp.parameters.length === 5, 'and the template with its five parameters');
-  check((demoWebhookPayload(job({ kind: 'CANCELLED' })) as any).appointment.meetLink === null && (demoWebhookPayload(job({ kind: 'CANCELLED' })) as any).event === 'demo.cancelled',
-    'a cancellation carries no link');
+  check(p.template_name === 'demo_confirmation_ba' && p.template_parameters.length === 5, 'and the template with its five parameters');
+  check(p.stage_code === 'DEMO_BOOKED' && p.status === 'Demo Booked' && p.automation === 'Demo Booking' && p.phone === '919820000123' && p.whatsapp_number === '919820000123'
+    && p.number === '9820000123' && p.event_key === 'demo-whatsapp:w-1' && p.department === 'Wabastore' && p.name === 'Ravi',
+    'the Automation Builder keys the onboarding and invoice messages use, with a stage_code to route on', p);
+  check(p.demo_date === '15 Dec 2026' && p.demo_time === '03:00 PM' && p.ba_name === 'Priya' && p.meet_link === 'https://meet.google.com/abc-defg-hij'
+    && p.requested_by === 'Sam' && p.request_source === 'SALES_EXECUTIVE' && p.company === 'Ravi Traders', 'and the demo as flat fields for the template');
+  const c = demoWebhookPayload(job({ kind: 'CANCELLED' })) as any;
+  check(c.appointment.meetLink === null && c.meet_link === '' && c.event === 'demo.cancelled' && c.stage_code === 'DEMO_CANCELLED', 'a cancellation carries no link');
 
   const calls: { url: string; init: RequestInit }[] = [];
   const reply = (status: number) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response('{"ok":true}', { status }); };

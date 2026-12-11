@@ -137,41 +137,71 @@ export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string
   }
 }
 
-const EVENT: Record<DemoWhatsAppKind, string> = { BOOKED: 'demo.booked', RESCHEDULED: 'demo.rescheduled', CANCELLED: 'demo.cancelled' };
+const STAGE: Record<DemoWhatsAppKind, { code: string; status: string; event: string }> = {
+  BOOKED: { code: 'DEMO_BOOKED', status: 'Demo Booked', event: 'demo.booked' },
+  RESCHEDULED: { code: 'DEMO_RESCHEDULED', status: 'Demo Rescheduled', event: 'demo.rescheduled' },
+  CANCELLED: { code: 'DEMO_CANCELLED', status: 'Demo Cancelled', event: 'demo.cancelled' }
+};
 
 /**
- * The JSON posted to WHATSAPP_WEBHOOK_URL for one message. `idempotencyKey` is the same on every attempt of this message (a retry after a
- * timeout may arrive twice: the automation drops a key it has seen). `whatsapp.parameters` are the template's {{1}}.. in order.
+ * The JSON posted to WHATSAPP_WEBHOOK_URL for one message: the WhatsApp Automation Builder webhook the onboarding and paid-invoice messages
+ * already use. The top-level keys are theirs (name, phone, whatsapp_number, status, source, automation, event_key, stage_code), so the router
+ * matches `stage_code` (DEMO_BOOKED / DEMO_RESCHEDULED / DEMO_CANCELLED) the same way; the demo's own values follow as flat fields for the
+ * template, then the same in groups. `event_key` / `idempotencyKey` are the same on every attempt of this message: a retry after a timeout may
+ * arrive twice, and the automation drops a key it has seen. `template_parameters` are the template's {{1}}.. in order.
  */
 export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Record<string, unknown> {
   const tz = job.timezone || 'Asia/Kolkata';
   const cancelled = job.kind === 'CANCELLED';
+  const st = STAGE[job.kind];
+  const ten = job.to.replace(/\D/g, '').slice(-10);
+  const date = demoDate(job.startsAt, tz);
+  const time = demoTime(job.startsAt, tz);
+  const link = cancelled ? null : (job.meetLink ?? '').trim() || null;
+  const key = `demo-whatsapp:${job.id}`;
   return {
-    event: EVENT[job.kind],
+    // the Automation Builder's keys (as server/automations/dispatcher.ts and server/invoices/whatsapp.ts send them)
+    name: (job.leadName ?? '').trim() || 'Customer',
+    email: job.email ?? '',
+    phone: `91${ten}`,
+    department: job.departmentName ?? '',
+    website: '',
+    whatsapp_number: `91${ten}`,
+    number: ten,
+    status: st.status,
+    stage_code: st.code,
+    source: automationSettings().whatsapp.source,
+    automation: 'Demo Booking',
+    event_key: key,
+    // the demo, flat (for the template's fields)
+    company: job.company ?? '',
+    demo_date: date,
+    demo_time: time,
+    demo_end_time: job.endsAt ? demoTime(job.endsAt, tz) : '',
+    demo_timezone: tz,
+    meet_link: link ?? '',
+    ba_name: (job.baName ?? '').trim(),
+    requested_by: (job.requestedByName ?? '').trim(),
+    request_source: job.requestSource ?? 'OTHER',
+    service: job.serviceName ?? job.service ?? '',
+    template_name: job.template.name,
+    template_language: job.template.language,
+    template_parameters: demoWhatsAppParameters(job),
+    // the same, grouped, with ids and exact times
+    event: st.event,
     eventId: job.id,
-    idempotencyKey: `demo-whatsapp:${job.id}`,
+    idempotencyKey: key,
     attempt: job.attempts,
     sentAt: now.toISOString(),
     customer: { name: job.leadName ?? null, company: job.company ?? null, phone: job.to, email: job.email ?? null },
     appointment: {
-      demoId: job.demoId,
-      status: job.demoStatus ?? null,
-      mode: job.mode ?? null,
-      service: job.service ?? null,
-      serviceName: job.serviceName ?? null,
-      startsAt: job.startsAt,
-      endsAt: job.endsAt ?? null,
-      timezone: tz,
-      date: demoDate(job.startsAt, tz),
-      time: demoTime(job.startsAt, tz),
-      endTime: job.endsAt ? demoTime(job.endsAt, tz) : null,
-      meetLink: cancelled ? null : job.meetLink ?? null
+      demoId: job.demoId, status: job.demoStatus ?? null, mode: job.mode ?? null, service: job.service ?? null, serviceName: job.serviceName ?? null,
+      startsAt: job.startsAt, endsAt: job.endsAt ?? null, timezone: tz, date, time, endTime: job.endsAt ? demoTime(job.endsAt, tz) : null, meetLink: link
     },
     businessAssociate: { id: job.baId ?? null, name: job.baName ?? null },
     requestedBy: { id: job.requestedById ?? null, name: job.requestedByName ?? null, role: job.requestSource ?? null },
     requestSource: job.requestSource ?? null,
-    department: { id: job.departmentId ?? null, name: job.departmentName ?? null },
-    whatsapp: { to: job.to, template: job.template.name, language: job.template.language, parameters: demoWhatsAppParameters(job) }
+    departmentInfo: { id: job.departmentId ?? null, name: job.departmentName ?? null }
   };
 }
 

@@ -99,23 +99,28 @@ webhook** instead of Wabastore, and the automation behind it sends the WhatsApp.
   message in `demo_whatsapp_dispatches`; `runDemoWhatsApp` (right after the request, and the 5-minute dispatch) claims it with
   `demo_whatsapp_claim` and `WebhookDemoSender.send` posts `demoWebhookPayload(job)` (`server/demos/whatsapp.ts`).
 * **Headers:** `Content-Type: application/json`, `Idempotency-Key: demo-whatsapp:<message id>` (the same on every attempt).
-* **Body:**
+* **Body:** the WhatsApp Automation Builder keys the onboarding and paid-invoice messages already send (`name`, `email`, `phone`,
+  `department`, `website`, `whatsapp_number`, `number`, `status`, `source`, `automation`, `event_key`, `stage_code`), so the builder routes it
+  on **`stage_code` = `DEMO_BOOKED` / `DEMO_RESCHEDULED` / `DEMO_CANCELLED`**; then the demo as flat fields for the template; then the same
+  grouped, with ids and exact times. Built by `demoWebhookPayload` (`server/demos/whatsapp.ts`):
 
 ```json
 {
-  "event": "demo.booked | demo.rescheduled | demo.cancelled",
-  "eventId": "<message id>",
-  "idempotencyKey": "demo-whatsapp:<message id>",
-  "attempt": 1,
-  "sentAt": "<ISO time>",
-  "customer": { "name": "", "company": "", "phone": "+91XXXXXXXXXX", "email": "or null" },
+  "name": "client name", "email": "or empty", "phone": "91XXXXXXXXXX", "department": "department name", "website": "",
+  "whatsapp_number": "91XXXXXXXXXX", "number": "XXXXXXXXXX", "status": "Demo Booked", "stage_code": "DEMO_BOOKED",
+  "source": "WHATSAPP_SOURCE (default Google Sheets)", "automation": "Demo Booking", "event_key": "demo-whatsapp:<message id>",
+  "company": "", "demo_date": "15 Dec 2026", "demo_time": "03:00 PM", "demo_end_time": "03:45 PM", "demo_timezone": "Asia/Kolkata",
+  "meet_link": "https://meet.google.com/... (empty when cancelled)", "ba_name": "", "requested_by": "",
+  "request_source": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER", "service": "",
+  "template_name": "demo_confirmation_ba", "template_language": "en", "template_parameters": ["name", "date", "time", "BA", "link"],
+  "event": "demo.booked", "eventId": "<message id>", "idempotencyKey": "demo-whatsapp:<message id>", "attempt": 1, "sentAt": "<ISO>",
+  "customer": { "name": "", "company": "", "phone": "+91XXXXXXXXXX", "email": null },
   "appointment": { "demoId": "", "status": "SCHEDULED", "mode": "ONLINE", "service": "", "serviceName": "", "startsAt": "<ISO>", "endsAt": "<ISO>",
-                   "timezone": "Asia/Kolkata", "date": "15 Dec 2026", "time": "03:00 PM", "endTime": "03:45 PM", "meetLink": "https://meet.google.com/... (null when cancelled)" },
+                   "timezone": "Asia/Kolkata", "date": "15 Dec 2026", "time": "03:00 PM", "endTime": "03:45 PM", "meetLink": "..." },
   "businessAssociate": { "id": "", "name": "" },
-  "requestedBy": { "id": "", "name": "", "role": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER" },
-  "requestSource": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER",
-  "department": { "id": "", "name": "" },
-  "whatsapp": { "to": "+91XXXXXXXXXX", "template": "demo_confirmation_ba", "language": "en", "parameters": ["name", "date", "time", "BA", "link"] }
+  "requestedBy": { "id": "", "name": "", "role": "TELECALLER" },
+  "requestSource": "TELECALLER",
+  "departmentInfo": { "id": "", "name": "" }
 }
 ```
 
