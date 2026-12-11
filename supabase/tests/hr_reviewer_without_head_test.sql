@@ -1,5 +1,5 @@
 -- =============================================================================
--- Reviews without an HR Head (migration 20270427000200): the one HR person an automatic step names (the HR reviewer of a confirmation /
+-- Reviews without an HR Head (migration 20270427000300): the one HR person an automatic step names (the HR reviewer of a confirmation /
 -- internship review, who in HR is told a review was decided, the HR reviewer of a telecaller's performance review) is the HR Department
 -- Head if there is one, otherwise the longest-serving HR member who is not an HR Recruiter, never the employee. Reuses the HR people and
 -- the review cycles of the earlier suites; everything here is rolled back.
@@ -8,8 +8,8 @@
 \set QUIET 1
 \echo '--- HR reviewer without an HR Head'
 reset role;
-\i supabase/migrations/20270427000200_hr_reviewer_without_head.sql
-\i supabase/migrations/20270427000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270427000300_hr_reviewer_without_head.sql
+\i supabase/migrations/20270427000300_hr_reviewer_without_head.sql
 
 begin;
 create temp table hrw (k text primary key, v uuid);
@@ -56,7 +56,7 @@ select test.check(private.tc_hr_reviewer() = coalesce((select p.id from telecall
 -- the open reviews left without an HR reviewer are filled in when the migration runs
 update hr_probation_cycles set hr_reviewer_id = null, status = 'PENDING', review_started_at = coalesce(review_started_at, now())
  where id = (select v from hrw where k = 'cycle');
-\i supabase/migrations/20270427000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270427000300_hr_reviewer_without_head.sql
 select test.check((select hr_reviewer_id = (select v from hrw where k = 'asst') from hr_probation_cycles where id = (select v from hrw where k = 'cycle')),
   'an open review that started without an HR reviewer gets one when the migration runs');
 

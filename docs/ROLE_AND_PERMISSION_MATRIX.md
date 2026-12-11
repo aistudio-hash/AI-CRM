@@ -114,7 +114,7 @@ HR Head did. The HR Admin Head role stays in the system, unused for now.
 
 Unchanged: HR Recruiters keep their own-vacancy limits; Super Admin-only actions; nobody decides their own confirmation.
 
-Since `20270427000200`, the automatic steps that name ONE HR person use `private.hr_default_reviewer()`: the HR Department Head if there
+Since `20270427000300`, the automatic steps that name ONE HR person use `private.hr_default_reviewer()`: the HR Department Head if there
 is one, otherwise the longest-serving active HR member who is not an HR Recruiter (an "HR Assistant" designation first), never the employee.
 They are the HR reviewer of a confirmation / internship review (`rv_assign`), who in HR is told a review was decided (`rv_tell`), and the HR
 reviewer of a telecaller's performance review (`tc_hr_reviewer`; a reviewer set in the policy still wins). A Recruiter is never picked.
