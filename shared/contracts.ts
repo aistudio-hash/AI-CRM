@@ -10487,6 +10487,43 @@ export interface CareerEmployeePrefill {
 }
 
 // ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300): the candidate and HR propose one time at a time until one is agreed
+// ---------------------------------------------------------------------------
+export type InterviewProposalSide = 'CANDIDATE' | 'HR';
+export type InterviewProposalStatus = 'PENDING' | 'ACCEPTED' | 'COUNTERED' | 'DECLINED' | 'WITHDRAWN' | 'CANCELLED';
+export interface InterviewProposal {
+  id: string;
+  applicationId: string;
+  /** Who proposed this time */
+  side: InterviewProposalSide;
+  startsAt: string;
+  round: 'HR' | 'DEPARTMENT_HEAD' | 'MANAGEMENT';
+  location: string | null;
+  mode: 'IN_PERSON' | 'PHONE' | 'VIDEO' | 'OTHER' | null;
+  note: string | null;
+  status: InterviewProposalStatus;
+  /** Why it was declined, countered or withdrawn */
+  reason: string | null;
+  respondedAt: string | null;
+  /** The interview an accepted proposal became */
+  interviewId: string | null;
+  createdAt: string;
+  /** The side that has to answer a waiting proposal; null once it is answered */
+  awaiting: InterviewProposalSide | null;
+}
+/** GET /candidate/interview-proposals */
+export interface CandidateInterviewProposals {
+  /** The candidate's applications that are at the interview stage */
+  applications: { applicationId: string; vacancy: string; stage: string; canPropose: boolean; awaiting: InterviewProposalSide | null }[];
+  items: InterviewProposal[];
+}
+/** GET /recruiter/applications/:id/interview-proposals */
+export interface RecruiterInterviewProposals { applicationId: string; stage: string; canPropose: boolean; items: InterviewProposal[] }
+/** GET /recruiter/interview-requests: every proposal still waiting, for the applications this person may work on */
+export interface InterviewRequest extends InterviewProposal { candidate: string; vacancy: string }
+export interface RecruiterInterviewRequests { items: InterviewRequest[] }
+
+// ---------------------------------------------------------------------------
 // Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
 // ---------------------------------------------------------------------------
 export interface EmployeeDailyReport {

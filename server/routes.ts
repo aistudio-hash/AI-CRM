@@ -1078,6 +1078,11 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/recruiter/applications/:id/stage', handler: recruiter.stage, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/calls', handler: recruiter.saveCall, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/interviews', handler: recruiter.saveInterview, options: S },
+  // interview times, back and forth (the Recruiter of the vacancy and HR staff)
+  { method: 'GET', path: '/recruiter/interview-requests', handler: recruiter.interviewRequests },
+  { method: 'GET', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.interviewProposals },
+  { method: 'POST', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.proposeInterview, options: S },
+  { method: 'POST', path: '/recruiter/interview-proposals/:id/reply', handler: recruiter.replyInterview, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision', handler: recruiter.decide, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision/correction', handler: recruiter.correctDecision, options: S },
   { method: 'GET', path: '/recruiter/tests', handler: recruiter.tests },
