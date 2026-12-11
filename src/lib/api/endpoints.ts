@@ -1339,6 +1339,7 @@ export const crocodialApi = {
   leadEvents: (id: string) => api.get<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
   leadEventsCreate: (id: string) => api.post<CrocodialLeadEventsCreated>(`/crocodial/connections/${id}/lead-events`, {}),
   leadEventsClear: (id: string) => api.delete<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
+  removeDepartmentLink: (linkId: string) => api.delete<CrocodialAdminOverview>(`/crocodial/department-links/${linkId}`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>

@@ -19050,6 +19050,35 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
 }
 
+// 20270501000400: unlinking one Crocodial department link made by mistake (only that link goes)
+{
+  console.log('--- Crocodial: unlinking a department');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API unlink', 'CROCODIAL_TOKEN_APIUL', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const dept = (await db.query(`select id from public.departments where slug = 'whatsbox'`)).rows[0].id as string;
+  const other = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const wrong = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SUPPORT', true) returning id`, [conn, dept])).rows[0].id as string;
+  const kept = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true) returning id`, [conn, other])).rows[0].id as string;
+  r = await api('a', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: a team member cannot unlink', r);
+  r = await api('dh', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: nor can a Department Head', r);
+  r = await api(null, 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 401, 'croc unlink API: nor a visitor', r);
+  r = await api('sa', 'DELETE', '/crocodial/department-links/not-a-uuid');
+  check(r.status === 422, 'croc unlink API: the link id is checked', r);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 409 && /Switch the link off/.test(r.json?.error?.message ?? ''), 'croc unlink API: a link that is on is refused', r);
+  await db.query(`update public.crocodial_department_links set enabled = false where id = $1`, [wrong]);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 200 && Array.isArray(r.json?.data?.departmentLinks) && !r.json.data.departmentLinks.some((x: { id: string }) => x.id === wrong),
+    'croc unlink API: the Managing Director unlinks it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_department_links where id = $1`, [kept])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_DEPARTMENT_LINK_REMOVED'`, [wrong])).rows[0].count) === 1,
+    'croc unlink API: the other link and the connection stay, and the unlink is audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();

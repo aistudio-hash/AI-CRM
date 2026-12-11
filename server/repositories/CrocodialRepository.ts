@@ -27,6 +27,8 @@ export class CrocodialRepository {
   }
   /** (20270402000100) the Admin account / branch / department / division combinations the caller may filter by */
   filterOptions() { return this.rpc<CrocodialFilterOption[]>('croc_filter_options'); }
+  /** (20270501000400) unlink one department from a connection; the database checks who may and that nothing still depends on it */
+  departmentLinkRemove(linkId: string) { return this.rpc<CrocodialAdminOverview>('croc_department_link_remove', { p_link: linkId }); }
   departmentLinkBranchSet(linkId: string, branch: number | null) {
     return this.rpc<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>('croc_department_link_branch_set', { p_link: linkId, p_branch: branch });
   }
