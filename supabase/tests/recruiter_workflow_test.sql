@@ -23,11 +23,11 @@ reset role;
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 -- 11 Dec 2026: HR staff invite to a test under the same rules as a Recruiter (archived set, another department's set)
-\i supabase/migrations/20270428000300_hr_test_invite_same_rules.sql
-\i supabase/migrations/20270428000300_hr_test_invite_same_rules.sql
+\i supabase/migrations/20270430000100_hr_test_invite_same_rules.sql
+\i supabase/migrations/20270430000100_hr_test_invite_same_rules.sql
 -- 11 Dec 2026: "Add Team Member" from a selected candidate (the details the Employee Requests form starts from)
-\i supabase/migrations/20270428000400_hr_candidate_employee_prefill.sql
-\i supabase/migrations/20270428000400_hr_candidate_employee_prefill.sql
+\i supabase/migrations/20270430000200_hr_candidate_employee_prefill.sql
+\i supabase/migrations/20270430000200_hr_candidate_employee_prefill.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -273,7 +273,7 @@ insert into career_tests (title, duration_minutes, pass_percent, questions, depa
 set role authenticated;
 select test.login('rr_rec1');
 select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'a set for another department cannot be used on this vacancy', 'VALIDATION_ERROR');
--- HR staff (an HR member who is not a Recruiter) follow the same rule, and can still send the vacancy's own department set (20270428000300)
+-- HR staff (an HR member who is not a Recruiter) follow the same rule, and can still send the vacancy's own department set (20270430000100)
 select test.login('rr_asst');
 select test.must_fail($$select hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'HR staff cannot send a set for another department either', 'another department');
 select test.check(hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR HR set'), now() + interval '2 days') is not null, 'HR staff can send a set for the vacancy''s own department');
@@ -440,7 +440,7 @@ reset role;
 select test.check((select status = 'SENT' and sent_at is not null from recruitment_decision_emails where application_id = (select v from rr where k = 'a1b')), 'a sent e-mail is recorded once');
 
 -- ---------------------------------------------------------------------------
-\echo '   Add Team Member from a selected candidate (20270428000400): HR staff only, a selected candidate only, read-only'
+\echo '   Add Team Member from a selected candidate (20270430000200): HR staff only, a selected candidate only, read-only'
 reset role;
 -- a2a belongs to a Recruiter's vacancy; make the candidate "selected" with an accepted offer (an application has one active offer at a time)
 update career_applications set stage = 'SELECTED' where id = (select v from rr where k = 'a2a');

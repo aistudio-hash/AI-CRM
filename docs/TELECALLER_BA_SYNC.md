@@ -9,7 +9,7 @@ A Telecaller and a Business Associate (BA) read **the same rows**: the lead (`cu
 1. **Link.** The Super Admin or the Department Head links a Telecaller to a BA of the same department (*Demo setup → Telecaller → Business Associate*, or `PATCH /telecaller/ba-links/:telecallerId` with `{ "baId": "<uuid>" }`, `null` removes it). It is a row in `telecaller_ba_links`; no id or e-mail address is in the code, so it works for any Telecaller and BA.
 2. **Hand-over.** When a linked Telecaller saves a lead (new or changed), the lead goes to the linked BA at once: one `ba_contacts` row per lead (a unique key, so Cold → Hot never duplicates), and the BA gets one notification. A Telecaller **without** a link works as before (the *Convert* button).
 3. **Demo required.** The Telecaller presses **Demo required** on a lead. The lead's `demo_status` becomes *Demo Required* and the BA is told: "New Hot Lead received from QA Telecaller. Demo coordination required." Without a link, the department's least-busy BA is used (the same rule as *Convert*).
-4. **The BA coordinates.** *Assigned Leads* and *Demo Management* (BA dashboard) list the leads. Actions: View Lead, Contact Client, Schedule Demo, Reschedule Demo, Cancel Demo, Join Google Meet, Mark Demo Completed, Mark Client No-show, Add Demo Summary, Schedule Follow-up, and *Mark Demo Pending / Proposed / Confirmed / Follow-up Required*.
+4. **The BA coordinates.** *Assigned Leads* and *Demo Management* (BA dashboard) list the leads. Actions: View Lead, Contact Client, Schedule Demo, Reschedule Demo, Cancel Demo, Join Google Meet, Mark Demo Done, Mark Client No-show, Add Demo Summary, Schedule Follow-up (see "The Business Associate's three demo statuses" below).
 5. **The Telecaller follows.** *My Demos* shows every one of their leads with a demo status, the BA, the date, the time and the Meet link. Each step the BA takes is a notification to the Telecaller.
 
 ## One demo status, ten values
@@ -20,7 +20,7 @@ A Telecaller and a Business Associate (BA) read **the same rows**: the lead (`cu
 | --- | --- |
 | Demo Required | the Telecaller |
 | Demo Pending, Demo Proposed, Demo Confirmed, Follow-up Required | the BA (*Confirmed* only for a scheduled demo; *Pending / Proposed / Follow-up* only when no demo is scheduled) |
-| Demo Scheduled, Demo Rescheduled, Demo Completed, Demo Cancelled, Client No-show | **the demo itself**: a trigger on `ba_demos` derives them, whoever saves it (BA screen, Book demo, the demo runtime) |
+| Demo Scheduled, Demo Rescheduled, Demo Done (stored DEMO_COMPLETED), Demo Cancelled, Client No-show | **the demo itself**: a trigger on `ba_demos` derives them, whoever saves it (BA screen, Book demo, the demo runtime) |
 
 A lead that already has demos gets its status once when the migration runs. The existing demo statuses (`SCHEDULED / RESCHEDULED / COMPLETED / CANCELLED`, and `no_show`) are unchanged; this is a mapping on top, not a second demo record.
 
@@ -98,3 +98,15 @@ The owner decided on 6 December 2026 that only Business Associates give demos. S
   A Team Lead can move one only to a Business Associate of their own team, as before.
 * An existing Telecaller link to a Sales Executive is no longer used; the hand-over falls back to the department's least busy Business
   Associate when one is asked for. Nothing in the data was changed or deleted.
+
+## The Business Associate's three demo statuses (December 2026, owner's decision)
+
+* **What the BA sees:** the demo status filter of Assigned Leads / Demo Management offers exactly **Demo Ready** (`DEMO_REQUIRED`, the
+  Telecaller's "Demo required"), **Demo Scheduled** and **Demo Done** (`DEMO_COMPLETED`, set by *Mark Demo Done* once the demo has started).
+  The Actions menu no longer offers *Mark Demo Pending / Proposed / Confirmed / Follow-up Required*. Rescheduling and cancelling stay separate
+  actions.
+* **Labels only:** no status was added or removed in the database. `DEMO_COMPLETED` reads "Demo Done" on every screen. A lead already in
+  another status (Demo Pending, Confirmed, Rescheduled, …) still shows it on its badge and under "All demo statuses".
+* **API unchanged:** `POST /ba/contacts/:id/demo-status` still accepts the four statuses for older clients; the screen no longer sends them.
+* **Tests:** `ui_ba_actions_menu.test.mjs` (the menu and the three choices), `telecaller_ba_sync.test.ts` (labels), e2e `telecaller-ba-sync.e2e.mjs`.
+
