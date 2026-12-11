@@ -89,6 +89,9 @@ export class CareerService {
   staffApplications(query: unknown) {
     return this.repo.staffApplications(parse(careerJobQuerySchema, query).page);
   }
+  employeePrefill(id: string) {
+    return this.repo.employeePrefill(parse(uuidSchema, id));
+  }
   stage(body: unknown) {
     const i = parse(careerStageSchema, body);
     return this.repo.stage(i.application_id, i.stage, i.version, i.message);

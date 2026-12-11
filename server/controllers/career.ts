@@ -21,6 +21,7 @@ export const careerController = {
   attempt: handle((s, c) => s.attempt(c.params.id)),
   saveAttempt: handle((s, c) => s.attempt(c.params.id, c.req.body)),
   staffApplications: handle((s, c) => s.staffApplications(c.req.query)),
+  employeePrefill: handle((s, c) => s.employeePrefill(c.params.id)),
   stage: handle((s, c) => s.stage(c.req.body)),
   interviews: handle((s) => s.interviews()),
   interviewProposals: handle((s) => s.interviewProposals()),

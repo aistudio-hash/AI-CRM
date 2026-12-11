@@ -10,6 +10,7 @@ import type {
   CareerAttempt,
   CareerInterview,
   CareerStaffApplication,
+  CareerEmployeePrefill,
   CandidateInterviewProposals,
   InterviewProposal,
   CareerOffer,
@@ -80,6 +81,10 @@ export class CareerRepository {
     page: number,
   ): Promise<{ items: CareerStaffApplication[]; total: number }> {
     return this.call('hr_career_applications', { p_page: page });
+  }
+  /** What the Employee Requests form starts from for a selected candidate (HR staff only; read only) */
+  employeePrefill(application: string): Promise<CareerEmployeePrefill> {
+    return this.call('hr_candidate_employee_prefill', { p_application: application });
   }
   stage(
     application: string,

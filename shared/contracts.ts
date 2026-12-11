@@ -10468,6 +10468,25 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
+// HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
+// (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
+// ---------------------------------------------------------------------------
+export interface CareerEmployeePrefill {
+  applicationId: string;
+  stage: string;
+  fullName: string;
+  email: string;
+  contactNumber: string;
+  /** The title of the position the candidate was selected for */
+  designation: string | null;
+  departmentId: string | null;
+  department: string | null;
+  /** The joining date of the candidate's offer (an accepted one first); null when there is no offer */
+  joiningDate: string | null;
+  offerStatus: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // Interview times, back and forth (migration 20270501000300): the candidate and HR propose one time at a time until one is agreed
 // ---------------------------------------------------------------------------
 export type InterviewProposalSide = 'CANDIDATE' | 'HR';
