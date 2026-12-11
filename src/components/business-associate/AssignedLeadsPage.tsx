@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
-  BA_SETTABLE_DEMO_STATUSES, DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo
+  LEAD_TEMPERATURES, QUALIFICATION_LABEL,
+  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -22,9 +22,11 @@ import { BA_CHANGED, notifyBaChanged } from './ui';
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
 /** A demo can be completed (or its client marked absent) only once its start time has passed: the database refuses earlier. */
 const started = (l: BaAssignedLead) => !!l.demo && new Date(l.demo.startsAt).getTime() <= Date.now();
-const SETTABLE_LABEL: Record<(typeof BA_SETTABLE_DEMO_STATUSES)[number], string> = {
-  DEMO_PENDING: 'Mark Demo Pending', DEMO_PROPOSED: 'Mark Demo Proposed', DEMO_CONFIRMED: 'Mark Demo Confirmed', FOLLOW_UP_REQUIRED: 'Mark Follow-up Required'
-};
+/**
+ * The Business Associate's demo status choices (owner's decision, Dec 2026): Demo Ready (the Telecaller's "Demo required"), Demo Scheduled
+ * and Demo Done (a completed demo). Rescheduling and cancelling stay actions of their own; other statuses still show on a lead's badge.
+ */
+const BA_DEMO_FILTER: [DemoWorkflowStatus, string][] = [['DEMO_REQUIRED', 'Demo Ready'], ['DEMO_SCHEDULED', 'Demo Scheduled'], ['DEMO_COMPLETED', 'Demo Done']];
 
 type Dlg =
   | { kind: 'view'; lead: BaAssignedLead }
@@ -87,10 +89,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       setDlg(next(d));
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
-  const setStatus = async (lead: BaAssignedLead, status: (typeof BA_SETTABLE_DEMO_STATUSES)[number]) => {
-    setBusy(lead.id); setMenu(null);
-    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
-  };
 
   const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
   const subtitle = mode === 'leads'
@@ -118,7 +116,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
         ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
         ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
-        ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
+        ['Mark Demo Done', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
         ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
         ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
         ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
@@ -126,10 +124,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
       ))}
       {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
-      <div className="my-1 border-t border-slate-100" role="separator" />
-      {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
-        <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
-      ))}
     </ActionsPopover>
   );
 
@@ -156,7 +150,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
           <div><label htmlFor="al-demo" className="sr-only">Demo status</label>
             <select id="al-demo" className={tcSelect} value={demoStatus} onChange={e => setDemoStatus(e.target.value)}>
               <option value="">All demo statuses</option>
-              {DEMO_WORKFLOW_STATUSES.map(s => <option key={s} value={s}>{DEMO_WORKFLOW_LABEL[s]}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
+              {BA_DEMO_FILTER.map(([s, label]) => <option key={s} value={s}>{label}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
             </select></div>
         </div>
 

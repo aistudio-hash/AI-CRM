@@ -71,15 +71,30 @@ export const BranchLinks: React.FC<{
   const branchName = branches.find(b => String(b.externalId) === sel)?.name ?? null;
   const [division, setDivision] = useState<CrocodialDivision>('SALES');
   const [dept, setDept] = useState('');
-  // a department + division already linked on this connection (to any branch) is not offered again: linking it again would move that branch's link
-  const offered = data.rollout.filter(r => r.allowed && r.division === division && !allLinks.some(l => l.departmentId === r.departmentId && l.division === division));
-  const chosen = offered.some(r => r.departmentId === dept) ? dept : '';
   const branchId = sel !== '' && sel !== NO_BRANCH ? Number(sel) : null;
+  const branchLabel = (id: number | null) => (id == null ? 'not tied to a branch' : `${branches.find(b => b.externalId === id)?.name ?? 'Branch'} (id ${id})`);
+  // A branch serves one department per division (the database refuses a second one): name the one it already serves instead of offering a link
+  // that would fail half-way.
+  const servedHere = branchId === null ? undefined : allLinks.find(l => l.branchExternalId === branchId && l.division === division);
+  // Every department allowed for this division. One already linked on this connection keeps its one link: it is offered as a MOVE of that link
+  // to this branch (its own row, its people and its switch are kept), never as a second link. Hiding it would lose a link left without a branch.
+  const offered = data.rollout.filter(r => r.allowed && r.division === division)
+    .map(r => ({ ...r, existing: allLinks.find(l => l.departmentId === r.departmentId && l.division === division) }))
+    .filter(r => !(r.existing && branchId !== null && r.existing.branchExternalId === branchId));
+  const choice = offered.find(r => r.departmentId === dept);
+  const chosen = choice && !servedHere ? dept : '';
   const link = () => {
-    if (!chosen || branchId === null) return;
+    if (!choice || servedHere || branchId === null) return;
+    const name = `${choice.departmentName} ${divisionLabel(division)}`;
+    if (choice.existing) {
+      const ex = choice.existing;
+      void run(`bl-${c.id}`, async () => { await crocodialApi.setDepartmentLinkBranch(ex.id, branchId); setDept(''); },
+        `${name} now serves ${branchName ?? `branch ${branchId}`} (it was ${branchLabel(ex.branchExternalId ?? null)}). Its switch and people are unchanged.`, c.id);
+      return;
+    }
     void run(`bl-${c.id}`, async () => {
       // linking creates the link OFF; choosing its branch is the second step; switching on is always its own action
-      const made = await crocodialApi.saveDepartmentLink({ connectionId: c.id, departmentId: chosen, division, enabled: false, stage: 'PILOT' });
+      const made = await crocodialApi.saveDepartmentLink({ connectionId: c.id, departmentId: choice.departmentId, division, enabled: false, stage: 'PILOT' });
       await crocodialApi.setDepartmentLinkBranch(made.id, branchId);
       setDept('');
     }, `Linked to ${branchName ?? `branch ${branchId}`}. It is switched off: switch it on when its people are mapped.`, c.id);
@@ -132,16 +147,21 @@ export const BranchLinks: React.FC<{
               </select>
             </FormField>
             <FormField label="CRM department" htmlFor={`croc-link-dept-${c.id}`}>
-              <select id={`croc-link-dept-${c.id}`} className={ui.select} value={chosen} onChange={e => setDept(e.target.value)}>
-                <option value="">{offered.length ? 'Choose the department…' : `No department left to link for ${divisionLabel(division)}`}</option>
-                {offered.map(r => <option key={r.departmentId} value={r.departmentId}>{r.departmentName}</option>)}
+              <select id={`croc-link-dept-${c.id}`} className={ui.select} value={chosen} disabled={!!servedHere} onChange={e => setDept(e.target.value)}>
+                <option value="">{servedHere ? `This branch already serves ${servedHere.departmentName}` : offered.length ? 'Choose the department…' : `No department allowed for ${divisionLabel(division)} in 1. Rollout`}</option>
+                {offered.map(r => <option key={r.departmentId} value={r.departmentId}>{r.departmentName}{r.existing ? ` (linked: ${branchLabel(r.existing.branchExternalId ?? null)})` : ''}</option>)}
               </select>
             </FormField>
-            <button type="button" className={ui.btn.primary} disabled={busy !== null || !chosen} onClick={link}><Link2 className="h-4 w-4" aria-hidden />Link (stays off)</button>
+            <button type="button" className={ui.btn.primary} disabled={busy !== null || !chosen} onClick={link}><Link2 className="h-4 w-4" aria-hidden />{choice?.existing && !servedHere ? 'Move to this branch' : 'Link (stays off)'}</button>
           </div>
+          {servedHere ? (
+            <p className="text-[13px] text-amber-800" role="status" data-testid="croc-link-served">
+              This branch already serves {linkName(servedHere)}. A branch serves one department per division: choose another branch, or move {servedHere.departmentName} first.
+            </p>
+          ) : null}
           <Hint icon={<Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />}>
-            Only departments allowed in 1. Rollout for {divisionLabel(division)} are listed, and one already linked on this connection is not offered again (its branch is changed in its own row).
-            A department is never chosen for you from a similar name.
+            Departments allowed in 1. Rollout for {divisionLabel(division)} are listed. One already linked on this connection shows where it is linked; choosing it moves
+            that link here (its switch and people are kept). A department is never chosen for you from a similar name.
           </Hint>
         </div>
       ) : null}
