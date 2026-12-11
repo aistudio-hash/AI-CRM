@@ -53,7 +53,7 @@ export function salesHeadMenu(o: SalesHeadNavOptions): RoleMenu<SalesHeadPage> {
     ] },
     { label: 'Reports', workspaces: [{ id: 'reports', label: 'Reports and income', badge: o.reportsBadge || undefined,
       tabs: [tab('reports', 'Sales reports'), tab('work-reports', 'Daily reports'), tab('income', 'Department income'), tab('incentive-setup', 'Incentive setup')] }] },
-    { label: 'Settings', workspaces: [{ id: 'sales-settings', tabs: [...(ceo ? [tab('lead-tags', 'Lead tags')] : []), ...(ceo ? [] : [tab('lead-whatsapp', 'Welcome WhatsApp')]),
+    { label: 'Settings', workspaces: [{ id: 'sales-settings', tabs: [...(ceo ? [tab('lead-tags', 'Lead tags')] : []), ...(ceo ? [] : [tab('lead-whatsapp', 'Welcome WhatsApp'), tab('demo-whatsapp', 'Demo WhatsApp')]),
       tab('service-prices', 'Service prices'), tab('notices', 'Client notices')] }] },
     { label: 'Help', workspaces: [{ ...one('chat', 'chat'), badge: o.chatUnread || undefined }, one('notifications', 'notifications'), one('raise-issue', 'raise-issue')] }
   ];

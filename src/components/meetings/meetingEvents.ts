@@ -72,6 +72,18 @@ export const takePendingHrMeetingRequest = (): { id?: string } | null => {
   return p;
 };
 
+/** "Connect Google" from another page (the Business Associate's demo screens): shows Meetings on its "Google, hours & booking links" tab. */
+let pendingGoogle = false;
+export const openGoogleCalendarSettings = () => {
+  pendingGoogle = true;
+  window.dispatchEvent(new CustomEvent<{ id?: string }>(OPEN_MEETING_EVENT, { detail: {} }));
+};
+export const takePendingGoogleSettings = (): boolean => {
+  const p = pendingGoogle;
+  pendingGoogle = false;
+  return p;
+};
+
 /** For a dashboard (to show Meetings) and for the Meetings page (to open the meeting). */
 export function useOpenMeetingRequest(show: (id?: string) => void) {
   useEffect(() => {

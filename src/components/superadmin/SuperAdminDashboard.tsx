@@ -24,6 +24,7 @@ import { ghostBtn, primaryBtn } from '../tasks/head/headParts';
 import { CompanyOverview } from './CompanyOverview';
 import { SecurityAuditLogs } from './SecurityAuditLogs';
 import { LeadWhatsAppSettingsPage } from '../leads/LeadWhatsApp';
+import { DemoWhatsAppSettingsPage } from '../demo-pipeline/DemoWhatsApp';
 import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
@@ -141,6 +142,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'security' && <SecurityAuditLogs />}
       {page === 'lead-tags' && <LeadTagsPage departments={departments.flatMap(d => (d.dbId ? [{ id: d.dbId, name: d.name }] : []))} canCompanyWide />}
       {page === 'lead-whatsapp' && <LeadWhatsAppSettingsPage />}
+      {page === 'demo-whatsapp' && <DemoWhatsAppSettingsPage />}
       {page === 'crocodial' && <CrocodialAdminPage />}
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'chat' && <ChatRoute />}
