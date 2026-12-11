@@ -25,6 +25,8 @@ select test.create_auth_user('sas_dh_b', 'sas.dh.b@amuwa.com', '{"full_name":"SA
   jsonb_build_object('provisioned_by', test.id('sa'), 'provisioned_role', 'DEPARTMENT_HEAD', 'provisioned_department_id', test.dept('sas-b')));
 select test.create_auth_user('sas_tl_b', 'sas.tl.b@amuwa.com', '{"full_name":"SAS TL B"}',
   jsonb_build_object('provisioned_by', test.id('sas_dh_b'), 'provisioned_role', 'TEAM_HEAD', 'provisioned_team_id', test.team('sas-b', 'Support')));
+select test.create_auth_user('sas_sm_b', 'sas.sm.b@amuwa.com', '{"full_name":"SAS Seller B"}',
+  jsonb_build_object('provisioned_by', test.id('sas_dh_b'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('sas-b', 'Sales')));
 select test.create_auth_user('sas_sm_a', 'sas.sm.a@amuwa.com', '{"full_name":"SAS Seller A"}',
   jsonb_build_object('provisioned_by', test.id('sas_dh_a'), 'provisioned_role', 'TEAM_MEMBER', 'provisioned_team_id', test.team('sas-a', 'Sales')));
 
@@ -134,9 +136,9 @@ declare v_id uuid;
 begin
   perform set_config('session_replication_role', 'replica', true);
   insert into public.customers (owner_id, acquired_by, name, company, phone, lifecycle_stage, department_id, team_id, deal_amount, amount_received)
-  values (test.id('sa'), test.id('sa'), 'Client ' || p_company, 'SASR ' || p_company, '98197' || lpad((random() * 99999)::int::text, 5, '0'), 'ONBOARDING',
+  values (test.id('sas_sm_b'), test.id('sas_sm_b'), 'Client ' || p_company, 'SASR ' || p_company, '98197' || lpad((random() * 99999)::int::text, 5, '0'), 'ONBOARDING',
           test.dept('sas-b'), test.team('sas-b', 'Sales'), 1000, 0) returning id into v_id;
-  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at) values (v_id, 'COLLECT_REQUIREMENTS', test.id('sa'), now());
+  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at) values (v_id, 'COLLECT_REQUIREMENTS', test.id('sas_sm_b'), now());
   perform set_config('session_replication_role', 'origin', true);
   return v_id;
 end $$;
@@ -145,7 +147,7 @@ set role authenticated;
 select test.login('sa');
 select public.confirm_accounts_payment(test.sasr('c5'), null);
 reset role;
-select test.check((select a.support_department_id = test.dept('sas-c') and a.sales_owner_id = test.id('sa') from public.customer_support_assignments a where a.customer_id = test.sasr('c5')),
+select test.check((select a.support_department_id = test.dept('sas-c') and a.sales_owner_id = test.id('sas_sm_b') from public.customer_support_assignments a where a.customer_id = test.sasr('c5')),
                   'Beta''s customer is served by Gamma; the seller on record is its acquirer');
 select test.check(test.sasr_notified('sa', 'c5'), 'Gamma has nobody to tell, so the Super Admin was told rather than nobody');
 
