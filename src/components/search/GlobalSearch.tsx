@@ -132,7 +132,8 @@ export function useSearchPages(pages: SearchPage[], onSelect: (navId: string) =>
   }, [register, key]);
 }
 
-/** The top bar's search: "Search anything… Ctrl K" on larger screens, an icon on phones; both open the same palette. */
+/** The top bar's search: "Search anything… Ctrl K" on larger screens, an icon on phones; both open the same palette. Narrower below 2xl so the
+ *  whole bar (Leave, availability, bell, theme, name, Sign out) fits a 1280-1440 px laptop screen without zooming out. */
 export const GlobalSearchTrigger: React.FC = () => {
   const { enabled, openPalette } = useGlobalSearch();
   if (!enabled) return null;
@@ -140,7 +141,7 @@ export const GlobalSearchTrigger: React.FC = () => {
   return (
     <>
       <button type="button" onClick={openPalette} data-testid="global-search-trigger" aria-label="Search" aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
-        className="hidden md:flex items-center gap-2 h-10 w-64 lg:w-80 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 hover:bg-white hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors">
+        className="hidden md:flex items-center gap-2 h-10 w-48 2xl:w-80 rounded-lg border border-slate-200 bg-slate-50 px-3 text-sm text-slate-500 hover:bg-white hover:border-slate-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400 transition-colors">
         <Search className="w-4 h-4 shrink-0" aria-hidden />
         <span className="flex-1 text-left truncate">Search anything…</span>
         <kbd className="shrink-0 rounded border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-500">{mac ? '⌘ K' : 'Ctrl K'}</kbd>

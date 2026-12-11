@@ -64,6 +64,8 @@ import { locateRequest, trustedClientIp } from './security/clientNetwork.js';
 import { crmTurnstileConfig, currentEdgeLimiter, emailKey, isDisposableEmail, isPortalServer, limitOf, turnstileRefused, verifiedPortalClient, verifyTurnstile, type TurnstileAction } from './security/abuse.js';
 import { candidateGuardSchema } from '../shared/validation.js';
 import { crocodialSyncQuietly } from './crocodial/sync.js';
+import { runtimeInfo } from './crocodial/runtime.js';
+import { LEAD_EVENTS_PATH, eventSummary, receiveLeadEvent, runLeadEventReads, webhookKeyFrom } from './crocodial/webhook.js';
 import { stagingMisconfiguration } from './security/stagingGuard.js';
 
 export const API_PREFIX = '/api/v1';
@@ -281,6 +283,40 @@ app.post('/internal/crocodial/sync', async c => {
   requireDispatchSecret(c.req.header('authorization'));
   if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
   return c.json(ok(await crocodialSyncQuietly(25_000)));
+});
+
+// Crocodial "Lead edited" events (migration 20270427000200; server/crocodial/webhook.ts). Crocodial calls the URL a manager created for an Admin
+// account (Calllog AI CRM -> Post Data -> Leads -> Lead edited), by POST (JSON) or GET (query parameters). The key in the URL names the
+// account; the event itself is not trusted: it only starts a read of that account's changed leads through the read-only API, after the answer.
+// An unknown key gets 404 and records nothing.
+const leadEvent = async (c: Context<Env>) => {
+  await enforce([{ key: `croc-lead-events:ip:${clientIp(c)}`, limit: 300, window: 60 }], 'memory');
+  const key = webhookKeyFrom(c.req.query('key'), c.req.header('authorization'), c.req.header('x-webhook-secret'));
+  if (!key) throw new AppError('NOT_FOUND', 'Unknown link.');
+  if (!hasServiceClient()) throw new AppError('SERVICE_UNAVAILABLE', 'The server has no service key.');
+  let body: unknown = null;
+  if (c.req.method === 'POST') {
+    if (Number(c.req.header('content-length') || 0) > 100_000) throw new AppError('VALIDATION_ERROR', 'The event is too large.');
+    const raw = await c.req.text();
+    if (raw.length > 100_000) throw new AppError('VALIDATION_ERROR', 'The event is too large.');
+    try { body = JSON.parse(raw); } catch { body = null; }
+  }
+  const r = await receiveLeadEvent(key, eventSummary(body, c.req.query())).catch(() => {
+    throw new AppError('SERVICE_UNAVAILABLE', 'The event could not be recorded. Please try again.');
+  });
+  if (!r.matched) throw new AppError('NOT_FOUND', 'Unknown link.');
+  // the Worker reads after the answer (waitUntil); elsewhere the answer waits for the read, so only a short one runs there
+  if (r.kick && r.connectionId) await afterResponse(c, runLeadEventReads({ connectionId: r.connectionId, budgetMs: runtimeInfo().platform === 'cloudflare' ? 25_000 : 8_000 }));
+  return c.json(ok({ received: true }));
+};
+app.post(LEAD_EVENTS_PATH, leadEvent);
+app.get(LEAD_EVENTS_PATH, leadEvent);
+
+// The 5-minute check for Crocodial events whose read could not start at once (a read was running, or the server stopped). Never throws.
+app.post('/internal/crocodial/lead-events', async c => {
+  requireDispatchSecret(c.req.header('authorization'));
+  if (isPausedVercelCron(c.req.header('user-agent'))) return c.json(ok({ skipped: true, reason: 'VERCEL_CRON_PAUSED is true: the scheduled automations run on Cloudflare.' }));
+  return c.json(ok(await runLeadEventReads({ budgetMs: 20_000 })));
 });
 
 /** The demo pipeline's 5-minute check; when it moved or delayed a demo, the meeting e-mails and calendar changes are sent at once. */
@@ -884,7 +920,7 @@ const ROUTE_LABELS: { rx: RegExp; method: string; label: string }[] = [
   ...routes.map(r => ({ rx: new RegExp(`^${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: r.path })),
   ...clientRoutes.map(r => ({ rx: new RegExp(`^/client${r.path.replace(/:[^/]+/g, '[^/]+')}$`), method: r.method, label: `/client${r.path}` }))
 ];
-const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
+const STATIC_LABELS = new Set(['/health', '/health/database', '/internal/automations/dispatch', '/internal/attendance/reminders', '/internal/crocodial/sync', '/internal/crocodial/lead-events', '/integrations/crocodial/lead-events', '/attendance/push-resubscribe', '/internal/bolify/call-status', '/internal/razorpay/payouts', '/internal/email/resend-webhook', '/internal/auth/email-hook', '/integrations/biometric/punch', '/integrations/n8n/research', '/integrations/customer-sheet/sync', '/client-auth/forgot-password', '/auth/forgot-password', '/candidate-auth/register', '/auth/login-failed', '/integrations/google/callback']);
 
 /** The route PATTERN (never the raw path: no ids, no query string), or 'unmatched'. */
 function routeLabel(method: string, path: string): string {

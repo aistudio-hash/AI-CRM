@@ -1,6 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Search, Users } from 'lucide-react';
-import { DEMO_WORKFLOW_LABEL, type CrocodialLeads, type DemoWorkflowStatus } from '../../../shared/contracts';
+import { DEMO_WORKFLOW_LABEL, type CrocodialLeadDemoRequired, type CrocodialLeads, type DemoWorkflowStatus } from '../../../shared/contracts';
+import { BookDemoDialog } from '../demo-pipeline/BookDemo';
+import { Dialog, ErrorBanner, Field } from '../team-member/pipeline/shared';
+import { tcBtn, tcInput } from '../telecaller/ui';
 import { ApiError } from '../../lib/api/client';
 import { crocodialApi } from '../../lib/api/endpoints';
 import { useLatestRequest } from '../../lib/latestRequest';
@@ -19,7 +22,59 @@ const linkText = (c: CrmLink | null | undefined) => !c ? 'Not linked' : c.leadId
 const demoText = (c: CrmLink | null | undefined) => (c?.demoStatus ? DEMO_WORKFLOW_LABEL[c.demoStatus as DemoWorkflowStatus] ?? c.demoStatus : null);
 const when = (iso: string | null | undefined) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
 
-export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string; hideWhenOff?: boolean }> = ({ profileId, title = 'My Crocodial leads', hideWhenOff = true }) => {
+type Lead = NonNullable<CrocodialLeads['items']>[number];
+
+/**
+ * Demo required on a Crocodial lead (20270426000400): the database links the CRM lead with the same phone (or creates it, while the
+ * department's lead import is Preview or Import) and sends it to Appointo and the Business Associate. Crocodial itself is not changed.
+ */
+const DemoRequiredDialog: React.FC<{ lead: Lead; onClose: () => void; onDone: () => void }> = ({ lead, onClose, onDone }) => {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [done, setDone] = useState<CrocodialLeadDemoRequired | null>(null);
+  const [booking, setBooking] = useState(false);
+  const send = async () => {
+    if (busy) return;
+    setBusy(true); setError('');
+    try { setDone(await crocodialApi.leadDemoRequired(lead.id, note.trim() || undefined)); onDone(); }
+    catch (e) { setError(errText(e)); }
+    finally { setBusy(false); }
+  };
+  const name = lead.company || lead.name || `Crocodial lead ${lead.id}`;
+  if (booking && done) return <BookDemoDialog leadId={done.leadId} assign={{ remarks: note.trim() || null, department: done.department?.name ?? null }} onClose={onClose} onBooked={onDone} />;
+  return (
+    <Dialog title="Demo required" description={name} onClose={onClose}>
+      {done ? (
+        <div className="space-y-3" data-testid="croc-demo-sent">
+          <p className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-sm font-medium">
+            Sent to Appointo{done.businessAssociate ? `. ${done.businessAssociate.name} (Business Associate) has it` : ''}.{done.imported ? ' The lead was added to your CRM leads.' : ''}
+          </p>
+          <p className="text-sm text-slate-600">Schedule the demo now while you have the client, or later from Appointo › My appointments.</p>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={tcBtn.secondary} onClick={onClose}>Done</button>
+            <button type="button" className={tcBtn.primary} onClick={() => setBooking(true)}>Schedule the demo now</button>
+          </div>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {error && <ErrorBanner message={error} />}
+          <p className="text-sm text-slate-600">The lead goes to Appointo and to your department's Business Associate. Crocodial is not changed.</p>
+          <Field label="Note for the Business Associate" htmlFor="croc-demo-note">
+            <textarea id="croc-demo-note" rows={3} className={tcInput} maxLength={1000} value={note} onChange={e => setNote(e.target.value)} placeholder="What the client wants to see (optional)" />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <button type="button" className={tcBtn.secondary} onClick={onClose}>Cancel</button>
+            <button type="button" className={tcBtn.primary} onClick={() => void send()} disabled={busy}>{busy ? 'Sending…' : 'Send to Appointo'}</button>
+          </div>
+        </div>
+      )}
+    </Dialog>
+  );
+};
+
+export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string; hideWhenOff?: boolean; demoRequest?: boolean }> = ({ profileId, title = 'My Crocodial leads', hideWhenOff = true, demoRequest = false }) => {
+  const [requesting, setRequesting] = useState<Lead | null>(null);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [typed, setTyped] = useState('');
   const [search, setSearch] = useState('');
@@ -53,6 +108,8 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
   const counts = data?.counts;
   // the CRM columns only once the database sends them (before 20270426000300 no item has the key)
   const hasCrm = (data?.items ?? []).some(i => 'crm' in i);
+  // the Telecaller's own leads only (never another person's list), once the database sends the CRM link
+  const canRequest = demoRequest && !profileId && hasCrm;
   const total = data?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / PAGE));
   const chips: [Filter, string, number | undefined][] = [['ALL', 'All', counts?.all], ['FOLLOW_UP_DUE', 'Follow-up due', counts?.followUpDue], ['NEVER_CALLED', 'Never called', counts?.neverCalled]];
@@ -85,7 +142,7 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
         <div className="rounded-xl border border-slate-200 bg-white overflow-x-auto">
           <table className="w-full text-left text-xs" data-testid="croc-leads-table">
             <thead className="bg-slate-50 text-[11px] uppercase text-slate-500">
-              <tr>{['Lead', 'Phone', 'Status', 'Calls by you', 'Next follow-up', 'Last activity', ...(hasCrm ? ['CRM lead', 'Demo'] : [])].map(h => <th key={h} className="px-2.5 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
+              <tr>{['Lead', 'Phone', 'Status', 'Calls by you', 'Next follow-up', 'Last activity', ...(hasCrm ? ['CRM lead', 'Demo'] : []), ...(canRequest ? ['Action'] : [])].map(h => <th key={h} className="px-2.5 py-2 font-semibold whitespace-nowrap">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {(data.items ?? []).map(l => (
@@ -100,6 +157,11 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
                   {hasCrm && <td className={`px-2.5 py-2 whitespace-nowrap ${l.crm?.leadId ? 'text-emerald-700' : 'text-slate-500'}`} title={l.crm?.leadId ?? undefined}>{linkText(l.crm)}</td>}
                   {hasCrm && <td className="px-2.5 py-2 whitespace-nowrap" data-testid="croc-lead-demo">{demoText(l.crm) ? <><span className="font-semibold text-slate-800">{demoText(l.crm)}</span>
                     <span className="block text-[11px] text-slate-500">{[l.crm?.businessAssociate, l.crm?.demoStartsAt ? when(l.crm.demoStartsAt) : null].filter(Boolean).join(' · ') || ' '}</span></> : '—'}</td>}
+                  {canRequest && <td className="px-2.5 py-2 whitespace-nowrap">{demoText(l.crm) ? <span className="text-[11px] font-semibold text-emerald-700">In Appointo</span>
+                    // linked to a CRM record past the lead stage: Demo required works on leads only (the database refuses it too)
+                    : l.crm?.linkStatus === 'PROTECTED' ? <span className="text-[11px] font-semibold text-slate-500" title="This client is already past the lead stage in the CRM.">Past lead stage</span> : (
+                    <button type="button" className="rounded-lg border border-blue-600 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-50" onClick={() => setRequesting(l)}
+                      aria-label={`Demo required for ${l.company || l.name || `Crocodial lead ${l.id}`}`}>Demo required</button>)}</td>}
                 </tr>
               ))}
             </tbody>
@@ -114,6 +176,7 @@ export const CrocodialLeadsPanel: React.FC<{ profileId?: string; title?: string;
           </div>
         </div>
       ) : null}
+      {requesting && <DemoRequiredDialog lead={requesting} onClose={() => setRequesting(null)} onDone={load} />}
     </section>
   );
 };

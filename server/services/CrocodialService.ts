@@ -1,10 +1,12 @@
 import type {
-  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady
+  CrocodialAccount, CrocodialHealthReport, CrocodialRefreshCapabilities, CrocodialRefreshRequest, CrocodialRuntimeReport, CrocodialAdminOverview, CrocodialConnection, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialMyStatus, CrocodialSyncRunResult, CrocodialSyncStatus, CrocodialTestResult, CrocodialActivity, CrocodialLeads, CrocodialTeamActivity, CrocodialReconcileOverview, CrocodialLeadLinkList, CrocodialLeadActivity, CrocodialReconcileRun, CrocodialTeamLeads, CrocodialDemoReady, CrocodialLeadEventsLink, CrocodialLeadEventsCreated,
+  CrocodialLeadDemoRequired,
 } from '../../shared/contracts.js';
 import {
   crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
-  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema
+  crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema,
+  crocodialLeadIdSchema, crocodialLeadDemoRequiredSchema
 } from '../../shared/validation.js';
 import { crocodialToken, type ClientOptions } from '../crocodial/client.js';
 import { KEY_UNREADABLE_MESSAGE, keyFingerprint, keyLast4, keySecret, normaliseKey, openKey, sealKey } from '../crocodial/keys.js';
@@ -13,6 +15,7 @@ import { enforce, type Bucket } from '../http/rateLimit.js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { testCrocodialConnection } from '../crocodial/directory.js';
 import { reconcileLeads, runCrocodialSync } from '../crocodial/sync.js';
+import { LEAD_EVENTS_PATH, newWebhookKey } from '../crocodial/webhook.js';
 import { AppError } from '../http/errors.js';
 import { parse } from '../http/validate.js';
 import { CrocodialRepository } from '../repositories/CrocodialRepository.js';
@@ -157,6 +160,18 @@ export class CrocodialService {
   }
   myStatus(): Promise<CrocodialMyStatus> { return this.repo.myStatus(); }
 
+  /** (20270427000200) the account's "Lead edited" link, for the people who manage the connection (the database checks). */
+  leadEventsStatus(id: string): Promise<CrocodialLeadEventsLink> { return this.repo.leadEventsStatus(parse(uuidSchema, id)); }
+  /** A new link (replaces the old one). The key is made here and returned once; the database keeps its SHA-256 and last 4 characters. */
+  async leadEventsCreate(id: string, actorId: string): Promise<CrocodialLeadEventsCreated> {
+    const connectionId = parse(uuidSchema, id);
+    await (this.deps.limit ?? (b => enforce(b, 'shared')))([{ key: 'croc-lead-events:' + actorId, limit: 10, window: 600 }]);
+    const k = newWebhookKey();
+    const status = await this.repo.leadEventsSet(connectionId, k.hash, k.last4);
+    return { ...status, key: k.key, path: LEAD_EVENTS_PATH };
+  }
+  leadEventsClear(id: string): Promise<CrocodialLeadEventsLink> { return this.repo.leadEventsClear(parse(uuidSchema, id)); }
+
   /** Which refresh buttons the signed-in person has (decided by the database from their role, scopes and approved mappings). */
   refreshCapabilities(): Promise<CrocodialRefreshCapabilities> { return this.repo.refreshCapabilities(); }
 
@@ -220,6 +235,12 @@ export class CrocodialService {
   leads(query: unknown): Promise<CrocodialLeads> {
     const q = parse(crocodialLeadsQuerySchema, query ?? {});
     return this.repo.leads(q.profileId ?? null, q.search || null, q.filter ?? 'ALL', q.page ?? 1, q.pageSize ?? 25);
+  }
+  /** Demo required on one of the caller's Crocodial leads (Crocodial is not written to): the database checks the lead is assigned to them. */
+  leadDemoRequired(externalId: unknown, body: unknown): Promise<CrocodialLeadDemoRequired> {
+    const id = parse(crocodialLeadIdSchema, externalId);
+    const b = parse(crocodialLeadDemoRequiredSchema, body ?? {});
+    return this.repo.leadDemoRequired(id, b.note || null);
   }
   /** One person's activity: the caller's own, or (profileId) someone the database lets the caller see. */
   activity(query: unknown): Promise<CrocodialActivity> {

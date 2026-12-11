@@ -7435,6 +7435,8 @@ export interface CrocodialLeads {
     crm?: { leadId: string | null; linkStatus: string; demoStatus: string | null; businessAssociate: string | null; demoStartsAt: string | null } | null;
   }[];
 }
+/** Crocodial My leads › Demo required (20270426000400): the lead as Appointo shows it, with the Crocodial lead and whether it was imported now. */
+export type CrocodialLeadDemoRequired = TelecallerDemoRow & { externalLeadId: number; imported: boolean };
 export interface CrocodialTeamActivity {
   connectedEmployees: number;
   label: string;
@@ -10437,3 +10439,23 @@ export interface RecruiterAssessmentReview {
   submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;
   answers: { number: number; prompt: string; options: string[]; correct: number; chosen: number | null; isCorrect: boolean }[];
 }
+
+// ---------------------------------------------------------------------------
+// Crocodial "Lead edited" events (migration 20270427000200)
+// ---------------------------------------------------------------------------
+/** An Admin account's link for Crocodial's "Lead edited" events. Never the key itself, only its last 4 characters. */
+export interface CrocodialLeadEventsLink {
+  connectionId: string;
+  active: boolean;
+  last4: string | null;
+  createdAt: string | null;
+  lastReceivedAt: string | null;
+  receivedCount: number;
+  lastEvent: string | null;
+  /** an event is waiting for its read */
+  pending: boolean;
+  /** the connection may be synced now (switched on, linked to a rolled-out department) */
+  syncable: boolean;
+}
+/** A new link: the key is in the answer this once (the database keeps only its hash). */
+export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }

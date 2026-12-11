@@ -650,6 +650,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/test', handler: crocodial.testConnection, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsStatus },
+  { method: 'POST', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsCreate, options: S },
+  { method: 'DELETE', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsClear, options: S },
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
   // (20270321000100) the Crocodial branch a department link serves
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
@@ -668,6 +671,7 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/crocodial/activity', handler: crocodial.activity },
   { method: 'GET', path: '/crocodial/team-activity', handler: crocodial.teamActivity },
   { method: 'GET', path: '/crocodial/leads', handler: crocodial.leads },
+  { method: 'POST', path: '/crocodial/leads/:externalId/demo-required', handler: crocodial.leadDemoRequired },
   { method: 'POST', path: '/crocodial/connections/:id/sync', handler: crocodial.syncNow, options: S },
   // the CRM lead pipeline (20270304000100): Super Admin reconciliation, and a lead page's Crocodial activity
   { method: 'GET', path: '/crocodial/connections/:id/reconcile', handler: crocodial.reconcileOverview },
