@@ -15,6 +15,7 @@ create temp table sasa_before as
 \i supabase/migrations/20270429000300_support_allocation_access.sql
 \i supabase/migrations/20270429000300_support_allocation_access.sql
 
+delete from test.users where name like 'sas\_%';   -- names left by an earlier suite
 insert into public.departments (slug, name) values ('sas-a', 'SAS Alpha'), ('sas-b', 'SAS Beta'), ('sas-c', 'SAS Gamma'), ('sas-e', 'SAS Epsilon') on conflict do nothing;
 insert into public.teams (department_id, name, division) select d.id, 'Support', 'SUPPORT' from public.departments d where d.slug like 'sas-%';
 insert into public.teams (department_id, name, division) select d.id, 'Sales', 'SALES' from public.departments d where d.slug like 'sas-%';
@@ -205,6 +206,7 @@ delete from public.notifications where entity_id in (select id from public.custo
 delete from public.customer_activities where customer_id in (select id from public.customers where company like 'SASA %');
 delete from public.customers where company like 'SASA %';
 delete from auth.users where email like 'sas.%@amuwa.com';
+delete from test.users where name like 'sas\_%';
 delete from public.teams where department_id in (select id from public.departments where slug like 'sas-%');
 delete from public.departments where slug like 'sas-%';
 alter table public.audit_logs enable trigger audit_logs_protect;
