@@ -18674,7 +18674,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(x.status === 201, `view report: ${who} saves a report`, x);
     const id = x.json.data.id as string;
     x = await api(who, 'POST', `/work-reports/${id}/submit`, {});
-    check(x.status === 200 && x.json.data.status === 'SUBMITTED', `view report: ${who} submits it`, x);
+    // a Team Member with no Team Lead (team B has none) is submitted to the Department Head
+    check(x.status === 200 && ['SUBMITTED', 'PENDING_DEPARTMENT_HEAD'].includes(x.json.data.status), `view report: ${who} submits it`, x);
     return id;
   };
   const id1 = await submit('evr_m1', { workCompleted: text1, pendingWork: 'Waiting for the client logo', remarks: 'Call at 4 pm' });
@@ -18688,6 +18689,8 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'view report: the Team Lead reads the written content of their Team Member\'s report (no task linked)', r);
   r = await api('evr_dha', 'GET', url(m1, `?from=${today}&to=${today}`));
   check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].submittedAt, 'view report: the Department Head reads it too, by date range, with the submission time', r);
+  r = await api('evr_dhb', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === text2, 'view report: a Department Head reads a Team Member who has no Team Lead (reports to them directly)', r);
   r = await api('evr_dha', 'GET', url(tlA));
   check(r.status === 200 && r.json.data.employee.level === 'TEAM_LEAD' && r.json.data.reports.length === 0, 'view report: the Department Head may open their Team Lead (no report yet: an empty list)', r);
   r = await api('sa', 'GET', url(mB));
