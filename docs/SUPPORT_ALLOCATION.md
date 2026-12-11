@@ -1,6 +1,6 @@
 # Support allocation (Sales-to-Support mapping and shared workforce)
 
-Status: **steps 1 and 2 of 4 built** (schema and Super Admin functions; routing at the Accounts confirmation). Steps 3 and 4 each need their own approval.
+Status: **steps 1, 2 and 3a built** (schema and Super Admin functions; routing at the Accounts confirmation; the assigned Support department can act on the customer). Steps 3b and 4 each need their own approval.
 This replaces the first draft (a COMMON / DEDICATED mode per business unit), which was never run on any database.
 
 ## Two independent relationships
@@ -52,10 +52,34 @@ Needs step 1 (it refuses to run without it). The only changes are in the databas
 * Not covered by tests: two sessions confirming the same customer at the same instant (the customer row lock and the `on conflict` insert make the second a no-op; the second
   confirmation is refused with CONFLICT as before).
 
+## Step 3a: the assigned Support department can act (migration `20270429000300_support_allocation_access.sql`)
+
+Needs steps 1 and 2. Changes the **Support-side** checks of the onboarding verification and the hand-over chain; a customer without an assignment, or served by its own
+department, behaves exactly as before.
+
+* **One rule:** the Support-side comparison "the customer's department = my department" now compares the customer's **assigned Support department** (the customer's own
+  department when it has no assignment). The lookup is a primary-key read of `customer_support_assignments` inside each definer function; the Meta Verifier scope
+  (`in_verifier_scope`, by the customer's department) is untouched.
+* **Helpers changed (latest definitions copied, one comparison changed):** `can_review_onboarding`, `can_view_onboarding_review`, `can_consult_customer`,
+  `can_correct_onboarding_item`, `tc_owns_onboarding_item`, `can_write_consultant_notes`, `can_read_consultant_notes`, `can_manage_addons`, `wf_can_tc`. The two read-only ones
+  still let the customer's own (Sales-side) Department Head see the customer; for the acting ones only the Support department's people can act.
+* **Hand-over chain:** `send_to_department_head` tells the Department Head(s) of the assigned department; `pass_to_team_lead` is called by that Department Head and the lead must
+  belong to that department; `assign_to_team_member` is unchanged for a Team Lead. **New (owner's decision):** when the assigned Support department has **no active Support
+  Team Lead**, its Department Head may assign the customer to themselves or to an active Team Member of that department. With a Team Lead present the Department Head must
+  still pass it to the lead. Passing and assigning update the customer's `customer_support_assignments` row (team, lead, member) and write a `HANDOVER` history row.
+* **Policies:** `customers_select_review` and `customers_select_dh_handover` also admit customers assigned to the person's Support department, through two small set-returning
+  helpers (`support_assigned_customer_ids`, `support_routed_away_customer_ids`, evaluated once per query, indexed), and the customer's own Support people no longer see, in
+  these two queues, a customer that was routed away from them. The owner, the Sales hierarchy, Accounts and the hand-over assignees keep their existing policies.
+* **Not changed (3b):** tickets (`client_ticket_owner`, `ticket_department_head`, escalation), the Support desk (`customers_select_support`, `shared_support_ok`,
+  `desk_tickets`), client chat, member dashboards, client activity (`can_serve_client`), service set-up (`may_set_service_setup`), follow-ups and invoices. They still use the
+  customer's own department, so the Relationship Manager of a mapped customer cannot yet use those parts for it. `support_desk_department_wide` stays off.
+* **Do not map a Sales department to another Support department on a live database before 3b is deployed** unless that is acceptable: the customer is verified and handed over
+  by the mapped department, but tickets, the desk and chat for it still follow the customer's own department.
+
 ## Next steps (not built, each needs approval)
 
-3. Access (next): the hand-over functions, `support_member_of` / `support_lead_of`, tickets, the Support desk and chat read the assignment first, with indexed set-based
-   checks and no new per-row function calls; a Department Head may assign directly when the team has no Team Lead. `support_desk_department_wide` stays off.
+3b. Access after the hand-over: `support_member_of` / `support_lead_of`, tickets and escalation, the Support desk, chat, dashboards, client activity, service set-up and
+   follow-ups read the assignment first, with indexed set-based checks and no new per-row function calls. `support_desk_department_wide` stays off.
 4. The Super Admin screens (CEOs, departments, Sales-to-Support mapping with a preview and history, workforce) and their API.
 
 ## Known limits
