@@ -14,6 +14,7 @@ import { Card } from '../tasks/head/headParts';
 import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { EmptyState, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import type { BaNavigate } from './BusinessAssociateDashboard';
+import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
 import { DemoForm, FinishDialog } from './DemoSchedulePage';
 import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
 import { BA_CHANGED, notifyBaChanged } from './ui';
@@ -94,6 +95,9 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
   const items = data?.items ?? [];
+  // the BA's own Google Calendar: their online demos get the Meet link from it
+  const google = useMyGoogleCalendar();
+  useMeetLinkFollowUp(google?.connected !== false && items.some(l => waitsForMeetLink(l.demo, live(l))), load, data);
   // the same button in the table (computer) and on each card (phone); the menu itself is drawn once, over the page (ActionsPopover),
   // so the table's scroll box cannot cut it off
   const actionsButton = (l: (typeof items)[number]) => (
@@ -172,7 +176,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
-                      <td className="px-3 py-3">{l.demo?.meetingLink && live(l) ? <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
+                      <td className="px-3 py-3"><DemoMeetLink demo={l.demo} live={live(l)} viewer="ba" google={google} compact /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.followUpDate)}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{stampText(l.lastUpdated)}</td>
                       <td className="px-3 py-3">{actionsButton(l)}</td>
@@ -196,7 +200,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
                   </div>
-                  {l.demo?.meetingLink && live(l) && <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">Join Google Meet</a>}
+                  {l.demo && live(l) && <div className="text-sm"><DemoMeetLink demo={l.demo} live viewer="ba" google={google} /></div>}
                 </li>
               ))}
             </ul>
