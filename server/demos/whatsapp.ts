@@ -6,7 +6,7 @@ import { guardPhone } from '../security/stagingGuard.js';
 
 /**
  * Demo WhatsApp: the client of a Business Associate demo gets the date, time, Business Associate and Google Meet link (docs/DEMO_WHATSAPP.md).
- * The database decides and records (migration 20270429000200: triggers on ba_demos and meetings queue one dispatch per demo time and link;
+ * The database decides and records (migration 20270430000200: triggers on ba_demos and meetings queue one dispatch per demo time and link;
  * demo_whatsapp_claim / _finish / _status_update run it); this module only sends what the database hands over, through Wabastore.
  *
  * AUTOMATION_MODE_DEMO_WHATSAPP (when it is not set, AUTOMATION_MODE decides):
@@ -49,7 +49,7 @@ export interface DemoWhatsAppJob {
   meetLink: string | null;
   to: string;
   template: { name: string | null; language: string; approved: boolean };
-  // the booking's details, for the WhatsApp automation webhook (20270429000200; absent from an older database)
+  // the booking's details, for the WhatsApp automation webhook (20270430000200; absent from an older database)
   dedupeKey?: string;
   company?: string | null;
   email?: string | null;
@@ -289,7 +289,7 @@ export async function runDemoWhatsApp(
     while (out.claimed < limit && Date.now() < deadline) {
       const claim = await db.rpc('demo_whatsapp_claim', { p_limit: Math.min(5, limit - out.claimed), p_mode: mode });
       if (claim.error) {
-        if (missingRpc(claim.error)) return { ...out, note: 'The demo WhatsApp migration (20270429000200) is not run on this database yet.' };
+        if (missingRpc(claim.error)) return { ...out, note: 'The demo WhatsApp migration (20270430000200) is not run on this database yet.' };
         throw new Error(`demo_whatsapp_claim: ${claim.error.message}`);
       }
       const jobs = (claim.data as DemoWhatsAppJob[]) ?? [];

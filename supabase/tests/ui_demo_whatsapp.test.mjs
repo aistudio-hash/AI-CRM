@@ -1,4 +1,4 @@
-// Browser test of the demo WhatsApp screens (src/components/demo-pipeline/DemoWhatsApp.tsx), against a fake API (20270429000200): the status
+// Browser test of the demo WhatsApp screens (src/components/demo-pipeline/DemoWhatsApp.tsx), against a fake API (20270430000200): the status
 // chip for each state, "Send again" for the presenting BA on a failed message (never for the Telecaller), the e-mail shown as "not available"
 // (never failed) when the client has no address, the phone masked, nothing shown when the caller may not see the demo, and the settings page
 // saving with "Test run" shown in test mode.

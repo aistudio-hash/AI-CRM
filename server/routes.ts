@@ -696,7 +696,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/sales/lead-whatsapp/settings', handler: leadWhatsApp.setSettings, options: S },
   { method: 'GET', path: '/leads/:id/whatsapp', handler: leadWhatsApp.history },
   { method: 'POST', path: '/leads/:id/whatsapp/retry', handler: leadWhatsApp.resend, options: S },
-  // Demo WhatsApp (20270429000200): the client gets the demo's time, BA and Meet link
+  // Demo WhatsApp (20270430000200): the client gets the demo's time, BA and Meet link
   { method: 'GET', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.settings },
   { method: 'POST', path: '/sales/demo-whatsapp/settings', handler: demoWhatsApp.saveSettings, options: S },
   { method: 'GET', path: '/ba/demos/:id/whatsapp', handler: demoWhatsApp.forDemo },

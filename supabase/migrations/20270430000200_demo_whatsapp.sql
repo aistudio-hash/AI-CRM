@@ -1,7 +1,7 @@
 -- =============================================================================
 -- Demo WhatsApp: the lead gets the demo's date, time, Business Associate and Google Meet link on WhatsApp (docs/DEMO_WHATSAPP.md)
 --
--- Depends on 20270429000100_demo_meet_on_ba_calendar.sql (the Meet link is made on the presenting BA's own Google Calendar).
+-- Depends on 20270430000100_demo_meet_on_ba_calendar.sql (the Meet link is made on the presenting BA's own Google Calendar).
 --
 -- When an online Business Associate demo (ba_demos) is scheduled and has its joining link (a typed ba_demos.meeting_link, else the Google Meet
 -- link on its meeting, meetings.meet_link), one message is queued for the lead:

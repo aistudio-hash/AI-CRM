@@ -5891,7 +5891,7 @@ export const crocodialConnectionRemoveSchema = z
   .strict();
 
 // ---------------------------------------------------------------------------
-// Demo WhatsApp (migration 20270429000200; docs/DEMO_WHATSAPP.md)
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
 // ---------------------------------------------------------------------------
 const demoWhatsAppTemplateSchema = z
   .object({

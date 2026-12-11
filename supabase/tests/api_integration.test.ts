@@ -18806,7 +18806,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     'croc remove API: it is gone and the removal is audited');
 }
 
-// 20270429000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
+// 20270430000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
 {
   const modeBefore = process.env.AUTOMATION_MODE_DEMO_WHATSAPP;
   process.env.AUTOMATION_MODE_DEMO_WHATSAPP = 'dry_run';

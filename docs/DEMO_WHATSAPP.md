@@ -1,8 +1,8 @@
 # Demo WhatsApp
 
 The client of a Business Associate demo gets the demo's date, time, Business Associate and Google Meet link on WhatsApp. A new message goes
-when the demo moves (time, Business Associate or link) and a short one when it is cancelled. Migration `20270429000200_demo_whatsapp.sql`
-(it needs `20270429000100_demo_meet_on_ba_calendar.sql` first: the Meet link is made on the presenting BA's own Google Calendar).
+when the demo moves (time, Business Associate or link) and a short one when it is cancelled. Migration `20270430000200_demo_whatsapp.sql`
+(it needs `20270430000100_demo_meet_on_ba_calendar.sql` first: the Meet link is made on the presenting BA's own Google Calendar).
 
 ## When a message goes
 

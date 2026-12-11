@@ -1383,7 +1383,7 @@ export const leadWhatsAppApi = {
   resend: (customerId: string) => api.post<LeadWhatsAppMessage>(`/leads/${customerId}/whatsapp/retry`, {})
 };
 
-/** Demo WhatsApp (20270429000200): the settings (Super Admin, Sales Department Head), a demo's messages to the client, Send again. */
+/** Demo WhatsApp (20270430000200): the settings (Super Admin, Sales Department Head), a demo's messages to the client, Send again. */
 export const demoWhatsAppApi = {
   settings: () => api.get<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings'),
   saveSettings: (body: { enabled: boolean; booked: DemoWhatsAppTemplate; rescheduled: DemoWhatsAppTemplate; cancelled: DemoWhatsAppTemplate }) =>

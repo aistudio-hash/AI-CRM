@@ -1,14 +1,14 @@
 -- =============================================================================
--- Demo WhatsApp (migration 20270429000200): the lead gets one message when the demo is booked and has its Meet link, one when it moves, one
+-- Demo WhatsApp (migration 20270430000200): the lead gets one message when the demo is booked and has its Meet link, one when it moves, one
 -- when it is cancelled after they were told; never before the link exists, never twice. Own department (dwa). Synthetic data, no message sent.
 -- =============================================================================
 \set ON_ERROR_STOP 1
 \set QUIET 1
 \echo '--- Demo WhatsApp'
 reset role;
-\i supabase/migrations/20270429000100_demo_meet_on_ba_calendar.sql
-\i supabase/migrations/20270429000200_demo_whatsapp.sql
-\i supabase/migrations/20270429000200_demo_whatsapp.sql
+\i supabase/migrations/20270430000100_demo_meet_on_ba_calendar.sql
+\i supabase/migrations/20270430000200_demo_whatsapp.sql
+\i supabase/migrations/20270430000200_demo_whatsapp.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dwa', 'DWA Demo WhatsApp') on conflict (slug) do nothing;
@@ -232,7 +232,7 @@ select test.check((select count(*) = 1 from notifications where type = 'DEMO_WHA
 
 \echo '   the migration again changes nothing'
 select count(*) as dwa_rows from demo_whatsapp_dispatches \gset
-\i supabase/migrations/20270429000200_demo_whatsapp.sql
+\i supabase/migrations/20270430000200_demo_whatsapp.sql
 select test.check((select count(*) = :dwa_rows from demo_whatsapp_dispatches), 'running the migration again adds nothing');
 select test.check((select booked_template = 'demo_confirmation_ba_v2' from demo_whatsapp_settings where id), 'and keeps the saved settings');
 update demo_whatsapp_settings set enabled = false, booked_template = 'demo_confirmation_ba', booked_approved = false, rescheduled_approved = false, cancelled_approved = false where id;

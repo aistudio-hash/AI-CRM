@@ -256,7 +256,7 @@ export const leadWhatsAppController = {
   history: (async ctx => ok(await svc(ctx).leadWhatsApp.history(ctx.params.id))) as Handler,
   resend: (async ctx => ok(await svc(ctx).leadWhatsApp.resend(ctx.params.id))) as Handler
 };
-// Demo WhatsApp (20270429000200): settings, a demo's message status, Send again
+// Demo WhatsApp (20270430000200): settings, a demo's message status, Send again
 export const demoWhatsAppController = {
   settings: (async ctx => ok(await svc(ctx).demoWhatsApp.settings())) as Handler,
   saveSettings: (async ctx => ok(await svc(ctx).demoWhatsApp.saveSettings(ctx.req.body))) as Handler,

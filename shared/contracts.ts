@@ -10461,7 +10461,7 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
-// Demo WhatsApp (migration 20270429000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
 // ---------------------------------------------------------------------------
 export type DemoWhatsAppStatus = 'PENDING' | 'PROCESSING' | 'DRY_RUN' | 'ACCEPTED' | 'DELIVERED' | 'READ' | 'RETRY' | 'FAILED' | 'SKIPPED' | 'SUPERSEDED';
 export interface DemoWhatsAppTemplate { templateName: string | null; templateLanguage: string; templateApproved: boolean }
