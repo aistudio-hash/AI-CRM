@@ -82,9 +82,10 @@ type ClaimedMeeting = CalendarMeeting & {
 export const organiserOf = (m: Pick<ClaimedMeeting, 'googleOwnerId' | 'createdBy' | 'hostId' | 'sourceType'>): string =>
   m.googleOwnerId ?? (m.sourceType === 'ba_demo' ? m.hostId : m.createdBy ?? m.hostId);
 
-async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting): Promise<boolean> {
-  const result = (p: Record<string, unknown>) => db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
+async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting, tellOwner = false): Promise<boolean> {
   const owner = organiserOf(m);
+  // the calendar used is reported (20270429000100): a demo whose presenter changed meanwhile has this event removed, not recorded
+  const result = (p: Record<string, unknown>) => db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p, ...(tellOwner ? { p_owner: owner } : {}) });
   const c = await cache.connection(owner);
   if (!c) {
     await result({ p_ok: true, p_skipped: true });
@@ -118,6 +119,22 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting)
     return false;
   }
 }
+
+/** PostgREST's / PostgreSQL's answer for a function that does not exist yet (a migration not run). */
+export const missingFunction = (e: { code?: string } | null | undefined): boolean => !!e && (e.code === 'PGRST202' || e.code === '42883');
+
+/**
+ * Until migration 20270429000100 runs, the database still keeps a demo on its booker's calendar and queues no CRM e-mail to the client:
+ * the demo is then synced as before (Google invites the client), not as a presenter-owned, client-free event.
+ */
+/**
+ * A demo event made before that migration on its booker's calendar, with the client as a Google guest: it stays there and Google keeps
+ * telling the client, as before (the database queues no CRM e-mail for it), until its presenter changes.
+ */
+export const legacyDemoEvent = (m: Pick<ClaimedMeeting, 'sourceType' | 'googleEventId' | 'googleOwnerId' | 'hostId'>): boolean =>
+  m.sourceType === 'ba_demo' && !!m.googleEventId && !!m.googleOwnerId && m.googleOwnerId !== m.hostId;
+
+export const beforeDemoMigration = (m: ClaimedMeeting): ClaimedMeeting => (m.sourceType === 'ba_demo' ? { ...m, sourceType: null } : m);
 
 interface StaleEvent { id: number; ownerId: string; calendarId: string; eventId: string }
 
@@ -171,10 +188,12 @@ export function mailDecision(o: ClaimedMail, now = Date.now()): 'SEND' | 'SKIP' 
     return m.mode === 'GOOGLE_MEET' && !m.meetLink && m.googleSyncStatus === 'PENDING' && now - new Date(m.updatedAt).getTime() < 15 * 60_000 ? 'DEFER' : 'SEND';
   }
   // a demo's client (20270429000100) is never a Google guest: always the CRM's e-mail. An online demo's confirmation, new time or new
-  // presenter waits (until the demo starts) for the Meet link the presenter's calendar makes, so the e-mail carries it
+  // presenter waits (until the demo starts) for the Meet link the presenter's calendar makes, so the e-mail carries it. A sync that keeps
+  // failing (a FAILED status for more than 30 minutes: retries are minutes apart, the sixth failure is final) no longer holds the e-mail
   if (m.sourceType === 'ba_demo' && !o.toProfileId) {
     const waitsForLink = ['CONFIRMED', 'RESCHEDULED', 'HOST_CHANGED'].includes(o.kind) && m.mode === 'GOOGLE_MEET' && !m.meetLink;
-    return waitsForLink && ['PENDING', 'FAILED'].includes(m.googleSyncStatus) && now < new Date(m.startsAt).getTime() ? 'DEFER' : 'SEND';
+    const syncing = m.googleSyncStatus === 'PENDING' || (m.googleSyncStatus === 'FAILED' && now - new Date(m.updatedAt).getTime() < 30 * 60_000);
+    return waitsForLink && syncing && now < new Date(m.startsAt).getTime() ? 'DEFER' : 'SEND';
   }
   // a client meeting: the client always gets the CRM's own invitation / change / cancellation (agenda, company, host details), Google or not
   const clientGuest = m.kind === 'CLIENT_MEETING' && !o.toProfileId;
@@ -260,10 +279,12 @@ export async function runMeetingsDispatch(opts: { budgetMs?: number; limit?: num
         if (Date.now() > deadline) break;
         await removeStale(db, cache, s);
       }
+      const demosOnPresenter = !missingFunction(stale.error);
       const { data } = await db.rpc('mtg_sync_claim', { p_limit: limit });
-      for (const m of (data ?? []) as ClaimedMeeting[]) {
+      for (const claimed of (data ?? []) as ClaimedMeeting[]) {
         if (Date.now() > deadline) break;
-        if (await syncOne(db, cache, m)) summary.synced++;
+        const m = demosOnPresenter && !legacyDemoEvent(claimed) ? claimed : beforeDemoMigration(claimed);
+        if (await syncOne(db, cache, m, demosOnPresenter)) summary.synced++;
         else summary.syncFailed++;
       }
     }

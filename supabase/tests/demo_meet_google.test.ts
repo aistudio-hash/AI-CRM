@@ -5,7 +5,7 @@
  */
 import { deleteEvent, eventBody, insertEvent, patchEvent, type CalendarMeeting } from '../../server/meetings/google.js';
 import { renderMeetingEmail, type MailMeeting } from '../../server/meetings/mail.js';
-import { mailDecision, organiserOf, removeStale, type ClaimedMail } from '../../server/meetings/worker.js';
+import { beforeDemoMigration, legacyDemoEvent, mailDecision, missingFunction, organiserOf, removeStale, type ClaimedMail } from '../../server/meetings/worker.js';
 
 let passed = 0;
 function check(cond: unknown, label: string, extra?: unknown) {
@@ -65,6 +65,19 @@ check(organiserOf({ googleOwnerId: null, createdBy: 'tc', hostId: 'ba', sourceTy
 check(organiserOf({ googleOwnerId: 'ba1', createdBy: 'tc', hostId: 'ba2', sourceType: 'ba_demo' }) === 'ba1', 'an existing event is changed where it is');
 check(organiserOf({ googleOwnerId: null, createdBy: 'c', hostId: 'h', sourceType: null }) === 'c', 'any other meeting: the creator, as before');
 
+// before migration 20270429000100 (its worker functions are missing) a demo is synced exactly as before: the booker's calendar, the
+// client a Google guest; an event made before it stays where it is
+check(missingFunction({ code: 'PGRST202' }) && missingFunction({ code: '42883' }) && !missingFunction({ code: '57014' }) && !missingFunction(null),
+  'a missing worker function is recognised (and only that)');
+const claimedDemo = { googleOwnerId: null, createdBy: 'tc', hostId: 'ba', sourceType: 'ba_demo', googleEventId: null } as any;
+check(organiserOf(beforeDemoMigration(claimedDemo)) === 'tc' && beforeDemoMigration(claimedDemo).sourceType === null,
+  'before the migration: the booker organises the demo, as before');
+check(beforeDemoMigration({ ...claimedDemo, sourceType: 'manual' }).sourceType === 'manual', 'other meetings are untouched');
+check(legacyDemoEvent({ sourceType: 'ba_demo', googleEventId: 'ev', googleOwnerId: 'tc', hostId: 'ba' }), 'an event already on the booker\'s calendar is an older one');
+check(!legacyDemoEvent({ sourceType: 'ba_demo', googleEventId: 'ev', googleOwnerId: 'ba', hostId: 'ba' }) &&
+      !legacyDemoEvent({ sourceType: 'ba_demo', googleEventId: null, googleOwnerId: null, hostId: 'ba' }),
+  'an event on the presenter\'s calendar, or none yet, follows the new rule');
+
 // ---------------------------------------------------------------------------
 // the CRM e-mails the demo's client, and waits for the Meet link
 // ---------------------------------------------------------------------------
@@ -87,6 +100,10 @@ check(mailDecision(mail('CONFIRMED', { googleSyncStatus: 'NOT_CONNECTED' }), bef
 check(mailDecision(mail('CONFIRMED'), new Date('2026-12-15T09:31:00Z').getTime()) === 'SEND', 'it never waits past the start of the demo');
 check(mailDecision(mail('RESCHEDULED'), before) === 'DEFER' && mailDecision(mail('HOST_CHANGED'), before) === 'DEFER',
   'a new time or a new presenter waits for the new link too');
+check(mailDecision(mail('CONFIRMED', { googleSyncStatus: 'FAILED', updatedAt: '2026-12-15T09:00:00Z' }), new Date('2026-12-15T09:10:00Z').getTime()) === 'DEFER',
+  'a failed attempt still waits for the retry (a few minutes)');
+check(mailDecision(mail('CONFIRMED', { googleSyncStatus: 'FAILED', updatedAt: '2026-12-15T08:00:00Z' }), new Date('2026-12-15T08:45:00Z').getTime()) === 'SEND',
+  'a sync that keeps failing no longer holds the client\'s e-mail until the demo starts');
 check(mailDecision(mail('CANCELLED', { googleSyncStatus: 'SYNCED' }), before) === 'SEND', 'a cancellation is sent at once');
 check(mailDecision(mail('CONFIRMED', { mode: 'IN_PERSON', location: 'Pune office' }), before) === 'SEND', 'an in-person demo does not wait for a link');
 check(mailDecision({ ...mail('CONFIRMED', { googleSyncStatus: 'SYNCED' }), toProfileId: 'p1', toEmail: 'tl@amuwa.com' }, before) === 'SKIP',

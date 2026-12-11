@@ -13,7 +13,10 @@
 --  * when a demo moves to another BA (a re-match, a reassignment) the event leaves the old BA's calendar: it is queued in
 --    meeting_stale_events (the worker deletes it quietly, sendUpdates=none) and the meeting is sent to the new BA's calendar, which makes a
 --    new Meet link. A link typed by hand (mode ONLINE_LINK) is kept;
---  * future scheduled demos already on someone else's calendar (the Telecaller who booked them) are moved the same way, once.
+--  * a demo whose event is already on someone else's calendar (booked by a Telecaller before this migration; the client is a Google guest
+--    there) stays where it is and Google keeps telling its client, as before, until its presenter changes. Moving it would delete the
+--    client's calendar entry without a word;
+--  * an event created on the old presenter's calendar while the presenter changed (a sync in flight) is cleaned up the same way.
 --
 -- Safe to run twice. Adds one table and replaces four functions; deletes nothing. Before it is run nothing changes; the code reads the new
 -- worker functions only when they exist.
@@ -30,6 +33,7 @@ create table if not exists public.meeting_stale_events (
   attempts integer not null default 0,
   error text check (error is null or length(error) <= 500)
 );
+alter table public.meeting_stale_events add column if not exists last_tried_at timestamptz;
 create unique index if not exists meeting_stale_events_key on public.meeting_stale_events (owner_id, calendar_id, event_id);
 create index if not exists meeting_stale_events_waiting on public.meeting_stale_events (created_at) where done_at is null;
 alter table public.meeting_stale_events enable row level security;
@@ -110,11 +114,13 @@ begin
   with c as (
     select s.id from public.meeting_stale_events s
      where s.done_at is null and s.attempts < 5
+       -- a failed deletion is tried again after 5, 10, 20, 40 minutes, not at every run
+       and (s.last_tried_at is null or s.last_tried_at < now() - make_interval(mins => 5 * (2 ^ (s.attempts - 1))::integer))
      order by s.created_at
      limit greatest(1, least(coalesce(p_limit, 20), 100))
      for update skip locked
   ), u as (
-    update public.meeting_stale_events s set attempts = s.attempts + 1 from c where s.id = c.id
+    update public.meeting_stale_events s set attempts = s.attempts + 1, last_tried_at = now() from c where s.id = c.id
     returning s.id, s.owner_id, s.calendar_id, s.event_id
   )
   select coalesce(jsonb_agg(jsonb_build_object('id', u.id, 'ownerId', u.owner_id, 'calendarId', u.calendar_id, 'eventId', u.event_id)), '[]'::jsonb)
@@ -133,6 +139,59 @@ returns void language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.mtg_stale_done(bigint, boolean, text) from public, anon, authenticated;
 grant execute on function public.mtg_stale_done(bigint, boolean, text) to service_role;
+
+-- the worker's result, now told whose calendar it used (p_owner; absent from older workers). A demo whose presenter changed while its
+-- event was being made on the old presenter's calendar: that event is queued for deletion and the meeting goes to the new presenter (a
+-- link from the old event is never kept). Otherwise as in 20270113000100.
+drop function if exists public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean);
+create or replace function public.mtg_sync_result(p_id uuid, p_version integer, p_ok boolean, p_event_id text default null,
+  p_calendar_id text default null, p_meet_link text default null, p_error text default null, p_skipped boolean default false,
+  p_event_removed boolean default false, p_owner uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  m public.meetings;
+begin
+  select * into m from public.meetings where id = p_id for update;
+  if m.id is null then
+    return;
+  end if;
+  if p_ok and not p_event_removed and p_event_id is not null and p_owner is not null and m.source_type = 'ba_demo'
+     and p_owner is distinct from private.mtg_organiser(m) then
+    insert into public.meeting_stale_events (meeting_id, owner_id, calendar_id, event_id)
+    values (m.id, p_owner, coalesce(p_calendar_id, 'primary'), p_event_id)
+    on conflict do nothing;
+    update public.meetings set google_sync_status = case when private.mtg_connected(private.mtg_organiser(m)) then 'PENDING' else 'NOT_CONNECTED' end,
+           google_sync_attempts = 0, google_sync_after = now(), google_sync_error = null
+     where id = p_id;
+    return;
+  end if;
+  if p_ok then
+    update public.meetings set
+      google_event_id = case when p_event_removed then null else coalesce(p_event_id, google_event_id) end,
+      google_calendar_id = case when p_event_removed then null else coalesce(p_calendar_id, google_calendar_id) end,
+      -- the calendar that now holds the event (the next change goes there); none once the event is removed
+      google_owner_id = case when p_event_removed then null
+                             when p_event_id is not null then coalesce(google_owner_id, p_owner, private.mtg_organiser(m))
+                             else google_owner_id end,
+      meet_link = case when mode = 'GOOGLE_MEET' and p_meet_link ~* '^https://[^\s]+$' then p_meet_link else meet_link end,
+      -- changed again while syncing: stays pending
+      google_sync_status = case when version <> p_version then 'PENDING' when p_skipped then 'SKIPPED' else 'SYNCED' end,
+      google_sync_after = now(), google_sync_error = null, google_synced_at = now(),
+      google_sync_attempts = case when version <> p_version then 0 else google_sync_attempts end
+     where id = p_id;
+  else
+    update public.meetings set google_sync_status = 'FAILED', google_sync_error = left(coalesce(p_error, 'Google Calendar refused the change.'), 500),
+           google_sync_after = now() + make_interval(mins => least(240, 5 * (2 ^ greatest(google_sync_attempts - 1, 0))::integer))
+     where id = p_id;
+    if m.google_sync_attempts >= 5 then
+      -- the person whose calendar could not be updated is told
+      perform private.notify_once(private.mtg_organiser(m), 'MEETING_SYNC_FAILED', 'Google Calendar could not be updated: ' || m.title,
+        left(coalesce(p_error, 'Google Calendar refused the change.'), 300), 'meeting', m.id, jsonb_build_object('meetingId', m.id));
+    end if;
+  end if;
+end $$;
+revoke all on function public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) from public, anon, authenticated;
+grant execute on function public.mtg_sync_result(uuid, integer, boolean, text, text, text, text, boolean, boolean, uuid) to service_role;
 
 -- ---------------------------------------------------------------------------
 -- The demo's client is no longer a Google guest (the worker leaves them out of the event), so the CRM e-mails them itself: confirmed,
@@ -177,7 +236,8 @@ begin
     when m.starts_at is distinct from v_prev.starts_at then 'RESCHEDULED'
     when m.host_id is distinct from v_prev.host_id then 'HOST_CHANGED'
   end;
-  if v_kind is not null then
+  -- an event made before this migration on the booker's calendar still has the client as a Google guest: Google tells them (no second e-mail)
+  if v_kind is not null and not (m.google_event_id is not null and m.google_owner_id is not null and m.google_owner_id <> m.host_id) then
     perform private.mtg_mail_client(m, v_kind);
   end if;
 exception when others then
@@ -186,25 +246,9 @@ exception when others then
 end $$;
 revoke all on function private.mtg_mirror_ba_demo(public.ba_demos) from public, anon, authenticated;
 
--- once: future scheduled demos already on another calendar than their presenter's (booked by a Telecaller) move to the presenter
+-- once: demos that waited for a creator who never connected Google may have a connected presenter (events already made stay where they are)
 do $$
-declare
-  m public.meetings;
 begin
-  for m in select * from public.meetings
-            where source_type = 'ba_demo' and status = 'SCHEDULED' and starts_at > now()
-              and google_event_id is not null and google_owner_id is not null and google_owner_id <> host_id
-            for update loop
-    insert into public.meeting_stale_events (meeting_id, owner_id, calendar_id, event_id)
-    values (m.id, m.google_owner_id, coalesce(m.google_calendar_id, 'primary'), m.google_event_id)
-    on conflict do nothing;
-    update public.meetings set google_event_id = null, google_calendar_id = null, google_owner_id = null,
-           meet_link = case when mode = 'ONLINE_LINK' then meet_link end,
-           google_sync_status = case when private.mtg_connected(host_id) then 'PENDING' else 'NOT_CONNECTED' end,
-           google_sync_attempts = 0, google_sync_after = now(), google_sync_error = null
-     where id = m.id;
-  end loop;
-  -- demos that waited for a creator who never connected Google: their presenter may be connected
   update public.meetings set google_sync_status = 'PENDING', google_sync_attempts = 0, google_sync_after = now(), google_sync_error = null
    where source_type = 'ba_demo' and status = 'SCHEDULED' and starts_at > now() and google_sync_status = 'NOT_CONNECTED'
      and google_event_id is null and private.mtg_connected(host_id);
