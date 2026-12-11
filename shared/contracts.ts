@@ -10429,3 +10429,35 @@ export interface RecruiterAssessmentReview {
   submittedBy: 'MANUAL' | 'TIME_UP' | 'WARNINGS' | null;
   answers: { number: number; prompt: string; options: string[]; correct: number; chosen: number | null; isCorrect: boolean }[];
 }
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
+// ---------------------------------------------------------------------------
+export interface EmployeeDailyReport {
+  id: string;
+  /** The day the report is for (YYYY-MM-DD) */
+  reportDate: string;
+  title: string;
+  status: string;
+  revision: number;
+  /** The three written fields; null when the employee left one empty */
+  workCompleted: string | null;
+  workPending: string | null;
+  additionalNote: string | null;
+  /** When the report was first submitted (an edit and resubmission keeps it) */
+  submittedAt: string | null;
+  lastEditedAt: string | null;
+  editCount: number;
+  /** How many assigned tasks the report links (0: written without an assigned task) */
+  assignedTaskCount: number;
+}
+export interface EmployeeDailyReports {
+  employee: { id: string; name: string; designation: string | null; department: string | null; team: string | null; level: 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER' };
+  from: string | null;
+  to: string | null;
+  offset: number;
+  limit: number;
+  /** A next page exists */
+  hasMore: boolean;
+  reports: EmployeeDailyReport[];
+}

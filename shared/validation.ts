@@ -5905,3 +5905,18 @@ export const recruiterQuestionSetSchema = z
   .strict();
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
+// ---------------------------------------------------------------------------
+/** The reports of one employee, newest first; from / to are office-time dates (both left out: all time). The database checks the caller's authority. */
+export const employeeDailyReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+    offset: z.coerce.number().int().min(0).max(100000).default(0)
+  })
+  .strict()
+  .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
+export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;

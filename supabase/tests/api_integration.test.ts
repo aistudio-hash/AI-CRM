@@ -18649,6 +18649,82 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 403, 'hand-over details API: nor can a Business Associate use the Telecaller route', r);
 }
 
+// --- Task Reports > View Report (20270428000100): one employee's daily reports, in full, for the people who manage them --------------------------------
+{
+  const depts = (await db.query(`insert into public.departments (slug, name) values ('evr-a', 'EVR Alpha'), ('evr-b', 'EVR Beta') returning id, slug`)).rows as { id: string; slug: string }[];
+  const dId = (slug: string) => depts.find(d => d.slug === slug)!.id;
+  const teamA = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-a')])).rows[0].id as string;
+  const teamB = (await db.query(`insert into public.teams (department_id, name, division) values ($1, 'Sales', 'SALES') returning id`, [dId('evr-b')])).rows[0].id as string;
+  const mk = async (name: string, body: Record<string, unknown>) => {
+    const res = await api('sa', 'POST', '/users', { email: `evr.${name}@amuwa.com`, fullName: `EVR ${name}`, password: 'Sup3rSecret!', ...body });
+    check(res.status === 201, `view report: ${name} account created`, res);
+    tokens.set(`evr_${name}`, tokenFor(res.json.data.id));
+    return res.json.data.id as string;
+  };
+  const dhA = await mk('dha', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-a') });
+  await mk('dhb', { role: 'DEPARTMENT_HEAD', departmentId: dId('evr-b') });
+  const tlA = await mk('tla', { role: 'TEAM_HEAD', teamId: teamA });
+  const m1 = await mk('m1', { role: 'TEAM_MEMBER', teamId: teamA });
+  const mB = await mk('mb', { role: 'TEAM_MEMBER', teamId: teamB });
+  const today = (await db.query(`select (now() at time zone 'Asia/Kolkata')::date::text d`)).rows[0].d as string;
+  const text1 = 'Designed the festival banner for the campaign and shared the proof with the client';
+  const text2 = 'Prepared the monthly report for the Beta team and sent it to the manager today';
+  const submit = async (who: string, content: Record<string, unknown>) => {
+    let x = await api(who, 'POST', '/work-reports', { title: 'Daily report', reportDate: today, periodType: 'DAILY', periodStart: today, periodEnd: today, content });
+    check(x.status === 201, `view report: ${who} saves a report`, x);
+    const id = x.json.data.id as string;
+    x = await api(who, 'POST', `/work-reports/${id}/submit`, {});
+    check(x.status === 200 && x.json.data.status === 'SUBMITTED', `view report: ${who} submits it`, x);
+    return id;
+  };
+  const id1 = await submit('evr_m1', { workCompleted: text1, pendingWork: 'Waiting for the client logo', remarks: 'Call at 4 pm' });
+  await submit('evr_mb', { workCompleted: text2 });
+  const url = (emp: string, q = '') => `/work-reports/employee/${emp}/daily-reports${q}`;
+
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.employee.name === 'EVR m1' && r.json.data.employee.department === 'EVR Alpha' && r.json.data.reports.length === 1
+    && r.json.data.reports[0].workCompleted === text1 && r.json.data.reports[0].workPending === 'Waiting for the client logo' && r.json.data.reports[0].additionalNote === 'Call at 4 pm'
+    && r.json.data.reports[0].id === id1 && r.json.data.reports[0].assignedTaskCount === 0 && r.json.data.hasMore === false,
+    'view report: the Team Lead reads the written content of their Team Member\'s report (no task linked)', r);
+  r = await api('evr_dha', 'GET', url(m1, `?from=${today}&to=${today}`));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].submittedAt, 'view report: the Department Head reads it too, by date range, with the submission time', r);
+  r = await api('evr_dha', 'GET', url(tlA));
+  check(r.status === 200 && r.json.data.employee.level === 'TEAM_LEAD' && r.json.data.reports.length === 0, 'view report: the Department Head may open their Team Lead (no report yet: an empty list)', r);
+  r = await api('sa', 'GET', url(mB));
+  check(r.status === 200 && r.json.data.reports[0].workCompleted === text2, 'view report: the Superadmin reads any department', r);
+  // an edit and resubmission shows the latest text
+  r = await api('evr_m1', 'POST', `/work-reports/previous/${id1}/resubmit`, { workCompleted: `${text1} and two Instagram stories`, pendingWork: 'Logo received', remarks: 'Moved the call' });
+  check(r.status === 200, 'view report: the Team Member edits and resubmits', r);
+  r = await api('evr_tla', 'GET', url(m1));
+  check(r.status === 200 && r.json.data.reports.length === 1 && r.json.data.reports[0].workCompleted === `${text1} and two Instagram stories` && r.json.data.reports[0].workPending === 'Logo received'
+    && r.json.data.reports[0].editCount === 1, 'view report: the Team Lead sees the edited text, in the same single report', r);
+  // refusals
+  r = await api('evr_tla', 'GET', url(mB));
+  check(r.status === 403, 'view report: a Team Lead cannot read a Team Member of another department (403)', r);
+  r = await api('evr_dhb', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Department Head cannot read another department\'s Team Member (403)', r);
+  r = await api('evr_dhb', 'GET', url(tlA));
+  check(r.status === 403, 'view report: nor its Team Lead (403)', r);
+  r = await api('evr_tla', 'GET', url(dhA));
+  check(r.status === 403, 'view report: a Team Lead cannot read the Department Head\'s reports (403)', r);
+  r = await api('evr_m1', 'GET', url(m1));
+  check(r.status === 403, 'view report: a Team Member has no View Report (403)', r);
+  r = await api('evr_tla', 'GET', url('00000000-0000-4000-8000-000000000999'));
+  check(r.status === 403 && /only for the people who report to you/.test(r.json.error?.message ?? ''), 'view report: an unknown id is refused the same way (403), so ids cannot be probed', r);
+  r = await api('evr_tla', 'GET', url('not-an-id'));
+  check(r.status === 422, 'view report: an id that is not an id is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, `?from=${today}&to=2020-01-01`));
+  check(r.status === 422, 'view report: a backwards range is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?limit=500'));
+  check(r.status === 422, 'view report: a page size over 100 is refused (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?role=SUPER_ADMIN'));
+  check(r.status === 422, 'view report: the browser cannot send a role (422)', r);
+  r = await api('evr_tla', 'GET', url(m1, '?from=2020-01-01&to=2020-01-02'));
+  check(r.status === 200 && r.json.data.reports.length === 0, 'view report: a period with no report is an empty list, not an error', r);
+  r = await api(null, 'GET', url(m1));
+  check(r.status === 401, 'view report: not for visitors (401)', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
