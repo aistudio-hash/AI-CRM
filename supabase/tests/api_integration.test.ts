@@ -15591,10 +15591,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
   r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
   check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
-  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  // the new time is 4 days out, never 3: when today is a Friday (UTC), 2 days out is a Sunday that moves to Monday, which IS 3 days out, so the
+  // "reschedule" was to the same time and the demo stayed SCHEDULED. 4 days out can never equal the first time (day 2 or, from a Sunday, day 3).
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(4), endsAt: at(4, 11) });
   check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
   r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
-  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(3)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(4)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
   check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
