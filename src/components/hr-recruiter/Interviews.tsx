@@ -6,6 +6,7 @@ import { btn, Card, ErrorBanner, Spinner } from '../team-member/pipeline/shared'
 import { PageTitle } from '../layout/shell';
 import { InterviewDialog, InterviewResultDialog } from './Dialogs';
 import type { RecruiterGo } from './RecruiterDashboard';
+import { InterviewRequests } from './InterviewRequests';
 import { Empty, MODE_LABEL, RESULT_LABEL, ROUND_LABEL, fmtDateTime, useLoad } from './ui';
 import { confirmAction } from '../feedback/AppFeedback';
 
@@ -35,6 +36,7 @@ export const Interviews: React.FC<{ ctx: RecruiterContext; go: RecruiterGo; onCh
   return (
     <div className="space-y-4">
       <PageTitle title="Interview Management" subtitle="Interviews for your candidates, including the ones candidates booked themselves." />
+      <InterviewRequests onChanged={onChanged} go={go} />
       <div role="tablist" aria-label="Interviews" className="flex gap-1 border-b border-slate-200">
         {([['upcoming', `Upcoming (${upcoming.length})`], ['past', `Past (${past.length})`]] as const).map(([id, label]) => (
           <button key={id} role="tab" type="button" aria-selected={tab === id} onClick={() => setTab(id)} className={`px-4 py-2.5 text-sm font-semibold -mb-px border-b-2 ${tab === id ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>{label}</button>
