@@ -19,6 +19,8 @@ export class CrocodialRepository {
   }
   connectionSave(p: Record<string, unknown>) { return this.rpc<CrocodialConnection>('croc_connection_save', { p }); }
   connection(id: string) { return this.rpc<CrocodialConnection>('croc_admin_connection', { p_id: id }); }
+  /** (20270428000300) the Super Admin removes a switched-off connection that never counted anything (the database checks) */
+  connectionRemove(id: string, confirmName: string) { return this.rpc<CrocodialAdminOverview>('croc_connection_remove', { p_connection: id, p_confirm_name: confirmName }); }
   calls(filter: Record<string, unknown>, sort: string, offset: number, limit: number) {
     return this.rpc<CrocodialCallsPage>('croc_calls_search', { p_filter: filter, p_sort: sort, p_offset: offset, p_limit: limit });
   }

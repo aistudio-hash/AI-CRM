@@ -76,6 +76,11 @@ Only what the API was seen to do is written here. Whether Crocodial offers webho
 **not verified**: do not build on an endpoint that is not in `server/crocodial/client.ts`. The sync is periodic, not real time; the
 screens say "last synced", and must keep saying it.
 
+**Removing a connection (20270428000300, `croc_connection_remove`).** The Super Admin can remove a switched-off connection, name typed to
+confirm, only if nobody was ever approved on it and no Crocodial lead is linked to a CRM lead through it; every connection table cascades,
+CRM data is untouched, audited first. **Trap (department mapping):** linking is two calls (create the link, then set its branch); when the
+branch step is refused the link stays with no branch. The screen now lists such a link with where it is and moves it instead of hiding it.
+
 ## 5. Where things are
 
 | | |
