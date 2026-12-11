@@ -52,7 +52,7 @@ Needs step 1 (it refuses to run without it). The only changes are in the databas
 * Not covered by tests: two sessions confirming the same customer at the same instant (the customer row lock and the `on conflict` insert make the second a no-op; the second
   confirmation is refused with CONFLICT as before).
 
-## Step 3a: the assigned Support department can act (migration `20270429000300_support_allocation_access.sql`)
+## Step 3a: the assigned Support department can act (migration `20270430000300_support_allocation_access.sql`)
 
 Needs steps 1 and 2. Changes the **Support-side** checks of the onboarding verification and the hand-over chain; a customer without an assignment, or served by its own
 department, behaves exactly as before.
