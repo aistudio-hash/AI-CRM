@@ -1078,3 +1078,21 @@ CRM) was closed as "Not a Telecaller's lead" when it moved into Demo Ready, and 
 * Helper `private.ba_own_lead_demo_required(lead)`; `croc_demo_ready_process` is copied from `20270413000100`, changed where marked.
 * Tests: `supabase/tests/croc_demo_ready_own_lead_test.sql`, the panel's browser test (`ui_demo_ready`), and the run summary in
   `crocodial_sync.test.ts`.
+
+## Department mapping: a link left without a branch, and a branch that already serves a division (screen only, no migration)
+
+Linking a department to a branch is two calls: `croc_department_link_save` creates the link (off), then `croc_department_link_branch_set`
+sets its branch. When the branch already served another department in that division, the second call was refused
+("This branch already serves Digitree Infotech Support…") but the link from the first call stayed, **with no branch**. The Department
+mapping dropdown left out every department already linked on the connection, so that department disappeared from the list (seen on the
+Ashwini connection: Whatsbox, Digitree and Wabastore Support allowed in the Rollout but not offered).
+
+Now (`src/components/crocodial/CrocodialBranchLinks.tsx`):
+
+* A branch that already serves a department in the chosen division says so, and the form offers nothing, so the half-done link can't happen.
+* A department already linked on the connection is still listed, with where it is linked ("Whatsbox (linked: not tied to a branch)").
+  Choosing it **moves that one link** to the selected branch (`croc_department_link_branch_set`, audited); its switch and people are kept,
+  and no second link is created. The database still refuses a branch that serves another department in that division.
+
+Existing links are not changed by this. To repair one left without a branch: pick the branch it should serve, choose the division and the
+department, and press **Move to this branch**.
