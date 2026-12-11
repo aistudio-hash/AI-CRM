@@ -1,5 +1,5 @@
 -- =============================================================================
--- Support allocation, step 3a (migration 20270429000300): the Support department that serves a customer can act on it (verification and the hand-over chain).
+-- Support allocation, step 3a (migration 20270430000300): the Support department that serves a customer can act on it (verification and the hand-over chain).
 -- Chained after support_allocation_routing_test.sql. Own synthetic departments: sas-a (Sales, with its own old Support people), sas-b (the Support department a is
 -- mapped to, with a Team Lead), sas-c (a Support department WITHOUT a Team Lead), sas-e (a Sales department mapped to sas-c).
 -- =============================================================================
@@ -12,8 +12,8 @@ create temp table sasa_before as
   select (select md5(coalesce(string_agg(concat_ws('|', id, slug, facet_of, facet_division, generates_revenue, unified_sales_support), ';' order by id), '')) from public.departments) as depts,
          (select md5(coalesce(string_agg(concat_ws('|', id, owner_id, department_id, team_id, lifecycle_stage), ';' order by id), '')) from public.customers) as custs;
 
-\i supabase/migrations/20270429000300_support_allocation_access.sql
-\i supabase/migrations/20270429000300_support_allocation_access.sql
+\i supabase/migrations/20270430000300_support_allocation_access.sql
+\i supabase/migrations/20270430000300_support_allocation_access.sql
 
 delete from test.users where name like 'sas\_%';   -- names left by an earlier suite
 insert into public.departments (slug, name) values ('sas-a', 'SAS Alpha'), ('sas-b', 'SAS Beta'), ('sas-c', 'SAS Gamma'), ('sas-e', 'SAS Epsilon') on conflict do nothing;

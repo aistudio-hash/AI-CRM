@@ -1,5 +1,5 @@
 -- =============================================================================
--- Support allocation, step 3b (migration 20270429000400): tickets, follow-ups, client chat, service set-up and the Support desk follow the assignment.
+-- Support allocation, step 3b (migration 20270430000400): tickets, follow-ups, client chat, service set-up and the Support desk follow the assignment.
 -- Chained after support_allocation_access_test.sql. Own synthetic departments: sdk-a (Sales, with its own old Support people), sdk-b (the Support department a is
 -- mapped to, with a Team Lead), sdk-c (a Support department WITHOUT a Team Lead), sdk-e (a Sales department mapped to sdk-c).
 -- =============================================================================
@@ -13,8 +13,8 @@ create temp table sdk_before as
          (select md5(coalesce(string_agg(concat_ws('|', id, owner_id, department_id, team_id, lifecycle_stage), ';' order by id), '')) from public.customers) as custs,
          (select support_desk_department_wide from public.access_settings where id) as desk_flag;
 
-\i supabase/migrations/20270429000400_support_allocation_desk.sql
-\i supabase/migrations/20270429000400_support_allocation_desk.sql
+\i supabase/migrations/20270430000400_support_allocation_desk.sql
+\i supabase/migrations/20270430000400_support_allocation_desk.sql
 
 delete from test.users where name like 'sdk\_%';
 insert into public.departments (slug, name) values ('sdk-a', 'SDK Alpha'), ('sdk-b', 'SDK Beta'), ('sdk-c', 'SDK Gamma'), ('sdk-e', 'SDK Epsilon') on conflict do nothing;

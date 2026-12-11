@@ -52,7 +52,7 @@ Needs step 1 (it refuses to run without it). The only changes are in the databas
 * Not covered by tests: two sessions confirming the same customer at the same instant (the customer row lock and the `on conflict` insert make the second a no-op; the second
   confirmation is refused with CONFLICT as before).
 
-## Step 3a: the assigned Support department can act (migration `20270429000300_support_allocation_access.sql`)
+## Step 3a: the assigned Support department can act (migration `20270430000300_support_allocation_access.sql`)
 
 Needs steps 1 and 2. Changes the **Support-side** checks of the onboarding verification and the hand-over chain; a customer without an assignment, or served by its own
 department, behaves exactly as before.
@@ -76,7 +76,7 @@ department, behaves exactly as before.
 * **Do not map a Sales department to another Support department on a live database before 3b is deployed** unless that is acceptable: the customer is verified and handed over
   by the mapped department, but tickets, the desk and chat for it still follow the customer's own department.
 
-## Step 3b: tickets, follow-ups, chat, service set-up and the desk (migration `20270429000400_support_allocation_desk.sql`)
+## Step 3b: tickets, follow-ups, chat, service set-up and the desk (migration `20270430000400_support_allocation_desk.sql`)
 
 Needs steps 1 to 3a. Same rule as 3a: the Support-side comparison "customer's department = my department" compares the customer's **assigned Support department**
 (its own department when it has no assignment). Latest live definitions were copied with only that comparison changed.

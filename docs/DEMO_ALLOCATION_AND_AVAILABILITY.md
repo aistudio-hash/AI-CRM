@@ -288,3 +288,11 @@ Known limits (not built here):
 * A Telecaller cannot reschedule; the Business Associate does.
 * The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
   form records Completed or Follow-up required.
+
+## Demo Meet link (20270430000100)
+
+An online demo gets its Google Meet link on the **presenting Business Associate's own Google Calendar** a few seconds after it is booked.
+Reassigning the demo to another Business Associate (same department, as before) deletes the old event and creates one on the new BA's
+calendar, with a new link. The client is not a Google guest: the CRM sends the client the confirmation, the new time, the new link or the
+cancellation (by e-mail when the client has an address; WhatsApp follows in a later change). The details are in
+`docs/MEETINGS_GOOGLE_CALENDAR.md` ("Demo Meet link on the Business Associate's own calendar").

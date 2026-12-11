@@ -20,12 +20,12 @@
 -- WHAT IT DOES NOT DO: no customer, team, owner or facet column is written; no backfill; no screens. Reports and dashboards that count a customer by its
 -- own department (Sales side) are unchanged on purpose. A Sales-side Department Head no longer sees NEW tickets of a customer routed away from them
 -- (their tickets carry the serving department); this is listed as an open question in docs/SUPPORT_ALLOCATION.md.
--- Needs 20270429000300_support_allocation_access.sql. Safe to run twice.
+-- Needs 20270430000300_support_allocation_access.sql. Safe to run twice.
 -- =============================================================================
 
 do $$ begin
   if to_regprocedure('private.support_department_has_lead(uuid)') is null then
-    raise exception 'Run 20270429000100, 20270429000200 and 20270429000300 (support allocation) first.';
+    raise exception 'Run 20270429000100, 20270429000200 and 20270430000300 (support allocation) first.';
   end if;
 end $$;
 
