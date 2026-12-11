@@ -8753,7 +8753,7 @@ export type DemoWorkflowStatus = (typeof DEMO_WORKFLOW_STATUSES)[number];
 export const BA_SETTABLE_DEMO_STATUSES = ['DEMO_PENDING', 'DEMO_PROPOSED', 'DEMO_CONFIRMED', 'FOLLOW_UP_REQUIRED'] as const;
 export const DEMO_WORKFLOW_LABEL: Record<DemoWorkflowStatus, string> = {
   DEMO_REQUIRED: 'Demo Required', DEMO_PENDING: 'Demo Pending', DEMO_PROPOSED: 'Demo Proposed', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_CONFIRMED: 'Demo Confirmed',
-  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Completed', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
+  DEMO_RESCHEDULED: 'Demo Rescheduled', DEMO_COMPLETED: 'Demo Done', DEMO_CANCELLED: 'Demo Cancelled', CLIENT_NO_SHOW: 'Client No-show', FOLLOW_UP_REQUIRED: 'Follow-up Required'
 };
 /** Stored HOT / WARM / COLD; the screens say Hot, Mediocre, Cold. */
 export const QUALIFICATION_LABEL: Record<LeadTemperature, string> = { HOT: 'Hot', WARM: 'Mediocre', COLD: 'Cold' };
@@ -10461,7 +10461,7 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
-// Interview times, back and forth (migration 20270429000100): the candidate and HR propose one time at a time until one is agreed
+// Interview times, back and forth (migration 20270430000300): the candidate and HR propose one time at a time until one is agreed
 // ---------------------------------------------------------------------------
 export type InterviewProposalSide = 'CANDIDATE' | 'HR';
 export type InterviewProposalStatus = 'PENDING' | 'ACCEPTED' | 'COUNTERED' | 'DECLINED' | 'WITHDRAWN' | 'CANCELLED';

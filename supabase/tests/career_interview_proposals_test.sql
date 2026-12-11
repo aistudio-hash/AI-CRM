@@ -1,5 +1,5 @@
 -- =============================================================================
--- Interview times, back and forth (migration 20270429000100): the candidate proposes one time, HR accepts it or proposes another, the candidate
+-- Interview times, back and forth (migration 20270430000300): the candidate proposes one time, HR accepts it or proposes another, the candidate
 -- accepts or proposes another, until a time is agreed; the agreed time is the ordinary interview. The gate (interview stage, passed assessment,
 -- nothing scheduled), the time rules, who may do what, and that nothing leaks between candidates or Recruiters.
 -- Runs after recruiter_workflow_test.sql (same database): reuses its users rr_rec1 (the Recruiter of the vacancy), rr_rec2 (another Recruiter),
@@ -10,8 +10,8 @@
 \set QUIET 1
 \echo '--- Interview time proposals: the gate, the rules, both sides, nobody else'
 reset role;
-\i supabase/migrations/20270429000100_career_interview_proposals.sql
-\i supabase/migrations/20270429000100_career_interview_proposals.sql
+\i supabase/migrations/20270430000300_career_interview_proposals.sql
+\i supabase/migrations/20270430000300_career_interview_proposals.sql
 
 -- a working day, India time, p_days days from today (a Sunday moves to Monday)
 create function pg_temp.slot(p_days integer, p_hour integer, p_minute integer default 0) returns timestamptz language plpgsql as $$

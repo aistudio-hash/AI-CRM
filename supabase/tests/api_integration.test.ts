@@ -9673,7 +9673,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.submitted.name === 'Riya Candidate' && Array.isArray(r.json.data.notes) && r.json.data.can.decide === true, 'recruiter: the profile keeps the candidate\'s submitted data apart from the recruiter\'s records', r);
   r = await api('rrec1', 'GET', '/recruiter/applications?stage=NOT_A_STAGE');
   check(r.status === 422, 'recruiter: filters are validated', r);
-  // Interview times, back and forth (20270429000100): the candidate proposes one time, HR answers, until one is agreed; the agreed time is the interview
+  // Interview times, back and forth (20270430000300): the candidate proposes one time, HR answers, until one is agreed; the agreed time is the interview
   tokens.set('rrcand', tokenFor(cand));
   // a working day, India time, `days` ahead (a Sunday moves to Monday); never a fixed date
   const slot = (days: number, hour = 11) => {
@@ -18849,6 +18849,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action in ('CROCODIAL_WEBHOOK_SET', 'CROCODIAL_WEBHOOK_REMOVED')`, [conn])).rows[0].count) === 3,
     'croc lead events API: creating, replacing and removing are audited');
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
+
+{
+  console.log('--- Crocodial: removing a connection');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: a team member cannot remove a connection', r);
+  r = await api('dh', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: nor can a Department Head', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 401, 'croc remove API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, {});
+  check(r.status === 422, 'croc remove API: the name must be typed', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 409 && /Switch the connection off/.test(r.json?.error?.message ?? ''), 'croc remove API: a connection that is on is refused', r);
+  await db.query(`update public.crocodial_connections set enabled = false where id = $1`, [conn]);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remov' });
+  check(r.status === 422, 'croc remove API: a name that is not the connection\'s is refused', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 200 && Array.isArray(r.json?.data?.connections) && !r.json.data.connections.some((x: { id: string }) => x.id === conn),
+    'croc remove API: the Managing Director removes it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
+    'croc remove API: it is gone and the removal is audited');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
