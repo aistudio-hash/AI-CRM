@@ -1,40 +1,50 @@
-# Support allocation (Common and Dedicated Support per business unit)
+# Support allocation (Sales-to-Support mapping and shared workforce)
 
-Status: **step 1 of 4, the tables only.** Nothing reads them yet, so no behaviour has changed. Steps 2 to 4 each need their own approval.
+Status: **step 1 of 4, the schema and two Super Admin functions.** Nothing reads the new tables yet, so no behaviour has changed. Steps 2 to 4 each need their own approval.
+This replaces the first draft (a COMMON / DEDICATED mode per business unit), which was never run on any database.
 
-## The agreed model (decisions of the owner, 2026-12)
+## Two independent relationships
 
-* Today one **common Support workforce** serves the customers of Wabastore, Whatsbox, Digitree and D Talk. Common Support is represented by **existing Support
-  teams**; there is no "Central Support" department.
-* Every business unit (the customer's Sales department) can later switch **its own** setting between `COMMON` and `DEDICATED` Support. One unit's change never
-  touches another unit.
-* **Option 1 ownership.** When a unit goes Dedicated, existing customers, their Relationship Managers, tickets and in-progress onboarding stay where they are. Only
-  a customer whose payment **Accounts confirms on or after the unit's effective date** (`customer_onboarding.accounts_confirmed_at`) follows the new setting.
-  Nothing is bulk-transferred.
-* The Wabatalk link to D Talk (`departments.facet_of` / `facet_division`, `departments_facet_unique`) is not touched, and revenue attribution is unchanged.
-* `customers.department_id` / `team_id` keep meaning the **Sales** placement. Support gets its own columns.
+* **A. Organisational ownership** (unchanged): which Operations Head ("CEO") covers a department, who heads it, who reports to whom
+  (`operations_head_departments`, `department_function_owner`, `department_access`, `profiles.manager_id`).
+* **B. Sales-to-Support service mapping** (new): which **Support department** serves the **new** customers of a **Sales department**. It may cross CEOs, several
+  Sales departments may use one Support department, and it never changes ownership, reporting, a facet, revenue attribution or an existing customer.
 
-## Step 1: what exists now (migration `20270427000100_support_allocation_schema.sql`)
+## Decisions of the owner (2026-12)
 
-| Table | Holds |
+* The Super Admin enters every mapping **by hand** in the dashboard. Nothing is seeded, inferred or bulk-applied.
+* Digitree Sales is to be served by a new **Wabatree** Support department (with its own Department Head, Team Lead and Team Members); D Talk Sales stays with D Talk
+  Support. Wabatalk stays the D Talk Support facet (`departments.facet_of`), untouched. The departments and people are created by hand with the existing tools.
+* Routing (step 2) only sets the Support **department**; the Department Head then chooses the Team Lead or Team Member as today. When the team has no Team Lead,
+  the Department Head may assign to themselves or to a Team Member (step 3).
+* **Existing customers never move.** A mapping applies only to customers whose payment Accounts confirms (`customer_onboarding.accounts_confirmed_at`) on or after
+  the mapping's start. A Sales department with no mapping is served by its own department, as today.
+
+## Step 1: what exists now (migration `20270429000100_support_allocation_schema.sql`)
+
+| Object | Holds |
 | --- | --- |
-| `support_unit_config` | One row per business unit and **version**: `mode`, `effective_from`, `is_active`, a mandatory `reason`, `superseded_at`. One current version per unit (a partial unique index). A change is a new version; rows are never edited or deleted (a trigger refuses it). |
-| `support_unit_config_teams` | The existing Support teams a version uses (the Common group, or the dedicated team). A team of any department may be listed, so no new department is needed. Only Support teams (or a unified Sales & Support department's teams) are accepted; rows are fixed once added. |
-| `customer_support_assignments` | One current row per customer: the Sales snapshot (`sales_owner_id`, `sales_department_id`, `sales_team_id`) next to the Support team, department, lead and member (the Relationship Manager), the mode and config version used, the Accounts confirmation time, and the type (`BACKFILL`, `ROUTED`, `MANUAL`). |
-| `customer_support_assignment_history` | Append-only: previous and new team, department, lead and member, who, when, why, and the source. |
+| `department_support_mapping` | Append-only versions: Sales department, Support department (NULL = "no mapping from then on"), `effective_from`, a mandatory reason, who. The row in force at a time is the one with the latest `effective_from` not after it (index `department_support_mapping_lookup_idx`). Rows are never edited; only a row that has not started yet can be removed (cancelled). |
+| `support_department_teams` | Optional shared workforce: an existing Support team linked to a Support department. A team may serve several Support departments; nobody changes department or account. Links are closed (`unlinked_at`), never edited or deleted. |
+| `customer_support_assignments` | One current row per customer: the Sales snapshot (`sales_owner_id`, `sales_department_id`, `sales_team_id`) next to the Support department, team, lead and member (the Relationship Manager), the mapping used, the Accounts confirmation time and the type (`BACKFILL`, `ROUTED`, `MANUAL`). |
+| `customer_support_assignment_history` | Append-only: previous and new department, team, lead and member, who, when, why, source. |
+| `set_support_mapping(p_sales, p_support, p_reason, p_from)` | Super Admin only, audited (`SUPPORT_MAPPING_SET`). `p_support` NULL = unmap. `p_from` NULL = now; a date in the past is refused. Repeating the same mapping is a no-op. A change that has not started yet is replaced. One change at a time per Sales department (advisory lock). Writes no customer, team or person. |
+| `set_support_department_team(p_support, p_team, p_linked)` | Super Admin only, audited (`SUPPORT_TEAM_LINKED` / `SUPPORT_TEAM_UNLINKED`). Support teams only. Idempotent. |
 
-All four tables have row level security on and **no** table grant for `anon` or `authenticated`. The next steps add `SECURITY DEFINER` functions that check the
-caller. The migration is re-runnable and writes no rows.
+All four tables have row level security on and **no** table grant for `anon` or `authenticated`; only the two functions write. The migration is re-runnable and writes no rows.
+There is no separate "active" flag: the mapping in force is derived from the dates, and "unmapped" is a row with no Support department.
 
 ## Next steps (not built, each needs approval)
 
-2. The routing function, called inside `confirm_accounts_payment`: lock the customer, keep an existing assignment, otherwise read the unit's configuration in force at
-   `accounts_confirmed_at`, choose the team, lead and member with the existing hand-over rules, write the history and the audit entry.
-3. Access: the hand-over functions, `support_member_of` / `support_lead_of`, tickets, the Support desk and chat read the assignment first; the department-wide Support
-   rule is narrowed so a Dedicated team cannot see customers that stay with Common Support. Needs the live data on how the common pool is staffed.
-4. The Super Admin screen (Organization Structure, Support Allocation) and its API.
+2. Routing inside `confirm_accounts_payment`: with the customer row locked, keep an existing assignment, otherwise read the Sales department's mapping in force at
+   `accounts_confirmed_at`, record the Support department, notify its Department Head (falling back to the Support Operations Head, then the Super Admin) and write
+   the history and audit entry.
+3. Access: the hand-over functions, `support_member_of` / `support_lead_of`, tickets, the Support desk and chat read the assignment first, with indexed set-based
+   checks and no new per-row function calls; a Department Head may assign directly when the team has no Team Lead. `support_desk_department_wide` stays off.
+4. The Super Admin screens (CEOs, departments, Sales-to-Support mapping with a preview and history, workforce) and their API.
 
 ## Known limits
 
-* `support_unit_config` and its teams use `on delete restrict`, so a department or team that a configuration refers to cannot be deleted while the history exists.
-* A backfill of existing customers is **not** part of step 1. Without a row, a customer keeps today's behaviour.
+* Backfill of existing customers is not part of step 1. Without a row, a customer keeps today's behaviour.
+* The Support-side hand-over, tickets and desk are still tied to the customer's own department until step 3. Do not map a Sales department to another Support
+  department on a live database before steps 2 and 3 are deployed: the mapping would be recorded but nothing would use it.
