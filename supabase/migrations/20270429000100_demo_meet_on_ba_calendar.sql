@@ -134,6 +134,58 @@ $$;
 revoke all on function public.mtg_stale_done(bigint, boolean, text) from public, anon, authenticated;
 grant execute on function public.mtg_stale_done(bigint, boolean, text) to service_role;
 
+-- ---------------------------------------------------------------------------
+-- The demo's client is no longer a Google guest (the worker leaves them out of the event), so the CRM e-mails them itself: confirmed,
+-- new time, cancelled, another Business Associate. Only the client (the guests outside the company), never the colleagues: they have
+-- their notifications. A client without an e-mail address gets none (WhatsApp, PR B); the demo is saved either way.
+-- ---------------------------------------------------------------------------
+create or replace function private.mtg_mail_client(m public.meetings, p_kind text)
+returns void language sql security definer set search_path = '' as $$
+  insert into public.meeting_mail_outbox (meeting_id, to_email, to_name, kind, meeting_version, send_after)
+  select m.id, lower(a.email), a.name, p_kind, m.version, now()
+    from public.meeting_attendees a
+   where a.meeting_id = m.id and a.profile_id is null and a.email is not null
+  on conflict do nothing
+$$;
+revoke all on function private.mtg_mail_client(public.meetings, text) from public, anon, authenticated;
+
+create or replace function private.mtg_mirror_ba_demo(new public.ba_demos)
+returns void language plpgsql security definer set search_path = '' as $$
+declare
+  c record;
+  v_prev public.meetings;
+  m public.meetings;
+  v_kind text;
+begin
+  select coalesce(nullif(btrim(cu.email), ''), ba.profile ->> 'email') as email, coalesce(cu.name, cu.company) as name, cu.phone, cu.id as customer_id
+    into c from public.ba_contacts ba left join public.customers cu on cu.id = ba.lead_id where ba.id = new.contact_id;
+  select * into v_prev from public.meetings where source_type = 'ba_demo' and source_id = new.id;
+  perform private.mtg_mirror('ba_demo', new.id, 'DEMO', new.title, new.description, new.assigned_to, new.created_by, new.starts_at, new.ends_at,
+    case new.mode when 'IN_PERSON' then 'IN_PERSON' else 'GOOGLE_MEET' end, new.location, new.meeting_link,
+    case new.status when 'CANCELLED' then 'CANCELLED' when 'COMPLETED' then 'COMPLETED' else 'SCHEDULED' end,
+    c.email, c.name, c.phone, null, c.customer_id);
+  -- (20270429000100) the client's e-mail for this change (one per kind and meeting version: a repeat adds nothing)
+  select * into m from public.meetings where source_type = 'ba_demo' and source_id = new.id;
+  if m.id is null then
+    return;
+  end if;
+  v_kind := case
+    when v_prev.id is null then case when m.status = 'SCHEDULED' and m.starts_at > now() then 'CONFIRMED' end
+    when m.status = 'CANCELLED' and v_prev.status <> 'CANCELLED' then case when m.starts_at > now() then 'CANCELLED' end
+    when m.status <> 'SCHEDULED' or m.starts_at <= now() then null
+    when v_prev.status <> 'SCHEDULED' then 'CONFIRMED'
+    when m.starts_at is distinct from v_prev.starts_at then 'RESCHEDULED'
+    when m.host_id is distinct from v_prev.host_id then 'HOST_CHANGED'
+  end;
+  if v_kind is not null then
+    perform private.mtg_mail_client(m, v_kind);
+  end if;
+exception when others then
+  -- the demo itself must never fail because of the calendar
+  raise warning 'meeting mirror of demo % failed: %', new.id, sqlerrm;
+end $$;
+revoke all on function private.mtg_mirror_ba_demo(public.ba_demos) from public, anon, authenticated;
+
 -- once: future scheduled demos already on another calendar than their presenter's (booked by a Telecaller) move to the presenter
 do $$
 declare

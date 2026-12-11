@@ -256,6 +256,8 @@ export interface CalendarMeeting {
   organizerEmail?: string | null;
   version: number;
   attendees: { email: string | null; name: string | null; role: string; profileId: string | null }[];
+  /** Where the meeting comes from ('ba_demo' for a Business Associate demo); absent for meetings made in Meetings. */
+  sourceType?: string | null;
 }
 
 /** The Google event of a CRM meeting, on the organiser's calendar: everyone else is a guest invited by Google, a Meet link is created for "Google Meet" meetings. */
@@ -265,7 +267,9 @@ export function eventBody(m: CalendarMeeting, appUrl: string, withConference: bo
   const seen = new Set<string>();
   // the host is a guest when someone else organises the event (a request for the CEO's time sits on the calendar of the one asking)
   const people = host && host !== organizer ? [{ email: m.hostEmail, name: m.hostName ?? null, role: 'REQUIRED', profileId: null }, ...m.attendees] : m.attendees;
-  const attendees = people
+  // a demo's client is told by the CRM (its own e-mail and WhatsApp), never by a Google invitation: only colleagues are guests
+  const invited = m.sourceType === 'ba_demo' ? people.filter(a => a.profileId) : people;
+  const attendees = invited
     .filter(a => a.email && a.email.toLowerCase() !== organizer)
     .filter(a => {
       const k = a.email!.toLowerCase();
@@ -304,9 +308,13 @@ const meetOf = (json: any): string | null => {
   return typeof link === 'string' && /^https:\/\//.test(link) ? link : null;
 };
 
+/** Whether Google e-mails the guests about a change: `notify: false` never (a demo: the CRM tells its client itself). */
+export interface NotifyOpts { notify?: boolean }
+const updatesFor = (opts?: NotifyOpts) => (opts?.notify === false ? 'none' : guestUpdates());
+
 /** Creates the event (sendUpdates=all: Google e-mails the invitation to every guest). */
-export async function insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>, f: Fetch = fetch): Promise<EventResult> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=${guestUpdates()}`, {
+export async function insertEvent(accessToken: string, calendarId: string, body: Record<string, unknown>, f: Fetch = fetch, opts?: NotifyOpts): Promise<EventResult> {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
     method: 'POST',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -316,8 +324,8 @@ export async function insertEvent(accessToken: string, calendarId: string, body:
 }
 
 /** Changes the event; null when it no longer exists at Google (deleted by hand): the caller then creates it again. */
-export async function patchEvent(accessToken: string, calendarId: string, eventId: string, body: Record<string, unknown>, f: Fetch = fetch): Promise<EventResult | null> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${guestUpdates()}`, {
+export async function patchEvent(accessToken: string, calendarId: string, eventId: string, body: Record<string, unknown>, f: Fetch = fetch, opts?: NotifyOpts): Promise<EventResult | null> {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?conferenceDataVersion=1&sendUpdates=${updatesFor(opts)}`, {
     method: 'PATCH',
     headers: { authorization: `Bearer ${accessToken}`, 'content-type': 'application/json' },
     body: JSON.stringify(body)
@@ -328,9 +336,12 @@ export async function patchEvent(accessToken: string, calendarId: string, eventI
   return { eventId: r.json.id ?? eventId, meetLink: meetOf(r.json) };
 }
 
-/** Removes the event (Google tells the guests it is cancelled). Already gone counts as done. */
-export async function deleteEvent(accessToken: string, calendarId: string, eventId: string, f: Fetch = fetch): Promise<void> {
-  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=${guestUpdates()}`, {
+/**
+ * Removes the event (Google tells the guests it is cancelled). Already gone counts as done. `notify: false` removes it without any e-mail:
+ * an event left on a previous presenter's calendar when a demo moves to another Business Associate (the meeting itself goes on).
+ */
+export async function deleteEvent(accessToken: string, calendarId: string, eventId: string, f: Fetch = fetch, opts?: NotifyOpts): Promise<void> {
+  const r = await call(f, `${API}/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}?sendUpdates=${updatesFor(opts)}`, {
     method: 'DELETE',
     headers: { authorization: `Bearer ${accessToken}` }
   });

@@ -128,6 +128,25 @@ begin
   perform test.check(private.mtg_organiser(m) = test.id('dmo_ba1'), 'the same meeting as a demo is organised by its host');
 end $$;
 
+\echo '   the client gets the CRM''s own e-mail (no Google invitation), only with an e-mail address'
+create or replace function test.dmo_mails(p_demo uuid, p_kind text) returns bigint language sql stable as $$
+  select count(*) from public.meeting_mail_outbox o where o.meeting_id = (test.dmo_meeting(p_demo)).id and o.kind = p_kind $$;
+select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'CONFIRMED') = 1
+                  and (select to_email from meeting_mail_outbox where meeting_id = (test.dmo_meeting((select id from dmo where k = 'demo'))).id and kind = 'CONFIRMED') = 'patil.traders@example.com',
+  'the booked demo queues one confirmation e-mail, to the client');
+select test.check((select count(*) = 0 from meeting_mail_outbox where meeting_id = (test.dmo_meeting((select id from dmo where k = 'demo'))).id and to_profile_id is not null),
+  'no meeting e-mail to the Telecaller or the BA (they have their notifications)');
+select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'HOST_CHANGED') = 1, 'the change of Business Associate queues one e-mail to the client');
+select test.check((select count(*) = 0 from meeting_mail_outbox where meeting_id = (test.dmo_meeting((select id from dmo where k = 'typed'))).id),
+  'a client without an e-mail address gets none, and the demo is saved');
+update ba_demos set starts_at = starts_at + interval '1 day', ends_at = ends_at + interval '1 day' where id = (select id from dmo where k = 'demo');
+select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'RESCHEDULED') = 1, 'a new time queues one e-mail with the new time');
+update ba_demos set title = 'Demo' where id = (select id from dmo where k = 'demo');
+select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'RESCHEDULED') = 1 and test.dmo_mails((select id from dmo where k = 'demo'), 'CONFIRMED') = 1,
+  'saving the demo again sends nothing more');
+update ba_demos set status = 'CANCELLED' where id = (select id from dmo where k = 'demo');
+select test.check(test.dmo_mails((select id from dmo where k = 'demo'), 'CANCELLED') = 1, 'a cancelled demo queues one cancellation e-mail');
+
 \echo '   the migration again changes nothing'
 select count(*) as dmo_stale from meeting_stale_events \gset
 \i supabase/migrations/20270429000100_demo_meet_on_ba_calendar.sql
