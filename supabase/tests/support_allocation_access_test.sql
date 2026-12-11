@@ -46,7 +46,7 @@ begin
   insert into public.customers (owner_id, acquired_by, name, company, phone, lifecycle_stage, department_id, team_id, deal_amount, amount_received)
   values (test.id(p_seller), test.id(p_seller), 'Client ' || p_company, 'SASA ' || p_company, '98197' || lpad((random() * 99999)::int::text, 5, '0'), 'ONBOARDING',
           test.dept(p_dept), test.team(p_dept, 'Sales'), 1000, 0) returning id into v_id;
-  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at, review_state) values (v_id, 'COLLECT_REQUIREMENTS', test.id(p_seller), now(), 'VERIFIED');
+  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at) values (v_id, 'COLLECT_REQUIREMENTS', test.id(p_seller), now());
   perform set_config('session_replication_role', 'origin', true);
   return v_id;
 end $$;
@@ -80,6 +80,8 @@ select public.confirm_accounts_payment(test.sasa('c4'), null);
 select public.confirm_accounts_payment(test.sasa('c2'), null);
 select public.confirm_accounts_payment(test.sasa('c3'), null);
 reset role;
+-- every document is authorized (review_state is derived from these counters) and the Meta step, where the journey asks for it, is done
+update public.customer_onboarding set items_total = 1, items_saved = 1, items_verified = 1, meta_status = 'COMPLETED', meta_completed_at = now() where customer_id in (select id from sasa_c);
 select test.check((select count(*) = 4 and bool_and(support_department_id <> sales_department_id) from public.customer_support_assignments where customer_id in (select id from sasa_c)),
                   'all four customers are routed to another Support department');
 
@@ -167,8 +169,8 @@ begin
   insert into public.customers (owner_id, acquired_by, name, company, phone, lifecycle_stage, department_id, team_id, deal_amount, amount_received)
   values (test.id('sas_sm_a'), test.id('sas_sm_a'), 'Client ' || p_company, 'SASA ' || p_company, '98197' || lpad((random() * 99999)::int::text, 5, '0'), 'ONBOARDING',
           test.dept('sas-a'), test.team('sas-a', 'Sales'), 1000, 0) returning id into v_id;
-  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at, accounts_confirmed_at, forwarded_to_support_at, review_state)
-  values (v_id, 'SETUP', test.id('sas_sm_a'), now(), now(), now(), 'VERIFIED');
+  insert into public.customer_onboarding (customer_id, stage, started_by, sent_to_accounts_at, accounts_confirmed_at, forwarded_to_support_at, items_total, items_saved, items_verified, meta_status, meta_completed_at)
+  values (v_id, 'SETUP', test.id('sas_sm_a'), now(), now(), now(), 1, 1, 1, 'COMPLETED', now());
   perform set_config('session_replication_role', 'origin', true);
   return v_id;
 end $$;

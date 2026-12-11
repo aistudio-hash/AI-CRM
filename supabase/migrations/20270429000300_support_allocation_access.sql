@@ -356,7 +356,8 @@ begin
   end if;
   select * into v from public.customers where id = p_customer for update;
   v_support := coalesce((select a.support_department_id from public.customer_support_assignments a where a.customer_id = p_customer), v.department_id);
-  if not (private.is_super_admin() or o.team_lead_id = (select private.my_id())) then
+  -- (null-safe: with no Team Lead chosen yet, "team_lead_id = me" is null, and "not (false or null)" would skip this whole check)
+  if not (private.is_super_admin() or coalesce(o.team_lead_id = (select private.my_id()), false)) then
     -- NEW: the Department Head of the Support department, only while that department has no Support Team Lead and none was chosen for this customer
     if private.my_role() = 'DEPARTMENT_HEAD' and v_support = private.my_department_id() and o.team_lead_id is null
        and not private.support_department_has_lead(v_support) then
