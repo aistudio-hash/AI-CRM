@@ -47,3 +47,14 @@ proposal became). One `PENDING` row per application (a unique index).
 ## Not in this change
 The screens: the candidate's "Propose a time" page (careers website, branch `test`) and the Interview requests list in Interview Management.
 Holidays are not checked (only Sundays and the hours).
+
+## The CRM screen (Recruiter portal)
+
+* **Interview Management → "Interview requests"** (top of the page) lists every proposal still waiting for the people this user may work on, from
+  `GET /recruiter/interview-requests`. A proposal made by the candidate shows **Accept** (asks for round, mode and place or link), **Suggest another time**
+  and **Decline** (a reason of at least 3 characters). A proposal HR made shows **Withdraw**. One time is on the table at once; answering clears it.
+* **Candidate profile → "Propose a time"** (interview stage) sends HR's own proposal (`POST /recruiter/applications/:id/interview-proposals`).
+* Times are typed in the person's own clock and sent as an exact instant; the database applies the Monday to Saturday, 10:00 to 18:00 India time rule and the
+  14-day window, and the screen shows its message when a time is refused.
+* No migration: it uses the functions of `20270501000300_career_interview_proposals.sql`. Before that migration is run the list shows the server's error with a Retry.
+* Tests: `supabase/tests/ui_interview_requests.test.mjs` (21 checks, in `run-unit.sh`).
