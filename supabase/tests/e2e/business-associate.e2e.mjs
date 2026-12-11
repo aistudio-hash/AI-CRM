@@ -339,7 +339,7 @@ await b1.screenshot({ path: `${OUT}/ba-6-quotation-revision.png`, fullPage: true
 // ------------------------------------------------------------------ 5. Demo Schedule
 await menu(b1, 'Demo Schedule');
 await b1.getByRole('heading', { name: 'Demo Schedule' }).waitFor({ timeout: 15000 });
-await expect(/does not send invitations/.test(await text(b1)), 'Demo Schedule: says plainly that no invitations or reminders are sent');
+await expect(/Google Meet link on the presenting Business Associate's Google Calendar/.test(await text(b1)), 'Demo Schedule: says where the Meet link comes from');
 await b1.getByRole('button', { name: 'Schedule demo' }).first().click();
 const dm = b1.getByRole('dialog');
 await dm.locator('#dm-contact').waitFor({ timeout: 10000 });
