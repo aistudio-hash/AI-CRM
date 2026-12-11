@@ -3793,6 +3793,10 @@ export interface TelecallerLead {
   email: string | null;
   address: string | null;
   leadSource: string | null;
+  /** Absent until 20270425000100 runs. */
+  city?: string | null;
+  /** One of AI_WEBSITE_BUSINESS_TYPES, or older free text. Absent until 20270425000100 runs. */
+  businessCategory?: string | null;
   leadTemperature: LeadTemperature | null;
   callStatus: CallStatus | null;
   followUpDate: string | null;
@@ -3804,6 +3808,9 @@ export interface TelecallerLead {
   /** Set once a Telecaller has converted the lead into a contact for a Business Associate. */
   converted?: { contactId: string; convertedAt: string; businessAssociate: string | null } | null;
 }
+/** What `telecaller_lead_handover_details` (20270425000100) saved for the Business Associate, and what it kept because the BA already had their own. */
+export type TelecallerHandoverDetail = 'website' | 'instagram' | 'requirements';
+export interface TelecallerHandoverDetailsResult { contactId: string; saved: TelecallerHandoverDetail[]; kept: TelecallerHandoverDetail[] }
 // ---------------------------------------------------------------------------
 // Field Visit (Sales: Telecaller, Business Associate, Sales Team Member)
 // ---------------------------------------------------------------------------
@@ -10496,6 +10503,38 @@ export interface RecruiterInterviewProposals { applicationId: string; stage: str
 /** GET /recruiter/interview-requests: every proposal still waiting, for the applications this person may work on */
 export interface InterviewRequest extends InterviewProposal { candidate: string; vacancy: string }
 export interface RecruiterInterviewRequests { items: InterviewRequest[] }
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
+// ---------------------------------------------------------------------------
+export interface EmployeeDailyReport {
+  id: string;
+  /** The day the report is for (YYYY-MM-DD) */
+  reportDate: string;
+  title: string;
+  status: string;
+  revision: number;
+  /** The three written fields; null when the employee left one empty */
+  workCompleted: string | null;
+  workPending: string | null;
+  additionalNote: string | null;
+  /** When the report was first submitted (an edit and resubmission keeps it) */
+  submittedAt: string | null;
+  lastEditedAt: string | null;
+  editCount: number;
+  /** How many assigned tasks the report links (0: written without an assigned task) */
+  assignedTaskCount: number;
+}
+export interface EmployeeDailyReports {
+  employee: { id: string; name: string; designation: string | null; department: string | null; team: string | null; level: 'DEPARTMENT_HEAD' | 'TEAM_LEAD' | 'MEMBER' };
+  from: string | null;
+  to: string | null;
+  offset: number;
+  limit: number;
+  /** A next page exists */
+  hasMore: boolean;
+  reports: EmployeeDailyReport[];
+}
 
 // ---------------------------------------------------------------------------
 // Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md): the client gets the demo's date, time, Business Associate and Meet link
