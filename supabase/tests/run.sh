@@ -158,6 +158,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/employee_offboarding_test.sql 2>&1
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/department_function_scopes_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/chat_company_readable_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/task_delegation_detail_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/support_allocation_schema_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/team_lead_direct_scope_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/team_lead_strict_isolation_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
@@ -336,6 +337,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/croc_scheduled_pending_handover_te
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/appointo_telecaller_workspace_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/croc_lead_demo_required_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_lead_events_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/crocodial_connection_remove_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_dev_audit_fixes_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_home_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/ai_studio_task_fields_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

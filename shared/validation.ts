@@ -5934,3 +5934,9 @@ export const employeeDailyReportsQuerySchema = z
   .strict()
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
+
+// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
+export const crocodialConnectionRemoveSchema = z
+  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
+  .strict();

@@ -203,6 +203,7 @@ export const crocodialController = {
   rolloutSet: (async ctx => ok(await svc(ctx).crocodial.rolloutSet(ctx.req.body))) as Handler,
   account: (async ctx => ok(await svc(ctx).crocodial.account(ctx.params.id))) as Handler,
   connectionSave: (async ctx => ok(await svc(ctx).crocodial.connectionSave(ctx.req.body))) as Handler,
+  connectionRemove: (async ctx => ok(await svc(ctx).crocodial.connectionRemove(ctx.params.id, ctx.req.body))) as Handler,
   testConnection: (async ctx => ok(await svc(ctx).crocodial.testConnection(ctx.params.id, ctx.req.headers.host))) as Handler,
   // a Crocodial key: checked, tested and encrypted by the server; the answer carries only its last 4 characters
   saveKey: (async ctx => ok(await svc(ctx).crocodial.saveKeyFromBody(ctx.params.id, ctx.req.body, ctx.actor.id))) as Handler,
