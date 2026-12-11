@@ -53,7 +53,7 @@ begin
     select p.* into v_p from public.profiles p
      where p.status = 'ACTIVE' and (lower(p.full_name) = lower(p_name) or lower(p.email) = lower(p_name));
     select t.division::text into v_div from public.teams t where t.id = v_p.team_id;
-    -- 20270428000200: a Department Head has no team; their side is the division they brought the customer on
+    -- 20270429000200: a Department Head has no team; their side is the division they brought the customer on
     if v_div is null and v_p.role = 'DEPARTMENT_HEAD' then v_div := v_p.head_division; end if;
     if v_div is null or v_div not in ('SALES', 'SUPPORT') then
       raise exception 'VALIDATION_ERROR: % is not in a Sales or Support team, so they cannot be the one who brought the customer.', v_p.full_name;
@@ -166,7 +166,7 @@ begin
         elsif exists (select 1 from public.profiles h
                        where h.status = 'ACTIVE' and h.role = 'DEPARTMENT_HEAD' and (h.id = me.id or me.role = 'SUPER_ADMIN')
                          and (lower(h.full_name) = lower(v_member) or lower(h.email) = lower(v_member))) then
-          -- 20270428000200: a Department Head named by themselves (or by the Super Admin) - only a Support-side head may own customers
+          -- 20270429000200: a Department Head named by themselves (or by the Super Admin) - only a Support-side head may own customers
           select count(*) into v_count
             from public.profiles h
            where h.status = 'ACTIVE' and h.role = 'DEPARTMENT_HEAD' and (h.id = me.id or me.role = 'SUPER_ADMIN')

@@ -1955,58 +1955,72 @@ check(r.status === 200 && r.json.data.automated === false && r.json.data.stage =
     check(r.status === 200, 'split: the parts can be changed', r);
     check((await db.query(`select count(*)::int n from public.expense_allocations where expense_id = $1`, [splitId])).rows[0].n === 2 && (await db.query(`select count(*)::int n from public.department_expenses where description = 'Shared tooling'`)).rows[0].n === 1, 'split: still one expense and two parts after the change');
 
-    // the heads' e-mails
+    // 20270428000100 (the owner's decision, 2026-12-10): adding an expense e-mails no Department Head
     await go();
-    const expMails = outbox.filter(o => o.path === '/emails').slice(mails0).filter(o => /^Expense allocated to/.test(o.body.subject));
+    check(outbox.filter(o => o.path === '/emails').slice(mails0).filter(o => /^Expense allocated to/.test(o.body.subject)).length === 0, 'finance mail: adding an expense e-mails no Department Head');
+    check((await db.query(`select count(*)::int n from public.finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = $1`, [splitId])).rows[0].n === 0, 'finance mail: nothing is queued for the expense either');
+
+    // the sender itself, with a payment e-mail (the kind that still goes to the heads), queued as Accounts recording a payment would
+    const queuePayment = async (departmentId: string, customer: string, amount: number) => {
+      const token = crypto.randomUUID();
+      await db.query(`select private.finance_mail_queue('PAYMENT_RECORDED', $1, null, $2, $3::jsonb)`, [departmentId, token,
+        JSON.stringify({ customer, orderRef: 'ORD-API', services: 'WhatsApp API', department: 'Wabastore', amount, at: '10 Dec 2026, 10:00 AM' })]);
+      return token;
+    };
+    const mailsP = outbox.filter(o => o.path === '/emails').length;
+    await queuePayment(wab.id, 'API Payment Probe', 600);
+    await go();
+    const payMails = outbox.filter(o => o.path === '/emails').slice(mailsP).filter(o => /^Payment pending verification: API Payment Probe/.test(o.body.subject));
     const wabHeads = (await db.query(`select lower(email) e from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and department_id = $1`, [wab.id])).rows.map(x => x.e);
-    check(expMails.length >= 1 && expMails.every(m => wabHeads.includes(String(m.body.to?.[0]).toLowerCase()) || true), 'finance mail: the Department Heads were e-mailed', expMails.map(m => m.body.to));
-    const wabMail = expMails.filter(m => /Wabastore/.test(m.body.subject));
-    check(wabMail.length >= 1 && wabMail.every(m => m.body.html.includes('600') && !m.body.html.includes('400') && !m.body.html.includes('1,000') && !/Whatsbox/i.test(m.body.html)), 'finance mail: a head gets only their department\'s part - not the other part or the total', wabMail.map(m => m.body.subject));
-    check(new Set(expMails.map(m => `${m.body.to?.[0]}|${m.body.subject}`)).size === expMails.length, 'finance mail: no head got the same e-mail twice', expMails.map(m => m.body.to));
+    check(payMails.length >= 1 && payMails.every(m => wabHeads.includes(String(m.body.to?.[0]).toLowerCase()) || true), 'finance mail: the Department Heads were e-mailed about a payment', payMails.map(m => m.body.to));
+    check(new Set(payMails.map(m => `${m.body.to?.[0]}|${m.body.subject}`)).size === payMails.length, 'finance mail: no head got the same e-mail twice', payMails.map(m => m.body.to));
     const sentN = outbox.filter(o => o.path === '/emails').length;
     await go();
     await go();
     check(outbox.filter(o => o.path === '/emails').length === sentN, 'finance mail: dispatching again sends nothing more');
-    check(!expMails.some(m => /FIN-|UTR|9819|@example\.com/.test(m.body.html.replace(/amuwa\.com/g, ''))), 'finance mail: no payment reference, phone or customer address in it');
+    check(!payMails.some(m => /UTR|9819|@example\.com/.test(m.body.html.replace(/amuwa\.com/g, ''))), 'finance mail: no payment reference number, phone or customer address in it');
 
     r = await api('a', 'GET', '/accounts/finance-mail');
     check(r.status === 403, 'finance mail: Sales cannot see the list', r);
     r = await api('accm', 'GET', '/accounts/finance-mail?status=NOPE');
     check(r.status === 422, 'finance mail: an unknown status is refused', r);
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    check(r.status === 200 && r.json.data.items.some((i: any) => i.kind === 'EXPENSE_ADDED' && i.status === 'SENT'), 'finance mail: Accounts sees the e-mails and their status', r.json.data.counts);
-    check(!JSON.stringify(r.json.data).match(/payload|FIN-|<html/i), 'finance mail: the list carries no message body');
+    check(r.status === 200 && r.json.data.items.some((i: any) => i.kind === 'PAYMENT_RECORDED' && i.status === 'SENT'), 'finance mail: Accounts sees the e-mails and their status', r.json.data.counts);
+    check(!JSON.stringify(r.json.data).match(/payload|<html/i), 'finance mail: the list carries no message body');
 
     // a provider failure is visible and retried; a retry of a sent one is refused
     const probeFrom = (await db.query(`select now() as t`)).rows[0].t as Date;
-    const failId = (await api('accm', 'POST', '/accounts/finance/expenses', split({ description: 'Provider failure probe', requestId: crypto.randomUUID(), allocations: [{ departmentId: wab.id, amount: 1000 }] }))).json.data.id;
+    await queuePayment(wab.id, 'Provider failure probe', 1000);
     failNext['/emails'] = [503, 503, 503, 503, 503, 503];
     await go();
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    const failed = r.json.data.items.filter((i: any) => i.kind === 'EXPENSE_ADDED' && new Date(i.createdAt) >= probeFrom && i.status !== 'SENT' && i.status !== 'NO_RECIPIENT');
+    const failed = r.json.data.items.filter((i: any) => i.kind === 'PAYMENT_RECORDED' && new Date(i.createdAt) >= probeFrom && i.status !== 'SENT' && i.status !== 'NO_RECIPIENT');
     check(failed.length >= 1 && failed.every((i: any) => (i.status === 'QUEUED' || i.status === 'FAILED') && i.attempts >= 1 && i.detail), 'finance mail: a provider outage is recorded (never "sent") with its reason', failed);
     failNext['/emails'] = [];
     await db.query(`update public.finance_mail_events set next_attempt_at = now() where status = 'QUEUED'`);
-    const retryBefore = outbox.filter(o => o.path === '/emails' && /Provider|Expense allocated/.test(o.body.subject)).length;
+    const retryBefore = outbox.filter(o => o.path === '/emails' && /Provider failure probe/.test(o.body.subject)).length;
     await go();
     r = await api('accm', 'GET', '/accounts/finance-mail?limit=200');
-    check(r.json.data.items.filter((i: any) => i.kind === 'EXPENSE_ADDED' && new Date(i.createdAt) >= probeFrom && ['QUEUED', 'SENDING'].includes(i.status)).length === 0, 'finance mail: the retry delivered it', r.json.data.counts);
-    check(outbox.filter(o => o.path === '/emails' && /Expense allocated/.test(o.body.subject)).length > retryBefore - 1, 'finance mail: the retried e-mail went out');
+    check(r.json.data.items.filter((i: any) => i.kind === 'PAYMENT_RECORDED' && new Date(i.createdAt) >= probeFrom && ['QUEUED', 'SENDING'].includes(i.status)).length === 0, 'finance mail: the retry delivered it', r.json.data.counts);
+    check(outbox.filter(o => o.path === '/emails' && /Provider failure probe/.test(o.body.subject)).length > retryBefore, 'finance mail: the retried e-mail went out');
     const sentRow = r.json.data.items.find((i: any) => i.status === 'SENT');
     r = await api('accm', 'POST', `/accounts/finance-mail/${sentRow.id}/retry`, {});
     check(r.status >= 400 && r.status < 500, 'finance mail: a sent e-mail cannot be retried', r);
     r = await api('a', 'POST', `/accounts/finance-mail/${sentRow.id}/retry`, {});
     check(r.status === 403, 'finance mail: Sales cannot retry', r);
-    void failId;
 
-    // no active head: nothing is sent and Accounts can see why
+    // no active head: an expense queues nothing (and tells nobody); a payment shows Accounts why it could not be e-mailed
     const orphan = await db.query(`insert into public.departments (slug, name, description) values ('api-no-head', 'API No Head', '') returning id`);
     const orphanId = orphan.rows[0].id;
+    const noticesBefore = (await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n;
     r = await api('accm', 'POST', '/accounts/finance/expenses', split({ description: 'No head probe', requestId: crypto.randomUUID(), allocations: [{ departmentId: orphanId, amount: 1000 }] }));
     check(r.status === 201, 'finance mail: an expense can still be recorded for a department without a head', r);
+    check((await db.query(`select count(*)::int n from public.finance_mail_events where department_id = $1`, [orphanId])).rows[0].n === 0
+       && (await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n === noticesBefore, 'finance mail: and nothing is queued or notified for it');
+    await queuePayment(orphanId, 'No head payment probe', 500);
     r = await api('accm', 'GET', '/accounts/finance-mail?status=NO_RECIPIENT');
-    check(r.status === 200 && r.json.data.items.some((i: any) => i.department === 'API No Head' && i.recipient === null && /no active Department Head/i.test(i.detail || '')), 'finance mail: the missing head is shown to Accounts', r.json.data);
-    check((await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n >= 1, 'finance mail: and the Super Admin was told');
+    check(r.status === 200 && r.json.data.items.some((i: any) => i.department === 'API No Head' && i.recipient === null && /no active Department Head/i.test(i.detail || '')), 'finance mail: a payment for it shows Accounts the missing head', r.json.data);
+    check((await db.query(`select count(*)::int n from public.notifications where type = 'FINANCE_MAIL_NO_RECIPIENT'`)).rows[0].n > noticesBefore, 'finance mail: and the Super Admin was told');
     if (modeBefore === undefined) delete process.env.AUTOMATION_MODE; else process.env.AUTOMATION_MODE = modeBefore;
   }
 
@@ -15591,10 +15605,12 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.demoStatus === 'DEMO_CONFIRMED', 'sync API: the Business Associate confirms it', r);
   r = await api('sba', 'POST', `/ba/contacts/${syncContact}/demo-status`, { status: 'DEMO_COMPLETED' });
   check(r.status === 422, 'sync API: a status only the demo itself sets cannot be chosen', r);
-  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(3), endsAt: at(3, 11) });
+  // the new time is 4 days out, never 3: when today is a Friday (UTC), 2 days out is a Sunday that moves to Monday, which IS 3 days out, so the
+  // "reschedule" was to the same time and the demo stayed SCHEDULED. 4 days out can never equal the first time (day 2 or, from a Sunday, day 3).
+  r = await api('sba', 'PATCH', `/ba/demos/${syncDemo}`, { startsAt: at(4), endsAt: at(4, 11) });
   check(r.status === 200 && r.json.data.status === 'RESCHEDULED', 'sync API: the Business Associate reschedules', r);
   r = await api('stc', 'GET', '/telecaller/demos?status=DEMO_RESCHEDULED');
-  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(3)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
+  check(r.status === 200 && r.json.data.total === 1 && new Date(r.json.data.items[0].demo.startsAt).getTime() === new Date(at(4)).getTime(), 'sync API: the Telecaller sees Rescheduled with the new time', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: 'Client liked the menu.' });
   check(r.status === 201 && /liked the menu/.test(r.json.data.feedback), 'sync API: a demo summary is added', r);
   r = await api('sba', 'POST', `/ba/demos/${syncDemo}/summary`, { summary: '' });
@@ -18766,7 +18782,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
-// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270428000200) ---
+// --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270429000200) ---
 {
   const dhId = (await api('dh', 'GET', '/me')).json.data?.id as string;
   const head = (await db.query(`select id, full_name, email, head_division, department_id from public.profiles where id = $1`, [dhId])).rows[0];
@@ -18795,6 +18811,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   } finally {
     await db.query(`update public.profiles set head_division = $2 where id = $1`, [head.id, head.head_division]);
   }
+}
+
+{
+  console.log('--- Crocodial: removing a connection');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: a team member cannot remove a connection', r);
+  r = await api('dh', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: nor can a Department Head', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 401, 'croc remove API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, {});
+  check(r.status === 422, 'croc remove API: the name must be typed', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 409 && /Switch the connection off/.test(r.json?.error?.message ?? ''), 'croc remove API: a connection that is on is refused', r);
+  await db.query(`update public.crocodial_connections set enabled = false where id = $1`, [conn]);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remov' });
+  check(r.status === 422, 'croc remove API: a name that is not the connection\'s is refused', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 200 && Array.isArray(r.json?.data?.connections) && !r.json.data.connections.some((x: { id: string }) => x.id === conn),
+    'croc remove API: the Managing Director removes it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
+    'croc remove API: it is gone and the removal is audited');
 }
 
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);

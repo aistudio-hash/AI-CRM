@@ -124,7 +124,7 @@ select p.full_name as "Support Team Member", case p.role when 'TEAM_HEAD' then '
 Only active Support Team Members and Team Leads can look after customers; the Department Head uploads the file and
 names them. The upload rules above are unchanged.
 
-## One customer sheet, and a Support-side head as Relationship Manager (migration `20270428000200_head_owned_customers.sql`)
+## One customer sheet, and a Support-side head as Relationship Manager (migration `20270429000200_head_owned_customers.sql`)
 
 Design: `docs/superpowers/specs/2026-12-10-customer-sheet-head-owners-cover-credit-design.md` (5.2, 5.3, decisions of 2026-12-11).
 

@@ -24,7 +24,7 @@ const id = '00000000-0000-4000-8000-000000000042';
 
 // ---- the words
 check(c.DEMO_WORKFLOW_STATUSES.length === 10 && c.DEMO_WORKFLOW_STATUSES.every(s => typeof c.DEMO_WORKFLOW_LABEL[s] === 'string' && c.DEMO_WORKFLOW_LABEL[s].length > 3), 'every one of the ten demo statuses has a label');
-check(['Demo Required', 'Demo Pending', 'Demo Proposed', 'Demo Scheduled', 'Demo Confirmed', 'Demo Rescheduled', 'Demo Completed', 'Demo Cancelled', 'Client No-show', 'Follow-up Required']
+check(['Demo Required', 'Demo Pending', 'Demo Proposed', 'Demo Scheduled', 'Demo Confirmed', 'Demo Rescheduled', 'Demo Done', 'Demo Cancelled', 'Client No-show', 'Follow-up Required']
   .every(l => Object.values(c.DEMO_WORKFLOW_LABEL).includes(l)), 'the labels are the ten of the request');
 check(c.QUALIFICATION_LABEL.HOT === 'Hot' && c.QUALIFICATION_LABEL.WARM === 'Mediocre' && c.QUALIFICATION_LABEL.COLD === 'Cold', 'the stored Warm is shown as Mediocre');
 check(c.BA_SETTABLE_DEMO_STATUSES.every(s => (c.DEMO_WORKFLOW_STATUSES as readonly string[]).includes(s)) && !(c.BA_SETTABLE_DEMO_STATUSES as readonly string[]).includes('DEMO_COMPLETED')
