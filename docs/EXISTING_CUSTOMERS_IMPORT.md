@@ -123,3 +123,22 @@ select p.full_name as "Support Team Member", case p.role when 'TEAM_HEAD' then '
 
 Only active Support Team Members and Team Leads can look after customers; the Department Head uploads the file and
 names them. The upload rules above are unchanged.
+
+## One customer sheet, and a Support-side head as Relationship Manager (migration `20270428000200_head_owned_customers.sql`)
+
+Design: `docs/superpowers/specs/2026-12-10-customer-sheet-head-owners-cover-credit-design.md` (5.2, 5.3, decisions of 2026-12-11).
+
+- **One sheet everywhere.** Import Customers now offers only the Add Customer template (`public/templates/Customer_Upload_Template.xlsx`, one row
+  per customer). The one-sheet file (`Existing_Customers_One_Sheet.xlsx`) and the multi-tab file are still **read** when uploaded, with the notice
+  "This is the old customer sheet. It was read, but next time use the one-row-per-customer sheet (Download template).", but are no longer offered.
+  Usage data (WhatsApp account, campaigns, AI calls, RCS and voice, monthly deliverables) is entered on the customer's page.
+- **A Support-side Department Head can be the Relationship Manager** (`private.head_owns_customers`: an active head whose side is Support, in a
+  department with a Support team; a CEO with that side included).
+  - Only the head themselves (their name or CRM e-mail) or the Super Admin may name the head. A Team Lead, a Team Member or another head may not.
+  - A head whose side is Sales or not set gets: "Your side isn't set to Support. Ask the Managing Director to set it, or name a Support team member."
+  - A name the head shares with one of their Support team members asks for the CRM e-mail.
+  - The customer is placed in the department's Support team (the existing rule for a head's own records, `private.lead_team_of`), so the Support
+    desk, Team Lead lists, tickets and recharges find it; recharges credit the head as Relationship Manager.
+  - "Brought by" may name the head too (their side is the division).
+  - A head whose side later changes keeps their customers; new rows naming them are refused with the message above.
+- Tests: `supabase/tests/head_owned_customers_test.sql`, the "head sheet sync" block of `api_integration.test.ts`, `ui_customer_sheet.test.mjs`.

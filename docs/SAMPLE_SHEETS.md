@@ -65,3 +65,9 @@ had none, and the Team Lead had only partial sections; they now follow the patte
 
 Tests: `supabase/tests/sales_head_nav.test.ts` (the sections, no entry lost or doubled against the old menu, the Operations Head differences,
 Crocodial, and that every entry is a page that exists).
+
+## One customer sheet (2026-12-11)
+
+"Import existing customers" now offers `Customer_Upload_Template.xlsx`, the same sheet as "Upload customers". `Existing_Customers_One_Sheet.xlsx` and
+the tab-per-kind template stay in `public/templates/` (old links keep working) and are still read when uploaded, with a notice, but no screen offers
+them any more. See `docs/EXISTING_CUSTOMERS_IMPORT.md`.

@@ -39,3 +39,10 @@ customers connects the sheet once and clicks **CRM Sync > Sync now** inside it. 
 
 `supabase/tests/customer_sheet_sync_test.sql` (database), the "Google Sheet sync" block in `supabase/tests/api_integration.test.ts` (HTTP), and
 `supabase/tests/customer_sheet_sync.test.ts` (unit: the parser round trip, the key checks and the Apps Script run against a simulated sheet).
+
+## The Add Customer sheet, and heads (2026-12-11)
+
+- Keep the shared Google Sheet in the **Add Customer sheet** (one row per customer). The sync script reads it already (a tab named "Import", else
+  any tab with its headings, such as "Customers"): **no new script is needed**; it has not changed since 2026-11-26.
+- A sheet connected by a Support-side Department Head may name the head as Relationship Manager (migration `20270428000200`, see
+  `docs/EXISTING_CUSTOMERS_IMPORT.md`). Rows naming a head of another department are refused with the row's reason in "CRM Status".
