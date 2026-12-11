@@ -267,6 +267,28 @@ try {
     check(await page.getByTestId('croc-sync').getByText(/18387 calls/).isVisible(), `${label}: what was stored is shown`);
     check(await page.getByTestId('croc-unmatched').getByText(/5714 calls/).first().isVisible() && await page.getByText(/id 340, not in the account’s user list/).isVisible(),
       `${label}: calls of an unmapped Crocodial user are shown as not attributed, never counted`);
+    // (fix) a link left WITHOUT a branch (its branch step was refused half-way) is still offered: as a move of that one link to this branch,
+    // never hidden and never a second link; and a branch that already serves a department in a division says so instead of failing half-way
+    const WB = 'dddddddd-0000-4000-8000-00000000000b';
+    state.o.rollout.push({ departmentId: WB, departmentName: 'Whatsbox', departmentSlug: 'whatsbox', division: 'SUPPORT', allowed: true, note: null, updatedAt: now });
+    state.o.departmentLinks.push({ id: 'llllllll-0000-4000-8000-000000000002', connectionId: state.o.connections[0].id, departmentId: WB, departmentName: 'Whatsbox',
+      division: 'SUPPORT', enabled: false, stage: 'PILOT', updatedAt: now, mdDisabledAt: null, branchExternalId: null });
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    const lf = page.getByTestId('croc-link-form');
+    await lf.getByLabel('Division').selectOption('SUPPORT');
+    const opt = lf.getByLabel('CRM department').locator('option', { hasText: 'Whatsbox (linked: not tied to a branch)' });
+    check(await opt.count() === 1, `${label}: a Support department linked without a branch is still listed, with where it is linked`);
+    await lf.getByLabel('CRM department').selectOption(WB);
+    const linkPosts = state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length;
+    await lf.getByRole('button', { name: 'Move to this branch' }).click();
+    await page.getByText(/Whatsbox Support now serves/).waitFor();
+    check(lastCall('PATCH', '/crocodial/department-links/llllllll-0000-4000-8000-000000000002/branch')?.body.branchExternalId === 121
+      && state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length === linkPosts,
+      `${label}: choosing it moves that link to the branch, without creating another link`);
+    await lf.getByLabel('Division').selectOption('SUPPORT');
+    check(await lf.getByTestId('croc-link-served').getByText(/already serves Whatsbox · Support/).isVisible() && await lf.getByLabel('CRM department').isDisabled()
+      && await lf.getByRole('button', { name: /Link \(stays off\)|Move to this branch/ }).isDisabled(),
+      `${label}: a branch that already serves a Support department says so and offers no second one`);
     check(errors.length === 0, `${label}: no script errors`, errors);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: nothing runs off the screen`);
     await ctx.close();
