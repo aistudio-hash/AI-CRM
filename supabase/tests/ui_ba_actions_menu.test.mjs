@@ -79,6 +79,8 @@ try {
   check('one menu opens', await page.getByRole('menu').count() === 1);
   check('the menu is not inside the table scroll box', await menu.evaluate(el => !el.closest('.overflow-x-auto')));
   for (const n of ITEMS) check(`the menu lists ${n}`, await menu.getByRole('menuitem', { name: n, exact: true }).count() === 1);
+  check('no status is set by hand any more (Demo Pending, Proposed, Confirmed, Follow-up Required)',
+    await menu.getByRole('menuitem', { name: /^Mark (Demo Pending|Demo Proposed|Demo Confirmed|Follow-up Required)$/ }).count() === 0);
   check('the whole menu is on screen and every item can be clicked', (await allClickable(page)) === 'ok');
   const b = await btn.boundingBox(), m = await menu.boundingBox();
   const roomBelow = 640 - (b.y + b.height);
@@ -97,6 +99,8 @@ try {
   await btn.click();
   await menu.getByRole('menuitem', { name: 'Schedule Follow-up' }).click();
   check('Schedule Follow-up opens its dialog and closes the menu', await page.getByRole('dialog').count() === 1 && await page.getByRole('menu').count() === 0);
+  const statuses = await page.locator('#al-demo option').allInnerTexts();
+  check('the demo status choices are exactly Demo Ready, Demo Scheduled and Demo Done', JSON.stringify(statuses.map(t => t.replace(/ \(\d+\)$/, ''))) === JSON.stringify(['All demo statuses', 'Demo Ready', 'Demo Scheduled', 'Demo Done']));
   await page.close();
 
   // ---- a phone: the card's button, and the menu stays on the screen
