@@ -445,6 +445,9 @@ try {
     const page = await open('mountMails', '[data-testid="finance-email-address"]');
     check((await page.textContent('[data-testid="finance-email-address"]')) === 'accounts@amuwa.com', 'the finance e-mail address is shown in the Finance e-mails section');
     check((await page.textContent('[data-testid="finance-email-card"]')).includes('billing@amuwa.com'), 'with the invoices sender when it differs');
+    // 20270428000100: expenses no longer e-mail the Department Head, so neither screen says they do
+    check(!/expense/i.test(await page.textContent('[data-testid="finance-email-card"]')) && !/expense is allocated/i.test(await page.textContent('body')),
+      'the Finance e-mails page and the address card mention payment e-mails only');
     await page.close();
     const plain = await open('mountMailsPlain', 'text=Finance e-mails');
     await plain.waitForTimeout(300);
