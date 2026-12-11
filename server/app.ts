@@ -3,7 +3,8 @@ import { CareerRepository } from './repositories/CareerRepository.js';
 import { candidateRoutes } from './candidateRoutes.js';
 import { finishGoogleConnect } from './meetings/connect.js';
 import { answerBookingProposal, bookingPage, bookSlot, cancelBooking, viewBooking } from './meetings/publicBooking.js';
-import { runMeetingsDispatch } from './meetings/worker.js';
+import { meetingsQuietly, runMeetingsDispatch } from './meetings/worker.js';
+import { changesDemos } from './meetings/demoKick.js';
 import { runMdSummaryMessages } from './meetings/mdSummaryMessages.js';
 import { createUserClient, getAnonClient } from './db/supabase.js';
 import { extractBearerToken } from './auth/authenticate.js';
@@ -798,6 +799,8 @@ function adapt(route: RouteDef) {
     const result = await route.handler({ req: request, params: c.req.param() as Record<string, string>, actor: c.get('actor')!, db: c.get('db')! });
     // a lead may have just got its first sales person: send its welcome WhatsApp now (the scheduled dispatch is the safety net)
     if (assignsLeads(request.method, request.path)) await afterResponse(c, leadWhatsAppQuietly());
+    // a demo may have just been booked, moved or given to another BA: sync its Google event (and Meet link) now
+    if (changesDemos(request.method, request.path)) await afterResponse(c, meetingsQuietly());
     if (result.after) await afterResponse(c, result.after());
     if (result.setCookie) c.header('Set-Cookie', result.setCookie);
     return c.json(ok(result.data), (result.status ?? 200) as 200);
