@@ -1,5 +1,5 @@
 -- =============================================================================
--- Task Reports > View Report (migration 20270428000200): public.employee_daily_reports(employee, from, to, limit, offset).
+-- Task Reports > View Report (migration 20270428000100): public.employee_daily_reports(employee, from, to, limit, offset).
 -- One employee's submitted daily reports with their written content, for the person who manages them, and for nobody else.
 -- Own synthetic departments and people (prefix edr). Each test person writes into their own corner; nothing else is touched.
 -- =============================================================================
@@ -9,8 +9,8 @@
 reset role;
 select set_config('request.jwt.claims', '', false);
 -- twice: the migration must be safe to run again (earlier suites may also have re-applied older copies of the functions it reads)
-\i supabase/migrations/20270428000200_employee_daily_reports_view.sql
-\i supabase/migrations/20270428000200_employee_daily_reports_view.sql
+\i supabase/migrations/20270428000100_employee_daily_reports_view.sql
+\i supabase/migrations/20270428000100_employee_daily_reports_view.sql
 
 delete from public.work_report_signals;
 delete from public.notifications where entity_type = 'work_report' and entity_id in (select id from public.work_reports where department_id in (select id from departments where slug like 'edr-%'));

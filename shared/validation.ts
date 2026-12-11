@@ -5910,7 +5910,7 @@ export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchem
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
 // ---------------------------------------------------------------------------
-// Task Reports > View Report (20270428000200): one employee's submitted daily reports, in full
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
 // ---------------------------------------------------------------------------
 /** The reports of one employee, newest first; from / to are office-time dates (both left out: all time). The database checks the caller's authority. */
 export const employeeDailyReportsQuerySchema = z

@@ -1287,7 +1287,7 @@ export const workReportsController = {
   // (20270401000100) the hierarchy view and one report in full
   hierarchy: (async ctx => ok(await svc(ctx).workReports.hierarchy(ctx.req.query))) as Handler,
   view: (async ctx => ok(await svc(ctx).workReports.view(ctx.params.id))) as Handler,
-  // (20270428000200) Task Reports > View Report
+  // (20270428000100) Task Reports > View Report
   employeeDailyReports: (async ctx => ok(await svc(ctx).workReports.employeeDailyReports(ctx.params.id, ctx.req.query))) as Handler,
   department: (async ctx => ok(await svc(ctx).workReports.department(ctx.req.query))) as Handler,
   submitPackage: (async ctx => ok(await svc(ctx).workReports.submitPackage(ctx.req.body))) as Handler,
