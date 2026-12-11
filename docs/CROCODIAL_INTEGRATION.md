@@ -1096,3 +1096,23 @@ Now (`src/components/crocodial/CrocodialBranchLinks.tsx`):
 
 Existing links are not changed by this. To repair one left without a branch: pick the branch it should serve, choose the division and the
 department, and press **Move to this branch**.
+
+## Removing a connection to set it up again (migration `20270428000300`)
+
+Super Admin > Crocodial Integration > a connection > **Remove connection**. The button works only while the connection is switched off;
+it opens a panel where the connection's name is typed, then **Remove permanently** calls `public.croc_connection_remove(id, name)`
+(`POST /crocodial/connections/:id/remove`, body `{ confirmName }`).
+
+The database refuses unless: the caller is the Super Admin; the connection is switched off; the typed name is its name (case and spaces
+ignored); **nobody was ever approved** on it (an approved mapping, even if revoked later, means its calls counted for someone); and **no
+Crocodial lead is linked to a CRM lead** through it. A connection that fails these is switched off instead, as before.
+
+What it deletes: the connection row and, through `on delete cascade`, everything stored under it (department links, branches, Crocodial
+users, pending or never-approved mapping requests, synced calls / leads / remarks / follow-ups, status mappings, sync state, Demo Ready
+settings, its "Lead edited" events link). What it never touches: CRM customers, employees, departments, the rollout, other connections.
+The removal is audited first (`CROCODIAL_CONNECTION_REMOVED`, with the name and the counts removed).
+
+Afterwards **Add connection** with the same name and the same server setting (for example `CROCODIAL_TOKEN_ASHWINI`) sets it up afresh:
+Test connection, link each department to its branch (it starts off), map and approve people, switch on.
+
+Before the migration is run, the button answers with an error from the server and nothing is removed.
