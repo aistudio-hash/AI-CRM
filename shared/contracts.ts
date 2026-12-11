@@ -10431,7 +10431,7 @@ export interface RecruiterAssessmentReview {
 }
 
 // ---------------------------------------------------------------------------
-// Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
+// Task Reports > View Report (20270428000200): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
 // ---------------------------------------------------------------------------
 export interface EmployeeDailyReport {
   id: string;

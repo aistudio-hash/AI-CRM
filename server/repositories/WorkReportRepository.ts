@@ -52,7 +52,7 @@ export class WorkReportRepository {
   }
   /** (20270401000100) One daily report in full, for its author and every higher authority of its hierarchy. */
   view(id: string) { return this.rpc<DailyReportView>('daily_report_view', { p_id: id }); }
-  /** (20270428000100) One employee's submitted daily reports with their written content; the database checks the caller's authority over the employee. */
+  /** (20270428000200) One employee's submitted daily reports with their written content; the database checks the caller's authority over the employee. */
   employeeDailyReports(employeeId: string, q: { from?: string; to?: string; limit: number; offset: number }) {
     return this.rpc<EmployeeDailyReports>('employee_daily_reports', { p_employee: employeeId, p_from: q.from ?? null, p_to: q.to ?? null, p_limit: q.limit, p_offset: q.offset });
   }

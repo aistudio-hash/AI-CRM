@@ -40,7 +40,7 @@ export class WorkReportService {
   // (20270401000100) daily reports visible through the whole hierarchy at once, no approval needed
   hierarchy(query: unknown): Promise<DailyReportHierarchy> { return this.repo.hierarchy(parse(dailyReportHierarchyQuerySchema, query ?? {})); }
   view(id: string): Promise<DailyReportView> { return this.repo.view(parse(uuidSchema, id)); }
-  // (20270428000100) Task Reports > View Report: one employee's daily reports in full (the database checks the caller's authority over the employee)
+  // (20270428000200) Task Reports > View Report: one employee's daily reports in full (the database checks the caller's authority over the employee)
   employeeDailyReports(id: string, query: unknown): Promise<EmployeeDailyReports> {
     return this.repo.employeeDailyReports(parse(uuidSchema, id), parse(employeeDailyReportsQuerySchema, query ?? {}));
   }

@@ -4862,6 +4862,9 @@ export const otherTransactionSchema = z
   })
   .strict();
 export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+// (20270428000200) The name shown on the Other card of Department Income (a display label only)
+export const otherLabelSchema = z.object({ label: trimmed(40).min(2, 'The name must be 2 to 40 characters.').refine(v => !/[<>]/.test(v), 'The name cannot contain < or >.') }).strict();
+export type OtherLabelInput = z.infer<typeof otherLabelSchema>;
 export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
 export const otherTransactionsQuerySchema = z
   .object({
@@ -5907,7 +5910,7 @@ export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchem
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
 // ---------------------------------------------------------------------------
-// Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
+// Task Reports > View Report (20270428000200): one employee's submitted daily reports, in full
 // ---------------------------------------------------------------------------
 /** The reports of one employee, newest first; from / to are office-time dates (both left out: all time). The database checks the caller's authority. */
 export const employeeDailyReportsQuerySchema = z

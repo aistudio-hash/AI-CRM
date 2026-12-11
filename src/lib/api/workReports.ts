@@ -37,7 +37,7 @@ export const workReportsApi = {
   hierarchy: (q: DailyReportHierarchyQuery) => api.get<DailyReportHierarchy>('/work-reports/hierarchy', { ...q }),
   /** (20270401000100) One daily report in full; reading it changes nothing. */
   view: (id: string) => api.get<DailyReportView>(`/work-reports/hierarchy/reports/${id}`),
-  /** (20270428000100) Task Reports > View Report: one employee's submitted daily reports with their written content, newest first (from / to left out: all time). */
+  /** (20270428000200) Task Reports > View Report: one employee's submitted daily reports with their written content, newest first (from / to left out: all time). */
   employeeDaily: (employeeId: string, q: { from?: string; to?: string; limit?: number; offset?: number } = {}) =>
     api.get<EmployeeDailyReports>(`/work-reports/employee/${employeeId}/daily-reports`, { ...q }),
   teamBox: (from: string, to: string) => api.get<TeamReportBox>('/work-reports/team-box', { from, to }),
