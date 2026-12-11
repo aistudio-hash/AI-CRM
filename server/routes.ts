@@ -650,6 +650,9 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/connections/:id/test', handler: crocodial.testConnection, options: S },
   { method: 'POST', path: '/crocodial/connections/:id/key', handler: crocodial.saveKey, options: S },
   { method: 'DELETE', path: '/crocodial/connections/:id/key', handler: crocodial.removeKey, options: S },
+  { method: 'GET', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsStatus },
+  { method: 'POST', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsCreate, options: S },
+  { method: 'DELETE', path: '/crocodial/connections/:id/lead-events', handler: crocodial.leadEventsClear, options: S },
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
   // (20270321000100) the Crocodial branch a department link serves
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },

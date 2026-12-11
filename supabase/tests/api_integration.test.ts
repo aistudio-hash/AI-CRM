@@ -18719,6 +18719,53 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 422 && Number((await db.query(`select count(*) from public.customers where name = 'API Croc Other'`)).rows[0].count) === 0, 'croc demo API: with lead import Off nothing is brought into the CRM', r);
 }
 
+{
+  console.log('--- Crocodial: Lead edited events link');
+  // switched off, so no event starts a read here (no Crocodial request from a test); the read itself is covered by the unit test
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API lead events', 'CROCODIAL_TOKEN_APILE', false, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 403, 'croc lead events API: a team member cannot create the link', r);
+  r = await api('dh', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 403, 'croc lead events API: nor can a Department Head who does not run it see it', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 401, 'croc lead events API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  const key = r.json?.data?.key as string;
+  check(r.status === 200 && /^[A-Za-z0-9_-]{43}$/.test(key) && r.json.data.path === '/integrations/crocodial/lead-events' && r.json.data.last4 === key.slice(-4) && r.json.data.active,
+    'croc lead events API: the Managing Director creates the link; the key is in this answer only', r);
+  const row = (await db.query(`select token_hash from public.crocodial_webhooks where connection_id = $1`, [conn])).rows[0];
+  check(row.token_hash === crypto.createHash('sha256').update(key).digest('hex'), 'croc lead events API: the database holds its SHA-256, not the key');
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active && !('key' in r.json.data) && r.json.data.receivedCount === 0, 'croc lead events API: the status never shows the key again', r);
+  // Crocodial's own sample event (Post Data -> Lead edited), with made-up values
+  const sample = { event: 'leads.update', event_name: 'Lead edited', sent_at: '2026-12-10T15:46:10+05:30', account_id: 1, user: { id: 1, name: 'x', mobile: '0' },
+    params: { id: 1201 }, request: { current_lead_status: 'Interested' }, response: { success: true, data: { id: 1201, current_lead_status: 'Interested' } } };
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${key}`, sample);
+  check(r.status === 200 && r.json.data.received === true, 'croc lead events API: Crocodial\'s POST is accepted without a sign-in', r);
+  r = await api(null, 'GET', `/integrations/crocodial/lead-events?key=${key}&event=leads.update&params%5Bid%5D=1202`);
+  check(r.status === 200, 'croc lead events API: so is the GET form', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample, undefined, { authorization: `Bearer ${key}` });
+  check(r.status === 200, 'croc lead events API: and the key as Authorization: Bearer', r);
+  r = await api('sa', 'GET', `/crocodial/connections/${conn}/lead-events`);
+  check(r.json.data.receivedCount === 3 && r.json.data.lastEvent === 'leads.update' && r.json.data.syncable === false, 'croc lead events API: every event is recorded', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_ext_leads where connection_id = $1`, [conn])).rows[0].count) === 0,
+    'croc lead events API: the event\'s content is never stored as lead data');
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${'x'.repeat(43)}`, sample);
+  check(r.status === 404, 'croc lead events API: an unknown key gets 404', r);
+  r = await api(null, 'POST', '/integrations/crocodial/lead-events', sample);
+  check(r.status === 404, 'croc lead events API: so does a request without a key', r);
+  const old = key;
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/lead-events`, {});
+  check(r.status === 200 && r.json.data.key !== old && r.json.data.receivedCount === 0, 'croc lead events API: a new link replaces the old one', r);
+  r = await api(null, 'POST', `/integrations/crocodial/lead-events?key=${old}`, sample);
+  check(r.status === 404, 'croc lead events API: the old URL stops working at once', r);
+  r = await api('sa', 'DELETE', `/crocodial/connections/${conn}/lead-events`);
+  check(r.status === 200 && r.json.data.active === false, 'croc lead events API: turning it off', r);
+  check(Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action in ('CROCODIAL_WEBHOOK_SET', 'CROCODIAL_WEBHOOK_REMOVED')`, [conn])).rows[0].count) === 3,
+    'croc lead events API: creating, replacing and removing are audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
