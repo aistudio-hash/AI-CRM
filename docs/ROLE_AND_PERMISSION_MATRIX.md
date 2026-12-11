@@ -96,3 +96,15 @@ and "CEO".
 | Department Head, Team Lead, Team Member | No | No |
 
 The database functions check the caller (`private.dashboard_explorer_actor`); the CEO flag grants nothing here.
+
+## Task Reports: View Report (docs/TASK_REPORTS_VIEW_REPORT.md)
+
+| Who | Reads an employee's submitted daily reports (Task Reports > Reports > View Report) |
+| --- | --- |
+| Superadmin | Every department's Team Leads and Team Members and the Department Heads (not AI Studio, which has its own reports) |
+| Operations Head | The people of the departments they are in charge of |
+| Department Head | The Team Leads and Team Members of their department (their division and team scope) |
+| Team Lead | Their own Team Members |
+| Team Member, HR as such, client, visitor | No |
+
+Checked in the database (`public.employee_daily_reports`: the person must be in the caller's `private.daily_report_people()`, every report passes `private.can_view_report()`); the screen decides nothing.
