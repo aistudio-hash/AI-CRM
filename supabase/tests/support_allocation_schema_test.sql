@@ -29,9 +29,10 @@ select test.check((select not exists (
                           unnest(array['SELECT', 'INSERT', 'UPDATE', 'DELETE']) p
                      where has_table_privilege(r, 'public.' || t, p))),
                   'anon and authenticated hold no privilege on any of the four tables');
-select test.check((select count(*) = 0 from public.department_support_mapping) and (select count(*) = 0 from public.support_department_teams)
-                  and (select count(*) = 0 from public.customer_support_assignments) and (select count(*) = 0 from public.customer_support_assignment_history),
-                  'the migration seeds and records nothing: every table is empty (the mapping is entered by hand)');
+-- the mapping and the workforce link are entered by hand, so the migration must seed neither. (The assignment tables are filled from step 2 on, when the
+-- earlier suites confirm customers, so they are not asserted empty here.)
+select test.check((select count(*) = 0 from public.department_support_mapping) and (select count(*) = 0 from public.support_department_teams),
+                  'the migration seeds nothing: no mapping and no workforce link exists (they are entered by hand)');
 
 -- an authenticated user cannot read or write the tables directly
 set role authenticated;
