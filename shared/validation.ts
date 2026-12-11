@@ -5883,3 +5883,9 @@ export const recruiterQuestionSetSchema = z
   .strict();
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
+
+// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
+export const crocodialConnectionRemoveSchema = z
+  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
+  .strict();

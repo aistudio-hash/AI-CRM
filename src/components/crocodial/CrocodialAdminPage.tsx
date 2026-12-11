@@ -5,6 +5,7 @@ import { CrocodialDemoReadyPanel } from './CrocodialDemoReadyPanel';
 import { CrocodialKeyForm } from './CrocodialKeyForm';
 import { CrocodialLeadEventsPanel } from './CrocodialLeadEventsPanel';
 import { CrocodialAccountOverview } from './CrocodialAccountOverview';
+import { CrocodialRemoveConnection } from './CrocodialRemoveConnection';
 import { BranchLinks, BranchPicker, DIVISION_OPTIONS, NO_BRANCH, defaultBranchKey, divisionLabel, linkName, linksOfBranch } from './CrocodialBranchLinks';
 import { AlertTriangle, Building2, CheckCircle2, Database, GitBranch, History, Info, Link2, Pencil, PlugZap, Power, RefreshCw, ShieldCheck, UserCheck, Users, XCircle } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision, CrocodialMapping, CrocodialMappingCandidate, CrocodialMappingCheck, CrocodialSyncStatus, CrocodialTestResult } from '../../../shared/contracts';
@@ -575,6 +576,7 @@ export const CrocodialAdminPage: React.FC<{ scope?: 'MD' | 'CEO' }> = ({ scope =
                   onSaved={text => { if (text) setFlash(text); load(); }} />
                 <CrocodialLeadEventsPanel connectionId={c.id} />
                 {isMd ? <CrocodialAccountOverview connectionId={c.id} /> : null}
+                {isMd ? <CrocodialRemoveConnection connection={c} onRemoved={text => { setFlash(text); load(); }} /> : null}
               </div>
 
               {isMd ? (<>
