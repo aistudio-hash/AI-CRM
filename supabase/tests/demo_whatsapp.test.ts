@@ -4,8 +4,8 @@
  * do", not an error. A stub database and a stub sender stand in: nothing real is sent.
  */
 import {
-  applyDemoDeliveryReport, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppPayload, runDemoWhatsApp,
-  type DemoWhatsAppJob, type DemoWhatsAppSender
+  applyDemoDeliveryReport, demoWebhookPayload, demoWhatsAppDelivery, demoWhatsAppMode, demoWhatsAppParameters, demoWhatsAppPayload, demoWhatsAppSender,
+  runDemoWhatsApp, WebhookDemoSender, whatsAppWebhookUrl, type DemoWhatsAppJob, type DemoWhatsAppSender
 } from '../../server/demos/whatsapp.js';
 
 let passed = 0;
@@ -83,5 +83,48 @@ const neverSender: DemoWhatsAppSender = { send: async () => { throw new Error('m
   check((await applyDemoDeliveryReport('demo-whatsapp:x', 'DELIVERED', null, db)).matched === false, 'and its delivery reports simply do not match');
 }
 check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes nothing');
+
+// ---------------------------------------------------------------- the WhatsApp automation webhook (WHATSAPP_WEBHOOK_URL)
+{
+  const HOOK = 'https://hooks.example.test/webhook/demo';
+  check(whatsAppWebhookUrl({ WHATSAPP_WEBHOOK_URL: HOOK } as any) === HOOK && whatsAppWebhookUrl({ WHATSAPP_WEBHOOK_URL: 'http://hooks.example.test/x' } as any) === null
+    && whatsAppWebhookUrl({} as any) === null, 'the webhook must be https (a plain http address is refused)');
+  check(demoWhatsAppSender({ WHATSAPP_WEBHOOK_URL: HOOK, WABASTORE_WEBHOOK_URL: 'https://wabastore.example.test/x' } as any) instanceof WebhookDemoSender,
+    'with the webhook set, it is the one sender (never Wabastore as well)');
+  check(demoWhatsAppDelivery({ AUTOMATION_MODE_DEMO_WHATSAPP: 'live', WHATSAPP_WEBHOOK_URL: HOOK } as any).ready, 'live with the webhook is ready');
+
+  const full = job({ dedupeKey: 'k', company: 'Ravi Traders', email: null, endsAt: '2026-12-15T10:15:00Z', demoStatus: 'SCHEDULED', mode: 'ONLINE',
+    service: 'WHATSAPP_API', serviceName: 'WhatsApp API', baId: 'ba-1', requestedById: 'se-1', requestedByName: 'Sam', requestSource: 'SALES_EXECUTIVE',
+    departmentId: 'dep-1', departmentName: 'Wabastore' });
+  const p = demoWebhookPayload(full, new Date('2026-12-11T08:00:00Z')) as any;
+  check(p.event === 'demo.booked' && p.idempotencyKey === 'demo-whatsapp:w-1' && p.eventId === 'w-1' && p.attempt === 1 && p.sentAt === '2026-12-11T08:00:00.000Z',
+    'the payload says what happened, once per message (the same key on every attempt)', p);
+  check(p.customer.name === 'Ravi' && p.customer.company === 'Ravi Traders' && p.customer.phone === '+919820000123' && p.customer.email === null, 'the customer', p.customer);
+  check(p.appointment.date === '15 Dec 2026' && p.appointment.time === '03:00 PM' && p.appointment.endTime === '03:45 PM' && p.appointment.meetLink === 'https://meet.google.com/abc-defg-hij'
+    && p.appointment.serviceName === 'WhatsApp API', 'the appointment, in the client\'s time zone, with the Meet link', p.appointment);
+  check(p.businessAssociate.name === 'Priya' && p.requestedBy.name === 'Sam' && p.requestSource === 'SALES_EXECUTIVE' && p.department.name === 'Wabastore',
+    'the BA, who asked for it, from where, and the department');
+  check(p.whatsapp.template === 'demo_confirmation_ba' && p.whatsapp.parameters.length === 5, 'and the template with its five parameters');
+  check((demoWebhookPayload(job({ kind: 'CANCELLED' })) as any).appointment.meetLink === null && (demoWebhookPayload(job({ kind: 'CANCELLED' })) as any).event === 'demo.cancelled',
+    'a cancellation carries no link');
+
+  const calls: { url: string; init: RequestInit }[] = [];
+  const reply = (status: number) => async (url: string, init: RequestInit) => { calls.push({ url, init }); return new Response('{"ok":true}', { status }); };
+  const prev = process.env.AUTOMATION_TEST_RECIPIENTS;
+  process.env.AUTOMATION_TEST_RECIPIENTS = '9820000123';
+  const ok = await new WebhookDemoSender(HOOK, reply(200)).send(full);
+  check(ok.outcome === 'ACCEPTED' && ok.code === 200 && ok.ref === 'demo-whatsapp:w-1' && calls.length === 1 && calls[0].url === HOOK, 'HTTP 200: accepted', ok);
+  check((calls[0].init.headers as Record<string, string>)['idempotency-key'] === 'demo-whatsapp:w-1' && JSON.parse(String(calls[0].init.body)).event === 'demo.booked',
+    'posted as JSON with an Idempotency-Key header');
+  check((await new WebhookDemoSender(HOOK, reply(503)).send(full)).outcome === 'RETRY' && (await new WebhookDemoSender(HOOK, reply(429)).send(full)).outcome === 'RETRY',
+    'busy (429, 5xx): tried again');
+  check((await new WebhookDemoSender(HOOK, reply(404)).send(full)).outcome === 'FAILED', 'refused (404): failed, with the reason');
+  check((await new WebhookDemoSender(HOOK, async () => { throw new TypeError('fetch failed'); }).send(full)).outcome === 'RETRY', 'no answer: tried again');
+  calls.length = 0;
+  const other = await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '+919811111111' }));
+  check(other.outcome === 'SKIPPED' && calls.length === 0, 'a number not in AUTOMATION_TEST_RECIPIENTS is never posted', other);
+  check((await new WebhookDemoSender(HOOK, reply(200)).send(job({ to: '12345' }))).outcome === 'FAILED' && calls.length === 0, 'an invalid number is never posted');
+  if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
+}
 
 console.log(`demo whatsapp: ${passed} passed`);

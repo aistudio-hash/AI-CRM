@@ -516,8 +516,14 @@ begin
 
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-             'id', q.id, 'attempts', q.attempts, 'demoId', q.demo_id, 'kind', q.kind,
-             'leadName', l.name,
+             'id', q.id, 'attempts', q.attempts, 'demoId', q.demo_id, 'kind', q.kind, 'dedupeKey', q.dedupe_key,
+             'leadName', l.name, 'company', l.company, 'email', nullif(btrim(coalesce(l.email, c.profile ->> 'email')), ''),
+             'endsAt', dd.ends_at, 'demoStatus', dd.status, 'mode', dd.mode, 'service', dd.service_code, 'serviceName', sv.name,
+             'baId', dd.assigned_to,
+             -- who asked for the demo and from where (Telecaller, Sales Executive, ...): the allocation's record, else the booker's role
+             'requestedById', rq.id, 'requestedByName', rq.full_name,
+             'requestSource', coalesce(al.booked_from, private.demo_booker_kind(rq.id), 'OTHER'),
+             'departmentId', c.department_id, 'departmentName', dp.name,
              -- the presenter NOW (a BA change after queueing is what the client should see)
              'baName', b.full_name,
              -- an announcement tells the demo's current time and link; a cancellation the time the client was told
@@ -536,6 +542,10 @@ begin
       join public.customers l on l.id = c.lead_id
       left join public.profiles b on b.id = dd.assigned_to
       left join public.meetings m on m.source_type = 'ba_demo' and m.source_id = dd.id
+      left join public.profiles rq on rq.id = coalesce(dd.booked_by, dd.created_by)
+      left join public.demo_allocations al on al.demo_id = dd.id
+      left join public.departments dp on dp.id = c.department_id
+      left join public.crm_services sv on sv.code = dd.service_code
      where q.id = any (v_ids)), '[]'::jsonb);
 end $$;
 revoke all on function public.demo_whatsapp_claim(integer, text, integer, timestamptz) from public, anon, authenticated;

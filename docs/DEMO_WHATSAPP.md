@@ -88,3 +88,40 @@ not for every row of the list.
 
 `supabase/tests/demo_whatsapp_test.sql` (database), `demo_whatsapp.test.ts` (sender), the "demo WhatsApp" block of `api_integration.test.ts`,
 `ui_demo_whatsapp.test.mjs` (screens).
+
+## Sending through the WhatsApp automation webhook (`WHATSAPP_WEBHOOK_URL`)
+
+When the server has `WHATSAPP_WEBHOOK_URL` (https; set as a Worker secret, never in code), each demo message is **POSTed as JSON to that
+webhook** instead of Wabastore, and the automation behind it sends the WhatsApp. Never both: one message per booking.
+
+* **Trigger:** the same as above. A booking (Telecaller or Sales Executive, `POST /demo-pipeline/leads/:id/book`, or a BA's own booking) writes
+  `ba_demos`; the trigger `ba_demos_whatsapp` (and `meetings_demo_whatsapp` when Google writes the Meet link on the BA's calendar) queues the
+  message in `demo_whatsapp_dispatches`; `runDemoWhatsApp` (right after the request, and the 5-minute dispatch) claims it with
+  `demo_whatsapp_claim` and `WebhookDemoSender.send` posts `demoWebhookPayload(job)` (`server/demos/whatsapp.ts`).
+* **Headers:** `Content-Type: application/json`, `Idempotency-Key: demo-whatsapp:<message id>` (the same on every attempt).
+* **Body:**
+
+```json
+{
+  "event": "demo.booked | demo.rescheduled | demo.cancelled",
+  "eventId": "<message id>",
+  "idempotencyKey": "demo-whatsapp:<message id>",
+  "attempt": 1,
+  "sentAt": "<ISO time>",
+  "customer": { "name": "", "company": "", "phone": "+91XXXXXXXXXX", "email": "or null" },
+  "appointment": { "demoId": "", "status": "SCHEDULED", "mode": "ONLINE", "service": "", "serviceName": "", "startsAt": "<ISO>", "endsAt": "<ISO>",
+                   "timezone": "Asia/Kolkata", "date": "15 Dec 2026", "time": "03:00 PM", "endTime": "03:45 PM", "meetLink": "https://meet.google.com/... (null when cancelled)" },
+  "businessAssociate": { "id": "", "name": "" },
+  "requestedBy": { "id": "", "name": "", "role": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER" },
+  "requestSource": "TELECALLER | SALES_EXECUTIVE | BUSINESS_ASSOCIATE | OTHER",
+  "department": { "id": "", "name": "" },
+  "whatsapp": { "to": "+91XXXXXXXXXX", "template": "demo_confirmation_ba", "language": "en", "parameters": ["name", "date", "time", "BA", "link"] }
+}
+```
+
+* **Answer:** 2xx is ACCEPTED; 408, 429, 5xx, a timeout (10 s) or no answer is tried again (+10, +30 minutes, then FAILED, and the BA and the
+  Telecaller are told); any other 4xx is FAILED. The reply body is never stored. The booking is never affected.
+* **Safety:** the same as Wabastore: switched on in the settings with the template marked approved, `AUTOMATION_MODE_DEMO_WHATSAPP=live`, and
+  `AUTOMATION_TEST_RECIPIENTS` (only those numbers are posted while it is set; staging posts nothing else).
+* **Tests:** `demo_whatsapp.test.ts` (the payload, the headers, each answer, the test-recipient rule, the webhook winning over Wabastore).
+

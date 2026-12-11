@@ -1,6 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getServiceClient, hasServiceClient } from '../db/supabase.js';
 import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFetch } from '../automations/subscriptionMessages.js';
+import { automationSettings } from '../automations/config.js';
+import { guardPhone } from '../security/stagingGuard.js';
 
 /**
  * Demo WhatsApp: the client of a Business Associate demo gets the date, time, Business Associate and Google Meet link (docs/DEMO_WHATSAPP.md).
@@ -10,7 +12,10 @@ import { WabastoreClient, wabastoreConfig, type MessageOutcome, type WabastoreFe
  * AUTOMATION_MODE_DEMO_WHATSAPP (when it is not set, AUTOMATION_MODE decides):
  *   off      nothing is processed.
  *   dry_run  (default) each message is decided and logged as "would send"; nothing leaves the server.
- *   live     sent through Wabastore, and only for a template the settings mark approved. AUTOMATION_TEST_RECIPIENTS still limits who receives it.
+ *   live     sent, and only for a template the settings mark approved. AUTOMATION_TEST_RECIPIENTS still limits who receives it.
+ *
+ * Where it is sent: WHATSAPP_WEBHOOK_URL (the WhatsApp automation's webhook, which sends the message; demoWebhookPayload is its JSON) when
+ * set, else Wabastore (WABASTORE_WEBHOOK_URL). Never both: one booking is one message.
  */
 export type DemoWhatsAppMode = 'off' | 'dry_run' | 'live';
 
@@ -24,7 +29,8 @@ export function demoWhatsAppDelivery(env: NodeJS.ProcessEnv = process.env): { mo
   const mode = demoWhatsAppMode(env);
   if (mode === 'off') return { mode, ready: false, note: 'The server has the demo WhatsApp switched off (AUTOMATION_MODE_DEMO_WHATSAPP or AUTOMATION_MODE is "off"). Nothing is sent.' };
   if (mode === 'dry_run') return { mode, ready: false, note: 'The server is in test mode: messages are prepared and logged but NOT sent to clients. Set AUTOMATION_MODE_DEMO_WHATSAPP=live to send.' };
-  if (!wabastoreConfig(env).webhookUrl) return { mode, ready: false, note: 'Wabastore is not connected on the server (WABASTORE_WEBHOOK_URL). Nothing is sent.' };
+  if (whatsAppWebhookUrl(env)) return { mode, ready: true, note: 'Messages go to the WhatsApp automation webhook (WHATSAPP_WEBHOOK_URL).' };
+  if (!wabastoreConfig(env).webhookUrl) return { mode, ready: false, note: 'No WhatsApp sender is connected on the server (WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing is sent.' };
   return { mode, ready: true, note: 'Messages go through Wabastore.' };
 }
 
@@ -43,6 +49,21 @@ export interface DemoWhatsAppJob {
   meetLink: string | null;
   to: string;
   template: { name: string | null; language: string; approved: boolean };
+  // the booking's details, for the WhatsApp automation webhook (20270429000200; absent from an older database)
+  dedupeKey?: string;
+  company?: string | null;
+  email?: string | null;
+  endsAt?: string | null;
+  demoStatus?: string | null;
+  mode?: string | null;
+  service?: string | null;
+  serviceName?: string | null;
+  baId?: string | null;
+  requestedById?: string | null;
+  requestedByName?: string | null;
+  requestSource?: string | null;
+  departmentId?: string | null;
+  departmentName?: string | null;
 }
 
 export interface DemoWhatsAppRunSummary {
@@ -103,6 +124,95 @@ export function demoWhatsAppPayload(job: DemoWhatsAppJob): Record<string, unknow
   };
 }
 
+/** The WhatsApp automation's webhook (https only; a local address for tests), from the server's environment: never stored or shown. */
+export function whatsAppWebhookUrl(env: NodeJS.ProcessEnv = process.env): string | null {
+  const raw = env.WHATSAPP_WEBHOOK_URL?.trim();
+  if (!raw) return null;
+  try {
+    const u = new URL(raw);
+    const local = u.hostname === 'localhost' || u.hostname === '127.0.0.1';
+    return u.protocol === 'https:' || (u.protocol === 'http:' && local) ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+const EVENT: Record<DemoWhatsAppKind, string> = { BOOKED: 'demo.booked', RESCHEDULED: 'demo.rescheduled', CANCELLED: 'demo.cancelled' };
+
+/**
+ * The JSON posted to WHATSAPP_WEBHOOK_URL for one message. `idempotencyKey` is the same on every attempt of this message (a retry after a
+ * timeout may arrive twice: the automation drops a key it has seen). `whatsapp.parameters` are the template's {{1}}.. in order.
+ */
+export function demoWebhookPayload(job: DemoWhatsAppJob, now = new Date()): Record<string, unknown> {
+  const tz = job.timezone || 'Asia/Kolkata';
+  const cancelled = job.kind === 'CANCELLED';
+  return {
+    event: EVENT[job.kind],
+    eventId: job.id,
+    idempotencyKey: `demo-whatsapp:${job.id}`,
+    attempt: job.attempts,
+    sentAt: now.toISOString(),
+    customer: { name: job.leadName ?? null, company: job.company ?? null, phone: job.to, email: job.email ?? null },
+    appointment: {
+      demoId: job.demoId,
+      status: job.demoStatus ?? null,
+      mode: job.mode ?? null,
+      service: job.service ?? null,
+      serviceName: job.serviceName ?? null,
+      startsAt: job.startsAt,
+      endsAt: job.endsAt ?? null,
+      timezone: tz,
+      date: demoDate(job.startsAt, tz),
+      time: demoTime(job.startsAt, tz),
+      endTime: job.endsAt ? demoTime(job.endsAt, tz) : null,
+      meetLink: cancelled ? null : job.meetLink ?? null
+    },
+    businessAssociate: { id: job.baId ?? null, name: job.baName ?? null },
+    requestedBy: { id: job.requestedById ?? null, name: job.requestedByName ?? null, role: job.requestSource ?? null },
+    requestSource: job.requestSource ?? null,
+    department: { id: job.departmentId ?? null, name: job.departmentName ?? null },
+    whatsapp: { to: job.to, template: job.template.name, language: job.template.language, parameters: demoWhatsAppParameters(job) }
+  };
+}
+
+export type WebhookFetch = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Posts the JSON to the WhatsApp automation webhook. 2xx accepted; 408, 429, 5xx, a timeout or no answer: tried again; other 4xx: failed. */
+export class WebhookDemoSender implements DemoWhatsAppSender {
+  constructor(private readonly url: string, private readonly doFetch: WebhookFetch = (u, i) => fetch(u, i), private readonly timeoutMs = 10_000) {}
+  async send(job: DemoWhatsAppJob): Promise<MessageOutcome> {
+    if (!/^\+91[6-9]\d{9}$/.test(job.to)) return { outcome: 'FAILED', detail: 'The client has no valid Indian mobile number, so nothing was sent.' };
+    // the staging allow-list, as for every WhatsApp the CRM sends (AUTOMATION_TEST_RECIPIENTS)
+    const tests = automationSettings().testRecipients;
+    const staging = guardPhone(job.to, tests);
+    if (!staging.allowed) return { outcome: 'SKIPPED', detail: staging.detail };
+    if (tests && !tests.phones.has(job.to.slice(-10))) return { outcome: 'SKIPPED', detail: 'Not sent: this number is not in AUTOMATION_TEST_RECIPIENTS.' };
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), this.timeoutMs);
+    try {
+      const res = await this.doFetch(this.url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', accept: 'application/json', 'idempotency-key': `demo-whatsapp:${job.id}` },
+        body: JSON.stringify(demoWebhookPayload(job)),
+        signal: ctl.signal
+      });
+      await res.text().catch(() => ''); // the reply may echo the message: never stored
+      if (res.status >= 200 && res.status < 300) {
+        return { outcome: 'ACCEPTED', detail: `The WhatsApp automation accepted the message (HTTP ${res.status}).`, code: res.status, ref: `demo-whatsapp:${job.id}` };
+      }
+      if (res.status === 408 || res.status === 429 || res.status >= 500) {
+        return { outcome: 'RETRY', detail: `The WhatsApp automation is busy or unavailable (HTTP ${res.status}). It will be tried again.`, code: res.status };
+      }
+      return { outcome: 'FAILED', detail: `The WhatsApp automation refused the message (HTTP ${res.status}). Check WHATSAPP_WEBHOOK_URL and the workflow.`, code: res.status };
+    } catch (err) {
+      const aborted = (err as Error)?.name === 'AbortError';
+      return { outcome: 'RETRY', detail: aborted ? `The WhatsApp automation did not answer within ${Math.round(this.timeoutMs / 1000)} seconds.` : 'Could not reach the WhatsApp automation.' };
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+}
+
 export interface DemoWhatsAppSender {
   send(job: DemoWhatsAppJob): Promise<MessageOutcome>;
 }
@@ -118,6 +228,8 @@ export class WabastoreDemoSender implements DemoWhatsAppSender {
 }
 
 export function demoWhatsAppSender(env: NodeJS.ProcessEnv = process.env): DemoWhatsAppSender | null {
+  const hook = whatsAppWebhookUrl(env);
+  if (hook) return new WebhookDemoSender(hook);
   return wabastoreConfig(env).webhookUrl ? new WabastoreDemoSender(undefined, env) : null;
 }
 
@@ -138,7 +250,7 @@ export async function runDemoWhatsApp(
   if (!opts.db && !hasServiceClient()) return { ...out, note: 'The server has no service key.' };
   const sender = opts.sender === undefined ? demoWhatsAppSender() : opts.sender;
   if (mode === 'live' && !sender) {
-    return { ...out, mode: 'off', note: 'Live demo WhatsApp is not available: Wabastore is not connected (set WABASTORE_WEBHOOK_URL). Nothing was sent.' };
+    return { ...out, mode: 'off', note: 'Live demo WhatsApp is not available: no sender is connected (set WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing was sent.' };
   }
   const db = opts.db ?? getServiceClient();
   const deadline = Date.now() + (opts.budgetMs ?? 25_000);
