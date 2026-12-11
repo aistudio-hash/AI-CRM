@@ -18783,34 +18783,34 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
 }
 
 // --- A Support-side Department Head as Relationship Manager in the Google Sheet sync, with the Add Customer sheet (migration 20270429000200) ---
+// ('dhsup' is Wabastore's Support-side head, made in the hand-over queue block; a department has one Support head, so no side is switched here)
 {
-  const dhId = (await api('dh', 'GET', '/me')).json.data?.id as string;
-  const head = (await db.query(`select id, full_name, email, head_division, department_id from public.profiles where id = $1`, [dhId])).rows[0];
+  const head = (await db.query(`select id, full_name, department_id from public.profiles where email = 'dh.support@amuwa.com'`)).rows[0];
   const member = (await db.query(`select p.full_name from public.profiles p join public.teams t on t.id = p.team_id and t.division = 'SUPPORT'
                                    where p.status = 'ACTIVE' and p.role = 'TEAM_MEMBER' and p.department_id = $1 order by p.created_at limit 1`, [head.department_id])).rows[0];
   const otherHead = (await db.query(`select full_name from public.profiles where role = 'DEPARTMENT_HEAD' and status = 'ACTIVE' and department_id <> $1 order by created_at limit 1`, [head.department_id])).rows[0];
-  await db.query(`update public.profiles set head_division = 'SUPPORT' where id = $1`, [head.id]);
-  try {
-    let q: any = await api('dh', 'POST', '/customers/sheet-sync', {});
-    const key = q.json.data?.key as string;
-    check(q.status === 200 && /^crmss_/.test(key || ''), 'head sheet sync: a Support-side head connects a sheet', q);
-    // the Add Customer sheet: row 1 the instructions, row 2 the headings (the script sends both)
-    const header = [['One row = one customer. Required: RM, Customer Name, Business Name, Mobile (10 digits).'],
-      ['Relationship Manager *', 'Customer Name *', 'Business Name *', 'Mobile *', 'E-mail', 'City', 'Client Login E-mail', 'Client Password', 'Service 1', 'Plan 1', 'Price 1 (₹)', 'Billing Cycle 1', 'Start Date 1', 'Expiry Date 1', 'Status 1', 'Notes']];
-    const row = (r: number, rm: string, mobile: string, name: string) => ({ r, c: [rm, name, `${name} Co (TEST)`, mobile, null, null, null, null, null, null, null, null, null, null, null, null] });
-    q = await api(null, 'POST', '/integrations/customer-sheet/sync', { sheetName: 'Customers', scriptVersion: 1, header, rows: [
-      row(3, head.full_name, '9311700021', 'HOC Sheet Head'), row(4, member.full_name, '9311700022', 'HOC Sheet Member'), row(5, otherHead.full_name, '9311700023', 'HOC Sheet Other') ] },
-      undefined, { authorization: `Bearer ${key}` });
-    const res = (r: number) => q.json.data?.results?.find((x: any) => x.row === r);
-    check(q.status === 200 && res(3)?.status === 'ADDED' && res(4)?.status === 'ADDED', 'head sheet sync: rows naming the head and a member are both added', q.json.data?.results ?? q);
-    check(res(5)?.status === 'ERROR' && /was not found/.test(res(5)?.message || ''), 'head sheet sync: a head of another department is refused', res(5));
-    const owners = (await db.query(`select name, owner_id from public.customers where name in ('HOC Sheet Head', 'HOC Sheet Member') order by name`)).rows;
-    check(owners.length === 2 && owners.find((o: any) => o.name === 'HOC Sheet Head')?.owner_id === head.id && owners.find((o: any) => o.name === 'HOC Sheet Member')?.owner_id !== head.id,
-      'head sheet sync: each customer belongs to the person named on its row', owners);
-    await api('dh', 'DELETE', '/customers/sheet-sync');
-  } finally {
-    await db.query(`update public.profiles set head_division = $2 where id = $1`, [head.id, head.head_division]);
-  }
+  let q: any = await api('dhsup', 'POST', '/customers/sheet-sync', {});
+  const key = q.json.data?.key as string;
+  check(q.status === 200 && /^crmss_/.test(key || ''), 'head sheet sync: a Support-side head connects a sheet', q);
+  // the Add Customer sheet: row 1 the instructions, row 2 the headings (the script sends both)
+  const header = [['One row = one customer. Required: RM, Customer Name, Business Name, Mobile (10 digits).'],
+    ['Relationship Manager *', 'Customer Name *', 'Business Name *', 'Mobile *', 'E-mail', 'City', 'Client Login E-mail', 'Client Password', 'Service 1', 'Plan 1', 'Price 1 (₹)', 'Billing Cycle 1', 'Start Date 1', 'Expiry Date 1', 'Status 1', 'Notes']];
+  const row = (r: number, rm: string, mobile: string, name: string) => ({ r, c: [rm, name, `${name} Co (TEST)`, mobile, null, null, null, null, null, null, null, null, null, null, null, null] });
+  const rows = [row(3, head.full_name, '9311700031', 'HOC Sheet Head'), row(4, member.full_name, '9311700032', 'HOC Sheet Member'), row(5, otherHead.full_name, '9311700033', 'HOC Sheet Other')];
+  const sync = () => api(null, 'POST', '/integrations/customer-sheet/sync', { sheetName: 'Customers', scriptVersion: 1, header, rows }, undefined, { authorization: `Bearer ${key}` });
+  q = await sync();
+  let res = (r: number) => q.json.data?.results?.find((x: any) => x.row === r);
+  check(q.status === 200 && res(3)?.status === 'ADDED' && res(4)?.status === 'ADDED', 'head sheet sync: rows naming the head and a member are both added', q.json.data?.results ?? q);
+  check(res(5)?.status === 'ERROR' && /was not found/.test(res(5)?.message || ''), 'head sheet sync: a head of another department is refused', res(5));
+  const owners = (await db.query(`select name, owner_id from public.customers where name in ('HOC Sheet Head', 'HOC Sheet Member') order by name`)).rows;
+  check(owners.length === 2 && owners.find((o: any) => o.name === 'HOC Sheet Head')?.owner_id === head.id && owners.find((o: any) => o.name === 'HOC Sheet Member')?.owner_id !== head.id,
+    'head sheet sync: each customer belongs to the person named on its row', owners);
+  q = await sync();
+  res = (r: number) => q.json.data?.results?.find((x: any) => x.row === r);
+  check(q.status === 200 && res(3)?.status === 'UPDATED'
+    && Number((await db.query(`select count(*) from public.customers where phone like '%9311700031'`)).rows[0].count) === 1,
+    'head sheet sync: the next sync updates the head\'s customer, never adds it twice', q.json.data?.results ?? q);
+  await api('dhsup', 'DELETE', '/customers/sheet-sync');
 }
 
 {
