@@ -143,8 +143,9 @@ begin
   return v_id;
 end $$;
 insert into sasr_c select 'c5', test.sasr_cust_b('Five') on conflict (k) do update set id = excluded.id;
+-- confirmed by an Accounts member: private.notify never tells the person doing the action, so the Super Admin must not be the one confirming
 set role authenticated;
-select test.login('sa');
+select test.login('acc_m');
 select public.confirm_accounts_payment(test.sasr('c5'), null);
 reset role;
 select test.check((select a.support_department_id = test.dept('sas-c') and a.sales_owner_id = test.id('sas_sm_b') from public.customer_support_assignments a where a.customer_id = test.sasr('c5')),
