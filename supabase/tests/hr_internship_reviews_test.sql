@@ -18,8 +18,8 @@ reset role;
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 -- 10 Dec 2026: without an HR Head the HR Assistant is the HR reviewer
-\i supabase/migrations/20270427000300_hr_reviewer_without_head.sql
-\i supabase/migrations/20270427000300_hr_reviewer_without_head.sql
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
+\i supabase/migrations/20270428000200_hr_reviewer_without_head.sql
 
 do $$
 begin
