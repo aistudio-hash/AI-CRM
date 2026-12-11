@@ -36,7 +36,7 @@ let browser;
 try { browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined }); } catch (e) { console.log('SKIPPED - Chromium could not be started:', String(e.message).split('\n')[0]); process.exit(0); }
 const errors = [];
 const BASE = '/business-associate/dashboard/u1';
-const open = async ({ who, held = 0, at = BASE, viewport = { width: 390, height: 844 } }) => {
+const open = async ({ who, held = 0, at = BASE, viewport = { width: 390, height: 844 }, appointo = false }) => {
   const ctx = await browser.newContext({ viewport, hasTouch: viewport.width < 1024, isMobile: viewport.width < 1024 });
   const page = await ctx.newPage();
   page.on('pageerror', e => errors.push(e.message));
@@ -48,7 +48,7 @@ const open = async ({ who, held = 0, at = BASE, viewport = { width: 390, height:
     return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/app.css"><div id="root"></div><script src="/app.js"></script>' });
   });
   await page.goto(`http://ba.test${at}`);
-  await page.evaluate(([w, h]) => window.mount(w, h), [who, held]);
+  await page.evaluate(([w, h, a]) => window.mount(w, h, a), [who, held, appointo]);
   await page.waitForTimeout(400);
   return { ctx, page };
 };
@@ -125,6 +125,21 @@ try {
     check(await page.getByRole('link', { name: /meeting link for Field Lead One/ }).getAttribute('href') === 'https://meet.google.com/abc-defg-hij', 'and the meeting link');
     const calls = await page.evaluate(() => window.__calls.slice());
     check(calls.some(c => c.startsWith('/field-visits/my-added-leads') && c.includes('status=DEMO')), 'it asks only for the leads with a demo', calls);
+    await ctx.close();
+  }
+  // ---- Appointo for a Sales Executive (20270429000100): their leads by the three statuses, with the request source and Schedule demo
+  {
+    const { ctx, page } = await open({ who: 'se', held: 0, viewport: { width: 1280, height: 900 }, at: `${BASE}/demos`, appointo: true });
+    await page.getByTestId('my-appointments').waitFor();
+    const tabs = (await page.getByRole('tablist', { name: 'Appointo status' }).getByRole('tab').allInnerTexts()).map(s => s.trim());
+    check(JSON.stringify(tabs) === JSON.stringify(['All (2)', 'Demo Ready (1)', 'Demo Scheduled (1)', 'Demo Done (0)']), 'Sales Executive Appointo: the three status tabs with their counts', tabs);
+    const row = await page.getByTestId('my-appointment-row').first().innerText();
+    check(/Royal Salon/.test(row) && /Demo Ready/.test(row) && /Sales Executive/.test(row) && /Sales Pipeline \(Referral\)/.test(row), 'and the lead with its status, request source and lead source', row);
+    check(await page.getByTestId('se-schedule-demo').count() === 1, 'a Demo Ready lead can be scheduled');
+    await page.getByTestId('appointo-tab-DEMO_SCHEDULED').click();
+    await page.waitForTimeout(300);
+    const calls = await page.evaluate(() => window.__calls.slice());
+    check(calls.some(c => c.startsWith('/demo-pipeline/appointo/mine') && c.includes('status=DEMO_SCHEDULED')), 'a tab asks the server for that status', calls);
     await ctx.close();
   }
   // ---- a Sales Executive who still holds a hand-over
