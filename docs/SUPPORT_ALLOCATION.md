@@ -76,14 +76,36 @@ department, behaves exactly as before.
 * **Do not map a Sales department to another Support department on a live database before 3b is deployed** unless that is acceptable: the customer is verified and handed over
   by the mapped department, but tickets, the desk and chat for it still follow the customer's own department.
 
+## Step 3b: tickets, follow-ups, chat, service set-up and the desk (migration `20270429000400_support_allocation_desk.sql`)
+
+Needs steps 1 to 3a. Same rule as 3a: the Support-side comparison "customer's department = my department" compares the customer's **assigned Support department**
+(its own department when it has no assignment). Latest live definitions were copied with only that comparison changed.
+
+* **Tickets:** a ticket raised in the client portal (`open_client_create_ticket`) is created in the **serving** Support department, in the team of the customer's Relationship
+  Manager / Team Lead (`client_ticket_owner`, whose fallback team is the first Support team of the serving department). The existing checks (`support_tickets_select`,
+  `can_manage_ticket`, `ticket_department_head`, the escalation trigger) then work unchanged for the serving Team Lead and Department Head; with nobody assigned and no
+  Team Lead the ticket starts with the serving Department Head. The serving Department Head is notified (not the Sales-side one). Existing tickets are not changed.
+* **Follow-ups:** `schedule_tc_followup` creates the Technical Consultant follow-up in the serving department and picks its consultant there; the follow-up screens
+  already compare the follow-up's own department.
+* **Staff-created tickets:** `can_view_customer` now lets the serving Department Head see the customer (the Sales-side Department Head keeps seeing it). Staff tickets take the
+  department of the assignee or creator, as before.
+* **Client chat:** `chat_my_clients` (Relationship Manager / Team Lead branch) matches the serving department. The Meta Verifier branch is Sales-side routing and is unchanged.
+* **Client activity and service set-up:** `can_serve_client` and `may_set_service_setup` use the serving department. The Sales-side Department Head no longer acts for a
+  customer routed away from them. `head_customer_tickets` is readable by the serving Department Head and still by the Sales-side one.
+* **Support desk (switch stays off):** `shared_support_ok`, `chat_desk_clients` and the policy `customers_select_support` match the serving department, the policy through the
+  two set helpers of 3a (no per-row function call added). `support_desk_department_wide` is not touched.
+* **Not changed on purpose:** reports and dashboards that count a customer by its own department (Sales side): `division_*_overview`, `dashboard_scope_overview`,
+  `head_customer_directory`, `customer_pipeline_counts`, `handover_reconciliation_report`, the Meta Verifier routing, `recharge_create`, `lead_upload_evaluate`.
+* **Open question for the owner:** a Sales-side Department Head no longer sees NEW tickets of a customer routed away from them (the ticket carries the serving department).
+  They still see the customer and the list through `head_customer_tickets`. Giving them the ticket rows too is a policy change, not made here.
+* **Tested on a scratch database only** (`support_allocation_desk_test.sql`): portal and staff tickets, escalation, notifications, who may read them, set-up and activity
+  rights, follow-up, RM chat, the desk switched on for the test, and the unassigned customer behaving as before.
+
 ## Next steps (not built, each needs approval)
 
-3b. Access after the hand-over: `support_member_of` / `support_lead_of`, tickets and escalation, the Support desk, chat, dashboards, client activity, service set-up and
-   follow-ups read the assignment first, with indexed set-based checks and no new per-row function calls. `support_desk_department_wide` stays off.
 4. The Super Admin screens (CEOs, departments, Sales-to-Support mapping with a preview and history, workforce) and their API.
 
 ## Known limits
 
 * Backfill of existing customers is not part of step 1. Without a row, a customer keeps today's behaviour.
-* The Support-side hand-over, tickets and desk are still tied to the customer's own department until step 3. Do not map a Sales department to another Support
-  department on a live database before steps 2 and 3 are deployed: the mapping would be recorded but nothing would use it.
+* Steps 1 to 3b must all be deployed (code) and run (migrations) before a Sales department is mapped to another Support department on a live database.
