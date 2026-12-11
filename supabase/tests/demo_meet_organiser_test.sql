@@ -1,5 +1,5 @@
 -- =============================================================================
--- Demo Meet link on the presenter's calendar (migration 20270429000100): a demo booked by a Telecaller goes on the presenting Business
+-- Demo Meet link on the presenter's calendar (migration 20270430000100): a demo booked by a Telecaller goes on the presenting Business
 -- Associate's Google Calendar; a demo given to another BA leaves the old calendar quietly (stale event) and goes to the new one; a link
 -- typed by hand stays; other meetings keep the creator as organiser. Own department (dmo). Synthetic data.
 -- =============================================================================
@@ -7,8 +7,8 @@
 \set QUIET 1
 \echo '--- Demo Meet link on the Business Associate''s calendar'
 reset role;
-\i supabase/migrations/20270429000100_demo_meet_on_ba_calendar.sql
-\i supabase/migrations/20270429000100_demo_meet_on_ba_calendar.sql
+\i supabase/migrations/20270430000100_demo_meet_on_ba_calendar.sql
+\i supabase/migrations/20270430000100_demo_meet_on_ba_calendar.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dmo', 'DMO Meet') on conflict (slug) do nothing;
@@ -200,7 +200,7 @@ select test.check(test.dmo_mails((select id from dmo where k = 'legacy'), 'HOST_
 
 \echo '   the migration again changes nothing'
 select count(*) as dmo_stale from meeting_stale_events \gset
-\i supabase/migrations/20270429000100_demo_meet_on_ba_calendar.sql
+\i supabase/migrations/20270430000100_demo_meet_on_ba_calendar.sql
 select test.check((select count(*) = :dmo_stale from meeting_stale_events), 'running the migration again adds nothing');
 
 \echo '--- Demo Meet link on the Business Associate''s calendar: done'

@@ -289,7 +289,7 @@ Known limits (not built here):
 * The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
   form records Completed or Follow-up required.
 
-## Demo Meet link (20270429000100)
+## Demo Meet link (20270430000100)
 
 An online demo gets its Google Meet link on the **presenting Business Associate's own Google Calendar** a few seconds after it is booked.
 Reassigning the demo to another Business Associate (same department, as before) deletes the old event and creates one on the new BA's

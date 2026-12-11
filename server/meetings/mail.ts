@@ -9,7 +9,7 @@ import { toText, type RenderedEmail } from '../automations/templates.js';
  */
 
 export type MeetingMailKind = 'REQUEST_RECEIVED' | 'CONFIRMED' | 'RESCHEDULED' | 'CANCELLED' | 'DECLINED' | 'PROPOSED' | 'REMINDER_24H' | 'REMINDER_1H' | 'QUEUE_CONFIRMED'
-  // demo pipeline (20270317000100): another Business Associate takes the demo (same time; the link is theirs, 20270429000100); the demo starts a little late
+  // demo pipeline (20270317000100): another Business Associate takes the demo (same time; the link is theirs, 20270430000100); the demo starts a little late
   | 'HOST_CHANGED' | 'RUNNING_LATE';
 
 export interface MailMeeting {
@@ -35,7 +35,7 @@ export interface MailMeeting {
   /** CLIENT_MEETING (20270122000200): the invitation to the client carries the agenda, the company and the host's details. */
   kind?: string;
   clientCompany?: string | null;
-  /** 'ba_demo' for a Business Associate demo (20270429000100): its client is e-mailed by the CRM, never invited by Google. */
+  /** 'ba_demo' for a Business Associate demo (20270430000100): its client is e-mailed by the CRM, never invited by Google. */
   sourceType?: string | null;
 }
 

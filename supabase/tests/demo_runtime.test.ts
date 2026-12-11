@@ -24,7 +24,7 @@ const m: MailMeeting = {
 console.log('--- the client\'s e-mails');
 {
   const h = renderMeetingEmail('HOST_CHANGED', m, 'Mr Gupta', 'https://crm.example/m/x');
-  // the new BA's own calendar gives the demo a new Meet link (20270429000100): the e-mail no longer promises the same link
+  // the new BA's own calendar gives the demo a new Meet link (20270430000100): the e-mail no longer promises the same link
   check(/Your demo is now with Bina/.test(h.subject) && h.html.includes('stays at the same time') && h.html.includes('with the meeting link below')
       && !h.html.includes('same link') && h.html.includes('meet.google.com/abc-defg-hij'),
     'another BA: the new name, the same time, and the meeting link (now the new BA\'s)', h.subject);
