@@ -10,6 +10,8 @@
 reset role;
 \i supabase/migrations/20261209000300_finance_department_mail.sql
 \i supabase/migrations/20261209000400_expense_allocations.sql
+-- 20270428000100: expenses no longer e-mail the Department Head (owner's decision, 2026-12-10); applied after the file above, as on a real database
+\i supabase/migrations/20270428000100_stop_expense_mails.sql
 
 create temp table fn (name text primary key, id uuid);
 grant all on fn to authenticated, service_role;
@@ -209,14 +211,46 @@ select test.check((accounts_add_expense_split((select r1 from ex_req), current_d
 reset role;
 select test.check((select count(*) = 1 from department_expenses where description = 'Joint campaign') and (select count(*) = 3 from expense_allocations where expense_id = (select id from ex where name = 'split')), 'and creates nothing new');
 
-\echo '   each department''s head gets one e-mail with only its own part'
-select test.check((select count(*) from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split') and department_id = test.dept('finx-alpha'))
-                 = (select count(*) from private.department_head_recipients(test.dept('finx-alpha'))), 'FinX Alpha: one e-mail per active Department Head');
-select test.check((select bool_and((payload ->> 'allocated')::numeric = 10000 and payload ->> 'department' = 'FinX Alpha' and payload::text !~ '40000|20000|FinX Beta|FinX Gamma')
-                     from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split') and department_id = test.dept('finx-alpha')), 'FinX Alpha''s e-mail says 10,000 and does not show the other departments or the total');
-select test.check((select count(distinct department_id) = 3 from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split')), 'all three departments were told');
-select test.check((select bool_and((payload ->> 'allocated')::numeric = 20000) from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split') and department_id = test.dept('finx-gamma')), 'FinX Gamma: 20,000');
-select test.check((select count(*) = 0 from finance_mail_events where kind = 'EXPENSE_ADDED' and recipient_email is not null and recipient_email not in (select email from profiles where role = 'DEPARTMENT_HEAD')), 'only Department Heads were addressed');
+\echo '   no e-mail to any Department Head for an expense (20270428000100)'
+select test.check((select count(*) = 0 from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split')),
+  'an expense for three departments e-mails no Department Head');
+select test.check((select count(*) = 0 from pg_trigger where tgname = 'expense_allocations_mail' and not tgisinternal), 'the trigger that queued expense e-mails is gone');
+-- expense e-mails that were already waiting when the change was made are cancelled, never sent later; those already sent stay in the log
+select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-alpha'), null, 'old-expense-waiting', '{"description":"old"}'::jsonb);
+select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-beta'), null, 'old-expense-sent', '{"description":"old"}'::jsonb);
+select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-gamma'), null, 'old-expense-stuck', '{"description":"old"}'::jsonb);
+update finance_mail_events set attempts = 2 where event_token = 'old-expense-waiting';
+update finance_mail_events set status = 'SENT', sent_at = now() where event_token = 'old-expense-sent';
+update finance_mail_events set status = 'SENDING', locked_until = now() - interval '1 minute' where event_token = 'old-expense-stuck';
+\i supabase/migrations/20270428000100_stop_expense_mails.sql
+select test.check((select count(*) > 0 and bool_and(status = 'CANCELLED' and detail = 'Expense e-mails to Department Heads were switched off.') from finance_mail_events where event_token in ('old-expense-waiting', 'old-expense-stuck')),
+  'a waiting expense e-mail is cancelled, not sent later');
+select test.check((select count(*) > 0 and bool_and(status = 'SENT') from finance_mail_events where event_token = 'old-expense-sent'), 'a sent one stays in the log');
+-- and nobody can send an old expense e-mail again: not "Send again" on a failed / unsent / recipient-less one, not the sender
+select private.finance_mail_queue('EXPENSE_ADDED', test.dept('finx-alpha'), null, 'old-expense-failed', '{"description":"old"}'::jsonb);
+update finance_mail_events set status = 'FAILED', detail = 'provider down' where event_token = 'old-expense-failed';
+create temp table fn_old_failed as select id from finance_mail_events where event_token = 'old-expense-failed' limit 1;
+grant all on fn_old_failed to authenticated;
+set role authenticated;
+select test.login('acc_m');
+select test.must_fail($$select accounts_finance_mail_retry((select id from fn_old_failed))$$,
+  'Accounts cannot send an old expense e-mail again', 'switched off');
+select test.check((select bool_and(not (i ->> 'canRetry')::boolean) from jsonb_array_elements(accounts_finance_mail_list(null, 200) -> 'items') i where i ->> 'kind' = 'EXPENSE_ADDED'),
+  'the e-mail log offers no "Send again" for an expense e-mail');
+reset role;
+select test.check((select status = 'FAILED' from finance_mail_events where event_token = 'old-expense-failed' limit 1), 'the old expense row stays as it was');
+update finance_mail_events set status = 'QUEUED', next_attempt_at = now() - interval '1 minute' where event_token = 'old-expense-failed';
+set role service_role;
+create temp table fn_old_to as select array_agg(lower(recipient_email)) r from finance_mail_events where event_token = 'old-expense-failed' and recipient_email is not null;
+grant all on fn_old_to to service_role;
+select finance_mail_claim(50, 'live', 600, (select r from fn_old_to));
+reset role;
+select test.check((select count(*) > 0 and bool_and(status = 'QUEUED') from finance_mail_events where event_token = 'old-expense-failed'),
+  'the sender never picks up an expense e-mail, even one put back in the queue');
+-- any other e-mail to the same head that this claim took goes back exactly as it was
+update finance_mail_events set status = 'QUEUED', attempts = greatest(attempts - 1, 0), locked_until = null
+ where status = 'SENDING' and lower(recipient_email) = any (coalesce((select r from fn_old_to), '{}'::text[])) and kind <> 'EXPENSE_ADDED' and locked_until > now();
+update finance_mail_events set status = 'CANCELLED' where event_token = 'old-expense-failed';
 
 \echo '   reports: each department its own part, the company the expense once'
 set role authenticated;
@@ -251,8 +285,8 @@ select accounts_update_expense_split((select id from ex where name = 'split'), c
   jsonb_build_array(jsonb_build_object('departmentId', test.dept('finx-alpha'), 'amount', 10000), jsonb_build_object('departmentId', test.dept('finx-empty'), 'amount', 20000)));
 reset role;
 select test.check((select count(*) = 2 and sum(amount) = 30000 from expense_allocations where expense_id = (select id from ex where name = 'split')) and (select amount = 30000 from department_expenses where id = (select id from ex where name = 'split')), 'an edit replaces the allocations in one go');
-select test.check((select count(*) = 1 and bool_and(status = 'NO_RECIPIENT') from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split') and department_id = test.dept('finx-empty')), 'a department added by the edit that has no head: a recipient-less row, not a lost one');
-select test.check((select count(*) = (select count(*) from private.department_head_recipients(test.dept('finx-alpha'))) from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split') and department_id = test.dept('finx-alpha')), 'and nobody is told twice');
+select test.check((select count(*) = 0 from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex where name = 'split')),
+  'changing the expense (a department without a head included) e-mails nobody either (20270428000100)');
 select test.must_fail($$set constraints all immediate; update department_expenses set amount = 99999 where id = (select id from ex where name = 'split')$$, 'the amount cannot be changed behind the allocations (database rule)', 'must add up');
 select test.must_fail($$set constraints all immediate; insert into expense_allocations (expense_id, department_id, amount) values ((select id from ex where name = 'split'), test.dept('finx-beta'), 5)$$, 'nor an allocation added that breaks the total', 'must add up');
 -- the older single-department way still works and keeps its allocation and e-mail
@@ -262,7 +296,7 @@ create temp table ex_old as select accounts_add_expense(current_date, 'Old way',
 grant all on ex_old to authenticated;
 reset role;
 select test.check((select count(*) = 1 and sum(amount) = 1234.50 from expense_allocations where expense_id = (select id from ex_old)), 'an expense added the older way gets its one allocation');
-select test.check((select count(*) >= 1 from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex_old)), 'and its head is told');
+select test.check((select count(*) = 0 from finance_mail_events where kind = 'EXPENSE_ADDED' and event_token = (select id::text from ex_old)), 'and its head is not e-mailed either (20270428000100)');
 insert into department_expenses (expense_date, description, department_id, category, amount, source, external_id) values (current_date, 'From a sheet', test.dept('finx-beta'), 'Office', 777, 'GOOGLE_SHEET', 'row-1');
 select test.check((select count(*) = 1 from expense_allocations where expense_id = (select id from department_expenses where external_id = 'row-1')) and (select count(*) = 0 from finance_mail_events where payload ->> 'description' = 'From a sheet'), 'an imported expense is allocated but sends no e-mail');
 set role authenticated;
@@ -284,4 +318,5 @@ reset role;
 create temp table fn_before as select (select count(*) from expense_allocations) a, (select count(*) from finance_mail_events) m, (select count(*) from department_expenses) e;
 \i supabase/migrations/20261209000300_finance_department_mail.sql
 \i supabase/migrations/20261209000400_expense_allocations.sql
+\i supabase/migrations/20270428000100_stop_expense_mails.sql
 select test.check((select a = (select count(*) from expense_allocations) and m = (select count(*) from finance_mail_events) and e = (select count(*) from department_expenses) from fn_before), 'the same allocations, e-mails and expenses');
