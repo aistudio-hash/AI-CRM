@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 
 /** Other screens (an HR overview card, a notification) can switch the HR dashboard to one of its sidebar pages. */
 export const OPEN_HR_TAB_EVENT = 'crm:open-hr-tab';
-export type HrTab = 'hr_probation' | 'hr_internships' | 'hr_attendance_statement' | 'hr_telecaller_performance' | 'hr_department_weekly';
+export type HrTab = 'hr_probation' | 'hr_internships' | 'hr_attendance_statement' | 'hr_telecaller_performance' | 'hr_department_weekly' | 'hr_crocodial_activity';
 export const openHrTab = (tab: HrTab) => window.dispatchEvent(new CustomEvent<HrTab>(OPEN_HR_TAB_EVENT, { detail: tab }));
 
 export function useOpenHrTabRequest(handler: (tab: HrTab) => void) {

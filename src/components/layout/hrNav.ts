@@ -16,7 +16,7 @@ export const HR_SECTIONS: { label?: string; ids: string[] }[] = [
     'staff_access', 'hr_meetings'] },
   { label: 'Recruitment', ids: ['hr_recruitment', 'hr_recruitment_portal', 'hr_training'] },
   { label: 'Letters', ids: ['hr_letter_nda', 'hr_letter_offer', 'hr_letter_experience'] },
-  { label: 'Reports', ids: ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_telecaller_performance', 'hr_reviews', 'hr_field_tracking', 'hr_recharge_calls'] },
+  { label: 'Reports', ids: ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity', 'hr_telecaller_performance', 'hr_reviews', 'hr_field_tracking', 'hr_recharge_calls'] },
   { label: 'Help', ids: ['client_notices', 'hr_raise_issue', 'chat', 'notifications'] }
 ];
 
