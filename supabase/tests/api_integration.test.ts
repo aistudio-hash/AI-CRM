@@ -15201,8 +15201,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 403, 'improvement plan API: the Telecaller cannot change the plan', r);
     r = await api('accdh', 'PATCH', `/performance/plans/${planId}`, { commitments: 'x' });
     check(r.status === 404, 'improvement plan API: out of scope is not found', r);
-    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: '2026-12-11', support: 'Daily coaching and a buddy' });
-    check(r.status === 200 && r.json.data.plans[0].followUpDate === '2026-12-11' && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
+    // a plan's follow-up must not be before the plan's start (the day it was made, i.e. today): a fixed date here only passed on the day it was written
+    const planFollowUp = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: planFollowUp, support: 'Daily coaching and a buddy' });
+    check(r.status === 200 && r.json.data.plans[0].followUpDate === planFollowUp && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
     r = await api('hr', 'PATCH', `/performance/plans/${planId}`, {});
     check(r.status === 422, 'improvement plan API: an empty change is refused', r);
     r = await api('hr', 'POST', `/performance/plans/${planId}/close`, { remarks: 'ok' });
