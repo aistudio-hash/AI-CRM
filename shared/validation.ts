@@ -6008,6 +6008,7 @@ export const supportMappingPreviewSchema = z
 export const supportMappingSaveSchema = supportMappingPreviewSchema
   .extend({ reason: z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000, 'The reason is too long (1000 characters at most).') })
   .strict();
+
 // ---- Crocodial activity reports (migration 20270502000100) ----
 /** The longest period one report covers (the database refuses more: the Crocodial figures are read for at most 93 days). */
 export const CROC_REPORT_MAX_DAYS = 93;

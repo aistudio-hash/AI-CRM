@@ -10653,6 +10653,7 @@ export interface SupportMappingSaved {
   cancelledPending: number;
   overview: SupportMappingOverview;
 }
+
 // ---- Crocodial activity reports (migration 20270502000100) ----
 // An Operations Head / Department Head exports the Crocodial activity of the people under them as a PDF and sends it to HR; HR reads it in its own
 // dashboard. One database function builds the report (CrocReport) for the screen, the PDF and the saved copy, so they show the same figures.
