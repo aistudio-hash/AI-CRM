@@ -1330,6 +1330,18 @@ export const previousReportsController = {
 }
 
 // Amuwa Design Studio weekly reports (20270328000100): the Department Head's weekly view, PDFs, forwarding, and the recipients' review
+// Crocodial activity reports (20270502000100): an Operations / Department Head's export and Send to HR, and HR's Crocodial Activity inbox
+export const crocodialReportController = {
+  access: (async ctx => ok(await svc(ctx).crocodialReports.access())) as Handler,
+  options: (async ctx => ok(await svc(ctx).crocodialReports.options())) as Handler,
+  preview: (async ctx => ok(await svc(ctx).crocodialReports.preview(ctx.req.query))) as Handler,
+  exportPdf: (async ctx => ok(await svc(ctx).crocodialReports.exportPdf(ctx.req.query))) as Handler,
+  submit: (async ctx => ok(await svc(ctx).crocodialReports.submit(ctx.req.body), 201)) as Handler,
+  list: (async ctx => ok(await svc(ctx).crocodialReports.list(ctx.req.query))) as Handler,
+  filters: (async ctx => ok(await svc(ctx).crocodialReports.filters())) as Handler,
+  file: (async ctx => ok(await svc(ctx).crocodialReports.file(ctx.params.id, ctx.req.query))) as Handler
+};
+
 export const designStudioWeeklyController = {
   access: (async ctx => ok(await svc(ctx).designStudioWeekly.access())) as Handler,
   weekly: (async ctx => ok(await svc(ctx).designStudioWeekly.weekly(ctx.req.query))) as Handler,

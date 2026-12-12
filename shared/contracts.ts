@@ -10653,3 +10653,67 @@ export interface SupportMappingSaved {
   cancelledPending: number;
   overview: SupportMappingOverview;
 }
+// ---- Crocodial activity reports (migration 20270502000100) ----
+// An Operations Head / Department Head exports the Crocodial activity of the people under them as a PDF and sends it to HR; HR reads it in its own
+// dashboard. One database function builds the report (CrocReport) for the screen, the PDF and the saved copy, so they show the same figures.
+export type CrocReportDivision = 'SALES' | 'SUPPORT';
+export type CrocReportDesignationFilter = 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER';
+/** What the caller may open: `submit` (prepare, export and send), `read` (HR's Crocodial Activity inbox; `scope` ALL = every department). */
+export interface CrocReportAccess { submit: boolean; read: boolean; scope: 'ALL' | 'DEPARTMENT' | null }
+export interface CrocReportOptions {
+  departments: { id: string; name: string; divisions: CrocReportDivision[] }[];
+  employees: { id: string; name: string; designation: string; role: CrocReportDesignationFilter; departmentId: string; division: CrocReportDivision }[];
+}
+export interface CrocReportCalls {
+  made: number; connected: number; notConnected: number;
+  /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
+  unknownStatus: number;
+  connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+}
+export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+export interface CrocReportPerson {
+  profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
+  available: boolean; stale: boolean; lastSyncAt: string | null;
+  calls: CrocReportCalls | null; followups: CrocReportFollowups | null;
+}
+export interface CrocReportTotals {
+  made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
+  incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+}
+/** One department and one side. Sales and Support are never added together. */
+export interface CrocReportSection {
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  connectedEmployees: number; unavailable: number; anyStale: boolean;
+  /** the oldest complete read among the people whose data is available */
+  lastSyncAt: string | null; timezone: string | null; timezoneMixed: boolean;
+  dataHash: string; totals: CrocReportTotals; people: CrocReportPerson[];
+  /** the same report (same filters and figures) this person already sent to HR */
+  alreadySent: { id: string; sentAt: string } | null;
+}
+export interface CrocReport {
+  from: string; to: string; timezone: string; generatedAt: string;
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  caller: { id: string; name: string; designation: 'OH' | 'DH'; designationName: string };
+  hasData: boolean; sections: CrocReportSection[];
+}
+/** A submitted report as the lists show it (the saved figures and the file stay on the server). */
+export interface CrocSubmittedReport {
+  id: string; departmentId: string; department: string; division: CrocReportDivision; periodStart: string; periodEnd: string; periodPreset: string | null;
+  designationFilter: CrocReportDesignationFilter | null; employeeFilterId: string | null; employeeFilterName: string | null;
+  submittedById: string | null; submittedBy: string; submittedDesignation: 'OH' | 'DH'; submittedAt: string;
+  lastSyncAt: string | null; fileName: string; fileSize: number;
+  summary: { totals: CrocReportTotals; employees: number; unavailable: number };
+}
+export interface CrocSubmittedReportPage { total: number; page: number; pageSize: number; items: CrocSubmittedReport[] }
+export interface CrocReportFilterChoices { departments: { id: string; name: string }[]; submitters: { id: string; name: string }[] }
+export interface CrocReportSubmitResult {
+  sent: CrocSubmittedReport[];
+  /** sections not sent: already sent unchanged, or nobody's data has been read yet */
+  skipped: { departmentName: string; division: CrocReportDivision; reason: 'ALREADY_SENT' | 'NO_DATA'; sentAt?: string }[];
+  failed: { departmentName: string; division: CrocReportDivision; message: string }[];
+  notified: number;
+}
+/** A PDF as the API returns it: base64 inside the usual JSON answer. */
+export interface CrocReportFile { fileName: string; contentBase64: string }
