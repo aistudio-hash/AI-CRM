@@ -300,12 +300,20 @@ export function eventBody(m: CalendarMeeting, appUrl: string, withConference: bo
 export interface EventResult {
   eventId: string;
   meetLink: string | null;
+  /** Google's own state of the Meet conference request (success / pending / failure), for the logs: why an event has no link yet. */
+  conferenceStatus?: string | null;
 }
 
 const meetOf = (json: any): string | null => {
   const video = json?.conferenceData?.entryPoints?.find((e: any) => e?.entryPointType === 'video')?.uri;
   const link = json?.hangoutLink || video || null;
   return typeof link === 'string' && /^https:\/\//.test(link) ? link : null;
+};
+
+const conferenceStatusOf = (json: any): string | null => {
+  const st = json?.conferenceData?.createRequest?.status;
+  const code = typeof st === 'string' ? st : st?.statusCode;
+  return typeof code === 'string' ? code.slice(0, 40) : null;
 };
 
 /** Whether Google e-mails the guests about a change: `notify: false` never (a demo: the CRM tells its client itself). */
@@ -320,7 +328,7 @@ export async function insertEvent(accessToken: string, calendarId: string, body:
     body: JSON.stringify(body)
   });
   if (r.status !== 200 || !r.json?.id) throw apiError(r.status, r.json, r.text, 'Google could not create the event');
-  return { eventId: r.json.id, meetLink: meetOf(r.json) };
+  return { eventId: r.json.id, meetLink: meetOf(r.json), conferenceStatus: conferenceStatusOf(r.json) };
 }
 
 /** Changes the event; null when it no longer exists at Google (deleted by hand): the caller then creates it again. */
@@ -333,7 +341,7 @@ export async function patchEvent(accessToken: string, calendarId: string, eventI
   if (r.status === 404 || r.status === 410) return null;
   if (r.status !== 200) throw apiError(r.status, r.json, r.text, 'Google could not change the event');
   if (r.json?.status === 'cancelled') return null;
-  return { eventId: r.json.id ?? eventId, meetLink: meetOf(r.json) };
+  return { eventId: r.json.id ?? eventId, meetLink: meetOf(r.json), conferenceStatus: conferenceStatusOf(r.json) };
 }
 
 /**

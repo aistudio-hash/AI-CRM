@@ -8669,6 +8669,10 @@ export interface DemoDayItem extends PipelineDemo {
   next: { id: string; title: string; startsAt: string } | null;
   canStart: boolean;
   canHandBack: boolean;
+  /** (20270501000600; absent before it runs, then treated as online / unknown) ONLINE or IN_PERSON */
+  mode?: 'ONLINE' | 'IN_PERSON';
+  /** (20270501000600) how the Google Meet link of this demo is doing: PENDING (being made), SYNCED, FAILED (Google refused), NOT_CONNECTED (the presenter's Google is not connected), SKIPPED */
+  meetSync?: 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONNECTED' | 'SKIPPED' | null;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
 
