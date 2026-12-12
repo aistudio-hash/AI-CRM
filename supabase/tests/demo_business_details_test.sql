@@ -10,6 +10,8 @@
 reset role;
 \i supabase/migrations/20270502000200_demo_business_details.sql
 \i supabase/migrations/20270502000200_demo_business_details.sql
+\i supabase/migrations/20270502000300_demo_business_name.sql
+\i supabase/migrations/20270502000300_demo_business_name.sql
 grant execute on all functions in schema test to anon, authenticated, service_role;
 
 insert into departments (slug, name) values ('dbd', 'DBD Business details') on conflict (slug) do nothing;
@@ -173,4 +175,33 @@ select public.ba_research_start(:'j2_id'::uuid, 'n8n') as s2 \gset
 select test.check((:'s2'::jsonb ->> 'business') = 'Joshi Steel' and (:'s2'::jsonb ->> 'category') = 'Manufacturing' and (:'s2'::jsonb ->> 'city') = 'Nashik'
                   and (:'s2'::jsonb ->> 'address') = 'MIDC' and (:'s2'::jsonb ->> 'scopeWebsite') = 'https://joshi.example.com',
   'the research start receives what a Sales Executive collected, as it does for a Telecaller');
+\echo '   the business name is its own field (20270502000300)'
+reset role;
+select set_config('request.jwt.claims', '', false);
+insert into customers (name, company, phone, department_id, team_id, owner_id, lifecycle_stage, lead_status, lead_temperature, lead_source, city, business_category) values
+  ('DBD NameCopy', 'DBD NameCopy', '+919866600005', test.dept('dbd'), test.dbd_team(), test.id('dbd_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial', 'Pune', 'Retail'),
+  ('DBD NoCompany', null, '+919866600006', test.dept('dbd'), test.dbd_team(), test.id('dbd_tc'), 'LEAD', 'NEW', 'HOT', 'Crocodial', 'Pune', 'Retail');
+insert into ba_contacts (lead_id, department_id, team_id, telecaller_id, assigned_to, assigned_by)
+  select l.id, test.dept('dbd'), test.dbd_team(), test.id('dbd_tc'), test.id('dbd_ba'), test.id('dbd_tc') from customers l where l.name = 'DBD NameCopy';
+select test.login('dbd_tc');
+select test.check((public.demo_booking_context(test.dbd_lead('DBD NameCopy')) -> 'business' ->> 'name') is null
+                  and (public.demo_booking_context(test.dbd_lead('DBD NoCompany')) -> 'business' ->> 'name') is null,
+  'the customer''s name copied into the company, or no company, gives an EMPTY business name (never the customer''s name)');
+select test.check((public.demo_booking_context(test.dbd_lead('DBD Full')) -> 'business' ->> 'name') = 'Shah Textiles'
+                  and (public.demo_booking_context(test.dbd_lead('DBD Full')) -> 'lead' ->> 'name') = 'DBD Full',
+  'a genuine business name is prefilled, and the customer name stays its own field');
+select public.demo_business_details_save(test.dbd_lead('DBD NameCopy'), '{"company":"Kale Foods"}'::jsonb) as r6 \gset
+select test.check(:'r6'::jsonb -> 'saved' @> '["company"]'::jsonb and (test.dbd_row('DBD NameCopy')).company = 'Kale Foods' and (test.dbd_row('DBD NameCopy')).name = 'DBD NameCopy',
+  'the typed business name replaces the copied one and the customer name is untouched');
+select public.demo_business_details_save(test.dbd_lead('DBD Full'), '{"company":"Shah Textiles Pvt Ltd"}'::jsonb) as r7 \gset
+select test.check((test.dbd_row('DBD Full')).company = 'Shah Textiles Pvt Ltd' and (test.dbd_row('DBD Full')).name = 'DBD Full', 'a business name the Telecaller corrects is saved');
+select public.demo_business_details_save(test.dbd_lead('DBD NoCompany'), '{"company":"Rao Textiles"}'::jsonb) as r8 \gset
+select test.check(:'r8'::jsonb -> 'saved' @> '["company"]'::jsonb and (test.dbd_row('DBD NoCompany')).company = 'Rao Textiles', 'an empty business name can be filled');
+select test.login('dbd_ba');
+select test.check((select count(*) from jsonb_array_elements(public.ba_assigned_leads() -> 'items') x where x ->> 'clientName' = 'DBD NameCopy' and x ->> 'businessName' = 'Kale Foods') = 1,
+  'it reflects in the Business Associate''s lead');
+reset role;
+insert into ba_research_jobs (contact_id, requested_by) values ((test.dbd_contact('DBD NameCopy')).id, test.id('dbd_ba')) returning id \gset j3_
+select public.ba_research_start(:'j3_id'::uuid, 'n8n') as s3 \gset
+select test.check((:'s3'::jsonb ->> 'business') = 'Kale Foods', 'and in the existing research input');
 \echo '--- Appointo booking form business details: done'
