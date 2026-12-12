@@ -929,6 +929,8 @@ export const accountsDeskController = {
   customerHistory: (async ctx => ok(await svc(ctx).accountsDesk.customerHistory(ctx.params.id))) as Handler,
   // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
   otherTransactions: (async ctx => ok(await svc(ctx).accountsDesk.otherTransactions(ctx.req.query))) as Handler,
+  otherLabel: (async ctx => ok({ label: await svc(ctx).accountsDesk.otherLabel() })) as Handler,
+  saveOtherLabel: (async ctx => ok({ label: await svc(ctx).accountsDesk.otherLabelSave(ctx.req.body) })) as Handler,
   addOther: (async ctx => ok(await svc(ctx).accountsDesk.addOther(ctx.req.body), 201)) as Handler,
   updateOther: (async ctx => ok(await svc(ctx).accountsDesk.updateOther(ctx.params.kind, ctx.params.id, ctx.req.body))) as Handler,
   otherHistory: (async ctx => ok(await svc(ctx).accountsDesk.otherHistory(ctx.params.kind, ctx.params.id))) as Handler,

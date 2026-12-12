@@ -902,6 +902,8 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/accounts/desk/customers/:id/history', handler: desk.customerHistory },
   // Other transactions with edits and a supporting document; the Customers ledger; the GST register (20270422000100)
   { method: 'GET', path: '/accounts/desk/other-transactions', handler: desk.otherTransactions },
+  { method: 'GET', path: '/accounts/desk/other-label', handler: desk.otherLabel },
+  { method: 'PATCH', path: '/accounts/desk/other-label', handler: desk.saveOtherLabel, options: S },
   { method: 'POST', path: '/accounts/desk/other-transactions', handler: desk.addOther, options: S },
   { method: 'PATCH', path: '/accounts/desk/other-transactions/:kind/:id', handler: desk.updateOther, options: S },
   { method: 'GET', path: '/accounts/desk/other-transactions/:kind/:id/history', handler: desk.otherHistory },

@@ -263,9 +263,10 @@ const MainAppContent: React.FC = () => {
         setRoute(parseCurrentRoute());
       }
     } else if (user.role === 'accounts-staff') {
-      const target = `/accounts/dashboard/${user.id}`;
-      if (window.location.pathname !== target) {
-        navigateTo(target);
+      // /accounts/dashboard/:id and its pages (…/finance/expenses, …/gst) stay where they are.
+      const base = `/accounts/dashboard/${user.id}`;
+      if (window.location.pathname !== base && !window.location.pathname.startsWith(`${base}/`)) {
+        navigateTo(base);
         setRoute(parseCurrentRoute());
       }
     } else if (user.role === 'team-lead') {
