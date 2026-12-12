@@ -18980,8 +18980,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const hr = await mkUser('crrHr', 'crr.hr@example.com', 'CRR HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: (await one(`select id from public.teams where department_id = $1 order by created_at limit 1`, [hrD])).id });
   const dhr = await mkUser('crrDeptHr', 'crr.dhr@example.com', 'CRR Digitree HR', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(dg, 'GENERAL') });
   await db.query(`update public.profiles set hr_sub_role = 'HR_DEPARTMENT' where id = $1`, [dhr]);
-  const otherHead = await one(`select p.id from public.profiles p join public.departments d on d.id = p.department_id where d.slug = 'wabastore' and p.role = 'DEPARTMENT_HEAD' and p.status = 'ACTIVE' limit 1`);
-  tokens.set('crrOtherHead', tokenFor(otherHead.id));
+  // a head of another department, with no Crocodial scope in M Pillar
+  const otherHome = (await one(`insert into public.departments (slug, name) values ('crr-api-other', 'CRR API Other') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
+  await mkUser('crrOtherHead', 'crr.other@example.com', 'CRR Other Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: otherHome });
 
   // synchronised Crocodial data (what the sync would have stored): one account, M Pillar Sales and Support
   await db.query(`delete from public.crocodial_connections where credential_ref = 'CROCODIAL_TOKEN_CRRTEST'`);
@@ -19019,9 +19020,9 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 200 && r.json.data.departments.length === 1 && r.json.data.departments[0].name === 'M Pillar Corporation' && r.json.data.employees.length === 3, 'crocodial reports API: the filter choices are the head\'s own department and its three connected people', r.json);
     r = await api('crrHead', 'GET', `/crocodial/report/preview?${q}`);
     const sales = r.json.data?.sections?.find((s: any) => s.division === 'SALES'), support = r.json.data?.sections?.find((s: any) => s.division === 'SUPPORT');
-    check(r.status === 200 && r.json.data.sections.length === 2 && sales?.totals.made === 3 && sales?.totals.connected === 2 && sales?.totals.notConnected === 1 && sales?.totals.uniqueNumbers === 3
+    check(r.status === 200 && r.json.data.sections.length === 2 && sales?.totals.made === 3 && sales?.totals.connected === 2 && sales?.totals.notConnected === 1 && sales?.totals.uniqueNumbers === 2
       && sales?.totals.talkSeconds === 180 && sales?.totals.connectRate === 66.7 && support?.totals.made === 2 && support?.totals.connected === 1 && support?.totals.uniqueNumbers === 2,
-      'crocodial reports API: Sales and Support are separate sections with their own totals (the unmapped user\'s call is nobody\'s; a number called by both sides counts in each)', r.json);
+      'crocodial reports API: Sales and Support are separate sections with their own totals (the unmapped user\'s call is nobody\'s; a number two people called counts once, and one called by both sides counts in each)', r.json);
     check(sales.people.length === 2 && sales.people.every((p: any) => p.available === true), 'crocodial reports API: each section lists its people with their own figures', sales);
     const dashboard = await api('crrHead', 'GET', `/crocodial/team-activity?${q}&departmentId=${mp}`);
     check(dashboard.status === 200 && dashboard.json.data.totals.made === sales.totals.made + support.totals.made && dashboard.json.data.totals.connected === sales.totals.connected + support.totals.connected
