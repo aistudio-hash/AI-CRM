@@ -5992,7 +5992,7 @@ export const demoWhatsAppSettingsSchema = z
   .strict();
 
 // ---------------------------------------------------------------------------
-// Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000400; docs/SUPPORT_ALLOCATION.md)
+// Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
 // ---------------------------------------------------------------------------
 /** supportDepartmentId null = "no mapping": the Sales department's own department serves its customers. effectiveFrom missing = now. */
 export const supportMappingPreviewSchema = z

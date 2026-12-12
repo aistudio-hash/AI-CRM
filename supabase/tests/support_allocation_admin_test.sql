@@ -1,5 +1,5 @@
 -- =============================================================================
--- Support allocation, step 4 (migration 20270501000400): the Super Admin's mapping screen reads support_mapping_overview() and support_mapping_preview().
+-- Support allocation, step 4 (migration 20270501000500): the Super Admin's mapping screen reads support_mapping_overview() and support_mapping_preview().
 -- Both are read-only and Super Admin only. Own synthetic departments: sad-a (Sales), sad-b (Support with a Department Head, Team Lead, Team Member and
 -- Technical Consultant), sad-c (Support with one Team Member only), sad-d (a Support team with nobody in it).
 -- =============================================================================
@@ -8,8 +8,8 @@
 \echo '--- 127. Support allocation: the Super Admin mapping screen (overview and preview)'
 reset role;
 
-\i supabase/migrations/20270501000400_support_allocation_admin.sql
-\i supabase/migrations/20270501000400_support_allocation_admin.sql
+\i supabase/migrations/20270501000500_support_allocation_admin.sql
+\i supabase/migrations/20270501000500_support_allocation_admin.sql
 
 delete from test.users where name like 'sad\_%';
 insert into public.departments (slug, name) values ('sad-a', 'SAD Alpha'), ('sad-b', 'SAD Beta'), ('sad-c', 'SAD Gamma'), ('sad-d', 'SAD Delta') on conflict do nothing;

@@ -194,7 +194,7 @@ export function createServices(db: SupabaseClient) {
     leadWhatsApp: new LeadWhatsAppService(new LeadWhatsAppRepository(db)),
     demoWhatsApp: new DemoWhatsAppService(new DemoWhatsAppRepository(db)),
     crocodial: new CrocodialService(new CrocodialRepository(db)),
-    // Support allocation (20270501000400): the Super Admin's Sales-to-Support mapping
+    // Support allocation (20270501000500): the Super Admin's Sales-to-Support mapping
     supportAllocation: new SupportAllocationService(new SupportAllocationRepository(db)),
     workReports: new WorkReportService(new WorkReportRepository(db)),
     // Previous Reports of the Daily Report page (20270326000100): the author's own reports, both report systems

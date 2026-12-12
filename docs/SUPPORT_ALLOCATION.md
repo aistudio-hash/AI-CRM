@@ -101,7 +101,7 @@ Needs steps 1 to 3a. Same rule as 3a: the Support-side comparison "customer's de
 * **Tested on a scratch database only** (`support_allocation_desk_test.sql`): portal and staff tickets, escalation, notifications, who may read them, set-up and activity
   rights, follow-up, RM chat, the desk switched on for the test, and the unassigned customer behaving as before.
 
-## Step 4: the Super Admin mapping screen (migration `20270501000400_support_allocation_admin.sql`)
+## Step 4: the Super Admin mapping screen (migration `20270501000500_support_allocation_admin.sql`)
 
 Needs steps 1 and 2. **Super Admin > Company > Support mapping.** Where the owner enters every Sales-to-Support mapping by hand (nothing is seeded, inferred or applied
 in bulk). The screen only calls the database; every rule stays in the database.

@@ -10586,7 +10586,7 @@ export interface DemoMessageStatus {
 }
 
 // ---------------------------------------------------------------------------
-// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000400; docs/SUPPORT_ALLOCATION.md)
+// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
 // ---------------------------------------------------------------------------
 /** One version of a Sales department's mapping. supportDepartmentId null = "no mapping": its own department serves its customers. */
 export interface SupportMappingVersion {

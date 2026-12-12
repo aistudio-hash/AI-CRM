@@ -213,6 +213,7 @@ export const crocodialController = {
   leadEventsCreate: (async ctx => ok(await svc(ctx).crocodial.leadEventsCreate(ctx.params.id, ctx.actor.id))) as Handler,
   leadEventsClear: (async ctx => ok(await svc(ctx).crocodial.leadEventsClear(ctx.params.id))) as Handler,
   departmentLinkSave: (async ctx => ok(await svc(ctx).crocodial.departmentLinkSave(ctx.req.body))) as Handler,
+  departmentLinkRemove: (async ctx => ok(await svc(ctx).crocodial.departmentLinkRemove(ctx.params.id))) as Handler,
   departmentLinkBranchSet: (async ctx => ok(await svc(ctx).crocodial.departmentLinkBranchSet(ctx.params.id, ctx.req.body))) as Handler,
   calls: (async ctx => ok(await svc(ctx).crocodial.calls(ctx.req.query))) as Handler,
   filterOptions: (async ctx => ok(await svc(ctx).crocodial.filterOptions())) as Handler,
@@ -1537,7 +1538,7 @@ export const aiStudioController = {
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler
 };
 
-// Support allocation (20270501000400): the Super Admin's Sales-to-Support mapping (the database checks the role)
+// Support allocation (20270501000500): the Super Admin's Sales-to-Support mapping (the database checks the role)
 export const supportAllocationController = {
   overview: (async ctx => ok(await svc(ctx).supportAllocation.overview())) as Handler,
   preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,

@@ -14,7 +14,7 @@ const staffLine = (s: SupportStaffing) =>
 const servedBy = (d: SupportMappingSalesDepartment) => d.current?.supportDepartmentName ?? 'Its own department';
 
 /**
- * Super Admin > Company > Support mapping (migration 20270501000400; docs/SUPPORT_ALLOCATION.md): which Support department serves each Sales
+ * Super Admin > Company > Support mapping (migration 20270501000500; docs/SUPPORT_ALLOCATION.md): which Support department serves each Sales
  * department's NEW customers. Entered by hand, from a date, with a preview before saving and the whole history kept. A mapping only applies to
  * customers whose payment Accounts confirms from its start on: nobody is moved and no existing customer changes. The database checks the role and
  * every rule; before its migration is run the server answers with an error, shown here.
@@ -43,7 +43,7 @@ export const SupportMapping: React.FC = () => {
       {error && (
         <div className="space-y-1">
           <ErrorBanner message={error} onRetry={() => void load()} />
-          <p className="text-[11px] text-slate-500">If this keeps failing, the database migration 20270501000400_support_allocation_admin.sql may not have been run yet.</p>
+          <p className="text-[11px] text-slate-500">If this keeps failing, the database migration 20270501000500_support_allocation_admin.sql may not have been run yet.</p>
         </div>
       )}
       {!data && !error && <Spinner />}

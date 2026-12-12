@@ -1340,6 +1340,7 @@ export const crocodialApi = {
   leadEvents: (id: string) => api.get<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
   leadEventsCreate: (id: string) => api.post<CrocodialLeadEventsCreated>(`/crocodial/connections/${id}/lead-events`, {}),
   leadEventsClear: (id: string) => api.delete<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
+  removeDepartmentLink: (linkId: string) => api.delete<CrocodialAdminOverview>(`/crocodial/department-links/${linkId}`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
@@ -1503,7 +1504,7 @@ export const telecallerPerformanceApi = {
     api.patch<TcProfile>(`/performance/plans/${planId}`, body)
 };
 
-/** Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000400; the database checks the role) */
+/** Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; the database checks the role) */
 export const supportAllocationApi = {
   overview: () => api.get<SupportMappingOverview>('/support-allocation/mapping'),
   /** what saving would do: who serves new customers afterwards, who receives them, problems and warnings; nothing is saved */

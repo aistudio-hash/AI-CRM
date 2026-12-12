@@ -1,4 +1,4 @@
-// Browser test of the Super Admin's Sales-to-Support mapping screen (20270501000400): the departments and their staffing, "Change" with a preview
+// Browser test of the Super Admin's Sales-to-Support mapping screen (20270501000500): the departments and their staffing, "Change" with a preview
 // that must be looked at (and is dropped when the form changes) before "Save mapping" works, what the request carries (no person, no role),
 // a start in the past that blocks saving, the history, a refusal shown as it is, and the screen before its migration is run. Desktop and phone
 // width. The API is a fake. Synthetic department names only.
@@ -191,7 +191,7 @@ try {
     await page.goto(base);
     await page.evaluate(() => window.mountMapping());
     await page.getByRole('alert').waitFor();
-    check(/migration 20270501000400/.test(await page.getByTestId('support-mapping').innerText()) && !(await page.getByTestId('sm-row-sales-one').count()),
+    check(/migration 20270501000500/.test(await page.getByTestId('support-mapping').innerText()) && !(await page.getByTestId('sm-row-sales-one').count()),
       `${label}: before the migration is run the screen says so and offers nothing to change`);
     await ctx.close();
   }
