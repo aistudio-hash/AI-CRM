@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Square, UserX, Undo2, AlertTriangle } from 'lucide-react';
+import { Play, Square, UserX, Undo2, AlertTriangle, Video, Copy } from 'lucide-react';
 import type { DemoDay, DemoDayItem } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -9,10 +9,34 @@ import { tcBtn, tcInput } from '../telecaller/ui';
 import { languageName } from './locales';
 
 const timeIn = (iso: string, tz: string) => new Intl.DateTimeFormat('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(iso));
+const minutesBetween = (a: string, b: string) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000));
+
+/** Copies the demo's Google Meet link; when the browser refuses the clipboard the link is shown to copy by hand. */
+const CopyLink: React.FC<{ link: string }> = ({ link }) => {
+  const [copied, setCopied] = useState<'ok' | 'failed' | null>(null);
+  useEffect(() => {
+    if (!copied) return;
+    const t = setTimeout(() => setCopied(null), 2500);
+    return () => clearTimeout(t);
+  }, [copied]);
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied('ok'); } catch { setCopied('failed'); }
+  };
+  return (
+    <>
+      <button type="button" className={tcBtn.secondary} onClick={() => void copy()} aria-label="Copy Link"><Copy className="w-4 h-4" aria-hidden="true" /> {copied === 'ok' ? 'Copied' : 'Copy Link'}</button>
+      {copied === 'failed' && <span role="status" className="text-xs text-slate-600 break-all self-center">{link}</span>}
+    </>
+  );
+};
 
 /**
  * The Business Associate's demos today (in their time zone): Start, End with the outcome, client no-show, hand back before the start, and the
  * answer to "Running long?" when a demo runs into the next one. Refreshes every minute.
+ *
+ * The Google Meet link (made on the BA's own Google Calendar, 20270430000100): before the start "Start Demo & Join" starts the demo and opens the
+ * Meet in a new tab. It is a real link (target _blank) whose click also starts the demo, because a tab opened after waiting for the server is
+ * blocked as a popup. While running: Rejoin Google Meet, Copy Link, End Demo. A demo without a link keeps a plain Start demo.
  */
 export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
   const [day, setDay] = useState<DemoDay | null>(null);
@@ -58,12 +82,25 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
                 </div>
               </div>
             )}
+            {d.status !== 'COMPLETED' && !d.running && !d.endedAt && (d.meetingLink
+              ? <p className="text-xs font-semibold text-emerald-700 flex items-center gap-1"><Video className="w-3.5 h-3.5" aria-hidden="true" /> Google Meet link available</p>
+              : <p className="text-xs text-slate-500">No Google Meet link yet</p>)}
+            {d.startedAt && d.endedAt && (
+              <p className="text-xs text-slate-600">Started {timeIn(d.startedAt, tz)}, ended {timeIn(d.endedAt, tz)} ({minutesBetween(d.startedAt, d.endedAt)} min)</p>
+            )}
             <div className="flex flex-wrap gap-2">
-              {d.canStart && <button type="button" className={tcBtn.primary} onClick={() => void act(() => demoPipelineApi.start(d.id), 'Demo started.')}><Play className="w-4 h-4" aria-hidden="true" /> Start demo</button>}
-              {d.running && <button type="button" className={tcBtn.primary} onClick={() => setEnding(d)}><Square className="w-4 h-4" aria-hidden="true" /> End demo</button>}
+              {d.canStart && d.meetingLink && (
+                <a className={tcBtn.primary} href={d.meetingLink} target="_blank" rel="noopener noreferrer" onClick={() => void act(() => demoPipelineApi.start(d.id), 'Demo started.')}>
+                  <Play className="w-4 h-4" aria-hidden="true" /> Start Demo &amp; Join
+                </a>
+              )}
+              {d.canStart && !d.meetingLink && <button type="button" className={tcBtn.primary} onClick={() => void act(() => demoPipelineApi.start(d.id), 'Demo started.')}><Play className="w-4 h-4" aria-hidden="true" /> Start demo</button>}
+              {d.meetingLink && !d.running && !d.endedAt && d.status !== 'COMPLETED' && <a className={tcBtn.secondary} href={d.meetingLink} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Join Google Meet</a>}
+              {d.running && d.meetingLink && <a className={tcBtn.secondary} href={d.meetingLink} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Rejoin Google Meet</a>}
+              {d.running && d.meetingLink && <CopyLink link={d.meetingLink} />}
+              {d.running && <button type="button" className={tcBtn.primary} onClick={() => setEnding(d)}><Square className="w-4 h-4" aria-hidden="true" /> End Demo</button>}
               {d.canStart && new Date(d.startsAt) <= new Date() && <button type="button" className={tcBtn.secondary} onClick={() => void act(() => demoPipelineApi.clientNoShow(d.id), 'Recorded: the client did not join. The telecaller is told.')}><UserX className="w-4 h-4" aria-hidden="true" /> Client didn't join</button>}
               {d.canHandBack && <button type="button" className={tcBtn.secondary} onClick={() => setHanding(d)}><Undo2 className="w-4 h-4" aria-hidden="true" /> Hand back</button>}
-              {d.meetingLink && <a className={tcBtn.secondary} href={d.meetingLink} target="_blank" rel="noopener noreferrer">Open the meeting</a>}
             </div>
           </div>
         ))}

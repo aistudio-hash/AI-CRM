@@ -130,3 +130,56 @@ webhook** instead of Wabastore, and the automation behind it sends the WhatsApp.
   `AUTOMATION_TEST_RECIPIENTS` (only those numbers are posted while it is set; staging posts nothing else).
 * **Tests:** `demo_whatsapp.test.ts` (the payload, the headers, each answer, the test-recipient rule, the webhook winning over Wabastore).
 
+
+## Troubleshooting: no Meet link, or no WhatsApp after a booking (December 2026)
+
+Every link in the chain is a precondition of the next, so check them **in this order** and stop at the first that fails. All the queries are
+read-only; run them in the staging SQL editor.
+
+1. **Both migrations run** (`20270430000100` Meet on the BA's calendar, then `20270430000200` demo WhatsApp). Before they run, nothing new
+   happens and the screens look as before:
+
+   ```sql
+   select to_regclass('public.meeting_stale_events') as meet_migration, to_regclass('public.demo_whatsapp_settings') as whatsapp_migration;
+   ```
+
+2. **Google is configured on the Worker** (`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` in `ai-crm-staging` → Settings →
+   Variables and Secrets; `docs/MEETINGS_GOOGLE_CALENDAR.md`). Without them the CRM treats Google as not configured: no "Connect Google
+   Calendar" banner appears and every online demo shows "Meet link pending" for ever.
+
+3. **The presenting Business Associate has connected Google** (the demo goes on the BA's own calendar, never the Telecaller's):
+
+   ```sql
+   select p.email, g.status, g.last_error, g.connected_at
+     from public.google_calendar_connections g join public.profiles p on p.id = g.profile_id
+    where p.email = 'qa.business.associate@example.com';   -- no row: not connected
+   ```
+
+4. **The demo's meeting synced and got its link:**
+
+   ```sql
+   select d.id as demo_id, d.starts_at, d.status, m.google_sync_status, m.google_sync_error, m.google_sync_attempts, m.meet_link is not null as has_link
+     from public.ba_demos d left join public.meetings m on m.source_type = 'ba_demo' and m.source_id = d.id
+    order by d.created_at desc limit 10;
+   ```
+
+   `NOT_CONNECTED`: step 3. `FAILED` with an error: Google refused (the error says why). `PENDING` that never moves: the sync has not run
+   (it runs right after a booking and on the cron).
+
+5. **The demo WhatsApp is on and the template approved** (the migration creates it OFF and not approved; Super Admin → Demo WhatsApp also
+   shows the server's own note: mode, and whether `WHATSAPP_WEBHOOK_URL` is set):
+
+   ```sql
+   select enabled, booked_template, booked_approved, rescheduled_approved, cancelled_approved from public.demo_whatsapp_settings;
+   ```
+
+6. **What happened to each message** (no row for a demo: nothing was queued, because the demo has no Meet link yet or step 5 is off):
+
+   ```sql
+   select demo_id, kind, status, attempts, response_code, detail, recipient_masked, created_at
+     from public.demo_whatsapp_dispatches order by created_at desc limit 20;
+   ```
+
+   `DRY_RUN`: the server is not in live mode. `SKIPPED` "not in AUTOMATION_TEST_RECIPIENTS": add the QA number to that variable on staging.
+   `SKIPPED` "template is not approved": step 5. `FAILED` "no valid Indian mobile number": the lead's phone. `ACCEPTED` (HTTP 2xx) but no
+   message on the phone: the WhatsApp automation received it; check its run for `stage_code` `DEMO_BOOKED` and the template there.
