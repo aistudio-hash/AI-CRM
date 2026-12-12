@@ -45,7 +45,7 @@ const contexts = {
   'lead-full': { ...common, lead: lead('lead-full', 'Shah', 'Shah Textiles', '+91 98666 00002'),
     business: { name: 'Shah Textiles', category: 'Retail', city: 'Pune', address: 'MG Road', email: 'shah@example.com', website: 'https://shah.example.com', instagram: 'https://instagram.com/shahtex', hasContact: true } },
   'lead-new': { ...common, lead: lead('lead-new', 'Patil', 'Patil Traders', '+91 98666 00001'),
-    business: { name: 'Patil Traders', category: null, city: null, address: null, email: null, website: null, instagram: null, hasContact: false } },
+    business: { name: null, category: null, city: null, address: null, email: null, website: null, instagram: null, hasContact: false } },
   'lead-old': { ...common, lead: lead('lead-old', 'Gupta', 'Gupta Sweets', '+91 98666 00003') }
 };
 async function api(route) {
@@ -95,8 +95,9 @@ try {
     const sec = page.getByTestId('business-details');
     check(await sec.isVisible(), 'the form shows a Business Details section');
     const text = await sec.textContent();
-    for (const v of ['Shah', '98666 00002', 'Shah Textiles', 'Retail', 'Pune', 'MG Road', 'shah.example.com', 'instagram.com/shahtex']) check(text.includes(v), `prefilled from the lead: ${v}`, text);
-    check(await sec.locator('input, select, textarea').count() === 1 && await sec.getByLabel('Customer requirements').count() === 1, 'it asks for nothing again: only the optional requirements box is left');
+    for (const v of ['Shah', '98666 00002', 'Retail', 'Pune', 'MG Road', 'shah.example.com', 'instagram.com/shahtex']) check(text.includes(v), `prefilled from the lead: ${v}`, text);
+    check(await sec.getByLabel('Business name').inputValue() === 'Shah Textiles', 'a genuine business name on the lead is prefilled in an editable input');
+    check(await sec.locator('input, select, textarea').count() === 2 && await sec.getByLabel('Customer requirements').count() === 1, 'it asks for nothing else again: only the business name and the optional requirements are left');
     for (const [l, id] of [['Product to demo', 'bd-svc'], ["Client's language", 'bd-lang'], ["Client's time zone", 'bd-tz'], ['From date', 'bd-from'], ['To date', 'bd-to']]) check(await page.locator(`#${id}`).isVisible(), `the appointment details keep: ${l}`);
     await pickSlot(page);
     await page.getByRole('button', { name: 'Book demo', exact: true }).click();
@@ -110,7 +111,8 @@ try {
     calls = []; saveFails = null;
     const page = await open('lead-new');
     const sec = page.getByTestId('business-details');
-    check((await sec.textContent()).includes('Patil Traders') && (await sec.textContent()).includes('98666 00001'), 'the name, number and business are prefilled and not asked again');
+    check((await sec.textContent()).includes('Patil') && (await sec.textContent()).includes('98666 00001'), 'the customer name and number are shown and not asked again');
+    check(await sec.getByLabel('Business name').inputValue() === '' && await sec.getByLabel('Business name').isEditable(), 'a lead without a business name leaves the business name EMPTY and editable (never the customer name)');
     for (const l of ['Business category', 'City', 'Area / address', 'Website', 'Instagram', 'Customer requirements']) check(await sec.getByLabel(l, { exact: false }).count() === 1, `a missing detail is asked for: ${l}`);
     await pickSlot(page);
     await page.getByRole('button', { name: 'Book demo', exact: true }).click();
@@ -125,12 +127,13 @@ try {
     await sec.getByLabel('Website').fill('patil.example.com');
     await sec.getByLabel('Instagram').fill('@patiltraders');
     await sec.getByLabel('Customer requirements').fill('WhatsApp API for orders');
+    await sec.getByLabel('Business name').fill('Patil Traders');
     await page.getByRole('button', { name: 'Book demo', exact: true }).click();
     await page.getByTestId('demo-booked').waitFor();
     check(calls.map(c => c.p.split('/').pop()).join(',') === 'business-details,book,business-details', 'the details are saved before the booking and again after it (the contact exists then)', calls.map(c => c.p));
     const b = detailCalls()[0].body;
-    check(b.category === 'Restaurant / Food' && b.city === 'Pune' && b.address === 'Koregaon Park' && b.website === 'patil.example.com' && b.instagram === '@patiltraders' && b.requirements === 'WhatsApp API for orders', 'the details sent are what was typed', b);
-    check(!('phone' in b) && !('name' in b) && !('ownerId' in b), 'the name and number are never sent back (the lead keeps them)', b);
+    check(b.company === 'Patil Traders' && b.category === 'Restaurant / Food' && b.city === 'Pune' && b.address === 'Koregaon Park' && b.website === 'patil.example.com' && b.instagram === '@patiltraders' && b.requirements === 'WhatsApp API for orders', 'the details sent are what was typed', b);
+    check(!('phone' in b) && !('name' in b) && !('ownerId' in b), 'the customer name and number are never sent back (the lead keeps them); the business name travels as its own field', b);
     check(page.pageErrors.length === 0, 'no page errors', page.pageErrors);
     await page.close();
   }

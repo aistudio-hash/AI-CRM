@@ -50,6 +50,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const [requirements, setRequirements] = useState('');
   const [remarks, setRemarks] = useState(assign?.remarks ?? '');
   // the business details Business Research reads (20270502000200): only what the lead does not have yet is asked for
+  const [bizName, setBizName] = useState('');   // the business name, typed by hand: prefilled only from a genuine one on the lead, never the customer's name
   const [bizCategory, setBizCategory] = useState('');
   const [bizCity, setBizCity] = useState('');
   const [bizAddress, setBizAddress] = useState('');
@@ -74,6 +75,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   useEffect(() => {
     demoPipelineApi.context(leadId).then(c => {
       setCtx(c);
+      setBizName(c.business?.name ?? '');
       setLanguage(c.lead.language || '');
       setTz(c.lead.timezone || guessTimeZone(c.lead.phone) || '');
       setService(c.services.find(s => c.products.some(p => p.serviceCode === s)) || '');
@@ -104,6 +106,7 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
   const biz = ctx?.business;
   /** What the form sends: only what the lead lacks (the database keeps what it has) and the requirements. */
   const detailsBody = () => ({
+    ...(biz && bizName.trim() && bizName.trim() !== (biz.name ?? '') ? { company: bizName.trim() } : {}),
     ...(biz && !biz.category && bizCategory ? { category: bizCategory } : {}),
     ...(biz && !biz.city && bizCity.trim() ? { city: bizCity.trim() } : {}),
     ...(biz && !biz.address && bizAddress.trim() ? { address: bizAddress.trim() } : {}),
@@ -170,8 +173,8 @@ export const BookDemoDialog: React.FC<{ leadId: string; onClose: () => void; onB
           )}
           {biz && ctx && (
             <BusinessDetailsSection ctx={ctx} biz={biz} errors={bizErrors}
-              v={{ category: bizCategory, city: bizCity, address: bizAddress, website: bizWebsite, instagram: bizInstagram, requirements }}
-              set={{ category: setBizCategory, city: setBizCity, address: setBizAddress, website: setBizWebsite, instagram: setBizInstagram, requirements: setRequirements }} />
+              v={{ name: bizName, category: bizCategory, city: bizCity, address: bizAddress, website: bizWebsite, instagram: bizInstagram, requirements }}
+              set={{ name: setBizName, category: setBizCategory, city: setBizCity, address: setBizAddress, website: setBizWebsite, instagram: setBizInstagram, requirements: setRequirements }} />
           )}
           {assign && ctx && !biz && (
             <dl className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-sm rounded-xl border border-slate-200 bg-slate-50/60 p-3" data-testid="assign-lead-summary">
@@ -266,8 +269,8 @@ const BusinessDetailsSection: React.FC<{
   ctx: DemoBookingContext;
   biz: NonNullable<DemoBookingContext['business']>;
   errors: { category?: string; city?: string };
-  v: { category: string; city: string; address: string; website: string; instagram: string; requirements: string };
-  set: Record<'category' | 'city' | 'address' | 'website' | 'instagram' | 'requirements', (x: string) => void>;
+  v: { name: string; category: string; city: string; address: string; website: string; instagram: string; requirements: string };
+  set: Record<'name' | 'category' | 'city' | 'address' | 'website' | 'instagram' | 'requirements', (x: string) => void>;
 }> = ({ ctx, biz, errors, v, set }) => {
   const show = (url: string) => url.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   const Item: React.FC<{ k: string; children: React.ReactNode }> = ({ k, children }) => <div className="min-w-0"><dt className="text-[11px] text-slate-500">{k}</dt><dd className="text-slate-800 break-words">{children}</dd></div>;
@@ -277,13 +280,13 @@ const BusinessDetailsSection: React.FC<{
       <dl className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 text-sm">
         <Item k="Customer"><span className="font-semibold">{ctx.lead.name}</span></Item>
         <Item k="Contact">{ctx.lead.phone || '-'}</Item>
-        <Item k="Business">{biz.name || '-'}</Item>
         {biz.category && <Item k="Category">{biz.category}</Item>}
         {biz.city && <Item k="City">{biz.city}</Item>}
         {biz.address && <Item k="Area / address">{biz.address}</Item>}
         {biz.website && <Item k="Website">{show(biz.website)}</Item>}
         {biz.instagram && <Item k="Instagram">{show(biz.instagram)}</Item>}
       </dl>
+      <Field label="Business name" htmlFor="bd-bizname"><input id="bd-bizname" className={tcInput} maxLength={200} autoComplete="off" placeholder="The business, not the customer's name" value={v.name} onChange={e => set.name(e.target.value)} /></Field>
       {(!biz.category || !biz.city || !biz.address || !biz.website || !biz.instagram) && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {!biz.category && (

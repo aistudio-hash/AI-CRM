@@ -53,7 +53,7 @@ export const ResearchInputsCard: React.FC<{ contact: BaContactDetail; website: s
     <div data-testid="research-inputs" className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-2">
       <p className="text-sm font-semibold text-slate-900">Business details the research will use</p>
       <dl className="divide-y divide-slate-100">
-        <Row k="Business">{contact.company || contact.name}</Row>
+        <Row k="Business">{contact.company || 'Not given'}</Row>
         <Row k="Category">{category || 'Not given'}</Row>
         {known && <Row k="City">{city || 'Not given'}</Row>}
         <Row k="Area / address">{address || 'Not given'}</Row>
