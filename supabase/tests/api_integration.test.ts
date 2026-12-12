@@ -9673,6 +9673,99 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 200 && r.json.data.submitted.name === 'Riya Candidate' && Array.isArray(r.json.data.notes) && r.json.data.can.decide === true, 'recruiter: the profile keeps the candidate\'s submitted data apart from the recruiter\'s records', r);
   r = await api('rrec1', 'GET', '/recruiter/applications?stage=NOT_A_STAGE');
   check(r.status === 422, 'recruiter: filters are validated', r);
+  // HR: Add Team Member from a selected candidate (20270501000200): HR staff only, a selected candidate only, read only
+  const prefillUrl = `/hr/recruitment/careers/applications/${appA}/employee-prefill`;
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 422, 'prefill: a candidate who is not selected cannot be added as a team member (422)', r);
+  await db.query(`update public.career_applications set stage = 'SELECTED' where id = $1`, [appA]);
+  await db.query(`insert into public.career_offers(application_id, title, terms, expires_at, joining_date, status) values ($1, 'RR API offer', 'terms', now() + interval '10 days', date '2031-02-03', 'ACCEPTED')`, [appA]);
+  r = await api('rasst', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.fullName === 'Riya Candidate' && r.json.data.email === 'rr.cand@example.com' && r.json.data.contactNumber === '9847650355'
+    && r.json.data.joiningDate === '2031-02-03' && r.json.data.designation === 'RR API Engineer' && r.json.data.departmentId === hrDeptId,
+    'prefill: an HR Assistant gets the selected candidate\'s name, e-mail, phone, joining date, position and department', r);
+  r = await api('hr', 'GET', prefillUrl);
+  check(r.status === 200 && r.json.data.applicationId === appA, 'prefill: the HR Admin Head gets it too', r);
+  r = await api('rrec1', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: an HR Recruiter cannot use it (adding an employee is HR Assistant work)', r);
+  r = await api('a', 'GET', prefillUrl);
+  check(r.status === 403, 'prefill: another department cannot use it', r);
+  r = await api(null, 'GET', prefillUrl);
+  check(r.status === 401, 'prefill: signed-out requests are refused', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/not-a-uuid/employee-prefill');
+  check(r.status === 422, 'prefill: the application id is validated', r);
+  r = await api('rasst', 'GET', '/hr/recruitment/careers/applications/00000000-0000-4000-8000-000000000001/employee-prefill');
+  check(r.status === 404, 'prefill: an unknown application is not found', r);
+  await db.query(`delete from public.career_offers where application_id = $1 and title = 'RR API offer'`, [appA]);
+  await db.query(`update public.career_applications set stage = 'SUBMITTED' where id = $1`, [appA]);
+  // Interview times, back and forth (20270501000300): the candidate proposes one time, HR answers, until one is agreed; the agreed time is the interview
+  tokens.set('rrcand', tokenFor(cand));
+  // a working day, India time, `days` ahead (a Sunday moves to Monday); never a fixed date
+  const slot = (days: number, hour = 11) => {
+    const ist = new Date(Date.now() + days * 86400e3 + 5.5 * 3600e3);
+    if (ist.getUTCDay() === 0) ist.setUTCDate(ist.getUTCDate() + 1);
+    return new Date(Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate(), hour, 0, 0) - 5.5 * 3600e3).toISOString();
+  };
+  const origA = (await db.query(`select a.stage, j.required_steps from public.career_applications a join public.career_postings j on j.id = a.posting_id where a.id = $1`, [appA])).rows[0];
+  await db.query(`update public.career_applications set stage = 'INTERVIEW' where id = $1`, [appA]);
+  await db.query(`update public.career_postings set required_steps = '{}' where id = $1`, [rrJobA]);
+  const propUrl = `/candidate/applications/${appA}/interview-proposals`;
+  r = await api('rrcand', 'GET', '/candidate/interview-proposals');
+  check(r.status === 200 && r.json.data.applications.some((x: any) => x.applicationId === appA && x.canPropose === true), 'interview times: at the interview stage the candidate may propose a time', r);
+  r = await api(null, 'GET', '/candidate/interview-proposals');
+  check(r.status === 401, 'interview times: signed-out requests are refused', r);
+  r = await api('a', 'GET', '/candidate/interview-proposals');
+  check(r.status === 403, 'interview times: staff cannot use the candidate routes', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4, 9) });
+  check(r.status === 422, 'interview times: a time before 10:00 is refused (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: 'tomorrow' });
+  check(r.status === 422, 'interview times: a time that is not a date is refused (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4), side: 'HR' });
+  check(r.status === 422, 'interview times: the browser cannot send a side or any other field (422)', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(4), note: 'Mornings suit me' });
+  check(r.status < 300 && r.json.data.side === 'CANDIDATE' && r.json.data.status === 'PENDING' && r.json.data.awaiting === 'HR', 'interview times: the candidate proposes one time, waiting for HR', r);
+  const ip1 = r.json.data.id as string;
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(5) });
+  check(r.status === 409, 'interview times: one proposal waits at a time (409)', r);
+  r = await api('rrec2', 'GET', `/recruiter/applications/${appA}/interview-proposals`);
+  check(r.status === 404, 'interview times: another Recruiter cannot read the thread (404)', r);
+  r = await api('rrec2', 'GET', '/recruiter/interview-requests');
+  check(r.status === 200 && !r.json.data.items.some((x: any) => x.id === ip1), 'interview times: another Recruiter\'s request list does not show it', r);
+  r = await api('a', 'GET', '/recruiter/interview-requests');
+  check(r.status === 403, 'interview times: another department cannot list the requests (403)', r);
+  r = await api('rrec1', 'GET', '/recruiter/interview-requests');
+  check(r.status === 200 && r.json.data.items.some((x: any) => x.id === ip1 && x.awaiting === 'HR' && x.candidate === 'Riya Candidate' && x.vacancy === 'RR API Job A'), 'interview times: the Recruiter of the vacancy sees the request, waiting for HR', r);
+  r = await api('rasst', 'GET', `/recruiter/applications/${appA}/interview-proposals`);
+  check(r.status === 200 && r.json.data.items.length === 1 && r.json.data.canPropose === false, 'interview times: the HR Assistant reads the thread of any application', r);
+  const replyUrl = (id: string) => `/recruiter/interview-proposals/${id}/reply`;
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'ACCEPT', location: '' });
+  check(r.status === 422, 'interview times: accepting needs a place or link (422)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'DECLINE' });
+  check(r.status === 422, 'interview times: declining needs a reason (422)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'MAYBE' });
+  check(r.status === 422, 'interview times: an unknown action is refused (422)', r);
+  r = await api('rrec2', 'POST', replyUrl(ip1), { action: 'DECLINE', note: 'No thanks' });
+  check(r.status === 404, 'interview times: another Recruiter cannot answer it (404)', r);
+  r = await api('rrec1', 'POST', replyUrl(ip1), { action: 'COUNTER', startsAt: slot(5, 15), location: 'Pune office', mode: 'IN_PERSON', note: 'The afternoon works for us' });
+  check(r.status < 300 && r.json.data.side === 'HR' && r.json.data.status === 'PENDING' && r.json.data.awaiting === 'CANDIDATE', 'interview times: HR proposes another time, waiting for the candidate', r);
+  const ip2 = r.json.data.id as string;
+  r = await api('rrec1', 'POST', replyUrl(ip2), { action: 'ACCEPT', location: 'x' });
+  check(r.status === 409, 'interview times: HR cannot accept their own proposal (409)', r);
+  r = await api('rrcand', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT', location: 'attacker.example' });
+  check(r.status === 422, 'interview times: the candidate cannot choose the place or any other field (422)', r);
+  r = await api('career1', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT' });
+  check(r.status === 404 || r.status === 403, 'interview times: another candidate cannot answer it', r);
+  r = await api('rrcand', 'POST', `/candidate/interview-proposals/${ip2}/reply`, { action: 'ACCEPT' });
+  check(r.status < 300 && r.json.data.status === 'ACCEPTED' && r.json.data.interviewId, 'interview times: the candidate accepts HR\'s time and it becomes the interview', r);
+  const iv = (await db.query(`select scheduled_at, location, mode, booked_by, status from public.career_interviews where id = $1`, [r.json.data.interviewId])).rows[0];
+  check(iv && iv.status === 'SCHEDULED' && iv.booked_by === 'CANDIDATE' && iv.location === 'Pune office' && iv.mode === 'IN_PERSON', 'interview times: it is the ordinary scheduled interview with HR\'s place and mode', iv);
+  r = await api('rrcand', 'GET', '/candidate/interviews');
+  check(r.status === 200 && r.json.data.some((x: any) => x.id === r.json.data.find((y: any) => y.application_id === appA)?.id && x.status === 'SCHEDULED'), 'interview times: the candidate sees the interview in their interviews', r);
+  r = await api('rrcand', 'POST', propUrl, { startsAt: slot(6) });
+  check(r.status === 409, 'interview times: nothing more can be proposed while an interview is scheduled (409)', r);
+  await db.query(`delete from public.career_interview_proposals where application_id = $1`, [appA]);
+  await db.query(`delete from public.career_interviews where application_id = $1`, [appA]);
+  await db.query(`update public.career_applications set stage = $2 where id = $1`, [appA, origA.stage]);
+  await db.query(`update public.career_postings set required_steps = $2 where id = $1`, [rrJobA, origA.required_steps]);
 
   r = await api('rrec1', 'POST', `/recruiter/applications/${appA}/calls`, { action: 'RECORD' });
   check(r.status === 422, 'recruiter: a call cannot be completed without its outcome', r);
@@ -15108,8 +15201,10 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     check(r.status === 403, 'improvement plan API: the Telecaller cannot change the plan', r);
     r = await api('accdh', 'PATCH', `/performance/plans/${planId}`, { commitments: 'x' });
     check(r.status === 404, 'improvement plan API: out of scope is not found', r);
-    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: '2026-12-11', support: 'Daily coaching and a buddy' });
-    check(r.status === 200 && r.json.data.plans[0].followUpDate === '2026-12-11' && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
+    // a plan's follow-up must not be before the plan's start (the day it was made, i.e. today): a fixed date here only passed on the day it was written
+    const planFollowUp = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    r = await api('hr', 'PATCH', `/performance/plans/${planId}`, { followUpDate: planFollowUp, support: 'Daily coaching and a buddy' });
+    check(r.status === 200 && r.json.data.plans[0].followUpDate === planFollowUp && r.json.data.plans[0].support === 'Daily coaching and a buddy', 'improvement plan API: HR updates the plan', r);
     r = await api('hr', 'PATCH', `/performance/plans/${planId}`, {});
     check(r.status === 422, 'improvement plan API: an empty change is refused', r);
     r = await api('hr', 'POST', `/performance/plans/${planId}/close`, { remarks: 'ok' });
@@ -18782,30 +18877,6 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
-{
-  console.log('--- Crocodial: removing a connection');
-  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
-  r = await api('a', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
-  check(r.status === 403, 'croc remove API: a team member cannot remove a connection', r);
-  r = await api('dh', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
-  check(r.status === 403, 'croc remove API: nor can a Department Head', r);
-  r = await api(null, 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
-  check(r.status === 401, 'croc remove API: nor a visitor', r);
-  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, {});
-  check(r.status === 422, 'croc remove API: the name must be typed', r);
-  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
-  check(r.status === 409 && /Switch the connection off/.test(r.json?.error?.message ?? ''), 'croc remove API: a connection that is on is refused', r);
-  await db.query(`update public.crocodial_connections set enabled = false where id = $1`, [conn]);
-  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remov' });
-  check(r.status === 422, 'croc remove API: a name that is not the connection\'s is refused', r);
-  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
-  check(r.status === 200 && Array.isArray(r.json?.data?.connections) && !r.json.data.connections.some((x: { id: string }) => x.id === conn),
-    'croc remove API: the Managing Director removes it and gets the overview without it', r);
-  check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
-    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
-    'croc remove API: it is gone and the removal is audited');
-}
-
 // ---- Telecaller hand-over details (20270425000100): city and type of business on the lead; website, Instagram and requirements for the BA
 {
   const svc = (await db.query(`select code from crm_services where is_active order by sort_order limit 1`)).rows[0].code as string;
@@ -18917,6 +18988,30 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   check(r.status === 401, 'view report: not for visitors (401)', r);
 }
 
+{
+  console.log('--- Crocodial: removing a connection');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API remove', 'CROCODIAL_TOKEN_APIRM', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  r = await api('a', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: a team member cannot remove a connection', r);
+  r = await api('dh', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 403, 'croc remove API: nor can a Department Head', r);
+  r = await api(null, 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 401, 'croc remove API: nor a visitor', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, {});
+  check(r.status === 422, 'croc remove API: the name must be typed', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 409 && /Switch the connection off/.test(r.json?.error?.message ?? ''), 'croc remove API: a connection that is on is refused', r);
+  await db.query(`update public.crocodial_connections set enabled = false where id = $1`, [conn]);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remov' });
+  check(r.status === 422, 'croc remove API: a name that is not the connection\'s is refused', r);
+  r = await api('sa', 'POST', `/crocodial/connections/${conn}/remove`, { confirmName: 'API remove' });
+  check(r.status === 200 && Array.isArray(r.json?.data?.connections) && !r.json.data.connections.some((x: { id: string }) => x.id === conn),
+    'croc remove API: the Managing Director removes it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 0
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_CONNECTION_REMOVED'`, [conn])).rows[0].count) === 1,
+    'croc remove API: it is gone and the removal is audited');
+}
+
 // 20270430000200: demo WhatsApp (the client gets the demo's time, BA and Meet link): settings, a demo's status, Send again
 {
   const modeBefore = process.env.AUTOMATION_MODE_DEMO_WHATSAPP;
@@ -18955,6 +19050,83 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   await db.query(`delete from ba_demos where id = $1`, [demo]);
   await api('sa', 'POST', '/sales/demo-whatsapp/settings', { enabled: false, booked: tpl, rescheduled: { ...tpl, templateName: 'amuwa_demo_rescheduled' }, cancelled: { ...tpl, templateName: 'amuwa_demo_cancelled' } });
   if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
+}
+
+// --- Support allocation, step 4: the Super Admin's Sales-to-Support mapping (migration 20270501000500) ---
+{
+  const mk = async (slug: string, name: string, division: 'SALES' | 'SUPPORT') => {
+    const d = (await db.query(`insert into departments (slug, name) values ($1, $2) returning id`, [slug, name])).rows[0].id as string;
+    await db.query(`insert into teams (department_id, name, division) values ($1, $2, $3)`, [d, `${name} team`, division]);
+    return d;
+  };
+  const salesId = await mk('sam-sales', 'SAM Sales', 'SALES');
+  const supportId = await mk('sam-support', 'SAM Support', 'SUPPORT');
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  let r = await api(null, 'GET', '/support-allocation/mapping');
+  check(r.status === 401, 'support mapping: the overview needs a login', r);
+  r = await api('a', 'GET', '/support-allocation/mapping');
+  check(r.status === 403, 'support mapping: an employee cannot read the overview', r);
+  r = await api('a', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId });
+  check(r.status === 403, 'support mapping: nor preview a mapping', r);
+  r = await api('a', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, reason: 'Not allowed' });
+  check(r.status === 403, 'support mapping: nor save one', r);
+  r = await api('sa', 'GET', '/support-allocation/mapping');
+  const sam = r.json?.data?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && sam && sam.current === null && sam.pending === null && r.json.data.supportDepartments.some((d: { slug: string }) => d.slug === 'sam-support')
+    && !r.json.data.salesDepartments.some((d: { slug: string }) => d.slug === 'sam-support'), 'support mapping: the Super Admin sees a Sales and a Support department, unmapped', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: 'not-an-id', supportDepartmentId: supportId });
+  check(r.status === 422, 'support mapping: a malformed department id is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, extra: 1 });
+  check(r.status === 422, 'support mapping: an unknown field is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future });
+  check(r.status === 200 && r.json.data.canSave === true && r.json.data.servingAfter.name === 'SAM Support' && r.json.data.servingNow.own === true && r.json.data.problems.length === 0,
+    'support mapping: a preview says who serves after, and that it can be saved', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString() });
+  check(r.status === 200 && r.json.data.canSave === false && r.json.data.problems.length === 1, 'support mapping: a start in the past is a problem in the preview', r);
+  check((await db.query(`select count(*)::int as n from department_support_mapping where sales_department_id = $1`, [salesId])).rows[0].n === 0, 'support mapping: previewing wrote nothing');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'ab' });
+  check(r.status === 422, 'support mapping: a reason of fewer than 3 characters is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString(), reason: 'In the past' });
+  check(r.status === 422, 'support mapping: the database refuses a start in the past', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'API test: SAM Sales is served by SAM Support' });
+  const saved = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === false && saved?.pending?.supportDepartmentName === 'SAM Support' && saved.current === null && saved.history.length === 1,
+    'support mapping: saving writes a waiting version and returns the refreshed overview (nothing is in force before its start)', r);
+  const audit = (await db.query(`select count(*)::int as n from audit_logs where action = 'SUPPORT_MAPPING_SET' and department_id = $1`, [salesId])).rows[0].n;
+  check(audit === 1, 'support mapping: the change is in the audit log');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: null, effectiveFrom: future, reason: 'API test: cancel the waiting change' });
+  const cancelled = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === true && r.json.data.cancelledPending === 1 && cancelled.pending === null && cancelled.history.length === 0,
+    'support mapping: mapping back to its own department cancels the waiting change', r);
+}
+
+// 20270501000400: unlinking one Crocodial department link made by mistake (only that link goes)
+{
+  console.log('--- Crocodial: unlinking a department');
+  const conn = (await db.query(`insert into public.crocodial_connections (name, credential_ref, enabled, timezone) values ('API unlink', 'CROCODIAL_TOKEN_APIUL', true, 'Asia/Kolkata') returning id`)).rows[0].id as string;
+  const dept = (await db.query(`select id from public.departments where slug = 'whatsbox'`)).rows[0].id as string;
+  const other = (await db.query(`select id from public.departments where slug = 'wabastore'`)).rows[0].id as string;
+  const wrong = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SUPPORT', true) returning id`, [conn, dept])).rows[0].id as string;
+  const kept = (await db.query(`insert into public.crocodial_department_links (connection_id, department_id, division, enabled) values ($1, $2, 'SALES', true) returning id`, [conn, other])).rows[0].id as string;
+  r = await api('a', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: a team member cannot unlink', r);
+  r = await api('dh', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 403, 'croc unlink API: nor can a Department Head', r);
+  r = await api(null, 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 401, 'croc unlink API: nor a visitor', r);
+  r = await api('sa', 'DELETE', '/crocodial/department-links/not-a-uuid');
+  check(r.status === 422, 'croc unlink API: the link id is checked', r);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 409 && /Switch the link off/.test(r.json?.error?.message ?? ''), 'croc unlink API: a link that is on is refused', r);
+  await db.query(`update public.crocodial_department_links set enabled = false where id = $1`, [wrong]);
+  r = await api('sa', 'DELETE', `/crocodial/department-links/${wrong}`);
+  check(r.status === 200 && Array.isArray(r.json?.data?.departmentLinks) && !r.json.data.departmentLinks.some((x: { id: string }) => x.id === wrong),
+    'croc unlink API: the Managing Director unlinks it and gets the overview without it', r);
+  check(Number((await db.query(`select count(*) from public.crocodial_department_links where id = $1`, [kept])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.crocodial_connections where id = $1`, [conn])).rows[0].count) === 1
+    && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_DEPARTMENT_LINK_REMOVED'`, [wrong])).rows[0].count) === 1,
+    'croc unlink API: the other link and the connection stay, and the unlink is audited');
+  await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
 }
 
 // --- Crocodial activity reports (20270502000100): an Operations / Department Head exports and sends the Crocodial activity of their people to HR (a real PDF,

@@ -93,6 +93,11 @@ reaches Crocodial only if Crocodial confirms an update endpoint and a key allowe
 confirm, only if nobody was ever approved on it and no Crocodial lead is linked to a CRM lead through it; every connection table cascades,
 CRM data is untouched, audited first. **Trap (department mapping):** linking is two calls (create the link, then set its branch); when the
 branch step is refused the link stays with no branch. The screen now lists such a link with where it is and moves it instead of hiding it.
+**Unlinking one department (20270501000400, `croc_department_link_remove`).** It deletes the one link row only; nothing has a foreign key to
+`crocodial_department_links` (mappings, calls and lead links are tied to connection + department + division). It is refused while the link
+is on or while people wait or are approved for that department and division. A non-MD may never unlink a link with `md_disabled_at`,
+because `croc_md_blocked` reads it, so deleting it would lift the MD's stop. Use it for a wrong department, and connection removal only to
+start a whole account again.
 
 ## 5. Where things are
 

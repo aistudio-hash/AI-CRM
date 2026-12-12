@@ -8669,6 +8669,10 @@ export interface DemoDayItem extends PipelineDemo {
   next: { id: string; title: string; startsAt: string } | null;
   canStart: boolean;
   canHandBack: boolean;
+  /** (20270501000600; absent before it runs, then treated as online / unknown) ONLINE or IN_PERSON */
+  mode?: 'ONLINE' | 'IN_PERSON';
+  /** (20270501000600) how the Google Meet link of this demo is doing: PENDING (being made), SYNCED, FAILED (Google refused), NOT_CONNECTED (the presenter's Google is not connected), SKIPPED */
+  meetSync?: 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONNECTED' | 'SKIPPED' | null;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
 
@@ -10468,6 +10472,62 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
+// HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
+// (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
+// ---------------------------------------------------------------------------
+export interface CareerEmployeePrefill {
+  applicationId: string;
+  stage: string;
+  fullName: string;
+  email: string;
+  contactNumber: string;
+  /** The title of the position the candidate was selected for */
+  designation: string | null;
+  departmentId: string | null;
+  department: string | null;
+  /** The joining date of the candidate's offer (an accepted one first); null when there is no offer */
+  joiningDate: string | null;
+  offerStatus: string | null;
+}
+
+// ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300): the candidate and HR propose one time at a time until one is agreed
+// ---------------------------------------------------------------------------
+export type InterviewProposalSide = 'CANDIDATE' | 'HR';
+export type InterviewProposalStatus = 'PENDING' | 'ACCEPTED' | 'COUNTERED' | 'DECLINED' | 'WITHDRAWN' | 'CANCELLED';
+export interface InterviewProposal {
+  id: string;
+  applicationId: string;
+  /** Who proposed this time */
+  side: InterviewProposalSide;
+  startsAt: string;
+  round: 'HR' | 'DEPARTMENT_HEAD' | 'MANAGEMENT';
+  location: string | null;
+  mode: 'IN_PERSON' | 'PHONE' | 'VIDEO' | 'OTHER' | null;
+  note: string | null;
+  status: InterviewProposalStatus;
+  /** Why it was declined, countered or withdrawn */
+  reason: string | null;
+  respondedAt: string | null;
+  /** The interview an accepted proposal became */
+  interviewId: string | null;
+  createdAt: string;
+  /** The side that has to answer a waiting proposal; null once it is answered */
+  awaiting: InterviewProposalSide | null;
+}
+/** GET /candidate/interview-proposals */
+export interface CandidateInterviewProposals {
+  /** The candidate's applications that are at the interview stage */
+  applications: { applicationId: string; vacancy: string; stage: string; canPropose: boolean; awaiting: InterviewProposalSide | null }[];
+  items: InterviewProposal[];
+}
+/** GET /recruiter/applications/:id/interview-proposals */
+export interface RecruiterInterviewProposals { applicationId: string; stage: string; canPropose: boolean; items: InterviewProposal[] }
+/** GET /recruiter/interview-requests: every proposal still waiting, for the applications this person may work on */
+export interface InterviewRequest extends InterviewProposal { candidate: string; vacancy: string }
+export interface RecruiterInterviewRequests { items: InterviewRequest[] }
+
+// ---------------------------------------------------------------------------
 // Task Reports > View Report (20270428000100): one employee's submitted daily reports (GET /work-reports/employee/:id/daily-reports)
 // ---------------------------------------------------------------------------
 export interface EmployeeDailyReport {
@@ -10527,6 +10587,71 @@ export interface DemoWhatsAppMessage {
 export interface DemoMessageStatus {
   whatsapp: DemoWhatsAppMessage | null;
   email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
+}
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** One version of a Sales department's mapping. supportDepartmentId null = "no mapping": its own department serves its customers. */
+export interface SupportMappingVersion {
+  mappingId: string;
+  version: number;
+  supportDepartmentId: string | null;
+  supportDepartmentName: string | null;
+  effectiveFrom: string;
+  reason: string;
+  setBy: string | null;
+  setAt: string;
+  /** Only in the history: false while the change waits for its start date. */
+  started?: boolean;
+}
+export interface SupportStaffing {
+  departmentHead: string | null;
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  consultants: number;
+}
+export interface SupportMappingSalesDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  current: SupportMappingVersion | null;
+  pending: SupportMappingVersion | null;
+  history: SupportMappingVersion[];
+  routedAway: number;
+  servedByItself: number;
+}
+export interface SupportMappingSupportDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  staffing: SupportStaffing;
+  servedFromOthers: number;
+}
+export interface SupportMappingOverview {
+  asOf: string;
+  salesDepartments: SupportMappingSalesDepartment[];
+  supportDepartments: SupportMappingSupportDepartment[];
+}
+export interface SupportMappingPreview {
+  salesDepartment: { id: string; name: string };
+  servingNow: { id: string; name: string; own: boolean };
+  servingAfter: { id: string; name: string; own: boolean };
+  effectiveFrom: string;
+  unchanged: boolean;
+  pendingChangeReplaced: boolean;
+  existingCustomersKept: number;
+  staffing: SupportStaffing;
+  receivesVia: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'NOBODY';
+  problems: string[];
+  warnings: string[];
+  canSave: boolean;
+}
+export interface SupportMappingSaved {
+  unchanged: boolean;
+  cancelledPending: number;
+  overview: SupportMappingOverview;
 }
 
 // ---- Crocodial activity reports (migration 20270502000100) ----

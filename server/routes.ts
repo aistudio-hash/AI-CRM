@@ -39,6 +39,7 @@ import {
   leadWhatsAppController as leadWhatsApp,
   demoWhatsAppController as demoWhatsApp,
   crocodialController as crocodial,
+  supportAllocationController as supportAllocation,
   leadTagsController as leadTags,
   searchController as search,
   workReportsController as workReports,
@@ -647,6 +648,10 @@ export const routes: RouteDef[] = [
   // global search (Ctrl / Cmd + K): POST so the query is not in the address or access logs; the per-user quota applies
   { method: 'POST', path: '/search', handler: search.search },
   { method: 'GET', path: '/search/records/:type/:id', handler: search.record },
+  // Support allocation: the Super Admin's Sales-to-Support mapping (docs/SUPPORT_ALLOCATION.md)
+  { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
+  { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
+  { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },
@@ -661,6 +666,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
   // (20270321000100) the Crocodial branch a department link serves
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
+  { method: 'DELETE', path: '/crocodial/department-links/:id', handler: crocodial.departmentLinkRemove, options: S },
   // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
   { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
   // (20270402000100) the Admin account / branch / department / division filter options
@@ -1064,6 +1070,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/hr/recruitment/careers/documents', handler: career.staffDocument, options: S },
   { method: 'POST', path: '/hr/recruitment/careers/training', handler: career.staffTraining, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/applications', handler: career.staffApplications },
+  { method: 'GET', path: '/hr/recruitment/careers/applications/:id/employee-prefill', handler: career.employeePrefill },
   { method: 'POST', path: '/hr/recruitment/careers/stage', handler: career.stage, options: S },
   { method: 'GET', path: '/hr/recruitment/careers/tests', handler: career.tests },
   { method: 'POST', path: '/hr/recruitment/careers/tests', handler: career.saveTest, options: S },
@@ -1089,6 +1096,11 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/recruiter/applications/:id/stage', handler: recruiter.stage, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/calls', handler: recruiter.saveCall, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/interviews', handler: recruiter.saveInterview, options: S },
+  // interview times, back and forth (the Recruiter of the vacancy and HR staff)
+  { method: 'GET', path: '/recruiter/interview-requests', handler: recruiter.interviewRequests },
+  { method: 'GET', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.interviewProposals },
+  { method: 'POST', path: '/recruiter/applications/:id/interview-proposals', handler: recruiter.proposeInterview, options: S },
+  { method: 'POST', path: '/recruiter/interview-proposals/:id/reply', handler: recruiter.replyInterview, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision', handler: recruiter.decide, options: S },
   { method: 'POST', path: '/recruiter/applications/:id/decision/correction', handler: recruiter.correctDecision, options: S },
   { method: 'GET', path: '/recruiter/tests', handler: recruiter.tests },

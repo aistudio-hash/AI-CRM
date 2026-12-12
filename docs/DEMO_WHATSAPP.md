@@ -130,3 +130,51 @@ webhook** instead of Wabastore, and the automation behind it sends the WhatsApp.
   `AUTOMATION_TEST_RECIPIENTS` (only those numbers are posted while it is set; staging posts nothing else).
 * **Tests:** `demo_whatsapp.test.ts` (the payload, the headers, each answer, the test-recipient rule, the webhook winning over Wabastore).
 
+
+## Today's demos: Start Demo & Join (20270501000600)
+
+The Business Associate's **Today's demos** card (`DemoDayPanel`) shows, for an online demo, the state of its Google Meet link and the buttons that
+go with the demo's state:
+
+| State | Shown |
+| --- | --- |
+| Link made | "Google Meet link available" |
+| Link being made | "Meet link pending" |
+| Google refused (`meetSync` FAILED) | an error: "Google could not create the Meet link…" (tried again automatically) |
+| The BA's Google Calendar is not connected (`NOT_CONNECTED`) | "No Meet link yet: connect your Google Calendar" (opens the connection) |
+| In person | "In person", no Meet link at all |
+| Before the start | **Start Demo & Join**, Join Google Meet, Copy Link, Client didn't join, Hand back |
+| Running | Running, **Rejoin Google Meet**, Copy Link, End Demo |
+| Completed | Completed and the meeting's details (times, Meet link) |
+
+**Start Demo & Join** opens the new tab inside the tap (a browser refuses a tab opened after waiting for the server), starts the demo, and only
+then points the tab at the demo's own Meet link: a refused start closes the tab and never shows Running. Only an `https` link is ever clickable.
+A demo without a link starts as plain **Start Demo**. The two fields come from `private.demo_day_row` (migration `20270501000600`; before it is
+run the card treats every demo as online with an unknown link state, as before). Google's own error text never reaches the screen.
+
+## A message did not arrive: the gates, in order
+
+A demo message goes only when **every** gate below holds; each one that fails is silent for the person who booked. The code of the whole chain
+is tested end to end (`demo_whatsapp.test.ts`, `demo_meet_google.test.ts`, `demo_whatsapp_test.sql`), so when nothing arrives look at the
+configuration and the data of that environment first. Read-only checks (Supabase SQL editor of the environment):
+
+| # | Gate | Check |
+| --- | --- | --- |
+| 1 | Migrations `20270430000100` and `20270430000200` (and `20270501000600`) are run on **that** database | `select to_regclass('public.demo_whatsapp_dispatches'), to_regclass('public.meeting_stale_events');` (both must be non-null) |
+| 2 | Demo WhatsApp is switched **on** (it starts off) and the templates are ticked **approved** (they start unapproved: live waits, looking again every 15 minutes) | `select enabled, booked_template, booked_approved, rescheduled_approved, cancelled_approved from demo_whatsapp_settings;` |
+| 3 | The BA has connected Google, and the Worker has `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_TOKEN_KEY` | `select status from google_calendar_connections where profile_id = '<the BA>';` must be CONNECTED. Without it the meeting is `NOT_CONNECTED` and has no link |
+| 4 | The demo is **online**, scheduled, in the future, and the meeting has its link | `select google_sync_status, google_sync_error, meet_link is not null from meetings where source_type = 'ba_demo' and source_id = '<the demo>';` |
+| 5 | The client has a valid Indian mobile number | the dispatch row is SKIPPED with `NO_VALID_NUMBER` |
+| 6 | The Worker: `WHATSAPP_WEBHOOK_URL` is set (https; a Worker secret), the mode is live (`AUTOMATION_MODE_DEMO_WHATSAPP` or `AUTOMATION_MODE`), and on the test site `AUTOMATION_TEST_RECIPIENTS` lists the number (an empty list sends nothing to any phone) | Super Admin › Automations › Demo WhatsApp shows the server's mode and sender in words (`demoWhatsAppDelivery`) |
+| 7 | Something runs the sender: right after a booking (the API route kicks the Google sync, then the WhatsApp run) and the daily dispatch (09:00 and 10:30 IST). The 5-minute cron runs reminders only | `select status, kind, attempts, response_code, detail, created_at from demo_whatsapp_dispatches order by created_at desc limit 10;` |
+
+What the dispatch's `status` says: no row = gates 1 to 4 (the message was never queued); `PENDING` = waiting for a run (gate 7) or for an approved
+template (gate 2); `DRY_RUN` = the mode is not live (gate 6); `SKIPPED` + `detail` = the reason; `RETRY` / `FAILED` + `response_code` = the webhook's
+answer; `ACCEPTED` = the automation took it (the delivery to the phone is then the automation's / Meta's).
+
+**Worker logs** (Cloudflare → the Worker → Logs; JSON lines, never a full number, name or Meet link):
+
+* `demo whatsapp dispatch`: one per message: `dispatch`, `demo`, `kind`, `mode`, `attempt`, `outcome`, `responseCode`, masked `to`, `hasMeetLink`.
+* `demo whatsapp not sent`: the run could not start, with the `reason` (no sender connected, migration not run, no service key).
+* `meeting google sync`: one per Google sync: `meeting`, `source` (`ba_demo`), `ok`, `skipped` + `reason` (the organiser has no connected Google
+  Calendar), `hasMeetLink`, `conferenceStatus` (Google's own state of the Meet request: `success`, `pending`, `failure`), `error` on a refusal.

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Square, UserX, Undo2, AlertTriangle } from 'lucide-react';
+import { Play, Square, UserX, Undo2, AlertTriangle, Video, Copy } from 'lucide-react';
 import type { DemoDay, DemoDayItem } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { demoPipelineApi } from '../../lib/api/endpoints';
@@ -7,13 +7,19 @@ import { Card, CardHead } from '../tasks/head/headParts';
 import { Dialog, ErrorBanner, Field, Spinner } from '../team-member/pipeline/shared';
 import { tcBtn, tcInput } from '../telecaller/ui';
 import { languageName } from './locales';
+import { openGoogleCalendarSettings } from '../meetings/meetingEvents';
 
 const timeIn = (iso: string, tz: string) => new Intl.DateTimeFormat('en-IN', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }).format(new Date(iso));
 
 /**
- * The Business Associate's demos today (in their time zone): Start, End with the outcome, client no-show, hand back before the start, and the
- * answer to "Running long?" when a demo runs into the next one. Refreshes every minute.
+ * The Business Associate's demos today (in their time zone): Start Demo & Join (the demo becomes Running and its Google Meet opens in a new
+ * tab), Rejoin / Copy Link while it runs, End with the outcome, client no-show, hand back before the start, and the answer to "Running
+ * long?" when a demo runs into the next one. Refreshes every minute.
+ *
+ * The Meet link is the one made on this Business Associate's own Google Calendar (20270430000100); until it exists the card says so, and
+ * says why when Google refused it or the calendar is not connected. Only an https link is ever made clickable.
  */
+const joinableLink = (l: string | null | undefined) => (typeof l === 'string' && /^https:\/\/[^\s]+$/i.test(l.trim()) ? l.trim() : null);
 export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }) => {
   const [day, setDay] = useState<DemoDay | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -23,13 +29,32 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
   const busy = useRef(false);
   const load = useCallback(() => { demoPipelineApi.day().then(setDay, err => setError(errorMessage(err))); }, []);
   useEffect(() => { load(); const t = setInterval(load, 60_000); return () => clearInterval(t); }, [load]);
-  const act = async (fn: () => Promise<unknown>, said?: string | ((r: any) => string)) => {
-    if (busy.current) return; // one action at a time (a double tap must not start or end twice)
+  const act = async (fn: () => Promise<unknown>, said?: string | ((r: any) => string)): Promise<boolean> => {
+    if (busy.current) return false; // one action at a time (a double tap must not start or end twice)
     busy.current = true;
     setError(null); setNotice(null);
-    try { const r = await fn(); if (said) setNotice(typeof said === 'function' ? said(r) : said); load(); onChanged?.(); }
-    catch (err) { setError(errorMessage(err)); }
+    try { const r = await fn(); if (said) setNotice(typeof said === 'function' ? said(r) : said); load(); onChanged?.(); return true; }
+    catch (err) { setError(errorMessage(err)); return false; }
     finally { busy.current = false; }
+  };
+  const [copied, setCopied] = useState<string | null>(null);
+  const copyLink = async (id: string, link: string) => {
+    try { await navigator.clipboard.writeText(link); setCopied(id); setTimeout(() => setCopied(c => (c === id ? null : c)), 2500); }
+    catch { setNotice(null); setError(`Copy it by hand: ${link}`); }
+  };
+  /**
+   * Start the demo and open its Meet. The tab is opened inside the tap (a browser refuses one opened after waiting for the server) and
+   * pointed at Meet only once the server has started the demo: a refused start leaves no tab behind and never shows Running.
+   */
+  const startAndJoin = async (d: DemoDayItem, link: string | null) => {
+    if (busy.current) return;
+    const tab = link ? window.open('', '_blank') : null;
+    if (tab) { try { tab.opener = null; } catch { /* the tab is ours: nothing to protect */ } }
+    const started = await act(() => demoPipelineApi.start(d.id), 'Demo started.');
+    if (!started) { tab?.close(); return; }
+    if (!link) return;
+    if (tab) tab.location.href = link;
+    else setNotice('Demo started. Your browser blocked the new tab: use Rejoin Google Meet.');
   };
   const tz = day?.timezone || 'Asia/Kolkata';
   return (
@@ -38,7 +63,11 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
       <div className="px-5 pb-5 space-y-3" data-testid="demo-day">
         {error && <ErrorBanner message={error} />}
         {notice && <div role="status" className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm font-medium">{notice}</div>}
-        {!day ? <Spinner label="Loading today's demos…" /> : day.items.length === 0 ? <p className="text-sm text-slate-500">No demo today.</p> : day.items.map(d => (
+        {!day ? <Spinner label="Loading today's demos…" /> : day.items.length === 0 ? <p className="text-sm text-slate-500">No demo today.</p> : day.items.map(d => {
+          const link = joinableLink(d.meetingLink);
+          const online = d.mode !== 'IN_PERSON';
+          const live = d.status === 'SCHEDULED' || d.status === 'RESCHEDULED';
+          return (
           <div key={d.id} className={`rounded-xl border p-3 space-y-2 ${d.running ? 'border-blue-300 bg-blue-50/40' : 'border-slate-200'}`} data-testid={`demo-${d.id}`}>
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="font-semibold text-slate-900">{timeIn(d.startsAt, tz)} · {d.client?.company || d.client?.name}</span>
@@ -48,6 +77,15 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
               {d.noShow === 'CLIENT' && <span className="text-[11px] font-bold text-rose-700">Client did not join</span>}
               {d.noShow === 'BA' && d.status !== 'COMPLETED' && <span className="text-[11px] font-bold text-amber-800">Not started yet</span>}
             </div>
+            {online && (live || d.running) && <MeetStatus link={link} sync={d.meetSync} />}
+            {!online && live && <p className="text-xs text-slate-600">In person</p>}
+            {d.status === 'COMPLETED' && (
+              <div className="rounded-lg bg-slate-50 border border-slate-200 p-2.5 text-xs text-slate-700 space-y-0.5" data-testid={`details-${d.id}`}>
+                <p className="font-semibold text-slate-800">Meeting details</p>
+                <p>{timeIn(d.startsAt, tz)} · {d.service}{d.startedAt ? ` · started ${timeIn(d.startedAt, tz)}` : ''}{d.endedAt ? ` · ended ${timeIn(d.endedAt, tz)}` : ''}</p>
+                {!online ? <p>In person</p> : link ? <p className="break-all">Google Meet: {link.replace(/^https:\/\//i, '')}</p> : <p>No Google Meet link was made for this demo.</p>}
+              </div>
+            )}
             {d.running && d.overrunPrompted && d.next && d.overrunAnswer === null && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-sm text-amber-900" role="alert">
                 <p className="font-semibold flex items-center gap-1.5"><AlertTriangle className="w-4 h-4" aria-hidden="true" /> Running long? Your next demo starts at {timeIn(d.next.startsAt, tz)}.</p>
@@ -59,14 +97,18 @@ export const DemoDayPanel: React.FC<{ onChanged?: () => void }> = ({ onChanged }
               </div>
             )}
             <div className="flex flex-wrap gap-2">
-              {d.canStart && <button type="button" className={tcBtn.primary} onClick={() => void act(() => demoPipelineApi.start(d.id), 'Demo started.')}><Play className="w-4 h-4" aria-hidden="true" /> Start demo</button>}
-              {d.running && <button type="button" className={tcBtn.primary} onClick={() => setEnding(d)}><Square className="w-4 h-4" aria-hidden="true" /> End demo</button>}
+              {d.canStart && <button type="button" className={tcBtn.primary} onClick={() => void startAndJoin(d, online ? link : null)}><Play className="w-4 h-4" aria-hidden="true" /> {online && link ? 'Start Demo & Join' : 'Start Demo'}</button>}
+              {link && online && live && !d.running && <a className={tcBtn.secondary} href={link} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Join Google Meet</a>}
+              {link && online && d.running && <a className={tcBtn.secondary} href={link} target="_blank" rel="noopener noreferrer"><Video className="w-4 h-4" aria-hidden="true" /> Rejoin Google Meet</a>}
+              {link && online && (live || d.running) && <button type="button" className={tcBtn.secondary} onClick={() => void copyLink(d.id, link)}><Copy className="w-4 h-4" aria-hidden="true" /> Copy Link</button>}
+              {d.running && <button type="button" className={tcBtn.primary} onClick={() => setEnding(d)}><Square className="w-4 h-4" aria-hidden="true" /> End Demo</button>}
               {d.canStart && new Date(d.startsAt) <= new Date() && <button type="button" className={tcBtn.secondary} onClick={() => void act(() => demoPipelineApi.clientNoShow(d.id), 'Recorded: the client did not join. The telecaller is told.')}><UserX className="w-4 h-4" aria-hidden="true" /> Client didn't join</button>}
               {d.canHandBack && <button type="button" className={tcBtn.secondary} onClick={() => setHanding(d)}><Undo2 className="w-4 h-4" aria-hidden="true" /> Hand back</button>}
-              {d.meetingLink && <a className={tcBtn.secondary} href={d.meetingLink} target="_blank" rel="noopener noreferrer">Open the meeting</a>}
+              {copied === d.id && <span role="status" className="self-center text-xs font-medium text-emerald-700">Copied</span>}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       {ending && <EndDialog demo={ending} onClose={() => setEnding(null)} onEnd={body => act(() => demoPipelineApi.end(ending.id, body), body.completed ? 'Demo completed.' : 'Demo closed as not completed.').then(() => setEnding(null))} />}
       {handing && <HandBackDialog demo={handing} onClose={() => setHanding(null)} onHandBack={reason => act(() => demoPipelineApi.handBack(handing.id, reason), (r: { businessAssociate?: { name: string } }) => `Handed over to ${r.businessAssociate?.name ?? 'another Business Associate'}.`).then(() => setHanding(null))} />}
@@ -106,4 +148,16 @@ const HandBackDialog: React.FC<{ demo: DemoDayItem; onClose: () => void; onHandB
       </div>
     </Dialog>
   );
+};
+
+/** What the card says about the Meet link of an online demo: there, being made, refused by Google, or the Google Calendar is not connected. */
+const MeetStatus: React.FC<{ link: string | null; sync: DemoDayItem['meetSync'] }> = ({ link, sync }) => {
+  if (link) return <p className="text-xs font-semibold text-emerald-700">Google Meet link available</p>;
+  if (sync === 'FAILED') {
+    return <p role="alert" className="text-xs font-medium text-rose-700">Google could not create the Meet link. It is tried again automatically; if it stays, add a link in Demo Management.</p>;
+  }
+  if (sync === 'NOT_CONNECTED') {
+    return <button type="button" onClick={openGoogleCalendarSettings} className="text-xs font-medium text-amber-700 hover:underline text-left">No Meet link yet: connect your Google Calendar</button>;
+  }
+  return <p className="text-xs text-slate-500" title="The Google Meet link appears here a few seconds after the demo is booked.">Meet link pending</p>;
 };

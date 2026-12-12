@@ -22,6 +22,12 @@ reset role;
 -- 10 Dec 2026: the HR Assistant (every HR member who is not a Recruiter) has the HR Head's powers
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
 \i supabase/migrations/20270427000100_hr_assistant_has_hr_head_powers.sql
+-- 11 Dec 2026: HR staff invite to a test under the same rules as a Recruiter (archived set, another department's set)
+\i supabase/migrations/20270501000100_hr_test_invite_same_rules.sql
+\i supabase/migrations/20270501000100_hr_test_invite_same_rules.sql
+-- 11 Dec 2026: "Add Team Member" from a selected candidate (the details the Employee Requests form starts from)
+\i supabase/migrations/20270501000200_hr_candidate_employee_prefill.sql
+\i supabase/migrations/20270501000200_hr_candidate_employee_prefill.sql
 
 create or replace function test.service() returns void language sql as $$ select set_config('request.jwt.claims', '{"role":"service_role"}', false) $$;
 grant usage on schema test to service_role;
@@ -267,11 +273,19 @@ insert into career_tests (title, duration_minutes, pass_percent, questions, depa
 set role authenticated;
 select test.login('rr_rec1');
 select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'a set for another department cannot be used on this vacancy', 'VALIDATION_ERROR');
+-- HR staff (an HR member who is not a Recruiter) follow the same rule, and can still send the vacancy's own department set (20270501000100)
+select test.login('rr_asst');
+select test.must_fail($$select hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR Sales set'), now() + interval '2 days')$$, 'HR staff cannot send a set for another department either', 'another department');
+select test.check(hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR HR set'), now() + interval '2 days') is not null, 'HR staff can send a set for the vacancy''s own department');
+select test.login('rr_rec1');
 -- archive: hidden from new invitations, restorable, and not for outsiders
 select recruiter_question_set_archive(test.rr_set('RR general set'), true);
 select test.check(not exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'an archived set leaves the invitation list');
 select test.check(exists (select 1 from jsonb_array_elements(recruiter_question_bank(true)) x where x->>'title' = 'RR general set' and (x->>'archived')::boolean), 'the bank can still show archived sets');
 select test.must_fail($$select recruiter_assessment_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'an archived set cannot be sent', 'VALIDATION_ERROR');
+select test.login('rr_asst');
+select test.must_fail($$select hr_career_invite((select v from rr where k = 'a2a'), test.rr_set('RR general set'), now() + interval '2 days')$$, 'HR staff cannot send an archived set either', 'archived');
+select test.login('rr_rec1');
 select recruiter_question_set_archive(test.rr_set('RR general set'), false);
 select test.check(exists (select 1 from jsonb_array_elements(recruiter_tests()) x where x->>'title' = 'RR general set'), 'a restored set is available again');
 select test.login('rr_asst');
@@ -426,6 +440,37 @@ reset role;
 select test.check((select status = 'SENT' and sent_at is not null from recruitment_decision_emails where application_id = (select v from rr where k = 'a1b')), 'a sent e-mail is recorded once');
 
 -- ---------------------------------------------------------------------------
+\echo '   Add Team Member from a selected candidate (20270501000200): HR staff only, a selected candidate only, read-only'
+reset role;
+-- a2a belongs to a Recruiter's vacancy; make the candidate "selected" with an accepted offer (an application has one active offer at a time)
+update career_applications set stage = 'SELECTED' where id = (select v from rr where k = 'a2a');
+insert into career_offers (application_id, title, terms, expires_at, joining_date, status)
+  values ((select v from rr where k = 'a2a'), 'RR offer accepted', 'terms', now() + interval '10 days', date '2031-02-03', 'ACCEPTED');
+create temp table pf0 as select (select count(*) from profiles) as profiles, (select count(*) from approval_requests) as requests,
+  (select lower(au.email) from auth.users au join career_applications a on a.applicant_id = au.id where a.id = (select v from rr where k = 'a2a')) as email;
+grant all on pf0 to authenticated;
+set role authenticated;
+select test.login('rr_asst');
+select test.check((select j ->> 'fullName' <> '' and j ->> 'email' like '%@%' and j ->> 'joiningDate' = '2031-02-03' and j ->> 'offerStatus' = 'ACCEPTED'
+                          and j ->> 'designation' is not null and j ->> 'departmentId' is not null and j ->> 'stage' = 'SELECTED'
+                     from (select hr_candidate_employee_prefill((select v from rr where k = 'a2a')) j) x),
+  'an HR Assistant gets the candidate''s name, e-mail, the accepted offer''s joining date, the vacancy title and its department');
+select test.check((select j ->> 'email' = pf0.email and pf0.email like '%@%'
+                     from pf0, (select hr_candidate_employee_prefill((select v from rr where k = 'a2a')) j) x),
+  'the e-mail is the candidate''s own sign-in address');
+select test.must_fail($$select hr_candidate_employee_prefill(gen_random_uuid())$$, 'an unknown application is not found', 'NOT_FOUND');
+select test.must_fail($$select hr_candidate_employee_prefill((select v from rr where k = 'a1a'))$$, 'a candidate who is not selected cannot be added as a team member', 'Only a selected candidate');
+select test.login('rr_rec1');
+select test.must_fail($$select hr_candidate_employee_prefill((select v from rr where k = 'a2a'))$$, 'an HR Recruiter cannot use it (adding an employee is HR Assistant work)', 'FORBIDDEN');
+select test.login('tm_a');
+select test.must_fail($$select hr_candidate_employee_prefill((select v from rr where k = 'a2a'))$$, 'another department cannot use it', 'FORBIDDEN');
+reset role;
+select test.check((select stage = 'SELECTED' from career_applications where id = (select v from rr where k = 'a2a')), 'it only reads: the candidate is still selected');
+select test.check((select (select count(*) from profiles) = pf0.profiles and (select count(*) from approval_requests) = pf0.requests from pf0),
+  'and no account or employee request was created by reading it');
+update career_applications set stage = 'ASSESSMENT' where id = (select v from rr where k = 'a2a');
+delete from career_offers where title = 'RR offer accepted';
+
 \echo '   reports and regression'
 -- ---------------------------------------------------------------------------
 set role authenticated;
