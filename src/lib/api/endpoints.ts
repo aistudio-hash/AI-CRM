@@ -13,6 +13,7 @@ import type { CareerEmployeePrefill } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
+import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
@@ -1500,4 +1501,14 @@ export const telecallerPerformanceApi = {
     api.post<TcProfile>('/performance/plans', body),
   updatePlan: (planId: string, body: { targets?: string; support?: string; commitments?: string; startDate?: string; deadline?: string; followUpDate?: string | null }) =>
     api.patch<TcProfile>(`/performance/plans/${planId}`, body)
+};
+
+/** Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000400; the database checks the role) */
+export const supportAllocationApi = {
+  overview: () => api.get<SupportMappingOverview>('/support-allocation/mapping'),
+  /** what saving would do: who serves new customers afterwards, who receives them, problems and warnings; nothing is saved */
+  preview: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null }) =>
+    api.post<SupportMappingPreview>('/support-allocation/mapping/preview', body),
+  save: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null; reason: string }) =>
+    api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };

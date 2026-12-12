@@ -5990,3 +5990,18 @@ const demoWhatsAppTemplateSchema = z
 export const demoWhatsAppSettingsSchema = z
   .object({ enabled: z.boolean(), booked: demoWhatsAppTemplateSchema, rescheduled: demoWhatsAppTemplateSchema, cancelled: demoWhatsAppTemplateSchema })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000400; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** supportDepartmentId null = "no mapping": the Sales department's own department serves its customers. effectiveFrom missing = now. */
+export const supportMappingPreviewSchema = z
+  .object({
+    salesDepartmentId: uuidSchema,
+    supportDepartmentId: uuidSchema.nullable(),
+    effectiveFrom: z.string().datetime({ offset: true, message: 'Enter a valid start date and time.' }).nullable().optional()
+  })
+  .strict();
+export const supportMappingSaveSchema = supportMappingPreviewSchema
+  .extend({ reason: z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000, 'The reason is too long (1000 characters at most).') })
+  .strict();

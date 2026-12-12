@@ -1536,3 +1536,10 @@ export const aiStudioController = {
   updateDailyReport: (async ctx => ok(await svc(ctx).aiStudio.updateDailyReport(ctx.params.id, ctx.req.body))) as Handler,
   taskReports: (async ctx => ok(await svc(ctx).aiStudio.taskReports(ctx.params.id))) as Handler
 };
+
+// Support allocation (20270501000400): the Super Admin's Sales-to-Support mapping (the database checks the role)
+export const supportAllocationController = {
+  overview: (async ctx => ok(await svc(ctx).supportAllocation.overview())) as Handler,
+  preview: (async ctx => ok(await svc(ctx).supportAllocation.preview(ctx.req.body))) as Handler,
+  save: (async ctx => ok(await svc(ctx).supportAllocation.save(ctx.req.body))) as Handler
+};

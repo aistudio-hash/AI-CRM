@@ -39,6 +39,7 @@ import {
   leadWhatsAppController as leadWhatsApp,
   demoWhatsAppController as demoWhatsApp,
   crocodialController as crocodial,
+  supportAllocationController as supportAllocation,
   leadTagsController as leadTags,
   searchController as search,
   workReportsController as workReports,
@@ -646,6 +647,10 @@ export const routes: RouteDef[] = [
   // global search (Ctrl / Cmd + K): POST so the query is not in the address or access logs; the per-user quota applies
   { method: 'POST', path: '/search', handler: search.search },
   { method: 'GET', path: '/search/records/:type/:id', handler: search.record },
+  // Support allocation: the Super Admin's Sales-to-Support mapping (docs/SUPPORT_ALLOCATION.md)
+  { method: 'GET', path: '/support-allocation/mapping', handler: supportAllocation.overview },
+  { method: 'POST', path: '/support-allocation/mapping/preview', handler: supportAllocation.preview },
+  { method: 'POST', path: '/support-allocation/mapping', handler: supportAllocation.save, options: S },
   { method: 'GET', path: '/crocodial/admin', handler: crocodial.overview },
   { method: 'POST', path: '/crocodial/rollout', handler: crocodial.rolloutSet, options: S },
   { method: 'POST', path: '/crocodial/connections', handler: crocodial.connectionSave, options: S },

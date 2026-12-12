@@ -10584,3 +10584,68 @@ export interface DemoMessageStatus {
   whatsapp: DemoWhatsAppMessage | null;
   email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
 }
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000400; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** One version of a Sales department's mapping. supportDepartmentId null = "no mapping": its own department serves its customers. */
+export interface SupportMappingVersion {
+  mappingId: string;
+  version: number;
+  supportDepartmentId: string | null;
+  supportDepartmentName: string | null;
+  effectiveFrom: string;
+  reason: string;
+  setBy: string | null;
+  setAt: string;
+  /** Only in the history: false while the change waits for its start date. */
+  started?: boolean;
+}
+export interface SupportStaffing {
+  departmentHead: string | null;
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  consultants: number;
+}
+export interface SupportMappingSalesDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  current: SupportMappingVersion | null;
+  pending: SupportMappingVersion | null;
+  history: SupportMappingVersion[];
+  routedAway: number;
+  servedByItself: number;
+}
+export interface SupportMappingSupportDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  staffing: SupportStaffing;
+  servedFromOthers: number;
+}
+export interface SupportMappingOverview {
+  asOf: string;
+  salesDepartments: SupportMappingSalesDepartment[];
+  supportDepartments: SupportMappingSupportDepartment[];
+}
+export interface SupportMappingPreview {
+  salesDepartment: { id: string; name: string };
+  servingNow: { id: string; name: string; own: boolean };
+  servingAfter: { id: string; name: string; own: boolean };
+  effectiveFrom: string;
+  unchanged: boolean;
+  pendingChangeReplaced: boolean;
+  existingCustomersKept: number;
+  staffing: SupportStaffing;
+  receivesVia: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'NOBODY';
+  problems: string[];
+  warnings: string[];
+  canSave: boolean;
+}
+export interface SupportMappingSaved {
+  unchanged: boolean;
+  cancelledPending: number;
+  overview: SupportMappingOverview;
+}
