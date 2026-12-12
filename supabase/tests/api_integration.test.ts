@@ -18973,7 +18973,16 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   const teamOf = async (d: string, division: string) => (await one(`select id from public.teams where department_id = $1 and division = $2 order by created_at limit 1`, [d, division])).id as string;
   const home = (await one(`insert into public.departments (slug, name) values ('crr-api-home', 'CRR API Home') on conflict (slug) do update set name = excluded.name returning id`)).id as string;
   const head = await mkUser('crrHead', 'crr.head@example.com', 'CRR Head', { provisioned_role: 'DEPARTMENT_HEAD', provisioned_department_id: home });
-  await db.query(`insert into public.department_access (profile_id, department_id, division) values ($1, $2, 'SALES'), ($1, $2, 'SUPPORT') on conflict do nothing`, [head, mp]);
+  // M Pillar has a head already in the full suite and the one-head-per-side trigger is not what is tested here: the scope rows are written without it
+  {
+    const c = await db.connect();
+    try {
+      await c.query('begin');
+      await c.query(`set local session_replication_role = replica`);
+      await c.query(`insert into public.department_access (profile_id, department_id, division) values ($1, $2, 'SALES'), ($1, $2, 'SUPPORT') on conflict do nothing`, [head, mp]);
+      await c.query('commit');
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  }
   const s1 = await mkUser('crrS1', 'crr.s1@example.com', 'CRR Asha', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
   const s2 = await mkUser('crrS2', 'crr.s2@example.com', 'CRR Bhavin', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SALES') });
   const p1 = await mkUser('crrP1', 'crr.p1@example.com', 'CRR Chitra', { provisioned_role: 'TEAM_MEMBER', provisioned_team_id: await teamOf(mp, 'SUPPORT') });
