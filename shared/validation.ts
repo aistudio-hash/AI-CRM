@@ -2066,6 +2066,21 @@ export const telecallerHandoverDetailsSchema = z
   .refine(v => !!(v.website || v.instagram || v.requirements), { message: 'Add the website, the Instagram link or the client\'s requirements.' });
 export type TelecallerHandoverDetailsInput = z.infer<typeof telecallerHandoverDetailsSchema>;
 
+// ---- Appointo booking form: the business details Business Research reads (20270502000200). Website and Instagram follow the hand-over rules above. ----
+// The database requires the category and city (what the research looks the business up by) and fills only what the lead has empty.
+export const demoBusinessDetailsSchema = z
+  .object({
+    company: optionalText(200),
+    category: optionalText(120),
+    city: optionalText(120),
+    address: optionalText(500),
+    website: handoverWebsite,
+    instagram: handoverInstagram,
+    requirements: optionalText(5000)
+  })
+  .strict();
+export type DemoBusinessDetailsInput = z.infer<typeof demoBusinessDetailsSchema>;
+
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
   .object({

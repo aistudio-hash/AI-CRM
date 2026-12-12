@@ -5,6 +5,7 @@ import { errorMessage } from '../../lib/api/client';
 import { confirmAction } from '../feedback/AppFeedback';
 import { businessAssociateApi } from '../../lib/api/endpoints';
 import { PROFILE_FIELDS } from '../../../shared/baContent';
+import { ResearchInputsCard } from './ResearchInputsCard';
 import { clientLacks } from '../../../shared/baCompetitors';
 import { buildPitch, pitchText } from '../../lib/baPitch';
 import { buildVideoPrompt, defaultVideoSettings, VIDEO_LANGUAGES, VIDEO_LENGTHS, VIDEO_STYLES, VIDEO_VOICES, videoOptions, videoSettingsFor, type VideoLanguage, type VideoSetting, type VideoSettings, type VideoStyle, type VideoVoice } from '../../lib/baVideoPrompt';
@@ -628,6 +629,7 @@ export const ResearchWorkspacePage: React.FC<{ go: BaNavigate; initialContactId?
           {!report && !running && <p className="text-xs text-slate-500 mt-0.5">Opening this page never starts research: it starts only when you press the button.</p>}
           {report?.reusedFrom && <p className="text-xs text-slate-500 mt-0.5">{report.reusedFrom.refreshed.length ? `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}; researched again: ${report.reusedFrom.refreshed.join(', ')}.` : `Reuses the research saved ${report.reusedFrom.savedAt ? dateTimeText(report.reusedFrom.savedAt) : 'earlier'}.`}</p>}
         </div>
+        {!running && contact && !researchedOnce && <ResearchInputsCard contact={contact} website={siteValue} onSaved={load} />}
         {!running && contact && !researchedOnce && (
           <label className="block text-xs text-slate-600">
             Client website <span className="text-slate-400">(optional: leave empty and the research searches for it)</span>

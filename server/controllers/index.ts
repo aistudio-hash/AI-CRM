@@ -1219,6 +1219,7 @@ export const demoPipelineController = {
   slots: (async ctx => ok(await svc(ctx).demoPipeline.slots(ctx.params.id, ctx.req.query))) as Handler,
   baOptions: (async ctx => ok(await svc(ctx).demoPipeline.baOptions(ctx.params.id, ctx.req.query))) as Handler,
   book: (async ctx => ok(await svc(ctx).demoPipeline.book(ctx.params.id, ctx.req.body), 201)) as Handler,
+  saveBusinessDetails: (async ctx => ok(await svc(ctx).demoPipeline.saveBusinessDetails(ctx.params.id, ctx.req.body))) as Handler,
   mine: (async ctx => ok(await svc(ctx).demoPipeline.mine(ctx.req.query))) as Handler,
   schedulingRequests: (async ctx => ok(await svc(ctx).demoPipeline.schedulingRequests())) as Handler,
   config: (async ctx => ok(await svc(ctx).demoPipeline.config())) as Handler,

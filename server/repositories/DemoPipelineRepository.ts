@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../shared/contracts.js';
-import type { CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
+import type { CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoBusinessDetailsResult, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
 /** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
@@ -12,6 +12,7 @@ export class DemoPipelineRepository {
   }
 
   context(lead: string) { return this.rpc<DemoBookingContext>('demo_booking_context', { p_lead: lead }); }
+  saveBusinessDetails(lead: string, details: Record<string, unknown>) { return this.rpc<DemoBusinessDetailsResult>('demo_business_details_save', { p_lead: lead, p: details }); }
   candidates(lead: string, service: string, language: string | null) { return this.rpc<string[]>('demo_candidate_ids', { p_lead: lead, p_service: service, p_language: language }); }
   slots(lead: string, i: { service: string; language: string | null; tz: string; from: string | null; to: string | null; busy: Record<string, unknown>; ba?: string | null }) {
     // a chosen Business Associate (20270426000100) uses its own function, so a search without one keeps working before that migration is run
