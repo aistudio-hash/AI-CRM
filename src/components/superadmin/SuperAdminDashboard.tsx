@@ -27,6 +27,7 @@ import { LeadWhatsAppSettingsPage } from '../leads/LeadWhatsApp';
 import { DemoWhatsAppSettingsPage } from '../demo-pipeline/DemoWhatsApp';
 import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
+import { SupportMapping } from './SupportMapping';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 
@@ -128,6 +129,7 @@ export const SuperAdminDashboard: React.FC = () => {
           <DepartmentGrid />
         </div>
       )}
+      {page === 'support-mapping' && <SupportMapping />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
       {page === 'demo-setup' && <DemoSetupPage manage />}

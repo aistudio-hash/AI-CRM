@@ -8669,6 +8669,10 @@ export interface DemoDayItem extends PipelineDemo {
   next: { id: string; title: string; startsAt: string } | null;
   canStart: boolean;
   canHandBack: boolean;
+  /** (20270501000600; absent before it runs, then treated as online / unknown) ONLINE or IN_PERSON */
+  mode?: 'ONLINE' | 'IN_PERSON';
+  /** (20270501000600) how the Google Meet link of this demo is doing: PENDING (being made), SYNCED, FAILED (Google refused), NOT_CONNECTED (the presenter's Google is not connected), SKIPPED */
+  meetSync?: 'PENDING' | 'SYNCED' | 'FAILED' | 'NOT_CONNECTED' | 'SKIPPED' | null;
 }
 export interface DemoDay { day: string; timezone: string; items: DemoDayItem[] }
 
@@ -10468,6 +10472,25 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
+// HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
+// (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
+// ---------------------------------------------------------------------------
+export interface CareerEmployeePrefill {
+  applicationId: string;
+  stage: string;
+  fullName: string;
+  email: string;
+  contactNumber: string;
+  /** The title of the position the candidate was selected for */
+  designation: string | null;
+  departmentId: string | null;
+  department: string | null;
+  /** The joining date of the candidate's offer (an accepted one first); null when there is no offer */
+  joiningDate: string | null;
+  offerStatus: string | null;
+}
+
+// ---------------------------------------------------------------------------
 // Interview times, back and forth (migration 20270501000300): the candidate and HR propose one time at a time until one is agreed
 // ---------------------------------------------------------------------------
 export type InterviewProposalSide = 'CANDIDATE' | 'HR';
@@ -10565,3 +10588,133 @@ export interface DemoMessageStatus {
   whatsapp: DemoWhatsAppMessage | null;
   email: { status: 'NOT_AVAILABLE' | 'NONE' | 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'SKIPPED'; kind?: string; at?: string };
 }
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping screen (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** One version of a Sales department's mapping. supportDepartmentId null = "no mapping": its own department serves its customers. */
+export interface SupportMappingVersion {
+  mappingId: string;
+  version: number;
+  supportDepartmentId: string | null;
+  supportDepartmentName: string | null;
+  effectiveFrom: string;
+  reason: string;
+  setBy: string | null;
+  setAt: string;
+  /** Only in the history: false while the change waits for its start date. */
+  started?: boolean;
+}
+export interface SupportStaffing {
+  departmentHead: string | null;
+  departmentHeads: number;
+  teamLeads: number;
+  teamMembers: number;
+  consultants: number;
+}
+export interface SupportMappingSalesDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  current: SupportMappingVersion | null;
+  pending: SupportMappingVersion | null;
+  history: SupportMappingVersion[];
+  routedAway: number;
+  servedByItself: number;
+}
+export interface SupportMappingSupportDepartment {
+  id: string;
+  name: string;
+  slug: string;
+  staffing: SupportStaffing;
+  servedFromOthers: number;
+}
+export interface SupportMappingOverview {
+  asOf: string;
+  salesDepartments: SupportMappingSalesDepartment[];
+  supportDepartments: SupportMappingSupportDepartment[];
+}
+export interface SupportMappingPreview {
+  salesDepartment: { id: string; name: string };
+  servingNow: { id: string; name: string; own: boolean };
+  servingAfter: { id: string; name: string; own: boolean };
+  effectiveFrom: string;
+  unchanged: boolean;
+  pendingChangeReplaced: boolean;
+  existingCustomersKept: number;
+  staffing: SupportStaffing;
+  receivesVia: 'TEAM_LEAD' | 'DEPARTMENT_HEAD' | 'NOBODY';
+  problems: string[];
+  warnings: string[];
+  canSave: boolean;
+}
+export interface SupportMappingSaved {
+  unchanged: boolean;
+  cancelledPending: number;
+  overview: SupportMappingOverview;
+}
+
+// ---- Crocodial activity reports (migration 20270502000100) ----
+// An Operations Head / Department Head exports the Crocodial activity of the people under them as a PDF and sends it to HR; HR reads it in its own
+// dashboard. One database function builds the report (CrocReport) for the screen, the PDF and the saved copy, so they show the same figures.
+export type CrocReportDivision = 'SALES' | 'SUPPORT';
+export type CrocReportDesignationFilter = 'DEPARTMENT_HEAD' | 'TEAM_HEAD' | 'TEAM_MEMBER';
+/** What the caller may open: `submit` (prepare, export and send), `read` (HR's Crocodial Activity inbox; `scope` ALL = every department). */
+export interface CrocReportAccess { submit: boolean; read: boolean; scope: 'ALL' | 'DEPARTMENT' | null }
+export interface CrocReportOptions {
+  departments: { id: string; name: string; divisions: CrocReportDivision[] }[];
+  employees: { id: string; name: string; designation: string; role: CrocReportDesignationFilter; departmentId: string; division: CrocReportDivision }[];
+}
+export interface CrocReportCalls {
+  made: number; connected: number; notConnected: number;
+  /** outgoing calls whose connection Crocodial left empty: in neither column, never counted as failed */
+  unknownStatus: number;
+  connectRate: number | null; talkSeconds: number; uniqueNumbers: number; incoming: number; missed: number;
+}
+export interface CrocReportFollowups { scheduled: number; completed: number; pending: number; overdue: number; completionRate: number | null }
+export interface CrocReportPerson {
+  profileId: string; name: string; role: CrocReportDesignationFilter; designation: string; roleDetail: string | null; teamName: string | null; timezone: string;
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  /** false: Crocodial data has not been read for this person yet: no figures (never zeros) */
+  available: boolean; stale: boolean; lastSyncAt: string | null;
+  calls: CrocReportCalls | null; followups: CrocReportFollowups | null;
+}
+export interface CrocReportTotals {
+  made: number; connected: number; notConnected: number; unknownStatus: number; connectRate: number | null; talkSeconds: number; uniqueNumbers: number;
+  incoming: number; missed: number; followupsScheduled: number; followupsCompleted: number; followupsPending: number; followupsOverdue: number;
+}
+/** One department and one side. Sales and Support are never added together. */
+export interface CrocReportSection {
+  departmentId: string; departmentName: string; division: CrocReportDivision;
+  connectedEmployees: number; unavailable: number; anyStale: boolean;
+  /** the oldest complete read among the people whose data is available */
+  lastSyncAt: string | null; timezone: string | null; timezoneMixed: boolean;
+  dataHash: string; totals: CrocReportTotals; people: CrocReportPerson[];
+  /** the same report (same filters and figures) this person already sent to HR */
+  alreadySent: { id: string; sentAt: string } | null;
+}
+export interface CrocReport {
+  from: string; to: string; timezone: string; generatedAt: string;
+  filters: { departmentId: string | null; division: CrocReportDivision | null; designation: CrocReportDesignationFilter | null; profileId: string | null };
+  caller: { id: string; name: string; designation: 'OH' | 'DH'; designationName: string };
+  hasData: boolean; sections: CrocReportSection[];
+}
+/** A submitted report as the lists show it (the saved figures and the file stay on the server). */
+export interface CrocSubmittedReport {
+  id: string; departmentId: string; department: string; division: CrocReportDivision; periodStart: string; periodEnd: string; periodPreset: string | null;
+  designationFilter: CrocReportDesignationFilter | null; employeeFilterId: string | null; employeeFilterName: string | null;
+  submittedById: string | null; submittedBy: string; submittedDesignation: 'OH' | 'DH'; submittedAt: string;
+  lastSyncAt: string | null; fileName: string; fileSize: number;
+  summary: { totals: CrocReportTotals; employees: number; unavailable: number };
+}
+export interface CrocSubmittedReportPage { total: number; page: number; pageSize: number; items: CrocSubmittedReport[] }
+export interface CrocReportFilterChoices { departments: { id: string; name: string }[]; submitters: { id: string; name: string }[] }
+export interface CrocReportSubmitResult {
+  sent: CrocSubmittedReport[];
+  /** sections not sent: already sent unchanged, or nobody's data has been read yet */
+  skipped: { departmentName: string; division: CrocReportDivision; reason: 'ALREADY_SENT' | 'NO_DATA'; sentAt?: string }[];
+  failed: { departmentName: string; division: CrocReportDivision; message: string }[];
+  notified: number;
+}
+/** A PDF as the API returns it: base64 inside the usual JSON answer. */
+export interface CrocReportFile { fileName: string; contentBase64: string }

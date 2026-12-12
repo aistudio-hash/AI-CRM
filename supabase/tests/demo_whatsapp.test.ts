@@ -132,4 +132,30 @@ check((await runDemoWhatsApp({ mode: 'off' })).claimed === 0, 'off processes not
   if (prev === undefined) delete process.env.AUTOMATION_TEST_RECIPIENTS; else process.env.AUTOMATION_TEST_RECIPIENTS = prev;
 }
 
+// ---------------------------------------------------------------- a trace of every decision (Cloudflare logs), without personal data
+{
+  const lines: any[] = [];
+  const realLog = console.log;
+  console.log = (...a: unknown[]) => { try { lines.push(JSON.parse(String(a[0]))); } catch { /* not a trace line */ } };
+  try {
+    const { db } = stubDb([job()]);
+    const accepted: DemoWhatsAppSender = { send: async j => ({ outcome: 'ACCEPTED', detail: 'ok', code: 200, ref: `demo-whatsapp:${j.id}` }) };
+    await runDemoWhatsApp({ db, mode: 'live', sender: accepted });
+    await runDemoWhatsApp({ db: stubDb([]).db, mode: 'live', sender: null });
+    await runDemoWhatsApp({ db: stubDb([], { missing: true }).db, mode: 'dry_run' });
+  } finally {
+    console.log = realLog;
+  }
+  const sent = lines.find(l => l.msg === 'demo whatsapp dispatch');
+  check(sent && sent.dispatch === 'w-1' && sent.demo === 'd-1' && sent.kind === 'BOOKED' && sent.outcome === 'ACCEPTED' && sent.responseCode === 200 && sent.hasMeetLink === true,
+    'a sent message leaves a trace: which message, what the provider answered, and whether it had a Meet link', lines);
+  const text = JSON.stringify(lines);
+  check(!text.includes('9820000123') && !text.includes('meet.google.com') && !text.includes('Ravi'), 'the trace has no phone number, Meet link or client name', text);
+  check(sent && /^\+91\d{2}X{6}0123$/.test(sent.to), 'only a masked recipient is traced', sent);
+  const why = lines.find(l => l.msg === 'demo whatsapp not sent' && /no sender/i.test(l.reason));
+  check(why && why.mode === 'off', 'live with no sender connected says why nothing was sent', lines);
+  const mig = lines.find(l => l.msg === 'demo whatsapp not sent' && /migration/i.test(l.reason));
+  check(mig, 'a database without the migration says so in the log, not only in the return value', lines);
+}
+
 console.log(`demo whatsapp: ${passed} passed`);

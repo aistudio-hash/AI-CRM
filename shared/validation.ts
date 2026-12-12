@@ -4876,6 +4876,9 @@ export const otherTransactionSchema = z
   })
   .strict();
 export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+// (20270428000200) The name shown on the Other card of Department Income (a display label only)
+export const otherLabelSchema = z.object({ label: trimmed(40).min(2, 'The name must be 2 to 40 characters.').refine(v => !/[<>]/.test(v), 'The name cannot contain < or >.') }).strict();
+export type OtherLabelInput = z.infer<typeof otherLabelSchema>;
 export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
 export const otherTransactionsQuerySchema = z
   .object({
@@ -5990,3 +5993,56 @@ const demoWhatsAppTemplateSchema = z
 export const demoWhatsAppSettingsSchema = z
   .object({ enabled: z.boolean(), booked: demoWhatsAppTemplateSchema, rescheduled: demoWhatsAppTemplateSchema, cancelled: demoWhatsAppTemplateSchema })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** supportDepartmentId null = "no mapping": the Sales department's own department serves its customers. effectiveFrom missing = now. */
+export const supportMappingPreviewSchema = z
+  .object({
+    salesDepartmentId: uuidSchema,
+    supportDepartmentId: uuidSchema.nullable(),
+    effectiveFrom: z.string().datetime({ offset: true, message: 'Enter a valid start date and time.' }).nullable().optional()
+  })
+  .strict();
+export const supportMappingSaveSchema = supportMappingPreviewSchema
+  .extend({ reason: z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000, 'The reason is too long (1000 characters at most).') })
+  .strict();
+
+// ---- Crocodial activity reports (migration 20270502000100) ----
+/** The longest period one report covers (the database refuses more: the Crocodial figures are read for at most 93 days). */
+export const CROC_REPORT_MAX_DAYS = 93;
+export const CROC_REPORT_DIVISIONS = ['SALES', 'SUPPORT'] as const;
+export const CROC_REPORT_DESIGNATIONS = ['DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'] as const;
+const crocReportFields = {
+  from: isoDate,
+  to: isoDate,
+  departmentId: uuidSchema.optional(),
+  division: z.enum(CROC_REPORT_DIVISIONS, { message: 'Choose Sales or Support.' }).optional(),
+  designation: z.enum(CROC_REPORT_DESIGNATIONS, { message: 'Choose Department Head, Team Lead or Team Member.' }).optional(),
+  profileId: uuidSchema.optional()
+};
+const crocReportPeriodOk = (v: { from: string; to: string }) => v.from <= v.to;
+const crocReportPeriodShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_REPORT_MAX_DAYS;
+export const crocReportQuerySchema = z.object(crocReportFields).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
+export const crocReportSubmitSchema = z.object({ ...crocReportFields, preset: z.string().trim().max(40).optional(), requestId: uuidSchema }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocReportSubmitInput = z.infer<typeof crocReportSubmitSchema>;
+export const crocReportsListQuerySchema = z.object({
+  departmentId: uuidSchema.optional(),
+  division: z.enum(CROC_REPORT_DIVISIONS, { message: 'Choose Sales or Support.' }).optional(),
+  submittedBy: uuidSchema.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
+export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();

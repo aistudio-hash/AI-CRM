@@ -4,9 +4,10 @@ import type { EmployeeRequest } from '../../../shared/contracts';
 import { BLOOD_GROUPS, EMPLOYEE_REQUEST_ROLES, HR_DESIGNATIONS, HR_DESIGNATION_ROLE, designationProblem, employeeRequestSchema, type EmployeeRequestRole, type HrDesignation } from '../../../shared/validation';
 import { useDepartments } from '../../context/DepartmentContext';
 import { errorMessage } from '../../lib/api/client';
-import { employeesApi } from '../../lib/api/endpoints';
+import { candidatePrefillApi, employeesApi } from '../../lib/api/endpoints';
 import { requestSidesForDepartment, staffChoicesForDepartment } from '../../lib/auth/departmentRoles';
 import { btn, inputCls } from '../team-member/pipeline/shared';
+import { CANDIDATE_PREFILL_EVENT, prefillToForm, takePendingCandidate } from './candidatePrefill';
 
 const SIDE_LABEL = { SALES: 'Sales', SUPPORT: 'Support', GENERAL: 'General' } as const;
 
@@ -46,6 +47,9 @@ export const EmployeeRequestForm: React.FC<{ onSubmitted?: (request: EmployeeReq
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<EmployeeRequest | null>(null);
   const [saving, setSaving] = useState(false);
+  // started from a selected candidate (their screen > Add as team member): the application's details fill the form and HR checks every field
+  const [fromCandidate, setFromCandidate] = useState<{ name: string; designation: string | null; department: string | null } | null>(null);
+  const [prefillError, setPrefillError] = useState<string | null>(null);
 
   // The HR department has its own three designations instead of the generic roles: HR Assistant, HR Recruiter, HR Admin Head (the Department Head of HR). The choice maps to
   // the existing role, so the approval route is unchanged (a Department Head still needs the Super Admin / Operations Head). The database checks the same rule.
@@ -61,7 +65,29 @@ export const EmployeeRequestForm: React.FC<{ onSubmitted?: (request: EmployeeReq
   // choosing HR clears a generic role that does not exist there (Operations Head / Team Lead), and leaving HR starts again from Team Member
   useEffect(() => { setRole('TEAM_MEMBER'); }, [isHrDept]);
 
+  useEffect(() => {
+    if (!usable.length) return;   // the departments are still loading: the waiting request is kept until they are
+    const start = async () => {
+      const id = takePendingCandidate();
+      if (!id) return;
+      setPrefillError(null);
+      try {
+        const p = await candidatePrefillApi.get(id);
+        const v = prefillToForm(p, usable.map(d => d.dbId as string));
+        setFullName(v.fullName); setEmail(v.email); setContactNumber(v.contactNumber); setJoiningDate(v.joiningDate);
+        if (v.departmentId) setDepartmentId(v.departmentId);
+        setFromCandidate({ name: p.fullName, designation: p.designation, department: p.department });
+      } catch (err) {
+        setPrefillError(errorMessage(err));
+      }
+    };
+    void start();
+    window.addEventListener(CANDIDATE_PREFILL_EVENT, start);
+    return () => window.removeEventListener(CANDIDATE_PREFILL_EVENT, start);
+  }, [usable]);
+
   const reset = () => {
+    setFromCandidate(null); setPrefillError(null);
     setFullName(''); setEmail(''); setEmployeeCode(''); setJoiningDate(''); setDateOfBirth(''); setBloodGroup(''); setContactNumber(''); setEmergencyContact('');
   };
 
@@ -99,6 +125,14 @@ export const EmployeeRequestForm: React.FC<{ onSubmitted?: (request: EmployeeReq
           <p className="text-xs text-slate-500">This employee needs approval first: the account stays inactive until {APPROVER_LABEL[role]} approves it. You are told the result. After the approval the employee is e-mailed a secure link to choose their own password, so nobody types or sees a password here.</p>
         </div>
       </div>
+      {fromCandidate && (
+        <div className="rounded-xl bg-indigo-50 border border-indigo-100 px-3 py-2 text-xs text-indigo-900" role="status" data-testid="employee-prefill-banner">
+          Started from the application of <strong>{fromCandidate.name}</strong>{fromCandidate.designation ? `, selected as ${fromCandidate.designation}` : ''}{fromCandidate.department ? ` (${fromCandidate.department})` : ''}.
+          Check every field before you send it. The role and side are still yours to choose, and the request goes for approval as usual.
+          <button type="button" className="ml-2 underline font-semibold" onClick={reset} data-testid="employee-prefill-clear">Clear</button>
+        </div>
+      )}
+      {prefillError && <p role="alert" className="text-xs text-red-600" data-testid="employee-prefill-error">{prefillError}</p>}
 
       <div className="grid sm:grid-cols-2 gap-3">
         <label className={label}>{role === 'OPERATIONS_HEAD' ? 'Home department' : 'Department'}

@@ -1,5 +1,5 @@
 -- =============================================================================
--- A Support-side Department Head can be a customer's Relationship Manager (migration 20270502000100; the owner's decision of 2026-12-11).
+-- A Support-side Department Head can be a customer's Relationship Manager (migration 20270503000100; the owner's decision of 2026-12-11).
 -- Excel / Google Sheet import (import_customer_data), the Add Customer form (create_support_customer) and "Brought by" (import_set_acquisition).
 -- Only a head whose side is Support; only the head themselves or the Super Admin may name them. Runs after the other suites (same database).
 -- =============================================================================
@@ -7,7 +7,7 @@
 \set QUIET 1
 \echo '--- customers owned by a Support-side Department Head'
 reset role;
-\i supabase/migrations/20270502000100_head_owned_customers.sql
+\i supabase/migrations/20270503000100_head_owned_customers.sql
 -- the heads' sides as the other suites left them, put back at the end
 create temp table hoc_side as select id, head_division from profiles where id in (test.id('dh_wab'), test.id('dh_wbx'));
 update profiles set head_division = 'SUPPORT' where id = test.id('dh_wab');

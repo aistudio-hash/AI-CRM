@@ -19,7 +19,7 @@ check(JSON.stringify([...pages].sort()) === JSON.stringify([...SUPER_ADMIN_PAGES
 const labels = m.mobileTabs.map(t => t.label ?? WORKSPACES[t.workspace].label);
 check(JSON.stringify(labels) === JSON.stringify(['Home', 'Company', 'Reports', 'Automations', 'Help']), 'phone tabs Home, Company, Reports, Automations, Help', labels);
 const at = (p: (typeof SUPER_ADMIN_PAGES)[number]) => workspaceOfPage(m, p)?.id;
-check(['departments', 'team', 'wallet-admin', 'performance', 'top-performers'].every(p => at(p as any) === 'company'), 'Company: Departments, Team members, Wallet, Performance, Rankings');
+check(['departments', 'support-mapping', 'team', 'wallet-admin', 'performance', 'top-performers'].every(p => at(p as any) === 'company'), 'Company: Departments, Support mapping, Team members, Wallet, Performance, Rankings');
 check(['income', 'incentives', 'quotations', 'reports', 'report-performance'].every(p => at(p as any) === 'reports'), 'Money and reports: income, incentives, quotations, business reports, reports and performance');
 check(at('demo-setup') === 'demos' && at('demo-performance') === 'demos', 'Demos: Setup, Performance');
 check(['lead-whatsapp', 'lead-tags', 'crocodial', 'crocodial-activity'].every(p => at(p as any) === 'automations'), 'Automations: Lead WhatsApp, Lead tags, Crocodial, Crocodial activity');

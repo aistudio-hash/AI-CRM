@@ -9,9 +9,11 @@ import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts'
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
+import type { CareerEmployeePrefill } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
+import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
@@ -613,6 +615,8 @@ export const accountsDeskApi = {
   // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
   otherTransactions: (q: { kind?: OtherKind; search?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<OtherTransactionsPage>('/accounts/desk/other-transactions', { ...q }),
+  otherLabel: () => api.get<{ label: string }>('/accounts/desk/other-label'),
+  saveOtherLabel: (label: string) => api.patch<{ label: string }>('/accounts/desk/other-label', { label }),
   addOther: (body: OtherTransactionInput) => api.post<OtherTransaction>('/accounts/desk/other-transactions', body),
   updateOther: (kind: OtherKind, id: string, body: OtherTransactionInput) => api.patch<OtherTransaction>(`/accounts/desk/other-transactions/${kind}/${id}`, body),
   otherHistory: (kind: OtherKind, id: string) => api.get<OtherHistoryEntry[]>(`/accounts/desk/other-transactions/${kind}/${id}/history`),
@@ -1278,6 +1282,10 @@ export const reminderCallsApi = {
   list: (q: { filter?: string; page?: number; pageSize?: number } = {}) => api.get<ReminderCallList>('/reminder-calls', { ...q })
 };
 
+/** HR: the details of a selected candidate that the Employee Requests form starts from (read only) */
+export const candidatePrefillApi = {
+  get: (applicationId: string) => api.get<CareerEmployeePrefill>(`/hr/recruitment/careers/applications/${applicationId}/employee-prefill`),
+};
 export const employeesApi = {
   submit: (body: unknown) => api.post<EmployeeRequest>('/employee-requests', body),
   list: (q: { status?: string; toDecide?: boolean } = {}) => api.get<EmployeeRequest[]>('/employee-requests', { status: q.status, toDecide: q.toDecide === undefined ? undefined : String(q.toDecide) }),
@@ -1334,6 +1342,7 @@ export const crocodialApi = {
   leadEvents: (id: string) => api.get<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
   leadEventsCreate: (id: string) => api.post<CrocodialLeadEventsCreated>(`/crocodial/connections/${id}/lead-events`, {}),
   leadEventsClear: (id: string) => api.delete<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
+  removeDepartmentLink: (linkId: string) => api.delete<CrocodialAdminOverview>(`/crocodial/department-links/${linkId}`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
@@ -1495,4 +1504,14 @@ export const telecallerPerformanceApi = {
     api.post<TcProfile>('/performance/plans', body),
   updatePlan: (planId: string, body: { targets?: string; support?: string; commitments?: string; startDate?: string; deadline?: string; followUpDate?: string | null }) =>
     api.patch<TcProfile>(`/performance/plans/${planId}`, body)
+};
+
+/** Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; the database checks the role) */
+export const supportAllocationApi = {
+  overview: () => api.get<SupportMappingOverview>('/support-allocation/mapping'),
+  /** what saving would do: who serves new customers afterwards, who receives them, problems and warnings; nothing is saved */
+  preview: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null }) =>
+    api.post<SupportMappingPreview>('/support-allocation/mapping/preview', body),
+  save: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null; reason: string }) =>
+    api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };

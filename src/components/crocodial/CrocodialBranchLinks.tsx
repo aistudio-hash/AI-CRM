@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { Building2, Info, Link2, Search } from 'lucide-react';
 import type { CrocodialAdminOverview, CrocodialConnection, CrocodialDivision } from '../../../shared/contracts';
 import { crocodialApi } from '../../lib/api/endpoints';
+import { confirmAction } from '../feedback/AppFeedback';
 import { Badge, FormField, Hint, Step, ui } from './ui';
 
 /**
@@ -99,6 +100,22 @@ export const BranchLinks: React.FC<{
       setDept('');
     }, `Linked to ${branchName ?? `branch ${branchId}`}. It is switched off: switch it on when its people are mapped.`, c.id);
   };
+  // Unlinking deletes this one link only (20270501000400); the database refuses it while the link is on or while people wait / are approved on it.
+  const peopleOn = (l: CrocodialLink) => data.mappings.filter(m => m.connectionId === c.id && m.departmentId === l.departmentId && m.division === l.division
+    && (m.status === 'PENDING' || m.status === 'APPROVED')).length;
+  const unlink = async (l: CrocodialLink) => {
+    if (!(await confirmAction({
+      title: `Unlink ${linkName(l)}?`,
+      description: `${linkName(l)} stops using ${c.name}. Only this department mapping is removed: you can link it again, to the right branch, straight away.`,
+      details: [
+        `Removed: the link of ${linkName(l)} to ${branchLabel(l.branchExternalId ?? null)}`,
+        'Kept: the CRM department, the Crocodial branch, the connection and its token',
+        'Kept: people mappings and their history, calls, leads, and every other department link',
+      ],
+      confirmLabel: 'Unlink', cancelLabel: 'Keep it', variant: 'destructive',
+    }))) return;
+    void run(`u-${l.id}`, () => crocodialApi.removeDepartmentLink(l.id), `${linkName(l)} unlinked. It can be linked again from "Link a department to this branch".`, c.id);
+  };
   return (
     <Step n={3} title="Department mapping" testId="croc-branch-links"
       hint={branchName ? <>CRM departments served by branch <span className="text-slate-700">{branchName} (id {sel})</span>. A link starts switched off.</> : 'The CRM departments this connection serves. A link starts switched off.'}>
@@ -127,6 +144,13 @@ export const BranchLinks: React.FC<{
                 onClick={() => void run(`l-${l.id}`, () => crocodialApi.saveDepartmentLink({ connectionId: c.id, departmentId: l.departmentId, division: l.division, enabled: !l.enabled, stage: l.stage }), undefined, c.id)}>
                 {l.enabled ? 'Switch off' : 'Switch on'}
               </button>
+              <button type="button" className={ui.btn.dangerSm} disabled={busy !== null || l.enabled || peopleOn(l) > 0} data-testid="croc-link-remove"
+                aria-label={`Unlink ${linkName(l)}`} title={l.enabled ? 'Switch it off to unlink it' : peopleOn(l) > 0 ? 'Reject or revoke its people first' : undefined}
+                onClick={() => void unlink(l)}>
+                Unlink
+              </button>
+              {l.enabled ? <span className="w-full text-xs text-slate-400" data-testid="croc-link-remove-hint">Switch it off to unlink it.</span>
+                : peopleOn(l) > 0 ? <span className="w-full text-xs text-slate-400" data-testid="croc-link-remove-hint">{peopleOn(l)} {peopleOn(l) === 1 ? 'person is' : 'people are'} waiting or approved on this link: reject or revoke them in People mapping before unlinking.</span> : null}
               {mdOff && !l.enabled ? <span className="w-full text-xs text-slate-400">{mdOffText}</span> : null}
             </div>
           );
