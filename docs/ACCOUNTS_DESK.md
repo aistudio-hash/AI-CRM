@@ -265,3 +265,32 @@ deployment settings this change does not touch.
    round-2 way (title and category kept in the description); Edit and the customer choice say the update is needed; Other saves without
    Received from / Paid to.
 
+
+## Round 5: Finance sub-menu, page addresses, the Other card's name, the customer dialog (migration `20270428000200`)
+
+**What changed on screen** (verified by `supabase/tests/ui_accounts_navigation.test.mjs` and `ui_accounts_desk.test.mjs`):
+
+* **Sidebar.** Attendance, Meetings, Notice Board, Wallet, Home, Payments, **Finance** (expands), Finance Email, Reports, **GST**, **Customers**
+  (GST and Customers only for the desk, as before; they are primary entries, not Finance pages). Finance opens and closes with its arrow and
+  holds Income, Department Income, Income by Division, Customer Revenue, Expenses, Payout Requests, Wallet Credits (the former horizontal
+  Finance tabs, which are gone). Finance stays open while one of its pages is open, also when opened by address.
+* **Addresses.** `/accounts/dashboard/:id[/<workspace>[/<page>]]`, e.g. `/finance/expenses`, `/finance/department-income`, `/gst`, `/customers`.
+  The page is read from the address (refresh, direct links, Back and Forward work); it used to be remembered only in the browser, so a link
+  could not name a page. Old one-word addresses and page ids still resolve (`resolvePage`). Payments and Reports pages have addresses too.
+* **Other card.** An Edit (pencil) icon beside its name renames it (2 to 40 characters, no `<` `>`; Save, Cancel, Enter, Escape; success and
+  error messages). "Other" is not a stored category: it is the bucket of income and expenses with no department. Only its **display name**
+  is stored (`accounts_display_labels`, key `OTHER_INCOME_CARD`); the bucket, its transactions, amounts and totals are untouched, and no other
+  "Other" (payment mode, category, source) changes. Audited as `OTHER_LABEL_EDITED` with before and after.
+* **Customers.** The customer's name and View History open the same dialog (fade and scale in, Close button, Escape, focus kept inside and
+  returned, the page behind does not scroll). The table behind keeps its search, filters and page. The summary also shows Total GST, Active
+  and Expired packages and Upcoming renewals, counted only from recorded invoices and service statuses.
+
+**API.** `GET /accounts/desk/other-label` (any Accounts staff member; `Other` until renamed or before the migration), `PATCH
+/accounts/desk/other-label` `{ label }` (the desk; before the migration: CONFLICT "needs 20270428000200").
+
+**Rollout.** Run `supabase/migrations/20270428000200_accounts_other_label.sql` (safe to run twice; needs `20270423000100`). Until then the card
+keeps the name Other and a rename says the update is needed; everything else works without it.
+
+**Known limits (not built, on purpose).** Issued invoices are immutable (trigger `generated_invoices_immutable`), so the GSTIN, GST rate and
+applicability of an issued invoice cannot be edited here: a correction is a cancelled invoice and a new one (the existing workflow). The GST
+page records customer-side GST payments with reference and remarks (round 2/3); the CRM stores no government remittance, so none is shown.
