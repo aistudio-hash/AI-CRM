@@ -264,23 +264,40 @@ const ActionsPopover: React.FC<{ label: string; anchor: HTMLElement | null; onCl
   );
 };
 
+/** A website or Instagram link of the client: clickable only when it is an http(s) address; anything else is shown as typed; nothing given says so. */
+const webLink = (v: string | null | undefined): React.ReactNode => {
+  const t = (v ?? '').trim();
+  if (!t) return 'Not given';
+  return /^https?:\/\/[^\s]+$/i.test(t)
+    ? <a href={t} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline break-all">{t.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '')}</a>
+    : <span className="break-all">{t}</span>;
+};
+
 const Row: React.FC<{ k: string; v: React.ReactNode }> = ({ k, v }) => (
   <div className="grid grid-cols-3 gap-3 py-1.5 border-b border-slate-100 last:border-0"><dt className="text-xs font-medium text-slate-500">{k}</dt><dd className="col-span-2 text-sm text-slate-900 break-words">{v || '-'}</dd></div>
 );
 
 const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenContact: () => void; onResearch: () => void }> = ({ lead: l, onClose, onOpenContact, onResearch }) => (
   <Dialog title={l.clientName} description={l.businessName || 'Lead details'} onClose={onClose} wide>
+    {/* what the Telecaller / Sales Executive gave at booking (20270502000200); the research page reads the same details */}
+    <section data-testid="ba-business-details" aria-labelledby="vl-biz-h" className="mb-3">
+      <h3 id="vl-biz-h" className="text-sm font-semibold text-slate-900">Business details</h3>
+      <dl>
+        <Row k="Customer name" v={l.clientName} /><Row k="Contact number" v={l.phone} /><Row k="Business name" v={l.businessName} />
+        <Row k="Business category" v={l.businessCategory} /><Row k="Area / address" v={l.address ?? l.location} /><Row k="City" v={l.city} />
+        <Row k="Website" v={webLink(l.website)} /><Row k="Instagram" v={webLink(l.instagram)} />
+        <Row k="Customer requirements" v={l.requirements || l.handoverNote} />
+      </dl>
+    </section>
     <dl>
-      <Row k="Client name" v={l.clientName} /><Row k="Business name" v={l.businessName} /><Row k="Contact number" v={l.phone} /><Row k="E-mail" v={l.email} />
-      <Row k="Business location" v={l.location} /><Row k="Business category" v={l.businessCategory} />
-      <Row k="Client requirements" v={l.requirements || l.handoverNote} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
+      <Row k="E-mail" v={l.email} /><Row k="Interested services" v={l.interestedServices.join(', ')} /><Row k="Call remarks" v={l.callRemarks} />
       <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
       <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
       {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
-    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
+    <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>View Business Research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
   </Dialog>
 );
 
