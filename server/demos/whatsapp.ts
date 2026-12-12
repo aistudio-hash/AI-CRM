@@ -265,6 +265,8 @@ export function demoWhatsAppSender(env: NodeJS.ProcessEnv = process.env): DemoWh
 
 type Result = MessageOutcome | { outcome: 'DRY_RUN'; detail: string; code?: null; ref?: null };
 
+/** One line per decision in the Worker's logs (Cloudflare). Only a masked number: never the full number, a name or the Meet link. */
+const trace = (msg: string, f: Record<string, unknown>) => console.log(JSON.stringify({ level: 'info', msg, ...f }));
 const mask = (to: string) => `${to.slice(0, 5)}XXXXXX${to.slice(-4)}`;
 /** The database does not have the demo WhatsApp functions yet (its migration is run by hand, possibly after this code is deployed). */
 const missingRpc = (e: { code?: string; message?: string }) =>
@@ -277,10 +279,12 @@ export async function runDemoWhatsApp(
   const mode = opts.mode ?? demoWhatsAppMode();
   const out: DemoWhatsAppRunSummary = { mode, claimed: 0, dryRun: 0, accepted: 0, retrying: 0, failed: 0, skipped: 0 };
   if (mode === 'off') return { ...out, note: 'Demo WhatsApp is switched off (AUTOMATION_MODE_DEMO_WHATSAPP=off).' };
-  if (!opts.db && !hasServiceClient()) return { ...out, note: 'The server has no service key.' };
+  if (!opts.db && !hasServiceClient()) { trace('demo whatsapp not sent', { mode, reason: 'The server has no service key.' }); return { ...out, note: 'The server has no service key.' }; }
   const sender = opts.sender === undefined ? demoWhatsAppSender() : opts.sender;
   if (mode === 'live' && !sender) {
-    return { ...out, mode: 'off', note: 'Live demo WhatsApp is not available: no sender is connected (set WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing was sent.' };
+    const note = 'Live demo WhatsApp is not available: no sender is connected (set WHATSAPP_WEBHOOK_URL or WABASTORE_WEBHOOK_URL). Nothing was sent.';
+    trace('demo whatsapp not sent', { mode: 'off', reason: note });
+    return { ...out, mode: 'off', note };
   }
   const db = opts.db ?? getServiceClient();
   const deadline = Date.now() + (opts.budgetMs ?? 25_000);
@@ -289,7 +293,11 @@ export async function runDemoWhatsApp(
     while (out.claimed < limit && Date.now() < deadline) {
       const claim = await db.rpc('demo_whatsapp_claim', { p_limit: Math.min(5, limit - out.claimed), p_mode: mode });
       if (claim.error) {
-        if (missingRpc(claim.error)) return { ...out, note: 'The demo WhatsApp migration (20270430000200) is not run on this database yet.' };
+        if (missingRpc(claim.error)) {
+          const note = 'The demo WhatsApp migration (20270430000200) is not run on this database yet.';
+          trace('demo whatsapp not sent', { mode, reason: note });
+          return { ...out, note };
+        }
         throw new Error(`demo_whatsapp_claim: ${claim.error.message}`);
       }
       const jobs = (claim.data as DemoWhatsAppJob[]) ?? [];
@@ -311,6 +319,8 @@ export async function runDemoWhatsApp(
         const fin = await db.rpc('demo_whatsapp_finish', { p_dispatch: job.id, p_outcome: result.outcome, p_detail: result.detail, p_response_code: result.code ?? null, p_ref: result.ref ?? null });
         if (fin.error) throw new Error(`demo_whatsapp_finish: ${fin.error.message}`);
         const status = (fin.data as { status: string }).status;
+        trace('demo whatsapp dispatch', { dispatch: job.id, demo: job.demoId, kind: job.kind, mode, attempt: job.attempts, outcome: status, responseCode: result.code ?? null,
+          to: mask(job.to), hasMeetLink: !!(job.meetLink ?? '').trim(), detail: (result.detail ?? '').slice(0, 200) });
         if (status === 'DRY_RUN') out.dryRun += 1;
         else if (status === 'ACCEPTED') out.accepted += 1;
         else if (status === 'RETRY') out.retrying += 1;

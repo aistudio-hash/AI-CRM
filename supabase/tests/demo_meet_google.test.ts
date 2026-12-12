@@ -140,4 +140,57 @@ check(!/calendar invitation/.test(noLink.html), 'a demo e-mail never promises a 
   }
 }
 
+// ---------------------------------------------------------------------------
+// an event Google made without a link yet says why; the worker run records the link and leaves a trace
+// ---------------------------------------------------------------------------
+{
+  const { f } = fakeFetch([{ status: 200, body: { id: 'e9', conferenceData: { createRequest: { status: { statusCode: 'pending' } } } } }]);
+  const r = await insertEvent('at', 'primary', body, f, { notify: false });
+  check(r.meetLink === null && r.conferenceStatus === 'pending', 'an event made without its Meet link yet reports Google\'s conference state', r);
+}
+{
+  const { encryptToken, googleConfig } = await import('../../server/meetings/google.js');
+  const { runMeetingsDispatch } = await import('../../server/meetings/worker.js');
+  const env = { GOOGLE_CLIENT_ID: 'cid', GOOGLE_CLIENT_SECRET: 'sec', GOOGLE_TOKEN_KEY: 'k'.repeat(40) } as NodeJS.ProcessEnv;
+  const saved = { ...process.env };
+  Object.assign(process.env, env);
+  const cfg = googleConfig(env)!;
+  const claimed = { ...demo, hostId: 'ba1', createdBy: 'tc1', googleOwnerId: 'ba1', status: 'SCHEDULED', googleEventId: null, googleCalendarId: null };
+  const rpcs: { fn: string; args: any }[] = [];
+  const db = {
+    rpc: async (fn: string, args?: any) => {
+      rpcs.push({ fn, args });
+      if (fn === 'mtg_sync_claim') return { data: [claimed], error: null };
+      if (fn === 'mtg_stale_claim' || fn === 'mtg_mail_claim') return { data: [], error: null };
+      return { data: null, error: null };
+    },
+    from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { profile_id: 'ba1', refresh_token_enc: encryptToken('rt', cfg), calendar_id: 'primary', status: 'CONNECTED', google_email: 'ba@amuwa.com' } }) }) }) })
+  } as any;
+  const urls: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: string) => {
+    urls.push(String(url));
+    if (String(url).includes('oauth2.googleapis.com')) return new Response(JSON.stringify({ access_token: 'at' }), { status: 200 });
+    return new Response(JSON.stringify({ id: 'ev-77', hangoutLink: 'https://meet.google.com/zzz-yyyy-xxx' }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const lines: any[] = [];
+  const realLog = console.log;
+  console.log = (...a: unknown[]) => { try { lines.push(JSON.parse(String(a[0]))); } catch { /* not a trace line */ } };
+  let summary;
+  try {
+    summary = await runMeetingsDispatch({ db, budgetMs: 5000 });
+  } finally {
+    console.log = realLog;
+    globalThis.fetch = realFetch;
+    for (const k of Object.keys(env)) { if (saved[k] === undefined) delete process.env[k]; else process.env[k] = saved[k]; }
+  }
+  const done = rpcs.find(r => r.fn === 'mtg_sync_done');
+  check(summary.synced === 1 && done?.args.p_ok === true && done.args.p_meet_link === 'https://meet.google.com/zzz-yyyy-xxx' && done.args.p_owner === 'ba1',
+    'the worker run creates the event on the BA\'s calendar and saves the Meet link Google returned', { summary, done });
+  check(urls.some(u => u.includes('/calendars/primary/events?conferenceDataVersion=1&sendUpdates=none')), 'it asks Google for a Meet conference, without any Google e-mail to the client', urls);
+  const trace = lines.find(l => l.msg === 'meeting google sync');
+  check(trace && trace.ok === true && trace.hasMeetLink === true && trace.source === 'ba_demo' && trace.meeting === demo.id, 'and leaves a trace of the sync', lines);
+  check(!JSON.stringify(lines).includes('meet.google.com') && !JSON.stringify(lines).includes('lead@example.com'), 'the trace has no Meet link and no guest address', lines);
+}
+
 console.log(`\n=== ${passed} DEMO MEET LINK (GOOGLE) CHECKS PASSED ===`);

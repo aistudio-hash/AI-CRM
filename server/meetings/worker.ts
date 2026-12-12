@@ -65,6 +65,10 @@ class TokenCache {
   }
 }
 
+/** One line per sync in the Worker's logs (Cloudflare): which meeting, whether Google made the event and the Meet link. Never a link, an address or a name. */
+const syncTrace = (m: Pick<ClaimedMeeting, 'id' | 'sourceType'>, f: Record<string, unknown>) =>
+  console.log(JSON.stringify({ level: 'info', msg: 'meeting google sync', meeting: m.id, source: m.sourceType ?? null, ...f }));
+
 async function lost(db: SupabaseClient, profileId: string, err: Error) {
   await db.rpc('mtg_connection_broken', { p_profile: profileId, p_error: err.message.slice(0, 500) });
 }
@@ -89,6 +93,7 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting,
     tellOwner ? db.rpc('mtg_sync_done', { p_id: m.id, p_version: m.version, ...p, p_owner: owner }) : db.rpc('mtg_sync_result', { p_id: m.id, p_version: m.version, ...p });
   const c = await cache.connection(owner);
   if (!c) {
+    syncTrace(m, { ok: true, skipped: true, reason: 'the organiser has no connected Google Calendar' });
     await result({ p_ok: true, p_skipped: true });
     return true;
   }
@@ -102,6 +107,7 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting,
     if (!live) {
       // cancelled / declined, or (moved back into) a request: no event on the calendar
       if (m.googleEventId) await deleteEvent(token, calendarId, m.googleEventId, fetch, quiet);
+      syncTrace(m, { ok: true, removed: true });
       await result({ p_ok: true, p_skipped: !m.googleEventId, p_event_removed: true });
       return true;
     }
@@ -112,9 +118,11 @@ async function syncOne(db: SupabaseClient, cache: TokenCache, m: ClaimedMeeting,
     const url = appUrl();
     let ev = m.googleEventId ? await patchEvent(token, calendarId, m.googleEventId, eventBody(m, url, m.mode === 'GOOGLE_MEET' && !m.meetLink), fetch, quiet) : null;
     if (!ev) ev = await insertEvent(token, calendarId, eventBody(m, url, m.mode === 'GOOGLE_MEET'), fetch, quiet);
+    syncTrace(m, { ok: true, hasEvent: true, wantsMeet: m.mode === 'GOOGLE_MEET', hasMeetLink: !!ev.meetLink, conferenceStatus: ev.conferenceStatus ?? null });
     await result({ p_ok: true, p_event_id: ev.eventId, p_calendar_id: calendarId, p_meet_link: ev.meetLink });
     return true;
   } catch (err) {
+    syncTrace(m, { ok: false, authLost: err instanceof GoogleAuthLostError, error: (err as Error).message.slice(0, 200) });
     if (err instanceof GoogleAuthLostError) await lost(db, owner, err);
     await result({ p_ok: false, p_error: (err as Error).message.slice(0, 500) });
     return false;
