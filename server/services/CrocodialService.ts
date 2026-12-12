@@ -136,6 +136,11 @@ export class CrocodialService {
   /** (20270402000100) the options of the Admin account / branch / department / division filters (real combinations, for the people the caller may see) */
   filterOptions() { return this.repo.filterOptions(); }
   /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
+  /** (20270501000400) Unlink one department mapped by mistake: only the link row goes; the database checks the caller and the rules. */
+  async departmentLinkRemove(id: string): Promise<CrocodialAdminOverview> {
+    await this.repo.departmentLinkRemove(parse(uuidSchema, id));
+    return this.overview();
+  }
   departmentLinkBranchSet(id: unknown, body: unknown) {
     return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
   }

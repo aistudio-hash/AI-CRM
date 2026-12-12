@@ -660,6 +660,7 @@ export const routes: RouteDef[] = [
   { method: 'POST', path: '/crocodial/department-links', handler: crocodial.departmentLinkSave, options: S },
   // (20270321000100) the Crocodial branch a department link serves
   { method: 'PATCH', path: '/crocodial/department-links/:id/branch', handler: crocodial.departmentLinkBranchSet, options: S },
+  { method: 'DELETE', path: '/crocodial/department-links/:id', handler: crocodial.departmentLinkRemove, options: S },
   // (20270322000100) the Crocodial calls the caller may see, by lead tag, outcome, person and date
   { method: 'GET', path: '/crocodial/calls', handler: crocodial.calls },
   // (20270402000100) the Admin account / branch / department / division filter options
