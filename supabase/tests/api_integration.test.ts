@@ -19127,6 +19127,7 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
     && Number((await db.query(`select count(*) from public.audit_logs where entity_id = $1 and action = 'CROCODIAL_DEPARTMENT_LINK_REMOVED'`, [wrong])).rows[0].count) === 1,
     'croc unlink API: the other link and the connection stay, and the unlink is audited');
   await db.query(`delete from public.crocodial_connections where id = $1`, [conn]);
+}
 
 // --- Crocodial activity reports (20270502000100): an Operations / Department Head exports and sends the Crocodial activity of their people to HR (a real PDF,
 // stored privately, one report per department and side); HR reads it in its own dashboard; nobody else ---
