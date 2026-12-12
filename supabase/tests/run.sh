@@ -315,6 +315,7 @@ $PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_desk_test.sql 2>&1 | sed 
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_desk_round2_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_other_customers_gst_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_desk_all_staff_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
+$PSQL -d "$DB" -o /dev/null -f supabase/tests/accounts_other_label_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/notice_meeting_delivery_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/daily_report_previous_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"
 $PSQL -d "$DB" -o /dev/null -f supabase/tests/operations_unified_scope_test.sql 2>&1 | sed -E "s/^psql:[^ ]+ NOTICE:  //"

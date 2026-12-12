@@ -375,3 +375,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Rule:** a date filter that comes from a browser is matched against `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` before the cast (the Zod schema also checks it is a real calendar day).
 - **Also:** `useWorkTasks` loads at most 1,000 `work_tasks` rows and feeds the "x of y members done" figures and the reports, so completed tasks cannot simply be dropped from it. The Active
   lists filter with `isActiveTask`; the Completed list is its own paged database call (`work_tasks_completed`) with the same rows the row-level policy allows, repeated inline to avoid a function call per row.
+
+### "Merged" is not "visible": Accounts desk rounds 1 to 4 (verified in the repository, 2026-12-11)
+
+* **Known limit / trap.** Rounds 1 to 4 of the Accounts desk were merged and are on `main`, yet an Accounts employee on the live CRM may see none of
+  them: the desk (GST, Customers, manual income, Other "+") is shown only when `accounts_desk_me()` is true, which until `20270423000100` needed a
+  hand-kept list that was empty, and every round's functions exist only after its migration is run by hand in the Supabase SQL editor. A green PR,
+  a deploy and a build prove none of that. Check `supabase/diagnostics/accounts_desk_check.sql` on the live database after each round.
+* **Decision.** The Accounts page is now part of the address (`/accounts/dashboard/:id/finance/expenses`), like the Support dashboards; a page
+  remembered only in the browser cannot be linked to or opened by a reviewer.
+* **Pattern.** A screen test that mounts the real dashboard (`ui_accounts_navigation.test.mjs`) found a real overlap (the Other card's + button
+  over its rename controls) that the component-only tests could not see.
