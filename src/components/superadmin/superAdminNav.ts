@@ -3,7 +3,7 @@ import type { NavWorkspace, RoleMenu } from '../layout/roleNav';
 /** The Super Admin's pages (remembered in the browser, as before). */
 export const SUPER_ADMIN_PAGES = ['overview', 'departments', 'team', 'reports', 'income', 'incentives', 'wallet-admin', 'top-performers', 'report-performance', 'performance',
   'security', 'lead-whatsapp', 'demo-whatsapp', 'crocodial', 'crocodial-activity', 'lead-tags', 'ai-studio', 'chat', 'notifications', 'notification-health', 'email', 'dashboard-explorer',
-  'quotations', 'demo-setup', 'demo-performance'] as const;
+  'quotations', 'demo-setup', 'demo-performance', 'support-mapping'] as const;
 export type SuperAdminPage = (typeof SUPER_ADMIN_PAGES)[number];
 
 type P = SuperAdminPage;
@@ -22,7 +22,7 @@ export function superAdminMenu(o: { chatUnread?: number }): RoleMenu<P> {
     groups: [
       { workspaces: [
         one('home', 'overview'),
-        { id: 'company', tabs: [tab('departments', 'Departments'), tab('team', 'Team members'), tab('wallet-admin', 'Wallet'), tab('performance', 'Performance'),
+        { id: 'company', tabs: [tab('departments', 'Departments'), tab('support-mapping', 'Support mapping'), tab('team', 'Team members'), tab('wallet-admin', 'Wallet'), tab('performance', 'Performance'),
           tab('top-performers', 'Rankings')] },
         { id: 'reports', label: 'Money and reports', tabs: [tab('income', 'Department income'), tab('incentives', 'Incentives'), tab('quotations', 'Quotations'),
           tab('reports', 'Business reports'), tab('report-performance', 'Reports and performance')] },
