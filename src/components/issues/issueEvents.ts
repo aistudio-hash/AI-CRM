@@ -88,6 +88,8 @@ export function openFromNotification(n: { type: string; entityType: string | nul
     openReports({});
     return true;
   }
+  // (20270502000100) a Crocodial activity report an Operations / Department Head sent: HR's Crocodial Activity
+  if (n.entityType === 'croc_activity_report') { openHrTab('hr_crocodial_activity'); return true; }
   // AI Studio: a task or a daily report opens its page of the AI Studio dashboard, on that item
   // an attendance reminder (Punch In, lunch, Punch Out) opens the person's own attendance
   if (n.entityType === 'attendance') { openAttendance(); return true; }

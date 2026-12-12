@@ -109,6 +109,7 @@ start a whole account again.
 | Screens | `src/components/crocodial/` (admin page, team panel, activity, leads, calls) |
 | Routes | `/crocodial/*` in `server/routes.ts`; the cron endpoint `/internal/crocodial/sync` in `server/app.ts` |
 | Latest definitions | `croc_can_view` `20270115000100`; `croc_sync_begin` `20270127000100`; `croc_sync_store`, `croc_reconcile` `20270304000100`; `croc_sync_due` `20270407000100`; `croc_calls_search` `20270409000100`; `croc_sync_status` `20270408000100`; `croc_mapping_create` `20270331000100`; `croc_activity`, `croc_team_activity` `20270117000200` |
+| Activity reports to HR (Export PDF, Send to HR, HR "Crocodial Activity") | `docs/CROCODIAL_ACTIVITY_REPORTS.md`; `croc_report_build` `20270502000100`; `src/components/crocodial/reports/`; `server/crocodial/reportPdf.ts` |
 | Tests | `supabase/tests/crocodial*_test.sql` (21 files), `crocodial*.test.ts`, `ui_crocodial*.test.mjs` |
 | Scale data | `scripts/perf/seed-crocodial.sql`, `scripts/perf/bench-crocodial.sh` |
 
