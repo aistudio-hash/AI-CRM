@@ -101,9 +101,33 @@ Needs steps 1 to 3a. Same rule as 3a: the Support-side comparison "customer's de
 * **Tested on a scratch database only** (`support_allocation_desk_test.sql`): portal and staff tickets, escalation, notifications, who may read them, set-up and activity
   rights, follow-up, RM chat, the desk switched on for the test, and the unassigned customer behaving as before.
 
+## Step 4: the Super Admin mapping screen (migration `20270501000400_support_allocation_admin.sql`)
+
+Needs steps 1 and 2. **Super Admin > Company > Support mapping.** Where the owner enters every Sales-to-Support mapping by hand (nothing is seeded, inferred or applied
+in bulk). The screen only calls the database; every rule stays in the database.
+
+* **Database (read-only, Super Admin only, nothing written):** `support_mapping_overview()` returns each Sales department (a department with a Sales team, or a unified one)
+  with the mapping in force now, a change waiting for its start, the whole version history (who, why, from when) and how many customers it routed away or serves itself;
+  and each Support department (a Support team, or unified) with its staffing (Department Head, Team Leads, Team Members, Technical Consultants) and how many customers other
+  departments send to it. `support_mapping_preview(sales, support, from)` says before saving who serves new customers afterwards, who would receive them (Team Lead, else
+  Department Head, else nobody), what stays as it is, the **problems** that block the save (a start in the past, a start not after the current mapping's) and the **warnings**
+  (no Department Head, no Team Lead, nobody active, a waiting change that would be replaced). Saving uses `set_support_mapping` from step 1 (audited `SUPPORT_MAPPING_SET`).
+* **API (the database checks the role):** `GET /support-allocation/mapping` (overview), `POST /support-allocation/mapping/preview`, `POST /support-allocation/mapping`
+  (`{ salesDepartmentId, supportDepartmentId | null, effectiveFrom?, reason }`; null = its own department; returns the refreshed overview). No person, role or customer is
+  sent by the browser.
+* **Screen:** one card per Sales department (served by whom since when, a waiting change, customers routed away, History), a Change form (Support department, start now or at a
+  chosen time, reason, **Preview**) and a table of the Support departments with their staffing. **Save mapping stays disabled until the preview has been looked at, shows no
+  problem and a reason is written; changing any field drops the preview.** Before the migration is run the screen says so and offers nothing to change.
+* **Not built, on purpose:** the optional workforce link (`set_support_department_team`) has no screen: nothing reads it (the owner decided Wabatree is its own Support
+  department with its own staff), so a control for it would do nothing. The CEO (Operations Head) and Department screens already exist (Team members, Departments); creating
+  Wabatree and its four people is done there by hand, not here. Nothing in this step moves a person, a team or a customer.
+* **Tested on a scratch database only:** `support_allocation_admin_test.sql` (refusals per role, the overview, a waiting change, the preview, no writes) and
+  `ui_support_mapping.test.mjs` (desktop and phone, fake API). The API block in `api_integration.test.ts` was written but **not run here** (no PostgREST in this
+  container): GitHub CI runs it.
+
 ## Next steps (not built, each needs approval)
 
-4. The Super Admin screens (CEOs, departments, Sales-to-Support mapping with a preview and history, workforce) and their API.
+* Backfill of customers confirmed before step 2 (a one-off, only if the owner asks for it).
 
 ## Known limits
 

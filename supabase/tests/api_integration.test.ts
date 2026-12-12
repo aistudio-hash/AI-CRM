@@ -19050,6 +19050,54 @@ await db.query(`alter function public.rate_limit_consume_hidden(jsonb) rename to
   if (modeBefore === undefined) delete process.env.AUTOMATION_MODE_DEMO_WHATSAPP; else process.env.AUTOMATION_MODE_DEMO_WHATSAPP = modeBefore;
 }
 
+// --- Support allocation, step 4: the Super Admin's Sales-to-Support mapping (migration 20270501000400) ---
+{
+  const mk = async (slug: string, name: string, division: 'SALES' | 'SUPPORT') => {
+    const d = (await db.query(`insert into departments (slug, name) values ($1, $2) returning id`, [slug, name])).rows[0].id as string;
+    await db.query(`insert into teams (department_id, name, division) values ($1, $2, $3)`, [d, `${name} team`, division]);
+    return d;
+  };
+  const salesId = await mk('sam-sales', 'SAM Sales', 'SALES');
+  const supportId = await mk('sam-support', 'SAM Support', 'SUPPORT');
+  const future = new Date(Date.now() + 30 * 86_400_000).toISOString();
+  let r = await api(null, 'GET', '/support-allocation/mapping');
+  check(r.status === 401, 'support mapping: the overview needs a login', r);
+  r = await api('a', 'GET', '/support-allocation/mapping');
+  check(r.status === 403, 'support mapping: an employee cannot read the overview', r);
+  r = await api('a', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId });
+  check(r.status === 403, 'support mapping: nor preview a mapping', r);
+  r = await api('a', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, reason: 'Not allowed' });
+  check(r.status === 403, 'support mapping: nor save one', r);
+  r = await api('sa', 'GET', '/support-allocation/mapping');
+  const sam = r.json?.data?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && sam && sam.current === null && sam.pending === null && r.json.data.supportDepartments.some((d: { slug: string }) => d.slug === 'sam-support')
+    && !r.json.data.salesDepartments.some((d: { slug: string }) => d.slug === 'sam-support'), 'support mapping: the Super Admin sees a Sales and a Support department, unmapped', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: 'not-an-id', supportDepartmentId: supportId });
+  check(r.status === 422, 'support mapping: a malformed department id is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, extra: 1 });
+  check(r.status === 422, 'support mapping: an unknown field is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future });
+  check(r.status === 200 && r.json.data.canSave === true && r.json.data.servingAfter.name === 'SAM Support' && r.json.data.servingNow.own === true && r.json.data.problems.length === 0,
+    'support mapping: a preview says who serves after, and that it can be saved', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping/preview', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString() });
+  check(r.status === 200 && r.json.data.canSave === false && r.json.data.problems.length === 1, 'support mapping: a start in the past is a problem in the preview', r);
+  check((await db.query(`select count(*)::int as n from department_support_mapping where sales_department_id = $1`, [salesId])).rows[0].n === 0, 'support mapping: previewing wrote nothing');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'ab' });
+  check(r.status === 422, 'support mapping: a reason of fewer than 3 characters is refused', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: new Date(Date.now() - 86_400_000).toISOString(), reason: 'In the past' });
+  check(r.status === 422, 'support mapping: the database refuses a start in the past', r);
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: supportId, effectiveFrom: future, reason: 'API test: SAM Sales is served by SAM Support' });
+  const saved = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === false && saved?.pending?.supportDepartmentName === 'SAM Support' && saved.current === null && saved.history.length === 1,
+    'support mapping: saving writes a waiting version and returns the refreshed overview (nothing is in force before its start)', r);
+  const audit = (await db.query(`select count(*)::int as n from audit_logs where action = 'SUPPORT_MAPPING_SET' and department_id = $1`, [salesId])).rows[0].n;
+  check(audit === 1, 'support mapping: the change is in the audit log');
+  r = await api('sa', 'POST', '/support-allocation/mapping', { salesDepartmentId: salesId, supportDepartmentId: null, effectiveFrom: future, reason: 'API test: cancel the waiting change' });
+  const cancelled = r.json?.data?.overview?.salesDepartments?.find((d: { slug: string }) => d.slug === 'sam-sales');
+  check(r.status === 200 && r.json.data.unchanged === true && r.json.data.cancelledPending === 1 && cancelled.pending === null && cancelled.history.length === 0,
+    'support mapping: mapping back to its own department cancels the waiting change', r);
+}
+
 console.log(`=== ${passed} API INTEGRATION CHECKS PASSED ===`);
 server.close();
 await db.end();
