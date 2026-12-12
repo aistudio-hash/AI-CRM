@@ -48,14 +48,21 @@ do $$ begin
 end $$;
 update profiles set status = 'ACTIVE' where id in (select id from test.users where name like 'rr\_%');
 update profiles set is_operations_head = true where id = test.id('rr_oh');
+-- a department's own HR (department_hr_scope reads this flag). Set directly, without the profile triggers: other files re-apply older versions of
+-- the trigger that derives it from the designation, and what is tested here is who may read the reports, not how the designation is given
+set session_replication_role = replica;
 update profiles set hr_sub_role = 'HR_DEPARTMENT' where id = test.id('rr_dhr');
+set session_replication_role = origin;
 update profiles set hr_sub_role = 'HR_RECRUITER' where id = test.id('rr_rec');
 update profiles set manager_id = test.id('rr_tl') where id in (test.id('rr_s1'), test.id('rr_s2'), test.id('rr_s3'));
+-- (other files have already made M Pillar's head: the one-head-per-side trigger is not what this file tests, so the scope rows are written without it)
+set session_replication_role = replica;
 delete from department_access where profile_id = test.id('rr_dh_mp');
 insert into department_access (profile_id, department_id, division) values
   (test.id('rr_dh_mp'), test.dept('mpillar'), 'SALES'), (test.id('rr_dh_mp'), test.dept('mpillar'), 'SUPPORT');
 delete from operations_head_departments where profile_id = test.id('rr_oh');
 insert into operations_head_departments (profile_id, department_id, division) values (test.id('rr_oh'), test.dept('mpillar'), null), (test.id('rr_oh'), test.dept('digitree'), null);
+set session_replication_role = origin;
 
 -- Crocodial data: one account for M Pillar (both sides) and Digitree Sales; a second account that has never been synced ----------------------------
 create temp table rr (k text primary key, id uuid);
@@ -245,7 +252,9 @@ set role authenticated;
 select test.login('rr_dh_mp');
 select test.check((select jsonb_array_length(s) = 1 and s -> 0 ->> 'division' = 'SALES' from (select public.croc_report_build(null, null, test.dept('mpillar')) -> 'sections' as s) x), 'a Sales head gets the Sales section only');
 reset role;
+set session_replication_role = replica;
 insert into department_access (profile_id, department_id, division) values (test.id('rr_dh_mp'), test.dept('mpillar'), 'SUPPORT');
+set session_replication_role = origin;
 set role anon;
 select test.must_fail($$select public.croc_report_build()$$, 'signed out: refused', 'permission denied');
 select test.must_fail($$select public.croc_reports_list()$$, 'signed out: no list', 'permission denied');
