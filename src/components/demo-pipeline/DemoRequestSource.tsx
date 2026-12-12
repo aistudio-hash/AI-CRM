@@ -3,7 +3,7 @@ import { DEMO_REQUEST_SOURCE_LABEL, type DemoRequestInfo, type DemoRequestSource
 import { dateTimeText } from '../telecaller/ui';
 
 /**
- * Who asked for a demo (migration 20270429000100): a Telecaller or a Sales Executive, kept on the lead's Business Associate contact so that it
+ * Who asked for a demo (migration 20270502000200): a Telecaller or a Sales Executive, kept on the lead's Business Associate contact so that it
  * survives a reassignment. The lead's own source (Field Visit, Crocodial, the Sales Pipeline) is shown beside it and never replaced by it.
  */
 const TONE: Record<DemoRequestSourceKind, string> = {

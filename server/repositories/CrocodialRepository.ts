@@ -20,11 +20,15 @@ export class CrocodialRepository {
   }
   connectionSave(p: Record<string, unknown>) { return this.rpc<CrocodialConnection>('croc_connection_save', { p }); }
   connection(id: string) { return this.rpc<CrocodialConnection>('croc_admin_connection', { p_id: id }); }
+  /** (20270428000300) the Super Admin removes a switched-off connection that never counted anything (the database checks) */
+  connectionRemove(id: string, confirmName: string) { return this.rpc<CrocodialAdminOverview>('croc_connection_remove', { p_connection: id, p_confirm_name: confirmName }); }
   calls(filter: Record<string, unknown>, sort: string, offset: number, limit: number) {
     return this.rpc<CrocodialCallsPage>('croc_calls_search', { p_filter: filter, p_sort: sort, p_offset: offset, p_limit: limit });
   }
   /** (20270402000100) the Admin account / branch / department / division combinations the caller may filter by */
   filterOptions() { return this.rpc<CrocodialFilterOption[]>('croc_filter_options'); }
+  /** (20270501000400) unlink one department from a connection; the database checks who may and that nothing still depends on it */
+  departmentLinkRemove(linkId: string) { return this.rpc<CrocodialAdminOverview>('croc_department_link_remove', { p_link: linkId }); }
   departmentLinkBranchSet(linkId: string, branch: number | null) {
     return this.rpc<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>('croc_department_link_branch_set', { p_link: linkId, p_branch: branch });
   }

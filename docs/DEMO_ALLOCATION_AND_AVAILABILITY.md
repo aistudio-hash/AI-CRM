@@ -289,7 +289,7 @@ Known limits (not built here):
 * The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
   form records Completed or Follow-up required.
 
-## Appointo for a Sales Executive, and the demo request source (migration `20270429000100`)
+## Appointo for a Sales Executive, and the demo request source (migration `20270502000200`)
 
 A Sales Executive (a Team Member of a Sales team with no Sales sub-role) sends their own lead to Appointo. It goes the same way as a
 Telecaller's lead: the same tables (`ba_contacts`, `ba_demos`), the same booking (`demo_book` → `private.demo_book_core`), the same hybrid
@@ -341,3 +341,11 @@ no copy of the lead.
 
 Tests: `supabase/tests/appointo_sales_executive_test.sql` (database), `appointo_sales_executive.test.ts` (unit), and the "Appointo: Sales
 Executive send to Appointo" block of `api_integration.test.ts`.
+
+## Demo Meet link (20270430000100)
+
+An online demo gets its Google Meet link on the **presenting Business Associate's own Google Calendar** a few seconds after it is booked.
+Reassigning the demo to another Business Associate (same department, as before) deletes the old event and creates one on the new BA's
+calendar, with a new link. The client is not a Google guest: the CRM sends the client the confirmation, the new time, the new link or the
+cancellation (by e-mail when the client has an address; WhatsApp follows in a later change). The details are in
+`docs/MEETINGS_GOOGLE_CALENDAR.md` ("Demo Meet link on the Business Associate's own calendar").

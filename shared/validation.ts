@@ -1981,6 +1981,12 @@ export const telecallerLeadSchema = z
     phone: leadCreateSchema.shape.phone,
     email: leadCreateSchema.shape.email,
     address: leadCreateSchema.shape.address,
+    /** where the business is and what it does: the Business Associate's research reads both (20270425000100) */
+    city: leadCreateSchema.shape.city,
+    businessCategory: z.preprocess(
+      v => (v === '' ? null : v),
+      z.enum(AI_WEBSITE_BUSINESS_TYPES, { errorMap: () => ({ message: 'Choose the type of business.' }) }).nullable().optional()
+    ),
     leadSource: leadCreateSchema.shape.leadSource,
     notes: leadCreateSchema.shape.notes,
     services: serviceCodes.min(1, 'Select the service the customer is interested in.'),
@@ -2029,6 +2035,36 @@ export const baContactUpdateSchema = z
 export const baNoteSchema = z.object({ note: trimmed(2000).min(1, 'Write the note.') }).strict();
 export const baConvertSchema = z.object({ assigneeId: uuidSchema.nullish(), note: optionalText(1000) }).strict();
 export const baReassignSchema = z.object({ assigneeId: uuidSchema, reason: optionalText(500) }).strict();
+
+// ---- Telecaller hand-over details (20270425000100): the website, Instagram link and requirements the Business Associate's research needs ----
+/** A website typed without https:// gets it; an empty field is "not given". */
+const handoverWebsite = z.preprocess(
+  v => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return null;
+    return /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  },
+  z.string().max(2000, 'The website address is too long.').regex(/^https?:\/\/[^\s/]+\.[^\s]+$/i, 'Enter the website, for example https://example.com.').nullable().optional()
+);
+/** An Instagram link, instagram.com/name or @name; all become https://instagram.com/name. */
+const handoverInstagram = z.preprocess(
+  v => {
+    if (typeof v !== 'string') return v;
+    const t = v.trim();
+    if (t === '') return null;
+    const handle = /^@?([A-Za-z0-9._]{1,30})$/.exec(t);
+    if (handle) return `https://instagram.com/${handle[1]}`;
+    if (/^(www\.)?instagram\.com\//i.test(t)) return `https://${t}`;
+    return t;
+  },
+  z.string().max(500, 'The Instagram link is too long.').regex(/^https?:\/\/(www\.)?instagram\.com\/[^\s]+$/i, 'Enter the Instagram link (instagram.com/…) or the @name.').nullable().optional()
+);
+export const telecallerHandoverDetailsSchema = z
+  .object({ website: handoverWebsite, instagram: handoverInstagram, requirements: optionalText(5000) })
+  .strict()
+  .refine(v => !!(v.website || v.instagram || v.requirements), { message: 'Add the website, the Instagram link or the client\'s requirements.' });
+export type TelecallerHandoverDetailsInput = z.infer<typeof telecallerHandoverDetailsSchema>;
 
 const money = (max: number) => z.coerce.number().min(0).max(max);
 export const baQuotationLineSchema = z
@@ -4659,7 +4695,7 @@ export const baAssignedLeadsQuerySchema = z
     temperature: z.enum(LEAD_TEMPERATURES).optional(),
     demoStatus: z.enum(DEMO_WORKFLOW_STATUSES).optional(),
     demoOnly: z.enum(['true', 'false', '1', '0']).transform(v => v === 'true' || v === '1').optional(),
-    // Appointo: Sales Executive (20270429000100): the request source and the Appointo status, independent filters
+    // Appointo: Sales Executive (20270502000200): the request source and the Appointo status, independent filters
     source: z.enum(['TELECALLER', 'SALES_EXECUTIVE']).optional(),
     appointo: z.enum(['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE']).optional(),
     ...syncPageParams
@@ -4843,6 +4879,9 @@ export const otherTransactionSchema = z
   })
   .strict();
 export type OtherTransactionInput = z.infer<typeof otherTransactionSchema>;
+// (20270428000200) The name shown on the Other card of Department Income (a display label only)
+export const otherLabelSchema = z.object({ label: trimmed(40).min(2, 'The name must be 2 to 40 characters.').refine(v => !/[<>]/.test(v), 'The name cannot contain < or >.') }).strict();
+export type OtherLabelInput = z.infer<typeof otherLabelSchema>;
 export const otherKindSchema = z.enum(OTHER_KINDS, { errorMap: () => ({ message: 'Choose Income or Expense.' }) });
 export const otherTransactionsQuerySchema = z
   .object({
@@ -5859,7 +5898,7 @@ export const baDemoBoardQuerySchema = z
   .object({
     filter: z.enum(['ALL', 'TELECALLER', 'FIELD_VISIT', 'TODAY', 'UPCOMING', 'COMPLETED', 'PENDING', 'RESCHEDULED', 'CANCELLED', 'CONVERTED', 'HOT', 'WARM', 'COLD']).default('ALL'),
     search: z.string().trim().max(100).optional(),
-    // Appointo: Sales Executive (20270429000100): who asked for the demo, separate from the status filter
+    // Appointo: Sales Executive (20270502000200): who asked for the demo, separate from the status filter
     source: z.enum(['ALL', 'TELECALLER', 'SALES_EXECUTIVE']).optional(),
     page: z.coerce.number().int().min(1).max(10000).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(20)
@@ -5889,7 +5928,7 @@ export const recruiterQuestionSetSchema = z
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
-// --- Appointo: Sales Executive → Appointo → Business Associate (migration 20270429000100) ---------------------------------------------
+// --- Appointo: Sales Executive → Appointo → Business Associate (migration 20270502000200) ---------------------------------------------
 export const seSendToAppointoSchema = z.object({ note: optionalText(1000) }).strict();
 /** My Leads: the ids of the page's leads (comma separated), at most 100. */
 export const seAppointoStatusQuerySchema = z
@@ -5907,3 +5946,127 @@ export const seAppointoListQuerySchema = z
     pageSize: z.coerce.number().int().min(1).max(100).default(20)
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
+// ---------------------------------------------------------------------------
+/** The reports of one employee, newest first; from / to are office-time dates (both left out: all time). The database checks the caller's authority. */
+export const employeeDailyReportsQuerySchema = z
+  .object({
+    from: isoDate.optional(),
+    to: isoDate.optional(),
+    limit: z.coerce.number().int().min(1).max(100).default(30),
+    offset: z.coerce.number().int().min(0).max(100000).default(0)
+  })
+  .strict()
+  .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
+export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
+
+// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
+export const crocodialConnectionRemoveSchema = z
+  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300). The database checks the hours, the interview stage and the gate again.
+// ---------------------------------------------------------------------------
+const interviewProposalNote = z.string().trim().max(500, 'Keep the note under 500 characters.');
+const interviewProposalTime = z.string().datetime({ offset: true });
+/** The candidate proposes one time */
+export const candidateInterviewProposeSchema = z.object({ startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict();
+/** The candidate answers HR's proposal: accept it, propose another time, decline it, or withdraw their own */
+export const candidateInterviewReplySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('ACCEPT') }).strict(),
+  z.object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('DECLINE'), note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
+/** HR proposes one time */
+export const recruiterInterviewProposeSchema = z
+  .object({
+    round: z.enum(INTERVIEW_ROUNDS).default('HR'),
+    startsAt: interviewProposalTime,
+    location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'),
+    mode: z.enum(INTERVIEW_MODES).optional(),
+    note: interviewProposalNote.optional()
+  })
+  .strict();
+/** HR answers the candidate's proposal: accept it (with the place), propose another time, decline it (with the reason), or withdraw their own */
+export const recruiterInterviewReplySchema = z.discriminatedUnion('action', [
+  z
+    .object({ action: z.literal('ACCEPT'), round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'), mode: z.enum(INTERVIEW_MODES).optional() })
+    .strict(),
+  z
+    .object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).optional(), mode: z.enum(INTERVIEW_MODES).optional(), note: interviewProposalNote.optional() })
+    .strict(),
+  z.object({ action: z.literal('DECLINE'), note: recruiterText(500).min(3, 'Write why, so the candidate can suggest another time.') }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
+
+// ---------------------------------------------------------------------------
+// Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
+// ---------------------------------------------------------------------------
+const demoWhatsAppTemplateSchema = z
+  .object({
+    templateName: z.string().trim().max(255).regex(/^[a-z0-9_]*$/, 'The template name uses lower case letters, digits and underscores only, exactly as registered with the provider.').nullable().optional(),
+    templateLanguage: z.string().trim().regex(/^[a-z]{2}(_[A-Z]{2})?$/, 'The template language looks like en or en_US.').optional(),
+    templateApproved: z.boolean()
+  })
+  .strict();
+export const demoWhatsAppSettingsSchema = z
+  .object({ enabled: z.boolean(), booked: demoWhatsAppTemplateSchema, rescheduled: demoWhatsAppTemplateSchema, cancelled: demoWhatsAppTemplateSchema })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; docs/SUPPORT_ALLOCATION.md)
+// ---------------------------------------------------------------------------
+/** supportDepartmentId null = "no mapping": the Sales department's own department serves its customers. effectiveFrom missing = now. */
+export const supportMappingPreviewSchema = z
+  .object({
+    salesDepartmentId: uuidSchema,
+    supportDepartmentId: uuidSchema.nullable(),
+    effectiveFrom: z.string().datetime({ offset: true, message: 'Enter a valid start date and time.' }).nullable().optional()
+  })
+  .strict();
+export const supportMappingSaveSchema = supportMappingPreviewSchema
+  .extend({ reason: z.string().trim().min(3, 'Give a reason (at least 3 characters).').max(1000, 'The reason is too long (1000 characters at most).') })
+  .strict();
+
+// ---- Crocodial activity reports (migration 20270502000100) ----
+/** The longest period one report covers (the database refuses more: the Crocodial figures are read for at most 93 days). */
+export const CROC_REPORT_MAX_DAYS = 93;
+export const CROC_REPORT_DIVISIONS = ['SALES', 'SUPPORT'] as const;
+export const CROC_REPORT_DESIGNATIONS = ['DEPARTMENT_HEAD', 'TEAM_HEAD', 'TEAM_MEMBER'] as const;
+const crocReportFields = {
+  from: isoDate,
+  to: isoDate,
+  departmentId: uuidSchema.optional(),
+  division: z.enum(CROC_REPORT_DIVISIONS, { message: 'Choose Sales or Support.' }).optional(),
+  designation: z.enum(CROC_REPORT_DESIGNATIONS, { message: 'Choose Department Head, Team Lead or Team Member.' }).optional(),
+  profileId: uuidSchema.optional()
+};
+const crocReportPeriodOk = (v: { from: string; to: string }) => v.from <= v.to;
+const crocReportPeriodShort = (v: { from: string; to: string }) => (Date.parse(v.to) - Date.parse(v.from)) / 86_400_000 < CROC_REPORT_MAX_DAYS;
+export const crocReportQuerySchema = z.object(crocReportFields).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocReportQuery = z.infer<typeof crocReportQuerySchema>;
+export const crocReportSubmitSchema = z.object({ ...crocReportFields, preset: z.string().trim().max(40).optional(), requestId: uuidSchema }).strict()
+  .refine(crocReportPeriodOk, { message: 'The start date is after the end date.', path: ['from'] })
+  .refine(crocReportPeriodShort, { message: `Choose at most ${CROC_REPORT_MAX_DAYS} days.`, path: ['to'] });
+export type CrocReportSubmitInput = z.infer<typeof crocReportSubmitSchema>;
+export const crocReportsListQuerySchema = z.object({
+  departmentId: uuidSchema.optional(),
+  division: z.enum(CROC_REPORT_DIVISIONS, { message: 'Choose Sales or Support.' }).optional(),
+  submittedBy: uuidSchema.optional(),
+  from: isoDate.optional(),
+  to: isoDate.optional(),
+  q: z.string().trim().max(100, 'Keep the search under 100 characters.').optional(),
+  mine: z.enum(['true', 'false']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(25)
+}).strict()
+  .refine(v => !v.from || !v.to || v.from <= v.to, { message: 'The start date is after the end date.', path: ['from'] });
+export type CrocReportsListQuery = z.infer<typeof crocReportsListQuerySchema>;
+export const crocReportFileQuerySchema = z.object({ action: z.enum(['VIEW', 'DOWNLOAD']).default('VIEW') }).strict();

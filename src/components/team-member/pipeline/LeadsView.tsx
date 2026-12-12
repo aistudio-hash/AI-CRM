@@ -509,7 +509,7 @@ export const LeadsView: React.FC<{
                           {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
                           {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
                         </button>
-                        {/* Appointo (20270429000100): a Sales Executive's own leads only (the answer has no row for any other) */}
+                        {/* Appointo (20270502000200): a Sales Executive's own leads only (the answer has no row for any other) */}
                         {appointo.enabled && !scope && (
                           <SendToAppointoButton lead={{ id: l.id, name: l.company || l.name }} state={appointo.byLead[l.id]} className={btn.secondary} compact
                             onSent={(_s, text) => setAppointoNote({ ok: true, text })} onError={text => setAppointoNote({ ok: false, text })} />

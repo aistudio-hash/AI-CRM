@@ -148,7 +148,7 @@ export class DemoPipelineService {
   }
   duplicate(query: unknown) { return this.repo.duplicate(parse(leadDuplicateQuerySchema, query ?? {}).phone); }
 
-  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270429000100). The database checks the caller, the lead and the department.
+  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000200). The database checks the caller, the lead and the department.
   sendToAppointo(lead: unknown, body: unknown) { return this.repo.sendToAppointo(parse(uuidSchema, lead), parse(seSendToAppointoSchema, body ?? {}).note ?? null); }
   appointoStatus(query: unknown) { return this.repo.appointoStatus(parse(seAppointoStatusQuerySchema, query ?? {}).ids); }
   appointoMine(query: unknown) {

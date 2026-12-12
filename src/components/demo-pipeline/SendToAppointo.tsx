@@ -7,7 +7,7 @@ import { useLiveReload } from '../../lib/useLiveReload';
 import { openSync } from '../business-associate/syncEvents';
 
 /**
- * Appointo for a Sales Executive's own leads (migration 20270429000100): "Send to Appointo" makes the lead Demo Ready and hands it to a
+ * Appointo for a Sales Executive's own leads (migration 20270502000200): "Send to Appointo" makes the lead Demo Ready and hands it to a
  * Business Associate of the same department (the database decides who may send, which lead and who receives it); once sent, the button
  * becomes "View in Appointo". The lead stays in My Leads and in the Sales Pipeline. Anyone who is not a Sales Executive gets
  * enabled = false and sees nothing, so the shared pipeline screens need no role check.

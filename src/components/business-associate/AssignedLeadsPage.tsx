@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
   APPOINTO_STATUSES, APPOINTO_STATUS_LABEL, BA_SETTABLE_DEMO_STATUSES, DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type AppointoStatus, type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo
+  type AppointoStatus, type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -15,6 +15,8 @@ import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from
 import { EmptyState, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
 import { RequestSourceBadge, RequestSourceDetails, RequestSourceSelect, type RequestSourceFilter } from '../demo-pipeline/DemoRequestSource';
 import type { BaNavigate } from './BusinessAssociateDashboard';
+import { DemoMessages } from '../demo-pipeline/DemoWhatsApp';
+import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
 import { DemoForm, FinishDialog } from './DemoSchedulePage';
 import { BaMetricCards, DemoWorkflowBadge, QualificationBadge, clockText, dayText, stampText } from './SyncParts';
 import { BA_CHANGED, notifyBaChanged } from './ui';
@@ -22,9 +24,11 @@ import { BA_CHANGED, notifyBaChanged } from './ui';
 const live = (l: BaAssignedLead) => l.demo?.status === 'SCHEDULED' || l.demo?.status === 'RESCHEDULED';
 /** A demo can be completed (or its client marked absent) only once its start time has passed: the database refuses earlier. */
 const started = (l: BaAssignedLead) => !!l.demo && new Date(l.demo.startsAt).getTime() <= Date.now();
-const SETTABLE_LABEL: Record<(typeof BA_SETTABLE_DEMO_STATUSES)[number], string> = {
-  DEMO_PENDING: 'Mark Demo Pending', DEMO_PROPOSED: 'Mark Demo Proposed', DEMO_CONFIRMED: 'Mark Demo Confirmed', FOLLOW_UP_REQUIRED: 'Mark Follow-up Required'
-};
+/**
+ * The Business Associate's demo status choices (owner's decision, Dec 2026): Demo Ready (the Telecaller's "Demo required"), Demo Scheduled
+ * and Demo Done (a completed demo). Rescheduling and cancelling stay actions of their own; other statuses still show on a lead's badge.
+ */
+const BA_DEMO_FILTER: [DemoWorkflowStatus, string][] = [['DEMO_REQUIRED', 'Demo Ready'], ['DEMO_SCHEDULED', 'Demo Scheduled'], ['DEMO_COMPLETED', 'Demo Done']];
 
 type Dlg =
   | { kind: 'view'; lead: BaAssignedLead }
@@ -45,7 +49,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const [temperature, setTemperature] = useState('');
   // Demos › To schedule / Done open with that status chosen; the filter can still be changed
   const [demoStatus, setDemoStatus] = useState(initialDemoStatus ?? '');
-  // Appointo: Sales Executive (20270429000100): who asked for the demo and the three Appointo statuses, independent of each other
+  // Appointo: Sales Executive (20270502000200): who asked for the demo and the three Appointo statuses, independent of each other
   const [source, setSource] = useState<RequestSourceFilter>('ALL');
   const [appointo, setAppointo] = useState<'' | AppointoStatus>('');
   const [page, setPage] = useState(1);
@@ -91,16 +95,15 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
       setDlg(next(d));
     } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
   };
-  const setStatus = async (lead: BaAssignedLead, status: (typeof BA_SETTABLE_DEMO_STATUSES)[number]) => {
-    setBusy(lead.id); setMenu(null);
-    try { await businessAssociateApi.setDemoWorkflowStatus(lead.id, status); say(`${lead.clientName}: ${DEMO_WORKFLOW_LABEL[status]}.`); notifyBaChanged(); } catch (err) { setError(errorMessage(err)); } finally { setBusy(null); }
-  };
 
   const title = mode === 'leads' ? 'Assigned Leads' : 'Demo Management';
   const subtitle = mode === 'leads'
     ? 'The leads your Telecallers handed to you. Their qualification, remarks and demo status update here as soon as they change.'
     : 'Coordinate each demo with the client: schedule it, send the Google Meet link, record how it went. The Telecaller sees every status change.';
   const items = data?.items ?? [];
+  // the BA's own Google Calendar: their online demos get the Meet link from it
+  const google = useMyGoogleCalendar();
+  useMeetLinkFollowUp(google?.connected !== false && items.some(l => waitsForMeetLink(l.demo, live(l))), load, data);
   // the same button in the table (computer) and on each card (phone); the menu itself is drawn once, over the page (ActionsPopover),
   // so the table's scroll box cannot cut it off
   const actionsButton = (l: (typeof items)[number]) => (
@@ -119,7 +122,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         ['Schedule Demo', () => setDlg({ kind: 'schedule', lead: l }), !live(l)],
         ['Reschedule Demo', () => void withDemo(l, d => ({ kind: 'reschedule', lead: l, demo: d })), live(l)],
         ['Cancel Demo', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'CANCELLED' })), live(l)],
-        ['Mark Demo Completed', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
+        ['Mark Demo Done', () => void withDemo(l, d => ({ kind: 'finish', lead: l, demo: d, status: 'COMPLETED' })), live(l) && started(l)],
         ['Mark Client No-show', () => setDlg({ kind: 'noshow', lead: l }), live(l) && started(l)],
         ['Add Demo Summary', () => setDlg({ kind: 'summary', lead: l }), !!l.demo && l.demo.status !== 'CANCELLED'],
         ['Schedule Follow-up', () => setDlg({ kind: 'followup', lead: l }), true]
@@ -127,10 +130,6 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
         <button key={label} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-slate-800" onClick={() => { setMenu(null); fn(); }}>{label}</button>
       ))}
       {l.demo?.meetingLink && live(l) && <a role="menuitem" href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="block px-3 py-2 rounded-lg hover:bg-slate-50 font-medium text-blue-700" onClick={() => setMenu(null)}>Join Google Meet</a>}
-      <div className="my-1 border-t border-slate-100" role="separator" />
-      {BA_SETTABLE_DEMO_STATUSES.filter(s => (s === 'DEMO_CONFIRMED' ? live(l) : !live(l)) && l.demoStatus !== s).map(s => (
-        <button key={s} type="button" role="menuitem" className="w-full text-left px-3 py-2 rounded-lg hover:bg-slate-50 text-slate-600" onClick={() => void setStatus(l, s)}>{SETTABLE_LABEL[s]}</button>
-      ))}
     </ActionsPopover>
   );
 
@@ -157,7 +156,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
           <div><label htmlFor="al-demo" className="sr-only">Demo status</label>
             <select id="al-demo" className={tcSelect} value={demoStatus} onChange={e => setDemoStatus(e.target.value)}>
               <option value="">All demo statuses</option>
-              {DEMO_WORKFLOW_STATUSES.map(s => <option key={s} value={s}>{DEMO_WORKFLOW_LABEL[s]}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
+              {BA_DEMO_FILTER.map(([s, label]) => <option key={s} value={s}>{label}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
             </select></div>
           <div><label htmlFor="al-appointo" className="sr-only">Appointo status</label>
             <select id="al-appointo" className={tcSelect} value={appointo} onChange={e => setAppointo(e.target.value as '' | AppointoStatus)} data-testid="appointo-status-filter">
@@ -193,7 +192,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.demo ? `${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : '-'}</td>
-                      <td className="px-3 py-3">{l.demo?.meetingLink && live(l) ? <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline whitespace-nowrap">Join Google Meet</a> : <span className="text-slate-400">-</span>}</td>
+                      <td className="px-3 py-3"><DemoMeetLink demo={l.demo} live={live(l)} viewer="ba" google={google} compact /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.followUpDate)}</td>
                       <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{stampText(l.lastUpdated)}</td>
                       <td className="px-3 py-3">{actionsButton(l)}</td>
@@ -217,7 +216,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
                   </div>
-                  {l.demo?.meetingLink && live(l) && <a href={l.demo.meetingLink} target="_blank" rel="noopener noreferrer" className="text-sm font-medium text-blue-600">Join Google Meet</a>}
+                  {l.demo && live(l) && <div className="text-sm"><DemoMeetLink demo={l.demo} live viewer="ba" google={google} /></div>}
                 </li>
               ))}
             </ul>
@@ -293,6 +292,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
       <Row k="Lead qualification" v={<QualificationBadge value={l.leadTemperature} />} /><Row k="Follow-up date" v={dayText(l.followUpDate)} />
       <Row k="Demo requirement" v={l.demoRequired ? 'Yes' : 'No'} /><Row k="Demo status" v={<DemoWorkflowBadge status={l.demoStatus} />} />
       <Row k="Demo" v={l.demo ? `${dayText(l.demo.startsAt)}, ${clockText(l.demo.startsAt)} – ${clockText(l.demo.endsAt)}` : null} />
+      {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
     {l.request && <div className="mt-4 pt-4 border-t border-slate-100"><RequestSourceDetails request={l.request} /></div>}

@@ -27,7 +27,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     leadId: 'l1', name: 'Field Lead One', company: 'One Traders', phone: '9800000001', status: 'ASSIGNED', createdAt: '2027-04-08T05:00:00Z', assignedTo: 'Tara TC',
     assignedAt: '2027-04-08T06:00:00Z', stage: 'LEAD', hasPhoto: false, location: null, temperature: 'HOT', demoStatus: 'DEMO_SCHEDULED', businessAssociate: 'Ravi BA',
     demo: { id: 'd1', startsAt: '2027-04-12T05:30:00Z', status: 'SCHEDULED', lifecycle: 'SCHEDULED', presenter: 'Bina BA', meetingLink: 'https://meet.google.com/abc-defg-hij' } }] });
-  // Appointo for a Sales Executive (20270429000100): window.__appointo set answers its list; otherwise the answer from before the migration
+  // Appointo for a Sales Executive (20270502000200): window.__appointo set answers its list; otherwise the answer from before the migration
   if (p === '/demo-pipeline/appointo/mine') {
     w.__calls.push(p + url.search);
     if (!w.__appointo) return json({ total: 0, page: 1, pageSize: 20, counts: { all: 0, demoReady: 0, demoScheduled: 0, demoDone: 0 }, items: [], unavailable: true });

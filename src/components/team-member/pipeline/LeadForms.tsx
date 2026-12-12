@@ -1031,7 +1031,7 @@ export const EditLeadView: React.FC<{
                 <MessageCircle className="w-3.5 h-3.5" /> WhatsApp
               </a>
             )}
-            {/* Appointo (20270429000100): shown to a Sales Executive only; the database decides */}
+            {/* Appointo (20270502000200): shown to a Sales Executive only; the database decides */}
             {appointo.enabled && (
               <SendToAppointoButton
                 lead={{ id: lead.id, name: lead.company || lead.name }}

@@ -78,12 +78,12 @@ export class DemoPipelineRepository {
   deleteBlock(id: string) { return this.rpc<{ id: string; removed: boolean }>('ba_availability_block_delete', { p_id: id }); }
   board(filter: string, search: string | null, page: number, pageSize: number, source?: string | null) {
     const args = { p_filter: filter, p_search: search, p_page: page, p_page_size: pageSize };
-    // the request source filter (20270429000100) uses its own function, so the board keeps working before that migration is run
+    // the request source filter (20270502000200) uses its own function, so the board keeps working before that migration is run
     if (source && source !== 'ALL') return this.rpc<BaDemoBoard>('ba_demo_board_by_source', { ...args, p_source: source });
     return this.rpc<BaDemoBoard>('ba_demo_board', args);
   }
 
-  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270429000100)
+  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
   sendToAppointo(lead: string, note: string | null) { return this.rpc<SeAppointoSendResult>('se_lead_send_to_appointo', { p_lead: lead, p_note: note }); }
   /** My Leads: the caller's own leads' Appointo state; before that migration is run nobody gets the trigger (enabled = false). */
   async appointoStatus(leads: string[]): Promise<SeAppointoStatus> {

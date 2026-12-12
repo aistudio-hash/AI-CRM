@@ -23,6 +23,7 @@ import { HomePage } from './HomePage';
 import { useOpenSyncRequest } from './syncEvents';
 import { baMenu, type BaSection } from './baNav';
 import { useBaMetrics } from './baMetrics';
+import { DemoGoogleBanner, useMyGoogleCalendar } from '../demo-pipeline/DemoMeetLink';
 
 // pages are downloaded when first opened (Home and the menu come with the dashboard): the phone-heavy dashboard opens faster
 const QuickLeadForm = lazyPage(() => import('../field-visit/QuickLeadForm'), 'QuickLeadForm');
@@ -74,6 +75,8 @@ export const BusinessAssociateDashboard: React.FC = () => {
   const { user, profile, logout } = useAuth();
   const userId = user?.id || profile?.id || '';
   const isBA = profile?.salesSubRole === 'BUSINESS_ASSOCIATE';
+  // a Business Associate's online demos get their Meet link from their own Google Calendar: say so when it is not connected
+  const google = useMyGoogleCalendar(isBA);
   // a Sales Executive's Demos entry depends on whether they have ever held a hand-over: one request, shared with Home
   const metrics = useBaMetrics(userId, !isBA, 10_000);
   const metricsKnown = isBA || metrics !== null;
@@ -125,7 +128,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
-  // a Sales Executive's Appointo (20270429000100): the notification of a demo change, and View in Appointo on a lead
+  // a Sales Executive's Appointo (20270502000200): the notification of a demo change, and View in Appointo on a lead
   useOpenSyncRequest('ba', React.useCallback(d => (d.page === 'appointments' ? open('appointments', { leadId: d.leadId })
     : open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId })), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -174,6 +177,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
         <div role="status" className="p-8 text-sm text-slate-500">Loading</div>
       ) : (
         <div className="mx-auto w-full max-w-[1400px]">
+          {isBA && (page === 'home' || current?.id === 'demos') && <DemoGoogleBanner google={google} />}
           {current && current.tabs.length > 1 && (
             <WorkspaceTabs label={`${workspaceLabel(current)} sections`} active={page} onSelect={id => open(id)}
               tabs={current.tabs.map(t => ({ id: t.page, label: t.label }))} />

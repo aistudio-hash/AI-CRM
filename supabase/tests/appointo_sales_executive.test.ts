@@ -1,5 +1,5 @@
 /**
- * Appointo for a Sales Executive (migration 20270429000100), the parts that need no database: what the API accepts, the words, which leads
+ * Appointo for a Sales Executive (migration 20270502000200), the parts that need no database: what the API accepts, the words, which leads
  * show "View in Appointo", and what a Sales Executive's demo notification opens. The database rules are in appointo_sales_executive_test.sql.
  */
 const fake = new EventTarget();

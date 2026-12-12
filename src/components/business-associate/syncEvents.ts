@@ -4,7 +4,7 @@ import { useEffect } from 'react';
  * A notification about a synchronised lead or demo (20270327000100) opens the page that shows it:
  *  - the Business Associate: Assigned Leads / Demo Management, on the lead (`ba_contact`) or the demo list (`ba_demo`);
  *  - the Telecaller: My Demos (`tc_lead`, the lead's id);
- *  - the Sales Executive: Appointo › My appointments (`se_lead`, the lead's id; 20270429000100).
+ *  - the Sales Executive: Appointo › My appointments (`se_lead`, the lead's id; 20270502000200).
  * Any dashboard may listen; the one that does not own the page ignores it.
  */
 export const OPEN_SYNC_EVENT = 'crm:open-sync';

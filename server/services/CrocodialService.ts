@@ -3,7 +3,7 @@ import type {
   CrocodialLeadDemoRequired,
 } from '../../shared/contracts.js';
 import {
-  crocodialActivityQuerySchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
+  crocodialActivityQuerySchema, crocodialConnectionRemoveSchema, crocodialConnectionSaveSchema, crocodialCountFromSchema, crocodialLeadsQuerySchema, crocodialTeamActivityQuerySchema, crocodialCallsQuerySchema, crocodialDepartmentLinkSchema, crocodialLinkBranchSchema, crocodialMappingSchema, crocodialRevokeSchema, crocodialRolloutSchema, crocodialRefreshSchema, uuidSchema,
   crocodialLeadImportSchema, crocodialStatusMappingSchema, crocodialLinksQuerySchema, crocodialLinkResolveSchema, crocodialTeamLeadsQuerySchema,
   crocodialKeySchema, crocodialMappingCandidatesQuerySchema, crocodialDemoReadySchema, crocodialScheduleStatusesSchema,
   crocodialLeadIdSchema, crocodialLeadDemoRequiredSchema
@@ -106,6 +106,12 @@ export class CrocodialService {
     const b = parse(crocodialConnectionSaveSchema, body);
     return this.withCredential(await this.repo.connectionSave({ ...b, externalAccountLabel: b.externalAccountLabel ?? null }));
   }
+  /** (20270428000300) Remove a connection to set it up again: Super Admin, switched off, never counted anything; the database checks all of it. */
+  async connectionRemove(id: string, body: unknown): Promise<CrocodialAdminOverview> {
+    const b = parse(crocodialConnectionRemoveSchema, body);
+    await this.repo.connectionRemove(parse(uuidSchema, id), b.confirmName);
+    return this.overview();
+  }
   async testConnection(id: string, host?: string | null): Promise<CrocodialTestResult> {
     // the database checks the caller is the Super Admin and returns the setting's NAME; the server reads the token from its own environment
     const c = await this.repo.connection(parse(uuidSchema, id));
@@ -130,6 +136,11 @@ export class CrocodialService {
   /** (20270402000100) the options of the Admin account / branch / department / division filters (real combinations, for the people the caller may see) */
   filterOptions() { return this.repo.filterOptions(); }
   /** The Crocodial branch a department link serves (only that branch's users can then be mapped into the department). */
+  /** (20270501000400) Unlink one department mapped by mistake: only the link row goes; the database checks the caller and the rules. */
+  async departmentLinkRemove(id: string): Promise<CrocodialAdminOverview> {
+    await this.repo.departmentLinkRemove(parse(uuidSchema, id));
+    return this.overview();
+  }
   departmentLinkBranchSet(id: unknown, body: unknown) {
     return this.repo.departmentLinkBranchSet(parse(uuidSchema, id), parse(crocodialLinkBranchSchema, body).branchExternalId);
   }

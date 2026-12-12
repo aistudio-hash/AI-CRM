@@ -72,6 +72,16 @@ function api(req, res, body) {
     o.audit.unshift({ at: now, action: 'CROCODIAL_CONNECTION_CREATED', actorName: 'Root', entityId: c.id, metadata: {} });
     return ok(res, c);
   }
+  // (20270428000300) removing a connection: like the database, refused while it is on or when the name typed is not its name
+  const rm = p.match(/^\/crocodial\/connections\/([^/]+)\/remove$/);
+  if (rm && req.method === 'POST') {
+    const c = o.connections.find(x => x.id === rm[1]);
+    if (c.enabled) return fail(res, 409, 'CONFLICT', 'Switch the connection off before removing it.');
+    if ((body.confirmName ?? '').trim().toLowerCase() !== c.name.trim().toLowerCase()) return fail(res, 422, 'VALIDATION_ERROR', `Type the connection's name (${c.name}) to remove it.`);
+    o.connections = o.connections.filter(x => x.id !== c.id);
+    o.departmentLinks = o.departmentLinks.filter(x => x.connectionId !== c.id);
+    return ok(res, o);
+  }
   const t = p.match(/^\/crocodial\/connections\/([^/]+)\/test$/);
   if (t) {
     o.connections[0].health = 'OK'; o.connections[0].lastSuccessAt = now; o.connections[0].timezone = 'Asia/Kolkata';
@@ -80,6 +90,15 @@ function api(req, res, body) {
     // the branches the account reported (a test reads them): the Super Admin chooses one, the rest of the page follows it
     o.externalBranches = [{ connectionId: t[1], externalId: 121, name: 'M pillar corporation', status: 'active', missingSince: null }];
     return ok(res, { ok: true, health: 'OK', message: 'Connected. 2 employees and 1 branches read.', employees: 2, branches: 1, timezone: 'Asia/Kolkata', requests: 2 });
+  }
+  // (20270501000400) unlinking one department: like the database, refused while the link is on; only that link goes
+  const ul = p.match(/^\/crocodial\/department-links\/([^/]+)$/);
+  if (ul && req.method === 'DELETE') {
+    const l = o.departmentLinks.find(x => x.id === ul[1]);
+    if (!l) return fail(res, 404, 'NOT_FOUND', 'Department link not found.');
+    if (l.enabled) return fail(res, 409, 'CONFLICT', 'Switch the link off before unlinking it.');
+    o.departmentLinks = o.departmentLinks.filter(x => x.id !== l.id);
+    return ok(res, o);
   }
   const bl = p.match(/^\/crocodial\/department-links\/([^/]+)\/branch$/);
   if (bl && req.method === 'PATCH') {
@@ -267,6 +286,65 @@ try {
     check(await page.getByTestId('croc-sync').getByText(/18387 calls/).isVisible(), `${label}: what was stored is shown`);
     check(await page.getByTestId('croc-unmatched').getByText(/5714 calls/).first().isVisible() && await page.getByText(/id 340, not in the account’s user list/).isVisible(),
       `${label}: calls of an unmapped Crocodial user are shown as not attributed, never counted`);
+    // (fix) a link left WITHOUT a branch (its branch step was refused half-way) is still offered: as a move of that one link to this branch,
+    // never hidden and never a second link; and a branch that already serves a department in a division says so instead of failing half-way
+    const WB = 'dddddddd-0000-4000-8000-00000000000b';
+    state.o.rollout.push({ departmentId: WB, departmentName: 'Whatsbox', departmentSlug: 'whatsbox', division: 'SUPPORT', allowed: true, note: null, updatedAt: now });
+    state.o.departmentLinks.push({ id: 'llllllll-0000-4000-8000-000000000002', connectionId: state.o.connections[0].id, departmentId: WB, departmentName: 'Whatsbox',
+      division: 'SUPPORT', enabled: false, stage: 'PILOT', updatedAt: now, mdDisabledAt: null, branchExternalId: null });
+    await page.getByRole('button', { name: 'Refresh' }).first().click();
+    const lf = page.getByTestId('croc-link-form');
+    await lf.getByLabel('Division').selectOption('SUPPORT');
+    const opt = lf.getByLabel('CRM department').locator('option', { hasText: 'Whatsbox (linked: not tied to a branch)' });
+    // Refresh reloads the overview asynchronously: wait for the reloaded list before counting (a missing option still fails the count)
+    await opt.first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
+    check(await opt.count() === 1, `${label}: a Support department linked without a branch is still listed, with where it is linked`);
+    await lf.getByLabel('CRM department').selectOption(WB);
+    const linkPosts = state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length;
+    await lf.getByRole('button', { name: 'Move to this branch' }).click();
+    await page.getByText(/Whatsbox Support now serves/).waitFor();
+    check(lastCall('PATCH', '/crocodial/department-links/llllllll-0000-4000-8000-000000000002/branch')?.body.branchExternalId === 121
+      && state.calls.filter(c => c.method === 'POST' && c.path === '/crocodial/department-links').length === linkPosts,
+      `${label}: choosing it moves that link to the branch, without creating another link`);
+    await lf.getByLabel('Division').selectOption('SUPPORT');
+    check(await lf.getByTestId('croc-link-served').getByText(/already serves Whatsbox · Support/).isVisible() && await lf.getByLabel('CRM department').isDisabled()
+      && await lf.getByRole('button', { name: /Link \(stays off\)|Move to this branch/ }).isDisabled(),
+      `${label}: a branch that already serves a Support department says so and offers no second one`);
+    // (20270501000400) unlink a department mapped by mistake: confirmed first, only that link goes, and it can be linked again
+    const wbRow = page.getByTestId('croc-link').filter({ hasText: 'Whatsbox · Support' });
+    let onRowsLocked = true;
+    for (const row of await page.getByTestId('croc-link').all()) {
+      if (await row.getByText('Switch off').count()) onRowsLocked = onRowsLocked && await row.getByTestId('croc-link-remove').isDisabled();
+    }
+    check(await wbRow.getByTestId('croc-link-remove').isEnabled() && onRowsLocked, `${label}: each link has Unlink, available only while the link is off`);
+    // this page answers the app's dialogs automatically (answerAppDialogs, above): the dialog's text is read from what it recorded
+    const shownBefore = (await appDialogs(page)).length;
+    await wbRow.getByTestId('croc-link-remove').click();
+    await page.getByText(/Whatsbox · Support unlinked/).waitFor();
+    check(lastCall('DELETE', '/crocodial/department-links/llllllll-0000-4000-8000-000000000002') && await wbRow.count() === 0
+      && state.o.departmentLinks.some(l => l.departmentName === 'M Pillar'), `${label}: confirming unlinks only that department; the other link stays`);
+    const asked = (await appDialogs(page)).slice(shownBefore).join(' | ');
+    check(/Unlink Whatsbox · Support\?/.test(asked) && /Kept: the CRM department, the Crocodial branch, the connection and its token/.test(asked)
+      && /Kept: people mappings and their history, calls, leads, and every other department link/.test(asked), `${label}: Unlink asks first, saying what is removed and what is kept`);
+    await lf.getByLabel('Division').selectOption('SUPPORT');
+    const again = lf.getByLabel('CRM department').locator('option', { hasText: /^Whatsbox$/ });
+    await again.first().waitFor({ state: 'attached', timeout: 10000 }).catch(() => {});
+    check(await again.count() === 1 && await lf.getByLabel('CRM department').isEnabled(), `${label}: the unlinked department can be linked again, to the right branch`);
+    // (20270428000300) remove the connection to set it up again: only once it is off, and only with its name typed
+    const rmBox = page.getByTestId('croc-remove');
+    check(await rmBox.getByRole('button', { name: 'Remove connection' }).isDisabled() && await rmBox.getByText(/Switch the connection off to remove it/).isVisible(),
+      `${label}: a connection that is on cannot be removed`);
+    await page.getByRole('button', { name: 'Switch off' }).first().click();
+    await rmBox.getByRole('button', { name: 'Remove connection' }).and(page.locator(':not([disabled])')).waitFor();
+    await rmBox.getByRole('button', { name: 'Remove connection' }).click();
+    await rmBox.getByLabel(/Type M Pillar to confirm/).fill('M Pilla');
+    check(await rmBox.getByRole('button', { name: 'Remove permanently' }).isDisabled() && !state.calls.some(c => /\/remove$/.test(c.path)),
+      `${label}: the name must be typed before anything is asked`);
+    await rmBox.getByLabel(/Type M Pillar to confirm/).fill('m pillar');
+    await rmBox.getByRole('button', { name: 'Remove permanently' }).click();
+    await page.getByText(/M Pillar was removed/).waitFor();
+    check(lastCall('POST', `/crocodial/connections/cccccccc-0000-4000-8000-000000000001/remove`)?.body.confirmName === 'm pillar' && !(await page.getByTestId('croc-connection').count()),
+      `${label}: Remove permanently asks the server with the typed name, and the connection is gone from the page`);
     check(errors.length === 0, `${label}: no script errors`, errors);
     check(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1), `${label}: nothing runs off the screen`);
     await ctx.close();

@@ -2,6 +2,7 @@ import React from 'react';
 import { LayoutDashboard, Users, GraduationCap, Settings, ArrowLeft, Radio, Palette, MessageSquare, Database, Bot, Send, ShoppingBag, ShoppingCart, MessageCircle, UserCheck, PhoneCall, PhoneForwarded, QrCode, BarChart3, Briefcase, ShieldCheck, Headphones, Target, Globe, FileSpreadsheet, Zap, Code, Share2, Phone, UserPlus, Bot as RobotIcon, Building2, HelpCircle, Bell, Edit3, BookOpen, DollarSign, Handshake, Filter, Award, FileText, LifeBuoy, AlertCircle, Clock, CheckCircle2, GitFork, Navigation, TrendingUp, Receipt, Wallet, Megaphone, MessageSquareWarning, CalendarClock, ClipboardCheck, MapPin, Clock3, CalendarDays, Crown } from 'lucide-react';
 import { useAiStudioHrAccess } from '../../lib/aiStudioHrAccess';
 import { useDswAccess } from '../../lib/designStudioWeeklyAccess';
+import { useCrocReportAccess } from '../../lib/crocodialReportAccess';
 import { useInternManagerAccess } from '../../lib/internManagerAccess';
 import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
@@ -98,6 +99,7 @@ export type ActiveTab =
   | 'hr_reviews'
   | 'hr_ai_studio_performance'
   | 'hr_department_weekly'
+  | 'hr_crocodial_activity'
   | 'hr_field_tracking'
   | 'hr_recharge_calls'
   | 'hr_letter_nda'
@@ -330,6 +332,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const aiStudioHrAccess = useAiStudioHrAccess(user?.id, key === 'hr');
   // (20270328000100) the HR members named to receive the departments' forwarded weekly reports
   const dswHrAccess = useDswAccess(user?.id, key === 'hr').hr;
+  // (20270502000100) the Crocodial activity reports Operations / Department Heads send to HR: central HR and the Super Admin (the database decides)
+  const crocReportHrAccess = useCrocReportAccess(user?.id, key === 'hr').read;
   // HR > Team Members (20270324000100): only for the HR members named for intern management; the database decides
   const internManagerAccess = useInternManagerAccess(user?.id, key === 'hr' && user?.role === 'hr');
   const chatUnread = useChatNavBadge();
@@ -387,6 +391,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     // (20270308000100) its own side-panel entry: only the HR employees the Super Admin named (e.g. Simran Kumari) and the Super Admin
     ...(aiStudioHrAccess ? [{ id: 'hr_ai_studio_performance' as ActiveTab, label: 'Daily Reports – AI Studio', icon: BarChart3 }] : []),
     ...(dswHrAccess ? [{ id: 'hr_department_weekly' as ActiveTab, label: 'Department Weekly Reports', icon: FileText }] : []),
+    ...(crocReportHrAccess ? [{ id: 'hr_crocodial_activity' as ActiveTab, label: 'Crocodial Activity', icon: PhoneCall }] : []),
     ...(canSendClientNotices ? [{ id: 'client_notices' as ActiveTab, label: 'Client Notices', icon: Megaphone }] : []),
     // Employee Letters (own section below): generated from the HR record and stored per employee; the database refuses HR Recruiters
     ...HR_LETTER_NAV,
@@ -424,7 +429,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const COMMUNICATION_IDS = key === 'hr' ? ['chat', 'notifications'] : [];
   const LETTER_IDS: string[] = key === 'hr' ? HR_LETTER_NAV.map(i => i.id) : [];
   // (20270328000100) HR's report pages form a Reports section (each shown only to the HR members who may open it)
-  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly'].filter(id => navItems.some(i => i.id === id)) : [];
+  const REPORT_IDS: string[] = key === 'hr' ? ['hr_ai_studio_performance', 'hr_department_weekly', 'hr_crocodial_activity'].filter(id => navItems.some(i => i.id === id)) : [];
   // Attendance, Meetings, Notice Board (and CEO Availability in HR) form the unlabelled top section
   const topCount = (key === 'hr' ? 4 : 3) + (user?.role === 'superadmin' ? 0 : 1);
   // HR (project 4, the approved proposal): People, Recruitment, Letters, Reports and Help (hrNav.ts); other departments as before

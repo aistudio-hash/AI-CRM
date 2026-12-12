@@ -5,11 +5,15 @@
 import { registerUnifiedDepartments } from '../auth/departmentRoles';
 import type { AttendanceExportPage, AttendanceStatement, AttendanceStatementOptions, OfficeHoliday, ReviewDetail, ReviewList, ReviewQueue } from '../../../shared/hrUpgrade';
 import type { TcPerformanceList, TcPolicy, TcProfile, TcReviewDetail, TcReviewList, TcTarget, TcWeekRow } from '../../../shared/hrUpgrade';
+import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts';
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
+import type { CareerEmployeePrefill } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
+import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
+import type { SupportMappingOverview, SupportMappingPreview, SupportMappingSaved } from '../../../shared/contracts';
 import type { CustomerLedgerPage, FinanceDocumentUploadTicket, GstRegisterPage, OtherHistoryEntry, OtherKind, OtherTransaction, OtherTransactionsPage } from '../../../shared/contracts';
 import type { CustomerLedgerQuery, GstRegisterQuery, OtherTransactionInput } from '../../../shared/validation';
 import type { DeskCustomerHistory, DeskCustomersPage, DeskDepartmentIncome, DeskExpenseCategories, DeskExpensesPage, DeskFinanceSummary, DeskFinanceTrend, ExpenseSide, FinanceEmailAddresses, GstDashboardPage, GstHistory, GstListPage, InvoicePayStatus, GstStatus, ManualIncomeEntry, ManualIncomePage } from '../../../shared/contracts';
@@ -612,6 +616,8 @@ export const accountsDeskApi = {
   // (20270422000100) Other transactions, supporting documents, the GST register and the Customers ledger
   otherTransactions: (q: { kind?: OtherKind; search?: string; from?: string; to?: string; page?: number; pageSize?: number } = {}) =>
     api.get<OtherTransactionsPage>('/accounts/desk/other-transactions', { ...q }),
+  otherLabel: () => api.get<{ label: string }>('/accounts/desk/other-label'),
+  saveOtherLabel: (label: string) => api.patch<{ label: string }>('/accounts/desk/other-label', { label }),
   addOther: (body: OtherTransactionInput) => api.post<OtherTransaction>('/accounts/desk/other-transactions', body),
   updateOther: (kind: OtherKind, id: string, body: OtherTransactionInput) => api.patch<OtherTransaction>(`/accounts/desk/other-transactions/${kind}/${id}`, body),
   otherHistory: (kind: OtherKind, id: string) => api.get<OtherHistoryEntry[]>(`/accounts/desk/other-transactions/${kind}/${id}/history`),
@@ -886,7 +892,7 @@ export const demoPipelineApi = {
   contactCrocodial: (contactId: string) => api.get<BaContactCrocodial>(`/demo-pipeline/contacts/${contactId}/crocodial`),
   assignedCalls: (q: { from: string; to: string; page?: number; pageSize?: number }) => api.get<BaAssignedCalls>('/demo-pipeline/assigned-calls', { ...q }),
   leadDuplicate: (phone: string) => api.get<LeadDuplicate>('/demo-pipeline/lead-duplicates', { phone }),
-  // Appointo: Sales Executive → Appointo → Business Associate (20270429000100)
+  // Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
   sendToAppointo: (leadId: string, note?: string) => api.post<SeAppointoSendResult>(`/demo-pipeline/leads/${leadId}/send-to-appointo`, note ? { note } : {}),
   appointoStatus: (leadIds: string[]) => api.get<SeAppointoStatus>('/demo-pipeline/appointo/status', { ids: leadIds.join(',') }),
   appointoMine: (q: { status?: AppointoStatus; search?: string; page?: number; pageSize?: number } = {}) => api.get<SeAppointoList>('/demo-pipeline/appointo/mine', { ...q })
@@ -928,6 +934,8 @@ export const businessAssociateApi = {
   assignees: () => api.get<BaAssignee[]>('/telecaller/ba-assignees'),
   convertLead: (leadId: string, body: { assigneeId?: string | null; note?: string | null }) =>
     api.post<{ contactId: string; assignedTo: string; assigneeName: string }>(`/telecaller/leads/${leadId}/convert`, body),
+  handoverDetails: (leadId: string, body: { website?: string | null; instagram?: string | null; requirements?: string | null }) =>
+    api.post<TelecallerHandoverDetailsResult>(`/telecaller/leads/${leadId}/handover-details`, body),
   contacts: (q: { search?: string; stage?: string; filter?: string; page?: number; pageSize?: number }) => api.get<BaContactList>('/ba/contacts', q),
   contact: (id: string) => api.get<BaContactDetail>(`/ba/contacts/${id}`),
   updateContact: (id: string, body: { requirements?: string | null; profile?: Record<string, string>; nextFollowUp?: string | null; stage?: string }) => api.patch<BaContactDetail>(`/ba/contacts/${id}`, body),
@@ -1279,6 +1287,10 @@ export const reminderCallsApi = {
   list: (q: { filter?: string; page?: number; pageSize?: number } = {}) => api.get<ReminderCallList>('/reminder-calls', { ...q })
 };
 
+/** HR: the details of a selected candidate that the Employee Requests form starts from (read only) */
+export const candidatePrefillApi = {
+  get: (applicationId: string) => api.get<CareerEmployeePrefill>(`/hr/recruitment/careers/applications/${applicationId}/employee-prefill`),
+};
 export const employeesApi = {
   submit: (body: unknown) => api.post<EmployeeRequest>('/employee-requests', body),
   list: (q: { status?: string; toDecide?: boolean } = {}) => api.get<EmployeeRequest[]>('/employee-requests', { status: q.status, toDecide: q.toDecide === undefined ? undefined : String(q.toDecide) }),
@@ -1324,6 +1336,8 @@ export const crocodialApi = {
   saveConnection: (body: { id?: string; name: string; externalAccountLabel?: string | null; credentialRef?: string | null; enabled?: boolean; departmentIds?: string[] }) =>
     api.post<CrocodialConnection>('/crocodial/connections', body),
   testConnection: (id: string) => api.post<CrocodialTestResult>(`/crocodial/connections/${id}/test`, {}),
+  /** (20270428000300) remove a switched-off connection that never counted anything; the name is typed to confirm */
+  removeConnection: (id: string, confirmName: string) => api.post<CrocodialAdminOverview>(`/crocodial/connections/${id}/remove`, { confirmName }),
   /** (20270328000100) the Admin account: branches, users, mapping, counts and overlaps */
   account: (id: string) => api.get<CrocodialAccount>(`/crocodial/connections/${id}/account`),
   /** (20270307000100) test a Crocodial key with one live read, then store it encrypted; DELETE: "Disconnect" (the key is cleared, the connection switched off) */
@@ -1333,6 +1347,7 @@ export const crocodialApi = {
   leadEvents: (id: string) => api.get<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
   leadEventsCreate: (id: string) => api.post<CrocodialLeadEventsCreated>(`/crocodial/connections/${id}/lead-events`, {}),
   leadEventsClear: (id: string) => api.delete<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
+  removeDepartmentLink: (linkId: string) => api.delete<CrocodialAdminOverview>(`/crocodial/department-links/${linkId}`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>
@@ -1383,6 +1398,15 @@ export const leadWhatsAppApi = {
     api.post<LeadWhatsAppSettings>('/sales/lead-whatsapp/settings', body),
   history: (customerId: string) => api.get<LeadWhatsAppMessage[]>(`/leads/${customerId}/whatsapp`),
   resend: (customerId: string) => api.post<LeadWhatsAppMessage>(`/leads/${customerId}/whatsapp/retry`, {})
+};
+
+/** Demo WhatsApp (20270430000200): the settings (Super Admin, Sales Department Head), a demo's messages to the client, Send again. */
+export const demoWhatsAppApi = {
+  settings: () => api.get<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings'),
+  saveSettings: (body: { enabled: boolean; booked: DemoWhatsAppTemplate; rescheduled: DemoWhatsAppTemplate; cancelled: DemoWhatsAppTemplate }) =>
+    api.post<DemoWhatsAppSettings>('/sales/demo-whatsapp/settings', body),
+  forDemo: (demoId: string) => api.get<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp`),
+  retry: (demoId: string) => api.post<DemoMessageStatus>(`/ba/demos/${demoId}/whatsapp/retry`, {})
 };
 
 /** Email Management (20270201000100): the Super Admin's settings; the history for everyone (scoped by the database). */
@@ -1485,4 +1509,14 @@ export const telecallerPerformanceApi = {
     api.post<TcProfile>('/performance/plans', body),
   updatePlan: (planId: string, body: { targets?: string; support?: string; commitments?: string; startDate?: string; deadline?: string; followUpDate?: string | null }) =>
     api.patch<TcProfile>(`/performance/plans/${planId}`, body)
+};
+
+/** Support allocation: the Super Admin's Sales-to-Support mapping (migration 20270501000500; the database checks the role) */
+export const supportAllocationApi = {
+  overview: () => api.get<SupportMappingOverview>('/support-allocation/mapping'),
+  /** what saving would do: who serves new customers afterwards, who receives them, problems and warnings; nothing is saved */
+  preview: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null }) =>
+    api.post<SupportMappingPreview>('/support-allocation/mapping/preview', body),
+  save: (body: { salesDepartmentId: string; supportDepartmentId: string | null; effectiveFrom?: string | null; reason: string }) =>
+    api.post<SupportMappingSaved>('/support-allocation/mapping', body)
 };

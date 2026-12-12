@@ -1,5 +1,5 @@
 -- =============================================================================
--- Appointo: Sales Executive → Appointo → Business Associate (migration 20270429000100). A Sales Executive sends their own lead to Appointo
+-- Appointo: Sales Executive → Appointo → Business Associate (migration 20270502000200). A Sales Executive sends their own lead to Appointo
 -- (Demo Ready, handed to a Business Associate of the same department, owner and source kept, once only), books it through the same
 -- engine as a Telecaller (hybrid allocation, double booking refused), and the Business Associate sees who asked, from which side, who
 -- created the lead and who booked it, with a source filter separate from the Appointo status filter. The Sales Executive hears of every
@@ -9,8 +9,8 @@
 \set QUIET 1
 \echo '--- Appointo: Sales Executive → Appointo → Business Associate'
 reset role;
-\i supabase/migrations/20270429000100_appointo_sales_executive.sql
-\i supabase/migrations/20270429000100_appointo_sales_executive.sql
+\i supabase/migrations/20270502000200_appointo_sales_executive.sql
+\i supabase/migrations/20270502000200_appointo_sales_executive.sql
 -- the live state of the booking: one demo_book (as 20270423000100 leaves it; an earlier test may have re-run 20270419000100)
 drop function if exists public.demo_book(uuid, text, text, text, timestamptz, text, jsonb, text);
 grant execute on all functions in schema test to anon, authenticated, service_role;

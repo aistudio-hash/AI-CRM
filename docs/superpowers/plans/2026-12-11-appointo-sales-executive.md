@@ -27,4 +27,4 @@ The design is in `docs/DEMO_ALLOCATION_AND_AVAILABILITY.md` ("Appointo for a Sal
      names the booker's role.
    * `ba_assigned_leads` / `ba_demo_board` keep their signatures.
 7. **Tests.** SQL, unit and API. Each includes refusals for another role, someone else's lead, another department and a visitor.
-8. **Rollout.** Run `20270429000100_appointo_sales_executive.sql` after the code is deployed. The code works before it is run.
+8. **Rollout.** Run `20270502000200_appointo_sales_executive.sql` after the code is deployed. The code works before it is run.

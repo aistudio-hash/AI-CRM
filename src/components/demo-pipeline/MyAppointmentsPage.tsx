@@ -105,7 +105,7 @@ const FieldLeadAppointments: React.FC = () => {
 
 
 /**
- * Appointo for a Sales Executive (migration 20270429000100): every lead of theirs in Appointo (the ones they sent, added in the field or
+ * Appointo for a Sales Executive (migration 20270502000200): every lead of theirs in Appointo (the ones they sent, added in the field or
  * booked), filtered by the three Appointo statuses. A Demo Ready lead is scheduled here exactly as a Telecaller schedules one (date, slot,
  * product, language, requirements, notes); the Business Associate is chosen by the hybrid allocation. Before the migration is run the page
  * shows the demos of the leads added in the field, as before.

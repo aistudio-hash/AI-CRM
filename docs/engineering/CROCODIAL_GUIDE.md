@@ -89,6 +89,16 @@ turns every request it receives into a NEW lead (round robin), so it cannot upda
 `POST /api/v1/leads/{id}` answered **404** at `app.crocodial.app` (tested by the owner with an Admin key). A status change made in the CRM
 reaches Crocodial only if Crocodial confirms an update endpoint and a key allowed to use it.
 
+**Removing a connection (20270428000300, `croc_connection_remove`).** The Super Admin can remove a switched-off connection, name typed to
+confirm, only if nobody was ever approved on it and no Crocodial lead is linked to a CRM lead through it; every connection table cascades,
+CRM data is untouched, audited first. **Trap (department mapping):** linking is two calls (create the link, then set its branch); when the
+branch step is refused the link stays with no branch. The screen now lists such a link with where it is and moves it instead of hiding it.
+**Unlinking one department (20270501000400, `croc_department_link_remove`).** It deletes the one link row only; nothing has a foreign key to
+`crocodial_department_links` (mappings, calls and lead links are tied to connection + department + division). It is refused while the link
+is on or while people wait or are approved for that department and division. A non-MD may never unlink a link with `md_disabled_at`,
+because `croc_md_blocked` reads it, so deleting it would lift the MD's stop. Use it for a wrong department, and connection removal only to
+start a whole account again.
+
 ## 5. Where things are
 
 | | |
@@ -99,6 +109,7 @@ reaches Crocodial only if Crocodial confirms an update endpoint and a key allowe
 | Screens | `src/components/crocodial/` (admin page, team panel, activity, leads, calls) |
 | Routes | `/crocodial/*` in `server/routes.ts`; the cron endpoint `/internal/crocodial/sync` in `server/app.ts` |
 | Latest definitions | `croc_can_view` `20270115000100`; `croc_sync_begin` `20270127000100`; `croc_sync_store`, `croc_reconcile` `20270304000100`; `croc_sync_due` `20270407000100`; `croc_calls_search` `20270409000100`; `croc_sync_status` `20270408000100`; `croc_mapping_create` `20270331000100`; `croc_activity`, `croc_team_activity` `20270117000200` |
+| Activity reports to HR (Export PDF, Send to HR, HR "Crocodial Activity") | `docs/CROCODIAL_ACTIVITY_REPORTS.md`; `croc_report_build` `20270502000100`; `src/components/crocodial/reports/`; `server/crocodial/reportPdf.ts` |
 | Tests | `supabase/tests/crocodial*_test.sql` (21 files), `crocodial*.test.ts`, `ui_crocodial*.test.mjs` |
 | Scale data | `scripts/perf/seed-crocodial.sql`, `scripts/perf/bench-crocodial.sh` |
 

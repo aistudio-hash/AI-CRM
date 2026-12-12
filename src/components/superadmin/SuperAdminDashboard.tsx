@@ -24,8 +24,10 @@ import { ghostBtn, primaryBtn } from '../tasks/head/headParts';
 import { CompanyOverview } from './CompanyOverview';
 import { SecurityAuditLogs } from './SecurityAuditLogs';
 import { LeadWhatsAppSettingsPage } from '../leads/LeadWhatsApp';
+import { DemoWhatsAppSettingsPage } from '../demo-pipeline/DemoWhatsApp';
 import { LeadTagsPage } from '../leadTags/LeadTagsPage';
 import { CrocodialAdminPage } from '../crocodial/CrocodialAdminPage';
+import { SupportMapping } from './SupportMapping';
 import { CrocodialTeamPanel } from '../crocodial/CrocodialTeamPanel';
 import { useRememberedPage } from '../../hooks/useRememberedPage';
 
@@ -127,6 +129,7 @@ export const SuperAdminDashboard: React.FC = () => {
           <DepartmentGrid />
         </div>
       )}
+      {page === 'support-mapping' && <SupportMapping />}
       {page === 'team' && <TeamMemberManagement initialTab={teamTab.tab} openRequest={teamTab.n} />}
       {page === 'income' && <DepartmentIncome />}
       {page === 'demo-setup' && <DemoSetupPage manage />}
@@ -141,6 +144,7 @@ export const SuperAdminDashboard: React.FC = () => {
       {page === 'security' && <SecurityAuditLogs />}
       {page === 'lead-tags' && <LeadTagsPage departments={departments.flatMap(d => (d.dbId ? [{ id: d.dbId, name: d.name }] : []))} canCompanyWide />}
       {page === 'lead-whatsapp' && <LeadWhatsAppSettingsPage />}
+      {page === 'demo-whatsapp' && <DemoWhatsAppSettingsPage />}
       {page === 'crocodial' && <CrocodialAdminPage />}
       {page === 'crocodial-activity' && <CrocodialTeamPanel />}
       {page === 'chat' && <ChatRoute />}

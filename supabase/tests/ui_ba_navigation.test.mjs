@@ -127,7 +127,7 @@ try {
     check(calls.some(c => c.startsWith('/field-visits/my-added-leads') && c.includes('status=DEMO')), 'it asks only for the leads with a demo', calls);
     await ctx.close();
   }
-  // ---- Appointo for a Sales Executive (20270429000100): their leads by the three statuses, with the request source and Schedule demo
+  // ---- Appointo for a Sales Executive (20270502000200): their leads by the three statuses, with the request source and Schedule demo
   {
     const { ctx, page } = await open({ who: 'se', held: 0, viewport: { width: 1280, height: 900 }, at: `${BASE}/demos`, appointo: true });
     await page.getByTestId('my-appointments').waitFor();

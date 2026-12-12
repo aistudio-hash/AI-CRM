@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
-  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerAppointoMetrics, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerLead, TelecallerLeadList
+  BaAssignedLeadList, BaAssignee, BaHeldHandover, BaClientResearch, BaDigitalProfile, BaResearchJob, BaResearchPitch, BaVideoPrompt, BaResearchStatus, BaDashboardMetrics, TelecallerBaLink, TelecallerDemoList, TelecallerDemoMetrics, TelecallerDemoRow, BaContactDetail, BaContactList, BaDemo, BaHome, BaQuotation, BaQuotationRow, BaScope, BaScopeRow, ServicePrice, TelecallerHandoverDetailsResult, TelecallerLead, TelecallerLeadList, TelecallerAppointoMetrics
 } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
 
@@ -17,7 +17,7 @@ export class BusinessAssociateRepository {
   // ---- Telecaller <-> Business Associate synchronisation (20270327000100)
   assignedLeads(i: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page: number; pageSize: number; source?: string; appointo?: string }) {
     const args = { p_search: i.search || null, p_temperature: i.temperature ?? null, p_demo_status: i.demoStatus ?? null, p_demo_only: i.demoOnly ?? false, p_page: i.page, p_page_size: i.pageSize };
-    // the request source / Appointo status filters (20270429000100) use their own function, so the list keeps working before that migration is run
+    // the request source / Appointo status filters (20270502000200) use their own function, so the list keeps working before that migration is run
     if (i.source || i.appointo) return this.rpc<BaAssignedLeadList>('ba_assigned_leads_by_source', { ...args, p_source: i.source ?? null, p_appointo: i.appointo ?? null });
     return this.rpc<BaAssignedLeadList>('ba_assigned_leads', args);
   }
@@ -47,6 +47,9 @@ export class BusinessAssociateRepository {
   heldBySalesExecutives() { return this.rpc<BaHeldHandover[]>('ba_contacts_held_by_sales_executives'); }
   convertLead(leadId: string, assigneeId: string | null, note: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string; assigneeName: string }>('telecaller_lead_convert', { p_lead: leadId, p_assignee: assigneeId, p_note: note });
+  }
+  handoverDetails(leadId: string, website: string | null, instagram: string | null, requirements: string | null) {
+    return this.rpc<TelecallerHandoverDetailsResult>('telecaller_lead_handover_details', { p_lead: leadId, p_website: website, p_instagram: instagram, p_requirements: requirements });
   }
   reassign(contactId: string, assigneeId: string, reason: string | null) {
     return this.rpc<{ contactId: string; assignedTo: string }>('ba_contact_reassign', { p_contact: contactId, p_assignee: assigneeId, p_reason: reason });
