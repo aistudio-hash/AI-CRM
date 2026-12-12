@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Search } from 'lucide-react';
-import { isOverdue, type Person, type WorkTask } from '../../lib/workTasks';
+import { isActiveTask, isOverdue, type Person, type WorkTask } from '../../lib/workTasks';
 import { useWorkUpdatesLoader, workUpdatesApi } from '../../lib/workUpdates';
 import { DueLabel, EmptyState, nameOf, PriorityPill, ProgressBar, StatusPill } from './TaskParts';
 import { Avatar } from './PeoplePicker';
@@ -27,6 +27,13 @@ const Card: React.FC<{ label: string; value: number; tone?: string; active?: boo
     <div className={`mt-0.5 text-2xl font-bold ${tone}`}>{value}</div>
   </button>
 );
+/** A summary figure that is not a filter (the Completed count of the Active view): it opens the Completed list when the screen has one. */
+const Figure: React.FC<{ label: string; value: number; tone: string; onClick?: () => void; testId?: string }> = ({ label, value, tone, onClick, testId }) => {
+  const body = (<><div className="text-[11px] font-medium text-slate-500">{label}</div><div className={`mt-0.5 text-2xl font-bold ${tone}`}>{value}</div></>);
+  return onClick
+    ? <button type="button" onClick={onClick} data-testid={testId} className="rounded-2xl border border-slate-200 bg-white p-3.5 text-left transition-colors hover:border-blue-300">{body}</button>
+    : <div data-testid={testId} className="rounded-2xl border border-slate-200 bg-white p-3.5 text-left">{body}</div>;
+};
 
 /**
  * Task tracking dashboard: summary cards, filters, search and sorting over the tasks the signed-in person may already see, and a card per task with
@@ -45,7 +52,14 @@ export const TaskTracker: React.FC<{
   onChanged?: () => void;
   /** the tasks the signed-in person may delete (useWorkTasks().deletable): those cards get a Delete option */
   deletable?: Set<string>;
-}> = ({ tasks, people, meId, filters = ['ALL', 'MINE', 'BY_ME', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'OVERDUE', 'AWAITING'], title = 'Task tracker', emptyHint, loading, onChanged, deletable }) => {
+  /** Manager screens: only the tasks that are not completed are listed and counted; the completed ones are in the Completed list, and their count is shown
+   *  (a click opens that list when `onOpenCompleted` is given). Overdue, pending, in progress, blocked and not completed tasks all stay. */
+  activeOnly?: boolean;
+  onOpenCompleted?: () => void;
+}> = ({ tasks: allTasks, people, meId, filters: wanted = ['ALL', 'MINE', 'BY_ME', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED', 'OVERDUE', 'AWAITING'], title = 'Task tracker', emptyHint, loading, onChanged, deletable, activeOnly = false, onOpenCompleted }) => {
+  const tasks = useMemo(() => (activeOnly ? allTasks.filter(isActiveTask) : allTasks), [allTasks, activeOnly]);
+  const completedCount = useMemo(() => (activeOnly ? allTasks.length - tasks.length : 0), [allTasks, tasks, activeOnly]);
+  const filters = activeOnly ? wanted.filter(f => f !== 'COMPLETED') : wanted;
   const awaiting = useAwaitingTaskIds();
   const [filter, setFilter] = useState<TrackerFilter>('ALL');
   const [q, setQ] = useState('');
@@ -69,11 +83,13 @@ export const TaskTracker: React.FC<{
     <section className="space-y-3" aria-label={title} data-testid="task-tracker">
       <h2 className="text-sm font-bold text-slate-900">{title}</h2>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 xl:grid-cols-7">
-        <Card label="Total tasks" value={stats.total} active={filter === 'ALL'} onClick={() => pick('ALL')} />
+        <Card label={activeOnly ? 'Active tasks' : 'Total tasks'} value={stats.total} active={filter === 'ALL'} onClick={() => pick('ALL')} />
         <Card label="Assigned" value={stats.assigned} tone="text-slate-700" />
         <Card label="In progress" value={stats.inProgress} tone="text-blue-700" active={filter === 'IN_PROGRESS'} onClick={() => pick('IN_PROGRESS')} />
         <Card label="Blocked" value={stats.blocked} tone="text-amber-700" active={filter === 'BLOCKED'} onClick={() => pick('BLOCKED')} />
-        <Card label="Completed" value={stats.completed} tone="text-emerald-700" active={filter === 'COMPLETED'} onClick={() => pick('COMPLETED')} />
+        {activeOnly
+          ? <Figure label="Completed" value={completedCount} tone="text-emerald-700" onClick={onOpenCompleted} testId="tracker-completed-count" />
+          : <Card label="Completed" value={stats.completed} tone="text-emerald-700" active={filter === 'COMPLETED'} onClick={() => pick('COMPLETED')} />}
         <Card label="Overdue" value={stats.overdue} tone="text-rose-700" active={filter === 'OVERDUE'} onClick={() => pick('OVERDUE')} />
         <Card label="Awaiting update" value={stats.awaiting} tone="text-violet-700" active={filter === 'AWAITING'} onClick={() => pick('AWAITING')} />
       </div>
@@ -95,7 +111,8 @@ export const TaskTracker: React.FC<{
       <p className="text-[11px] text-slate-500" aria-live="polite">{list.length} task{list.length === 1 ? '' : 's'} · overdue first, then by priority and due date</p>
 
       {loading && tasks.length === 0 ? <p className="text-xs text-slate-500">Loading…</p> : list.length === 0 ? (
-        <EmptyState title={tasks.length === 0 ? 'No tasks yet' : 'No tasks match'} hint={tasks.length === 0 ? emptyHint : 'Try another filter or search.'} />
+        <EmptyState title={tasks.length === 0 ? (completedCount > 0 ? 'No active tasks' : 'No tasks yet') : 'No tasks match'}
+          hint={tasks.length === 0 ? (completedCount > 0 ? 'Everything is completed. Finished tasks are in the Completed list.' : emptyHint) : 'Try another filter or search.'} />
       ) : (
         <ul className="space-y-2">
           {visible.map(t => {

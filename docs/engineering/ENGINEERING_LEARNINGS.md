@@ -368,6 +368,14 @@ whether backups run and restore. `docs/architecture/FINAL_REPORT.md` §6 lists h
 - **Fixed by:** `20270423000100` (every active Accounts staff member, decided by the owner) and the round-4 line of
   `supabase/diagnostics/accounts_desk_check.sql`.
 
+### L-40 `'yesterday'::date` is a valid date, and a "completed" list cannot come from the task hook (verified, `task_completed_list_test.sql`)
+
+- **What:** the Team Tasks Completed list (`work_tasks_completed`, `20270425000100`) first read its `from` / `to` filters with `::date` inside a `begin ... exception` block. PostgreSQL
+  also accepts `yesterday`, `today`, `tomorrow`, `epoch` and `infinity` as dates, so `{"from":"yesterday"}` was not refused (the test "a date that is not a date" caught it).
+- **Rule:** a date filter that comes from a browser is matched against `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` before the cast (the Zod schema also checks it is a real calendar day).
+- **Also:** `useWorkTasks` loads at most 1,000 `work_tasks` rows and feeds the "x of y members done" figures and the reports, so completed tasks cannot simply be dropped from it. The Active
+  lists filter with `isActiveTask`; the Completed list is its own paged database call (`work_tasks_completed`) with the same rows the row-level policy allows, repeated inline to avoid a function call per row.
+
 ### "Merged" is not "visible": Accounts desk rounds 1 to 4 (verified in the repository, 2026-12-11)
 
 * **Known limit / trap.** Rounds 1 to 4 of the Accounts desk were merged and are on `main`, yet an Accounts employee on the live CRM may see none of

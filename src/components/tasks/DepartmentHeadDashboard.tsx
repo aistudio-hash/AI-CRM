@@ -38,6 +38,7 @@ const NotificationsPage = lazyPage(() => import('../notifications/NotificationsP
 const QuotationsPage = lazyPage(() => import('../quotations/QuotationsPage'), 'QuotationsPage');
 const DemoPerformancePage = lazyPage(() => import('../demo-pipeline/DemoPerformancePage'), 'DemoPerformancePage');
 const HeadAssign = lazyPage(() => import('./head/HeadAssign'), 'HeadAssign');
+const CompletedTasks = lazyPage(() => import('./CompletedTasks'), 'CompletedTasks');
 const MyReviews = lazyPage(() => import('../hr/reviews/MyReviews'), 'MyReviews');
 const HeadReports = lazyPage(() => import('./head/HeadReports'), 'HeadReports');
 const HeadDaily = lazyPage(() => import('./head/HeadDaily'), 'HeadDaily');
@@ -164,7 +165,8 @@ export const DepartmentHeadDashboard: React.FC = () => {
       {nav === 'operations' && operationsHead && <OperationsDashboard />}
       {nav === 'quotations' && <QuotationsPage canApprove={operationsHead} />}
       {nav === 'demo-performance' && operationsHead && <DemoPerformancePage showGap />}
-      {nav === 'assign' && <HeadAssign data={data} query={taskQuery} />}
+      {nav === 'assign' && <HeadAssign data={data} query={taskQuery} onOpenCompleted={() => go('completed-tasks')} />}
+      {nav === 'completed-tasks' && <CompletedTasks />}
       {nav === 'work-updates' && <WorkUpdatesPanel />}
       {nav === 'reports' && <HeadReports data={data} />}
       {nav === 'performance' && <PerformanceHub mode="DEPARTMENT_HEAD" />}

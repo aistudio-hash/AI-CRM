@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { summarize, useMyTeamMembers, useWorkTasks, workTasksApi, type WorkTask, type WorkTaskData } from '../../lib/workTasks';
+import { isActiveTask, summarize, useMyTeamMembers, useWorkTasks, workTasksApi, type WorkTask, type WorkTaskData } from '../../lib/workTasks';
 import { useCustomerOptions } from '../../lib/support';
 import { DueLabel, EmptyState, fmtDate, nameOf, PriorityPill, ProgressBar, StatusPill, UpdateTimeline } from './TaskParts';
 import { TaskWorkUpdates, WorkUpdatesPanel } from './WorkUpdates';
@@ -11,6 +11,7 @@ import { useTaskWorkspace } from './useTaskWorkspace';
 import { TaskCardDelete } from './TaskCardDelete';
 import { TaskAssignPanel, type AssignValues } from './TaskAssignPanel';
 import type { PickerPerson } from './PeoplePicker';
+import { CompletedTasks } from './CompletedTasks';
 
 /**
  * Team Lead: tasks from the Department Head. Assign each one to team members,
@@ -20,10 +21,13 @@ export const TeamLeadTasksView: React.FC = () => {
   const { profile } = useAuth();
   const data = useWorkTasks();
   // every task given to me: from my Department Head, including one the Department Head passed down from the Operations Head
-  const mine = data.tasks.filter(t => t.assigneeId === profile?.id);
-  const direct = data.tasks.filter(t => t.parentId === null && t.assignedBy === profile?.id && t.assigneeId !== profile?.id);
-  const s = summarize(mine);
+  const received = data.tasks.filter(t => t.assigneeId === profile?.id);
+  // Active: not completed yet. The completed ones are in the Completed section (the database lists them, a page at a time)
+  const mine = received.filter(isActiveTask);
+  const direct = data.tasks.filter(t => t.parentId === null && t.assignedBy === profile?.id && t.assigneeId !== profile?.id && isActiveTask(t));
+  const s = summarize(received);
   const ws = useTaskWorkspace(() => void data.reload());
+  const [view, setView] = useState<'ACTIVE' | 'COMPLETED'>('ACTIVE');
 
   return (
     <div className="space-y-5">
@@ -35,22 +39,35 @@ export const TeamLeadTasksView: React.FC = () => {
         </p>
       </div>
       {data.error && <p className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs" role="alert">{data.error}</p>}
+      <div role="tablist" aria-label="Active or completed tasks" className="flex gap-1.5">
+        {([['ACTIVE', 'Active'], ['COMPLETED', 'Completed']] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => setView(id)} data-testid={`tl-view-${id}`}
+            className={`rounded-full border px-3.5 py-1.5 text-xs font-bold ${view === id ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'}`}>
+            {label}{id === 'COMPLETED' && s.completed > 0 ? ` (${s.completed})` : ''}
+          </button>
+        ))}
+      </div>
+      {view === 'COMPLETED' ? (
+        <CompletedTasks title="Completed tasks" hint="Tasks you and your team finished. Open one to read every update and the whole history." />
+      ) : (<>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-slate-500">{s.total} from your Department Head · {s.completed} completed · {s.overdue} overdue</p>
+        <p className="text-xs text-slate-500">{s.total - s.completed} active from your Department Head · {s.completed} completed · {s.overdue} overdue</p>
         <AssignDirectForm data={data} />
       </div>
       <TaskTracker tasks={data.tasks} people={data.people} meId={profile?.id ?? ''} loading={data.loading} onChanged={() => void data.reload()} deletable={data.deletable}
-        title="Task tracker" emptyHint="Tasks you assign, and tasks from your Department Head, appear here with their progress." />
+        title="Task tracker" emptyHint="Tasks you assign, and tasks from your Department Head, appear here with their progress." activeOnly onOpenCompleted={() => setView('COMPLETED')} />
       <WorkUpdatesPanel hint="Ask your team members how the work is going. Their answers and the reminders you sent are kept here, and in each task below." />
       <DirectTasks tasks={direct} data={data} ws={ws} />
       <h2 className="text-sm font-bold text-slate-900 pt-2">From your Department Head</h2>
       {data.loading ? (
         <p className="text-xs text-slate-500">Loading…</p>
       ) : mine.length === 0 ? (
-        <EmptyState title="No tasks from your Department Head yet" hint="When the Department Head assigns you a task it appears here." />
+        <EmptyState title={received.length > 0 ? 'No active tasks from your Department Head' : 'No tasks from your Department Head yet'}
+          hint={received.length > 0 ? 'Everything is completed. See the Completed section.' : 'When the Department Head assigns you a task it appears here.'} />
       ) : (
         mine.map(t => <LeadTask key={t.id} task={t} data={data} ws={ws} />)
       )}
+      </>)}
       {ws.node}
     </div>
   );

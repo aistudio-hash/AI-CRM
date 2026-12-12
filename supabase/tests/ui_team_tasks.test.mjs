@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { build } from 'esbuild';
+import { routeCompleted } from './ui/completedRoute.mjs';
 
 const require = createRequire(import.meta.url);
 let chromium;
@@ -61,18 +62,26 @@ try {
       const m = window.__state.management[i];
       const entry = w === 'notes' ? { kind: b.kind, note: b.body, data: {} } : w === 'reopen' ? { kind: 'REOPENED', note: b.reason, data: { fromStatus: 'COMPLETED', fromProgress: 100, toStatus: 'IN_PROGRESS', toProgress: 99 } } : { kind: 'DUE_DATE_CHANGED', note: b.reason ?? null, data: { from: null, to: b.dueDate } };
       m.activity.push({ id: m.activity.length + 1, at: new Date().toISOString(), actorId: 'ceo', actorName: 'Ashwini rajput', ...entry });
-      if (w === 'reopen') { m.canReopen = false; }
+      if (w === 'reopen') {
+        m.canReopen = false;
+        // the database moves the task back to the active work: in progress, below 100%, no completion date (its updates stay)
+        const t = window.__state.tasks.find(x => x.id === i);
+        if (t) { t.status = 'IN_PROGRESS'; t.progress = 99; t.completedAt = null; }
+        window.__emitChange();
+      }
     }, [id, what, body]);
     return json(route, { id: 1, kind: body.kind ?? 'X', duplicate: false, taskId: id, status: 'IN_PROGRESS', progress: 99, dueDate: body.dueDate });
   });
+  // the Completed section: the database answers a page of the completed tasks (here: from the in-page state)
+  await routeCompleted(page);
   await page.goto(base);
   await page.evaluate(() => { window.__state.management['t-aak'] = { canDirect: true, canComment: true, canRequestChanges: true, canReopen: false, canChangeDueDate: true, activity: [], reports: [] }; });
   await page.evaluate(() => window.mount());
-  await page.getByRole('heading', { name: 'Tasks you assigned (3)' }).waitFor();
+  await page.getByRole('heading', { name: 'Tasks you assigned (2)' }).waitFor();
 
   // ================= the list
-  const cards = () => page.locator('article[data-task-card]');
-  check(await cards().count() === 3, 'the CEO sees the three tasks they gave out');
+  const cards = () => page.getByTestId('active-list').locator('article[data-task-card]');
+  check(await cards().count() === 2, 'the CEO sees the two tasks they gave out that are still open (the finished one is in the Completed section)');
   check((await cards().first().innerText()).includes('View details'), 'each card says that its details can be opened');
   check(await cards().first().getAttribute('tabindex') === '0' && await cards().first().getAttribute('title') === 'Open task details', 'a card can be reached with the keyboard and says what a click does');
   const aak = page.locator('article[data-task-card="t-aak"]');
@@ -80,24 +89,25 @@ try {
   check((await aak.innerText()).includes('1 person below') && (await aak.getByTestId('ops-last-activity').innerText()).includes('Last activity 30 min ago'), 'the card shows the last activity anywhere in the chain (the member updated 30 minutes ago)');
 
   const names = async () => (await cards().evaluateAll(els => els.map(e => e.getAttribute('data-task-card')))).join();
-  check(await names() === 't-aak,t-janvi,t-rutuja', 'sorted by latest update by default: the chain with the newest activity first', await names());
+  check(await names() === 't-aak,t-janvi', 'sorted by latest update by default: the chain with the newest activity first', await names());
+  await page.getByTestId('ops-search').fill('janvi');
+  check(await names() === 't-janvi', 'search by employee name');
   await page.getByTestId('ops-search').fill('rutuja');
-  check(await names() === 't-rutuja', 'search by employee name');
+  check(await cards().count() === 0, 'a finished task is not found in the Active list');
   await page.getByTestId('ops-search').fill('customer list');
   check(await names() === 't-janvi', 'search by task title');
   await page.getByTestId('ops-search').fill('mia');
   check(await names() === 't-aak', 'search also finds the people below');
   await page.getByTestId('ops-search').fill('zzz');
-  check(await page.getByText('No task matches').isVisible() && (await page.getByTestId('ops-count').innerText()).includes('Showing 0 of 3'), 'no match says so');
+  check(await page.getByText('No task matches').isVisible() && (await page.getByTestId('ops-count').innerText()).includes('Showing 0 of 2'), 'no match says so');
   await page.getByRole('button', { name: 'Clear filters' }).click();
-  check(await cards().count() === 3 && await page.getByTestId('ops-search').inputValue() === '', 'clear filters brings everything back');
-  await page.getByTestId('ops-status').selectOption('COMPLETED');
-  check(await names() === 't-rutuja', 'filter by status: Completed');
+  check(await cards().count() === 2 && await page.getByTestId('ops-search').inputValue() === '', 'clear filters brings everything back');
+  check(await page.getByTestId('ops-status').locator('option[value="COMPLETED"]').count() === 0, 'Completed is not a status of the Active list');
   await page.getByTestId('ops-status').selectOption('OVERDUE');
   check(await names() === 't-aak', 'filter by status: Overdue');
   await page.getByTestId('ops-status').selectOption('ALL');
-  await page.getByTestId('ops-department').selectOption('D Talk Corporation');
-  check(await names() === 't-rutuja', 'filter by department');
+  await page.getByTestId('ops-department').selectOption('Digitree Infotech');
+  check(await names() === 't-aak', 'filter by department');
   await page.getByTestId('ops-department').selectOption('ALL');
   await page.getByTestId('ops-priority').selectOption('HIGH');
   check(await names() === 't-janvi', 'filter by priority');
@@ -108,16 +118,16 @@ try {
   check(await names() === 't-aak', 'filter by deadline: overdue');
   await page.getByTestId('ops-deadline').selectOption('ALL');
   await page.getByTestId('ops-sort').selectOption('PROGRESS_HIGH');
-  check(await names() === 't-rutuja,t-aak,t-janvi', 'sort by progress, highest first');
+  check(await names() === 't-aak,t-janvi', 'sort by progress, highest first');
   await page.getByTestId('ops-sort').selectOption('PROGRESS_LOW');
-  check(await names() === 't-janvi,t-aak,t-rutuja', 'sort by progress, lowest first');
+  check(await names() === 't-janvi,t-aak', 'sort by progress, lowest first');
   await page.getByTestId('ops-sort').selectOption('OVERDUE_FIRST');
-  check((await names()).startsWith('t-aak') && (await names()).endsWith('t-rutuja'), 'sort overdue first (the completed one last)');
+  check((await names()).startsWith('t-aak'), 'sort overdue first');
   await page.getByTestId('ops-sort').selectOption('LATEST_UPDATE');
 
-  // ================= a click opens the details (Rutuja: completed, four updates)
+  // ================= a click opens the details (Rutuja: completed, four updates; her task is in the Completed section)
   const dialog = page.getByTestId('task-workspace');
-  await page.locator('article[data-task-card="t-rutuja"]').getByText('Delegated by Ashwini rajput').click();
+  await page.getByTestId('completed-section').locator('article[data-task-card="t-rutuja"]').getByRole('heading').first().click();
   await dialog.waitFor();
   check(await countCalls(page, 'work_task_details') === 1, 'clicking a task opens its details, loaded from the database');
   const text = await dialog.innerText();
@@ -184,7 +194,7 @@ try {
   // ================= reopen on a finished task
   await page.evaluate(() => { window.__state.management['t-rutuja'] = { canDirect: true, canComment: true, canRequestChanges: false, canReopen: true, canChangeDueDate: false, activity: [], reports: [
     { id: 'r1', reportDate: '2030-01-01', progress: 100, status: 'APPROVED', reviewedByName: 'Tara Lead', reviewedAt: null, reviewRemarks: 'Looks right' }] }; });
-  await page.locator('article[data-task-card="t-rutuja"]').getByText('Delegated by Ashwini rajput').click();
+  await page.getByTestId('completed-section').locator('article[data-task-card="t-rutuja"]').getByRole('heading').first().click();
   const m2 = dialog.getByRole('region', { name: 'Manage this task' });
   await m2.waitFor();
   check(await m2.getByTestId('manage-due').count() === 0 && await m2.getByTestId('manage-reopen').isVisible(), 'a completed task offers reopening, not a new due date');
@@ -200,6 +210,9 @@ try {
   await dialog.getByText('Task reopened').first().waitFor();
   check(posts.length === 3 && posts[2].what === 'reopen' && posts[2].body.reason === 'The refund cases are wrong' && posts[2].body.progress === null, 'the reopening is sent with its reason', posts[2]);
   await page.keyboard.press('Escape');
+  await page.locator('[data-testid="active-list"] article[data-task-card="t-rutuja"]').waitFor();
+  check(await cards().count() === 3 && await page.getByTestId('completed-section').locator('article[data-task-card="t-rutuja"]').count() === 0,
+    'the reopened task is back in the Active list and has left the Completed section, without a reload');
 
   // ================= someone who may not direct the task, and a server that cannot say
   await page.evaluate(() => { window.__state.management['t-janvi'] = { canDirect: false, canComment: false, canRequestChanges: false, canReopen: false, canChangeDueDate: false, activity: [], reports: [] }; });
@@ -217,7 +230,7 @@ try {
   await dialog.waitFor();
   await dialog.getByRole('region', { name: 'Progress' }).waitFor();
   const before = await countCalls(page, 'work_task_details');
-  const beforeList = await countCalls(page, 'operations_tasks');
+  const beforeList = await countCalls(page, 'operations_tasks_active');
   // the employee sends an update: the task row and the history change in the database, then Realtime tells every open page
   await page.evaluate(() => {
     const s = window.__state;
@@ -231,14 +244,14 @@ try {
   check(/updates submitted\s*2/i.test(await dialog.innerText()) && (await dialog.getByTestId('update-change').last().innerText()).includes('60% → 85%'), 'the new update is in the history, with the progress it replaced');
   await wait(400);
   check(await countCalls(page, 'work_task_details') === before + 1, 'a burst of three live changes reloads the details once', await countCalls(page, 'work_task_details') - before);
-  check(await countCalls(page, 'operations_tasks') === beforeList + 1, 'and the list once (no duplicate downloads)', await countCalls(page, 'operations_tasks') - beforeList);
+  check(await countCalls(page, 'operations_tasks_active') === beforeList + 1, 'and the list once (no duplicate downloads)', await countCalls(page, 'operations_tasks_active') - beforeList);
   await page.keyboard.press('Escape');
   check((await page.locator('article[data-task-card="t-aak"]').innerText()).includes('85%'), 'the card behind shows the new progress too');
 
   // ================= phone width
   await page.setViewportSize({ width: 390, height: 844 });
   check(!(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'the list has no sideways scroll at 390px');
-  await page.locator('article[data-task-card="t-rutuja"]').getByText('Delegated by Ashwini rajput').click();
+  await page.locator('[data-testid="active-list"] article[data-task-card="t-rutuja"]').getByText('Delegated by Ashwini rajput').click();
   await dialog.waitFor();
   const box = await dialog.boundingBox();
   check(box.width >= 389 && box.height >= 843, 'the details fill the phone screen', box);
