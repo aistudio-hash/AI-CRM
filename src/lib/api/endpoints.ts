@@ -9,6 +9,7 @@ import type { TelecallerHandoverDetailsResult } from '../../../shared/contracts'
 import type { NotificationHealthDetail, NotificationHealthReport, NotificationTestResult } from '../../../shared/contracts';
 import type { EmailHistoryDetail, EmailHistoryPage, EmailOverview, EmailProviderCheck, EmailRule, EmailRulePreview, EmailSettings, EmailSuppression } from '../../../shared/contracts';
 import type { CrocodialLeadEventsCreated, CrocodialLeadEventsLink } from '../../../shared/contracts';
+import type { CareerEmployeePrefill } from '../../../shared/contracts';
 import type { PaidLeaveBalance, PaidLeaveDetail, PaidLeaveList, PaidLeavePolicy } from '../../../shared/contracts';
 import type { OnboardingReviewScope } from '../../../shared/contracts';
 import type { DemoMessageStatus, DemoWhatsAppSettings, DemoWhatsAppTemplate } from '../../../shared/contracts';
@@ -1280,6 +1281,10 @@ export const reminderCallsApi = {
   list: (q: { filter?: string; page?: number; pageSize?: number } = {}) => api.get<ReminderCallList>('/reminder-calls', { ...q })
 };
 
+/** HR: the details of a selected candidate that the Employee Requests form starts from (read only) */
+export const candidatePrefillApi = {
+  get: (applicationId: string) => api.get<CareerEmployeePrefill>(`/hr/recruitment/careers/applications/${applicationId}/employee-prefill`),
+};
 export const employeesApi = {
   submit: (body: unknown) => api.post<EmployeeRequest>('/employee-requests', body),
   list: (q: { status?: string; toDecide?: boolean } = {}) => api.get<EmployeeRequest[]>('/employee-requests', { status: q.status, toDecide: q.toDecide === undefined ? undefined : String(q.toDecide) }),
@@ -1336,6 +1341,7 @@ export const crocodialApi = {
   leadEvents: (id: string) => api.get<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
   leadEventsCreate: (id: string) => api.post<CrocodialLeadEventsCreated>(`/crocodial/connections/${id}/lead-events`, {}),
   leadEventsClear: (id: string) => api.delete<CrocodialLeadEventsLink>(`/crocodial/connections/${id}/lead-events`),
+  removeDepartmentLink: (linkId: string) => api.delete<CrocodialAdminOverview>(`/crocodial/department-links/${linkId}`),
   setDepartmentLinkBranch: (linkId: string, branchExternalId: number | null) =>
     api.patch<{ id: string; branchExternalId: number | null; mappedOutsideBranch: { mappingId: string; externalName: string | null }[] }>(`/crocodial/department-links/${linkId}/branch`, { branchExternalId }),
   saveDepartmentLink: (body: { connectionId: string; departmentId: string; division: CrocodialDivision; enabled: boolean; stage?: 'PILOT' | 'PRODUCTION' }) =>

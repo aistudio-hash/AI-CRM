@@ -1179,3 +1179,25 @@ Afterwards **Add connection** with the same name and the same server setting (fo
 Test connection, link each department to its branch (it starts off), map and approve people, switch on.
 
 Before the migration is run, the button answers with an error from the server and nothing is removed.
+
+## Unlinking one department mapped by mistake (migration `20270501000400`)
+
+Super Admin > Crocodial Integration > a connection > 3. Department mapping: every department link has an **Unlink** button. It is for a
+department linked to the wrong connection or branch (for example Whatsbox · Support linked on the Ashwini connection by mistake). It is
+not the same as removing the whole connection.
+
+* **What it removes:** only that one row of `crocodial_department_links`. Nothing references a link by key, so nothing else goes with it.
+* **What it keeps:** the CRM department, the Crocodial branch, the connection and its token setting, the rollout, people mappings and their
+  history, calls, leads, lead links and every other department link (D Talk Corporation · Sales and so on).
+* **Who:** the same people who may set the link up (`croc_department_link_save`). The Super Admin may unlink any division. The CEO who
+  manages the connection may unlink Sales for a department they run, but not a link the Managing Director switched off: unlinking it would
+  lift that stop.
+* **When:** only while the link is switched off, and only when nobody is waiting for approval or approved on that connection for that
+  department and division. Reject or revoke them in People mapping first; their history stays.
+* **The screen:** Unlink is disabled while the link is on, or while people wait or are approved on it, and the row says why. Clicking
+  Unlink shows a confirmation listing what is removed and what is kept. Afterwards the list reloads and the department is offered again
+  in "Link a department to this branch", subject to the rollout as before.
+* **Audit:** `CROCODIAL_DEPARTMENT_LINK_REMOVED`, with the link as it was (`before`), the division and the branch.
+
+Function: `public.croc_department_link_remove(p_link uuid)`. API: `DELETE /api/v1/crocodial/department-links/:id`, which returns the
+admin overview. Until the migration is run, the button gets an error from the server and nothing changes.

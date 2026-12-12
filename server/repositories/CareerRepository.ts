@@ -10,6 +10,9 @@ import type {
   CareerAttempt,
   CareerInterview,
   CareerStaffApplication,
+  CareerEmployeePrefill,
+  CandidateInterviewProposals,
+  InterviewProposal,
   CareerOffer,
   CareerDocument,
   CareerTraining,
@@ -79,6 +82,10 @@ export class CareerRepository {
   ): Promise<{ items: CareerStaffApplication[]; total: number }> {
     return this.call('hr_career_applications', { p_page: page });
   }
+  /** What the Employee Requests form starts from for a selected candidate (HR staff only; read only) */
+  employeePrefill(application: string): Promise<CareerEmployeePrefill> {
+    return this.call('hr_candidate_employee_prefill', { p_application: application });
+  }
   stage(
     application: string,
     stage: string,
@@ -97,6 +104,16 @@ export class CareerRepository {
       p_application: application,
       p_data: data,
     });
+  }
+  /** Interview times proposed by the candidate and by HR (the candidate's own applications only) */
+  interviewProposals(): Promise<CandidateInterviewProposals> {
+    return this.call('career_interview_proposals', {});
+  }
+  proposeInterview(application: string, startsAt: string, note: string | null): Promise<InterviewProposal> {
+    return this.call('career_interview_propose', { p_application: application, p_starts_at: startsAt, p_note: note });
+  }
+  replyInterview(proposal: string, action: string, startsAt: string | null, note: string | null): Promise<InterviewProposal> {
+    return this.call('career_interview_reply', { p_proposal: proposal, p_action: action, p_starts_at: startsAt, p_note: note });
   }
   interviews(): Promise<CareerInterview[]> {
     return this.call('career_interviews', {});

@@ -5923,12 +5923,6 @@ export const recruiterQuestionSetSchema = z
 export type RecruiterQuestionSetInput = z.infer<typeof recruiterQuestionSetSchema>;
 export const recruiterQuestionSetArchiveSchema = z.object({ archived: z.boolean() }).strict();
 
-// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
-/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
-export const crocodialConnectionRemoveSchema = z
-  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
-  .strict();
-
 // ---------------------------------------------------------------------------
 // Task Reports > View Report (20270428000100): one employee's submitted daily reports, in full
 // ---------------------------------------------------------------------------
@@ -5943,6 +5937,48 @@ export const employeeDailyReportsQuerySchema = z
   .strict()
   .refine(d => !d.from || !d.to || d.to >= d.from, { message: 'The period must end on or after its start.', path: ['to'] });
 export type EmployeeDailyReportsQuery = z.infer<typeof employeeDailyReportsQuerySchema>;
+
+// ---- Crocodial: removing a connection (migration 20270428000300) ---------------------------------------------------------------------
+/** The Super Admin types the connection's name to remove it (the database compares it and checks the connection may be removed). */
+export const crocodialConnectionRemoveSchema = z
+  .object({ confirmName: z.string().trim().min(1, "Type the connection's name to remove it.").max(120) })
+  .strict();
+
+// ---------------------------------------------------------------------------
+// Interview times, back and forth (migration 20270501000300). The database checks the hours, the interview stage and the gate again.
+// ---------------------------------------------------------------------------
+const interviewProposalNote = z.string().trim().max(500, 'Keep the note under 500 characters.');
+const interviewProposalTime = z.string().datetime({ offset: true });
+/** The candidate proposes one time */
+export const candidateInterviewProposeSchema = z.object({ startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict();
+/** The candidate answers HR's proposal: accept it, propose another time, decline it, or withdraw their own */
+export const candidateInterviewReplySchema = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('ACCEPT') }).strict(),
+  z.object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('DECLINE'), note: interviewProposalNote.optional() }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
+/** HR proposes one time */
+export const recruiterInterviewProposeSchema = z
+  .object({
+    round: z.enum(INTERVIEW_ROUNDS).default('HR'),
+    startsAt: interviewProposalTime,
+    location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'),
+    mode: z.enum(INTERVIEW_MODES).optional(),
+    note: interviewProposalNote.optional()
+  })
+  .strict();
+/** HR answers the candidate's proposal: accept it (with the place), propose another time, decline it (with the reason), or withdraw their own */
+export const recruiterInterviewReplySchema = z.discriminatedUnion('action', [
+  z
+    .object({ action: z.literal('ACCEPT'), round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).min(1, 'Enter where or how the interview takes place.'), mode: z.enum(INTERVIEW_MODES).optional() })
+    .strict(),
+  z
+    .object({ action: z.literal('COUNTER'), startsAt: interviewProposalTime, round: z.enum(INTERVIEW_ROUNDS).optional(), location: recruiterText(1000).optional(), mode: z.enum(INTERVIEW_MODES).optional(), note: interviewProposalNote.optional() })
+    .strict(),
+  z.object({ action: z.literal('DECLINE'), note: recruiterText(500).min(3, 'Write why, so the candidate can suggest another time.') }).strict(),
+  z.object({ action: z.literal('WITHDRAW'), note: interviewProposalNote.optional() }).strict()
+]);
 
 // ---------------------------------------------------------------------------
 // Demo WhatsApp (migration 20270430000200; docs/DEMO_WHATSAPP.md)
