@@ -31,6 +31,7 @@ const ASSIGNMENT_LABEL: Record<string, string> = { PENDING_ASSIGNMENT: 'Pending 
 const AssignmentBadge: React.FC<{ value?: string }> = ({ value }) => !value ? <span className="text-slate-400">-</span> : (
   <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap ${value === 'ASSIGNED' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}`}>{ASSIGNMENT_LABEL[value] ?? value}</span>
 );
+const APPOINTO_QUICK: [string, string][] = [['All', ''], ['Demo Ready', 'DEMO_REQUIRED'], ['Demo Scheduled', 'DEMO_SCHEDULED'], ['Demo Done', 'DEMO_COMPLETED']];
 const remarkOf = (d: TelecallerDemoRow) => d.crocodial?.lastRemark || d.handoverNote || '';
 const shortId = (id: string) => id.slice(0, 8).toUpperCase();
 
@@ -109,6 +110,16 @@ export const MyDemosPage: React.FC<{ highlightLeadId?: string }> = ({ highlightL
         </div>
       )}
       <Card>
+        {/* the three Appointo statuses shared with the Sales Executive's and the Business Associate's Appointo (20270502000200); the detailed
+            statuses (pending, proposed, rescheduled, cancelled, no-show, follow-up) stay in the select beside them */}
+        <div className="px-4 pt-4 flex flex-wrap items-center gap-2" role="group" aria-label="Appointo status">
+          {APPOINTO_QUICK.map(([label, st]) => (
+            <button key={label} type="button" aria-pressed={status === st} onClick={() => setStatus(st)} data-testid={`tc-appointo-${label.toLowerCase().replace(/ /g, '-')}`}
+              className={`min-h-[36px] rounded-xl px-3 text-xs font-bold border ${status === st ? 'bg-blue-600 text-white border-blue-600' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'}`}>
+              {label}
+            </button>
+          ))}
+        </div>
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-100">
           <label htmlFor="md-status" className="sr-only">Demo status</label>
           <select id="md-status" className={tcSelect} value={status} onChange={e => setStatus(e.target.value)}>

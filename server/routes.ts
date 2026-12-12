@@ -1294,6 +1294,10 @@ export const routes: RouteDef[] = [
   { method: 'GET', path: '/demo-pipeline/contacts/:id/crocodial', handler: demoPipe.contactCrocodial },
   { method: 'GET', path: '/demo-pipeline/assigned-calls', handler: demoPipe.assignedCalls },
   { method: 'GET', path: '/demo-pipeline/lead-duplicates', handler: demoPipe.duplicate },
+  // Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  { method: 'POST', path: '/demo-pipeline/leads/:id/send-to-appointo', handler: demoPipe.sendToAppointo },
+  { method: 'GET', path: '/demo-pipeline/appointo/status', handler: demoPipe.appointoStatus },
+  { method: 'GET', path: '/demo-pipeline/appointo/mine', handler: demoPipe.appointoMine },
   // Standard quotations (every sales role)
   { method: 'GET', path: '/quotations', handler: quotes.list },
   { method: 'POST', path: '/quotations', handler: quotes.create },

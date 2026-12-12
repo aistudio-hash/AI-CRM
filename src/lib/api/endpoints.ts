@@ -29,6 +29,7 @@ import type { StaffPlacementResult } from '../../../shared/contracts';
 import type { StaffPlacementInput } from '../../../shared/validation';
 import type { BaAvailabilityBlockInput } from '../../../shared/validation';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, BaDemoBoardFilter, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../../shared/contracts';
+import type { AppointoStatus, DemoRequestSource, SeAppointoList, SeAppointoSendResult, SeAppointoStatus } from '../../../shared/contracts';
 import type {
   AiWebsiteOnboarding,
   WelcomeEmailItem, WelcomeEmailList,
@@ -887,10 +888,14 @@ export const demoPipelineApi = {
   addBlock: (body: BaAvailabilityBlockInput) => api.post<BaAvailabilityBlock>('/demo-pipeline/availability/blocks', body),
   updateBlock: (id: string, body: BaAvailabilityBlockInput) => api.patch<BaAvailabilityBlock>(`/demo-pipeline/availability/blocks/${id}`, body),
   deleteBlock: (id: string) => api.delete<{ id: string; removed: boolean }>(`/demo-pipeline/availability/blocks/${id}`),
-  board: (q: { filter?: BaDemoBoardFilter; search?: string; page?: number; pageSize?: number } = {}) => api.get<BaDemoBoard>('/demo-pipeline/board', { ...q }),
+  board: (q: { filter?: BaDemoBoardFilter; search?: string; page?: number; pageSize?: number; source?: 'ALL' | DemoRequestSource } = {}) => api.get<BaDemoBoard>('/demo-pipeline/board', { ...q }),
   contactCrocodial: (contactId: string) => api.get<BaContactCrocodial>(`/demo-pipeline/contacts/${contactId}/crocodial`),
   assignedCalls: (q: { from: string; to: string; page?: number; pageSize?: number }) => api.get<BaAssignedCalls>('/demo-pipeline/assigned-calls', { ...q }),
-  leadDuplicate: (phone: string) => api.get<LeadDuplicate>('/demo-pipeline/lead-duplicates', { phone })
+  leadDuplicate: (phone: string) => api.get<LeadDuplicate>('/demo-pipeline/lead-duplicates', { phone }),
+  // Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  sendToAppointo: (leadId: string, note?: string) => api.post<SeAppointoSendResult>(`/demo-pipeline/leads/${leadId}/send-to-appointo`, note ? { note } : {}),
+  appointoStatus: (leadIds: string[]) => api.get<SeAppointoStatus>('/demo-pipeline/appointo/status', { ids: leadIds.join(',') }),
+  appointoMine: (q: { status?: AppointoStatus; search?: string; page?: number; pageSize?: number } = {}) => api.get<SeAppointoList>('/demo-pipeline/appointo/mine', { ...q })
 };
 
 /** Standard quotations of every sales role (Team Member, Team Lead, Department Head, Business Associate, CEO, MD). */
@@ -914,7 +919,7 @@ export const quotationsApi = {
 export const businessAssociateApi = {
   home: () => api.get<BaHome>('/ba/home'),
   // Telecaller <-> Business Associate synchronisation (docs/TELECALLER_BA_SYNC.md)
-  assignedLeads: (q: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page?: number; pageSize?: number }) =>
+  assignedLeads: (q: { search?: string; temperature?: string; demoStatus?: string; demoOnly?: boolean; page?: number; pageSize?: number; source?: DemoRequestSource; appointo?: AppointoStatus }) =>
     api.get<BaAssignedLeadList>('/ba/assigned-leads', { ...q, demoOnly: q.demoOnly === undefined ? undefined : String(q.demoOnly) }),
   metrics: () => api.get<BaDashboardMetrics>('/ba/metrics'),
   setDemoWorkflowStatus: (contactId: string, status: string, note?: string | null) => api.post<TelecallerDemoRow>(`/ba/contacts/${contactId}/demo-status`, { status, note: note || undefined }),

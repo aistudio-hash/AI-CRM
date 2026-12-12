@@ -47,7 +47,7 @@ const AssignedClientsCallsPanel = lazyPage(() => import('./AssignedClientsCallsP
 /** The pages other pages' buttons open (kept from before the redesign; old ids resolve through the menu's aliases). */
 export type BaPage = 'home' | 'tasks' | 'leads' | 'quotation' | 'demos' | 'scope' | 'assigned-leads' | 'demo-management' | 'digital-profile' | 'research';
 /** Where a button sends the Business Associate: a page, and optionally the client (and document) to open there. */
-export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean }
+export interface BaTarget { filter?: string; contactId?: string; quotationId?: string; scopeId?: string; stage?: string; addLead?: boolean; newDemo?: boolean; leadId?: string }
 export type BaNavigate = (page: BaPage, target?: BaTarget) => void;
 
 /** The member page (shared with the Team Member dashboard) behind a menu entry. */
@@ -128,7 +128,9 @@ export const BusinessAssociateDashboard: React.FC = () => {
   useOpenIssuesRequest(React.useCallback(() => open('raise-issue'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenChatRequest(React.useCallback(() => open('chat'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
   useOpenReportsRequest(React.useCallback(() => open('work-reports'), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
-  useOpenSyncRequest('ba', React.useCallback(d => open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId }), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
+  // a Sales Executive's Appointo (20270502000200): the notification of a demo change, and View in Appointo on a lead
+  useOpenSyncRequest('ba', React.useCallback(d => (d.page === 'appointments' ? open('appointments', { leadId: d.leadId })
+    : open(d.page === 'demo-management' ? 'demo-management' : 'assigned-leads', { contactId: d.contactId })), [userId, menu])); // eslint-disable-line react-hooks/exhaustive-deps
 
   const roleLabel = isBA ? SALES_ROLE_DEFINITIONS.BUSINESS_ASSOCIATE.label : SALES_EXECUTIVE_LABEL;
   const displayName = profile?.fullName || user?.name || roleLabel;
@@ -221,7 +223,7 @@ export const BusinessAssociateDashboard: React.FC = () => {
           {page === 'crocodial-assigned' && <AssignedClientsCallsPanel key={key} />}
           {page === 'demo-board' && <DemoBoardPage key={key} go={go} />}
           {page === 'availability' && <MyAvailabilityPage key={key} go={go} />}
-          {page === 'appointments' && <MyAppointmentsPage key={key} />}
+          {page === 'appointments' && <MyAppointmentsPage key={key} initialLeadId={target.leadId} />}
           {page === 'income' && <OpenWalletInstead />}
           {page === 'raise-issue' && <IssuesRoute />}
           {page === 'work-reports' && <ReportsRoute />}

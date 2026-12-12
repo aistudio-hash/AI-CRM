@@ -1,7 +1,8 @@
 import type { DemoBaOptions, DemoBookingContext, DemoConfig, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import {
   baAssignedCallsQuerySchema, baAvailabilityBlockSchema, baAvailabilityQuerySchema, baDemoBoardQuerySchema, baWeeklyHoursSchema, leadDuplicateQuerySchema,
-  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema
+  baDemoProfileSchema, customerLocaleSchema, demoBaOptionsQuerySchema, demoBookSchema, demoDayQuerySchema, demoEndSchema, demoHandBackSchema, demoLanguageGapQuerySchema, demoOverrunSchema, demoPerformanceQuerySchema, demoPageQuerySchema, demoProductSettingSchema, demoSettingsSchema, demoSlotsQuerySchema, staffLocaleSchema, uuidSchema,
+  seAppointoListQuerySchema, seAppointoStatusQuerySchema, seSendToAppointoSchema
 } from '../../shared/validation.js';
 import { parse } from '../http/validate.js';
 import type { DemoPipelineRepository } from '../repositories/DemoPipelineRepository.js';
@@ -138,7 +139,7 @@ export class DemoPipelineService {
   deleteBlock(id: unknown) { return this.repo.deleteBlock(parse(uuidSchema, id)); }
   board(query: unknown) {
     const q = parse(baDemoBoardQuerySchema, query ?? {});
-    return this.repo.board(q.filter, q.search || null, q.page, q.pageSize);
+    return this.repo.board(q.filter, q.search || null, q.page, q.pageSize, q.source ?? null);
   }
   contactCrocodial(contact: unknown) { return this.repo.contactCrocodial(parse(uuidSchema, contact)); }
   assignedCalls(query: unknown) {
@@ -146,4 +147,12 @@ export class DemoPipelineService {
     return this.repo.assignedCalls(q.from, q.to, q.page, q.pageSize);
   }
   duplicate(query: unknown) { return this.repo.duplicate(parse(leadDuplicateQuerySchema, query ?? {}).phone); }
+
+  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000200). The database checks the caller, the lead and the department.
+  sendToAppointo(lead: unknown, body: unknown) { return this.repo.sendToAppointo(parse(uuidSchema, lead), parse(seSendToAppointoSchema, body ?? {}).note ?? null); }
+  appointoStatus(query: unknown) { return this.repo.appointoStatus(parse(seAppointoStatusQuerySchema, query ?? {}).ids); }
+  appointoMine(query: unknown) {
+    const q = parse(seAppointoListQuerySchema, query ?? {});
+    return this.repo.appointoMine({ status: q.status ?? null, search: q.search || null, page: q.page, pageSize: q.pageSize });
+  }
 }

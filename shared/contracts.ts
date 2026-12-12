@@ -8782,8 +8782,14 @@ export interface BaAssignedLead {
   leadTemperature: LeadTemperature | null; callStatus: string | null; stage: BaStage;
   demoRequired: boolean; demoStatus: DemoWorkflowStatus | null; demoStatusChangedAt: string | null; demo: SyncedDemo | null;
   followUpDate: string | null; sourceTelecaller: { id: string; name: string } | null; assignedBa: { id: string; name: string } | null; assignedAt: string; lastUpdated: string;
+  // Appointo: Sales Executive (20270502000200): absent before that migration is run
+  request?: DemoRequestInfo; appointoStatus?: AppointoStatusOrOther | null;
 }
-export interface BaAssignedLeadList { total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[] }
+export interface BaAssignedLeadList {
+  total: number; page: number; pageSize: number; demoStatusCounts: Partial<Record<DemoWorkflowStatus, number>>; items: BaAssignedLead[];
+  // Appointo: Sales Executive (20270502000200): absent before that migration is run
+  appointoCounts?: Partial<Record<AppointoStatusOrOther, number>>; sourceCounts?: Partial<Record<DemoRequestSourceKind, number>>;
+}
 export interface BaDashboardMetrics {
   today: string; totalAssignedLeads: number; hotLeads: number; mediocreLeads: number; coldLeads: number; pendingDemos: number; upcomingDemos: number;
   todaysDemos: number; completedDemos: number; cancelledDemos: number; pendingFollowUps: number;
@@ -10379,6 +10385,8 @@ export interface BaDemoBoardItem {
   fieldVisit: { count: number; lastAt: string | null; lastOutcome: string | null; lastNotes: string | null } | null;
   crocodial: { calls: number; connected: number; talkSeconds: number; lastCallAt: string | null; externalStatus: string | null } | null;
   allocationReason: string | null;
+  /** Appointo: Sales Executive (20270502000200): absent before that migration is run */
+  request?: DemoRequestInfo;
 }
 export type BaDemoBoardFilter = 'ALL' | 'TELECALLER' | 'FIELD_VISIT' | 'TODAY' | 'UPCOMING' | 'COMPLETED' | 'PENDING' | 'RESCHEDULED' | 'CANCELLED' | 'CONVERTED' | 'HOT' | 'WARM' | 'COLD';
 export interface BaDemoBoard {
@@ -10472,6 +10480,58 @@ export interface CrocodialLeadEventsLink {
 export interface CrocodialLeadEventsCreated extends CrocodialLeadEventsLink { key: string; path: string }
 
 // ---------------------------------------------------------------------------
+// Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+// ---------------------------------------------------------------------------
+/** The three statuses the Appointo dashboards share; the stored demo statuses are unchanged. OTHER: cancelled, no-show, follow-up without a demo. */
+export const APPOINTO_STATUSES = ['DEMO_READY', 'DEMO_SCHEDULED', 'DEMO_DONE'] as const;
+export type AppointoStatus = (typeof APPOINTO_STATUSES)[number];
+export type AppointoStatusOrOther = AppointoStatus | 'OTHER';
+export const APPOINTO_STATUS_LABEL: Record<AppointoStatus, string> = { DEMO_READY: 'Demo Ready', DEMO_SCHEDULED: 'Demo Scheduled', DEMO_DONE: 'Demo Done' };
+/** Where a demo request came from (the side of the person who asked), not where the lead came from. */
+export const DEMO_REQUEST_SOURCES = ['TELECALLER', 'SALES_EXECUTIVE'] as const;
+export type DemoRequestSource = (typeof DEMO_REQUEST_SOURCES)[number];
+export type DemoRequestSourceKind = DemoRequestSource | 'BUSINESS_ASSOCIATE' | 'OTHER';
+export const DEMO_REQUEST_SOURCE_LABEL: Record<DemoRequestSource, string> = { TELECALLER: 'Telecaller', SALES_EXECUTIVE: 'Sales Executive' };
+type Person = { id: string; name: string };
+export interface DemoRequestInfo {
+  source: DemoRequestSourceKind;
+  sourceLabel: string;
+  requestedBy: Person | null;
+  designation: string | null;
+  department: Person | null;
+  requestedAt: string | null;
+  /** Where the lead itself came from: Field Visit, Crocodial or the Sales Pipeline, with the source recorded on the lead. */
+  leadGeneration: { channel: 'Field Visit' | 'Crocodial' | 'Sales Pipeline'; recorded: string | null };
+  leadCreator: Person | null;
+  bookedBy: Person | null;
+  bookedAt: string | null;
+  scheduledAt: string | null;
+  presenter: Person | null;
+  appointoStatus: AppointoStatusOrOther | null;
+}
+/** One of the Sales Executive's leads in My Leads / lead details: may it be sent, and where it is in Appointo. */
+export interface SeAppointoLead {
+  leadId: string;
+  contactId: string | null;
+  demoStatus: DemoWorkflowStatus | null;
+  appointoStatus: AppointoStatusOrOther | null;
+  canSend: boolean;
+  businessAssociate: Person | null;
+  requestedAt: string | null;
+  demo: { id: string; startsAt: string; endsAt: string; status: 'SCHEDULED' | 'RESCHEDULED' | 'COMPLETED' | 'CANCELLED'; lifecycle: DemoLifecycle; presenter: string | null; meetingLink: string | null } | null;
+}
+/** enabled = false: the caller is not a Sales Executive (or the migration is not run yet): no trigger is shown. */
+export interface SeAppointoStatus { enabled: boolean; items: SeAppointoLead[] }
+export interface SeAppointoSendResult extends SeAppointoLead { alreadySent: boolean }
+export interface SeAppointoRow extends TelecallerDemoRow { appointoStatus: AppointoStatusOrOther | null; request: DemoRequestInfo; canSchedule: boolean }
+export interface SeAppointoList {
+  total: number; page: number; pageSize: number;
+  counts: { all: number; demoReady: number; demoScheduled: number; demoDone: number };
+  items: SeAppointoRow[];
+  /** true before the migration is run: the page falls back to the demos of the leads added in the field */
+  unavailable?: boolean;
+}
+
 // HR: "Add Team Member" from a selected candidate (migration 20270501000200): what the Employee Requests form starts from
 // (GET /hr/recruitment/careers/applications/:id/employee-prefill). Read only; HR staff only.
 // ---------------------------------------------------------------------------

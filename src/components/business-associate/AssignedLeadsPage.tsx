@@ -2,8 +2,8 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from 'lucide-react';
 import {
-  LEAD_TEMPERATURES, QUALIFICATION_LABEL,
-  type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
+  APPOINTO_STATUSES, APPOINTO_STATUS_LABEL, BA_SETTABLE_DEMO_STATUSES, DEMO_WORKFLOW_LABEL, DEMO_WORKFLOW_STATUSES, LEAD_TEMPERATURES, QUALIFICATION_LABEL,
+  type AppointoStatus, type BaAssignedLead, type BaAssignedLeadList, type BaDashboardMetrics, type BaDemo, type DemoWorkflowStatus
 } from '../../../shared/contracts';
 import { errorMessage } from '../../lib/api/client';
 import { businessAssociateApi, demoPipelineApi } from '../../lib/api/endpoints';
@@ -13,6 +13,7 @@ import { PageTitle } from '../layout/shell';
 import { Card } from '../tasks/head/headParts';
 import { Avatar, Dialog, ErrorBanner, Field, Pager, Spinner, useDebounced } from '../team-member/pipeline/shared';
 import { EmptyState, tcBtn, tcInput, tcSelect } from '../telecaller/ui';
+import { RequestSourceBadge, RequestSourceDetails, RequestSourceSelect, type RequestSourceFilter } from '../demo-pipeline/DemoRequestSource';
 import type { BaNavigate } from './BusinessAssociateDashboard';
 import { DemoMessages } from '../demo-pipeline/DemoWhatsApp';
 import { DemoMeetLink, useMeetLinkFollowUp, useMyGoogleCalendar, waitsForMeetLink } from '../demo-pipeline/DemoMeetLink';
@@ -48,6 +49,9 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const [temperature, setTemperature] = useState('');
   // Demos › To schedule / Done open with that status chosen; the filter can still be changed
   const [demoStatus, setDemoStatus] = useState(initialDemoStatus ?? '');
+  // Appointo: Sales Executive (20270502000200): who asked for the demo and the three Appointo statuses, independent of each other
+  const [source, setSource] = useState<RequestSourceFilter>('ALL');
+  const [appointo, setAppointo] = useState<'' | AppointoStatus>('');
   const [page, setPage] = useState(1);
   const q = useDebounced(search.trim(), 300);
   const [data, setData] = useState<BaAssignedLeadList | null>(null);
@@ -65,13 +69,14 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
   const load = useCallback(() => {
     const n = ++seq.current;
     setError(null);
-    businessAssociateApi.assignedLeads({ search: q || undefined, temperature: temperature || undefined, demoStatus: demoStatus || undefined, demoOnly: mode === 'demos', page, pageSize: FEED_PAGE_SIZE }).then(
+    businessAssociateApi.assignedLeads({ search: q || undefined, temperature: temperature || undefined, demoStatus: demoStatus || undefined, demoOnly: mode === 'demos',
+      source: source === 'ALL' ? undefined : source, appointo: appointo || undefined, page, pageSize: FEED_PAGE_SIZE }).then(
       r => { if (alive.current && n === seq.current) setData(r); },
       err => { if (alive.current && n === seq.current) { setError(errorMessage(err)); setData(d => d ?? { total: 0, page: 1, pageSize: FEED_PAGE_SIZE, demoStatusCounts: {}, items: [] }); } }
     );
     businessAssociateApi.metrics().then(m => { if (alive.current) setMetrics(m); }, () => undefined);
-  }, [q, temperature, demoStatus, mode, page]);
-  useEffect(() => { setPage(1); }, [q, temperature, demoStatus, mode]);
+  }, [q, temperature, demoStatus, mode, source, appointo, page]);
+  useEffect(() => { setPage(1); }, [q, temperature, demoStatus, mode, source, appointo]);
   useEffect(load, [load]);
   // new leads, qualification changes, demo changes and the counts arrive without a page refresh (and again after a dropped connection)
   useLiveReload(load, ['ba_contacts', 'ba_demos', 'customers'], [BA_CHANGED]);
@@ -153,18 +158,24 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
               <option value="">All demo statuses</option>
               {BA_DEMO_FILTER.map(([s, label]) => <option key={s} value={s}>{label}{data?.demoStatusCounts[s] ? ` (${data.demoStatusCounts[s]})` : ''}</option>)}
             </select></div>
+          <div><label htmlFor="al-appointo" className="sr-only">Appointo status</label>
+            <select id="al-appointo" className={tcSelect} value={appointo} onChange={e => setAppointo(e.target.value as '' | AppointoStatus)} data-testid="appointo-status-filter">
+              <option value="">All Appointo statuses</option>
+              {APPOINTO_STATUSES.map(s => <option key={s} value={s}>{APPOINTO_STATUS_LABEL[s]}{data?.appointoCounts?.[s] ? ` (${data.appointoCounts[s]})` : ''}</option>)}
+            </select></div>
+          <div><RequestSourceSelect id="al-source" className={tcSelect} value={source} onChange={setSource} /></div>
         </div>
 
         {data === null ? <Spinner label="Loading leads…" /> : items.length === 0 ? (
           <EmptyState title={mode === 'leads' ? 'No assigned leads yet' : 'No demo to coordinate'}>
-            {mode === 'leads' ? 'When a Telecaller linked to you saves a lead, it appears here by itself.' : 'When a Telecaller asks for a demo, the lead appears here with Demo Required.'}
+            {mode === 'leads' ? 'When a Telecaller linked to you saves a lead, it appears here by itself.' : 'When a Telecaller or a Sales Executive asks for a demo, the lead appears here with Demo Required.'}
           </EmptyState>
         ) : (
           <>
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-left text-[13px] min-w-[1250px]" data-testid="assigned-leads-table" aria-busy={busy !== null}>
                 <thead><tr className="text-[11px] text-slate-500 bg-slate-50/60">
-                  {['Lead name', 'Business name', 'Contact number', 'Source Telecaller', 'Qualification', 'Demo status', 'Demo date', 'Demo time', 'Google Meet link', 'Follow-up date', 'Last updated', 'Actions'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
+                  {['Lead name', 'Business name', 'Contact number', 'Demo request source', 'Qualification', 'Demo status', 'Demo date', 'Demo time', 'Google Meet link', 'Follow-up date', 'Last updated', 'Actions'].map(h => <th key={h} scope="col" className="px-3 py-2.5 font-medium whitespace-nowrap">{h}</th>)}
                 </tr></thead>
                 <tbody className="divide-y divide-slate-100">
                   {items.map(l => (
@@ -172,7 +183,11 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                       <td className="px-3 py-3"><div className="flex items-center gap-2.5 whitespace-nowrap"><Avatar name={l.clientName} /><button type="button" className="font-semibold text-slate-900 hover:text-blue-700 hover:underline text-left" onClick={() => go('tasks', { contactId: l.id })} aria-label={`Open ${l.clientName}`}>{l.clientName}</button></div></td>
                       <td className="px-3 py-3 text-slate-600">{l.businessName || '-'}</td>
                       <td className="px-3 py-3 whitespace-nowrap">{l.phone || '-'}</td>
-                      <td className="px-3 py-3 text-slate-600 whitespace-nowrap">{l.sourceTelecaller?.name || '-'}</td>
+                      <td className="px-3 py-3 text-slate-600 whitespace-nowrap">
+                        {l.request ? (
+                          <div className="space-y-0.5"><RequestSourceBadge request={l.request} /><div className="text-xs">{l.request.requestedBy?.name ?? '-'}</div></div>
+                        ) : (l.sourceTelecaller?.name || '-')}
+                      </td>
                       <td className="px-3 py-3"><QualificationBadge value={l.leadTemperature} /></td>
                       <td className="px-3 py-3"><DemoWorkflowBadge status={l.demoStatus} /></td>
                       <td className="px-3 py-3 whitespace-nowrap">{dayText(l.demo?.startsAt)}</td>
@@ -196,7 +211,7 @@ export const AssignedLeadsPage: React.FC<{ mode: 'leads' | 'demos'; go: BaNaviga
                     </button>
                     {actionsButton(l)}
                   </div>
-                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /></div>
+                  <div className="flex flex-wrap items-center gap-2"><QualificationBadge value={l.leadTemperature} /><DemoWorkflowBadge status={l.demoStatus} /><RequestSourceBadge request={l.request} />{l.request?.requestedBy && <span className="text-xs text-slate-500">by {l.request.requestedBy.name}</span>}</div>
                   <div className="text-xs text-slate-500">
                     {l.phone ? <a href={`tel:${l.phone}`} className="text-blue-600">{l.phone}</a> : 'No number'}
                     {l.demo ? ` · Demo ${dayText(l.demo.startsAt)} ${clockText(l.demo.startsAt)}` : ''}{l.followUpDate ? ` · Follow-up ${dayText(l.followUpDate)}` : ''}
@@ -280,6 +295,7 @@ const ViewLead: React.FC<{ lead: BaAssignedLead; onClose: () => void; onOpenCont
       {l.demo && <Row k="Messages to the client" v={<DemoMessages demoId={l.demo.id} viewer="ba" />} />}
       <Row k="Source Telecaller" v={l.sourceTelecaller?.name} /><Row k="Assigned Business Associate" v={l.assignedBa?.name} /><Row k="Last updated" v={stampText(l.lastUpdated)} />
     </dl>
+    {l.request && <div className="mt-4 pt-4 border-t border-slate-100"><RequestSourceDetails request={l.request} /></div>}
     <div className="mt-4 flex justify-end gap-2"><button type="button" className={tcBtn.secondary} onClick={onClose}>Close</button><button type="button" className={tcBtn.secondary} onClick={onResearch}>Business research</button><button type="button" className={tcBtn.primary} onClick={onOpenContact}>Open client</button></div>
   </Dialog>
 );

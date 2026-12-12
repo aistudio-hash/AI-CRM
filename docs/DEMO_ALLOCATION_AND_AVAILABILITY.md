@@ -289,6 +289,59 @@ Known limits (not built here):
 * The Business Associate's statuses map to the existing ones: started = In progress, no-show = Customer not available, and the end-of-demo
   form records Completed or Follow-up required.
 
+## Appointo for a Sales Executive, and the demo request source (migration `20270502000200`)
+
+A Sales Executive (a Team Member of a Sales team with no Sales sub-role) sends their own lead to Appointo. It goes the same way as a
+Telecaller's lead: the same tables (`ba_contacts`, `ba_demos`), the same booking (`demo_book` → `private.demo_book_core`), the same hybrid
+allocation and the same notifications. There is no second engine, no fixed pairing between a Sales Executive and a Business Associate, and
+no copy of the lead.
+
+* **Send to Appointo** sits next to Call and WhatsApp in Sales Pipeline › My Leads › lead details, and on each eligible row of the My Leads list.
+  It calls `se_lead_send_to_appointo` (`POST /demo-pipeline/leads/:id/send-to-appointo`).
+  * Refused unless the caller is a Sales Executive and owns the lead (`FORBIDDEN` / `NOT_FOUND`).
+  * Refused unless the lead is still a lead (`CONFLICT`) and is in the caller's department (`FORBIDDEN`).
+  * The lead becomes Demo Ready (`ba_contacts.demo_status = DEMO_REQUIRED`). It is handed to the least-loaded eligible Business Associate of the
+    same department (`private.ba_handover_eligible`), never to the sender. A department with no Business Associate gets a clear
+    `VALIDATION_ERROR`.
+  * The owner, the creator and `lead_source` are unchanged, and the lead stays in My Leads and in the pipeline.
+  * Pressing again returns `alreadySent: true` and changes nothing. The row is locked and the contact is unique per lead. A lead whose last demo
+    was cancelled can be sent again.
+  * Once sent, the button reads **View in Appointo**. The state comes from `se_appointo_status` (`GET /demo-pipeline/appointo/status?ids=`, at
+    most 100 leads, the caller's own only). It answers `enabled: false` to anyone else, so the shared pipeline screens need no role check.
+* **The Sales Executive's Appointo** (`se_appointo_list`, `GET /demo-pipeline/appointo/mine`) lists their leads in Appointo: sent, added in the
+  field or booked by them. It filters by the three Appointo statuses and has a search.
+  * **Schedule demo** on a Demo Ready lead opens the usual booking (`BookDemoDialog` with `salesExecutive`): product, language, date, free slot,
+    customer requirements and additional notes. The Sales Executive does not choose the Business Associate: the hybrid allocation does.
+  * A taken slot is refused and the other free times stay offered, as for a Telecaller.
+  * Before the migration is run, the page shows the demos of the leads added in the field, as before (`unavailable: true`).
+* **The three Appointo statuses** (`private.appointo_status`):
+  * Demo Ready: Demo Required, Pending or Proposed.
+  * Demo Scheduled: an upcoming booking, or Scheduled, Confirmed or Rescheduled.
+  * Demo Done: Completed, or Follow-up after a completed demo.
+  * The detailed statuses (cancelled, no-show, follow-up, rescheduled) are kept and still shown. The Business Associate's Assigned Leads filters
+    by the three statuses (`ba_assigned_leads_by_source`), the Telecaller's My Demos has the same three buttons over its status filter, and the
+    Sales Executive's page has the three tabs.
+* **Demo request source.** When a contact enters Demo Required, the trigger `ba_contacts_demo_request_stamp` records who asked (the signed-in
+  person, else the lead owner), when, and their kind (`demo_requested_by`, `demo_requested_at`, `demo_request_source`: TELECALLER,
+  SALES_EXECUTIVE, BUSINESS_ASSOCIATE or OTHER).
+  * The record stays on the contact, so it survives a reassignment. It never replaces the lead's own source: `request.leadGeneration` gives
+    the channel (Field Visit, Crocodial, Sales Pipeline) and the recorded `lead_source`.
+  * The Business Associate's Assigned Leads and Demo dashboard show it as a badge (Telecaller violet, Sales Executive teal) with the requester.
+    The lead's view shows the full details: requester, designation, department, original lead creator, booked by, request and scheduled
+    times, presenter and status.
+  * Both pages filter by **All Sources / Telecaller / Sales Executive**, independently of the status filter. The filter is applied in
+    `ba_assigned_leads_by_source` and `ba_demo_board_by_source`. The older functions keep their arguments, and the API calls the new ones only
+    when a filter is chosen, so the pages work before the migration is run.
+  * Contacts from before the migration fall back to the Telecaller, the first booker or the hand-over person.
+* **Notifications** (with no polling: the screens reload on Supabase Realtime `notifications`):
+  * The Business Associate's booking notice names the booker and their role: "New demo scheduled for Royal Salon by QA Sales Member —
+    Sales Executive: … Please review the appointment and customer requirements in Appointo."
+  * The Sales Executive who asked for the demo, or owns the lead, is told when it is scheduled, rescheduled, completed or cancelled (entity
+    `se_lead`). The notification opens their Appointo on that lead. A booker is never told about their own booking.
+
+Tests: `supabase/tests/appointo_sales_executive_test.sql` (database), `appointo_sales_executive.test.ts` (unit), and the "Appointo: Sales
+Executive send to Appointo" block of `api_integration.test.ts`.
+
 ## Demo Meet link (20270430000100)
 
 An online demo gets its Google Meet link on the **presenting Business Associate's own Google Calendar** a few seconds after it is booked.

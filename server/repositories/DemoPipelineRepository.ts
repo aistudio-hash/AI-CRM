@@ -1,7 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BaAssignedCalls, BaAvailability, BaAvailabilityBlock, BaContactCrocodial, BaDemoBoard, DemoAllocation, LeadDemoStatus, LeadDuplicate } from '../../shared/contracts.js';
+import type { SeAppointoList, SeAppointoSendResult, SeAppointoStatus } from '../../shared/contracts.js';
 import type { CrocodialSchedulingRequest, DemoBaOptions, DemoBookingContext, DemoConfig, DemoDay, DemoDayItem, DemoLanguageGap, DemoPerformance, DemoSlots, PipelineDemo, StaffLocale } from '../../shared/contracts.js';
 import { unwrap } from './base.js';
+
+/** PostgREST's answer for a function the database does not have yet (a migration not run). */
+const missingFunction = (e: { code?: string; message?: string }) => e.code === 'PGRST202' || /Could not find the function/i.test(e.message || '');
 
 /** The demo pipeline's database functions. Who may book, see or change anything is decided inside them. */
 export class DemoPipelineRepository {
@@ -72,8 +76,26 @@ export class DemoPipelineRepository {
   saveWeeklyHours(hours: { weekday: number; start: string; end: string }[]) { return this.rpc<BaAvailability>('ba_availability_weekly_save', { p_hours: hours }); }
   saveBlock(id: string | null, data: Record<string, unknown>) { return this.rpc<BaAvailabilityBlock>('ba_availability_block_save', { p_id: id, p_data: data }); }
   deleteBlock(id: string) { return this.rpc<{ id: string; removed: boolean }>('ba_availability_block_delete', { p_id: id }); }
-  board(filter: string, search: string | null, page: number, pageSize: number) {
-    return this.rpc<BaDemoBoard>('ba_demo_board', { p_filter: filter, p_search: search, p_page: page, p_page_size: pageSize });
+  board(filter: string, search: string | null, page: number, pageSize: number, source?: string | null) {
+    const args = { p_filter: filter, p_search: search, p_page: page, p_page_size: pageSize };
+    // the request source filter (20270502000200) uses its own function, so the board keeps working before that migration is run
+    if (source && source !== 'ALL') return this.rpc<BaDemoBoard>('ba_demo_board_by_source', { ...args, p_source: source });
+    return this.rpc<BaDemoBoard>('ba_demo_board', args);
+  }
+
+  // ---- Appointo: Sales Executive → Appointo → Business Associate (20270502000200)
+  sendToAppointo(lead: string, note: string | null) { return this.rpc<SeAppointoSendResult>('se_lead_send_to_appointo', { p_lead: lead, p_note: note }); }
+  /** My Leads: the caller's own leads' Appointo state; before that migration is run nobody gets the trigger (enabled = false). */
+  async appointoStatus(leads: string[]): Promise<SeAppointoStatus> {
+    const { data, error } = await this.db.rpc('se_appointo_status', { p_leads: leads });
+    if (error && missingFunction(error)) return { enabled: false, items: [] };
+    return unwrap({ data, error }) as SeAppointoStatus;
+  }
+  /** The Sales Executive's Appointo; before that migration is run the answer says so and the page shows the older list. */
+  async appointoMine(i: { status: string | null; search: string | null; page: number; pageSize: number }): Promise<SeAppointoList> {
+    const { data, error } = await this.db.rpc('se_appointo_list', { p_status: i.status, p_search: i.search, p_page: i.page, p_page_size: i.pageSize });
+    if (error && missingFunction(error)) return { total: 0, page: i.page, pageSize: i.pageSize, counts: { all: 0, demoReady: 0, demoScheduled: 0, demoDone: 0 }, items: [], unavailable: true };
+    return unwrap({ data, error }) as SeAppointoList;
   }
   contactCrocodial(contact: string) { return this.rpc<BaContactCrocodial>('ba_contact_crocodial', { p_contact: contact }); }
   assignedCalls(from: string, to: string, page: number, pageSize: number) {

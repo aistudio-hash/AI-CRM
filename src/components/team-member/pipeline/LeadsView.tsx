@@ -3,6 +3,7 @@ import { Eye, Inbox, Pencil, Plus, Search } from 'lucide-react';
 import type { InboundLead, LeadAccountsFilter, LeadScope, LeadScopeRow, LeadStatus, Paginated, PipelineCounts, PipelineCustomer, TeamDivision } from '../../../../shared/contracts';
 import { LEAD_STATUSES } from '../../../../shared/contracts';
 import { WorkflowBadge } from '../../payments/PaymentBits';
+import { AppointoSummary, SendToAppointoButton, useSeAppointo } from '../../demo-pipeline/SendToAppointo';
 import { errorMessage } from '../../../lib/api/client';
 import { rowOpen } from '../../../lib/rowClick';
 import { leadScopeApi, pipelineApi, type PipelineQuery } from '../../../lib/api/endpoints';
@@ -253,6 +254,10 @@ export const LeadsView: React.FC<{
   const openRow = (l: LeadRow) => (l.scopeRow && !l.scopeRow.isMine ? setViewRow(l.scopeRow) : onEdit(l.id));
   const rowWithAccounts = (l: LeadRow) => leadFilters && !!l.scopeRow?.accounts && (lscope === 'TO_ACCOUNTS' || lscope === 'RETURNED');
   const tabs = leadFilters && !scope ? STATUS_TABS : TABS;
+  // Appointo for the Sales Executive's own leads on this page (one request; nothing for anyone else)
+  const appointo = useSeAppointo(scope ? [] : (data?.items ?? []).map(l => l.id));
+  const [appointoNote, setAppointoNote] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => { if (!appointoNote) return; const t = setTimeout(() => setAppointoNote(null), 5000); return () => clearTimeout(t); }, [appointoNote]);
   usePipelineRealtime(load);
 
   // Ctrl/Cmd+K focuses search, as shown in the design.
@@ -416,6 +421,11 @@ export const LeadsView: React.FC<{
             <ErrorBanner message={error} onRetry={load} />
           </div>
         )}
+        {appointoNote && (
+          <p role="status" className={`mx-4 mb-3 rounded-lg px-3 py-2 text-xs font-medium ${appointoNote.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-rose-50 text-rose-700'}`} data-testid="appointo-note">
+            {appointoNote.text}
+          </p>
+        )}
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm min-w-[860px]">
@@ -494,10 +504,18 @@ export const LeadsView: React.FC<{
                         })()}
                       </td>
                       <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
                         <button type="button" className={btn.secondary} onClick={() => openRow(l)} aria-label={`${scope || (l.scopeRow && !l.scopeRow.isMine) ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'} lead ${l.name}`}>
                           {scope || (l.scopeRow && !l.scopeRow.isMine) ? <Eye className="w-3.5 h-3.5" /> : <Pencil className="w-3.5 h-3.5" />}{' '}
                           {scope ? scope.actionLabel || 'View' : l.scopeRow && !l.scopeRow.isMine ? 'View' : l.paymentWorkflow === 'PENDING_PAYMENT_CONFIRMATION' ? 'Open' : 'Edit'}
                         </button>
+                        {/* Appointo (20270502000200): a Sales Executive's own leads only (the answer has no row for any other) */}
+                        {appointo.enabled && !scope && (
+                          <SendToAppointoButton lead={{ id: l.id, name: l.company || l.name }} state={appointo.byLead[l.id]} className={btn.secondary} compact
+                            onSent={(_s, text) => setAppointoNote({ ok: true, text })} onError={text => setAppointoNote({ ok: false, text })} />
+                        )}
+                        </div>
+                        {appointo.enabled && !scope && appointo.byLead[l.id]?.appointoStatus && <div className="mt-1"><AppointoSummary state={appointo.byLead[l.id]} /></div>}
                       </td>
                     </tr>
                     {rowWithAccounts(l) && (
